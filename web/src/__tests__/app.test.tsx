@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +34,7 @@ function TriggerHarness() {
   );
 }
 
-async function renderApp() {
+async function renderApp(initialEntries: string[] = ["/"]) {
   const i18n = await createI18nInstance({
     lng: "en",
     plugins: [initReactI18next],
@@ -49,7 +49,7 @@ async function renderApp() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={qc}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={initialEntries}>
           <ToastProvider>
             <App />
           </ToastProvider>
@@ -83,6 +83,114 @@ function createMemoryStorage(): Storage {
   };
 }
 
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function mockLexiconFetch({
+  kanjiTotal = 2136,
+  radicalsTotal = 214,
+  requestedUrls,
+}: {
+  kanjiTotal?: number;
+  radicalsTotal?: number;
+  requestedUrls?: string[];
+} = {}) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    requestedUrls?.push(url);
+
+    if (url.includes("/api/v1/lexicon/attributions")) {
+      return jsonResponse({
+        total: 1,
+        items: [
+          {
+            key: "kanjidic2",
+            name: "KANJIDIC2",
+            holder: "Electronic Dictionary Research and Development Group",
+            license: "CC BY-SA 4.0",
+            licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+            sourceUrl: "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
+            notice: "Derived from KANJIDIC2.",
+            adaptations: ["Normalized JLPT and Joyo metadata"],
+            active: true,
+            syncedAt: "2026-12-13T00:00:00Z",
+          },
+        ],
+      });
+    }
+
+    if (url.includes("/api/v1/kanji")) {
+      return jsonResponse({
+        total: kanjiTotal,
+        items:
+          kanjiTotal > 0
+            ? [
+                {
+                  id: "k_hibiki",
+                  character: "響",
+                  codepoint: "U+97FF",
+                  strokeCount: 20,
+                  jlptLevel: 1,
+                  joyoGrade: 8,
+                  frequencyRank: 1120,
+                  compositionType: "phono_semantic",
+                  kangxiRadicalId: "rad_oto",
+                  resolvedLocale: "en",
+                  createdAt: "2026-12-13T00:00:00Z",
+                  updatedAt: "2026-12-13T00:00:00Z",
+                  meanings: [{ text: "echo", isPrimary: true, sortOrder: 0 }],
+                  readings: [
+                    {
+                      type: "on",
+                      reading: "キョウ",
+                      okurigana: "",
+                      isPrimary: true,
+                      isJoyo: true,
+                      sortOrder: 0,
+                    },
+                  ],
+                  tags: [],
+                },
+              ]
+            : [],
+      });
+    }
+
+    if (url.includes("/api/v1/radicals")) {
+      return jsonResponse({
+        total: radicalsTotal,
+        items:
+          radicalsTotal > 0
+            ? [
+                {
+                  id: "rad_oto",
+                  slug: "sound",
+                  character: "音",
+                  japaneseName: "おと",
+                  kangxiNumber: 180,
+                  strokeCount: 9,
+                  canonicalRadicalId: null,
+                  positions: ["hen", "ashi"],
+                  resolvedLocale: "en",
+                  name: "Sound",
+                  mnemonic: "",
+                  tags: [],
+                  createdAt: "2026-12-13T00:00:00Z",
+                  updatedAt: "2026-12-13T00:00:00Z",
+                },
+              ]
+            : [],
+      });
+    }
+
+    return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+  });
+}
+
 describe("Momiji React App", () => {
   beforeEach(() => {
     mockNeedRefresh = false;
@@ -113,19 +221,12 @@ describe("Momiji React App", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   it("toggles color scheme override and updates meta tag", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ items: [], total: 0 }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", mockLexiconFetch());
 
     await renderApp();
 
@@ -148,119 +249,122 @@ describe("Momiji React App", () => {
   });
 
   it("switches UI locale instantaneously between EN and DE", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ items: [], total: 0 }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", mockLexiconFetch());
 
     await renderApp();
-    expect(await screen.findByRole("heading", { name: "Smoke Notes" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Lexicon Index" })).toBeInTheDocument();
 
     const deButton = screen.getByRole("button", { name: "DE (Deutsch)" });
     fireEvent.click(deButton);
 
-    expect(await screen.findByRole("heading", { name: "Testnotizen" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Lexikon-Bestand" })).toBeInTheDocument();
     expect(deButton).toHaveAttribute("aria-current", "true");
   });
 
-  it("handles smoke note list, 422 inline validation, create, and delete", async () => {
-    const notes: Array<{ id: number; body: string; createdAt: string }> = [];
+  it("navigates via AppShell Home/Lexicon links and /attributions route", async () => {
+    vi.stubGlobal("fetch", mockLexiconFetch());
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+    await renderApp();
 
-      if (url.endsWith("/api/v1/smoke/notes") && method === "GET") {
-        return new Response(JSON.stringify({ items: notes, total: notes.length }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
+    const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
+    const homeLink = within(primaryNav).getByRole("link", { name: "Home" });
+    const lexiconLink = within(primaryNav).getByRole("link", { name: "Lexicon" });
+    expect(homeLink).toHaveAttribute("aria-current", "page");
 
-      if (url.endsWith("/api/v1/smoke/notes") && method === "POST") {
-        const rawBody =
-          typeof init?.body === "string"
-            ? init.body
-            : input instanceof Request
-              ? await input.text()
-              : "{}";
-        const parsed = JSON.parse(rawBody) as { body?: string };
-        if (!parsed.body?.trim()) {
-          return new Response(
-            JSON.stringify({
-              code: "validation.failed",
-              message: "One or more fields failed validation.",
-              issues: [{ field: "body", code: "smoke.note.empty" }],
-            }),
-            { status: 422, headers: { "Content-Type": "application/json" } },
-          );
-        }
-        const created = {
-          id: 1,
-          body: parsed.body.trim(),
-          createdAt: "2026-12-13T00:00:00Z",
-        };
-        notes.unshift(created);
-        return new Response(JSON.stringify(created), {
-          status: 201,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
+    fireEvent.click(lexiconLink);
+    expect(await screen.findByText("Showing 1 of 2136")).toBeInTheDocument();
+    expect(lexiconLink).toHaveAttribute("aria-current", "page");
 
-      if (url.endsWith("/api/v1/smoke/notes/1") && method === "DELETE") {
-        notes.length = 0;
-        return new Response(null, { status: 204 });
-      }
-
-      return new Response(JSON.stringify({ code: "not_found", message: "Not found" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json" },
-      });
+    const footerLink = within(screen.getByRole("contentinfo")).getByRole("link", {
+      name: "Sources & Licenses",
     });
+    fireEvent.click(footerLink);
 
+    expect(await screen.findByRole("heading", { name: "Sources & Licenses" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "KANJIDIC2" })).toBeInTheDocument();
+    expect(screen.getByText("CC BY-SA 4.0")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Source documentation" })).toHaveAttribute(
+      "href",
+      "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
+    );
+  });
+
+  it("renders HomePage counts, quick search navigation, and unsynced state", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = mockLexiconFetch({ kanjiTotal: 2136, radicalsTotal: 214, requestedUrls });
     vi.stubGlobal("fetch", fetchMock);
 
     await renderApp();
-    expect(await screen.findByText(/No smoke notes yet/)).toBeInTheDocument();
 
-    // Submit empty -> 422 inline field error.
-    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-    const errText = await screen.findByText("Please enter a note.");
-    expect(errText.closest('[role="alert"]')).toBeInTheDocument();
-    const input = screen.getByLabelText("Note entry");
-    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText("2,136")).toBeInTheDocument();
+    expect(screen.getByText("214")).toBeInTheDocument();
 
-    // Submit valid note -> appears in list + toast.
-    fireEvent.change(input, { target: { value: "木 radical" } });
-    expect(input).not.toHaveAttribute("aria-invalid");
-    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+    const searchInput = screen.getByLabelText("Quick lexicon lookup");
+    fireEvent.change(searchInput, { target: { value: "響" } });
+    fireEvent.submit(searchInput.closest("form") as HTMLFormElement);
 
-    expect(await screen.findByText("木 radical")).toBeInTheDocument();
-    expect(screen.getByText("1 note saved")).toBeInTheDocument();
-
-    // Delete note -> removed from list.
-    fireEvent.click(screen.getByRole("button", { name: "Delete note: 木 radical" }));
     await waitFor(() => {
-      expect(screen.queryByText("木 radical")).not.toBeInTheDocument();
+      expect(requestedUrls.some((u) => u.includes("q=%E9%9F%BF"))).toBe(true);
+    });
+
+    cleanup();
+
+    vi.stubGlobal("fetch", mockLexiconFetch({ kanjiTotal: 0, radicalsTotal: 0 }));
+    await renderApp();
+
+    expect(await screen.findByText("Lexicon not synced yet")).toBeInTheDocument();
+    expect(screen.getByText("momiji sync").tagName).toBe("CODE");
+  });
+
+  it("handles SpotlightDialog Mod+K, IME composition guard, debounced search, and Escape focus restore", async () => {
+    const fetchMock = mockLexiconFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderApp();
+    const triggerBtn = await screen.findByRole("button", { name: /Open quick search/ });
+    triggerBtn.focus();
+
+    // IME composing Mod+K must be ignored.
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true, isComposing: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true, keyCode: 229 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Non-IME Mod+K opens SpotlightDialog.
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAttribute("open");
+
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "響" } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    vi.useRealTimers();
+
+    expect(await within(dialog).findByText("echo")).toBeInTheDocument();
+    expect(within(dialog).getByText("Sound")).toBeInTheDocument();
+    expect(within(dialog).getByText('View all kanji for "響"')).toBeInTheDocument();
+
+    // IME Enter inside combobox must not activate option or close dialog.
+    fireEvent.keyDown(combobox, { key: "Enter", keyCode: 229 });
+    expect(dialog).toHaveAttribute("open");
+
+    // Escape closes dialog and restores focus to trigger element.
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(dialog).not.toHaveAttribute("open");
+      expect(document.activeElement).toBe(triggerBtn);
     });
   });
 
   it("announces offline status and satisfies Label in Name for PWA updates", async () => {
     mockNeedRefresh = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ items: [], total: 0 }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", mockLexiconFetch());
 
     await renderApp();
 
@@ -316,7 +420,7 @@ describe("Momiji React App", () => {
         <MemoryRouter>
           <AppShell
             buildInfo={{
-              version: "0.1.0",
+              version: "0.1.0-alpha.0",
               commit: "39b84b1abcdef",
               buildDate: "2026-12-13T01:00:00Z",
             }}
@@ -327,13 +431,13 @@ describe("Momiji React App", () => {
       </I18nextProvider>,
     );
 
-    const visibleVersion = screen.getByText("v0.1.0");
+    const visibleVersion = screen.getByText("v0.1.0-alpha.0");
     expect(visibleVersion).toHaveAttribute("aria-hidden", "true");
     expect(visibleVersion.parentElement).toHaveAttribute(
       "title",
-      "v0.1.0 (39b84b1, 2026-12-13T01:00:00Z)",
+      "v0.1.0-alpha.0 (39b84b1, 2026-12-13T01:00:00Z)",
     );
-    expect(screen.getByText("Version 0.1.0")).toHaveClass("visually-hidden");
+    expect(screen.getByText("Version 0.1.0-alpha.0")).toHaveClass("visually-hidden");
   });
 
   it("checks for service worker updates on online and throttled visibilitychange", async () => {
@@ -342,20 +446,11 @@ describe("Momiji React App", () => {
     let now = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ items: [], total: 0 }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", mockLexiconFetch());
 
     const { unmount } = await renderApp();
     expect(updateMock).not.toHaveBeenCalled();
 
-    // Immediate visibilitychange within 15-minute throttle should not trigger update.
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
       value: "visible",
@@ -363,16 +458,13 @@ describe("Momiji React App", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(updateMock).not.toHaveBeenCalled();
 
-    // After 15 minutes, returning to visible triggers update.
     now += 15 * 60 * 1000;
     document.dispatchEvent(new Event("visibilitychange"));
     expect(updateMock).toHaveBeenCalledTimes(1);
 
-    // Reconnecting online always triggers update immediately.
     window.dispatchEvent(new Event("online"));
     expect(updateMock).toHaveBeenCalledTimes(2);
 
-    // Unmounting cleans up listeners.
     unmount();
     now += 15 * 60 * 1000;
     window.dispatchEvent(new Event("online"));

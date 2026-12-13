@@ -1,0 +1,6 @@
+@layer components {
+  .radical-row-positions {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+}

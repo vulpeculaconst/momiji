@@ -1,0 +1,714 @@
+import "@testing-library/jest-dom/vitest";
+import type { KanjiDetail, KanjiList, RadicalDetail, RadicalList } from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  KanjiDetailPage,
+  KanjiListPage,
+  LexiconLayout,
+  RadicalDetailPage,
+  RadicalsListPage,
+} from "../index";
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function renderLexicon(initialEntry: string, locale: "en" | "de" = "en") {
+  const i18n = await createI18nInstance({
+    lng: locale,
+    plugins: [initReactI18next],
+  });
+  const qc = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+
+  return {
+    i18n,
+    ...render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <Routes>
+              <Route path="/lexicon" element={<LexiconLayout />}>
+                <Route path="kanji" element={<KanjiListPage />} />
+                <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                <Route path="radicals" element={<RadicalsListPage />} />
+                <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    ),
+  };
+}
+
+const SAMPLE_KANJI_HIBIKI: KanjiDetail = {
+  id: "k_hibiki",
+  character: "響",
+  codepoint: "U+97FF",
+  strokeCount: 20,
+  jlptLevel: 1,
+  joyoGrade: 8,
+  frequencyRank: 1120,
+  compositionType: "phono_semantic",
+  resolvedLocale: "en",
+  meaningMnemonic: "Sound returning from the hometown valley.",
+  readingMnemonic: "Resounds across KYO.",
+  etymologyNote: "Phono-semantic compound of 郷 (phonetic) and 音 (semantic).",
+  usedInKanjiCount: 2,
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+  meanings: [
+    { text: "echo", isPrimary: true, sortOrder: 0 },
+    { text: "resound", isPrimary: true, sortOrder: 1 },
+    { text: "reverberate", isPrimary: false, sortOrder: 2 },
+  ],
+  readings: [
+    { type: "on", reading: "キョウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+    { type: "kun", reading: "ひび", okurigana: "く", isPrimary: true, isJoyo: true, sortOrder: 0 },
+    {
+      type: "nanori",
+      reading: "おと",
+      okurigana: "",
+      isPrimary: false,
+      isJoyo: false,
+      sortOrder: 0,
+    },
+  ],
+  kangxiRadical: {
+    id: "rad_oto",
+    character: "音",
+    slug: "sound",
+    name: "Sound",
+    kangxiNumber: 180,
+  },
+  components: [
+    {
+      componentId: "k_kyo",
+      kind: "kanji",
+      character: "郷",
+      slug: null,
+      displayName: "Hometown",
+      role: "phonetic",
+      position: "kanmuri",
+      sortOrder: 0,
+    },
+    {
+      componentId: "rad_oto",
+      kind: "radical",
+      character: "音",
+      slug: "sound",
+      displayName: "Sound",
+      role: "semantic",
+      position: "ashi",
+      sortOrder: 1,
+    },
+  ],
+  derivedRadicals: [],
+  tags: [{ key: "style", value: "literary" }],
+  translations: {},
+};
+
+const SAMPLE_KANJI_FALLBACK: KanjiDetail = {
+  ...SAMPLE_KANJI_HIBIKI,
+  id: "k_kurenai",
+  character: "紅",
+  codepoint: "U+7D05",
+  strokeCount: 9,
+  jlptLevel: 2,
+  joyoGrade: 6,
+  frequencyRank: 1450,
+  resolvedLocale: "en",
+  meaningMnemonic: "",
+  readingMnemonic: "",
+  etymologyNote: "",
+  usedInKanjiCount: 0,
+  meanings: [{ text: "crimson", isPrimary: true, sortOrder: 0 }],
+  readings: [
+    { type: "on", reading: "コウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+  ],
+  components: [],
+  derivedRadicals: [],
+  tags: [],
+};
+
+const SAMPLE_RADICAL_SANZUI: RadicalDetail = {
+  id: "rad_sanzui",
+  slug: "three-drop-water",
+  character: "氵",
+  japaneseName: "さんずい",
+  kangxiNumber: 85,
+  strokeCount: 3,
+  canonicalRadicalId: "rad_mizu",
+  positions: ["hen"],
+  resolvedLocale: "en",
+  name: "Water",
+  mnemonic: "Three droplets splashing beside a river bank.",
+  usedInKanjiCount: 2,
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+  originKanji: {
+    id: "k_mizu",
+    character: "水",
+    strokeCount: 4,
+  },
+  variants: [],
+  tags: [{ key: "element", value: "water" }],
+  translations: {},
+};
+
+const SAMPLE_RADICAL_CANONICAL: RadicalDetail = {
+  id: "rad_mizu",
+  slug: "water",
+  character: "水",
+  japaneseName: "みず",
+  kangxiNumber: 85,
+  strokeCount: 4,
+  canonicalRadicalId: null,
+  positions: ["standalone", "ashi"],
+  resolvedLocale: "en",
+  name: "Water",
+  mnemonic: "Flowing river stream.",
+  usedInKanjiCount: 1,
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+  variants: [
+    { id: "rad_sanzui", slug: "three-drop-water", character: "氵", name: "Three-drop Water" },
+    { id: "rad_shita_mizu", slug: "bottom-water", character: null, name: "Bottom Water" },
+  ],
+  tags: [],
+  translations: {},
+};
+
+describe("Lexicon Browser", () => {
+  beforeEach(() => {
+    const storage = createMemoryStorage();
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("min-width: 56rem"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("renders KanjiListPage rows/grid toggle, URL filters, secondary details, cross-filters, and Load more", async () => {
+    const page1: KanjiList = {
+      items: [
+        {
+          id: "k_hibiki",
+          character: "響",
+          codepoint: "U+97FF",
+          strokeCount: 20,
+          jlptLevel: 1,
+          joyoGrade: 8,
+          frequencyRank: 1120,
+          compositionType: "phono_semantic",
+          kangxiRadicalId: "rad_oto",
+          resolvedLocale: "en",
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          meanings: [{ text: "echo", isPrimary: true, sortOrder: 0 }],
+          readings: [
+            {
+              type: "on",
+              reading: "キョウ",
+              okurigana: "",
+              isPrimary: true,
+              isJoyo: true,
+              sortOrder: 0,
+            },
+          ],
+          tags: [],
+        },
+        {
+          id: "k_umi",
+          character: "海",
+          codepoint: "U+6D77",
+          strokeCount: 9,
+          jlptLevel: 4,
+          joyoGrade: 2,
+          frequencyRank: 200,
+          compositionType: "phono_semantic",
+          kangxiRadicalId: "rad_sanzui",
+          resolvedLocale: "en",
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
+          readings: [
+            {
+              type: "kun",
+              reading: "うみ",
+              okurigana: "",
+              isPrimary: true,
+              isJoyo: true,
+              sortOrder: 0,
+            },
+          ],
+          tags: [],
+        },
+      ],
+      total: 3,
+      nextCursor: "cur_2",
+    };
+    const page2: KanjiList = {
+      items: [
+        {
+          id: "k_kurenai",
+          character: "紅",
+          codepoint: "U+7D05",
+          strokeCount: 9,
+          jlptLevel: 2,
+          joyoGrade: 6,
+          frequencyRank: 1450,
+          compositionType: "phono_semantic",
+          kangxiRadicalId: null,
+          resolvedLocale: "en",
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          meanings: [{ text: "crimson", isPrimary: true, sortOrder: 0 }],
+          readings: [
+            {
+              type: "on",
+              reading: "コウ",
+              okurigana: "",
+              isPrimary: true,
+              isJoyo: true,
+              sortOrder: 0,
+            },
+          ],
+          tags: [],
+        },
+      ],
+      total: 3,
+    };
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+
+        if (url.includes("/api/v1/radicals/rad_sanzui")) {
+          return jsonResponse(SAMPLE_RADICAL_SANZUI);
+        }
+        if (url.includes("/api/v1/kanji/k_kyo")) {
+          return jsonResponse({ ...SAMPLE_KANJI_HIBIKI, id: "k_kyo", character: "郷" });
+        }
+        if (url.includes("/api/v1/kanji?")) {
+          if (url.includes("cursor=cur_2")) {
+            return jsonResponse(page2);
+          }
+          return jsonResponse(page1);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderLexicon("/lexicon/kanji?radicalId=rad_sanzui&phoneticId=k_kyo");
+
+    // Cross-filter chips resolve human-readable labels instead of raw IDs.
+    const radicalPill = await screen.findByRole("button", {
+      name: /Remove filter: Radical: 氵 \(Water\)/,
+    });
+    expect(radicalPill).toHaveTextContent("Radical: 氵 (Water)");
+    const phoneticPill = await screen.findByRole("button", {
+      name: /Remove filter: Phonetic: 郷/,
+    });
+    expect(phoneticPill).toHaveTextContent("Phonetic: 郷");
+
+    // Initial rows view & pagination summary.
+    expect(await screen.findByText("Showing 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("echo")).toBeInTheDocument();
+
+    // Switch to Grid Tiles and verify localStorage persistence.
+    const gridBtn = screen.getByRole("button", { name: "Grid Tiles" });
+    fireEvent.click(gridBtn);
+    expect(gridBtn).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("momiji_lexicon_view_mode")).toBe("grid");
+    expect(screen.getByRole("list")).toHaveClass("scholar-tile-grid");
+
+    // Cursor Load more fetches next page.
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("Showing 3 of 3")).toBeInTheDocument();
+    expect(screen.getByText("crimson")).toBeInTheDocument();
+
+    // Remove radical cross-filter pill.
+    fireEvent.click(radicalPill);
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: /Remove filter: Radical: 氵 \(Water\)/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    // JLPT N1 filter & Sort select.
+    fireEvent.click(screen.getByRole("button", { name: "JLPT N1" }));
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "frequency" } });
+
+    // Open secondary <details> filters and pick Joyo Grade & Rikusho.
+    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.change(screen.getByLabelText("Joyo Grade"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Composition (Rikusho)"), {
+      target: { value: "phono_semantic" },
+    });
+
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) =>
+            u.includes("jlpt=1") &&
+            u.includes("sort=frequency") &&
+            u.includes("grade=8") &&
+            u.includes("compositionType=phono_semantic"),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("debounces Kanji search safely with IME composition and clear button", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderLexicon("/lexicon/kanji");
+    await screen.findByText("Lexicon not synced yet");
+
+    vi.useFakeTimers();
+    const input = screen.getByLabelText("Search kanji");
+
+    // Mid-IME composition should not trigger query updates.
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "ひび" } });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(requestedUrls.some((u) => u.includes("q="))).toBe(false);
+
+    // Composition end commits after debounce.
+    fireEvent.compositionEnd(input, { target: { value: "響" } });
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("q=%E9%9F%BF"))).toBe(true);
+    });
+
+    // Clear button resets query immediately.
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter: Search kanji" }));
+    await waitFor(() => {
+      expect(input).toHaveValue("");
+    });
+  });
+
+  it("distinguishes unsynced vs zero-match Kanji empty states and collapses rail on mobile", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    await renderLexicon("/lexicon/kanji?jlpt=5");
+
+    // Zero-match empty state with active filter.
+    expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
+    // Mobile filter <details> drawer shows count badge.
+    expect(screen.getByText("Filters (1)")).toBeInTheDocument();
+
+    // Clearing filters transitions to unsynced empty state with `momiji sync` code.
+    fireEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+    expect(
+      await screen.findByRole("heading", { name: "Lexicon not synced yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("momiji sync").tagName).toBe("CODE");
+  });
+
+  it("renders KanjiDetailPage with readings, 形声 phonetic link, used-in preview, and no font toggle", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/kanji/k_hibiki")) {
+          return jsonResponse(SAMPLE_KANJI_HIBIKI);
+        }
+        if (url.includes("/api/v1/kanji?") && url.includes("componentId=k_hibiki")) {
+          return jsonResponse({
+            items: [
+              {
+                id: "k_kyou",
+                character: "饗",
+                codepoint: "U+9957",
+                strokeCount: 22,
+                jlptLevel: null,
+                joyoGrade: null,
+                frequencyRank: null,
+                compositionType: null,
+                kangxiRadicalId: null,
+                resolvedLocale: "en",
+                createdAt: "2026-12-13T00:00:00Z",
+                updatedAt: "2026-12-13T00:00:00Z",
+                meanings: [{ text: "banquet", isPrimary: true, sortOrder: 0 }],
+                readings: [],
+                tags: [],
+              },
+            ],
+            total: 1,
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderLexicon("/lexicon/kanji/k_hibiki");
+
+    expect(await screen.findByRole("heading", { name: "echo, resound" })).toBeInTheDocument();
+    expect(screen.getByText("reverberate")).toBeInTheDocument();
+    expect(screen.getByText("Codepoint U+97FF")).toBeInTheDocument();
+
+    // Readings grouped with okurigana dot and Nanori.
+    expect(screen.getByText("キョウ")).toBeInTheDocument();
+    expect(screen.getByText("ひび.く")).toBeInTheDocument();
+    expect(screen.getByText("おと")).toBeInTheDocument();
+
+    // Phonetic 形声 chip & quick filter link.
+    expect(screen.getByText("Phonetic (形声)")).toBeInTheDocument();
+    const phoneticFilterLink = screen.getByRole("link", { name: "Kanji with this phonetic" });
+    expect(phoneticFilterLink).toHaveAttribute("href", "/lexicon/kanji?phoneticId=k_kyo");
+
+    // Used-in preview.
+    expect(await screen.findByText("banquet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse all kanji containing 響" })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji?componentId=k_hibiki",
+    );
+
+    // NO Klee One font toggle.
+    expect(screen.queryByText(/Klee One/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Zen Old Mincho/i)).not.toBeInTheDocument();
+  });
+
+  it("shows localized de->en fallback notice on KanjiDetailPage when German entry is missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(SAMPLE_KANJI_FALLBACK)),
+    );
+
+    await renderLexicon("/lexicon/kanji/k_kurenai", "de");
+
+    expect(await screen.findByRole("heading", { name: "crimson" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Deutsche Übersetzung für diesen Eintrag noch nicht verfügbar. Es wird Englisch angezeigt.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders RadicalsListPage with kangxiOnly toggle and character === null slug emblem", async () => {
+    const requestedUrls: string[] = [];
+    const list: RadicalList = {
+      items: [
+        {
+          id: "rad_sanzui",
+          slug: "three-drop-water",
+          character: "氵",
+          japaneseName: "さんずい",
+          kangxiNumber: 85,
+          strokeCount: 3,
+          canonicalRadicalId: "rad_mizu",
+          positions: ["hen"],
+          resolvedLocale: "en",
+          name: "Three-drop Water",
+          mnemonic: "",
+          tags: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+        },
+        {
+          id: "rad_shita_mizu",
+          slug: "bottom-water",
+          character: null,
+          japaneseName: "したみず",
+          kangxiNumber: null,
+          strokeCount: 5,
+          canonicalRadicalId: "rad_mizu",
+          positions: ["ashi"],
+          resolvedLocale: "en",
+          name: "Bottom Water",
+          mnemonic: "",
+          tags: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+        },
+      ],
+      total: 2,
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse(list);
+      }),
+    );
+
+    await renderLexicon("/lexicon/radicals");
+
+    expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
+    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+
+    const kangxiCheck = screen.getByRole("checkbox", { name: "Kangxi 214 only" });
+    fireEvent.click(kangxiCheck);
+
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("kangxiOnly=true"))).toBe(true);
+    });
+  });
+
+  it("renders RadicalDetailPage with variants, origin kanji, and related kanji grid", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/radicals/rad_mizu")) {
+          return jsonResponse(SAMPLE_RADICAL_CANONICAL);
+        }
+        if (url.includes("/api/v1/radicals/rad_sanzui")) {
+          return jsonResponse(SAMPLE_RADICAL_SANZUI);
+        }
+        if (url.includes("/api/v1/kanji?") && url.includes("radicalId=rad_sanzui")) {
+          return jsonResponse({
+            items: [
+              {
+                id: "k_umi",
+                character: "海",
+                codepoint: "U+6D77",
+                strokeCount: 9,
+                jlptLevel: 4,
+                joyoGrade: 2,
+                frequencyRank: 200,
+                compositionType: "phono_semantic",
+                kangxiRadicalId: "rad_sanzui",
+                resolvedLocale: "en",
+                createdAt: "2026-12-13T00:00:00Z",
+                updatedAt: "2026-12-13T00:00:00Z",
+                meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
+                readings: [],
+                tags: [],
+              },
+            ],
+            total: 1,
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    // Variant radical with origin kanji + canonical link + related kanji grid.
+    await renderLexicon("/lexicon/radicals/rad_sanzui");
+
+    expect(await screen.findByRole("heading", { name: "Water" })).toBeInTheDocument();
+    expect(screen.getByText("Kangxi #85")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /水.*Water/ })).toHaveAttribute(
+      "href",
+      "/lexicon/radicals/rad_mizu",
+    );
+    expect(screen.getByRole("link", { name: /水.*4 strokes/ })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji/k_mizu",
+    );
+    expect(await screen.findByText("sea")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Browse all kanji with this radical" }),
+    ).toHaveAttribute("href", "/lexicon/kanji?radicalId=rad_sanzui");
+
+    cleanup();
+
+    // Canonical radical showing variants including character === null slug emblem.
+    await renderLexicon("/lexicon/radicals/rad_mizu");
+    expect(await screen.findByRole("heading", { name: "Variant Forms" })).toBeInTheDocument();
+    expect(screen.getByText("Three-drop Water")).toBeInTheDocument();
+    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    expect(
+      within(screen.getByRole("navigation", { name: "Lexicon sections" })).getByRole("link", {
+        name: "Radicals",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+});

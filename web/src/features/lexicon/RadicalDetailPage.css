@@ -1,0 +1,84 @@
+@layer components {
+  .radical-detail-wrap {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .radical-header-block {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .radical-japanese-name {
+    font-family: var(--font-ja);
+    font-size: var(--text-lg);
+    color: var(--color-text-secondary);
+  }
+
+  .radical-meta-dl {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .radical-variants-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    list-style: none;
+  }
+
+  .radical-variant-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+
+    &:hover {
+      background-color: var(--color-indigo-soft);
+      border-color: var(--color-indigo-border);
+      color: var(--color-indigo-text);
+    }
+  }
+
+  .radical-variant-char {
+    font-family: var(--font-ja-display);
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  .radical-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .radical-view-all-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+    }
+  }
+}
