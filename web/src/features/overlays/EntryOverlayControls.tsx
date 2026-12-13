@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { BookmarkButton, ConfirmDialog, Icon, TokenChipInput, useToast } from "../../ui";
+import { BookmarkButton, ConfirmDialog, FormField, Icon, TokenChipInput, useToast } from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "./hooks";
 import { OverlayErrorBanner } from "./OverlayErrorBanner";
@@ -305,14 +305,8 @@ export function PersonalStudyNotesSection({
   const toast = useToast();
   const patchMutation = usePatchOverlayMutation(entryId);
   const headingId = useId();
-  const meaningId = useId();
-  const readingId = useId();
-  const noteId = useId();
-  const tagsInputId = useId();
 
   const meaningRef = useRef<HTMLTextAreaElement | null>(null);
-  const readingRef = useRef<HTMLTextAreaElement | null>(null);
-  const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const editTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shouldFocusEditTriggerRef = useRef(false);
 
@@ -429,120 +423,49 @@ export function PersonalStudyNotesSection({
 
       {editing ? (
         <form className="overlay-notes-form" onSubmit={(event) => void handleSave(event)}>
-          <div className="overlay-notes-field">
-            <div className="overlay-field-head">
-              <label className="field-label" htmlFor={meaningId}>
-                {t("overlays:notes.meaning_mnemonic")}
-              </label>
-              {meaningMnemonic.length > 0 && (
-                <button
-                  type="button"
-                  className="overlay-field-clear-btn"
-                  aria-label={t("overlays:notes.clear_meaning_mnemonic")}
-                  disabled={patchMutation.isPending}
-                  onClick={() => {
-                    setMeaningMnemonic("");
-                    meaningRef.current?.focus();
-                  }}
-                >
-                  {t("overlays:notes.clear_field")}
-                </button>
-              )}
-            </div>
-            <textarea
+          <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
+            <FormField.Label>{t("overlays:notes.meaning_mnemonic")}</FormField.Label>
+            <FormField.Textarea
               ref={meaningRef}
-              id={meaningId}
-              className="field-control overlay-notes-textarea"
+              className="overlay-notes-textarea"
               maxLength={OVERLAY_LIMITS.meaningMnemonic}
-              disabled={patchMutation.isPending}
               value={meaningMnemonic}
               onChange={(event) => setMeaningMnemonic(event.target.value)}
+              onClear={() => setMeaningMnemonic("")}
+              clearLabel={t("overlays:notes.clear_meaning_mnemonic")}
             />
-          </div>
+          </FormField>
 
           {entryKind === "kanji" && (
-            <div className="overlay-notes-field">
-              <div className="overlay-field-head">
-                <label className="field-label" htmlFor={readingId}>
-                  {t("overlays:notes.reading_mnemonic")}
-                </label>
-                {readingMnemonic.length > 0 && (
-                  <button
-                    type="button"
-                    className="overlay-field-clear-btn"
-                    aria-label={t("overlays:notes.clear_reading_mnemonic")}
-                    disabled={patchMutation.isPending}
-                    onClick={() => {
-                      setReadingMnemonic("");
-                      readingRef.current?.focus();
-                    }}
-                  >
-                    {t("overlays:notes.clear_field")}
-                  </button>
-                )}
-              </div>
-              <textarea
-                ref={readingRef}
-                id={readingId}
-                className="field-control overlay-notes-textarea"
+            <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
+              <FormField.Label>{t("overlays:notes.reading_mnemonic")}</FormField.Label>
+              <FormField.Textarea
+                className="overlay-notes-textarea"
                 maxLength={OVERLAY_LIMITS.readingMnemonic}
-                disabled={patchMutation.isPending}
                 value={readingMnemonic}
                 onChange={(event) => setReadingMnemonic(event.target.value)}
+                onClear={() => setReadingMnemonic("")}
+                clearLabel={t("overlays:notes.clear_reading_mnemonic")}
               />
-            </div>
+            </FormField>
           )}
 
-          <div className="overlay-notes-field">
-            <div className="overlay-field-head">
-              <label className="field-label" htmlFor={noteId}>
-                {t("overlays:notes.note")}
-              </label>
-              {personalNote.length > 0 && (
-                <button
-                  type="button"
-                  className="overlay-field-clear-btn"
-                  aria-label={t("overlays:notes.clear_personal_note")}
-                  disabled={patchMutation.isPending}
-                  onClick={() => {
-                    setPersonalNote("");
-                    noteRef.current?.focus();
-                  }}
-                >
-                  {t("overlays:notes.clear_field")}
-                </button>
-              )}
-            </div>
-            <textarea
-              ref={noteRef}
-              id={noteId}
-              className="field-control overlay-notes-textarea"
+          <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
+            <FormField.Label>{t("overlays:notes.note")}</FormField.Label>
+            <FormField.Textarea
+              className="overlay-notes-textarea"
               maxLength={OVERLAY_LIMITS.personalNote}
-              disabled={patchMutation.isPending}
               value={personalNote}
               onChange={(event) => setPersonalNote(event.target.value)}
+              onClear={() => setPersonalNote("")}
+              clearLabel={t("overlays:notes.clear_personal_note")}
             />
-          </div>
+          </FormField>
 
           <TokenChipInput
-            id={tagsInputId}
             label={t("overlays:tags.heading")}
-            labelAction={
-              tags.length > 0 ? (
-                <button
-                  type="button"
-                  className="overlay-field-clear-btn"
-                  aria-label={t("overlays:notes.clear_tags")}
-                  disabled={patchMutation.isPending}
-                  onClick={() => {
-                    setTags([]);
-                    document.getElementById(tagsInputId)?.focus();
-                  }}
-                >
-                  {t("overlays:notes.clear_field")}
-                </button>
-              ) : undefined
-            }
+            clearAllLabel={t("overlays:notes.clear_field")}
+            clearAllAriaLabel={t("overlays:notes.clear_tags")}
             tokens={tags}
             onChange={setTags}
             placeholder={t("overlays:tags.placeholder")}

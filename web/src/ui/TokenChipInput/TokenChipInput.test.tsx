@@ -6,12 +6,25 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
 import { TokenChipInput } from "./TokenChipInput";
 
-function TokenChipInputHarness({ labelAction }: { labelAction?: ReactElement }) {
+function TokenChipInputHarness({
+  labelAction,
+  clearAllLabel,
+  clearAllAriaLabel,
+  disabled = false,
+}: {
+  labelAction?: ReactElement;
+  clearAllLabel?: string;
+  clearAllAriaLabel?: string;
+  disabled?: boolean;
+}) {
   const [tokens, setTokens] = useState<string[]>(["sakura"]);
   return (
     <TokenChipInput
       label="Tags"
       labelAction={labelAction}
+      clearAllLabel={clearAllLabel}
+      clearAllAriaLabel={clearAllAriaLabel}
+      disabled={disabled}
       tokens={tokens}
       onChange={setTokens}
       commitOnComma
@@ -89,5 +102,39 @@ describe("TokenChipInput", () => {
     // Clicking remaining suggestion adds it.
     fireEvent.click(screen.getByRole("button", { name: "week-4" }));
     expect(screen.getByRole("button", { name: "Remove tag week-4" })).toBeInTheDocument();
+  });
+
+  it("renders trailing Clear button inside token-chip-box, clears all tokens, restores focus, and respects disabled", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container, rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <TokenChipInputHarness clearAllLabel="Clear" clearAllAriaLabel="Clear tags" />
+      </I18nextProvider>,
+    );
+
+    const chipBox = container.querySelector(".token-chip-box") as HTMLElement;
+    const input = screen.getByLabelText("Tags");
+    const clearBtn = screen.getByRole("button", { name: "Clear tags" });
+
+    expect(clearBtn).toHaveClass("token-chip-clear-btn");
+    expect(clearBtn).toHaveTextContent("Clear");
+    expect(chipBox.contains(clearBtn)).toBe(true);
+
+    // Clicking Clear removes all tokens, hides the button, and focuses the input.
+    fireEvent.click(clearBtn);
+    expect(screen.queryByRole("button", { name: "Remove tag sakura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear tags" })).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+
+    // Adding a suggestion brings back the Clear button; disabled disables it and clearAllLabel acts as fallback aria-label.
+    fireEvent.click(screen.getByRole("button", { name: "spring" }));
+    expect(screen.getByRole("button", { name: "Clear tags" })).toBeInTheDocument();
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <TokenChipInputHarness clearAllLabel="Clear" disabled />
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
   });
 });

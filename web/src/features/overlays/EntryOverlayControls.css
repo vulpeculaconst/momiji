@@ -268,56 +268,6 @@
     gap: var(--space-4);
   }
 
-  .overlay-notes-field {
-    display: grid;
-    gap: var(--space-1);
-  }
-
-  .overlay-field-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .overlay-field-clear-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    margin-block: calc(-1 * var(--space-2));
-    padding-inline: var(--space-2);
-    border: 1px solid transparent;
-    border-radius: var(--radius-squircle-sm);
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--color-border-strong);
-    text-underline-offset: 0.22em;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-
-    &:disabled {
-      opacity: 1;
-      color: var(--color-text-muted);
-      cursor: not-allowed;
-      text-decoration: none;
-    }
-
-    &:hover:not(:disabled) {
-      background-color: var(--color-wash-hover);
-      border-color: var(--color-border);
-      color: var(--color-text);
-    }
-  }
-
   .overlay-notes-textarea {
     min-block-size: 5.5rem;
     resize: vertical;

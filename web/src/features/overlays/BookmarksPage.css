@@ -49,42 +49,11 @@
 
   .bookmarks-search-field {
     flex: 1 1 16rem;
-    min-inline-size: 0;
-    display: grid;
-    gap: var(--space-1);
-  }
-
-  .bookmarks-search-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
   }
 
   .bookmarks-search-input {
-    padding-inline-end: 3rem;
-
     &::-webkit-search-cancel-button {
       display: none;
-    }
-  }
-
-  .bookmarks-search-clear {
-    position: absolute;
-    inset-inline-end: 0.125rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    border: 0;
-    border-radius: var(--radius-squircle-sm);
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-
-    &:hover {
-      background-color: var(--color-wash-hover);
-      color: var(--color-text);
     }
   }
 

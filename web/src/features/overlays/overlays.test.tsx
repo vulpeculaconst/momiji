@@ -393,11 +393,13 @@ describe("Overlays & Bookmarks UI", () => {
 
     // Search-clear button uses distinct "Clear search" accessible name alongside "Clear filters"
     const searchInput = screen.getByRole("searchbox", { name: "Search bookmarks and notes" });
+    expect(searchInput.closest("search.momiji-field.bookmarks-search-field")).toBeInTheDocument();
     fireEvent.change(searchInput, { target: { value: "sakura" } });
     const clearSearchBtn = screen.getByRole("button", { name: "Clear search" });
-    expect(clearSearchBtn).toBeInTheDocument();
+    expect(clearSearchBtn).toHaveClass("field-clear-btn");
     fireEvent.click(clearSearchBtn);
     expect(searchInput).toHaveValue("");
+    expect(searchInput).toHaveFocus();
 
     // Concise "Clear" filter reset button preserves "Clear filters" aria-label and active view=all tab
     const clearFilterBtn = screen.getByRole("button", { name: "Clear filters" });
@@ -674,18 +676,26 @@ describe("Overlays & Bookmarks UI", () => {
     });
     expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
 
-    // Re-enter edit mode to test per-field Clear and Clear all notes focus restoration.
+    // Re-enter edit mode to test inset FormField.Textarea Clear, TokenChipInput trailing Clear, and Clear all notes focus restoration.
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
     const reopenedMeaning = screen.getByLabelText("Meaning mnemonic");
     expect(reopenedMeaning).toHaveFocus();
-    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear meaning mnemonic" }));
+    const clearMeaningBtn = within(notesSection).getByRole("button", {
+      name: "Clear meaning mnemonic",
+    });
+    expect(clearMeaningBtn).toHaveClass("field-clear-btn");
+    expect(clearMeaningBtn.closest(".field-clear-wrap--multiline")).toBeInTheDocument();
+    fireEvent.click(clearMeaningBtn);
     expect(reopenedMeaning).toHaveValue("");
     expect(reopenedMeaning).toHaveFocus();
     expect(
       within(notesSection).queryByRole("button", { name: "Clear meaning mnemonic" }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear tags" }));
+    const clearTagsBtn = within(notesSection).getByRole("button", { name: "Clear tags" });
+    expect(clearTagsBtn).toHaveClass("token-chip-clear-btn");
+    expect(clearTagsBtn.closest(".token-chip-box")).toBeInTheDocument();
+    fireEvent.click(clearTagsBtn);
     expect(screen.getByLabelText("Tags")).toHaveFocus();
     expect(
       within(notesSection).queryByRole("button", { name: "Clear tags" }),

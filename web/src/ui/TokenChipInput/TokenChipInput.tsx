@@ -27,6 +27,8 @@ export interface TokenChipInputProps {
   id?: string;
   label?: string;
   labelAction?: ReactNode;
+  clearAllLabel?: string;
+  clearAllAriaLabel?: string;
   ariaLabel?: string;
   tokens: readonly string[];
   onChange: (nextTokens: string[]) => void;
@@ -51,6 +53,8 @@ export function TokenChipInput({
   id,
   label,
   labelAction,
+  clearAllLabel,
+  clearAllAriaLabel,
   ariaLabel,
   tokens,
   onChange,
@@ -289,6 +293,21 @@ export function TokenChipInput({
             onChange={(e) => handleInputChange(e.target.value)}
             onKeyDown={handleKeyDown}
           />
+          {clearAllLabel && tokens.length > 0 && (
+            <button
+              type="button"
+              className="token-chip-clear-btn"
+              aria-label={clearAllAriaLabel ?? clearAllLabel}
+              disabled={disabled}
+              onClick={() => {
+                setLocalError(null);
+                onChange([]);
+                inputRef.current?.focus();
+              }}
+            >
+              {clearAllLabel}
+            </button>
+          )}
         </div>
         <button
           type="button"

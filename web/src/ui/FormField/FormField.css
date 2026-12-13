@@ -1,0 +1,77 @@
+@layer components {
+  .momiji-field {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .momiji-field .field-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .field-hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .field-clear-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+  }
+
+  .field-clear-wrap--multiline {
+    align-items: stretch;
+  }
+
+  .field-clear-input,
+  .field-clear-textarea {
+    padding-inline-end: 3rem;
+  }
+
+  .field-clear-btn {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 0.25rem;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      color: var(--color-text);
+    }
+
+    &:focus-visible {
+      z-index: 1;
+    }
+
+    &:disabled {
+      opacity: 1;
+      color: var(--color-text-muted);
+      cursor: not-allowed;
+    }
+  }
+
+  .field-clear-wrap--multiline .field-clear-btn {
+    inset-block-start: 0.25rem;
+    transform: none;
+  }
+}

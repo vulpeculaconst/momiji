@@ -1,0 +1,262 @@
+import "@testing-library/jest-dom/vitest";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef, type ReactElement, useState } from "react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FormField, useFormField } from "./FormField";
+
+async function renderWithI18n(ui: ReactElement) {
+  const i18n = await createI18nInstance({
+    lng: "en",
+    plugins: [initReactI18next],
+  });
+  return {
+    i18n,
+    ...render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>),
+  };
+}
+
+function CustomContextControl() {
+  const ctx = useFormField();
+  return (
+    <button
+      type="button"
+      id={ctx.inputId}
+      aria-labelledby={ctx.labelId}
+      aria-invalid={ctx.isInvalid || undefined}
+      aria-describedby={ctx.getDescribedBy("extra-a extra-b")}
+      disabled={ctx.disabled}
+    >
+      Custom
+    </button>
+  );
+}
+
+function ClearableInputHarness({
+  disabled = false,
+  showClear,
+}: {
+  disabled?: boolean;
+  showClear?: boolean;
+}) {
+  const [value, setValue] = useState("");
+  return (
+    <FormField disabled={disabled}>
+      <FormField.Label>Query</FormField.Label>
+      <FormField.Input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onClear={() => setValue("")}
+        clearLabel="Clear query"
+        showClear={showClear}
+      />
+    </FormField>
+  );
+}
+
+function ClearableTextareaHarness() {
+  const [value, setValue] = useState("Tree beside a river");
+  return (
+    <FormField>
+      <FormField.Label>Mnemonic</FormField.Label>
+      <FormField.Textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onClear={() => setValue("")}
+        clearLabel="Clear mnemonic"
+      />
+    </FormField>
+  );
+}
+
+describe("FormField", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("wires label, hint, error, aria-invalid, and aria-describedby automatically via useId", async () => {
+    const { container } = await renderWithI18n(
+      <FormField hint="Must be at least 12 characters." error="Password is too short.">
+        <FormField.Label>Password</FormField.Label>
+        <FormField.Input aria-describedby="external-policy" />
+        <FormField.Hint />
+        <FormField.Error />
+      </FormField>,
+    );
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.tagName).toBe("DIV");
+    expect(root).toHaveClass("momiji-field");
+
+    const input = screen.getByLabelText("Password");
+    const label = screen.getByText("Password");
+    const hint = screen.getByText("Must be at least 12 characters.");
+    const alert = screen.getByRole("alert");
+
+    expect(input.id).toBeTruthy();
+    expect(label).toHaveAttribute("for", input.id);
+    expect(label).toHaveAttribute("id", `${input.id}-label`);
+    expect(label).toHaveClass("field-label");
+
+    expect(hint).toHaveAttribute("id", `${input.id}-hint`);
+    expect(hint).toHaveClass("field-hint");
+
+    expect(alert).toHaveAttribute("id", `${input.id}-error`);
+    expect(alert).toHaveClass("field-error");
+    expect(alert).toHaveTextContent("Password is too short.");
+    expect(alert.querySelector("svg.icon-sm")).toBeInTheDocument();
+
+    expect(input).toHaveClass("field-control");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      `${input.id}-hint ${input.id}-error external-policy`,
+    );
+  });
+
+  it("supports custom id, as='search', inline Hint/Error children, and omits empty slots", async () => {
+    const { container } = await renderWithI18n(
+      <FormField id="bookmarks-q" as="search" className="custom-search">
+        <FormField.Label>Search</FormField.Label>
+        <FormField.Input type="search" />
+        <FormField.Hint>Search by reading or meaning.</FormField.Hint>
+        <FormField.Error />
+      </FormField>,
+    );
+
+    const searchLandmark = container.querySelector("search.momiji-field.custom-search");
+    expect(searchLandmark).toBeInTheDocument();
+
+    const input = screen.getByRole("searchbox", { name: "Search" });
+    expect(input).toHaveAttribute("id", "bookmarks-q");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).toHaveAttribute("aria-describedby", "bookmarks-q-hint");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("exposes useFormField context for custom controls and throws outside FormField", async () => {
+    await renderWithI18n(
+      <FormField id="role-select" invalid disabled hint="Pick one." error="Required.">
+        <FormField.Label>Role</FormField.Label>
+        <CustomContextControl />
+      </FormField>,
+    );
+
+    const customBtn = screen.getByRole("button", { name: "Role" });
+    expect(customBtn).toBeDisabled();
+    expect(customBtn).toHaveAttribute("aria-invalid", "true");
+    expect(customBtn).toHaveAttribute("aria-labelledby", "role-select-label");
+    expect(customBtn).toHaveAttribute(
+      "aria-describedby",
+      "role-select-hint role-select-error extra-a extra-b",
+    );
+
+    expect(() => render(<CustomContextControl />)).toThrow(
+      "useFormField must be used within FormField",
+    );
+  });
+
+  it("propagates disabled from FormField while allowing per-control override", async () => {
+    await renderWithI18n(
+      <FormField disabled>
+        <FormField.Label>Override</FormField.Label>
+        <FormField.Input disabled={false} />
+      </FormField>,
+    );
+
+    expect(screen.getByLabelText("Override")).not.toBeDisabled();
+  });
+
+  it("renders zero-reflow inset clear button for Input, preserves DOM node & focus while typing, and supports showClear override", async () => {
+    const { container, rerender } = await renderWithI18n(<ClearableInputHarness />);
+
+    const input = screen.getByLabelText("Query");
+    expect(container.querySelector(".field-clear-wrap")).toBeInTheDocument();
+    expect(input).not.toHaveClass("field-clear-input");
+    expect(screen.queryByRole("button", { name: "Clear query" })).not.toBeInTheDocument();
+
+    // Typing from empty -> non-empty keeps the exact input DOM element and its focus.
+    input.focus();
+    fireEvent.change(input, { target: { value: "sakura" } });
+    expect(screen.getByLabelText("Query")).toBe(input);
+    expect(input).toHaveFocus();
+    expect(input).toHaveClass("field-clear-input");
+
+    const clearBtn = screen.getByRole("button", { name: "Clear query" });
+    expect(clearBtn).toHaveClass("field-clear-btn");
+    expect(clearBtn).toHaveAttribute("title", "Clear query");
+    expect(clearBtn.querySelector("svg.icon-sm")).toBeInTheDocument();
+
+    // Clicking clear empties value and restores focus to input.
+    fireEvent.click(clearBtn);
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Clear query" })).not.toBeInTheDocument();
+
+    // showClear={true} forces clear button even when empty; disabled disables clear button.
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ClearableInputHarness disabled showClear />
+      </I18nextProvider>,
+    );
+    expect(screen.getByLabelText("Query")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear query" })).toBeDisabled();
+  });
+
+  it("renders multiline inset clear button for Textarea, forwards React 19 refs, and falls back to common Clear label", async () => {
+    const inputObjRef = createRef<HTMLInputElement>();
+    const textareaObjRef = createRef<HTMLTextAreaElement>();
+    let callbackTextarea: HTMLTextAreaElement | null = null;
+    const onClearDefault = vi.fn();
+
+    const { container } = await renderWithI18n(
+      <>
+        <FormField>
+          <FormField.Label>Default Clear</FormField.Label>
+          <FormField.Input
+            ref={inputObjRef}
+            value="abc"
+            onChange={vi.fn()}
+            onClear={onClearDefault}
+          />
+        </FormField>
+        <ClearableTextareaHarness />
+        <FormField>
+          <FormField.Label>Ref Textarea</FormField.Label>
+          <FormField.Textarea
+            ref={(node) => {
+              callbackTextarea = node;
+              textareaObjRef.current = node;
+            }}
+          />
+        </FormField>
+      </>,
+    );
+
+    // Default clearLabel uses common:actions.clear ("Clear").
+    const defaultClear = screen.getByRole("button", { name: "Clear" });
+    expect(defaultClear).toHaveAttribute("title", "Clear");
+    fireEvent.click(defaultClear);
+    expect(onClearDefault).toHaveBeenCalledTimes(1);
+    expect(inputObjRef.current).toBeInstanceOf(HTMLInputElement);
+    expect(inputObjRef.current).toHaveFocus();
+
+    // Textarea clear button sits inside .field-clear-wrap--multiline and restores focus.
+    const multilineWrap = container.querySelector(".field-clear-wrap--multiline") as HTMLElement;
+    expect(multilineWrap).toBeInTheDocument();
+    const mnemonicTextarea = screen.getByLabelText("Mnemonic");
+    expect(mnemonicTextarea).toHaveClass("field-clear-textarea");
+    const clearMnemonicBtn = screen.getByRole("button", { name: "Clear mnemonic" });
+    expect(multilineWrap.contains(clearMnemonicBtn)).toBe(true);
+    fireEvent.click(clearMnemonicBtn);
+    expect(mnemonicTextarea).toHaveValue("");
+    expect(mnemonicTextarea).toHaveFocus();
+
+    // Callback + object ref forwarding on Textarea.
+    expect(textareaObjRef.current).toBeInstanceOf(HTMLTextAreaElement);
+    expect(callbackTextarea).toBe(textareaObjRef.current);
+  });
+});

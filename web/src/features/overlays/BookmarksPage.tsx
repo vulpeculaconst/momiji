@@ -19,6 +19,7 @@ import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   BookmarkButton,
   FormattedTime,
+  FormField,
   getTabId,
   Icon,
   type TabItem,
@@ -41,7 +42,6 @@ export function BookmarksPage() {
   const headingId = useId();
   const tabBaseId = useId();
   const tabPanelId = useId();
-  const searchId = useId();
   const kindId = useId();
   const kindLabelId = useId();
   const tagId = useId();
@@ -218,36 +218,21 @@ export function BookmarksPage() {
       >
         <div className="bookmarks-controls">
           <div className="bookmarks-controls-top">
-            <search className="bookmarks-search-field">
-              <label className="field-label" htmlFor={searchId}>
-                {t("bookmarks_page.search_label")}
-              </label>
-              <div className="bookmarks-search-wrap">
-                <input
-                  id={searchId}
-                  type="search"
-                  className="field-control bookmarks-search-input"
-                  placeholder={t("bookmarks_page.search_placeholder")}
-                  autoComplete="off"
-                  value={search.inputValue}
-                  onChange={(event) => search.handleChange(event.target.value)}
-                  onCompositionStart={search.handleCompositionStart}
-                  onCompositionEnd={(event) =>
-                    search.handleCompositionEnd(event.currentTarget.value)
-                  }
-                />
-                {search.inputValue.length > 0 && (
-                  <button
-                    type="button"
-                    className="bookmarks-search-clear"
-                    aria-label={t("common:spotlight.clear_search")}
-                    onClick={search.clear}
-                  >
-                    <Icon name="close" className="icon-sm" />
-                  </button>
-                )}
-              </div>
-            </search>
+            <FormField as="search" className="bookmarks-search-field">
+              <FormField.Label>{t("bookmarks_page.search_label")}</FormField.Label>
+              <FormField.Input
+                type="search"
+                className="bookmarks-search-input"
+                placeholder={t("bookmarks_page.search_placeholder")}
+                autoComplete="off"
+                value={search.inputValue}
+                onChange={(event) => search.handleChange(event.target.value)}
+                onCompositionStart={search.handleCompositionStart}
+                onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
+                onClear={search.clear}
+                clearLabel={t("common:spotlight.clear_search")}
+              />
+            </FormField>
           </div>
 
           <div className="bookmarks-filter-row">
