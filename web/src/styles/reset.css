@@ -1,30 +1,12 @@
 @layer reset {
-  html {
-    -webkit-text-size-adjust: 100%;
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
 
-  body,
-  main,
-  header,
-  footer,
-  section,
-  article,
-  aside,
-  nav,
-  div,
-  form,
-  fieldset,
-  input,
-  textarea,
-  select,
-  button,
-  ul,
-  ol,
-  li,
-  figure,
-  figcaption {
-    box-sizing: border-box;
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   body {

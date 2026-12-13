@@ -44,6 +44,7 @@ export function AttributionsPage() {
   });
 
   const items = attributionsQuery.data?.items ?? [];
+  const activeItems = items.filter((item) => item.active);
   const errorLookup = attributionsQuery.error
     ? resolveApiErrorTranslation(attributionsQuery.error, "common")
     : null;
@@ -55,7 +56,9 @@ export function AttributionsPage() {
           <h1 id={headingId}>{t("attributions.heading")}</h1>
           <p className="hero-lead prose">{t("attributions.lead")}</p>
           {attributionsQuery.data && (
-            <p className="attributions-count">{t("attributions.count", { count: items.length })}</p>
+            <p className="attributions-count">
+              {t("attributions.count", { count: activeItems.length })}
+            </p>
           )}
         </div>
         <Link className="btn btn-ghost" to="/lexicon/kanji">
@@ -82,20 +85,18 @@ export function AttributionsPage() {
         </div>
       )}
 
-      {!attributionsQuery.isPending && !errorLookup && items.length === 0 && (
+      {!attributionsQuery.isPending && !errorLookup && activeItems.length === 0 && (
         <p className="status-card-body">{t("attributions.empty")}</p>
       )}
 
-      {items.length > 0 && (
+      {activeItems.length > 0 && (
         <ul className="attributions-list">
-          {items.map((item) => (
+          {activeItems.map((item) => (
             <li key={item.key} className="attribution-item">
               <div className="attribution-item-head">
                 <h2>{item.name}</h2>
-                <span className={item.active ? "chip attribution-status-active" : "chip"}>
-                  {item.active
-                    ? t("attributions.status_active")
-                    : t("attributions.status_inactive")}
+                <span className="chip attribution-status-active">
+                  {t("attributions.status_active")}
                 </span>
               </div>
 

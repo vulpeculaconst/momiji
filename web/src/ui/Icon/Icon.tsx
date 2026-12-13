@@ -16,6 +16,12 @@ import LeafIcon from "../../icons/leaf.svg?react";
 import ListIcon from "../../icons/list.svg?react";
 import MomijiMarkIcon from "../../icons/momiji-mark.svg?react";
 import MoonIcon from "../../icons/moon.svg?react";
+import RikushoBorrowingIcon from "../../icons/rikusho-borrowing.svg?react";
+import RikushoCompoundIcon from "../../icons/rikusho-compound.svg?react";
+import RikushoDerivativeIcon from "../../icons/rikusho-derivative.svg?react";
+import RikushoIdeographIcon from "../../icons/rikusho-ideograph.svg?react";
+import RikushoPhoneticIcon from "../../icons/rikusho-phonetic.svg?react";
+import RikushoPictographIcon from "../../icons/rikusho-pictograph.svg?react";
 import SearchIcon from "../../icons/search.svg?react";
 import SlidersIcon from "../../icons/sliders.svg?react";
 import SunIcon from "../../icons/sun.svg?react";
@@ -38,6 +44,12 @@ const ICONS = {
   list: ListIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
+  "rikusho-borrowing": RikushoBorrowingIcon,
+  "rikusho-compound": RikushoCompoundIcon,
+  "rikusho-derivative": RikushoDerivativeIcon,
+  "rikusho-ideograph": RikushoIdeographIcon,
+  "rikusho-phonetic": RikushoPhoneticIcon,
+  "rikusho-pictograph": RikushoPictographIcon,
   search: SearchIcon,
   sliders: SlidersIcon,
   sun: SunIcon,
