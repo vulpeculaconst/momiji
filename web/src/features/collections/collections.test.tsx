@@ -1,20 +1,22 @@
 import "@testing-library/jest-dom/vitest";
-import type { CollectionDetailDTO, CollectionSummaryDTO } from "@momiji/core/api";
+import { ApiError, type CollectionDetailDTO, type CollectionSummaryDTO } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "../../../ui";
-import { AuthProvider, RequireAuth } from "../../auth";
+import { ToastProvider } from "../../ui";
+import { AuthProvider, RequireAuth } from "../auth";
+import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import {
   AddToCollectionDialog,
+  CloneCollectionDialog,
   CollectionEditPage,
   CollectionsHubPage,
   CollectionViewPage,
   ShareCollectionDialog,
-} from "../index";
+} from "./index";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -144,7 +146,7 @@ describe("Collections Feature UI", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders CollectionsHubPage tabs, tabular metadata, avatar attribution, and gates publish visibility on capability", async () => {
+  it("renders CollectionsHubPage SegmentedControl filters, concise Clear button, compound create modal, and gates publish visibility on capability", async () => {
     let role: "user" | "curator" = "user";
     const createPayloads: Array<Record<string, unknown>> = [];
 
@@ -211,21 +213,39 @@ describe("Collections Feature UI", () => {
       "data-size",
       "xs",
     );
-    // Zero lonely icon-only Clone button on Hub rows
     expect(screen.queryByRole("button", { name: "Clone" })).not.toBeInTheDocument();
 
-    // Regular user: visibility selector hidden in New collection dialog
+    // Concise "Clear" button keeps "Clear filters" aria-label and filter SegmentedControl toggles
+    const clearBtn = screen.getByRole("button", { name: "Clear filters" });
+    expect(clearBtn).toHaveTextContent("Clear");
+    expect(clearBtn).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
+    expect(clearBtn).toBeEnabled();
+    fireEvent.click(clearBtn);
+    expect(clearBtn).toBeDisabled();
+
+    // Regular user: visibility SegmentedControl hidden in New collection dialog
     fireEvent.click(screen.getByRole("button", { name: "New collection" }));
     const dialog = await screen.findByRole("dialog", { name: "Create collection" });
-    expect(within(dialog).queryByRole("combobox", { name: "Visibility" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("radiogroup", { name: "Collection type" })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("radiogroup", { name: "Visibility" }),
+    ).not.toBeInTheDocument();
 
-    // Switch to curator with collections.publish capability -> visibility selector appears
+    // Compound ModalDialog.Body / ModalDialog.Footer inside <form> (no hardcoded form="...")
+    const createSubmit = within(dialog).getByRole("button", { name: "Create collection" });
+    expect(createSubmit).not.toHaveAttribute("form");
+    expect(createSubmit.closest("form")).toBeInstanceOf(HTMLFormElement);
+
+    // Switch to curator with collections.publish capability -> visibility SegmentedControl appears
     cleanup();
     role = "curator";
     await renderCollectionsRoutes("/collections");
     fireEvent.click(await screen.findByRole("button", { name: "New collection" }));
     const curatorDialog = await screen.findByRole("dialog", { name: "Create collection" });
-    expect(within(curatorDialog).getByRole("combobox", { name: "Visibility" })).toBeInTheDocument();
+    const visGroup = within(curatorDialog).getByRole("radiogroup", { name: "Visibility" });
+    expect(visGroup).toBeInTheDocument();
+    fireEvent.click(within(visGroup).getByRole("radio", { name: "Published" }));
 
     fireEvent.change(within(curatorDialog).getByLabelText("Title"), {
       target: { value: "Spring Deck" },
@@ -236,7 +256,7 @@ describe("Collections Feature UI", () => {
       expect(createPayloads[0]).toEqual({
         kind: "deck",
         title: "Spring Deck",
-        visibility: "private",
+        visibility: "published",
       });
     });
   });
@@ -291,7 +311,6 @@ describe("Collections Feature UI", () => {
       }),
     );
 
-    // 404 View vs Edit parity
     await renderCollectionsRoutes("/collections/missing_id");
     expect(
       await screen.findByRole("heading", { name: "Collection was not found." }),
@@ -303,7 +322,6 @@ describe("Collections Feature UI", () => {
       await screen.findByRole("heading", { name: "Collection was not found." }),
     ).toBeInTheDocument();
 
-    // canEdit=false guardrail: shows read-only notice & never renders form or fires edit mutations
     cleanup();
     await renderCollectionsRoutes("/collections/col_readonly/edit");
     expect(
@@ -315,7 +333,7 @@ describe("Collections Feature UI", () => {
     expect(mutationCalls).toEqual([]);
   });
 
-  it("handles CollectionViewPage, dirty-tracked Edit Workbench Save, ReorderControls for units & items, and quiet second-line notes", async () => {
+  it("handles CollectionViewPage, dirty-tracked Edit Workbench Save with SegmentedControl & field errors, ReorderControls, and quiet second-line notes", async () => {
     let courseState = makeDetail();
     const unit1Items = [
       {
@@ -352,6 +370,7 @@ describe("Collections Feature UI", () => {
     const unitReorderBodies: string[][] = [];
     const itemReorderBodies: string[][] = [];
     const patchBodies: Array<Record<string, unknown>> = [];
+    let rejectNextUnitCreate = true;
 
     vi.stubGlobal(
       "fetch",
@@ -373,7 +392,7 @@ describe("Collections Feature UI", () => {
             displayName: "Hana",
             globalRole: "user",
             mustChangePassword: false,
-            capabilities: ["lexicon.read"],
+            capabilities: ["lexicon.read", "collections.publish"],
             createdAt: "2026-12-13T00:00:00Z",
             updatedAt: "2026-12-13T00:00:00Z",
           });
@@ -384,6 +403,23 @@ describe("Collections Feature UI", () => {
           const body = JSON.parse(rawBody) as { unitIds: string[] };
           unitReorderBodies.push(body.unitIds);
           return jsonResponse({ total: body.unitIds.length });
+        }
+        if (url.includes("/api/v1/collections/col_course/units") && method === "POST") {
+          if (rejectNextUnitCreate) {
+            rejectNextUnitCreate = false;
+            return jsonResponse(
+              {
+                code: "validation.failed",
+                message: "Invalid input.",
+                issues: [{ field: "title", code: "collection.title.required" }],
+              },
+              422,
+            );
+          }
+          return jsonResponse(
+            makeDetail({ id: "unit_3", title: "New Unit", kind: "deck", units: [] }),
+            201,
+          );
         }
         if (url.includes("/api/v1/collections/col_course") && method === "PATCH") {
           const rawBody =
@@ -436,7 +472,6 @@ describe("Collections Feature UI", () => {
       }),
     );
 
-    // Calm View on unit_1 shows note on its own quiet second line + Shubun badge
     await renderCollectionsRoutes("/collections/unit_1");
     expect(await screen.findByRole("heading", { name: "Nature Radicals" })).toBeInTheDocument();
     expect(await screen.findByText("Ocean radical + every")).toHaveClass("collection-item-note");
@@ -446,10 +481,12 @@ describe("Collections Feature UI", () => {
       "/collections/unit_1/edit",
     );
 
-    // Edit Workbench on Course: dirty-tracked Save + ReorderControls on units
     cleanup();
     await renderCollectionsRoutes("/collections/col_course/edit");
     expect(await screen.findByRole("heading", { name: "JLPT N5 Foundation" })).toBeInTheDocument();
+
+    // Visibility uses SegmentedControl on CollectionEditPage
+    expect(screen.getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
 
     const saveBtn = screen.getByRole("button", { name: "Save" });
     expect(saveBtn).toBeDisabled();
@@ -464,22 +501,33 @@ describe("Collections Feature UI", () => {
     });
     expect(await screen.findByText("Saved")).toBeInTheDocument();
 
+    // New Unit form highlights invalid field on 422
+    const unitTitleInput = screen.getByLabelText("Unit title");
+    fireEvent.change(unitTitleInput, { target: { value: "   bad" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add unit" }));
+    await waitFor(() => {
+      expect(unitTitleInput).toHaveAttribute("aria-invalid", "true");
+      expect(unitTitleInput).toHaveAttribute("aria-describedby");
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Move down: Nature Radicals" }));
     await waitFor(() => {
       expect(unitReorderBodies[0]).toEqual(["unit_2", "unit_1"]);
     });
 
-    // Edit Workbench on Unit: ReorderControls on items
     cleanup();
     await renderCollectionsRoutes("/collections/unit_1/edit");
     expect(await screen.findByText("sea")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Component kanji & radicals" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move down: sea" }));
     await waitFor(() => {
       expect(itemReorderBodies[0]).toEqual(["k_kawa", "k_umi"]);
     });
   });
 
-  it("renders AddToCollectionDialog with Course -> Units, skipEarlierUnits default checked, and formatAddItemsOutcome feedback", async () => {
+  it("renders AddToCollectionDialog with compound ModalDialog, SegmentedControl, Course -> Units, skipEarlierUnits default checked, and outcome feedback", async () => {
     const addItemBodies: Array<Record<string, unknown>> = [];
 
     vi.stubGlobal(
@@ -576,17 +624,23 @@ describe("Collections Feature UI", () => {
     const unit2Btn = await screen.findByRole("button", { name: /Unit 2: Unit B/ });
     fireEvent.click(unit2Btn);
 
+    const compGroup = screen.getByRole("radiogroup", { name: "Component kanji & radicals" });
+    fireEvent.click(within(compGroup).getByRole("radio", { name: "Direct components" }));
+
     const skipCheckbox = screen.getByRole("checkbox", {
       name: "Skip entries already covered in earlier units",
     });
     expect(skipCheckbox).toBeChecked();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const addBtn = screen.getByRole("button", { name: "Add" });
+    expect(addBtn).not.toHaveAttribute("form");
+    expect(addBtn.closest("form")).toBeInstanceOf(HTMLFormElement);
+    fireEvent.click(addBtn);
 
     await waitFor(() => {
       expect(addItemBodies[0]).toEqual({
         entries: [{ entryId: "k_umi" }],
-        includeComponents: "none",
+        includeComponents: "direct",
         skipEarlierUnits: true,
       });
     });
@@ -595,7 +649,10 @@ describe("Collections Feature UI", () => {
     expect(screen.getByText(/In Unit 1: Unit A/)).toBeInTheDocument();
   });
 
-  it("renders ShareCollectionDialog with UserAvatar members and surfaces rate-limit / validation errors", async () => {
+  it("renders ShareCollectionDialog with SegmentedControl role pickers, highlights 422 username errors without duplicate banner text, suppresses false headline on unhighlighted 422, and resets on reopen", async () => {
+    let postBehavior: "username_422" | "role_422" = "username_422";
+    const patchPayloads: Array<Record<string, unknown>> = [];
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -616,11 +673,34 @@ describe("Collections Feature UI", () => {
             ],
           });
         }
+        if (url.endsWith("/api/v1/collections/col_1/members/usr_ren") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          patchPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse({
+            userId: "usr_ren",
+            username: "ren",
+            displayName: "Ren Takahashi",
+            role: "viewer",
+            createdAt: "2026-12-13T00:00:00Z",
+          });
+        }
         if (url.endsWith("/api/v1/collections/col_1/members") && method === "POST") {
+          if (postBehavior === "username_422") {
+            return jsonResponse(
+              {
+                code: "validation.failed",
+                message: "Invalid input.",
+                issues: [{ field: "username", code: "collection.member.user_unavailable" }],
+              },
+              422,
+            );
+          }
           return jsonResponse(
             {
-              code: "collection.member.user_unavailable",
-              message: "User unavailable",
+              code: "validation.failed",
+              message: "Invalid input.",
+              issues: [{ field: "role", code: "collection.member.invalid_role" }],
             },
             422,
           );
@@ -632,13 +712,13 @@ describe("Collections Feature UI", () => {
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-    const { container } = render(
+    const tree = (open: boolean) => (
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
           <MemoryRouter>
             <ToastProvider>
               <ShareCollectionDialog
-                open={true}
+                open={open}
                 onClose={() => {}}
                 collectionId="col_1"
                 collectionTitle="Shared Deck"
@@ -646,19 +726,156 @@ describe("Collections Feature UI", () => {
             </ToastProvider>
           </MemoryRouter>
         </QueryClientProvider>
-      </I18nextProvider>,
+      </I18nextProvider>
     );
+
+    const { container, rerender } = render(tree(true));
 
     expect(await screen.findByText("Ren Takahashi")).toBeInTheDocument();
     const avatar = container.querySelector(".collection-member-identity .user-avatar");
     expect(avatar).toHaveAttribute("data-size", "sm");
     expect(avatar).toHaveTextContent("RT");
 
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ghost" } });
+    // Add member + member row both use SegmentedControl
+    expect(screen.getByRole("radiogroup", { name: "Role" })).toBeInTheDocument();
+    const rowRoleGroup = screen.getByRole("radiogroup", { name: "Role — ren" });
+    expect(rowRoleGroup).toHaveAttribute("data-size", "sm");
+    fireEvent.click(within(rowRoleGroup).getByRole("radio", { name: "Viewer" }));
+    await waitFor(() => {
+      expect(patchPayloads[0]).toEqual({ role: "viewer" });
+    });
+
+    // 422 on highlighted username field: highlights input + shows inline field-error + suppresses duplicate banner item
+    const usernameInput = screen.getByLabelText("Username");
+    fireEvent.change(usernameInput, { target: { value: "ghost" } });
     fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => {
+      expect(usernameInput).toHaveAttribute("aria-invalid", "true");
+      expect(usernameInput).toHaveAttribute("aria-describedby");
+    });
+    const dialog = screen.getByRole("dialog", { name: "Share collection" });
+    const alert = await within(dialog).findByRole("alert");
+    expect(within(alert).getByText("Please check the highlighted fields.")).toBeInTheDocument();
     expect(
-      await screen.findByText("No active user was found with that username."),
+      within(alert).queryByText("No active user was found with that username."),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("No active user was found with that username.")).toHaveLength(1);
+
+    // Close & reopen resets mutation errors and username draft
+    rerender(tree(false));
+    rerender(tree(true));
+    const reopenedDialog = screen.getByRole("dialog", { name: "Share collection" });
+    expect(within(reopenedDialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect((screen.getByLabelText("Username") as HTMLInputElement).value).toBe("");
+
+    // Unhighlighted 422 issue (role) suppresses "Please check the highlighted fields." and shows issue directly
+    postBehavior = "role_422";
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "akari" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+
+    const unhighlightedAlert = await within(reopenedDialog).findByRole("alert");
+    expect(
+      within(unhighlightedAlert).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+    expect(
+      within(unhighlightedAlert).getByText("Member role must be viewer or editor."),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Username")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("splits highlighted vs unhighlighted validation issues in OverlayErrorBanner and supports CloneCollectionDialog field errors", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    const partialErr = new ApiError({
+      status: 422,
+      code: "validation.failed",
+      message: "Invalid input.",
+      issues: [
+        { field: "title", code: "collection.title.required" },
+        { field: "kind", code: "collection.kind.invalid" },
+      ],
+    });
+
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <OverlayErrorBanner
+          error={partialErr}
+          namespace="collections"
+          highlightedFields={["title"]}
+        />
+      </I18nextProvider>,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("Please check the highlighted fields.")).toBeInTheDocument();
+    expect(within(alert).queryByText("Title is required.")).not.toBeInTheDocument();
+    expect(within(alert).getByText("Collection type must be deck or course.")).toBeInTheDocument();
+
+    // When zero issues match highlightedFields, headline is suppressed
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <OverlayErrorBanner
+          error={partialErr}
+          namespace="collections"
+          highlightedFields={["description"]}
+        />
+      </I18nextProvider>,
+    );
+    const suppressedAlert = screen.getByRole("alert");
+    expect(
+      within(suppressedAlert).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+    expect(within(suppressedAlert).getByText("Title is required.")).toBeInTheDocument();
+    expect(
+      within(suppressedAlert).getByText("Collection type must be deck or course."),
+    ).toBeInTheDocument();
+
+    // CloneCollectionDialog compound ModalDialog + 422 title highlight
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            code: "validation.failed",
+            message: "Invalid input.",
+            issues: [{ field: "title", code: "collection.title.required" }],
+          },
+          422,
+        ),
+      ),
+    );
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <CloneCollectionDialog
+              open={true}
+              onClose={() => {}}
+              collectionId="col_1"
+              initialTitle="Base"
+              initialDescription=""
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    const cloneBtn = screen.getByRole("button", { name: "Clone" });
+    expect(cloneBtn).not.toHaveAttribute("form");
+    expect(cloneBtn.closest("form")).toBeInstanceOf(HTMLFormElement);
+    fireEvent.click(cloneBtn);
+
+    const titleInput = screen.getByLabelText("New title");
+    await waitFor(() => {
+      expect(titleInput).toHaveAttribute("aria-invalid", "true");
+      expect(titleInput).toHaveAttribute("aria-describedby");
+    });
+    expect(screen.getByText("Title is required.")).toBeInTheDocument();
   });
 
   it("does not infinite-loop fetchNextPage on >200-item CollectionEditPage when page 2 fails", async () => {
@@ -737,7 +954,6 @@ describe("Collections Feature UI", () => {
     expect(await screen.findByText("Item 0")).toBeInTheDocument();
     expect(await screen.findByText("Server error. Please try again.")).toBeInTheDocument();
 
-    // Give React effect cycle extra ticks to ensure no continuous retry loop occurs.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page2Attempts).toBe(1);
   });
@@ -822,7 +1038,6 @@ describe("Collections Feature UI", () => {
       }),
     );
 
-    // 1. CollectionsHubPage tablist/tabpanel ARIA + ArrowLeft/ArrowRight
     await renderCollectionsRoutes("/collections");
     const tablist = await screen.findByRole("tablist", { name: "Collection views" });
     const tabpanel = screen.getByRole("tabpanel");
@@ -839,7 +1054,6 @@ describe("Collections Feature UI", () => {
     fireEvent.keyDown(sharedTab, { key: "ArrowLeft" });
     expect(mineTab).toHaveAttribute("aria-selected", "true");
 
-    // 2. CollectionViewPage localized badges & error inside open ConfirmDialog
     cleanup();
     await renderCollectionsRoutes("/collections/col_a");
     expect(await screen.findByText("N5")).toBeInTheDocument();
@@ -850,7 +1064,6 @@ describe("Collections Feature UI", () => {
     fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
     expect(await within(deleteDialog).findByRole("alert")).toBeInTheDocument();
 
-    // 3. CollectionEditPage unit delete error inside open ConfirmDialog
     cleanup();
     await renderCollectionsRoutes("/collections/col_course/edit");
     fireEvent.click(await screen.findByRole("button", { name: "Delete Nature Radicals" }));
@@ -858,7 +1071,6 @@ describe("Collections Feature UI", () => {
     fireEvent.click(within(unitDialog).getByRole("button", { name: "Delete" }));
     expect(await within(unitDialog).findByRole("alert")).toBeInTheDocument();
 
-    // 4. AddToCollectionDialog resets selectedTargetId on close or when collection disappears
     cleanup();
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -884,7 +1096,6 @@ describe("Collections Feature UI", () => {
     fireEvent.click(deckBBtn);
     expect(deckBBtn).toHaveAttribute("aria-pressed", "true");
 
-    // Close dialog -> resets selection back to first available (Deck A) when reopened
     rerender(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>

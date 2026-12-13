@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { ModalDialog } from "../../ui";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 
 export interface CloneCollectionDialogProps {
   open: boolean;
@@ -28,20 +29,13 @@ export function CloneCollectionDialog({
   const navigate = useNavigate();
 
   const titleId = useId();
+  const titleErrId = useId();
   const descId = useId();
+  const descErrId = useId();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [includeNotes, setIncludeNotes] = useState(true);
-
-  useEffect(() => {
-    if (open) {
-      const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
-      setTitle(candidate.slice(0, COLLECTION_LIMITS.maxTitle));
-      setDescription(initialDescription);
-      setIncludeNotes(true);
-    }
-  }, [initialDescription, initialTitle, open, t]);
 
   const cloneMutation = useMutation({
     mutationFn: () =>
@@ -57,10 +51,25 @@ export function CloneCollectionDialog({
     },
   });
 
+  const resetClone = cloneMutation.reset;
+
+  useEffect(() => {
+    resetClone();
+    if (open) {
+      const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
+      setTitle(candidate.slice(0, COLLECTION_LIMITS.maxTitle));
+      setDescription(initialDescription);
+      setIncludeNotes(true);
+    }
+  }, [initialDescription, initialTitle, open, resetClone, t]);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     cloneMutation.mutate();
   };
+
+  const hasTitleErr = hasCollectionFieldError(cloneMutation.error, "title");
+  const hasDescErr = hasCollectionFieldError(cloneMutation.error, "description");
 
   return (
     <ModalDialog
@@ -69,8 +78,65 @@ export function CloneCollectionDialog({
       busy={cloneMutation.isPending}
       size="sm"
       title={t("collections:clone_dialog.title")}
-      footer={
-        <>
+    >
+      <form onSubmit={handleSubmit}>
+        <ModalDialog.Body className="collection-dialog-form">
+          <div className="collection-field">
+            <label className="collection-field-label" htmlFor={titleId}>
+              {t("collections:clone_dialog.title_label")}
+            </label>
+            <input
+              id={titleId}
+              type="text"
+              className="field-control"
+              maxLength={COLLECTION_LIMITS.maxTitle}
+              required
+              disabled={cloneMutation.isPending}
+              aria-invalid={hasTitleErr || undefined}
+              aria-describedby={hasTitleErr ? titleErrId : undefined}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+            <CollectionFieldError id={titleErrId} error={cloneMutation.error} field="title" />
+          </div>
+
+          <div className="collection-field">
+            <label className="collection-field-label" htmlFor={descId}>
+              {t("collections:clone_dialog.description_label")}
+            </label>
+            <textarea
+              id={descId}
+              className="field-control collection-textarea"
+              maxLength={COLLECTION_LIMITS.maxDescription}
+              disabled={cloneMutation.isPending}
+              aria-invalid={hasDescErr || undefined}
+              aria-describedby={hasDescErr ? descErrId : undefined}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+            <CollectionFieldError id={descErrId} error={cloneMutation.error} field="description" />
+          </div>
+
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={includeNotes}
+              disabled={cloneMutation.isPending}
+              onChange={(event) => setIncludeNotes(event.target.checked)}
+            />
+            <span>{t("collections:clone_dialog.include_notes")}</span>
+          </label>
+
+          {cloneMutation.isError && (
+            <OverlayErrorBanner
+              error={cloneMutation.error}
+              namespace="collections"
+              highlightedFields={["title", "description"]}
+            />
+          )}
+        </ModalDialog.Body>
+
+        <ModalDialog.Footer>
           <button
             type="button"
             className="btn btn-ghost"
@@ -81,60 +147,13 @@ export function CloneCollectionDialog({
           </button>
           <button
             type="submit"
-            form="clone-collection-form"
             className="btn btn-primary"
             disabled={cloneMutation.isPending || !title.trim()}
             aria-busy={cloneMutation.isPending || undefined}
           >
             {t("collections:clone_dialog.submit")}
           </button>
-        </>
-      }
-    >
-      <form id="clone-collection-form" className="collection-dialog-form" onSubmit={handleSubmit}>
-        <div className="collection-field">
-          <label className="collection-field-label" htmlFor={titleId}>
-            {t("collections:clone_dialog.title_label")}
-          </label>
-          <input
-            id={titleId}
-            type="text"
-            className="field-control"
-            maxLength={COLLECTION_LIMITS.maxTitle}
-            required
-            disabled={cloneMutation.isPending}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </div>
-
-        <div className="collection-field">
-          <label className="collection-field-label" htmlFor={descId}>
-            {t("collections:clone_dialog.description_label")}
-          </label>
-          <textarea
-            id={descId}
-            className="field-control collection-textarea"
-            maxLength={COLLECTION_LIMITS.maxDescription}
-            disabled={cloneMutation.isPending}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={includeNotes}
-            disabled={cloneMutation.isPending}
-            onChange={(event) => setIncludeNotes(event.target.checked)}
-          />
-          <span>{t("collections:clone_dialog.include_notes")}</span>
-        </label>
-
-        {cloneMutation.isError && (
-          <OverlayErrorBanner error={cloneMutation.error} namespace="collections" />
-        )}
+        </ModalDialog.Footer>
       </form>
     </ModalDialog>
   );

@@ -1,12 +1,24 @@
 import type { GeneratedTokenLink } from "@momiji/core/auth";
 import { hasCapability } from "@momiji/core/auth";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
-import { Icon, ModalDialog, useLocaleDateFormatter, useToast } from "../../ui";
+import { apiClient } from "../../lib/api";
+import { Icon, useLocaleDateFormatter, useToast } from "../../ui";
 import { useAuth } from "../auth";
 
 export { useLocaleDateFormatter };
+
+export const ADMIN_CONFIG_QUERY_KEY = ["admin", "config"] as const;
+
+export function useAdminConfigQuery() {
+  return useQuery({
+    queryKey: ADMIN_CONFIG_QUERY_KEY,
+    queryFn: ({ signal }) => apiClient.admin.getConfig({ signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
 
 export function SettingsSidebar() {
   const { t } = useTranslation("auth");
@@ -87,33 +99,6 @@ export function SettingsLayout({
         <div className="settings-content">{children}</div>
       </div>
     </section>
-  );
-}
-
-export function SettingsDialog({
-  open,
-  title,
-  onClose,
-  preventClose = false,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  onClose: () => void;
-  preventClose?: boolean;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation("auth");
-  return (
-    <ModalDialog
-      open={open}
-      title={title}
-      busy={preventClose}
-      closeLabel={t("actions.close")}
-      onClose={onClose}
-    >
-      {children}
-    </ModalDialog>
   );
 }
 

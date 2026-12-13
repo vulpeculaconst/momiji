@@ -29,13 +29,14 @@ import {
   FormattedTime,
   Icon,
   ModalDialog,
-  ThemedSelect,
-  type ThemedSelectOption,
+  SegmentedControl,
+  type SegmentedControlOption,
   UserAvatar,
   useToast,
 } from "../../ui";
 import { useAuth } from "../auth";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 import { canPublishCollections, useDocumentTitle } from "./shared";
 
 const COLLECTIONS_PAGE_SIZE = 24;
@@ -57,10 +58,14 @@ export function CollectionsHubPage() {
   const tabBaseId = useId();
   const tabPanelId = useId();
   const searchId = useId();
+  const createKindLabelId = useId();
+  const createKindErrId = useId();
   const createTitleId = useId();
+  const createTitleErrId = useId();
   const createDescId = useId();
-  const createVisId = useId();
+  const createDescErrId = useId();
   const createVisLabelId = useId();
+  const createVisErrId = useId();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useDocumentTitle(t("collections:meta.hub_title"));
@@ -150,13 +155,38 @@ export function CollectionsHubPage() {
     },
   });
 
-  const visibilityOptions = useMemo<readonly ThemedSelectOption<CollectionVisibility>[]>(
+  const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | CollectionKind>[]>(
+    () => [
+      { value: "", label: t("collections:hub.filters.kind_all") },
+      ...COLLECTION_KINDS.map((kind) => ({
+        value: kind,
+        label: t(`collections:hub.filters.kind_${kind}`),
+      })),
+    ],
+    [t],
+  );
+
+  const kindOptions = useMemo<readonly SegmentedControlOption<CollectionKind>[]>(
+    () =>
+      COLLECTION_KINDS.map((kind) => ({
+        value: kind,
+        label: t(`collections:kind.${kind}`),
+      })),
+    [t],
+  );
+
+  const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(
     () => [
       { value: "private", label: t("collections:visibility.private") },
       { value: "published", label: t("collections:visibility.published") },
     ],
     [t],
   );
+
+  const hasCreateKindErr = hasCollectionFieldError(createMutation.error, "kind");
+  const hasCreateTitleErr = hasCollectionFieldError(createMutation.error, "title");
+  const hasCreateDescErr = hasCollectionFieldError(createMutation.error, "description");
+  const hasCreateVisErr = hasCollectionFieldError(createMutation.error, "visibility");
 
   const handleOpenCreate = () => {
     createMutation.reset();
@@ -289,38 +319,22 @@ export function CollectionsHubPage() {
             </div>
           </search>
 
-          {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
-          <div
-            className="btn-strip"
-            role="group"
-            aria-label={t("collections:hub.filters.kind_label")}
-          >
-            <button
-              type="button"
-              aria-pressed={effectiveFilters.kind === undefined}
-              onClick={() => updateFilters({ ...effectiveFilters, kind: undefined })}
-            >
-              {t("collections:hub.filters.kind_all")}
-            </button>
-            {COLLECTION_KINDS.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={effectiveFilters.kind === kind}
-                onClick={() => updateFilters({ ...effectiveFilters, kind })}
-              >
-                {t(`collections:hub.filters.kind_${kind}`)}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            mode="toggle"
+            ariaLabel={t("collections:hub.filters.kind_label")}
+            value={effectiveFilters.kind ?? ""}
+            options={kindFilterOptions}
+            onChange={(val) => updateFilters({ ...effectiveFilters, kind: val || undefined })}
+          />
 
           <button
             type="button"
             className="btn btn-ghost"
             disabled={activeFilterCount === 0}
+            aria-label={t("collections:hub.empty.clear_filters")}
             onClick={clearFilters}
           >
-            {t("collections:hub.empty.clear_filters")}
+            {t("collections:hub.filters.clear")}
           </button>
         </div>
 
@@ -440,107 +454,141 @@ export function CollectionsHubPage() {
 
       <ModalDialog
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          createMutation.reset();
+          setCreateOpen(false);
+        }}
         busy={createMutation.isPending}
         size="md"
         title={t("collections:form.create_title")}
-        footer={
-          <>
+      >
+        <form onSubmit={handleCreateSubmit}>
+          <ModalDialog.Body className="collection-dialog-form">
+            <div className="collection-field">
+              <span id={createKindLabelId} className="collection-field-label">
+                {t("collections:form.kind_label")}
+              </span>
+              <SegmentedControl
+                mode="radio"
+                ariaLabelledBy={createKindLabelId}
+                value={newKind}
+                options={kindOptions}
+                invalid={hasCreateKindErr}
+                describedBy={hasCreateKindErr ? createKindErrId : undefined}
+                disabled={createMutation.isPending}
+                onChange={setNewKind}
+              />
+              <p className="loading-indicator">{t(`collections:form.kind_${newKind}_help`)}</p>
+              <CollectionFieldError
+                id={createKindErrId}
+                error={createMutation.error}
+                field="kind"
+              />
+            </div>
+
+            <div className="collection-field">
+              <label className="collection-field-label" htmlFor={createTitleId}>
+                {t("collections:form.title_label")}
+              </label>
+              <input
+                id={createTitleId}
+                type="text"
+                className="field-control"
+                maxLength={COLLECTION_LIMITS.maxTitle}
+                placeholder={t("collections:form.title_placeholder")}
+                required
+                disabled={createMutation.isPending}
+                aria-invalid={hasCreateTitleErr || undefined}
+                aria-describedby={hasCreateTitleErr ? createTitleErrId : undefined}
+                value={newTitle}
+                onChange={(event) => setNewTitle(event.target.value)}
+              />
+              <CollectionFieldError
+                id={createTitleErrId}
+                error={createMutation.error}
+                field="title"
+              />
+            </div>
+
+            <div className="collection-field">
+              <label className="collection-field-label" htmlFor={createDescId}>
+                {t("collections:form.description_label")}
+              </label>
+              <textarea
+                id={createDescId}
+                className="field-control collection-textarea"
+                maxLength={COLLECTION_LIMITS.maxDescription}
+                placeholder={t("collections:form.description_placeholder")}
+                disabled={createMutation.isPending}
+                aria-invalid={hasCreateDescErr || undefined}
+                aria-describedby={hasCreateDescErr ? createDescErrId : undefined}
+                value={newDescription}
+                onChange={(event) => setNewDescription(event.target.value)}
+              />
+              <CollectionFieldError
+                id={createDescErrId}
+                error={createMutation.error}
+                field="description"
+              />
+            </div>
+
+            {allowPublish && (
+              <div className="collection-field">
+                <span id={createVisLabelId} className="collection-field-label">
+                  {t("collections:form.visibility_label")}
+                </span>
+                <SegmentedControl
+                  mode="radio"
+                  ariaLabelledBy={createVisLabelId}
+                  value={newVisibility}
+                  options={visibilityOptions}
+                  invalid={hasCreateVisErr}
+                  describedBy={hasCreateVisErr ? createVisErrId : undefined}
+                  disabled={createMutation.isPending}
+                  onChange={setNewVisibility}
+                />
+                <CollectionFieldError
+                  id={createVisErrId}
+                  error={createMutation.error}
+                  field="visibility"
+                />
+              </div>
+            )}
+
+            {createMutation.isError && (
+              <OverlayErrorBanner
+                error={createMutation.error}
+                namespace="collections"
+                highlightedFields={
+                  allowPublish
+                    ? ["kind", "title", "description", "visibility"]
+                    : ["kind", "title", "description"]
+                }
+              />
+            )}
+          </ModalDialog.Body>
+
+          <ModalDialog.Footer>
             <button
               type="button"
               className="btn btn-ghost"
               disabled={createMutation.isPending}
-              onClick={() => setCreateOpen(false)}
+              onClick={() => {
+                createMutation.reset();
+                setCreateOpen(false);
+              }}
             >
               {t("collections:actions.cancel")}
             </button>
             <button
               type="submit"
-              form="create-collection-form"
               className="btn btn-primary"
               disabled={createMutation.isPending || !newTitle.trim()}
               aria-busy={createMutation.isPending || undefined}
             >
               {t("collections:form.create_submit")}
             </button>
-          </>
-        }
-      >
-        <form
-          id="create-collection-form"
-          className="collection-dialog-form"
-          onSubmit={handleCreateSubmit}
-        >
-          <fieldset className="collection-field">
-            <legend className="collection-field-label">{t("collections:form.kind_label")}</legend>
-            {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
-            <div className="btn-strip" role="group" aria-label={t("collections:form.kind_label")}>
-              {COLLECTION_KINDS.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-pressed={newKind === kind}
-                  disabled={createMutation.isPending}
-                  onClick={() => setNewKind(kind)}
-                >
-                  {t(`collections:kind.${kind}`)}
-                </button>
-              ))}
-            </div>
-            <p className="loading-indicator">{t(`collections:form.kind_${newKind}_help`)}</p>
-          </fieldset>
-
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={createTitleId}>
-              {t("collections:form.title_label")}
-            </label>
-            <input
-              id={createTitleId}
-              type="text"
-              className="field-control"
-              maxLength={COLLECTION_LIMITS.maxTitle}
-              placeholder={t("collections:form.title_placeholder")}
-              required
-              disabled={createMutation.isPending}
-              value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
-            />
-          </div>
-
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={createDescId}>
-              {t("collections:form.description_label")}
-            </label>
-            <textarea
-              id={createDescId}
-              className="field-control collection-textarea"
-              maxLength={COLLECTION_LIMITS.maxDescription}
-              placeholder={t("collections:form.description_placeholder")}
-              disabled={createMutation.isPending}
-              value={newDescription}
-              onChange={(event) => setNewDescription(event.target.value)}
-            />
-          </div>
-
-          {allowPublish && (
-            <div className="collection-field">
-              <label id={createVisLabelId} className="collection-field-label" htmlFor={createVisId}>
-                {t("collections:form.visibility_label")}
-              </label>
-              <ThemedSelect
-                id={createVisId}
-                labelId={createVisLabelId}
-                value={newVisibility}
-                options={visibilityOptions}
-                disabled={createMutation.isPending}
-                onChange={setNewVisibility}
-              />
-            </div>
-          )}
-
-          {createMutation.isError && (
-            <OverlayErrorBanner error={createMutation.error} namespace="collections" />
-          )}
+          </ModalDialog.Footer>
         </form>
       </ModalDialog>
     </section>

@@ -8,12 +8,20 @@ import {
   INCLUDE_COMPONENTS_MODES,
   toCollectionListParams,
 } from "@momiji/core/collections";
+import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { Icon, ModalDialog, ThemedSelect, type ThemedSelectOption, useToast } from "../../ui";
+import {
+  Icon,
+  ModalDialog,
+  SegmentedControl,
+  type SegmentedControlOption,
+  useToast,
+} from "../../ui";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 import { useCollectionsLocale } from "./shared";
 
 export interface AddToCollectionDialogProps {
@@ -36,10 +44,11 @@ export function AddToCollectionDialog({
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  const includeCompId = useId();
   const includeCompLabelId = useId();
   const noteId = useId();
+  const noteErrId = useId();
   const quickTitleId = useId();
+  const quickTitleErrId = useId();
 
   const listParams = useMemo(
     () =>
@@ -71,57 +80,6 @@ export function AddToCollectionDialog({
   const [outcome, setOutcome] = useState<AddItemsOutcomeSummary | null>(null);
   const [creatingDeck, setCreatingDeck] = useState(false);
   const [newDeckTitle, setNewDeckTitle] = useState("");
-
-  useEffect(() => {
-    if (!open) {
-      setSelectedTargetId("");
-      setSelectedIsUnit(false);
-      setOutcome(null);
-      setNote("");
-      setIncludeComponents("none");
-      setSkipEarlierUnits(true);
-      setCreatingDeck(false);
-      setNewDeckTitle("");
-      return;
-    }
-    const isSelectedAvailable =
-      selectedTargetId.length > 0 &&
-      collections.some(
-        (col) =>
-          (col.kind === "deck" && col.id === selectedTargetId) ||
-          (col.kind === "course" && col.units.some((unit) => unit.id === selectedTargetId)),
-      );
-    if (isSelectedAvailable) {
-      return;
-    }
-    if (selectedTargetId.length > 0 && (editableQuery.isPending || editableQuery.isFetching)) {
-      return;
-    }
-    let nextTargetId = "";
-    let nextIsUnit = false;
-    for (const col of collections) {
-      if (col.kind === "deck") {
-        nextTargetId = col.id;
-        nextIsUnit = false;
-        break;
-      }
-      if (col.kind === "course" && col.units.length > 0) {
-        const firstUnit = col.units[0];
-        if (firstUnit) {
-          nextTargetId = firstUnit.id;
-          nextIsUnit = true;
-          break;
-        }
-      }
-    }
-    if (nextTargetId !== selectedTargetId) {
-      setSelectedTargetId(nextTargetId);
-      setSelectedIsUnit(nextIsUnit);
-      if (nextIsUnit) {
-        setSkipEarlierUnits(true);
-      }
-    }
-  }, [collections, editableQuery.isFetching, editableQuery.isPending, open, selectedTargetId]);
 
   const createDeckMutation = useMutation({
     mutationFn: (title: string) =>
@@ -170,7 +128,71 @@ export function AddToCollectionDialog({
     },
   });
 
-  const includeCompOptions = useMemo<readonly ThemedSelectOption<IncludeComponentsMode>[]>(
+  const resetCreateDeck = createDeckMutation.reset;
+  const resetAddItems = addItemsMutation.reset;
+
+  useEffect(() => {
+    if (!open) {
+      resetCreateDeck();
+      resetAddItems();
+      setSelectedTargetId("");
+      setSelectedIsUnit(false);
+      setOutcome(null);
+      setNote("");
+      setIncludeComponents("none");
+      setSkipEarlierUnits(true);
+      setCreatingDeck(false);
+      setNewDeckTitle("");
+      return;
+    }
+    const isSelectedAvailable =
+      selectedTargetId.length > 0 &&
+      collections.some(
+        (col) =>
+          (col.kind === "deck" && col.id === selectedTargetId) ||
+          (col.kind === "course" && col.units.some((unit) => unit.id === selectedTargetId)),
+      );
+    if (isSelectedAvailable) {
+      return;
+    }
+    if (selectedTargetId.length > 0 && (editableQuery.isPending || editableQuery.isFetching)) {
+      return;
+    }
+    let nextTargetId = "";
+    let nextIsUnit = false;
+    for (const col of collections) {
+      if (col.kind === "deck") {
+        nextTargetId = col.id;
+        nextIsUnit = false;
+        break;
+      }
+      if (col.kind === "course" && col.units.length > 0) {
+        const firstUnit = col.units[0];
+        if (firstUnit) {
+          nextTargetId = firstUnit.id;
+          nextIsUnit = true;
+          break;
+        }
+      }
+    }
+    if (nextTargetId !== selectedTargetId) {
+      setSelectedTargetId(nextTargetId);
+      setSelectedIsUnit(nextIsUnit);
+      if (nextIsUnit) {
+        setSkipEarlierUnits(true);
+      }
+    }
+  }, [
+    collections,
+    editableQuery.isFetching,
+    editableQuery.isPending,
+    open,
+    resetAddItems,
+    resetCreateDeck,
+    selectedTargetId,
+  ]);
+
+  const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
     () =>
       INCLUDE_COMPONENTS_MODES.map((mode) => ({
         value: mode,
@@ -188,8 +210,7 @@ export function AddToCollectionDialog({
     addItemsMutation.mutate();
   };
 
-  const handleCreateDeck = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleCreateDeck = () => {
     if (!newDeckTitle.trim()) {
       return;
     }
@@ -197,6 +218,8 @@ export function AddToCollectionDialog({
   };
 
   const busy = addItemsMutation.isPending || createDeckMutation.isPending;
+  const hasQuickTitleErr = hasCollectionFieldError(createDeckMutation.error, "title");
+  const hasNoteErr = hasCollectionFieldError(addItemsMutation.error, "note");
 
   return (
     <ModalDialog
@@ -206,96 +229,98 @@ export function AddToCollectionDialog({
       size="md"
       title={t("collections:add_dialog.title")}
       description={entryLabel}
-      footer={
-        <>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
-            {t("collections:actions.cancel")}
-          </button>
-          <button
-            type="submit"
-            form="add-to-collection-form"
-            className="btn btn-primary"
-            disabled={busy || !selectedTargetId}
-            aria-busy={addItemsMutation.isPending || undefined}
-          >
-            {t("collections:actions.add")}
-          </button>
-        </>
-      }
     >
-      <div className="collection-dialog-form">
-        {editableQuery.isPending && (
-          <p className="loading-indicator" role="status">
-            {t("collections:hub.loading")}
-          </p>
-        )}
+      <form onSubmit={handleSubmit}>
+        <ModalDialog.Body className="collection-dialog-form">
+          {editableQuery.isPending && (
+            <p className="loading-indicator" role="status">
+              {t("collections:hub.loading")}
+            </p>
+          )}
 
-        {editableQuery.isError && (
-          <OverlayErrorBanner error={editableQuery.error} namespace="collections" />
-        )}
+          {editableQuery.isError && (
+            <OverlayErrorBanner error={editableQuery.error} namespace="collections" />
+          )}
 
-        {!editableQuery.isPending && collections.length === 0 && !creatingDeck && (
-          <p className="prose">{t("collections:add_dialog.empty_editable")}</p>
-        )}
+          {!editableQuery.isPending && collections.length === 0 && !creatingDeck && (
+            <p className="prose">{t("collections:add_dialog.empty_editable")}</p>
+          )}
 
-        {!creatingDeck ? (
-          <div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={busy}
-              onClick={() => {
-                createDeckMutation.reset();
-                setCreatingDeck(true);
-              }}
-            >
-              <Icon name="plus" className="icon-sm" />
-              <span>{t("collections:actions.new_collection")}</span>
-            </button>
-          </div>
-        ) : (
-          <form className="collection-add-unit-form" onSubmit={handleCreateDeck}>
-            <div className="collection-field">
-              <label className="collection-field-label" htmlFor={quickTitleId}>
-                {t("collections:form.title_label")}
-              </label>
-              <input
-                id={quickTitleId}
-                type="text"
-                className="field-control"
-                maxLength={COLLECTION_LIMITS.maxTitle}
-                placeholder={t("collections:form.title_placeholder")}
-                disabled={busy}
-                value={newDeckTitle}
-                onChange={(event) => setNewDeckTitle(event.target.value)}
-              />
-            </div>
-            <OverlayErrorBanner error={createDeckMutation.error} namespace="collections" />
-            <div className="collection-save-row">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={busy || !newDeckTitle.trim()}
-              >
-                {t("collections:form.create_submit")}
-              </button>
+          {!creatingDeck ? (
+            <div>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-secondary"
                 disabled={busy}
-                onClick={() => setCreatingDeck(false)}
+                onClick={() => {
+                  createDeckMutation.reset();
+                  setCreatingDeck(true);
+                }}
               >
-                {t("collections:actions.cancel")}
+                <Icon name="plus" className="icon-sm" />
+                <span>{t("collections:actions.new_collection")}</span>
               </button>
             </div>
-          </form>
-        )}
+          ) : (
+            <div className="collection-add-unit-form">
+              <div className="collection-field">
+                <label className="collection-field-label" htmlFor={quickTitleId}>
+                  {t("collections:form.title_label")}
+                </label>
+                <input
+                  id={quickTitleId}
+                  type="text"
+                  className="field-control"
+                  maxLength={COLLECTION_LIMITS.maxTitle}
+                  placeholder={t("collections:form.title_placeholder")}
+                  disabled={busy}
+                  aria-invalid={hasQuickTitleErr || undefined}
+                  aria-describedby={hasQuickTitleErr ? quickTitleErrId : undefined}
+                  value={newDeckTitle}
+                  onChange={(event) => setNewDeckTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !isImeComposingEvent(event.nativeEvent)) {
+                      event.preventDefault();
+                      handleCreateDeck();
+                    }
+                  }}
+                />
+                <CollectionFieldError
+                  id={quickTitleErrId}
+                  error={createDeckMutation.error}
+                  field="title"
+                />
+              </div>
+              <OverlayErrorBanner
+                error={createDeckMutation.error}
+                namespace="collections"
+                highlightedFields={["title"]}
+              />
+              <div className="collection-save-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !newDeckTitle.trim()}
+                  aria-busy={createDeckMutation.isPending || undefined}
+                  onClick={handleCreateDeck}
+                >
+                  {t("collections:form.create_submit")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    createDeckMutation.reset();
+                    setCreatingDeck(false);
+                  }}
+                >
+                  {t("collections:actions.cancel")}
+                </button>
+              </div>
+            </div>
+          )}
 
-        <form
-          id="add-to-collection-form"
-          className="collection-dialog-form"
-          onSubmit={handleSubmit}
-        >
           {collections.length > 0 && (
             <div className="collection-field">
               <span className="collection-field-label">
@@ -386,16 +411,12 @@ export function AddToCollectionDialog({
 
           {entryKind === "kanji" && (
             <div className="collection-field">
-              <label
-                id={includeCompLabelId}
-                className="collection-field-label"
-                htmlFor={includeCompId}
-              >
+              <span id={includeCompLabelId} className="collection-field-label">
                 {t("collections:add_dialog.include_components_label")}
-              </label>
-              <ThemedSelect
-                id={includeCompId}
-                labelId={includeCompLabelId}
+              </span>
+              <SegmentedControl
+                mode="radio"
+                ariaLabelledBy={includeCompLabelId}
                 value={includeComponents}
                 options={includeCompOptions}
                 disabled={busy}
@@ -427,55 +448,76 @@ export function AddToCollectionDialog({
               maxLength={COLLECTION_LIMITS.maxItemNote}
               placeholder={t("collections:add_dialog.note_placeholder")}
               disabled={busy}
+              aria-invalid={hasNoteErr || undefined}
+              aria-describedby={hasNoteErr ? noteErrId : undefined}
               value={note}
               onChange={(event) => setNote(event.target.value)}
             />
+            <CollectionFieldError id={noteErrId} error={addItemsMutation.error} field="note" />
           </div>
-        </form>
 
-        {addItemsMutation.isError && (
-          <OverlayErrorBanner error={addItemsMutation.error} namespace="collections" />
-        )}
+          {addItemsMutation.isError && (
+            <OverlayErrorBanner
+              error={addItemsMutation.error}
+              namespace="collections"
+              highlightedFields={["note"]}
+            />
+          )}
 
-        {outcome && (
-          <div className="collection-outcome-box" role="status">
-            <p>
-              {outcome.componentAddedCount > 0
-                ? t("collections:outcome.added_with_components", {
-                    count: outcome.addedCount,
-                    components: outcome.componentAddedCount,
-                  })
-                : t("collections:outcome.added", { count: outcome.addedCount })}
-            </p>
-            {(outcome.skippedAlreadyPresentCount > 0 ||
-              outcome.skippedCoveredByEarlierUnitsCount > 0) && (
-              <ul className="collection-outcome-list">
-                {outcome.skippedAlreadyPresentCount > 0 && (
-                  <li>
-                    {t("collections:outcome.skipped_present", {
-                      count: outcome.skippedAlreadyPresentCount,
-                    })}
-                  </li>
-                )}
-                {outcome.skippedCoveredByEarlierUnitsCount > 0 && (
-                  <li>
-                    {t("collections:outcome.skipped_earlier", {
-                      count: outcome.skippedCoveredByEarlierUnitsCount,
-                    })}{" "}
-                    {outcome.distinctCoveringUnits
-                      .map((u) =>
-                        t("collections:items.in_unit", {
-                          title: `${t("collections:course.unit_position", { position: u.position + 1 })}: ${u.title}`,
-                        }),
-                      )
-                      .join(", ")}
-                  </li>
-                )}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
+          {outcome && (
+            <div className="collection-outcome-box" role="status">
+              <p>
+                {outcome.componentAddedCount > 0
+                  ? t("collections:outcome.added_with_components", {
+                      count: outcome.addedCount,
+                      components: outcome.componentAddedCount,
+                    })
+                  : t("collections:outcome.added", { count: outcome.addedCount })}
+              </p>
+              {(outcome.skippedAlreadyPresentCount > 0 ||
+                outcome.skippedCoveredByEarlierUnitsCount > 0) && (
+                <ul className="collection-outcome-list">
+                  {outcome.skippedAlreadyPresentCount > 0 && (
+                    <li>
+                      {t("collections:outcome.skipped_present", {
+                        count: outcome.skippedAlreadyPresentCount,
+                      })}
+                    </li>
+                  )}
+                  {outcome.skippedCoveredByEarlierUnitsCount > 0 && (
+                    <li>
+                      {t("collections:outcome.skipped_earlier", {
+                        count: outcome.skippedCoveredByEarlierUnitsCount,
+                      })}{" "}
+                      {outcome.distinctCoveringUnits
+                        .map((u) =>
+                          t("collections:items.in_unit", {
+                            title: `${t("collections:course.unit_position", { position: u.position + 1 })}: ${u.title}`,
+                          }),
+                        )
+                        .join(", ")}
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+        </ModalDialog.Body>
+
+        <ModalDialog.Footer>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+            {t("collections:actions.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !selectedTargetId}
+            aria-busy={addItemsMutation.isPending || undefined}
+          >
+            {t("collections:actions.add")}
+          </button>
+        </ModalDialog.Footer>
+      </form>
     </ModalDialog>
   );
 }

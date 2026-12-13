@@ -2,11 +2,18 @@ import "./collections.css";
 import type { CollectionMemberRole } from "@momiji/core/api";
 import { COLLECTION_MEMBER_ROLES, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { Icon, ModalDialog, ThemedSelect, type ThemedSelectOption, UserAvatar } from "../../ui";
+import {
+  Icon,
+  ModalDialog,
+  SegmentedControl,
+  type SegmentedControlOption,
+  UserAvatar,
+} from "../../ui";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 
 export interface ShareCollectionDialogProps {
   open: boolean;
@@ -25,7 +32,7 @@ export function ShareCollectionDialog({
   const queryClient = useQueryClient();
 
   const usernameId = useId();
-  const roleId = useId();
+  const usernameErrId = useId();
   const roleLabelId = useId();
 
   const [username, setUsername] = useState("");
@@ -64,7 +71,21 @@ export function ShareCollectionDialog({
     },
   });
 
-  const roleOptions = useMemo<readonly ThemedSelectOption<CollectionMemberRole>[]>(
+  const resetAddMember = addMemberMutation.reset;
+  const resetPatchMember = patchMemberMutation.reset;
+  const resetRemoveMember = removeMemberMutation.reset;
+
+  useEffect(() => {
+    resetAddMember();
+    resetPatchMember();
+    resetRemoveMember();
+    if (!open) {
+      setUsername("");
+      setRole("viewer");
+    }
+  }, [open, resetAddMember, resetPatchMember, resetRemoveMember]);
+
+  const roleOptions = useMemo<readonly SegmentedControlOption<CollectionMemberRole>[]>(
     () =>
       COLLECTION_MEMBER_ROLES.map((memberRole) => ({
         value: memberRole,
@@ -81,6 +102,8 @@ export function ShareCollectionDialog({
     patchMemberMutation.error ??
     removeMemberMutation.error ??
     membersQuery.error;
+
+  const hasUsernameError = hasCollectionFieldError(addMemberMutation.error, "username");
 
   const handleAddMember = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -121,18 +144,25 @@ export function ShareCollectionDialog({
               placeholder={t("collections:share_dialog.username_placeholder")}
               autoComplete="off"
               disabled={busy}
+              aria-invalid={hasUsernameError || undefined}
+              aria-describedby={hasUsernameError ? usernameErrId : undefined}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
+            />
+            <CollectionFieldError
+              id={usernameErrId}
+              error={addMemberMutation.error}
+              field="username"
             />
           </div>
 
           <div className="collection-field">
-            <label id={roleLabelId} className="collection-field-label" htmlFor={roleId}>
+            <span id={roleLabelId} className="collection-field-label">
               {t("collections:share_dialog.role_label")}
-            </label>
-            <ThemedSelect
-              id={roleId}
-              labelId={roleLabelId}
+            </span>
+            <SegmentedControl
+              mode="radio"
+              ariaLabelledBy={roleLabelId}
               value={role}
               options={roleOptions}
               disabled={busy}
@@ -153,7 +183,13 @@ export function ShareCollectionDialog({
           </div>
         </form>
 
-        {activeError && <OverlayErrorBanner error={activeError} namespace="collections" />}
+        {activeError && (
+          <OverlayErrorBanner
+            error={activeError}
+            namespace="collections"
+            highlightedFields={["username"]}
+          />
+        )}
 
         {membersQuery.isPending ? (
           <p className="loading-indicator" role="status">
@@ -179,7 +215,9 @@ export function ShareCollectionDialog({
                     </div>
                   </div>
                   <div className="collection-member-controls">
-                    <ThemedSelect
+                    <SegmentedControl
+                      size="sm"
+                      mode="radio"
                       ariaLabel={`${t("collections:share_dialog.role_label")} — ${member.username}`}
                       value={member.role}
                       options={roleOptions}
@@ -201,7 +239,8 @@ export function ShareCollectionDialog({
                         removeMemberMutation.mutate(member.userId);
                       }}
                     >
-                      {t("collections:share_dialog.remove_member")}
+                      <Icon name="trash" className="icon-sm" />
+                      <span>{t("collections:share_dialog.remove_member")}</span>
                     </button>
                   </div>
                 </li>

@@ -10,7 +10,7 @@ import { SettingsLayout, useLocaleDateFormatter } from "./SettingsShared";
 const ME_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 
 export function AccountSettingsPage() {
-  const { t } = useTranslation("auth");
+  const { t } = useTranslation(["auth", "common"]);
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -30,6 +30,7 @@ export function AccountSettingsPage() {
   const newPwId = useId();
   const newPwErrId = useId();
   const confirmPwId = useId();
+  const confirmPwErrId = useId();
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
@@ -112,7 +113,7 @@ export function AccountSettingsPage() {
   const handlePasswordSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (newPassword !== confirmPassword) {
-      setMismatchError(t("account.password_mismatch"));
+      setMismatchError(t("admin_users.confirm_password_mismatch"));
       return;
     }
     setMismatchError(null);
@@ -158,7 +159,10 @@ export function AccountSettingsPage() {
           </div>
         )}
 
-        <FormErrorBanner error={patchProfileMutation.error} />
+        <FormErrorBanner
+          error={patchProfileMutation.error}
+          highlightedFields={["displayName", "email"]}
+        />
 
         <form className="settings-form" onSubmit={handleProfileSubmit}>
           <div className="field-stack">
@@ -213,7 +217,8 @@ export function AccountSettingsPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={patchProfileMutation.isPending}
+              disabled={!profileDirty || patchProfileMutation.isPending}
+              aria-busy={patchProfileMutation.isPending || undefined}
             >
               {t("actions.save_profile")}
             </button>
@@ -227,7 +232,11 @@ export function AccountSettingsPage() {
           <p className="hero-lead prose">{t("account.password_lead")}</p>
         </div>
 
-        <FormErrorBanner error={changePasswordMutation.error} inlineMessage={mismatchError} />
+        <FormErrorBanner
+          error={changePasswordMutation.error}
+          inlineMessage={mismatchError ? t("common:err.validation.failed") : null}
+          highlightedFields={["currentPassword", "newPassword"]}
+        />
 
         <form className="settings-form" onSubmit={handlePasswordSubmit}>
           <div className="field-stack">
@@ -273,7 +282,10 @@ export function AccountSettingsPage() {
                 hasFieldError(changePasswordMutation.error, "newPassword") ? newPwErrId : undefined
               }
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setMismatchError(null);
+                setNewPassword(e.target.value);
+              }}
             />
             <FieldErrorText
               id={newPwErrId}
@@ -293,9 +305,19 @@ export function AccountSettingsPage() {
               autoComplete="new-password"
               required
               aria-invalid={mismatchError !== null || undefined}
+              aria-describedby={mismatchError !== null ? confirmPwErrId : undefined}
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setMismatchError(null);
+                setConfirmPassword(e.target.value);
+              }}
             />
+            {mismatchError && (
+              <p id={confirmPwErrId} className="field-error">
+                <Icon name="alert" className="icon-sm" />
+                <span>{mismatchError}</span>
+              </p>
+            )}
           </div>
 
           <div>
@@ -303,6 +325,7 @@ export function AccountSettingsPage() {
               type="submit"
               className="btn btn-primary"
               disabled={changePasswordMutation.isPending}
+              aria-busy={changePasswordMutation.isPending || undefined}
             >
               <Icon name="key" className="icon-sm" />
               <span>{t("actions.update_password")}</span>
@@ -326,7 +349,8 @@ export function AccountSettingsPage() {
                 setConfirmRevokeOthers(true);
               }}
             >
-              {t("actions.revoke_other_sessions")}
+              <Icon name="log-out" className="icon-sm" />
+              <span>{t("actions.revoke_other_sessions")}</span>
             </button>
           )}
         </div>
@@ -334,7 +358,9 @@ export function AccountSettingsPage() {
         <FormErrorBanner error={sessionsQuery.error || revokeSessionMutation.error} />
 
         {sessionsQuery.isPending ? (
-          <p className="loading-indicator">{t("status.loading")}</p>
+          <p className="loading-indicator" role="status">
+            {t("account.sessions_loading")}
+          </p>
         ) : sessions.length === 0 ? (
           <p className="status-card-body">{t("account.sessions_empty")}</p>
         ) : (
@@ -380,11 +406,12 @@ export function AccountSettingsPage() {
                   ) : (
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-danger-ghost"
                       disabled={revokeSessionMutation.isPending}
                       onClick={() => revokeSessionMutation.mutate(session.id)}
                     >
-                      {t("actions.revoke_session")}
+                      <Icon name="trash" className="icon-sm" />
+                      <span>{t("actions.revoke_session")}</span>
                     </button>
                   )}
                 </div>
@@ -402,6 +429,7 @@ export function AccountSettingsPage() {
         cancelLabel={t("actions.cancel")}
         closeLabel={t("actions.close")}
         variant="danger"
+        confirmIcon="log-out"
         busy={revokeOthersMutation.isPending}
         onConfirm={() => revokeOthersMutation.mutate()}
         onCancel={() => setConfirmRevokeOthers(false)}

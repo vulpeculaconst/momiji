@@ -28,11 +28,14 @@ import {
   ConfirmDialog,
   Icon,
   ReorderControls,
+  SegmentedControl,
+  type SegmentedControlOption,
   ThemedSelect,
   type ThemedSelectOption,
 } from "../../ui";
 import { useAuth } from "../auth";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 import { canPublishCollections, useCollectionsLocale, useDocumentTitle } from "./shared";
 
 const EDIT_ITEMS_PAGE_SIZE = 200;
@@ -147,15 +150,19 @@ function CollectionEditWorkbench({
 
   const headingId = useId();
   const titleId = useId();
+  const titleErrId = useId();
   const descId = useId();
-  const visId = useId();
+  const descErrId = useId();
   const visLabelId = useId();
+  const visErrId = useId();
   const posId = useId();
   const posLabelId = useId();
+  const posErrId = useId();
   const newUnitTitleId = useId();
+  const newUnitTitleErrId = useId();
   const newUnitDescId = useId();
+  const newUnitDescErrId = useId();
   const pickerSearchId = useId();
-  const pickerCompId = useId();
   const pickerCompLabelId = useId();
 
   const [title, setTitle] = useState(collection.title);
@@ -209,8 +216,8 @@ function CollectionEditWorkbench({
     patchMetadataMutation.mutate();
   };
 
-  const visibilityOptions = useMemo<readonly ThemedSelectOption<CollectionVisibility>[]>(() => {
-    const opts: ThemedSelectOption<CollectionVisibility>[] = [
+  const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(() => {
+    const opts: SegmentedControlOption<CollectionVisibility>[] = [
       { value: "private", label: t("collections:visibility.private") },
     ];
     if (allowPublish || collection.visibility === "published") {
@@ -421,7 +428,15 @@ function CollectionEditWorkbench({
     },
   });
 
-  const includeCompOptions = useMemo<readonly ThemedSelectOption<IncludeComponentsMode>[]>(
+  const pickerKindOptions = useMemo<readonly SegmentedControlOption<OverlayEntryKind>[]>(
+    () => [
+      { value: "kanji", label: t("lexicon:tabs.kanji") },
+      { value: "radical", label: t("lexicon:tabs.radicals") },
+    ],
+    [t],
+  );
+
+  const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
     () =>
       INCLUDE_COMPONENTS_MODES.map((mode) => ({
         value: mode,
@@ -429,6 +444,13 @@ function CollectionEditWorkbench({
       })),
     [t],
   );
+
+  const hasMetaTitleErr = hasCollectionFieldError(patchMetadataMutation.error, "title");
+  const hasMetaDescErr = hasCollectionFieldError(patchMetadataMutation.error, "description");
+  const hasMetaVisErr = hasCollectionFieldError(patchMetadataMutation.error, "visibility");
+  const hasMetaPosErr = hasCollectionFieldError(patchMetadataMutation.error, "position");
+  const hasUnitTitleErr = hasCollectionFieldError(createUnitMutation.error, "title");
+  const hasUnitDescErr = hasCollectionFieldError(createUnitMutation.error, "description");
 
   const existingEntrySet = useMemo(
     () => new Set(itemsDraft.map((item) => item.entry.id)),
@@ -493,11 +515,18 @@ function CollectionEditWorkbench({
               maxLength={COLLECTION_LIMITS.maxTitle}
               required
               disabled={patchMetadataMutation.isPending}
+              aria-invalid={hasMetaTitleErr || undefined}
+              aria-describedby={hasMetaTitleErr ? titleErrId : undefined}
               value={title}
               onChange={(event) => {
                 setSavedNotice(false);
                 setTitle(event.target.value);
               }}
+            />
+            <CollectionFieldError
+              id={titleErrId}
+              error={patchMetadataMutation.error}
+              field="title"
             />
           </div>
 
@@ -510,29 +539,43 @@ function CollectionEditWorkbench({
               className="field-control collection-textarea"
               maxLength={COLLECTION_LIMITS.maxDescription}
               disabled={patchMetadataMutation.isPending}
+              aria-invalid={hasMetaDescErr || undefined}
+              aria-describedby={hasMetaDescErr ? descErrId : undefined}
               value={description}
               onChange={(event) => {
                 setSavedNotice(false);
                 setDescription(event.target.value);
               }}
             />
+            <CollectionFieldError
+              id={descErrId}
+              error={patchMetadataMutation.error}
+              field="description"
+            />
           </div>
 
           {!isChildUnit && collection.permissions.canChangeVisibility && (
             <div className="collection-field">
-              <label id={visLabelId} className="collection-field-label" htmlFor={visId}>
+              <span id={visLabelId} className="collection-field-label">
                 {t("collections:form.visibility_label")}
-              </label>
-              <ThemedSelect
-                id={visId}
-                labelId={visLabelId}
+              </span>
+              <SegmentedControl
+                mode="radio"
+                ariaLabelledBy={visLabelId}
                 value={visibility}
                 options={visibilityOptions}
+                invalid={hasMetaVisErr}
+                describedBy={hasMetaVisErr ? visErrId : undefined}
                 disabled={patchMetadataMutation.isPending}
                 onChange={(val) => {
                   setSavedNotice(false);
                   setVisibility(val);
                 }}
+              />
+              <CollectionFieldError
+                id={visErrId}
+                error={patchMetadataMutation.error}
+                field="visibility"
               />
             </div>
           )}
@@ -547,17 +590,32 @@ function CollectionEditWorkbench({
                 labelId={posLabelId}
                 value={String(position)}
                 options={positionOptions}
+                invalid={hasMetaPosErr}
+                describedBy={hasMetaPosErr ? posErrId : undefined}
                 disabled={patchMetadataMutation.isPending}
                 onChange={(val) => {
                   setSavedNotice(false);
                   setPosition(Number.parseInt(val, 10));
                 }}
               />
+              <CollectionFieldError
+                id={posErrId}
+                error={patchMetadataMutation.error}
+                field="position"
+              />
             </div>
           )}
 
           {patchMetadataMutation.isError && (
-            <OverlayErrorBanner error={patchMetadataMutation.error} namespace="collections" />
+            <OverlayErrorBanner
+              error={patchMetadataMutation.error}
+              namespace="collections"
+              highlightedFields={
+                isChildUnit
+                  ? ["title", "description", "position"]
+                  : ["title", "description", "visibility"]
+              }
+            />
           )}
 
           <div className="collection-save-row">
@@ -703,8 +761,15 @@ function CollectionEditWorkbench({
                 maxLength={COLLECTION_LIMITS.maxTitle}
                 placeholder={t("collections:course.unit_title_placeholder")}
                 disabled={createUnitMutation.isPending}
+                aria-invalid={hasUnitTitleErr || undefined}
+                aria-describedby={hasUnitTitleErr ? newUnitTitleErrId : undefined}
                 value={newUnitTitle}
                 onChange={(event) => setNewUnitTitle(event.target.value)}
+              />
+              <CollectionFieldError
+                id={newUnitTitleErrId}
+                error={createUnitMutation.error}
+                field="title"
               />
             </div>
             <div className="collection-field">
@@ -717,18 +782,30 @@ function CollectionEditWorkbench({
                 className="field-control"
                 maxLength={COLLECTION_LIMITS.maxDescription}
                 disabled={createUnitMutation.isPending}
+                aria-invalid={hasUnitDescErr || undefined}
+                aria-describedby={hasUnitDescErr ? newUnitDescErrId : undefined}
                 value={newUnitDesc}
                 onChange={(event) => setNewUnitDesc(event.target.value)}
               />
+              <CollectionFieldError
+                id={newUnitDescErrId}
+                error={createUnitMutation.error}
+                field="description"
+              />
             </div>
             {createUnitMutation.isError && (
-              <OverlayErrorBanner error={createUnitMutation.error} namespace="collections" />
+              <OverlayErrorBanner
+                error={createUnitMutation.error}
+                namespace="collections"
+                highlightedFields={["title", "description"]}
+              />
             )}
             <div>
               <button
                 type="submit"
                 className="btn btn-secondary"
                 disabled={createUnitMutation.isPending || !newUnitTitle.trim()}
+                aria-busy={createUnitMutation.isPending || undefined}
               >
                 <Icon name="plus" className="icon-sm" />
                 <span>{t("collections:course.add_unit")}</span>
@@ -774,33 +851,16 @@ function CollectionEditWorkbench({
 
           <div className="collection-picker-panel">
             <div className="collection-picker-controls">
-              {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
-              <div
-                className="btn-strip"
-                role="group"
-                aria-label={t("collections:items.kind_filter_label")}
-              >
-                <button
-                  type="button"
-                  aria-pressed={pickerKind === "kanji"}
-                  onClick={() => {
-                    setPickerKind("kanji");
-                    setPickerOutcome(null);
-                  }}
-                >
-                  {t("lexicon:tabs.kanji")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={pickerKind === "radical"}
-                  onClick={() => {
-                    setPickerKind("radical");
-                    setPickerOutcome(null);
-                  }}
-                >
-                  {t("lexicon:tabs.radicals")}
-                </button>
-              </div>
+              <SegmentedControl
+                mode="toggle"
+                ariaLabel={t("collections:items.kind_filter_label")}
+                value={pickerKind}
+                options={pickerKindOptions}
+                onChange={(nextKind) => {
+                  setPickerKind(nextKind);
+                  setPickerOutcome(null);
+                }}
+              />
 
               <search className="collections-search-field">
                 <label className="visually-hidden" htmlFor={pickerSearchId}>
@@ -829,16 +889,12 @@ function CollectionEditWorkbench({
 
               {pickerKind === "kanji" && (
                 <div className="collection-field">
-                  <label
-                    id={pickerCompLabelId}
-                    className="collection-field-label"
-                    htmlFor={pickerCompId}
-                  >
+                  <span id={pickerCompLabelId} className="collection-field-label">
                     {t("collections:add_dialog.include_components_label")}
-                  </label>
-                  <ThemedSelect
-                    id={pickerCompId}
-                    labelId={pickerCompLabelId}
+                  </span>
+                  <SegmentedControl
+                    mode="radio"
+                    ariaLabelledBy={pickerCompLabelId}
                     value={pickerIncludeComponents}
                     options={includeCompOptions}
                     onChange={setPickerIncludeComponents}
@@ -1038,6 +1094,7 @@ function CollectionEditWorkbench({
                             type="submit"
                             className="btn btn-primary"
                             disabled={patchItemNoteMutation.isPending}
+                            aria-busy={patchItemNoteMutation.isPending || undefined}
                           >
                             {t("collections:items.save_note")}
                           </button>

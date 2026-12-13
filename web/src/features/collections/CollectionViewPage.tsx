@@ -12,6 +12,8 @@ import {
   ConfirmDialog,
   FormattedTime,
   Icon,
+  SegmentedControl,
+  type SegmentedControlOption,
   UserAvatar,
   useToast,
 } from "../../ui";
@@ -95,6 +97,14 @@ export function CollectionViewPage() {
   const itemTotal = itemsQuery.data?.pages[0]?.total ?? 0;
 
   const entryIds = useMemo(() => items.map((item) => item.entry.id), [items]);
+  const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | OverlayEntryKind>[]>(
+    () => [
+      { value: "", label: t("collections:hub.filters.kind_all") },
+      { value: "kanji", label: t("overlays:bookmarks_page.kind_kanji") },
+      { value: "radical", label: t("overlays:bookmarks_page.kind_radical") },
+    ],
+    [t],
+  );
   const { badgeMap } = useOverlayBadgesLookup(entryIds, isAuthenticated && isDeckOrUnit);
 
   const subscribeMutation = useMutation({
@@ -373,34 +383,13 @@ export function CollectionViewPage() {
               </div>
             </search>
 
-            {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
-            <div
-              className="btn-strip"
-              role="group"
-              aria-label={t("collections:items.kind_filter_label")}
-            >
-              <button
-                type="button"
-                aria-pressed={kindFilter === ""}
-                onClick={() => setKindFilter("")}
-              >
-                {t("collections:hub.filters.kind_all")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={kindFilter === "kanji"}
-                onClick={() => setKindFilter("kanji")}
-              >
-                {t("overlays:bookmarks_page.kind_kanji")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={kindFilter === "radical"}
-                onClick={() => setKindFilter("radical")}
-              >
-                {t("overlays:bookmarks_page.kind_radical")}
-              </button>
-            </div>
+            <SegmentedControl
+              mode="toggle"
+              ariaLabel={t("collections:items.kind_filter_label")}
+              value={kindFilter}
+              options={kindFilterOptions}
+              onChange={setKindFilter}
+            />
           </div>
 
           {itemsQuery.isError && (

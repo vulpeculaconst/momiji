@@ -1,28 +1,42 @@
 import "./settings.css";
 import type { AdminPatchUserInput } from "@momiji/core/api";
-import type { AdminUser, GeneratedTokenLink, GlobalRole } from "@momiji/core/auth";
+import {
+  type AdminUser,
+  formatTtlDuration,
+  type GeneratedTokenLink,
+  type GlobalRole,
+} from "@momiji/core/auth";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
-import { Icon, useToast } from "../../ui";
+import {
+  ConfirmDialog,
+  Icon,
+  ModalDialog,
+  SegmentedControl,
+  type SegmentedControlOption,
+  ThemedSelect,
+  type ThemedSelectOption,
+  UserAvatar,
+  useToast,
+} from "../../ui";
 import { FieldErrorText, FormErrorBanner, hasFieldError, ME_QUERY_KEY, useAuth } from "../auth";
 import {
   CopyOnceLinkBox,
-  SettingsDialog,
   SettingsLayout,
+  useAdminConfigQuery,
   useLocaleDateFormatter,
 } from "./SettingsShared";
 
 const ADMIN_USERS_QUERY_KEY = ["admin", "users"] as const;
 
-const RESET_TTL_OPTIONS = [
-  { value: "", key: "admin_users.ttl_default" },
-  { value: "900", key: "admin_users.ttl_15m" },
-  { value: "3600", key: "admin_users.ttl_1h" },
-  { value: "86400", key: "admin_users.ttl_24h" },
-  { value: "604800", key: "admin_users.ttl_7d" },
+const RESET_TTL_PRESETS = [
+  { seconds: 900, key: "admin_users.ttl_15m" },
+  { seconds: 3600, key: "admin_users.ttl_1h" },
+  { seconds: 86_400, key: "admin_users.ttl_24h" },
+  { seconds: 604_800, key: "admin_users.ttl_7d" },
 ] as const;
 
 interface CreateUserVars {
@@ -92,7 +106,8 @@ export function AdminUsersPage() {
   const headingId = useId();
   const searchId = useId();
   const roleFilterId = useId();
-  const statusFilterId = useId();
+  const roleFilterLabelId = useId();
+  const statusFilterLabelId = useId();
 
   const createUsernameId = useId();
   const createUsernameErrId = useId();
@@ -100,21 +115,24 @@ export function AdminUsersPage() {
   const createDisplayNameErrId = useId();
   const createEmailId = useId();
   const createEmailErrId = useId();
-  const createRoleId = useId();
+  const createRoleLabelId = useId();
   const createRoleErrId = useId();
+  const createCredentialModeLabelId = useId();
   const createPasswordId = useId();
   const createPasswordErrId = useId();
   const createResetTtlId = useId();
+  const createResetTtlLabelId = useId();
   const createResetTtlErrId = useId();
 
   const editDisplayNameId = useId();
   const editDisplayNameErrId = useId();
   const editEmailId = useId();
   const editEmailErrId = useId();
-  const editRoleId = useId();
+  const editRoleLabelId = useId();
   const editRoleErrId = useId();
 
   const mintResetTtlId = useId();
+  const mintResetTtlLabelId = useId();
   const mintResetTtlErrId = useId();
 
   const [committedSearch, setCommittedSearch] = useState<string | undefined>(undefined);
@@ -158,6 +176,80 @@ export function AdminUsersPage() {
   useEffect(() => {
     document.title = t("admin_users.meta_title");
   }, [t]);
+
+  const adminConfigQuery = useAdminConfigQuery();
+
+  const roleFilterOptions = useMemo<readonly ThemedSelectOption<"" | GlobalRole>[]>(
+    () => [
+      { value: "", label: t("admin_users.all_roles") },
+      { value: "user", label: t("roles.user") },
+      { value: "curator", label: t("roles.curator") },
+      { value: "admin", label: t("roles.admin") },
+    ],
+    [t],
+  );
+
+  const statusFilterOptions = useMemo<
+    readonly SegmentedControlOption<"" | "active" | "disabled">[]
+  >(
+    () => [
+      { value: "", label: t("admin_users.all_statuses") },
+      { value: "active", label: t("admin_users.status_active") },
+      { value: "disabled", label: t("admin_users.status_disabled") },
+    ],
+    [t],
+  );
+
+  const globalRoleOptions = useMemo<readonly SegmentedControlOption<GlobalRole>[]>(
+    () => [
+      { value: "user", label: t("roles.user") },
+      { value: "curator", label: t("roles.curator") },
+      { value: "admin", label: t("roles.admin") },
+    ],
+    [t],
+  );
+
+  const credentialModeOptions = useMemo<readonly SegmentedControlOption<"password" | "reset">[]>(
+    () => [
+      { value: "password", label: t("admin_users.credential_mode_password") },
+      { value: "reset", label: t("admin_users.credential_mode_reset") },
+    ],
+    [t],
+  );
+
+  const resetTtlOptions = useMemo<readonly ThemedSelectOption<string>[]>(() => {
+    const config = adminConfigQuery.data;
+    const defaultLabel = config
+      ? t("admin_users.ttl_default_value", {
+          duration: formatTtlDuration(config.resetLinkDefaultTtlSeconds),
+        })
+      : t("admin_users.ttl_default");
+    const options: ThemedSelectOption<string>[] = [{ value: "", label: defaultLabel }];
+
+    if (!config) {
+      for (const preset of RESET_TTL_PRESETS) {
+        options.push({ value: String(preset.seconds), label: t(preset.key) });
+      }
+      return options;
+    }
+
+    const maxSeconds = config.resetLinkMaxTtlSeconds;
+    const defaultSeconds = config.resetLinkDefaultTtlSeconds;
+    const keptSeconds = new Set<number>();
+
+    for (const preset of RESET_TTL_PRESETS) {
+      if (preset.seconds <= maxSeconds && preset.seconds !== defaultSeconds) {
+        options.push({ value: String(preset.seconds), label: t(preset.key) });
+        keptSeconds.add(preset.seconds);
+      }
+    }
+
+    if (maxSeconds > 0 && maxSeconds !== defaultSeconds && !keptSeconds.has(maxSeconds)) {
+      options.push({ value: String(maxSeconds), label: formatTtlDuration(maxSeconds) });
+    }
+
+    return options;
+  }, [adminConfigQuery.data, t]);
 
   const usersQuery = useInfiniteQuery({
     queryKey: [
@@ -301,7 +393,7 @@ export function AdminUsersPage() {
             setCreateOpen(true);
           }}
         >
-          <Icon name="user" className="icon-sm" />
+          <Icon name="plus" className="icon-sm" />
           <span>{t("admin_users.create_button")}</span>
         </button>
       }
@@ -330,36 +422,29 @@ export function AdminUsersPage() {
         </div>
 
         <div className="field-stack">
-          <label className="field-label" htmlFor={roleFilterId}>
+          <label id={roleFilterLabelId} className="field-label" htmlFor={roleFilterId}>
             {t("admin_users.role_filter")}
           </label>
-          <select
+          <ThemedSelect
             id={roleFilterId}
-            className="field-control"
+            labelId={roleFilterLabelId}
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as "" | GlobalRole)}
-          >
-            <option value="">{t("admin_users.all_roles")}</option>
-            <option value="user">{t("roles.user")}</option>
-            <option value="curator">{t("roles.curator")}</option>
-            <option value="admin">{t("roles.admin")}</option>
-          </select>
+            options={roleFilterOptions}
+            onChange={setRoleFilter}
+          />
         </div>
 
         <div className="field-stack">
-          <label className="field-label" htmlFor={statusFilterId}>
+          <span id={statusFilterLabelId} className="field-label">
             {t("admin_users.status_filter")}
-          </label>
-          <select
-            id={statusFilterId}
-            className="field-control"
+          </span>
+          <SegmentedControl
+            mode="toggle"
+            ariaLabelledBy={statusFilterLabelId}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as "" | "active" | "disabled")}
-          >
-            <option value="">{t("admin_users.all_statuses")}</option>
-            <option value="active">{t("admin_users.status_active")}</option>
-            <option value="disabled">{t("admin_users.status_disabled")}</option>
-          </select>
+            options={statusFilterOptions}
+            onChange={setStatusFilter}
+          />
         </div>
       </div>
 
@@ -370,38 +455,47 @@ export function AdminUsersPage() {
       <FormErrorBanner error={usersQuery.error} />
 
       {usersQuery.isPending && items.length === 0 ? (
-        <p className="loading-indicator">{t("status.loading")}</p>
+        <p className="loading-indicator" role="status">
+          {t("admin_users.loading")}
+        </p>
       ) : items.length === 0 ? (
         <p className="status-card-body">{t("admin_users.empty")}</p>
       ) : (
         <ul className="settings-list">
           {items.map((account) => (
             <li key={account.id} className="settings-row">
-              <div className="settings-row-main">
-                <div className="settings-row-title">
-                  <span>{account.username}</span>
-                  {account.displayName && account.displayName !== account.username && (
-                    <span className="field-hint">({account.displayName})</span>
-                  )}
-                  <span className="badge badge-muted">{t(`roles.${account.globalRole}`)}</span>
-                  {account.disabledAt ? (
-                    <span className="badge badge-danger">{t("admin_users.status_disabled")}</span>
-                  ) : (
-                    <span className="badge badge-success">{t("admin_users.status_active")}</span>
-                  )}
-                  {account.mustChangePassword && (
-                    <span className="badge">{t("admin_users.must_change_badge")}</span>
-                  )}
-                </div>
-                <div className="settings-row-meta">
-                  {account.email && <span>{account.email}</span>}
-                  {account.lastLoginAt ? (
-                    <time dateTime={account.lastLoginAt}>
-                      {t("admin_users.last_login", { date: formatDate(account.lastLoginAt) })}
-                    </time>
-                  ) : (
-                    <span>{t("admin_users.never_logged_in")}</span>
-                  )}
+              <div className="settings-user-identity">
+                <UserAvatar
+                  username={account.username}
+                  displayName={account.displayName}
+                  size="sm"
+                />
+                <div className="settings-row-main">
+                  <div className="settings-row-title">
+                    <span>{account.displayName?.trim() || account.username}</span>
+                    <span className="settings-profile-username">
+                      @<span>{account.username}</span>
+                    </span>
+                    <span className="badge badge-muted">{t(`roles.${account.globalRole}`)}</span>
+                    {account.disabledAt ? (
+                      <span className="badge badge-danger">{t("admin_users.status_disabled")}</span>
+                    ) : (
+                      <span className="badge badge-success">{t("admin_users.status_active")}</span>
+                    )}
+                    {account.mustChangePassword && (
+                      <span className="badge">{t("admin_users.must_change_badge")}</span>
+                    )}
+                  </div>
+                  <div className="settings-row-meta">
+                    {account.email && <span>{account.email}</span>}
+                    {account.lastLoginAt ? (
+                      <time dateTime={account.lastLoginAt}>
+                        {t("admin_users.last_login", { date: formatDate(account.lastLoginAt) })}
+                      </time>
+                    ) : (
+                      <span>{t("admin_users.never_logged_in")}</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -411,7 +505,8 @@ export function AdminUsersPage() {
                   className="btn btn-secondary"
                   onClick={() => openEdit(account)}
                 >
-                  {t("admin_users.edit_action")}
+                  <Icon name="pencil" className="icon-sm" />
+                  <span>{t("admin_users.edit_action")}</span>
                 </button>
                 <button
                   type="button"
@@ -424,17 +519,19 @@ export function AdminUsersPage() {
                     resetLinkMutation.reset();
                   }}
                 >
-                  {t("admin_users.reset_link_action")}
+                  <Icon name="key" className="icon-sm" />
+                  <span>{t("admin_users.reset_link_action")}</span>
                 </button>
                 <button
                   type="button"
-                  className="btn btn-danger"
+                  className="btn btn-danger-ghost"
                   onClick={() => {
                     revokeSessionsMutation.reset();
                     setRevokeTarget(account);
                   }}
                 >
-                  {t("admin_users.revoke_sessions_action")}
+                  <Icon name="log-out" className="icon-sm" />
+                  <span>{t("admin_users.revoke_sessions_action")}</span>
                 </button>
               </div>
             </li>
@@ -455,10 +552,12 @@ export function AdminUsersPage() {
         </div>
       )}
 
-      <SettingsDialog
+      <ModalDialog
         open={createOpen}
         title={t("admin_users.create_dialog_title")}
-        preventClose={createMutation.isPending}
+        busy={createMutation.isPending}
+        size="md"
+        closeLabel={t("actions.close")}
         onClose={() => {
           setCreateOpen(false);
           resetCreateForm();
@@ -466,12 +565,14 @@ export function AdminUsersPage() {
       >
         {createdResetLink ? (
           <>
-            <CopyOnceLinkBox
-              heading={t("admin_users.generated_link_heading")}
-              note={t("admin_users.generated_link_once_note")}
-              link={createdResetLink}
-            />
-            <div className="settings-dialog-actions">
+            <ModalDialog.Body>
+              <CopyOnceLinkBox
+                heading={t("admin_users.generated_link_heading")}
+                note={t("admin_users.generated_link_once_note")}
+                link={createdResetLink}
+              />
+            </ModalDialog.Body>
+            <ModalDialog.Footer>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -482,11 +583,10 @@ export function AdminUsersPage() {
               >
                 {t("actions.close")}
               </button>
-            </div>
+            </ModalDialog.Footer>
           </>
         ) : (
           <form
-            className="auth-form"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               createMutation.mutate({
@@ -501,190 +601,197 @@ export function AdminUsersPage() {
               });
             }}
           >
-            <FormErrorBanner error={createMutation.error} />
-
-            <div className="field-stack">
-              <label className="field-label" htmlFor={createUsernameId}>
-                {t("fields.username")}
-              </label>
-              <input
-                id={createUsernameId}
-                type="text"
-                className="field-control"
-                required
-                aria-invalid={hasFieldError(createMutation.error, "username") || undefined}
-                aria-describedby={
-                  hasFieldError(createMutation.error, "username") ? createUsernameErrId : undefined
-                }
-                value={createUsername}
-                onChange={(e) => setCreateUsername(e.target.value)}
-              />
-              <FieldErrorText
-                id={createUsernameErrId}
+            <ModalDialog.Body>
+              <FormErrorBanner
                 error={createMutation.error}
-                field="username"
-              />
-            </div>
-
-            <div className="field-stack">
-              <label className="field-label" htmlFor={createDisplayNameId}>
-                {t("fields.display_name_optional")}
-              </label>
-              <input
-                id={createDisplayNameId}
-                type="text"
-                className="field-control"
-                aria-invalid={hasFieldError(createMutation.error, "displayName") || undefined}
-                aria-describedby={
-                  hasFieldError(createMutation.error, "displayName")
-                    ? createDisplayNameErrId
-                    : undefined
+                highlightedFields={
+                  createCredentialMode === "password"
+                    ? ["username", "displayName", "email", "globalRole", "password"]
+                    : ["username", "displayName", "email", "globalRole", "resetLinkTtlSeconds"]
                 }
-                value={createDisplayName}
-                onChange={(e) => setCreateDisplayName(e.target.value)}
               />
-              <FieldErrorText
-                id={createDisplayNameErrId}
-                error={createMutation.error}
-                field="displayName"
-              />
-            </div>
 
-            <div className="field-stack">
-              <label className="field-label" htmlFor={createEmailId}>
-                {t("fields.email_optional")}
-              </label>
-              <input
-                id={createEmailId}
-                type="email"
-                className="field-control"
-                aria-invalid={hasFieldError(createMutation.error, "email") || undefined}
-                aria-describedby={
-                  hasFieldError(createMutation.error, "email") ? createEmailErrId : undefined
-                }
-                value={createEmail}
-                onChange={(e) => setCreateEmail(e.target.value)}
-              />
-              <FieldErrorText id={createEmailErrId} error={createMutation.error} field="email" />
-            </div>
-
-            <div className="field-stack">
-              <label className="field-label" htmlFor={createRoleId}>
-                {t("fields.role")}
-              </label>
-              <select
-                id={createRoleId}
-                className="field-control"
-                aria-invalid={hasFieldError(createMutation.error, "globalRole") || undefined}
-                aria-describedby={
-                  hasFieldError(createMutation.error, "globalRole") ? createRoleErrId : undefined
-                }
-                value={createRole}
-                onChange={(e) => setCreateRole(e.target.value as GlobalRole)}
-              >
-                <option value="user">{t("roles.user")}</option>
-                <option value="curator">{t("roles.curator")}</option>
-                <option value="admin">{t("roles.admin")}</option>
-              </select>
-              <FieldErrorText
-                id={createRoleErrId}
-                error={createMutation.error}
-                field="globalRole"
-              />
-            </div>
-
-            <fieldset className="settings-radio-group">
-              <legend className="field-label">{t("admin_users.credential_mode_label")}</legend>
-              <label className="settings-radio-row">
-                <input
-                  type="radio"
-                  name="create-credential-mode"
-                  checked={createCredentialMode === "password"}
-                  onChange={() => setCreateCredentialMode("password")}
-                />
-                <span>{t("admin_users.credential_mode_password")}</span>
-              </label>
-              <label className="settings-radio-row">
-                <input
-                  type="radio"
-                  name="create-credential-mode"
-                  checked={createCredentialMode === "reset"}
-                  onChange={() => setCreateCredentialMode("reset")}
-                />
-                <span>{t("admin_users.credential_mode_reset")}</span>
-              </label>
-            </fieldset>
-
-            {createCredentialMode === "password" ? (
-              <>
+              <div className="settings-modal-grid">
                 <div className="field-stack">
-                  <label className="field-label" htmlFor={createPasswordId}>
-                    {t("fields.password")}
+                  <label className="field-label" htmlFor={createUsernameId}>
+                    {t("fields.username")}
                   </label>
                   <input
-                    id={createPasswordId}
-                    type="password"
+                    id={createUsernameId}
+                    type="text"
                     className="field-control"
-                    autoComplete="new-password"
                     required
-                    aria-invalid={hasFieldError(createMutation.error, "password") || undefined}
+                    aria-invalid={hasFieldError(createMutation.error, "username") || undefined}
                     aria-describedby={
-                      hasFieldError(createMutation.error, "password")
-                        ? createPasswordErrId
+                      hasFieldError(createMutation.error, "username")
+                        ? createUsernameErrId
                         : undefined
                     }
-                    value={createPassword}
-                    onChange={(e) => setCreatePassword(e.target.value)}
+                    value={createUsername}
+                    onChange={(e) => setCreateUsername(e.target.value)}
                   />
                   <FieldErrorText
-                    id={createPasswordErrId}
+                    id={createUsernameErrId}
                     error={createMutation.error}
-                    field="password"
+                    field="username"
                   />
                 </div>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={createMustChange}
-                    onChange={(e) => setCreateMustChange(e.target.checked)}
-                  />
-                  <span>{t("admin_users.must_change_checkbox")}</span>
-                </label>
-              </>
-            ) : (
-              <div className="field-stack">
-                <label className="field-label" htmlFor={createResetTtlId}>
-                  {t("fields.reset_link_ttl")}
-                </label>
-                <select
-                  id={createResetTtlId}
-                  className="field-control"
-                  aria-invalid={
-                    hasFieldError(createMutation.error, "resetLinkTtlSeconds") || undefined
-                  }
-                  aria-describedby={
-                    hasFieldError(createMutation.error, "resetLinkTtlSeconds")
-                      ? createResetTtlErrId
-                      : undefined
-                  }
-                  value={createResetTtl}
-                  onChange={(e) => setCreateResetTtl(e.target.value)}
-                >
-                  {RESET_TTL_OPTIONS.map((opt) => (
-                    <option key={opt.value || "default"} value={opt.value}>
-                      {t(opt.key)}
-                    </option>
-                  ))}
-                </select>
-                <FieldErrorText
-                  id={createResetTtlErrId}
-                  error={createMutation.error}
-                  field="resetLinkTtlSeconds"
-                />
-              </div>
-            )}
 
-            <div className="settings-dialog-actions">
+                <div className="field-stack">
+                  <label className="field-label" htmlFor={createDisplayNameId}>
+                    {t("fields.display_name_optional")}
+                  </label>
+                  <input
+                    id={createDisplayNameId}
+                    type="text"
+                    className="field-control"
+                    aria-invalid={hasFieldError(createMutation.error, "displayName") || undefined}
+                    aria-describedby={
+                      hasFieldError(createMutation.error, "displayName")
+                        ? createDisplayNameErrId
+                        : undefined
+                    }
+                    value={createDisplayName}
+                    onChange={(e) => setCreateDisplayName(e.target.value)}
+                  />
+                  <FieldErrorText
+                    id={createDisplayNameErrId}
+                    error={createMutation.error}
+                    field="displayName"
+                  />
+                </div>
+
+                <div className="field-stack settings-modal-field-full">
+                  <label className="field-label" htmlFor={createEmailId}>
+                    {t("fields.email_optional")}
+                  </label>
+                  <input
+                    id={createEmailId}
+                    type="email"
+                    className="field-control"
+                    aria-invalid={hasFieldError(createMutation.error, "email") || undefined}
+                    aria-describedby={
+                      hasFieldError(createMutation.error, "email") ? createEmailErrId : undefined
+                    }
+                    value={createEmail}
+                    onChange={(e) => setCreateEmail(e.target.value)}
+                  />
+                  <FieldErrorText
+                    id={createEmailErrId}
+                    error={createMutation.error}
+                    field="email"
+                  />
+                </div>
+
+                <div className="field-stack settings-modal-field-full">
+                  <span id={createRoleLabelId} className="field-label">
+                    {t("fields.role")}
+                  </span>
+                  <SegmentedControl
+                    mode="radio"
+                    ariaLabelledBy={createRoleLabelId}
+                    value={createRole}
+                    options={globalRoleOptions}
+                    invalid={hasFieldError(createMutation.error, "globalRole")}
+                    describedBy={
+                      hasFieldError(createMutation.error, "globalRole")
+                        ? createRoleErrId
+                        : undefined
+                    }
+                    disabled={createMutation.isPending}
+                    onChange={setCreateRole}
+                  />
+                  <FieldErrorText
+                    id={createRoleErrId}
+                    error={createMutation.error}
+                    field="globalRole"
+                  />
+                </div>
+
+                <div className="field-stack settings-modal-field-full">
+                  <span id={createCredentialModeLabelId} className="field-label">
+                    {t("admin_users.credential_mode_label")}
+                  </span>
+                  <SegmentedControl
+                    mode="radio"
+                    ariaLabelledBy={createCredentialModeLabelId}
+                    value={createCredentialMode}
+                    options={credentialModeOptions}
+                    disabled={createMutation.isPending}
+                    onChange={setCreateCredentialMode}
+                  />
+                </div>
+
+                {createCredentialMode === "password" ? (
+                  <>
+                    <div className="field-stack settings-modal-field-full">
+                      <label className="field-label" htmlFor={createPasswordId}>
+                        {t("fields.password")}
+                      </label>
+                      <input
+                        id={createPasswordId}
+                        type="password"
+                        className="field-control"
+                        autoComplete="new-password"
+                        required
+                        aria-invalid={hasFieldError(createMutation.error, "password") || undefined}
+                        aria-describedby={
+                          hasFieldError(createMutation.error, "password")
+                            ? createPasswordErrId
+                            : undefined
+                        }
+                        value={createPassword}
+                        onChange={(e) => setCreatePassword(e.target.value)}
+                      />
+                      <FieldErrorText
+                        id={createPasswordErrId}
+                        error={createMutation.error}
+                        field="password"
+                      />
+                    </div>
+                    <label className="check-row settings-modal-field-full">
+                      <input
+                        type="checkbox"
+                        checked={createMustChange}
+                        onChange={(e) => setCreateMustChange(e.target.checked)}
+                      />
+                      <span>{t("admin_users.must_change_checkbox")}</span>
+                    </label>
+                  </>
+                ) : (
+                  <div className="field-stack settings-modal-field-full">
+                    <label
+                      id={createResetTtlLabelId}
+                      className="field-label"
+                      htmlFor={createResetTtlId}
+                    >
+                      {t("fields.reset_link_ttl")}
+                    </label>
+                    <ThemedSelect
+                      id={createResetTtlId}
+                      labelId={createResetTtlLabelId}
+                      value={createResetTtl}
+                      options={resetTtlOptions}
+                      invalid={hasFieldError(createMutation.error, "resetLinkTtlSeconds")}
+                      describedBy={
+                        hasFieldError(createMutation.error, "resetLinkTtlSeconds")
+                          ? createResetTtlErrId
+                          : undefined
+                      }
+                      disabled={createMutation.isPending}
+                      onChange={setCreateResetTtl}
+                    />
+                    <FieldErrorText
+                      id={createResetTtlErrId}
+                      error={createMutation.error}
+                      field="resetLinkTtlSeconds"
+                    />
+                  </div>
+                )}
+              </div>
+            </ModalDialog.Body>
+
+            <ModalDialog.Footer>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -696,105 +803,118 @@ export function AdminUsersPage() {
               >
                 {t("actions.cancel")}
               </button>
-              <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={createMutation.isPending}
+                aria-busy={createMutation.isPending || undefined}
+              >
                 {t("actions.create_user")}
               </button>
-            </div>
+            </ModalDialog.Footer>
           </form>
         )}
-      </SettingsDialog>
+      </ModalDialog>
 
-      <SettingsDialog
+      <ModalDialog
         open={editTarget !== null}
         title={t("admin_users.edit_dialog_title", { username: editTarget?.username ?? "" })}
-        preventClose={editMutation.isPending}
+        busy={editMutation.isPending}
+        size="md"
+        closeLabel={t("actions.close")}
         onClose={() => setEditTarget(null)}
       >
-        <form className="auth-form" onSubmit={handleEditSubmit}>
-          <FormErrorBanner error={editMutation.error} />
-
-          <div className="field-stack">
-            <label className="field-label" htmlFor={editDisplayNameId}>
-              {t("fields.display_name_optional")}
-            </label>
-            <input
-              id={editDisplayNameId}
-              type="text"
-              className="field-control"
-              aria-invalid={hasFieldError(editMutation.error, "displayName") || undefined}
-              aria-describedby={
-                hasFieldError(editMutation.error, "displayName") ? editDisplayNameErrId : undefined
-              }
-              value={editDisplayName}
-              onChange={(e) => setEditDisplayName(e.target.value)}
-            />
-            <FieldErrorText
-              id={editDisplayNameErrId}
+        <form onSubmit={handleEditSubmit}>
+          <ModalDialog.Body>
+            <FormErrorBanner
               error={editMutation.error}
-              field="displayName"
+              highlightedFields={["displayName", "email", "globalRole"]}
             />
-          </div>
 
-          <div className="field-stack">
-            <label className="field-label" htmlFor={editEmailId}>
-              {t("fields.email_optional")}
-            </label>
-            <input
-              id={editEmailId}
-              type="email"
-              className="field-control"
-              aria-invalid={hasFieldError(editMutation.error, "email") || undefined}
-              aria-describedby={
-                hasFieldError(editMutation.error, "email") ? editEmailErrId : undefined
-              }
-              value={editEmail}
-              onChange={(e) => setEditEmail(e.target.value)}
-            />
-            <FieldErrorText id={editEmailErrId} error={editMutation.error} field="email" />
-          </div>
+            <div className="settings-modal-grid">
+              <div className="field-stack">
+                <label className="field-label" htmlFor={editDisplayNameId}>
+                  {t("fields.display_name_optional")}
+                </label>
+                <input
+                  id={editDisplayNameId}
+                  type="text"
+                  className="field-control"
+                  aria-invalid={hasFieldError(editMutation.error, "displayName") || undefined}
+                  aria-describedby={
+                    hasFieldError(editMutation.error, "displayName")
+                      ? editDisplayNameErrId
+                      : undefined
+                  }
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                />
+                <FieldErrorText
+                  id={editDisplayNameErrId}
+                  error={editMutation.error}
+                  field="displayName"
+                />
+              </div>
 
-          <div className="field-stack">
-            <label className="field-label" htmlFor={editRoleId}>
-              {t("fields.role")}
-            </label>
-            <select
-              id={editRoleId}
-              className="field-control"
-              disabled={isEditingSelf}
-              aria-invalid={hasFieldError(editMutation.error, "globalRole") || undefined}
-              aria-describedby={
-                hasFieldError(editMutation.error, "globalRole") ? editRoleErrId : undefined
-              }
-              value={editRole}
-              onChange={(e) => setEditRole(e.target.value as GlobalRole)}
-            >
-              <option value="user">{t("roles.user")}</option>
-              <option value="curator">{t("roles.curator")}</option>
-              <option value="admin">{t("roles.admin")}</option>
-            </select>
-            <FieldErrorText id={editRoleErrId} error={editMutation.error} field="globalRole" />
-          </div>
+              <div className="field-stack">
+                <label className="field-label" htmlFor={editEmailId}>
+                  {t("fields.email_optional")}
+                </label>
+                <input
+                  id={editEmailId}
+                  type="email"
+                  className="field-control"
+                  aria-invalid={hasFieldError(editMutation.error, "email") || undefined}
+                  aria-describedby={
+                    hasFieldError(editMutation.error, "email") ? editEmailErrId : undefined
+                  }
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                />
+                <FieldErrorText id={editEmailErrId} error={editMutation.error} field="email" />
+              </div>
 
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={editMustChange}
-              onChange={(e) => setEditMustChange(e.target.checked)}
-            />
-            <span>{t("admin_users.must_change_checkbox")}</span>
-          </label>
+              <div className="field-stack settings-modal-field-full">
+                <span id={editRoleLabelId} className="field-label">
+                  {t("fields.role")}
+                </span>
+                <SegmentedControl
+                  mode="radio"
+                  ariaLabelledBy={editRoleLabelId}
+                  value={editRole}
+                  options={globalRoleOptions}
+                  invalid={hasFieldError(editMutation.error, "globalRole")}
+                  describedBy={
+                    hasFieldError(editMutation.error, "globalRole") ? editRoleErrId : undefined
+                  }
+                  disabled={isEditingSelf || editMutation.isPending}
+                  onChange={setEditRole}
+                />
+                <FieldErrorText id={editRoleErrId} error={editMutation.error} field="globalRole" />
+              </div>
 
-          <label className="check-row">
-            <input
-              type="checkbox"
-              disabled={isEditingSelf}
-              checked={editDisabled}
-              onChange={(e) => setEditDisabled(e.target.checked)}
-            />
-            <span>{t("admin_users.disable_checkbox")}</span>
-          </label>
+              <label className="check-row settings-modal-field-full">
+                <input
+                  type="checkbox"
+                  checked={editMustChange}
+                  onChange={(e) => setEditMustChange(e.target.checked)}
+                />
+                <span>{t("admin_users.must_change_checkbox")}</span>
+              </label>
 
-          <div className="settings-dialog-actions">
+              <label className="check-row settings-modal-field-full">
+                <input
+                  type="checkbox"
+                  disabled={isEditingSelf}
+                  checked={editDisabled}
+                  onChange={(e) => setEditDisabled(e.target.checked)}
+                />
+                <span>{t("admin_users.disable_checkbox")}</span>
+              </label>
+            </div>
+          </ModalDialog.Body>
+
+          <ModalDialog.Footer>
             <button
               type="button"
               className="btn btn-ghost"
@@ -803,17 +923,24 @@ export function AdminUsersPage() {
             >
               {t("actions.cancel")}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={editMutation.isPending}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={editMutation.isPending}
+              aria-busy={editMutation.isPending || undefined}
+            >
               {t("actions.save_changes")}
             </button>
-          </div>
+          </ModalDialog.Footer>
         </form>
-      </SettingsDialog>
+      </ModalDialog>
 
-      <SettingsDialog
+      <ModalDialog
         open={resetTarget !== null}
         title={t("admin_users.reset_dialog_title")}
-        preventClose={resetLinkMutation.isPending}
+        busy={resetLinkMutation.isPending}
+        size="md"
+        closeLabel={t("actions.close")}
         onClose={() => {
           setResetTarget(null);
           setMintedResetLink(null);
@@ -821,12 +948,14 @@ export function AdminUsersPage() {
       >
         {mintedResetLink ? (
           <>
-            <CopyOnceLinkBox
-              heading={t("admin_users.generated_link_heading")}
-              note={t("admin_users.generated_link_once_note")}
-              link={mintedResetLink}
-            />
-            <div className="settings-dialog-actions">
+            <ModalDialog.Body>
+              <CopyOnceLinkBox
+                heading={t("admin_users.generated_link_heading")}
+                note={t("admin_users.generated_link_once_note")}
+                link={mintedResetLink}
+              />
+            </ModalDialog.Body>
+            <ModalDialog.Footer>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -837,11 +966,10 @@ export function AdminUsersPage() {
               >
                 {t("actions.close")}
               </button>
-            </div>
+            </ModalDialog.Footer>
           </>
         ) : (
           <form
-            className="auth-form"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               if (!resetTarget) {
@@ -853,39 +981,37 @@ export function AdminUsersPage() {
               });
             }}
           >
-            <p className="status-card-body">
-              {t("admin_users.reset_dialog_body", { username: resetTarget?.username ?? "" })}
-            </p>
-            <FormErrorBanner error={resetLinkMutation.error} />
-            <div className="field-stack">
-              <label className="field-label" htmlFor={mintResetTtlId}>
-                {t("fields.reset_link_ttl")}
-              </label>
-              <select
-                id={mintResetTtlId}
-                className="field-control"
-                aria-invalid={hasFieldError(resetLinkMutation.error, "ttlSeconds") || undefined}
-                aria-describedby={
-                  hasFieldError(resetLinkMutation.error, "ttlSeconds")
-                    ? mintResetTtlErrId
-                    : undefined
-                }
-                value={resetTtl}
-                onChange={(e) => setResetTtl(e.target.value)}
-              >
-                {RESET_TTL_OPTIONS.map((opt) => (
-                  <option key={opt.value || "default"} value={opt.value}>
-                    {t(opt.key)}
-                  </option>
-                ))}
-              </select>
-              <FieldErrorText
-                id={mintResetTtlErrId}
-                error={resetLinkMutation.error}
-                field="ttlSeconds"
-              />
-            </div>
-            <div className="settings-dialog-actions">
+            <ModalDialog.Body>
+              <p className="status-card-body">
+                {t("admin_users.reset_dialog_body", { username: resetTarget?.username ?? "" })}
+              </p>
+              <FormErrorBanner error={resetLinkMutation.error} highlightedFields={["ttlSeconds"]} />
+              <div className="field-stack">
+                <label id={mintResetTtlLabelId} className="field-label" htmlFor={mintResetTtlId}>
+                  {t("fields.reset_link_ttl")}
+                </label>
+                <ThemedSelect
+                  id={mintResetTtlId}
+                  labelId={mintResetTtlLabelId}
+                  value={resetTtl}
+                  options={resetTtlOptions}
+                  invalid={hasFieldError(resetLinkMutation.error, "ttlSeconds")}
+                  describedBy={
+                    hasFieldError(resetLinkMutation.error, "ttlSeconds")
+                      ? mintResetTtlErrId
+                      : undefined
+                  }
+                  disabled={resetLinkMutation.isPending}
+                  onChange={setResetTtl}
+                />
+                <FieldErrorText
+                  id={mintResetTtlErrId}
+                  error={resetLinkMutation.error}
+                  field="ttlSeconds"
+                />
+              </div>
+            </ModalDialog.Body>
+            <ModalDialog.Footer>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -898,47 +1024,36 @@ export function AdminUsersPage() {
                 type="submit"
                 className="btn btn-primary"
                 disabled={resetLinkMutation.isPending}
+                aria-busy={resetLinkMutation.isPending || undefined}
               >
                 {t("actions.mint_reset_link")}
               </button>
-            </div>
+            </ModalDialog.Footer>
           </form>
         )}
-      </SettingsDialog>
+      </ModalDialog>
 
-      <SettingsDialog
+      <ConfirmDialog
         open={revokeTarget !== null}
         title={t("admin_users.revoke_sessions_title", { username: revokeTarget?.username ?? "" })}
-        preventClose={revokeSessionsMutation.isPending}
-        onClose={() => setRevokeTarget(null)}
+        description={t("admin_users.revoke_sessions_body", {
+          username: revokeTarget?.username ?? "",
+        })}
+        confirmLabel={t("actions.revoke_all_sessions")}
+        cancelLabel={t("actions.cancel")}
+        closeLabel={t("actions.close")}
+        variant="danger"
+        confirmIcon="log-out"
+        busy={revokeSessionsMutation.isPending}
+        onConfirm={() => {
+          if (revokeTarget) {
+            revokeSessionsMutation.mutate({ target: revokeTarget });
+          }
+        }}
+        onCancel={() => setRevokeTarget(null)}
       >
-        <p className="status-card-body">
-          {t("admin_users.revoke_sessions_body", { username: revokeTarget?.username ?? "" })}
-        </p>
         <FormErrorBanner error={revokeSessionsMutation.error} />
-        <div className="settings-dialog-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={revokeSessionsMutation.isPending}
-            onClick={() => setRevokeTarget(null)}
-          >
-            {t("actions.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={revokeSessionsMutation.isPending}
-            onClick={() => {
-              if (revokeTarget) {
-                revokeSessionsMutation.mutate({ target: revokeTarget });
-              }
-            }}
-          >
-            {t("actions.revoke_all_sessions")}
-          </button>
-        </div>
-      </SettingsDialog>
+      </ConfirmDialog>
     </SettingsLayout>
   );
 }
