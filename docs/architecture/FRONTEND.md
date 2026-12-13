@@ -8,12 +8,16 @@ Momiji uses npm workspaces with a hard compile-time boundary between shared logi
 
 | Workspace | Package | `tsconfig` `lib` | Owns |
 | :--- | :--- | :--- | :--- |
-| `packages/core` | `@momiji/core` | `["ES2023"]` (**no `DOM`**) | `openapi-fetch` client + generated `schema.d.ts`, `ApiError` & error-lookup helpers, `i18next` `en`/`de` catalogs & parity tests, pure `theme/` & `toast/` state logic, `KeyValueStorage` adapter interface, future `ts-fsrs` / `wanakana` / offline sync queue logic |
-| `web` | `@momiji/web` | `["ES2023", "DOM", "DOM.Iterable"]` | React 19, React Router (library mode), TanStack Query, `react-i18next`, `vite-plugin-pwa`, global cascade CSS (`src/styles/`), thin colocated UI primitives (`src/ui/`), feature views (`src/features/`), standalone SVGs (`src/icons/*.svg`), `<kanji-stroke-pad>` |
+| `packages/tsconfig` | `@momiji/tsconfig` | — | Shared layered TypeScript presets (`base.json` → `core.json` / `react.json`) |
+| `packages/core` | `@momiji/core` | `["ES2023"]` (**no `DOM`**) | `openapi-fetch` client + generated `schema.d.ts`, `ApiError` & error-lookup helpers, `i18next` `en`/`de` catalogs & parity tests, pure `theme/`, `toast/`, & `version/` (`BuildInfo`) logic, `KeyValueStorage` adapter interface, future `ts-fsrs` / `wanakana` / offline sync queue logic |
+| `web` | `@momiji/web` | `["ES2023", "DOM", "DOM.Iterable"]` | React 19, React Router (library mode), TanStack Query, `react-i18next`, `vite-plugin-pwa`, global cascade CSS (`src/styles/`), thin colocated UI primitives (`src/ui/`), feature views (`src/features/`), standalone SVGs (`src/icons/*.svg`), future `<kanji-stroke-pad>` |
 
 **Rules**:
-- Never import `window`, `document`, `HTMLElement`, CSS, or React DOM inside `packages/core`. Keep presentation-independent UI state & decision logic (`theme/`, `toast/`, error translation resolution) inside `packages/core` so both Web and future Expo clients reuse it cleanly.
+- Never import `window`, `document`, `HTMLElement`, CSS, or React DOM inside `packages/core`. Keep presentation-independent UI state & decision logic (`theme/`, `toast/`, `version/`, error translation resolution) inside `packages/core` so both Web and future Expo clients reuse it cleanly.
+- Never hand-edit `packages/core/src/api/schema.d.ts` — regenerate it from Go's OpenAPI spec via `make generate`.
 - `web/src/ui/*` primitives may import `@momiji/core/*` and sibling `web/src/ui/*` primitives, **never** `web/src/features/*` or `web/src/lib/api.ts`.
+- **Linting, Formatting, Hooks & Guardrails (`biome.json`, `.editorconfig`, `.githooks/`)**: Biome v2 (`make fmt` / `make lint` / `make check`) formats and lints TS/JSX/CSS/JSON (excluding generated `packages/core/src/api/schema.d.ts` and `web/dist/`), validates React hooks and a11y, and enforces `web/src/ui/**` and `packages/core/**` import boundaries via `noRestrictedImports`. Enable staged pre-commit + pre-push checks via `make hooks`.
+- **Versioning**: Workspace `package.json` versions remain pinned to `"0.0.0"` (preserving OCI `npm ci` caching in `Containerfile`). `web/vite.config.ts` reads `MOMIJI_VERSION` (falling back to root `VERSION` → `"dev"`), `MOMIJI_COMMIT`, and `MOMIJI_BUILD_DATE` (empty default, never `Date.now()`) into `__MOMIJI_*__` build constants consumed via `web/src/lib/buildInfo.ts` and rendered calmly in `AppShell`'s footer.
 
 ---
 
@@ -23,17 +27,18 @@ Momiji uses npm workspaces with a hard compile-time boundary between shared logi
 | :--- | :--- | :--- |
 | **Server State** | TanStack Query + `@momiji/core` (`openapi-fetch`) | Fetching Kanji/radicals, course decks, due queues, and mutating server records with typed `ApiError` handling. |
 | **Offline SRS Queue & Outbox** | `KeyValueStorage` (Web: IndexedDB via `idb`; future Expo: `expo-sqlite`) + `ts-fsrs` | Caching due study cards locally and queuing review grades (`1–4`) offline, then syncing idempotently to `/api/v1/*` once online. |
-| **App Shell & Fonts Cache** | `vite-plugin-pwa` (Workbox `generateSW`, `registerType: "prompt"`) | Precaches HTML/JS/CSS/SVG/PNG app shell (excluding `/api/*` and `/healthz` from `navigateFallback`), while runtime-caching self-hosted `.woff2`/`.woff` font subsets on demand (`CacheFirst`) so initial SW install stays fast. |
+| **App Shell & Fonts Cache** | `vite-plugin-pwa` (Workbox `generateSW`, `registerType: "prompt"`) | Precaches HTML/JS/CSS/SVG/PNG app shell (excluding `/api/*` and `/healthz` from `navigateFallback`), while runtime-caching self-hosted `.woff2`/`.woff` font subsets on demand (`CacheFirst`) so initial SW install stays fast. `PwaStatus` checks `registration.update()` on `online` and throttled `visibilitychange` (15 min) while preserving prompt-only reload. |
 | **Ephemeral UI State** | Local React state (`useState` / `useReducer` / `ToastProvider`) | Card flip reveal, modal/popover open state, form input drafts, theme preference (`localStorage` + `<meta name="color-scheme">`), and transient notifications. |
 
 ---
 
 ## 3. UI Primitives, Accessibility & Editorial Layouts
 
-1. **Native Modern HTML First**:
+1. **Native Modern HTML First & Browser Support Policy**:
+   - Target **`Baseline 2024 / Newly available`** with graceful progressive enhancement (`@supports` fallbacks, `popover` fallback), and invoke the global `modern-web-guidance` skill before authoring HTML, CSS, or client-side JS.
    - Use native `<dialog>`, `popover="manual"` / `popover="auto"`, `<details>`, `<ruby>`, and `<time>` before reaching for JS libraries.
 2. **Selective Headless Primitives (`react-aria-components`)**:
-   - Reach for **`react-aria-components`** only where native HTML falls short (e.g., searchable radical/Kanji comboboxes, roving-focus filter strips, complex IME-safe listboxes)—never adopt opinionated styled UI kits (such as Astryx, MUI, or Tailwind component suites) that fight `docs/design/DESIGN.md`.
+   - Reach for **`react-aria-components`** only where native HTML falls short (e.g., searchable radical/Kanji comboboxes, roving-focus filter strips, complex IME-safe listboxes)—never adopt opinionated styled UI kits (such as MUI or Tailwind component suites) that fight `docs/design/DESIGN.md`.
 3. **Editorial Lists & Grids Over Spreadsheet Tables**:
    - Prefer bespoke editorial lists and responsive Kanji/radical tile grids with filter chips rather than dense data tables (`@tanstack/react-table` is omitted unless a future instructor admin view genuinely requires tabular grids).
 4. **Japanese IME & Study Shortcut Guards**:
@@ -47,8 +52,8 @@ Momiji uses npm workspaces with a hard compile-time boundary between shared logi
 
 - **Client-Owned UI Chrome**: Static UI translations live in `packages/core/src/i18n/locales/{en,de}/*.json` (bundled into the SPA & PWA for offline support and instant zero-reload switching).
 - **No Raw HTML in Catalogs**: Inline styled terms or `<code>` tags use `<Trans>` component placeholders (`<kanji/>`, `<openapi/>`) mapped in React TSX.
-- **API Error Localization**: Backend endpoints return `APIError` (`code`, `issues[{ field, code, params }]`), which React translates via `t([\`<ns>:err.${code}\`, \`common:err.${code}\`, "common:err.generic"], params)`.
-- **Parity Enforcement**: `packages/core/src/i18n/locales.test.ts` enforces 100% key, `{{placeholder}}`, rich-tag, and `_one`/`_other` plural parity across all locales on every `make test`.
+- **API Error Localization**: Backend endpoints return `APIError` (`code`, `issues[{ field, code, params }]`), which React resolves via `packages/core/src/i18n/errors.ts` (`resolveApiErrorTranslation` / `resolveValidationIssueTranslation`), falling back to `"common:err.validation.invalid"` for 422 field issues and `"common:err.generic"` for other API errors.
+- **Parity Enforcement**: `packages/core/src/i18n/locales.test.ts` enforces 100% key, `{{placeholder}}`, rich-tag, and `_one`/`_other` plural parity across all locales on every `make check` / `make test`.
 
 ---
 

@@ -34,9 +34,9 @@ Verify every endpoint against these standards before committing:
 
 ## 3. Contract Sync & Verification
 
-After any DTO, route, or status-code change:
+After any DTO, route, or status-code change (never hand-edit `api/openapi.yaml` or `packages/core/src/api/schema.d.ts`):
 
 ```bash
 make generate   # Exports api/openapi.yaml and updates packages/core/src/api/schema.d.ts
-make test       # Runs go test -race ./..., TypeScript checks, and Vitest suites
+make check      # Runs lint, go vet, go test -race ./..., TypeScript checks, and Vitest suites
 ```

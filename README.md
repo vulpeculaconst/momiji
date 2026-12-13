@@ -42,29 +42,48 @@ npm install
 # 2. Start hot-reload development environment (Vite on :5173 + air Go API on :8080)
 make dev
 
-# 3. Run Go race tests, TypeScript checks, and Vitest suites
-make test
+# 3. Format, lint, typecheck, and run Go + Vitest suites
+make check
 
 # 4. Build static production binary (CGO_ENABLED=0 -> ./bin/momiji)
 make build
+./bin/momiji --version
+
+# 5. (Optional) Enable zero-dependency Git hooks (.githooks)
+make hooks
+
+# 6. (Optional) Build multi-stage distroless container image (Docker or Podman)
+make image
 ```
 
-Run `make help` to list all available targets.
+Run `make help` to list all available targets (including `fmt`, `lint`, `test`, `release-check`, `hooks`, and `image`; override `CONTAINER_ENGINE=podman` if needed).
+
+## Versioning & Release Workflow
+
+- **Single source of truth**: Root `VERSION` holds bare SemVer (e.g., `0.1.0`); releases are marked with annotated Git tags (`git tag -a v0.1.0 -m "v0.1.0"`). Workspace `package.json` files stay pinned at `"0.0.0"` so Docker `npm ci` caches are never busted by version bumps.
+- **Build injection**: `Makefile` and `Containerfile` inject `MOMIJI_VERSION`, `MOMIJI_COMMIT`, `MOMIJI_BUILD_DATE`, and `MOMIJI_DIRTY` into Go (`internal/buildinfo` via `-ldflags`) and Vite (`__MOMIJI_*__` via `define`), falling back cleanly to `VERSION` / `runtime/debug.ReadBuildInfo()` when `.git/` is absent.
+- **Container runtime**: `Containerfile` (paired with `.dockerignore` for both Docker and Podman) runs as non-root `65532:65532` (`gcr.io/distroless/static-debian12:nonroot`) with `MOMIJI_ADDR=:8080` and `MOMIJI_DB_PATH=/data/momiji.db` (`VOLUME ["/data"]`, `0700` owned by `65532:65532`). Use a named volume (`-v momiji-data:/data`) or `chown 65532:65532` on a host bind mount.
 
 ## Directory Map
 
 | Path | Purpose |
 | :--- | :--- |
+| `VERSION` | Canonical bare SemVer release version (`0.1.0`) shared by Go, Vite, and OCI images |
+| `Containerfile` / `.dockerignore` | Multi-stage (`docker.io/library/node:24-alpine` → `docker.io/library/golang:1.27-alpine` → `distroless/static:nonroot`) OCI build (Docker/Podman) |
+| `.githooks/` | Zero-dependency Git `pre-commit` (staged lint/format) and `pre-push` (`make check`) hooks enabled via `make hooks` |
+| `.editorconfig` / `biome.json` | Repo-wide editor hygiene and Biome v2 TS/React/CSS/JSON formatting, linting, and import-boundary guardrails |
+| `golangci-lint.mod` / `.golangci.yml` | Isolated Go `golangci-lint` v2 toolchain (`gofumpt`, `goimports`, curated linters, `depguard` layer checks) |
 | `api/openapi.yaml` | Committed OpenAPI 3.1 contract exported from Go Huma route & DTO definitions |
-| `cmd/momiji/main.go` | Application entrypoint, dependency wiring, hardened `http.Server` lifecycle |
+| `cmd/momiji/main.go` | Application entrypoint, `--version` flag, dependency wiring, hardened `http.Server` lifecycle |
 | `cmd/openapi/main.go` | Deterministic OpenAPI YAML exporter (no database required) |
 | `pkg/apierr/` | App-agnostic, stdlib-only unified JSON `APIError` envelope (plus `humaerr/` Huma v2 adapter) |
+| `internal/buildinfo/` | Compile-time (`-ldflags`) and `runtime/debug.ReadBuildInfo()` metadata (`Version`, `Commit`, `BuildDate`, `Dirty`, `GoVersion`) |
 | `internal/config/` | Environment & flag configuration loading |
 | `internal/db/` | Hardened split SQLite WAL pools, `goose.NewProvider` migrations, `sqlcgen` |
 | `internal/server/` | Security/CSP/CSRF/observability middleware, Huma v2 setup, `/healthz`, SPA/PWA static serving |
 | `internal/smoke/` | End-to-end 3-layer vertical slice template (`model`, `service`, `dto`, `handler`) |
 | `packages/tsconfig/` | Shared layered TypeScript presets (`@momiji/tsconfig`: `base.json` → `core.json` / `react.json`) |
-| `packages/core/` | DOM-free `@momiji/core` (`openapi-fetch` client, `i18next` `en`/`de` catalogs + parity tests, `KeyValueStorage`) |
+| `packages/core/` | DOM-free `@momiji/core` (`openapi-fetch` client, `i18next` `en`/`de` catalogs + parity tests, `version`, `KeyValueStorage`) |
 | `web/` | React 19 + Vite + `vite-plugin-pwa` frontend, Tatsutagawa CSS (`src/styles/`), standalone SVGs (`src/icons/*.svg`) |
 | `web/embed.go` | Embeds `web/dist/` (`//go:embed all:dist`) into the Go binary |
 | `docs/architecture/` | Locked-in [Backend](docs/architecture/BACKEND.md) and [Frontend](docs/architecture/FRONTEND.md) guides |
@@ -81,7 +100,7 @@ Once you are ready to replace the smoke demo with real SRS domain slices (e.g., 
    - `rm internal/db/queries/smoke_notes.sql`
 3. Remove `smokeHandler` wiring from `cmd/momiji/main.go` and `cmd/openapi/main.go`.
 4. Delete `web/src/features/smoke/`, `packages/core/src/i18n/locales/{en,de}/smoke.json`, and smoke helpers from `packages/core/src/api/client.ts` & `App.tsx`.
-5. Create your domain migration via `make migrate-create NAME=init_srs`, regenerate code with `make generate`, and verify with `make test`.
+5. Create your domain migration via `make migrate-create NAME=init_srs`, regenerate code with `make generate`, and verify with `make check`.
 
 ## Documentation
 

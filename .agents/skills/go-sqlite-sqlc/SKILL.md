@@ -38,7 +38,7 @@ make generate
 ## 4. Use Split Hardened Pools Correctly
 
 `internal/db` enforces separate hardened DSNs and pools:
-- **Writer Pool (`db.WriteQueries()`, `db.WriteTx(ctx, fn)`)**: `MaxOpenConns(1)` with `_txlock=immediate`, `journal_mode(WAL)`, `synchronous(NORMAL)`, `busy_timeout(5000)`, `foreign_keys(1)`, `trusted_schema(0)`, `cell_size_check(1)`, and `secure_delete(1)`. Use `WriteTx` for all multi-statement or read-then-write mutations.
+- **Writer Pool (`db.WriteQueries()`, `db.WriteTx(ctx, fn)`)**: `MaxOpenConns(1)` with `_txlock=immediate`, `journal_mode(WAL)`, `synchronous(NORMAL)`, `busy_timeout(5000)`, `foreign_keys(1)`, `temp_store(MEMORY)`, `trusted_schema(0)`, `cell_size_check(1)`, and `secure_delete(1)`. Use `WriteTx` for all multi-statement or read-then-write mutations.
 - **Reader Pool (`db.ReadQueries()`)**: `MaxOpenConns(max(4, NumCPU))` with `query_only(1)` enforced inside SQLite itself. Never run mutations on `ReadQueries()`.
 - **Migrations & File Hardening**: `internal/db` uses non-global `goose.NewProvider(...)`, rejects `file:` URI paths, and enforces `0o700` dir / `0o600` DB/WAL/SHM permissions.
 
@@ -48,5 +48,5 @@ Test against real SQLite files in `t.TempDir()` with embedded migrations applied
 
 ```bash
 go test -race ./internal/db/...
-make test
+make check
 ```

@@ -7,15 +7,24 @@ This document defines the locked-in backend conventions for Momiji (`github.com/
 Momiji uses a strict **3-layer vertical slice** structure inside `internal/` supported by a small, application-agnostic `pkg/` layer:
 
 ```text
+VERSION               -> Canonical bare SemVer release version (0.1.0) for Go, Vite, and OCI images
+Containerfile         -> Multi-stage BuildKit OCI image (Node -> Go CGO_ENABLED=0 -> distroless nonroot)
+.dockerignore         -> Excludes .git, node_modules, data, docs, and dev configs from OCI build context
+.editorconfig         -> Repo-wide UTF-8, LF, and indentation defaults
+.githooks/            -> Zero-dependency Git hooks (pre-commit staged lint/fmt + pre-push make check) via make hooks
+tools.mod             -> Isolated CLI dev tools (air, sqlc, goose)
+golangci-lint.mod     -> Isolated golangci-lint v2 tool module
+.golangci.yml         -> Linter, formatter (gofumpt/goimports), and depguard boundary config
 api/openapi.yaml      -> Committed OpenAPI 3.1 contract exported by cmd/openapi
-cmd/momiji/main.go    -> Composition root: loads config, opens DB, mounts API + SPA, runs http.Server
+cmd/momiji/main.go    -> Composition root: --version flag, loads config, opens DB, mounts API + SPA, runs http.Server
 cmd/openapi/main.go   -> Deterministic OpenAPI 3.1 exporter (registers Huma routes with nil services)
 pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero internal/* or Huma imports; adapter in pkg/apierr/humaerr)
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/
-  config/             -> Typed configuration from environment variables and CLI flags
+  buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
+  config/             -> Typed configuration from environment variables and CLI flags (including -version/--version)
   db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations, sqlc queries & codegen
-  server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF), Huma setup, /healthz, SPA handler
+  server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF), Huma setup, /healthz, SPA/PWA handler
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)
 ```
 
@@ -29,12 +38,13 @@ internal/
   3. **HTTP Transport (`dto.go`, `handler.go`)**: Owns `huma.NewGroup(api, "/api/v1/...")`, `camelCase` JSON DTOs with ISO-8601 UTC timestamps, explicit domain↔DTO mappers, HTTP status codes, headers (`Location`), and domain-error → `*apierr.APIError` mapping.
 
 ### Dependency Policy (Stdlib-First, Review Before Adding)
-- Evaluate the Go standard library (`net/http`, `log/slog`, `embed.FS`, `database/sql`, `context`) first.
+- Evaluate the Go standard library (`net/http`, `log/slog`, `embed.FS`, `database/sql`, `context`) first, and **review and justify any new runtime dependency before adding it to `go.mod`**.
 - Direct runtime dependencies in `go.mod`:
   1. `modernc.org/sqlite` (pure-Go driver supporting `CGO_ENABLED=0` static builds)
   2. `pressly/goose/v3` (embedded SQL schema migrations via `goose.NewProvider`)
   3. `github.com/danielgtaylor/huma/v2` (OpenAPI 3.1 contract, schema validation, and stdlib `net/http` integration via `humago`)
-- CLI dev tools (`air`, `sqlc`, `goose`) live separately in `tools.mod` and execute via `go tool -modfile=tools.mod <tool>`.
+- **Never add CLI dev tools to `go.mod`**: `air`, `sqlc`, and `goose` live separately in `tools.mod` (`go tool -modfile=tools.mod <tool>` via `make`); `golangci-lint` v2 lives in isolated `golangci-lint.mod` (`go tool -modfile=golangci-lint.mod golangci-lint`) with `.golangci.yml` enforcing `gofumpt`/`goimports` formatting, `sloglint` (`attr-only`, `no-mixed-args`), and `depguard` rules (`pkg/*` isolation, stdlib-only `pkg/apierr`, pure `model.go`/`service.go`, and `legacy-banned` `io/ioutil`/`github.com/pkg/errors`).
+- **Build Metadata & Versioning (`internal/buildinfo`)**: Release version lives in root `VERSION` (bare SemVer, paired with annotated Git tags `vX.Y.Z`) and is injected at build time via `-ldflags` (`Makefile` and `Containerfile`) with `runtime/debug.ReadBuildInfo()` fallback for `air`/`go build`. Surfaced via `./bin/momiji --version` and startup `slog` only—never used for `isDev` mode branching. OpenAPI `info.version` (`apiVersion = "1.0.0"` in `internal/server/server.go`) stays decoupled from app release versions so `api/openapi.yaml` remains deterministic. Never hand-edit `api/openapi.yaml` or `internal/db/sqlcgen/` — run `make generate` after any SQL, route, or DTO change.
 
 ---
 
@@ -88,11 +98,11 @@ Every server instance and response enforces these hardened defaults:
   - Enforced unconditionally everywhere (zero `isDev` / `devCSP` switching): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`.
   - No `unsafe-inline`, no `unsafe-eval`, no external CDNs (Huma docs disabled unconditionally).
 - **Explicit Capability Injection (`server.Options`, `SPAOptions`)**:
-  - Never pass `isDev` booleans into `internal/server`. `cmd/momiji/main.go` injects explicit capabilities: `MOMIJI_LOG_FORMAT` (`json` default, `text`), `MOMIJI_EXPOSE_OPENAPI` (`false` default), and `MOMIJI_STATIC_DIR` (empty default → `NewEmbeddedSPAHandler()`; when set → `NewSPAHandler(os.DirFS(dir), SPAOptions{DisableCache: true})`).
+  - Never branch on an `isDev` / `MOMIJI_ENV` boolean or pass `isDev` into `internal/server`. `cmd/momiji/main.go` loads explicit, secure-by-default capabilities (`MOMIJI_ADDR`, `MOMIJI_DB_PATH`, `MOMIJI_LOG_LEVEL`, `MOMIJI_LOG_FORMAT`, `MOMIJI_EXPOSE_OPENAPI`, `MOMIJI_TRUSTED_ORIGINS`, and `MOMIJI_STATIC_DIR` — empty default → `NewEmbeddedSPAHandler()`; when set → `NewSPAHandler(os.DirFS(dir), SPAOptions{DisableCache: true})`).
 - **API vs SPA Routing Isolation (`internal/server/spa.go`)**:
   - All `/api/*` requests return `Cache-Control: private, no-store`; unknown `/api/*` paths return JSON `404` (`{"code":"not_found"}`), never `index.html`.
   - Static `/assets/*` (Vite hashed bundles) serve `Cache-Control: public, max-age=31536000, immutable` (unless `SPAOptions{DisableCache: true}` sets `no-store`).
-  - PWA entrypoints (`/index.html`, `/sw.js`, `/registerSW.js`, `/manifest.webmanifest`, `/theme-init.js`) serve `Cache-Control: no-cache` so service worker updates apply cleanly.
+  - PWA entrypoints (`/index.html`, `/sw.js`, `/registerSW.js`, `/manifest.webmanifest`, `/theme-init.js`) serve `Cache-Control: no-cache` so service worker updates apply cleanly; other static files (e.g. `/icons/*`) default to `Cache-Control: public, max-age=86400`.
   - Non-`/api/` `GET`/`HEAD` paths without a file extension fall back to `index.html` (`200`, `no-cache`); missing `.js`/`.css`/`.png` files, dotfiles, and `.map` files return `404`.
 
 ---
@@ -122,7 +132,7 @@ SQLite in WAL mode enables concurrent readers alongside a serialized writer whil
 4. **Schema, Queries, & Migrations**:
    - `STRICT` tables with **Unix epoch `INTEGER`** timestamps (`unixepoch()`).
    - Annotate `UPDATE` / `DELETE` statements with `sqlc` `:execrows`.
-   - Use `goose.NewProvider(goose.DialectSQLite3, db.writer, migrationsFS)`. Never hand-edit `internal/db/sqlcgen/`.
+   - Use `goose.NewProvider(goose.DialectSQLite3, db.writer, subFS)` where `subFS` is `fs.Sub(migrationsFS, "migrations")`. Never hand-edit `internal/db/sqlcgen/`.
 
 ---
 
@@ -141,9 +151,12 @@ Before enabling multi-user university cohorts (`internal/auth/`, `/api/v1/study/
 
 ---
 
-## 7. Testing Strategy
+## 7. Testing, Linting & Release Verification
 
 - **Database Tests**: Test queries, `WriteTx`, `query_only(1)`, `STRICT` constraints, and `:execrows` against real SQLite files in `t.TempDir()`.
 - **HTTP Integration Tests**: Use `net/http/httptest` against `server.NewServer` to assert JSON DTO shapes, `201` + `Location`, `204`, `400`, `403` CSRF, `404` JSON isolation, `413` `MaxBodyBytes`, `415`, `422` `issues[]`, CSP headers, and SPA/PWA static cache headers.
-- **OpenAPI Sync Check**: Verify `make generate` produces clean `api/openapi.yaml` and `packages/core/src/api/schema.d.ts`.
-- **Race Check**: Run `go test -race ./...` via `make test`.
+- **Formatting & Linting (`make fmt`, `make lint`)**: Respects `.editorconfig` and runs `go vet ./...`, `golangci-lint` v2 (`run` + `fmt --diff` with `gofumpt`, `goimports`, and `depguard`, excluding generated `internal/db/sqlcgen/`), and Biome v2 (`biome check .`).
+- **Verification & Release Gate (`make check`, `make release-check`, `make hooks`, `make image`)**:
+  - `make check` runs `lint` + `test` (`go test -race ./...`, TypeScript checks, and Vitest suites).
+  - `make release-check` verifies a clean Git tree, `VERSION`/tag parity, zero diff from `make generate` (`api/openapi.yaml`, `internal/db/sqlcgen/`, `packages/core/src/api/schema.d.ts`), and `make check`.
+  - `make hooks` enables zero-dependency `.githooks/` (`pre-commit` staged lint/fmt + `pre-push` `make check`); `make image` builds `Containerfile` via `CONTAINER_ENGINE` (auto-detecting `docker` or `podman`).

@@ -20,7 +20,7 @@ Every token and layout rule is tuned for **long academic study sessions (30–60
 
 ## Locked Color Role Map & Contrast Floors (`light-dark()`)
 
-All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/tokens.css) using CSS `light-dark()` with `color-scheme: light dark`, `:has(> head > meta[name="color-scheme"][content="dark" | "light"])`, and `@media (prefers-color-scheme: dark)` fallback.
+All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/tokens.css) using CSS `light-dark()` with `color-scheme: light dark` and `:has(> head > meta[name="color-scheme"][content="dark" | "light"])` (with `@media (prefers-color-scheme: dark)` in component overrides where needed, e.g. `ThemeToggle.css`).
 
 **Absolute prohibitions**: Zero `#FFFFFF` or `#000000`, zero blue-tinted dark backgrounds, zero purple, and zero ochre.
 
@@ -40,12 +40,12 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 1. **Momiji Vermilion Primary (Forward Commits Only)**:
    - Tokens: `--color-accent-fill` (`#C42824` Light / `#F06E65` Dark), `--color-accent-hover` (`#A9201C` / `#F58880`), `--color-accent` AA text (`#B3211D` / `#F06E65`), `--color-accent-on-fill` (`#FDFEFE` / `#141413`), `--color-accent-subtle` (`#FCECE9` / `#2D1B1A`).
-   - **Rule**: Reserve solid Momiji Vermilion strictly for primary forward commits (`Reveal Answer` before reveal, `Save`, `Back to Review`) and the Momiji leaf emblem. Post-reveal, `Hide Answer` demotes to `.btn-ghost` / `.btn--ghost` so the FSRS grading strip holds visual priority.
+   - **Rule**: Reserve solid Momiji Vermilion strictly for primary forward commits (`Reveal Answer` before reveal, `Save`, `Back to Review`) and the Momiji leaf emblem. Post-reveal, `Hide Answer` demotes to `.btn-ghost` (`primitives.css`) so the FSRS grading strip holds visual priority.
 
 2. **Hollow Oxblood Dashed Danger & `422` Validation**:
    - Tokens: `--color-danger` (`#9E1D1A` Light / `#F58880` Dark), `--color-danger-bg` (`#FCECE9` Light / `#2D1B1A` Dark).
    - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash` or `alert` SVG (`web/src/icons/trash.svg`, `alert.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
-   - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with `.field-error` containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
+   - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with feature-level `.field-error` styling (e.g., `SmokeNotesPage.css`) containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
 
 3. **River Prussian Indigo Secondary**:
    - Tokens: `--color-indigo` / `--color-indigo-border` (`#1B365D` Light / `#6E95CC` Dark), `--color-indigo-text` (`#1B365D` Light / `#89AFE0` Dark), `--color-indigo-soft` (`#E7ECEF` Light / `#252422` Dark — neutral charcoal in Dark so zero blue background slab), `--color-focus` (`var(--color-indigo-text)`).
@@ -79,9 +79,9 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 - `ruby { ruby-position: over; line-height: 2.35; }` for standard Japanese text and readings.
 - `.ruby-dense { line-height: 2.75; }` for multi-line `<ruby>` example prose and high-stroke clusters (e.g., 29-stroke `鬱`).
-- `ruby rt { font-family: var(--font-ja); font-size: max(12px, 0.48em); line-height: 1.2; padding-block-end: 0.22em; color: var(--color-text-secondary); }`.
+- `ruby rt { font-family: var(--font-ja); font-size: max(0.75rem, 0.48em); line-height: 1.2; padding-block-end: 0.22em; color: var(--color-text-secondary); }`.
 - Voiced dakuten/handakuten (`゛`, `゜`) must never clip or touch Kanji top strokes or descending lines above.
-- Hidden furigana states (`[data-revealed="false"] rt`, `[data-furigana="false"] rt`) use `visibility: hidden` so revealing answers never shifts layout height.
+- Future study-mode hidden furigana states (`[data-revealed="false"] rt`, `[data-furigana="false"] rt`, previewed in `docs/design/guide/index.html`) use `visibility: hidden` so revealing answers never shifts layout height.
 
 ---
 
@@ -102,7 +102,7 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
    - Informational badges (`Radical · 音`, `Phonetic · 郷`, `Course · ...`) sit flat on `var(--color-surface)` (or `--color-indigo-soft` for `Phonetic`) with `1px solid` borders, `box-shadow: none`, and `cursor: default`, making clickable vs. non-interactive unmistakable.
 6. **Touch & Pointer Hitboxes**:
    - Every interactive control (buttons, tabs, checkboxes via `44×44px` input hit area, locale/theme buttons, toast close button) enforces `>= 44×44px` (`2.75rem`) minimum target size; FSRS buttons enforce `>= 56px` height.
-   - Popover toasts (`<momiji-toast popover="manual">`) dock clear of header navigation and bottom FSRS controls (moving to top-end on viewports `<= 54rem`).
+   - Popover toasts (`<div className="toast" popover="manual">` in `web/src/ui/Toast/ToastProvider.tsx`) dock clear of header navigation and bottom FSRS controls (moving to top-end on viewports `<= 54rem`).
 
 ---
 
@@ -121,13 +121,13 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 ### Locked by `DESIGN.md` & `web/src/styles/`
 
-- All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), `forced-colors: active`, and `prefers-reduced-motion` rules in `tokens.css`.
+- All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), and `forced-colors: active` in `tokens.css`, plus `prefers-reduced-motion` rules in `web/src/styles/base.css` and `web/src/ui/Toast/Toast.css`.
 - The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
 - Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
 
 ### Free for Feature Slices to Design
 
-Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before locking major new screen patterns):
+Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before designing new UI screens, components, or visual tokens):
 
 - Screen-level `Reveal Answer` progression, recall cues, and IME-safe (`isComposing` / `keyCode === 229`) shortcut orchestration.
 - Editorial course lists, radical lookup filters, and instructor authoring forms.

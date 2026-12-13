@@ -38,14 +38,14 @@ Present the variants, trade-offs, and screenshots to the user. Iterate on the pr
 
 ## Step 5: Promote & Verify
 
-1. Promote the locked tokens and rules into `web/src/styles/` (`tokens.css`, `app.css`, `components/*.css`, `utilities.css`).
+1. Promote locked tokens and rules into `web/src/styles/` (`tokens.css`, `app.css`, `base.css`, `fonts.css`, `layout.css`, `components/*.css`, `utilities.css`) and colocated `web/src/ui/*/*.css` / `web/src/features/*/*.css`.
 2. Save any new icons or illustrations as standalone `.svg` files in `web/src/icons/` and register them in `web/src/ui/Icon/Icon.tsx`.
 3. Wire React components and feature views under `web/src/` (preferring native HTML first, selective `react-aria-components` where warranted, and `<Trans>` components for inline styled copy).
-4. Update [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md): fill in the locked sections and update its status to `Locked` (for the covered surfaces).
+4. Update [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md) and [`docs/design/guide/index.html`](../../docs/design/guide/index.html) for any newly locked surface patterns, and prune temporary `docs/design/mocks/` folders once promoted.
 5. Run verification:
 
 ```bash
 make generate
 make build
-make test
+make check
 ```
