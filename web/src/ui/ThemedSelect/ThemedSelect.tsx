@@ -115,7 +115,7 @@ export function ThemedSelect<T extends string = string>({
       setOpen(false);
       return;
     }
-    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+    setActiveIndex(Math.max(selectedIndex, 0));
     setOpen(true);
   };
 
@@ -137,9 +137,7 @@ export function ThemedSelect<T extends string = string>({
             ? selectedIndex >= 0
               ? selectedIndex
               : options.length - 1
-            : selectedIndex >= 0
-              ? selectedIndex
-              : 0;
+            : Math.max(selectedIndex, 0);
         setActiveIndex(initialIndex);
         setOpen(true);
       }
