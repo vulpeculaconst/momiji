@@ -12,9 +12,12 @@ import {
   BookmarkShubunBadge,
   ConfirmDialog,
   FormattedTime,
+  Icon,
   ModalDialog,
   Popover,
   ReorderControls,
+  SegmentedControl,
+  ThemedSelect,
   TokenChipInput,
   UserAvatar,
   usePopoverClose,
@@ -65,11 +68,47 @@ function ModalDialogHarness() {
   );
 }
 
-function TokenChipInputHarness() {
+function CompoundModalFormHarness({ onSubmit }: { onSubmit: () => void }) {
+  const [open, setOpen] = useState(true);
+  const [role, setRole] = useState<"viewer" | "editor">("viewer");
+  return (
+    <ModalDialog
+      open={open}
+      title="Edit member"
+      description="Adjust role permissions."
+      onClose={() => setOpen(false)}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <ModalDialog.Body>
+          <ThemedSelect
+            ariaLabel="Role"
+            value={role}
+            onChange={setRole}
+            options={[
+              { value: "viewer", label: "Viewer" },
+              { value: "editor", label: "Editor" },
+            ]}
+          />
+        </ModalDialog.Body>
+        <ModalDialog.Footer>
+          <button type="submit">Save role</button>
+        </ModalDialog.Footer>
+      </form>
+    </ModalDialog>
+  );
+}
+
+function TokenChipInputHarness({ labelAction }: { labelAction?: ReactElement }) {
   const [tokens, setTokens] = useState<string[]>(["sakura"]);
   return (
     <TokenChipInput
       label="Tags"
+      labelAction={labelAction}
       tokens={tokens}
       onChange={setTokens}
       commitOnComma
@@ -108,16 +147,41 @@ function ControlledPopoverHarness({ onOpenChange }: { onOpenChange?: (open: bool
           setOpen(next);
           onOpenChange?.(next);
         }}
-        ariaLabel="Controlled panel"
-        renderTrigger={(triggerProps) => (
-          <button type="button" {...triggerProps}>
-            Controlled trigger
-          </button>
-        )}
+        align="end"
       >
-        <span>Controlled body</span>
+        <Popover.Trigger>Controlled trigger</Popover.Trigger>
+        <Popover.Content ariaLabel="Controlled panel">
+          <span>Controlled body</span>
+        </Popover.Content>
       </Popover>
     </>
+  );
+}
+
+function SegmentedControlHarness({
+  mode = "radio",
+  size = "md",
+  invalid = false,
+}: {
+  mode?: "radio" | "toggle";
+  size?: "sm" | "md";
+  invalid?: boolean;
+}) {
+  const [value, setValue] = useState<"user" | "curator" | "admin">("user");
+  return (
+    <SegmentedControl
+      ariaLabel="Account role"
+      mode={mode}
+      size={size}
+      invalid={invalid}
+      value={value}
+      onChange={setValue}
+      options={[
+        { value: "user", label: "User" },
+        { value: "curator", label: "Curator", disabled: true },
+        { value: "admin", label: "Admin" },
+      ]}
+    />
   );
 }
 
@@ -130,6 +194,10 @@ describe("Wave 3 UI Primitives", () => {
     cleanup();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    for (const canvas of document.querySelectorAll(".momiji-confetti-canvas")) {
+      canvas.remove();
+    }
   });
 
   describe("ModalDialog & ConfirmDialog", () => {
@@ -174,7 +242,36 @@ describe("Wave 3 UI Primitives", () => {
       expect(dialog).not.toHaveAttribute("open");
     });
 
-    it("renders ConfirmDialog default and danger variants with busy guards", async () => {
+    it("supports ModalDialog.Body and ModalDialog.Footer inside <form> and keeps dialog open when ThemedSelect consumes Escape", async () => {
+      const onSubmit = vi.fn();
+      const { container } = await renderWithI18n(<CompoundModalFormHarness onSubmit={onSubmit} />);
+
+      const dialog = screen.getByRole("dialog", { name: "Edit member" });
+      const form = container.querySelector(".modal-dialog-inner > form");
+      expect(form).not.toBeNull();
+      expect(form?.querySelector(":scope > .modal-dialog-body")).not.toBeNull();
+      expect(form?.querySelector(":scope > .modal-dialog-footer")).not.toBeNull();
+      expect(within(dialog).getByText("Adjust role permissions.")).toBeInTheDocument();
+
+      // Open ThemedSelect inside dialog and press Escape: only select closes, dialog stays open.
+      const selectTrigger = within(dialog).getByRole("combobox", { name: "Role" });
+      fireEvent.click(selectTrigger);
+      expect(selectTrigger).toHaveAttribute("aria-expanded", "true");
+      fireEvent.keyDown(selectTrigger, { key: "Escape" });
+      expect(selectTrigger).toHaveAttribute("aria-expanded", "false");
+      expect(document.activeElement).toBe(selectTrigger);
+      expect(dialog).toHaveAttribute("open");
+
+      // Verify form submit inside ModalDialog.Body + ModalDialog.Footer.
+      fireEvent.click(screen.getByRole("button", { name: "Save role" }));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+
+      // Escape when select is closed closes the dialog.
+      fireEvent.keyDown(selectTrigger, { key: "Escape" });
+      expect(dialog).not.toHaveAttribute("open");
+    });
+
+    it("renders ConfirmDialog default and danger variants with leading trash icon and optional override", async () => {
       const onConfirm = vi.fn();
       const onCancel = vi.fn();
       const { rerender } = await renderWithI18n(
@@ -192,6 +289,7 @@ describe("Wave 3 UI Primitives", () => {
 
       const confirmBtn = screen.getByRole("button", { name: "Delete" });
       expect(confirmBtn).toHaveClass("btn-danger");
+      expect(confirmBtn.querySelector("svg")).not.toBeNull();
       fireEvent.click(confirmBtn);
       expect(onConfirm).toHaveBeenCalledTimes(1);
 
@@ -204,6 +302,7 @@ describe("Wave 3 UI Primitives", () => {
             confirmLabel="Confirm"
             cancelLabel="Cancel"
             variant="default"
+            confirmIcon="check"
             busy
             onConfirm={onConfirm}
             onCancel={onCancel}
@@ -213,16 +312,181 @@ describe("Wave 3 UI Primitives", () => {
 
       const busyConfirm = screen.getByRole("button", { name: "Confirm" });
       expect(busyConfirm).toHaveClass("btn-primary");
+      expect(busyConfirm.querySelector("svg")).not.toBeNull();
       expect(busyConfirm).toBeDisabled();
       expect(busyConfirm).toHaveAttribute("aria-busy", "true");
       expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     });
   });
 
+  describe("ThemedSelect", () => {
+    const originalPopoverDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "popover",
+    );
+
+    afterEach(() => {
+      if (originalPopoverDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "popover", originalPopoverDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, "popover");
+      }
+    });
+
+    it("wires invalid and describedBy attributes on the combobox trigger", async () => {
+      await renderWithI18n(
+        <>
+          <ThemedSelect
+            ariaLabel="Role"
+            value="user"
+            invalid
+            describedBy="role-err"
+            onChange={() => {}}
+            options={[
+              { value: "user", label: "User" },
+              { value: "admin", label: "Admin" },
+            ]}
+          />
+          <p id="role-err">Invalid role.</p>
+        </>,
+      );
+
+      const trigger = screen.getByRole("combobox", { name: "Role" });
+      expect(trigger).toHaveAttribute("aria-invalid", "true");
+      expect(trigger).toHaveAttribute("aria-describedby", "role-err");
+    });
+
+    it("enables native popover='auto' with CSSOM coordinates when CSS Anchor Positioning is absent", async () => {
+      Object.defineProperty(HTMLElement.prototype, "popover", {
+        configurable: true,
+        writable: true,
+        value: null,
+      });
+      vi.stubGlobal("CSS", {
+        supports: vi.fn(() => false),
+      });
+
+      const { container } = await renderWithI18n(
+        <ThemedSelect
+          ariaLabel="Sort order"
+          value="az"
+          onChange={() => {}}
+          options={[
+            { value: "az", label: "A-Z" },
+            { value: "za", label: "Z-A" },
+          ]}
+        />,
+      );
+
+      const trigger = screen.getByRole("combobox", { name: "Sort order" });
+      const listbox = container.querySelector(".themed-select-listbox") as HTMLElement & {
+        showPopover?: () => void;
+        hidePopover?: () => void;
+      };
+      const showSpy = vi.fn();
+      const hideSpy = vi.fn();
+      listbox.showPopover = showSpy;
+      listbox.hidePopover = hideSpy;
+
+      expect(listbox).toHaveAttribute("popover", "auto");
+      expect(trigger.style.getPropertyValue("anchor-name")).toBe("");
+
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+        top: 120,
+        bottom: 164,
+        left: 24,
+        right: 224,
+        width: 200,
+        height: 44,
+        x: 24,
+        y: 120,
+        toJSON: () => ({}),
+      });
+      vi.spyOn(listbox, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+        bottom: 120,
+        left: 0,
+        right: 224,
+        width: 224,
+        height: 120,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      fireEvent.click(trigger);
+      expect(showSpy).toHaveBeenCalledTimes(1);
+      expect(listbox.style.getPropertyValue("top")).toBe("168px");
+      expect(listbox.style.getPropertyValue("left")).toBe("24px");
+      expect(listbox.style.getPropertyValue("min-width")).toBe("224px");
+
+      fireEvent.keyDown(trigger, { key: "Escape" });
+      expect(hideSpy).toHaveBeenCalledTimes(1);
+      expect(listbox.style.getPropertyValue("top")).toBe("");
+    });
+  });
+
+  describe("SegmentedControl", () => {
+    it("supports radio mode with roving tabindex and arrow keys skipping disabled items", async () => {
+      await renderWithI18n(<SegmentedControlHarness mode="radio" />);
+      const group = screen.getByRole("radiogroup", { name: "Account role" });
+      expect(group).toHaveAttribute("data-size", "md");
+
+      const userBtn = screen.getByRole("radio", { name: "User" });
+      const curatorBtn = screen.getByRole("radio", { name: "Curator" });
+      const adminBtn = screen.getByRole("radio", { name: "Admin" });
+
+      expect(userBtn).toHaveAttribute("aria-checked", "true");
+      expect(userBtn).toHaveAttribute("tabindex", "0");
+      expect(curatorBtn).toBeDisabled();
+      expect(adminBtn).toHaveAttribute("tabindex", "-1");
+
+      userBtn.focus();
+      // ArrowRight skips disabled Curator and selects Admin.
+      fireEvent.keyDown(userBtn, { key: "ArrowRight" });
+      expect(adminBtn).toHaveAttribute("aria-checked", "true");
+      expect(adminBtn).toHaveAttribute("tabindex", "0");
+      expect(document.activeElement).toBe(adminBtn);
+
+      // Home selects User again.
+      fireEvent.keyDown(adminBtn, { key: "Home" });
+      expect(userBtn).toHaveAttribute("aria-checked", "true");
+      expect(document.activeElement).toBe(userBtn);
+    });
+
+    it("supports toggle mode, sm size, and invalid state", async () => {
+      await renderWithI18n(<SegmentedControlHarness mode="toggle" size="sm" invalid />);
+      const group = screen.getByRole("group", { name: "Account role" });
+      expect(group).toHaveAttribute("data-size", "sm");
+      expect(group).toHaveAttribute("aria-invalid", "true");
+
+      const userBtn = screen.getByRole("button", { name: "User" });
+      const adminBtn = screen.getByRole("button", { name: "Admin" });
+      expect(userBtn).toHaveAttribute("aria-pressed", "true");
+      expect(adminBtn).toHaveAttribute("aria-pressed", "false");
+
+      fireEvent.click(adminBtn);
+      expect(adminBtn).toHaveAttribute("aria-pressed", "true");
+      expect(userBtn).toHaveAttribute("aria-pressed", "false");
+    });
+  });
+
   describe("TokenChipInput", () => {
-    it("commits via Enter/comma, guards IME, removes via Backspace/close, enforces caps, and supports suggestions", async () => {
-      await renderWithI18n(<TokenChipInputHarness />);
+    it("commits via Enter/comma, guards IME, removes via Backspace/close, enforces caps, and supports unified chip box + labelAction", async () => {
+      const { container } = await renderWithI18n(
+        <TokenChipInputHarness labelAction={<button type="button">Clear all</button>} />,
+      );
       const input = screen.getByLabelText("Tags");
+      expect(screen.getByRole("button", { name: "Clear all" })).toBeInTheDocument();
+
+      const chipBox = container.querySelector(".token-chip-box") as HTMLElement;
+      expect(chipBox).not.toBeNull();
+      expect(chipBox.querySelector("ul.token-chip-list")).not.toBeNull();
+      expect(chipBox.querySelector("input.token-chip-input")).toBe(input);
+
+      // Clicking chip box focuses the embedded input.
+      fireEvent.click(chipBox);
+      expect(document.activeElement).toBe(input);
 
       // IME composition Enter is ignored.
       fireEvent.change(input, { target: { value: "さくら" } });
@@ -234,11 +498,12 @@ describe("Wave 3 UI Primitives", () => {
       expect(screen.getByRole("button", { name: "Remove tag さくら" })).toBeInTheDocument();
       expect(input).toHaveValue("");
 
-      // Duplicate validation feedback.
+      // Duplicate validation feedback sets data-invalid on the unified box.
       fireEvent.change(input, { target: { value: "SAKURA" } });
       fireEvent.keyDown(input, { key: "Enter" });
       expect(screen.getByRole("alert")).toHaveTextContent("Already added.");
       expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(chipBox).toHaveAttribute("data-invalid", "true");
 
       // Max length validation feedback.
       fireEvent.change(input, { target: { value: "too-long-tag-value" } });
@@ -268,46 +533,110 @@ describe("Wave 3 UI Primitives", () => {
     });
   });
 
-  describe("BookmarkButton & BookmarkShubunBadge", () => {
-    it("animates Hanko stamp + 5 falling Momiji petals only on false -> true transition and unmounts petals", async () => {
+  describe("BookmarkButton, BookmarkShubunBadge & Icon", () => {
+    it("animates Hanko stamp and no-ops Canvas 2D burst safely when Path2D is absent", async () => {
       vi.useFakeTimers();
 
       const { container } = await renderWithI18n(<BookmarkToggleHarness initial={false} />);
       const btn = screen.getByRole("button", { name: "Bookmark" });
       expect(btn).toHaveAttribute("aria-pressed", "false");
       expect(container.querySelector(".hanko-stamped-anim")).toBeNull();
-      expect(container.querySelector(".hanko-petal-burst")).toBeNull();
+      expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
 
-      // Toggle false -> true triggers stamp animation and 5 Momiji petals.
+      // Toggle false -> true triggers stamp animation and leaves no inline styles.
       fireEvent.click(btn);
       expect(btn).toHaveAttribute("aria-pressed", "true");
       expect(btn).toHaveTextContent("Bookmarked");
       expect(container.querySelector(".hanko-stamped-anim")).not.toBeNull();
-      const burst = container.querySelector(".hanko-petal-burst");
-      expect(burst).not.toBeNull();
-      expect(burst).toHaveAttribute("aria-hidden", "true");
-      expect(container.querySelectorAll(".hanko-petal")).toHaveLength(5);
-      for (let i = 1; i <= 5; i++) {
-        expect(container.querySelector(`.hanko-petal-${i}`)).not.toBeNull();
-      }
-      // Verify zero inline style props anywhere inside BookmarkButton.
       expect(container.querySelector("[style]")).toBeNull();
 
-      // Petals unmount after animation timer completes.
       act(() => {
-        vi.advanceTimersByTime(1300);
+        vi.advanceTimersByTime(300);
       });
-      expect(container.querySelector(".hanko-petal-burst")).toBeNull();
       expect(container.querySelector(".hanko-stamped-anim")).toBeNull();
     });
 
-    it("never animates on initial mount when already bookmarked and skips petals under prefers-reduced-motion", async () => {
+    it("mounts shared Canvas 2D momiji confetti without inline styles and unmounts when idle", async () => {
+      let rafCallback: FrameRequestCallback | null = null;
+      let nowMs = 1000;
+      vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+      vi.stubGlobal(
+        "requestAnimationFrame",
+        vi.fn((cb: FrameRequestCallback) => {
+          rafCallback = cb;
+          return 1;
+        }),
+      );
+      vi.stubGlobal("cancelAnimationFrame", vi.fn());
+      vi.stubGlobal(
+        "Path2D",
+        class MockPath2D {
+          d: string;
+          constructor(d = "") {
+            this.d = d;
+          }
+        },
+      );
+
+      const fillSpy = vi.fn();
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+        () =>
+          ({
+            setTransform: vi.fn(),
+            clearRect: vi.fn(),
+            save: vi.fn(),
+            restore: vi.fn(),
+            translate: vi.fn(),
+            rotate: vi.fn(),
+            scale: vi.fn(),
+            fill: fillSpy,
+            fillStyle: "",
+            globalAlpha: 1,
+          }) as unknown as CanvasRenderingContext2D,
+      );
+
+      await renderWithI18n(<BookmarkToggleHarness initial={false} />);
+      fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
+
+      const canvas = document.querySelector(".momiji-confetti-canvas");
+      expect(canvas).not.toBeNull();
+      expect(canvas).toHaveAttribute("aria-hidden", "true");
+      expect(canvas).not.toHaveAttribute("style");
+      expect(rafCallback).not.toBeNull();
+
+      // First animation frame draws 14-18 maple leaf Path2D shapes.
+      nowMs = 1120;
+      act(() => {
+        rafCallback?.(nowMs);
+      });
+      expect(fillSpy.mock.calls.length).toBeGreaterThanOrEqual(14);
+      expect(fillSpy.mock.calls.length).toBeLessThanOrEqual(18);
+      expect(document.querySelector(".momiji-confetti-canvas")).not.toBeNull();
+
+      // Advance past ~1.25s lifetime so burst cleans up and unmounts canvas.
+      nowMs = 2400;
+      act(() => {
+        rafCallback?.(nowMs);
+      });
+      expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+    });
+
+    it("never animates on initial mount when already bookmarked and skips burst under prefers-reduced-motion", async () => {
       const first = await renderWithI18n(<BookmarkToggleHarness initial />);
       expect(first.container.querySelector(".hanko-stamped-anim")).toBeNull();
-      expect(first.container.querySelector(".hanko-petal-burst")).toBeNull();
+      expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
       cleanup();
 
       mockMatchMedia(true);
+      vi.stubGlobal(
+        "Path2D",
+        class MockPath2D {
+          d: string;
+          constructor(d = "") {
+            this.d = d;
+          }
+        },
+      );
       const second = await renderWithI18n(<BookmarkToggleHarness initial={false} />);
       fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
       expect(screen.getByRole("button", { name: "Bookmarked" })).toHaveAttribute(
@@ -315,18 +644,21 @@ describe("Wave 3 UI Primitives", () => {
         "true",
       );
       expect(second.container.querySelector(".hanko-stamped-anim")).toBeNull();
-      expect(second.container.querySelector(".hanko-petal-burst")).toBeNull();
+      expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
     });
 
-    it("renders BookmarkShubunBadge in img and decorative modes", async () => {
+    it("renders BookmarkShubunBadge and bookmark-hanko-empty icon", async () => {
       const { container } = await renderWithI18n(
         <>
           <BookmarkShubunBadge size="sm" />
           <BookmarkShubunBadge size="xs" decorative label="Bookmarked" />
+          <Icon name="bookmark-hanko-empty" label="Empty bookmarks" />
         </>,
       );
 
       expect(screen.getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+      const emptyIcon = screen.getByRole("img", { name: "Empty bookmarks" });
+      expect(emptyIcon).toHaveAttribute("viewBox", "0 0 72 72");
       const badges = container.querySelectorAll(".bookmark-shubun-badge");
       expect(badges[0]).toHaveAttribute("data-size", "sm");
       expect(badges[1]).toHaveAttribute("data-size", "xs");
@@ -567,7 +899,6 @@ describe("Wave 3 UI Primitives", () => {
     );
 
     afterEach(() => {
-      vi.unstubAllGlobals();
       if (originalPopoverDescriptor) {
         Object.defineProperty(HTMLElement.prototype, "popover", originalPopoverDescriptor);
       } else {
@@ -575,27 +906,23 @@ describe("Wave 3 UI Primitives", () => {
       }
     });
 
-    it("toggles open/close with disclosure semantics, IME-safe Escape focus return, outside dismiss, close() and usePopoverClose", async () => {
+    it("toggles compound Popover with disclosure semantics, IME-safe Escape focus return, outside dismiss, Popover.Close, and usePopoverClose", async () => {
       const { container } = await renderWithI18n(
         <div>
           <button type="button">Outside button</button>
-          <Popover
-            align="end"
-            ariaLabel="Account options"
-            renderTrigger={(triggerProps) => (
-              <button type="button" {...triggerProps}>
-                Open menu
-              </button>
-            )}
-          >
-            {({ close }) => (
-              <div>
-                <button type="button" onClick={close}>
-                  Close via render prop
-                </button>
-                <PopoverCloseButton />
-              </div>
-            )}
+          <Popover align="end">
+            <Popover.Trigger>Open menu</Popover.Trigger>
+            <Popover.Content ariaLabel="Account options">
+              {({ close }) => (
+                <div>
+                  <button type="button" onClick={close}>
+                    Close via render prop
+                  </button>
+                  <Popover.Close>Close via Popover.Close</Popover.Close>
+                  <PopoverCloseButton />
+                </div>
+              )}
+            </Popover.Content>
           </Popover>
         </div>,
       );
@@ -650,6 +977,11 @@ describe("Wave 3 UI Primitives", () => {
       fireEvent.click(screen.getByRole("button", { name: "Close via render prop" }));
       expect(trigger).toHaveAttribute("aria-expanded", "false");
 
+      // Popover.Close closes popover.
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "Close via Popover.Close" }));
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+
       // Context usePopoverClose() closes popover.
       fireEvent.click(trigger);
       fireEvent.click(screen.getByRole("button", { name: "Close via context" }));
@@ -688,6 +1020,66 @@ describe("Wave 3 UI Primitives", () => {
       expect(trigger).toHaveAttribute("aria-expanded", "false");
     });
 
+    it("enables native popover='auto' with CSSOM coordinates when Popover API is supported without CSS Anchor Positioning", async () => {
+      Object.defineProperty(HTMLElement.prototype, "popover", {
+        configurable: true,
+        writable: true,
+        value: null,
+      });
+      vi.stubGlobal("CSS", {
+        supports: vi.fn(() => false),
+      });
+
+      const { container } = await renderWithI18n(
+        <Popover align="end">
+          <Popover.Trigger>Native no-anchor trigger</Popover.Trigger>
+          <Popover.Content ariaLabel="Native no-anchor panel">
+            <span>Native body</span>
+          </Popover.Content>
+        </Popover>,
+      );
+
+      const trigger = screen.getByRole("button", { name: "Native no-anchor trigger" });
+      const panel = container.querySelector(".momiji-popover-panel") as HTMLElement;
+
+      expect(panel).toHaveAttribute("popover", "auto");
+      expect(trigger).toHaveAttribute("popovertarget", panel.id);
+      expect(trigger.style.getPropertyValue("anchor-name")).toBe("");
+
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+        top: 100,
+        bottom: 144,
+        left: 300,
+        right: 400,
+        width: 100,
+        height: 44,
+        x: 300,
+        y: 100,
+        toJSON: () => ({}),
+      });
+      vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+        bottom: 120,
+        left: 0,
+        right: 200,
+        width: 200,
+        height: 120,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      const toggleOpen = Object.assign(new Event("toggle"), { newState: "open" });
+      fireEvent(panel, toggleOpen);
+      expect(panel.style.getPropertyValue("top")).toBe("152px");
+      expect(panel.style.getPropertyValue("left")).toBe("200px");
+
+      const toggleClosed = Object.assign(new Event("toggle"), { newState: "closed" });
+      fireEvent(panel, toggleClosed);
+      expect(panel.style.getPropertyValue("top")).toBe("");
+      expect(panel.style.getPropertyValue("left")).toBe("");
+    });
+
     it("binds CSS anchor-name/position-anchor and syncs native popover when Popover API and CSS Anchor Positioning are supported", async () => {
       Object.defineProperty(HTMLElement.prototype, "popover", {
         configurable: true,
@@ -705,18 +1097,11 @@ describe("Wave 3 UI Primitives", () => {
       const onOpenChange = vi.fn();
 
       const { container, rerender, unmount } = await renderWithI18n(
-        <Popover
-          open={false}
-          onOpenChange={onOpenChange}
-          align="end"
-          ariaLabel="Native anchored"
-          renderTrigger={(triggerProps) => (
-            <button type="button" {...triggerProps}>
-              Native trigger
-            </button>
-          )}
-        >
-          <span>Native content</span>
+        <Popover open={false} onOpenChange={onOpenChange} align="end">
+          <Popover.Trigger>Native trigger</Popover.Trigger>
+          <Popover.Content ariaLabel="Native anchored">
+            <span>Native content</span>
+          </Popover.Content>
         </Popover>,
       );
 
@@ -741,18 +1126,11 @@ describe("Wave 3 UI Primitives", () => {
       const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
       rerender(
         <I18nextProvider i18n={i18n}>
-          <Popover
-            open
-            onOpenChange={onOpenChange}
-            align="end"
-            ariaLabel="Native anchored"
-            renderTrigger={(triggerProps) => (
-              <button type="button" {...triggerProps}>
-                Native trigger
-              </button>
-            )}
-          >
-            <span>Native content</span>
+          <Popover open onOpenChange={onOpenChange} align="end">
+            <Popover.Trigger>Native trigger</Popover.Trigger>
+            <Popover.Content ariaLabel="Native anchored">
+              <span>Native content</span>
+            </Popover.Content>
           </Popover>
         </I18nextProvider>,
       );
@@ -766,18 +1144,11 @@ describe("Wave 3 UI Primitives", () => {
       // Controlled open=false invokes hidePopover().
       rerender(
         <I18nextProvider i18n={i18n}>
-          <Popover
-            open={false}
-            onOpenChange={onOpenChange}
-            align="end"
-            ariaLabel="Native anchored"
-            renderTrigger={(triggerProps) => (
-              <button type="button" {...triggerProps}>
-                Native trigger
-              </button>
-            )}
-          >
-            <span>Native content</span>
+          <Popover open={false} onOpenChange={onOpenChange} align="end">
+            <Popover.Trigger>Native trigger</Popover.Trigger>
+            <Popover.Content ariaLabel="Native anchored">
+              <span>Native content</span>
+            </Popover.Content>
           </Popover>
         </I18nextProvider>,
       );

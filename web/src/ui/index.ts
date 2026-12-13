@@ -22,12 +22,16 @@ export {
 } from "./ModalDialog/ConfirmDialog";
 export {
   ModalDialog,
+  type ModalDialogBodyProps,
+  type ModalDialogFooterProps,
   type ModalDialogProps,
   type ModalDialogSize,
 } from "./ModalDialog/ModalDialog";
 export {
   Popover,
   type PopoverAlign,
+  type PopoverCloseProps,
+  type PopoverContentProps,
   type PopoverPlacement,
   type PopoverProps,
   type PopoverTriggerProps,
@@ -35,6 +39,13 @@ export {
 } from "./Popover/Popover";
 export { PwaStatus } from "./PwaStatus/PwaStatus";
 export { ReorderControls, type ReorderControlsProps } from "./ReorderControls/ReorderControls";
+export {
+  SegmentedControl,
+  type SegmentedControlMode,
+  type SegmentedControlOption,
+  type SegmentedControlProps,
+  type SegmentedControlSize,
+} from "./SegmentedControl/SegmentedControl";
 export {
   StrokeRangeSlider,
   type StrokeRangeSliderProps,

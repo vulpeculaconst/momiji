@@ -134,63 +134,56 @@ export function AppShell({
             <LocaleSwitcher />
             <ThemeToggle />
             {account ? (
-              <Popover
-                align="end"
-                panelClassName="account-popover"
-                ariaLabel={t("nav.account_menu_label")}
-                renderTrigger={(triggerProps) => (
-                  <button
-                    type="button"
-                    {...triggerProps}
-                    className="account-avatar-trigger"
-                    aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}
-                  >
-                    <UserAvatar
-                      username={account.username}
-                      displayName={account.displayName}
-                      src={account.avatarUrl}
-                      size="sm"
-                    />
-                  </button>
-                )}
-              >
-                {({ close }) => (
-                  <>
-                    <div className="account-popover-head">
-                      <UserAvatar
-                        username={account.username}
-                        displayName={account.displayName}
-                        src={account.avatarUrl}
-                        size="md"
-                      />
-                      <div className="account-popover-identity">
-                        <strong className="account-popover-display">
-                          {accountDisplayName ?? `@${account.username}`}
-                        </strong>
-                        {accountDisplayName && (
-                          <span className="account-popover-username">@{account.username}</span>
-                        )}
+              <Popover align="end">
+                <Popover.Trigger
+                  className="account-avatar-trigger"
+                  aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}
+                >
+                  <UserAvatar
+                    username={account.username}
+                    displayName={account.displayName}
+                    src={account.avatarUrl}
+                    size="sm"
+                  />
+                </Popover.Trigger>
+                <Popover.Content
+                  className="account-popover"
+                  ariaLabel={t("nav.account_menu_label")}
+                >
+                  {({ close }) => (
+                    <>
+                      <div className="account-popover-head">
+                        <UserAvatar
+                          username={account.username}
+                          displayName={account.displayName}
+                          src={account.avatarUrl}
+                          size="md"
+                        />
+                        <div className="account-popover-identity">
+                          <strong className="account-popover-display">
+                            {accountDisplayName ?? `@${account.username}`}
+                          </strong>
+                          {accountDisplayName && (
+                            <span className="account-popover-username">@{account.username}</span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <Link className="account-popover-item" to="/settings" onClick={close}>
-                      <Icon name="settings" className="icon-sm" />
-                      <span>{t("nav.settings")}</span>
-                    </Link>
-                    {onLogout && (
-                      <button
-                        type="button"
-                        className="account-popover-item account-popover-danger"
-                        onClick={() => {
-                          close();
-                          onLogout();
-                        }}
-                      >
-                        <Icon name="log-out" className="icon-sm" />
-                        <span>{t("nav.sign_out")}</span>
-                      </button>
-                    )}
-                  </>
-                )}
+                      <Link className="account-popover-item" to="/settings" onClick={close}>
+                        <Icon name="settings" className="icon-sm" />
+                        <span>{t("nav.settings")}</span>
+                      </Link>
+                      {onLogout && (
+                        <Popover.Close
+                          className="account-popover-item account-popover-danger"
+                          onClick={onLogout}
+                        >
+                          <Icon name="log-out" className="icon-sm" />
+                          <span>{t("nav.sign_out")}</span>
+                        </Popover.Close>
+                      )}
+                    </>
+                  )}
+                </Popover.Content>
               </Popover>
             ) : (
               showSignInLink && (

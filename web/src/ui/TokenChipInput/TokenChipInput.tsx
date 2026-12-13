@@ -5,7 +5,14 @@ import {
   normalizeOverlayToken,
 } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { type KeyboardEvent as ReactKeyboardEvent, useId, useMemo, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
 
@@ -19,6 +26,7 @@ export interface TokenChipInputMessages {
 export interface TokenChipInputProps {
   id?: string;
   label?: string;
+  labelAction?: ReactNode;
   ariaLabel?: string;
   tokens: readonly string[];
   onChange: (nextTokens: string[]) => void;
@@ -38,10 +46,11 @@ export interface TokenChipInputProps {
   className?: string;
 }
 
-/** Accessible multi-token chip input with IME-safe commit, Backspace removal, caps, and suggestions. */
+/** Accessible multi-token chip input with zero-reflow inline chip box, IME-safe commit, and suggestions. */
 export function TokenChipInput({
   id,
   label,
+  labelAction,
   ariaLabel,
   tokens,
   onChange,
@@ -65,6 +74,7 @@ export function TokenChipInput({
   const inputId = id ?? generatedId;
   const hintId = `${inputId}-hint`;
   const errorId = `${inputId}-error`;
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [inputValue, setInputValue] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -213,50 +223,73 @@ export function TokenChipInput({
 
   return (
     <div className={className ? `token-input-shell ${className}` : "token-input-shell"}>
-      {label && (
-        <label className="field-label" htmlFor={inputId}>
-          {label}
-        </label>
-      )}
-      {tokens.length > 0 && (
-        <ul className="token-chip-list">
-          {tokens.map((token, index) => (
-            <li key={token} className="token-chip">
-              <span className="token-chip-text">{token}</span>
-              <button
-                type="button"
-                className="token-chip-remove"
-                disabled={disabled}
-                aria-label={
-                  formatRemoveLabel
-                    ? formatRemoveLabel(token)
-                    : t("tags.remove_aria", {
-                        value: token,
-                        defaultValue: `Remove ${token}`,
-                      })
-                }
-                onClick={() => removeTokenAt(index)}
-              >
-                <Icon name="close" className="icon-sm" />
-              </button>
-            </li>
-          ))}
-        </ul>
+      {(label || labelAction) && (
+        <div className="token-input-header">
+          {label && (
+            <label className="field-label" htmlFor={inputId}>
+              {label}
+            </label>
+          )}
+          {labelAction}
+        </div>
       )}
       <div className="token-input-row">
-        <input
-          id={inputId}
-          type="text"
-          className="field-control"
-          value={inputValue}
-          placeholder={placeholder}
-          disabled={disabled}
-          aria-label={!label ? ariaLabel : undefined}
-          aria-invalid={activeError ? "true" : undefined}
-          aria-describedby={describedBy}
-          onChange={(e) => handleInputChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: embedded input is directly keyboard-focusable */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking inside the chip box delegates focus to the embedded input */}
+        <div
+          className="token-chip-box"
+          data-invalid={activeError ? "true" : undefined}
+          data-disabled={disabled ? "true" : undefined}
+          onClick={(event) => {
+            if (disabled) {
+              return;
+            }
+            if (event.target instanceof Element && event.target.closest("button, input")) {
+              return;
+            }
+            inputRef.current?.focus();
+          }}
+        >
+          {tokens.length > 0 && (
+            <ul className="token-chip-list">
+              {tokens.map((token, index) => (
+                <li key={token} className="token-chip">
+                  <span className="token-chip-text">{token}</span>
+                  <button
+                    type="button"
+                    className="token-chip-remove"
+                    disabled={disabled}
+                    aria-label={
+                      formatRemoveLabel
+                        ? formatRemoveLabel(token)
+                        : t("tags.remove_aria", {
+                            value: token,
+                            defaultValue: `Remove ${token}`,
+                          })
+                    }
+                    onClick={() => removeTokenAt(index)}
+                  >
+                    <Icon name="close" className="icon-sm" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={inputRef}
+            id={inputId}
+            type="text"
+            className="token-chip-input"
+            value={inputValue}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-label={!label ? ariaLabel : undefined}
+            aria-invalid={activeError ? "true" : undefined}
+            aria-describedby={describedBy}
+            onChange={(e) => handleInputChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
         <button
           type="button"
           className="btn btn-secondary"
@@ -272,7 +305,7 @@ export function TokenChipInput({
         </p>
       )}
       {activeError && (
-        <p id={errorId} className="token-input-error" role="alert">
+        <p id={errorId} className="field-error token-input-error" role="alert">
           <Icon name="alert" className="icon-sm" />
           <span>{activeError}</span>
         </p>

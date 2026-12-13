@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Icon, type IconName } from "../Icon/Icon";
+import { useAnchorPopover } from "../Popover/useAnchorPopover";
 
 export interface ThemedSelectOption<T extends string = string> {
   value: T;
@@ -25,6 +26,8 @@ export interface ThemedSelectProps<T extends string = string> {
   options: readonly ThemedSelectOption<T>[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
   className?: string;
 }
 
@@ -36,18 +39,20 @@ export function ThemedSelect<T extends string = string>({
   options,
   onChange,
   disabled = false,
+  invalid = false,
+  describedBy,
   className,
 }: ThemedSelectProps<T>) {
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listboxRef = useRef<HTMLDivElement | null>(null);
   const optionRefs = useRef(new Map<number, HTMLButtonElement>());
+  const wasOpenOnPointerDownRef = useRef(false);
 
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
 
   const isOpen = open && !disabled;
   const selectedIndex = options.findIndex((opt) => opt.value === value);
@@ -57,28 +62,24 @@ export function ThemedSelect<T extends string = string>({
     options.length > 0 ? Math.min(Math.max(activeIndex, 0), options.length - 1) : -1;
   const activeOptionId = safeActiveIndex >= 0 ? `${baseId}-opt-${safeActiveIndex}` : undefined;
 
+  const { useNativePopover, resolvedPlacement, handleToggle } = useAnchorPopover({
+    align: "start",
+    placement: "bottom",
+    open: isOpen,
+    onOpenChange: setOpen,
+    triggerRef,
+    panelRef: listboxRef,
+    gapPx: 4,
+    fallbackPanelHeight: 260,
+    matchTriggerMinWidth: true,
+    closeOnEscape: true,
+  });
+
   useEffect(() => {
     if (disabled && open) {
       setOpen(false);
     }
   }, [disabled, open]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || safeActiveIndex < 0) {
@@ -109,22 +110,22 @@ export function ThemedSelect<T extends string = string>({
   );
 
   const openMenu = useCallback((initialIndex: number) => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setPlacement(spaceBelow < 260 && rect.top > spaceBelow ? "top" : "bottom");
-    } else {
-      setPlacement("bottom");
-    }
     setActiveIndex(initialIndex);
     setOpen(true);
   }, []);
 
+  const handleTriggerPointerDown = () => {
+    wasOpenOnPointerDownRef.current = isOpen;
+  };
+
   const handleTriggerClick = () => {
+    const wasOpen = wasOpenOnPointerDownRef.current;
+    wasOpenOnPointerDownRef.current = false;
+
     if (disabled || options.length === 0) {
       return;
     }
-    if (isOpen) {
+    if (isOpen || wasOpen) {
       setOpen(false);
       return;
     }
@@ -192,8 +193,16 @@ export function ThemedSelect<T extends string = string>({
     }
   };
 
+  const handleListboxKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && !isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAndFocusTrigger();
+    }
+  };
+
   return (
-    <div ref={containerRef} className={className ? `themed-select ${className}` : "themed-select"}>
+    <div className={className ? `themed-select ${className}` : "themed-select"}>
       <button
         ref={triggerRef}
         type="button"
@@ -204,9 +213,12 @@ export function ThemedSelect<T extends string = string>({
         aria-controls={listboxId}
         aria-labelledby={labelId}
         aria-label={ariaLabel}
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={describedBy}
         aria-activedescendant={isOpen ? activeOptionId : undefined}
         disabled={disabled}
         className="themed-select-trigger"
+        onPointerDown={handleTriggerPointerDown}
         onClick={handleTriggerClick}
         onKeyDown={handleKeyDown}
       >
@@ -218,13 +230,18 @@ export function ThemedSelect<T extends string = string>({
       </button>
 
       <div
+        ref={listboxRef}
         id={listboxId}
         role="listbox"
         aria-labelledby={labelId}
         aria-label={ariaLabel}
-        data-placement={placement}
-        hidden={!isOpen}
+        popover={useNativePopover ? "auto" : undefined}
+        data-placement={resolvedPlacement}
+        data-open={!useNativePopover && isOpen ? "true" : undefined}
+        hidden={!useNativePopover && !isOpen ? true : undefined}
         className="themed-select-listbox"
+        onToggle={useNativePopover ? handleToggle : undefined}
+        onKeyDown={handleListboxKeyDown}
       >
         {options.map((opt, index) => {
           const isSelected = opt.value === value;

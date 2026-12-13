@@ -67,6 +67,15 @@
     }
   }
 
+  /* Path A2: Native Top Layer without CSS Anchor Positioning (CSSOM top/left) */
+  @supports not (position-area: block-end) {
+    .momiji-popover-panel[popover] {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .momiji-popover-panel[popover] {
       opacity: 0;

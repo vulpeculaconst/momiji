@@ -35,8 +35,22 @@
       border-color: var(--color-text);
     }
 
-    &[aria-expanded="true"] {
+    &:focus-visible {
+      border-color: var(--color-focus);
+    }
+
+    &[aria-expanded="true"]:not([aria-invalid="true"]) {
       border-color: var(--color-accent-fill);
+    }
+
+    &[aria-invalid="true"] {
+      border-width: 2px;
+      border-color: var(--color-danger);
+      background-color: var(--color-danger-bg);
+
+      &:focus-visible {
+        border-color: var(--color-focus);
+      }
     }
 
     &:disabled {
@@ -75,13 +89,9 @@
   }
 
   .themed-select-listbox {
-    position: absolute;
-    inset-block-start: calc(100% + var(--space-1));
-    inset-inline-start: 0;
-    z-index: 40;
-    display: grid;
+    display: none;
     gap: 2px;
-    min-inline-size: max(100%, 16rem);
+    margin: 0;
     max-inline-size: min(22rem, calc(100dvw - 2 * var(--space-4)));
     max-block-size: 18rem;
     overflow-y: auto;
@@ -92,10 +102,45 @@
     border-radius: var(--radius-squircle);
     background-color: var(--color-surface-elevated);
     box-shadow: var(--shadow-md);
+  }
+
+  .themed-select-listbox:where(:popover-open, .\:popover-open, [data-open="true"]) {
+    display: grid;
+  }
+
+  /* Path B: Wrapper-positioned fallback when Popover API is unavailable */
+  .themed-select-listbox:not([popover]) {
+    position: absolute;
+    inset-block-start: calc(100% + var(--space-1));
+    inset-inline-start: 0;
+    z-index: 40;
+    min-inline-size: max(100%, 14rem);
 
     &[data-placement="top"] {
       inset-block-start: auto;
       inset-block-end: calc(100% + var(--space-1));
+    }
+  }
+
+  /* Path A1: Native Top Layer + CSS Anchor Positioning */
+  @supports (position-area: block-end) {
+    .themed-select-listbox[popover] {
+      inset: auto;
+      margin: 0;
+      margin-block: var(--space-1);
+      min-inline-size: max(anchor-size(inline), 14rem);
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline;
+    }
+  }
+
+  /* Path A2: Native Top Layer without CSS Anchor Positioning (CSSOM top/left) */
+  @supports not (position-area: block-end) {
+    .themed-select-listbox[popover] {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      min-inline-size: 14rem;
     }
   }
 
@@ -181,6 +226,10 @@
     .themed-select-trigger,
     .themed-select-listbox {
       border-color: ButtonText;
+    }
+
+    .themed-select-trigger[aria-invalid="true"] {
+      border: 2.5px solid Mark;
     }
 
     .themed-select-option[data-active="true"]:not([aria-selected="true"]) {

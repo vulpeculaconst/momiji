@@ -1,0 +1,42 @@
+@layer components {
+  .segmented-control {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .segmented-control > .segmented-control-item {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .segmented-control[data-size="sm"] > .segmented-control-item {
+    padding-inline: var(--space-3);
+    padding-block: var(--space-1);
+    font-size: var(--text-xs);
+  }
+
+  .segmented-control[aria-invalid="true"] > .segmented-control-item:not(:disabled) {
+    border-color: var(--color-danger);
+
+    &:is([aria-checked="true"], [aria-pressed="true"]) {
+      background-color: var(--color-danger-bg);
+      color: var(--color-danger);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .segmented-control[aria-invalid="true"] > .segmented-control-item:not(:disabled) {
+      border: 2.5px solid Mark;
+    }
+
+    .segmented-control
+      > .segmented-control-item:is([aria-checked="true"], [aria-pressed="true"]):not(:disabled) {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+  }
+}

@@ -1,7 +1,6 @@
 @layer components {
   .bookmark-button {
     position: relative;
-    overflow: visible;
   }
 
   .bookmark-button-icon {
@@ -30,119 +29,13 @@
     animation: hanko-stamp 220ms var(--ease-out);
   }
 
-  .hanko-petal-burst {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 1.5rem;
-    inline-size: 0;
-    block-size: 0;
-    pointer-events: none;
-    overflow: visible;
-    z-index: 2;
-  }
-
-  @keyframes hanko-petal-fall {
-    0% {
-      opacity: 0;
-      transform: translate3d(var(--petal-x0, 0px), var(--petal-y0, -6px), 0)
-        rotate(var(--petal-rot0, -14deg)) scale(0.75);
-    }
-    15% {
-      opacity: 0.95;
-    }
-    55% {
-      opacity: 0.88;
-      transform: translate3d(var(--petal-x1, 8px), var(--petal-y1, 14px), 0)
-        rotate(var(--petal-rot1, 18deg)) scale(1);
-    }
-    100% {
-      opacity: 0;
-      transform: translate3d(var(--petal-x2, -4px), var(--petal-y2, 34px), 0)
-        rotate(var(--petal-rot2, -24deg)) scale(0.7);
-    }
-  }
-
-  .hanko-petal {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    display: inline-flex;
-    inline-size: 0.75rem;
-    block-size: 0.75rem;
-    pointer-events: none;
-    opacity: 0;
-    animation: hanko-petal-fall 1050ms var(--ease-out) forwards;
-    animation-delay: var(--petal-delay, 0ms);
-  }
-
-  .hanko-petal-svg {
+  .momiji-confetti-canvas {
+    position: fixed;
+    inset: 0;
     inline-size: 100%;
     block-size: 100%;
-  }
-
-  .hanko-petal-1 {
-    --petal-x0: -14px;
-    --petal-y0: -10px;
-    --petal-x1: -22px;
-    --petal-y1: 12px;
-    --petal-x2: -16px;
-    --petal-y2: 34px;
-    --petal-rot0: -20deg;
-    --petal-rot1: 14deg;
-    --petal-rot2: -28deg;
-    --petal-delay: 0ms;
-  }
-
-  .hanko-petal-2 {
-    --petal-x0: -4px;
-    --petal-y0: -14px;
-    --petal-x1: 6px;
-    --petal-y1: 10px;
-    --petal-x2: -2px;
-    --petal-y2: 36px;
-    --petal-rot0: 12deg;
-    --petal-rot1: -18deg;
-    --petal-rot2: 24deg;
-    --petal-delay: 45ms;
-  }
-
-  .hanko-petal-3 {
-    --petal-x0: 8px;
-    --petal-y0: -12px;
-    --petal-x1: 18px;
-    --petal-y1: 14px;
-    --petal-x2: 12px;
-    --petal-y2: 38px;
-    --petal-rot0: -10deg;
-    --petal-rot1: 22deg;
-    --petal-rot2: -16deg;
-    --petal-delay: 80ms;
-  }
-
-  .hanko-petal-4 {
-    --petal-x0: -10px;
-    --petal-y0: -4px;
-    --petal-x1: -2px;
-    --petal-y1: 18px;
-    --petal-x2: -12px;
-    --petal-y2: 40px;
-    --petal-rot0: 18deg;
-    --petal-rot1: -12deg;
-    --petal-rot2: 30deg;
-    --petal-delay: 110ms;
-  }
-
-  .hanko-petal-5 {
-    --petal-x0: 14px;
-    --petal-y0: -6px;
-    --petal-x1: 8px;
-    --petal-y1: 16px;
-    --petal-x2: 20px;
-    --petal-y2: 36px;
-    --petal-rot0: -24deg;
-    --petal-rot1: 10deg;
-    --petal-rot2: -20deg;
-    --petal-delay: 140ms;
+    pointer-events: none;
+    z-index: 100;
   }
 
   .bookmark-shubun-badge {
@@ -169,7 +62,7 @@
       transform: none;
     }
 
-    .hanko-petal-burst {
+    .momiji-confetti-canvas {
       display: none;
     }
   }

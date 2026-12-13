@@ -4,10 +4,64 @@
     gap: var(--space-2);
   }
 
-  .token-chip-list {
+  .token-input-header {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
+  }
+
+  .token-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .token-chip-box {
+    flex: 1 1 14rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: 2.75rem;
+    padding-block: 2px;
+    padding-inline: var(--space-2);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-radius: var(--radius-squircle);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    cursor: text;
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+
+    &:focus-within {
+      outline: 2.5px solid var(--color-focus);
+      outline-offset: 2px;
+      border-color: var(--color-focus);
+    }
+
+    &[data-invalid="true"] {
+      border-width: 2px;
+      border-color: var(--color-danger);
+      background-color: var(--color-danger-bg);
+    }
+
+    &[data-disabled="true"] {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: 1.5px dashed var(--color-border-strong);
+      cursor: not-allowed;
+    }
+  }
+
+  .token-chip-list {
+    display: contents;
     list-style: none;
     padding: 0;
     margin: 0;
@@ -21,7 +75,7 @@
     padding-inline-start: var(--space-3);
     border-radius: var(--radius-squircle-sm);
     border: 1px solid var(--color-border-strong);
-    background-color: var(--color-surface-elevated);
+    background-color: var(--color-surface);
     color: var(--color-text);
     font-size: var(--text-sm);
     font-weight: 600;
@@ -58,14 +112,29 @@
     }
   }
 
-  .token-input-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+  .token-chip-input {
+    flex: 1 1 8rem;
+    min-inline-size: 6rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    padding-block: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font-size: max(1rem, 1em);
+    outline: none;
 
-    & > .field-control {
-      flex: 1 1 12rem;
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+    }
+
+    &:disabled {
+      color: var(--color-text-muted);
+      cursor: not-allowed;
     }
   }
 
@@ -125,6 +194,17 @@
       background-color: var(--color-surface);
       color: var(--color-text-muted);
       cursor: not-allowed;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .token-chip-box,
+    .token-chip {
+      border-color: ButtonText;
+    }
+
+    .token-chip-box[data-invalid="true"] {
+      border: 2.5px solid Mark;
     }
   }
 }

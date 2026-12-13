@@ -2,6 +2,7 @@ import "./BookmarkButton.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
+import { triggerMomijiBurst } from "./momijiBurst";
 
 export interface BookmarkButtonProps {
   bookmarked: boolean;
@@ -14,8 +15,7 @@ export interface BookmarkButtonProps {
   className?: string;
 }
 
-const PETAL_INDICES = [1, 2, 3, 4, 5] as const;
-const PETAL_BURST_MS = 1220;
+const STAMP_ANIM_MS = 240;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -24,7 +24,7 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Dual-seal Hakubun bookmark toggle with tactile woodblock stamp press and Momiji petal burst. */
+/** Dual-seal Hakubun bookmark toggle with tactile woodblock stamp press and Canvas 2D Momiji burst. */
 export function BookmarkButton({
   bookmarked,
   onToggle,
@@ -36,10 +36,11 @@ export function BookmarkButton({
   className,
 }: BookmarkButtonProps) {
   const { t } = useTranslation("overlays");
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const iconWrapRef = useRef<HTMLSpanElement | null>(null);
   const prevBookmarkedRef = useRef(bookmarked);
   const [stampAnimKey, setStampAnimKey] = useState(0);
   const [isStamping, setIsStamping] = useState(false);
-  const [showPetals, setShowPetals] = useState(false);
 
   useEffect(() => {
     const wasBookmarked = prevBookmarkedRef.current;
@@ -48,16 +49,14 @@ export function BookmarkButton({
     if (!wasBookmarked && bookmarked) {
       if (prefersReducedMotion()) {
         setIsStamping(false);
-        setShowPetals(false);
         return;
       }
       setStampAnimKey((prev) => prev + 1);
       setIsStamping(true);
-      setShowPetals(true);
+      triggerMomijiBurst(iconWrapRef.current ?? buttonRef.current);
       const timer = window.setTimeout(() => {
-        setShowPetals(false);
         setIsStamping(false);
-      }, PETAL_BURST_MS);
+      }, STAMP_ANIM_MS);
       return () => {
         window.clearTimeout(timer);
       };
@@ -65,7 +64,6 @@ export function BookmarkButton({
 
     if (!bookmarked) {
       setIsStamping(false);
-      setShowPetals(false);
     }
     return undefined;
   }, [bookmarked]);
@@ -75,6 +73,7 @@ export function BookmarkButton({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={
         className
@@ -88,6 +87,7 @@ export function BookmarkButton({
       onClick={onToggle}
     >
       <span
+        ref={iconWrapRef}
         key={isStamping ? `icon-${stampAnimKey}` : "icon-idle"}
         className={isStamping ? "bookmark-button-icon hanko-stamped-anim" : "bookmark-button-icon"}
         onAnimationEnd={() => setIsStamping(false)}
@@ -95,15 +95,6 @@ export function BookmarkButton({
         <Icon name={bookmarked ? "bookmark-hanko-stamped" : "bookmark-hanko"} className="icon-md" />
       </span>
       <span>{bookmarked ? activeText : inactiveText}</span>
-      {showPetals && (
-        <span key={`burst-${stampAnimKey}`} className="hanko-petal-burst" aria-hidden="true">
-          {PETAL_INDICES.map((idx) => (
-            <span key={idx} className={`hanko-petal hanko-petal-${idx}`}>
-              <Icon name="bookmark-shubun" className="hanko-petal-svg" />
-            </span>
-          ))}
-        </span>
-      )}
     </button>
   );
 }

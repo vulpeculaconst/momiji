@@ -1,8 +1,12 @@
 import "./ModalDialog.css";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
+  Children,
+  createContext,
+  isValidElement,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -25,6 +29,23 @@ export interface ModalDialogProps {
   children: ReactNode;
 }
 
+export interface ModalDialogBodyProps {
+  className?: string;
+  children: ReactNode;
+}
+
+export interface ModalDialogFooterProps {
+  className?: string;
+  children: ReactNode;
+}
+
+interface ModalDialogContextValue {
+  description?: string;
+  descriptionId: string;
+}
+
+const ModalDialogContext = createContext<ModalDialogContextValue | null>(null);
+
 function isOutsideDialog(
   event: ReactPointerEvent<HTMLDialogElement>,
   dialog: HTMLDialogElement | null,
@@ -44,8 +65,54 @@ function isOutsideDialog(
   );
 }
 
-/** Accessible native `<dialog>` wrapper with backdrop-click, Escape, and focus restoration. */
-export function ModalDialog({
+function ModalDialogBody({ className, children }: ModalDialogBodyProps) {
+  const ctx = useContext(ModalDialogContext);
+  return (
+    <div className={className ? `modal-dialog-body ${className}` : "modal-dialog-body"}>
+      {ctx?.description && (
+        <p id={ctx.descriptionId} className="modal-dialog-description">
+          {ctx.description}
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function ModalDialogFooter({ className, children }: ModalDialogFooterProps) {
+  return (
+    <div className={className ? `modal-dialog-footer ${className}` : "modal-dialog-footer"}>
+      {children}
+    </div>
+  );
+}
+
+function containsModalSlot(
+  node: ReactNode,
+  target: typeof ModalDialogBody | typeof ModalDialogFooter,
+): boolean {
+  let found = false;
+  Children.forEach(node, (child) => {
+    if (found || !isValidElement(child)) {
+      return;
+    }
+    if (child.type === target) {
+      found = true;
+      return;
+    }
+    const props = child.props as { children?: ReactNode } | undefined;
+    if (props?.children !== undefined && containsModalSlot(props.children, target)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+/**
+ * Accessible native `<dialog>` wrapper with backdrop-click, Escape, focus restoration,
+ * and optional `ModalDialog.Body` / `ModalDialog.Footer` compound slots for `<form>` layouts.
+ */
+function ModalDialogRoot({
   open,
   title,
   description,
@@ -111,59 +178,81 @@ export function ModalDialog({
   };
 
   const resolvedCloseLabel = closeLabel ?? t("spotlight.close", "Close");
+  const hasBodySlot = containsModalSlot(children, ModalDialogBody);
+  const hasFooterSlot = containsModalSlot(children, ModalDialogFooter);
+  const usesCompoundLayout = hasBodySlot || hasFooterSlot;
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={className ? `modal-dialog ${className}` : "modal-dialog"}
-      data-size={size}
-      aria-modal="true"
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
-      aria-busy={busy || undefined}
-      onCancel={(e) => {
-        e.preventDefault();
-        requestClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !isImeComposingEvent(e.nativeEvent)) {
+    <ModalDialogContext.Provider value={{ description, descriptionId }}>
+      <dialog
+        ref={dialogRef}
+        className={className ? `modal-dialog ${className}` : "modal-dialog"}
+        data-size={size}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        aria-busy={busy || undefined}
+        onCancel={(e) => {
+          if (e.defaultPrevented) {
+            return;
+          }
           e.preventDefault();
           requestClose();
-        }
-      }}
-      onPointerDown={(e) => {
-        pointerDownOutsideRef.current = isOutsideDialog(e, dialogRef.current);
-      }}
-      onPointerUp={(e) => {
-        if (pointerDownOutsideRef.current && isOutsideDialog(e, dialogRef.current)) {
-          requestClose();
-        }
-        pointerDownOutsideRef.current = false;
-      }}
-    >
-      <div className="modal-dialog-inner">
-        <div className="modal-dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="btn btn-ghost modal-dialog-close"
-            disabled={busy}
-            onClick={requestClose}
-            aria-label={resolvedCloseLabel}
-          >
-            <Icon name="close" className="icon-sm" />
-          </button>
-        </div>
-        <div className="modal-dialog-body">
-          {description && (
-            <p id={descriptionId} className="modal-dialog-description">
-              {description}
-            </p>
+        }}
+        onKeyDown={(e) => {
+          if (e.defaultPrevented) {
+            return;
+          }
+          if (e.key === "Escape" && !isImeComposingEvent(e.nativeEvent)) {
+            e.preventDefault();
+            requestClose();
+          }
+        }}
+        onPointerDown={(e) => {
+          pointerDownOutsideRef.current = isOutsideDialog(e, dialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (pointerDownOutsideRef.current && isOutsideDialog(e, dialogRef.current)) {
+            requestClose();
+          }
+          pointerDownOutsideRef.current = false;
+        }}
+      >
+        <div className="modal-dialog-inner">
+          <div className="modal-dialog-head">
+            <h2 id={titleId}>{title}</h2>
+            <button
+              type="button"
+              className="btn btn-ghost modal-dialog-close"
+              disabled={busy}
+              onClick={requestClose}
+              aria-label={resolvedCloseLabel}
+            >
+              <Icon name="close" className="icon-sm" />
+            </button>
+          </div>
+          {usesCompoundLayout ? (
+            children
+          ) : (
+            <div className="modal-dialog-body">
+              {description && (
+                <p id={descriptionId} className="modal-dialog-description">
+                  {description}
+                </p>
+              )}
+              {children}
+            </div>
           )}
-          {children}
+          {footer !== undefined && !hasFooterSlot && (
+            <div className="modal-dialog-footer">{footer}</div>
+          )}
         </div>
-        {footer !== undefined && <div className="modal-dialog-footer">{footer}</div>}
-      </div>
-    </dialog>
+      </dialog>
+    </ModalDialogContext.Provider>
   );
 }
+
+export const ModalDialog = Object.assign(ModalDialogRoot, {
+  Body: ModalDialogBody,
+  Footer: ModalDialogFooter,
+});

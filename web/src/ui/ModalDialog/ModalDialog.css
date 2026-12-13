@@ -40,6 +40,20 @@
     max-block-size: min(88dvb, 44rem);
   }
 
+  .modal-dialog-inner:has(> form > .modal-dialog-footer) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .modal-dialog-inner > form {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: 0;
+  }
+
+  .modal-dialog-inner > form:has(> .modal-dialog-footer) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
   .modal-dialog-head {
     display: flex;
     align-items: center;

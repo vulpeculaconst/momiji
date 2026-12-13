@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Icon, type IconName } from "../Icon/Icon";
 import { ModalDialog } from "./ModalDialog";
 
 export type ConfirmDialogVariant = "default" | "danger";
@@ -12,6 +13,7 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   closeLabel?: string;
   variant?: ConfirmDialogVariant;
+  confirmIcon?: IconName;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   cancelLabel,
   closeLabel,
   variant = "default",
+  confirmIcon,
   busy = false,
   onConfirm,
   onCancel,
@@ -34,6 +37,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation("auth");
   const resolvedCancel = cancelLabel ?? t("actions.cancel", "Cancel");
+  const resolvedIcon = confirmIcon ?? (variant === "danger" ? "trash" : undefined);
 
   return (
     <ModalDialog
@@ -56,7 +60,8 @@ export function ConfirmDialog({
             aria-busy={busy || undefined}
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {resolvedIcon && <Icon name={resolvedIcon} className="icon-sm" />}
+            <span>{confirmLabel}</span>
           </button>
         </>
       }
