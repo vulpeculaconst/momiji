@@ -1,0 +1,206 @@
+import "./HomePage.css";
+import { JLPT_LEVELS } from "@momiji/core/lexicon";
+import { formatShortcutHint } from "@momiji/core/shortcuts";
+import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router";
+import { apiClient } from "../../lib/api";
+import { useShortcutPlatform } from "../../lib/shortcuts";
+import { Icon } from "../../ui";
+
+const STROKE_BANDS = [
+  { id: "1-8", range: "1–8", min: 1, max: 8 },
+  { id: "9-14", range: "9–14", min: 9, max: 14 },
+  { id: "15-29", range: "15–29", min: 15, max: 29 },
+] as const;
+
+export function HomePage() {
+  const { t, i18n } = useTranslation(["common", "lexicon"]);
+  const navigate = useNavigate();
+  const platform = useShortcutPlatform();
+
+  const headingId = useId();
+  const searchInputId = useId();
+  const ledgerHeadingId = useId();
+  const upcomingHeadingId = useId();
+
+  const [query, setQuery] = useState("");
+  const shortcutHint = formatShortcutHint("Mod+K", platform);
+
+  useEffect(() => {
+    document.title = t("home.meta.title");
+  }, [t]);
+
+  const kanjiLedgerQuery = useQuery({
+    queryKey: ["home", "ledger", "kanji"],
+    queryFn: ({ signal }) => apiClient.kanji.list({ limit: 1 }, { signal }),
+  });
+
+  const radicalsLedgerQuery = useQuery({
+    queryKey: ["home", "ledger", "radicals"],
+    queryFn: ({ signal }) => apiClient.radicals.list({ limit: 1 }, { signal }),
+  });
+
+  const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage || "en");
+
+  const kanjiTotal = kanjiLedgerQuery.data?.total;
+  const radicalsTotal = radicalsLedgerQuery.data?.total;
+  const isLedgerLoading = kanjiLedgerQuery.isPending || radicalsLedgerQuery.isPending;
+  const isUnsynced =
+    !isLedgerLoading &&
+    !kanjiLedgerQuery.isError &&
+    !radicalsLedgerQuery.isError &&
+    kanjiTotal === 0 &&
+    radicalsTotal === 0;
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = query.trim();
+    const target = trimmed ? `/lexicon/kanji?q=${encodeURIComponent(trimmed)}` : "/lexicon/kanji";
+    void navigate(target);
+  };
+
+  return (
+    <section className="home-page" aria-labelledby={headingId}>
+      <div className="home-grid">
+        <div className="home-frontispiece">
+          <div className="page-hero">
+            <span className="eyebrow">{t("home.hero.eyebrow")}</span>
+            <h1 id={headingId}>
+              <Trans
+                i18nKey="home.hero.title"
+                ns="common"
+                components={{ kanji: <span lang="ja">紅葉</span> }}
+              />
+            </h1>
+            <p className="hero-lead prose">{t("home.hero.lead")}</p>
+          </div>
+
+          <div className="home-search-block">
+            <search>
+              <form className="home-search-form" onSubmit={handleSubmit}>
+                <label className="visually-hidden" htmlFor={searchInputId}>
+                  {t("home.search.label")}
+                </label>
+                <div className="home-search-input-wrap">
+                  <Icon name="search" className="icon-sm home-search-icon" />
+                  <input
+                    id={searchInputId}
+                    type="search"
+                    className="field-control"
+                    placeholder={t("home.search.placeholder")}
+                    autoComplete="off"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary">
+                  {t("home.search.submit")}
+                </button>
+              </form>
+            </search>
+            <p className="home-search-hint">
+              {t("home.search.shortcut_hint", { shortcut: shortcutHint })}
+            </p>
+          </div>
+
+          <div className="home-jump-section">
+            <h2>{t("home.jumps.jlpt_heading")}</h2>
+            <ul className="home-jump-list">
+              {JLPT_LEVELS.map((level) => (
+                <li key={level}>
+                  <Link className="home-jump-link" to={`/lexicon/kanji?jlpt=${level}`}>
+                    {t("lexicon:jlpt.short", { level })}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="home-jump-section">
+            <h2>{t("home.jumps.strokes_heading")}</h2>
+            <ul className="home-jump-list">
+              {STROKE_BANDS.map((band) => (
+                <li key={band.id}>
+                  <Link
+                    className="home-jump-link home-jump-link-wide"
+                    to={`/lexicon/kanji?minStrokes=${band.min}&maxStrokes=${band.max}`}
+                  >
+                    {t("home.jumps.strokes_label", { range: band.range })}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <aside className="home-aside">
+          <section className="home-ledger" aria-labelledby={ledgerHeadingId}>
+            <h2 id={ledgerHeadingId}>{t("home.ledger.heading")}</h2>
+
+            {isLedgerLoading ? (
+              <p className="loading-indicator">{t("home.ledger.loading")}</p>
+            ) : (
+              <dl className="home-ledger-dl">
+                <div className="home-ledger-row">
+                  <dt>{t("home.ledger.kanji_label")}</dt>
+                  <dd>{kanjiTotal !== undefined ? numberFormatter.format(kanjiTotal) : "—"}</dd>
+                </div>
+                <div className="home-ledger-row">
+                  <dt>{t("home.ledger.radicals_label")}</dt>
+                  <dd>
+                    {radicalsTotal !== undefined ? numberFormatter.format(radicalsTotal) : "—"}
+                  </dd>
+                </div>
+              </dl>
+            )}
+
+            {isUnsynced && (
+              <div className="home-unsynced-notice" role="status">
+                <p className="home-unsynced-title">
+                  <Icon name="db" className="icon-sm" />
+                  <span>{t("home.ledger.unsynced_title")}</span>
+                </p>
+                <p className="status-card-body">
+                  <Trans
+                    i18nKey="home.ledger.unsynced_body"
+                    ns="common"
+                    components={{ cmd: <code>momiji sync</code> }}
+                  />
+                </p>
+              </div>
+            )}
+
+            <div className="home-ledger-actions">
+              <Link className="btn btn-secondary" to="/lexicon/kanji">
+                {t("home.jumps.browse_kanji")}
+              </Link>
+              <Link className="btn btn-secondary" to="/lexicon/radicals">
+                {t("home.jumps.browse_radicals")}
+              </Link>
+            </div>
+          </section>
+
+          <section className="home-upcoming-band" aria-labelledby={upcomingHeadingId}>
+            <div className="home-upcoming-head">
+              <h2 id={upcomingHeadingId}>{t("home.upcoming.heading")}</h2>
+              <span className="badge">{t("home.upcoming.badge")}</span>
+            </div>
+            <p className="status-card-body">{t("home.upcoming.lead")}</p>
+            <ul className="home-upcoming-list">
+              <li className="home-upcoming-item">
+                <h3>{t("home.upcoming.study_title")}</h3>
+                <p className="status-card-body">{t("home.upcoming.study_body")}</p>
+              </li>
+              <li className="home-upcoming-item">
+                <h3>{t("home.upcoming.courses_title")}</h3>
+                <p className="status-card-body">{t("home.upcoming.courses_body")}</p>
+              </li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </section>
+  );
+}

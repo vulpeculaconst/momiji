@@ -1,4 +1,4 @@
-export { AppShell } from "./AppShell/AppShell";
+export { AppShell, type AppShellProps } from "./AppShell/AppShell";
 export { Icon, type IconName, type IconProps } from "./Icon/Icon";
 export { LocaleSwitcher } from "./LocaleSwitcher/LocaleSwitcher";
 export { PwaStatus } from "./PwaStatus/PwaStatus";
