@@ -25,6 +25,14 @@ export {
   type ModalDialogProps,
   type ModalDialogSize,
 } from "./ModalDialog/ModalDialog";
+export {
+  Popover,
+  type PopoverAlign,
+  type PopoverPlacement,
+  type PopoverProps,
+  type PopoverTriggerProps,
+  usePopoverClose,
+} from "./Popover/Popover";
 export { PwaStatus } from "./PwaStatus/PwaStatus";
 export { ReorderControls, type ReorderControlsProps } from "./ReorderControls/ReorderControls";
 export {

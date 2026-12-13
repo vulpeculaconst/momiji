@@ -1,16 +1,16 @@
 import "./AppShell.css";
-import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
   type BuildInfo,
   formatBuildDetails,
   formatVersion,
   normalizeVersion,
 } from "@momiji/core/version";
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { Icon } from "../Icon/Icon";
 import { LocaleSwitcher } from "../LocaleSwitcher/LocaleSwitcher";
+import { Popover } from "../Popover/Popover";
 import { PwaStatus } from "../PwaStatus/PwaStatus";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle";
 import { UserAvatar } from "../UserAvatar/UserAvatar";
@@ -54,13 +54,6 @@ export function AppShell({
   const isBookmarks = pathname.startsWith("/bookmarks");
   const showPersonalNav = showCollectionsNav ?? Boolean(account);
 
-  const accountMenuId = useId();
-  const accountWrapRef = useRef<HTMLDivElement>(null);
-  const accountPopoverRef = useRef<HTMLDivElement>(null);
-  const [fallbackMenuOpen, setFallbackMenuOpen] = useState(false);
-  const [nativeMenuOpen, setNativeMenuOpen] = useState(false);
-  const menuOpen = nativeMenuOpen || fallbackMenuOpen;
-
   const versionLabel = buildInfo ? formatVersion(buildInfo) : null;
   const versionDetails = buildInfo ? formatBuildDetails(buildInfo) : undefined;
   const versionValue = buildInfo ? normalizeVersion(buildInfo.version) : "";
@@ -68,55 +61,6 @@ export function AppShell({
   const spotlightAriaLabel = spotlightShortcutHint
     ? t("nav.search_aria", { shortcut: spotlightShortcutHint })
     : t("nav.search");
-
-  const closeAccountMenu = useCallback(() => {
-    setFallbackMenuOpen(false);
-    setNativeMenuOpen(false);
-    const popover = accountPopoverRef.current as
-      | (HTMLDivElement & { hidePopover?: () => void })
-      | null;
-    if (popover && typeof popover.hidePopover === "function") {
-      try {
-        popover.hidePopover();
-      } catch {
-        // Ignore when already closed.
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!fallbackMenuOpen) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isImeComposingEvent(event)) {
-        event.preventDefault();
-        closeAccountMenu();
-      }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const wrap = accountWrapRef.current;
-      if (wrap && event.target instanceof Node && !wrap.contains(event.target)) {
-        closeAccountMenu();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [fallbackMenuOpen, closeAccountMenu]);
-
-  const handleAccountTriggerClick = () => {
-    const popover = accountPopoverRef.current as
-      | (HTMLDivElement & { togglePopover?: () => void })
-      | null;
-    if (popover && typeof popover.togglePopover === "function") {
-      return;
-    }
-    setFallbackMenuOpen((prev) => !prev);
-  };
 
   const accountDisplayName = account?.displayName?.trim() || null;
   const accountLabel = account ? accountDisplayName || account.username : t("nav.account");
@@ -190,73 +134,64 @@ export function AppShell({
             <LocaleSwitcher />
             <ThemeToggle />
             {account ? (
-              <div ref={accountWrapRef} className="account-menu-wrap">
-                <button
-                  type="button"
-                  className="account-avatar-trigger"
-                  popoverTarget={accountMenuId}
-                  aria-expanded={menuOpen}
-                  aria-controls={accountMenuId}
-                  aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}
-                  onClick={handleAccountTriggerClick}
-                >
-                  <UserAvatar
-                    username={account.username}
-                    displayName={account.displayName}
-                    src={account.avatarUrl}
-                    size="sm"
-                  />
-                </button>
-                <div
-                  id={accountMenuId}
-                  ref={accountPopoverRef}
-                  popover="auto"
-                  className="account-popover"
-                  data-fallback-open={fallbackMenuOpen ? "true" : undefined}
-                  onToggle={(e) => {
-                    const nextState =
-                      (e.nativeEvent as unknown as { newState?: string }).newState ??
-                      (e as unknown as { newState?: string }).newState;
-                    if (nextState === "open" || nextState === "closed") {
-                      setNativeMenuOpen(nextState === "open");
-                    }
-                  }}
-                >
-                  <div className="account-popover-head">
+              <Popover
+                align="end"
+                panelClassName="account-popover"
+                ariaLabel={t("nav.account_menu_label")}
+                renderTrigger={(triggerProps) => (
+                  <button
+                    type="button"
+                    {...triggerProps}
+                    className="account-avatar-trigger"
+                    aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}
+                  >
                     <UserAvatar
                       username={account.username}
                       displayName={account.displayName}
                       src={account.avatarUrl}
-                      size="md"
+                      size="sm"
                     />
-                    <div className="account-popover-identity">
-                      <strong className="account-popover-display">
-                        {accountDisplayName ?? `@${account.username}`}
-                      </strong>
-                      {accountDisplayName && (
-                        <span className="account-popover-username">@{account.username}</span>
-                      )}
+                  </button>
+                )}
+              >
+                {({ close }) => (
+                  <>
+                    <div className="account-popover-head">
+                      <UserAvatar
+                        username={account.username}
+                        displayName={account.displayName}
+                        src={account.avatarUrl}
+                        size="md"
+                      />
+                      <div className="account-popover-identity">
+                        <strong className="account-popover-display">
+                          {accountDisplayName ?? `@${account.username}`}
+                        </strong>
+                        {accountDisplayName && (
+                          <span className="account-popover-username">@{account.username}</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <Link className="account-popover-item" to="/settings" onClick={closeAccountMenu}>
-                    <Icon name="settings" className="icon-sm" />
-                    <span>{t("nav.settings")}</span>
-                  </Link>
-                  {onLogout && (
-                    <button
-                      type="button"
-                      className="account-popover-item account-popover-danger"
-                      onClick={() => {
-                        closeAccountMenu();
-                        onLogout();
-                      }}
-                    >
-                      <Icon name="log-out" className="icon-sm" />
-                      <span>{t("nav.sign_out")}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+                    <Link className="account-popover-item" to="/settings" onClick={close}>
+                      <Icon name="settings" className="icon-sm" />
+                      <span>{t("nav.settings")}</span>
+                    </Link>
+                    {onLogout && (
+                      <button
+                        type="button"
+                        className="account-popover-item account-popover-danger"
+                        onClick={() => {
+                          close();
+                          onLogout();
+                        }}
+                      >
+                        <Icon name="log-out" className="icon-sm" />
+                        <span>{t("nav.sign_out")}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </Popover>
             ) : (
               showSignInLink && (
                 <Link className="btn btn-secondary account-signin-link" to="/login">

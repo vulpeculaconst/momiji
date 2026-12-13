@@ -146,10 +146,6 @@
     }
   }
 
-  .account-menu-wrap {
-    position: relative;
-  }
-
   .account-avatar-trigger {
     display: inline-grid;
     place-items: center;
@@ -176,30 +172,12 @@
   }
 
   .account-popover {
-    display: none;
-    margin: 0;
-    padding: var(--space-2);
     min-inline-size: 14.5rem;
-    border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
-    background-color: var(--color-surface-elevated);
-    color: var(--color-text);
-    inset: auto;
-    inset-block-start: 4.25rem;
-    inset-inline-end: var(--space-4);
-    box-shadow: var(--shadow-md);
   }
 
-  .account-popover:where(:popover-open, .\:popover-open, [data-fallback-open="true"]) {
+  .account-popover.momiji-popover-panel:where(:popover-open, .\:popover-open, [data-open="true"]) {
     display: grid;
     gap: 2px;
-  }
-
-  .account-popover[data-fallback-open="true"] {
-    position: absolute;
-    inset-block-start: calc(100% + var(--space-2));
-    inset-inline-end: 0;
-    z-index: 50;
   }
 
   .account-popover-head {
