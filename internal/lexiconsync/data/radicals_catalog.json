@@ -1,0 +1,3173 @@
+{
+  "schemaVersion": 1,
+  "radicals": [
+    {
+      "slug": "one",
+      "character": "一",
+      "kangxiNumber": 1,
+      "strokeCount": 1,
+      "names": {
+        "ja": "いち",
+        "en": "One",
+        "de": "Eins"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "一"
+    },
+    {
+      "slug": "line",
+      "character": "丨",
+      "kangxiNumber": 2,
+      "strokeCount": 1,
+      "names": {
+        "ja": "たてぼう",
+        "en": "Line",
+        "de": "Strich"
+      },
+      "positions": ["standalone"]
+    },
+    {
+      "slug": "dot",
+      "character": "丶",
+      "kangxiNumber": 3,
+      "strokeCount": 1,
+      "names": {
+        "ja": "てん",
+        "en": "Dot",
+        "de": "Punkt"
+      },
+      "positions": ["kanmuri", "standalone"]
+    },
+    {
+      "slug": "slash",
+      "character": "丿",
+      "kangxiNumber": 4,
+      "strokeCount": 1,
+      "names": {
+        "ja": "の",
+        "en": "Slash",
+        "de": "Schrägstrich"
+      },
+      "positions": ["kanmuri", "standalone"]
+    },
+    {
+      "slug": "second",
+      "character": "乙",
+      "kangxiNumber": 5,
+      "strokeCount": 1,
+      "names": {
+        "ja": "おつ",
+        "en": "Second",
+        "de": "Zweiter"
+      },
+      "positions": ["nyou", "standalone"],
+      "originKanji": "乙"
+    },
+    {
+      "slug": "hook",
+      "character": "亅",
+      "kangxiNumber": 6,
+      "strokeCount": 1,
+      "names": {
+        "ja": "はねぼう",
+        "en": "Hook",
+        "de": "Haken"
+      },
+      "positions": ["tsukuri", "standalone"]
+    },
+    {
+      "slug": "two",
+      "character": "二",
+      "kangxiNumber": 7,
+      "strokeCount": 2,
+      "names": {
+        "ja": "に",
+        "en": "Two",
+        "de": "Zwei"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "二"
+    },
+    {
+      "slug": "lid",
+      "character": "亠",
+      "kangxiNumber": 8,
+      "strokeCount": 2,
+      "names": {
+        "ja": "なべぶた",
+        "en": "Lid",
+        "de": "Deckel"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "person",
+      "character": "人",
+      "kangxiNumber": 9,
+      "strokeCount": 2,
+      "names": {
+        "ja": "ひと",
+        "en": "Person",
+        "de": "Mensch"
+      },
+      "positions": ["hen", "kanmuri", "standalone"],
+      "originKanji": "人"
+    },
+    {
+      "slug": "legs",
+      "character": "儿",
+      "kangxiNumber": 10,
+      "strokeCount": 2,
+      "names": {
+        "ja": "ひとあし",
+        "en": "Legs",
+        "de": "Beine"
+      },
+      "positions": ["ashi"]
+    },
+    {
+      "slug": "enter",
+      "character": "入",
+      "kangxiNumber": 11,
+      "strokeCount": 2,
+      "names": {
+        "ja": "いる",
+        "en": "Enter",
+        "de": "Eintreten"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "入"
+    },
+    {
+      "slug": "eight",
+      "character": "八",
+      "kangxiNumber": 12,
+      "strokeCount": 2,
+      "names": {
+        "ja": "はち",
+        "en": "Eight",
+        "de": "Acht"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "八"
+    },
+    {
+      "slug": "wide-box",
+      "character": "冂",
+      "kangxiNumber": 13,
+      "strokeCount": 2,
+      "names": {
+        "ja": "まきがまえ",
+        "en": "Wide Box",
+        "de": "Umfassung"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "cover",
+      "character": "冖",
+      "kangxiNumber": 14,
+      "strokeCount": 2,
+      "names": {
+        "ja": "わかんむり",
+        "en": "Cover",
+        "de": "Bedeckung"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "ice",
+      "character": "冫",
+      "kangxiNumber": 15,
+      "strokeCount": 2,
+      "names": {
+        "ja": "にすい",
+        "en": "Ice",
+        "de": "Eis"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "table",
+      "character": "几",
+      "kangxiNumber": 16,
+      "strokeCount": 2,
+      "names": {
+        "ja": "きにょう",
+        "en": "Table",
+        "de": "Tisch"
+      },
+      "positions": ["nyou", "kamae", "standalone"],
+      "originKanji": "几"
+    },
+    {
+      "slug": "open-box",
+      "character": "凵",
+      "kangxiNumber": 17,
+      "strokeCount": 2,
+      "names": {
+        "ja": "うけばこ",
+        "en": "Open Box",
+        "de": "Offener Kasten"
+      },
+      "positions": ["nyou", "kamae"]
+    },
+    {
+      "slug": "knife",
+      "character": "刀",
+      "kangxiNumber": 18,
+      "strokeCount": 2,
+      "names": {
+        "ja": "かたな",
+        "en": "Knife",
+        "de": "Messer"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "刀"
+    },
+    {
+      "slug": "power",
+      "character": "力",
+      "kangxiNumber": 19,
+      "strokeCount": 2,
+      "names": {
+        "ja": "ちから",
+        "en": "Power",
+        "de": "Kraft"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "力"
+    },
+    {
+      "slug": "wrap",
+      "character": "勹",
+      "kangxiNumber": 20,
+      "strokeCount": 2,
+      "names": {
+        "ja": "つつみがまえ",
+        "en": "Wrap",
+        "de": "Einhüllen"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "spoon",
+      "character": "匕",
+      "kangxiNumber": 21,
+      "strokeCount": 2,
+      "names": {
+        "ja": "さじ",
+        "en": "Spoon",
+        "de": "Löffel"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "匕"
+    },
+    {
+      "slug": "box",
+      "character": "匚",
+      "kangxiNumber": 22,
+      "strokeCount": 2,
+      "names": {
+        "ja": "はこがまえ",
+        "en": "Box",
+        "de": "Kasten"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "hiding-enclosure",
+      "character": "匸",
+      "kangxiNumber": 23,
+      "strokeCount": 2,
+      "names": {
+        "ja": "かくしがまえ",
+        "en": "Hiding Enclosure",
+        "de": "Versteck"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "ten",
+      "character": "十",
+      "kangxiNumber": 24,
+      "strokeCount": 2,
+      "names": {
+        "ja": "じゅう",
+        "en": "Ten",
+        "de": "Zehn"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "十"
+    },
+    {
+      "slug": "divination",
+      "character": "卜",
+      "kangxiNumber": 25,
+      "strokeCount": 2,
+      "names": {
+        "ja": "ぼく",
+        "en": "Divination",
+        "de": "Wahrsagung"
+      },
+      "positions": ["hen", "tsukuri", "kanmuri", "standalone"],
+      "originKanji": "卜"
+    },
+    {
+      "slug": "seal",
+      "character": "卩",
+      "kangxiNumber": 26,
+      "strokeCount": 2,
+      "names": {
+        "ja": "ふしづくり",
+        "en": "Seal",
+        "de": "Siegel"
+      },
+      "positions": ["tsukuri", "ashi"]
+    },
+    {
+      "slug": "cliff",
+      "character": "厂",
+      "kangxiNumber": 27,
+      "strokeCount": 2,
+      "names": {
+        "ja": "がんだれ",
+        "en": "Cliff",
+        "de": "Klippe"
+      },
+      "positions": ["tare"],
+      "originKanji": "厂"
+    },
+    {
+      "slug": "private",
+      "character": "厶",
+      "kangxiNumber": 28,
+      "strokeCount": 2,
+      "names": {
+        "ja": "む",
+        "en": "Private",
+        "de": "Privat"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"]
+    },
+    {
+      "slug": "again",
+      "character": "又",
+      "kangxiNumber": 29,
+      "strokeCount": 2,
+      "names": {
+        "ja": "また",
+        "en": "Again",
+        "de": "Nochmals"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "又"
+    },
+    {
+      "slug": "mouth",
+      "character": "口",
+      "kangxiNumber": 30,
+      "strokeCount": 3,
+      "names": {
+        "ja": "くち",
+        "en": "Mouth",
+        "de": "Mund"
+      },
+      "positions": ["hen", "tsukuri", "kanmuri", "ashi", "standalone"],
+      "originKanji": "口"
+    },
+    {
+      "slug": "enclosure",
+      "character": "囗",
+      "kangxiNumber": 31,
+      "strokeCount": 3,
+      "names": {
+        "ja": "くにがまえ",
+        "en": "Enclosure",
+        "de": "Umfriedung"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "earth",
+      "character": "土",
+      "kangxiNumber": 32,
+      "strokeCount": 3,
+      "names": {
+        "ja": "つち",
+        "en": "Earth",
+        "de": "Erde"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "土"
+    },
+    {
+      "slug": "scholar",
+      "character": "士",
+      "kangxiNumber": 33,
+      "strokeCount": 3,
+      "names": {
+        "ja": "さむらい",
+        "en": "Scholar",
+        "de": "Gelehrter"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "士"
+    },
+    {
+      "slug": "go",
+      "character": "夂",
+      "kangxiNumber": 34,
+      "strokeCount": 3,
+      "names": {
+        "ja": "ふゆがしら",
+        "en": "Go",
+        "de": "Gehen"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "go-slowly",
+      "character": "夊",
+      "kangxiNumber": 35,
+      "strokeCount": 3,
+      "names": {
+        "ja": "すいにょう",
+        "en": "Go Slowly",
+        "de": "Langsam gehen"
+      },
+      "positions": ["ashi"]
+    },
+    {
+      "slug": "evening",
+      "character": "夕",
+      "kangxiNumber": 36,
+      "strokeCount": 3,
+      "names": {
+        "ja": "ゆうべ",
+        "en": "Evening",
+        "de": "Abend"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "夕"
+    },
+    {
+      "slug": "big",
+      "character": "大",
+      "kangxiNumber": 37,
+      "strokeCount": 3,
+      "names": {
+        "ja": "だい",
+        "en": "Big",
+        "de": "Groß"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "大"
+    },
+    {
+      "slug": "woman",
+      "character": "女",
+      "kangxiNumber": 38,
+      "strokeCount": 3,
+      "names": {
+        "ja": "おんな",
+        "en": "Woman",
+        "de": "Frau"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "女"
+    },
+    {
+      "slug": "child",
+      "character": "子",
+      "kangxiNumber": 39,
+      "strokeCount": 3,
+      "names": {
+        "ja": "こ",
+        "en": "Child",
+        "de": "Kind"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "子"
+    },
+    {
+      "slug": "roof",
+      "character": "宀",
+      "kangxiNumber": 40,
+      "strokeCount": 3,
+      "names": {
+        "ja": "うかんむり",
+        "en": "Roof",
+        "de": "Dach"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "inch",
+      "character": "寸",
+      "kangxiNumber": 41,
+      "strokeCount": 3,
+      "names": {
+        "ja": "すん",
+        "en": "Inch",
+        "de": "Maß"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "寸"
+    },
+    {
+      "slug": "small",
+      "character": "小",
+      "kangxiNumber": 42,
+      "strokeCount": 3,
+      "names": {
+        "ja": "しょう",
+        "en": "Small",
+        "de": "Klein"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "小"
+    },
+    {
+      "slug": "lame",
+      "character": "尢",
+      "kangxiNumber": 43,
+      "strokeCount": 3,
+      "names": {
+        "ja": "まげあし",
+        "en": "Lame",
+        "de": "Lahm"
+      },
+      "positions": ["nyou"]
+    },
+    {
+      "slug": "corpse",
+      "character": "尸",
+      "kangxiNumber": 44,
+      "strokeCount": 3,
+      "names": {
+        "ja": "しかばね",
+        "en": "Corpse",
+        "de": "Leichnam"
+      },
+      "positions": ["tare"],
+      "originKanji": "尸"
+    },
+    {
+      "slug": "sprout",
+      "character": "屮",
+      "kangxiNumber": 45,
+      "strokeCount": 3,
+      "names": {
+        "ja": "てつ",
+        "en": "Sprout",
+        "de": "Sprössling"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "mountain",
+      "character": "山",
+      "kangxiNumber": 46,
+      "strokeCount": 3,
+      "names": {
+        "ja": "やま",
+        "en": "Mountain",
+        "de": "Berg"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "山"
+    },
+    {
+      "slug": "river",
+      "character": "川",
+      "kangxiNumber": 47,
+      "strokeCount": 3,
+      "names": {
+        "ja": "かわ",
+        "en": "River",
+        "de": "Fluss"
+      },
+      "positions": ["hen", "tsukuri", "standalone"],
+      "originKanji": "川"
+    },
+    {
+      "slug": "work",
+      "character": "工",
+      "kangxiNumber": 48,
+      "strokeCount": 3,
+      "names": {
+        "ja": "たくみ",
+        "en": "Work",
+        "de": "Arbeit"
+      },
+      "positions": ["hen", "tsukuri", "ashi", "standalone"],
+      "originKanji": "工"
+    },
+    {
+      "slug": "oneself",
+      "character": "己",
+      "kangxiNumber": 49,
+      "strokeCount": 3,
+      "names": {
+        "ja": "おのれ",
+        "en": "Oneself",
+        "de": "Eigen"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "己"
+    },
+    {
+      "slug": "cloth",
+      "character": "巾",
+      "kangxiNumber": 50,
+      "strokeCount": 3,
+      "names": {
+        "ja": "はば",
+        "en": "Cloth",
+        "de": "Tuch"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "巾"
+    },
+    {
+      "slug": "dry",
+      "character": "干",
+      "kangxiNumber": 51,
+      "strokeCount": 3,
+      "names": {
+        "ja": "かん",
+        "en": "Dry",
+        "de": "Trocken"
+      },
+      "positions": ["hen", "tsukuri", "standalone"],
+      "originKanji": "干"
+    },
+    {
+      "slug": "short-thread",
+      "character": "幺",
+      "kangxiNumber": 52,
+      "strokeCount": 3,
+      "names": {
+        "ja": "いとがしら",
+        "en": "Short Thread",
+        "de": "Kurzer Faden"
+      },
+      "positions": ["hen", "kanmuri"]
+    },
+    {
+      "slug": "dotted-cliff",
+      "character": "广",
+      "kangxiNumber": 53,
+      "strokeCount": 3,
+      "names": {
+        "ja": "まだれ",
+        "en": "Dotted Cliff",
+        "de": "Schrägdach"
+      },
+      "positions": ["tare"]
+    },
+    {
+      "slug": "long-stride",
+      "character": "廴",
+      "kangxiNumber": 54,
+      "strokeCount": 3,
+      "names": {
+        "ja": "えんにょう",
+        "en": "Long Stride",
+        "de": "Langer Schritt"
+      },
+      "positions": ["nyou"]
+    },
+    {
+      "slug": "two-hands",
+      "character": "廾",
+      "kangxiNumber": 55,
+      "strokeCount": 3,
+      "names": {
+        "ja": "にじゅうあし",
+        "en": "Two Hands",
+        "de": "Zwei Hände"
+      },
+      "positions": ["ashi"]
+    },
+    {
+      "slug": "shoot",
+      "character": "弋",
+      "kangxiNumber": 56,
+      "strokeCount": 3,
+      "names": {
+        "ja": "しきがまえ",
+        "en": "Shoot",
+        "de": "Schießen"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "bow",
+      "character": "弓",
+      "kangxiNumber": 57,
+      "strokeCount": 3,
+      "names": {
+        "ja": "ゆみ",
+        "en": "Bow",
+        "de": "Bogen"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "弓"
+    },
+    {
+      "slug": "snout",
+      "character": "彐",
+      "kangxiNumber": 58,
+      "strokeCount": 3,
+      "names": {
+        "ja": "けいがしら",
+        "en": "Snout",
+        "de": "Schnauze"
+      },
+      "positions": ["kanmuri", "tsukuri"],
+      "originKanji": "彐"
+    },
+    {
+      "slug": "bristle",
+      "character": "彡",
+      "kangxiNumber": 59,
+      "strokeCount": 3,
+      "names": {
+        "ja": "さんづくり",
+        "en": "Bristle",
+        "de": "Borsten"
+      },
+      "positions": ["tsukuri"]
+    },
+    {
+      "slug": "step",
+      "character": "彳",
+      "kangxiNumber": 60,
+      "strokeCount": 3,
+      "names": {
+        "ja": "ぎょうにんべん",
+        "en": "Step",
+        "de": "Schritt"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "heart",
+      "character": "心",
+      "kangxiNumber": 61,
+      "strokeCount": 4,
+      "names": {
+        "ja": "こころ",
+        "en": "Heart",
+        "de": "Herz"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "心"
+    },
+    {
+      "slug": "halberd",
+      "character": "戈",
+      "kangxiNumber": 62,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ほこづくり",
+        "en": "Halberd",
+        "de": "Hellebarde"
+      },
+      "positions": ["tsukuri", "kamae", "standalone"],
+      "originKanji": "戈"
+    },
+    {
+      "slug": "door",
+      "character": "戶",
+      "kangxiNumber": 63,
+      "strokeCount": 4,
+      "names": {
+        "ja": "とだれ",
+        "en": "Door",
+        "de": "Tür"
+      },
+      "positions": ["tare", "standalone"],
+      "originKanji": "戸"
+    },
+    {
+      "slug": "hand",
+      "character": "手",
+      "kangxiNumber": 64,
+      "strokeCount": 4,
+      "names": {
+        "ja": "て",
+        "en": "Hand",
+        "de": "Hand"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "手"
+    },
+    {
+      "slug": "branch",
+      "character": "支",
+      "kangxiNumber": 65,
+      "strokeCount": 4,
+      "names": {
+        "ja": "しにょう",
+        "en": "Branch",
+        "de": "Zweig"
+      },
+      "positions": ["hen", "tsukuri", "nyou", "standalone"],
+      "originKanji": "支"
+    },
+    {
+      "slug": "strike",
+      "character": "攴",
+      "kangxiNumber": 66,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ぼくづくり",
+        "en": "Strike",
+        "de": "Schlagen"
+      },
+      "positions": ["tsukuri"],
+      "originKanji": "攴"
+    },
+    {
+      "slug": "script",
+      "character": "文",
+      "kangxiNumber": 67,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ぶん",
+        "en": "Script",
+        "de": "Schrift"
+      },
+      "positions": ["hen", "kanmuri", "standalone"],
+      "originKanji": "文"
+    },
+    {
+      "slug": "dipper",
+      "character": "斗",
+      "kangxiNumber": 68,
+      "strokeCount": 4,
+      "names": {
+        "ja": "とます",
+        "en": "Dipper",
+        "de": "Schöpfmaß"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "斗"
+    },
+    {
+      "slug": "axe",
+      "character": "斤",
+      "kangxiNumber": 69,
+      "strokeCount": 4,
+      "names": {
+        "ja": "おのづくり",
+        "en": "Axe",
+        "de": "Axt"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "斤"
+    },
+    {
+      "slug": "square",
+      "character": "方",
+      "kangxiNumber": 70,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ほう",
+        "en": "Square",
+        "de": "Quadrat"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "方"
+    },
+    {
+      "slug": "not",
+      "character": "无",
+      "kangxiNumber": 71,
+      "strokeCount": 4,
+      "names": {
+        "ja": "むにょう",
+        "en": "Not",
+        "de": "Nicht"
+      },
+      "positions": ["tsukuri"]
+    },
+    {
+      "slug": "sun",
+      "character": "日",
+      "kangxiNumber": 72,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ひ",
+        "en": "Sun",
+        "de": "Sonne"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "日"
+    },
+    {
+      "slug": "say",
+      "character": "曰",
+      "kangxiNumber": 73,
+      "strokeCount": 4,
+      "names": {
+        "ja": "いわく",
+        "en": "Say",
+        "de": "Sagen"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "曰"
+    },
+    {
+      "slug": "moon",
+      "character": "月",
+      "kangxiNumber": 74,
+      "strokeCount": 4,
+      "names": {
+        "ja": "つき",
+        "en": "Moon",
+        "de": "Mond"
+      },
+      "positions": ["hen", "tsukuri", "ashi", "standalone"],
+      "originKanji": "月"
+    },
+    {
+      "slug": "tree",
+      "character": "木",
+      "kangxiNumber": 75,
+      "strokeCount": 4,
+      "names": {
+        "ja": "き",
+        "en": "Tree",
+        "de": "Baum"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "木"
+    },
+    {
+      "slug": "lack",
+      "character": "欠",
+      "kangxiNumber": 76,
+      "strokeCount": 4,
+      "names": {
+        "ja": "あくび",
+        "en": "Lack",
+        "de": "Mangel"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "欠"
+    },
+    {
+      "slug": "stop",
+      "character": "止",
+      "kangxiNumber": 77,
+      "strokeCount": 4,
+      "names": {
+        "ja": "とめる",
+        "en": "Stop",
+        "de": "Anhalten"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "止"
+    },
+    {
+      "slug": "death",
+      "character": "歹",
+      "kangxiNumber": 78,
+      "strokeCount": 4,
+      "names": {
+        "ja": "がつへん",
+        "en": "Death",
+        "de": "Tod"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "weapon",
+      "character": "殳",
+      "kangxiNumber": 79,
+      "strokeCount": 4,
+      "names": {
+        "ja": "るまた",
+        "en": "Weapon",
+        "de": "Lanze"
+      },
+      "positions": ["tsukuri"]
+    },
+    {
+      "slug": "do-not",
+      "character": "毋",
+      "kangxiNumber": 80,
+      "strokeCount": 4,
+      "names": {
+        "ja": "なかれ",
+        "en": "Do Not",
+        "de": "Nicht dürfen"
+      },
+      "positions": ["ashi", "standalone"]
+    },
+    {
+      "slug": "compare",
+      "character": "比",
+      "kangxiNumber": 81,
+      "strokeCount": 4,
+      "names": {
+        "ja": "くらべる",
+        "en": "Compare",
+        "de": "Vergleichen"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "比"
+    },
+    {
+      "slug": "fur",
+      "character": "毛",
+      "kangxiNumber": 82,
+      "strokeCount": 4,
+      "names": {
+        "ja": "け",
+        "en": "Fur",
+        "de": "Haar"
+      },
+      "positions": ["nyou", "standalone"],
+      "originKanji": "毛"
+    },
+    {
+      "slug": "clan",
+      "character": "氏",
+      "kangxiNumber": 83,
+      "strokeCount": 4,
+      "names": {
+        "ja": "うじ",
+        "en": "Clan",
+        "de": "Sippe"
+      },
+      "positions": ["standalone"],
+      "originKanji": "氏"
+    },
+    {
+      "slug": "steam",
+      "character": "气",
+      "kangxiNumber": 84,
+      "strokeCount": 4,
+      "names": {
+        "ja": "きがまえ",
+        "en": "Steam",
+        "de": "Dampf"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "water",
+      "character": "水",
+      "kangxiNumber": 85,
+      "strokeCount": 4,
+      "names": {
+        "ja": "みず",
+        "en": "Water",
+        "de": "Wasser"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "水"
+    },
+    {
+      "slug": "fire",
+      "character": "火",
+      "kangxiNumber": 86,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ひ",
+        "en": "Fire",
+        "de": "Feuer"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "火"
+    },
+    {
+      "slug": "claw",
+      "character": "爪",
+      "kangxiNumber": 87,
+      "strokeCount": 4,
+      "names": {
+        "ja": "つめ",
+        "en": "Claw",
+        "de": "Klaue"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "爪"
+    },
+    {
+      "slug": "father",
+      "character": "父",
+      "kangxiNumber": 88,
+      "strokeCount": 4,
+      "names": {
+        "ja": "ちち",
+        "en": "Father",
+        "de": "Vater"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "父"
+    },
+    {
+      "slug": "double-x",
+      "character": "爻",
+      "kangxiNumber": 89,
+      "strokeCount": 4,
+      "names": {
+        "ja": "こう",
+        "en": "Crossed Lines",
+        "de": "Kreuzung"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "split-wood",
+      "character": "爿",
+      "kangxiNumber": 90,
+      "strokeCount": 4,
+      "names": {
+        "ja": "しょうへん",
+        "en": "Split Wood",
+        "de": "Gespaltenes Holz"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "slice",
+      "character": "片",
+      "kangxiNumber": 91,
+      "strokeCount": 4,
+      "names": {
+        "ja": "かた",
+        "en": "Slice",
+        "de": "Scheibe"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "片"
+    },
+    {
+      "slug": "fang",
+      "character": "牙",
+      "kangxiNumber": 92,
+      "strokeCount": 4,
+      "names": {
+        "ja": "きば",
+        "en": "Fang",
+        "de": "Reißzahn"
+      },
+      "positions": ["hen", "tsukuri", "standalone"],
+      "originKanji": "牙"
+    },
+    {
+      "slug": "cow",
+      "character": "牛",
+      "kangxiNumber": 93,
+      "strokeCount": 4,
+      "names": {
+        "ja": "うし",
+        "en": "Cow",
+        "de": "Kuh"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "牛"
+    },
+    {
+      "slug": "dog",
+      "character": "犬",
+      "kangxiNumber": 94,
+      "strokeCount": 4,
+      "names": {
+        "ja": "いぬ",
+        "en": "Dog",
+        "de": "Hund"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "犬"
+    },
+    {
+      "slug": "profound",
+      "character": "玄",
+      "kangxiNumber": 95,
+      "strokeCount": 5,
+      "names": {
+        "ja": "げん",
+        "en": "Profound",
+        "de": "Tiefgründig"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "玄"
+    },
+    {
+      "slug": "jade",
+      "character": "玉",
+      "kangxiNumber": 96,
+      "strokeCount": 5,
+      "names": {
+        "ja": "たま",
+        "en": "Jade",
+        "de": "Jade"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "玉"
+    },
+    {
+      "slug": "melon",
+      "character": "瓜",
+      "kangxiNumber": 97,
+      "strokeCount": 5,
+      "names": {
+        "ja": "うり",
+        "en": "Melon",
+        "de": "Melone"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "瓜"
+    },
+    {
+      "slug": "tile",
+      "character": "瓦",
+      "kangxiNumber": 98,
+      "strokeCount": 5,
+      "names": {
+        "ja": "かわら",
+        "en": "Tile",
+        "de": "Ziegel"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "瓦"
+    },
+    {
+      "slug": "sweet",
+      "character": "甘",
+      "kangxiNumber": 99,
+      "strokeCount": 5,
+      "names": {
+        "ja": "あまい",
+        "en": "Sweet",
+        "de": "Süß"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "甘"
+    },
+    {
+      "slug": "life",
+      "character": "生",
+      "kangxiNumber": 100,
+      "strokeCount": 5,
+      "names": {
+        "ja": "うまれる",
+        "en": "Life",
+        "de": "Leben"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "生"
+    },
+    {
+      "slug": "use",
+      "character": "用",
+      "kangxiNumber": 101,
+      "strokeCount": 5,
+      "names": {
+        "ja": "もちいる",
+        "en": "Use",
+        "de": "Benutzen"
+      },
+      "positions": ["standalone"],
+      "originKanji": "用"
+    },
+    {
+      "slug": "rice-field",
+      "character": "田",
+      "kangxiNumber": 102,
+      "strokeCount": 5,
+      "names": {
+        "ja": "た",
+        "en": "Rice Field",
+        "de": "Reisfeld"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "田"
+    },
+    {
+      "slug": "bolt-of-cloth",
+      "character": "疋",
+      "kangxiNumber": 103,
+      "strokeCount": 5,
+      "names": {
+        "ja": "ひき",
+        "en": "Bolt of Cloth",
+        "de": "Stoffballen"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "疋"
+    },
+    {
+      "slug": "sickness",
+      "character": "疒",
+      "kangxiNumber": 104,
+      "strokeCount": 5,
+      "names": {
+        "ja": "やまいだれ",
+        "en": "Sickness",
+        "de": "Krankheit"
+      },
+      "positions": ["tare"]
+    },
+    {
+      "slug": "footsteps",
+      "character": "癶",
+      "kangxiNumber": 105,
+      "strokeCount": 5,
+      "names": {
+        "ja": "はつがしら",
+        "en": "Footsteps",
+        "de": "Fußspuren"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "white",
+      "character": "白",
+      "kangxiNumber": 106,
+      "strokeCount": 5,
+      "names": {
+        "ja": "しろ",
+        "en": "White",
+        "de": "Weiß"
+      },
+      "positions": ["hen", "kanmuri", "ashi", "standalone"],
+      "originKanji": "白"
+    },
+    {
+      "slug": "skin",
+      "character": "皮",
+      "kangxiNumber": 107,
+      "strokeCount": 5,
+      "names": {
+        "ja": "けがわ",
+        "en": "Skin",
+        "de": "Haut"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "皮"
+    },
+    {
+      "slug": "dish",
+      "character": "皿",
+      "kangxiNumber": 108,
+      "strokeCount": 5,
+      "names": {
+        "ja": "さら",
+        "en": "Dish",
+        "de": "Schale"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "皿"
+    },
+    {
+      "slug": "eye",
+      "character": "目",
+      "kangxiNumber": 109,
+      "strokeCount": 5,
+      "names": {
+        "ja": "め",
+        "en": "Eye",
+        "de": "Auge"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "目"
+    },
+    {
+      "slug": "spear",
+      "character": "矛",
+      "kangxiNumber": 110,
+      "strokeCount": 5,
+      "names": {
+        "ja": "ほこ",
+        "en": "Spear",
+        "de": "Speer"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "矛"
+    },
+    {
+      "slug": "arrow",
+      "character": "矢",
+      "kangxiNumber": 111,
+      "strokeCount": 5,
+      "names": {
+        "ja": "や",
+        "en": "Arrow",
+        "de": "Pfeil"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "矢"
+    },
+    {
+      "slug": "stone",
+      "character": "石",
+      "kangxiNumber": 112,
+      "strokeCount": 5,
+      "names": {
+        "ja": "いし",
+        "en": "Stone",
+        "de": "Stein"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "石"
+    },
+    {
+      "slug": "spirit",
+      "character": "示",
+      "kangxiNumber": 113,
+      "strokeCount": 5,
+      "names": {
+        "ja": "しめす",
+        "en": "Spirit",
+        "de": "Geist"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "示"
+    },
+    {
+      "slug": "track",
+      "character": "禸",
+      "kangxiNumber": 114,
+      "strokeCount": 5,
+      "names": {
+        "ja": "ぐうのあし",
+        "en": "Track",
+        "de": "Spur"
+      },
+      "positions": ["ashi"]
+    },
+    {
+      "slug": "grain",
+      "character": "禾",
+      "kangxiNumber": 115,
+      "strokeCount": 5,
+      "names": {
+        "ja": "のぎへん",
+        "en": "Grain",
+        "de": "Getreide"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "cave",
+      "character": "穴",
+      "kangxiNumber": 116,
+      "strokeCount": 5,
+      "names": {
+        "ja": "あなかんむり",
+        "en": "Cave",
+        "de": "Höhle"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "穴"
+    },
+    {
+      "slug": "stand",
+      "character": "立",
+      "kangxiNumber": 117,
+      "strokeCount": 5,
+      "names": {
+        "ja": "たつ",
+        "en": "Stand",
+        "de": "Stehen"
+      },
+      "positions": ["hen", "kanmuri", "standalone"],
+      "originKanji": "立"
+    },
+    {
+      "slug": "bamboo",
+      "character": "竹",
+      "kangxiNumber": 118,
+      "strokeCount": 6,
+      "names": {
+        "ja": "たけ",
+        "en": "Bamboo",
+        "de": "Bambus"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "竹"
+    },
+    {
+      "slug": "rice",
+      "character": "米",
+      "kangxiNumber": 119,
+      "strokeCount": 6,
+      "names": {
+        "ja": "こめ",
+        "en": "Rice",
+        "de": "Reis"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "米"
+    },
+    {
+      "slug": "silk",
+      "character": "糸",
+      "kangxiNumber": 120,
+      "strokeCount": 6,
+      "names": {
+        "ja": "いと",
+        "en": "Silk",
+        "de": "Seide"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "糸"
+    },
+    {
+      "slug": "jar",
+      "character": "缶",
+      "kangxiNumber": 121,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ほとぎ",
+        "en": "Jar",
+        "de": "Krug"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "缶"
+    },
+    {
+      "slug": "net",
+      "character": "网",
+      "kangxiNumber": 122,
+      "strokeCount": 6,
+      "names": {
+        "ja": "あみがしら",
+        "en": "Net",
+        "de": "Netz"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "网"
+    },
+    {
+      "slug": "sheep",
+      "character": "羊",
+      "kangxiNumber": 123,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ひつじ",
+        "en": "Sheep",
+        "de": "Schaf"
+      },
+      "positions": ["hen", "kanmuri", "standalone"],
+      "originKanji": "羊"
+    },
+    {
+      "slug": "feather",
+      "character": "羽",
+      "kangxiNumber": 124,
+      "strokeCount": 6,
+      "names": {
+        "ja": "はね",
+        "en": "Feather",
+        "de": "Feder"
+      },
+      "positions": ["kanmuri", "tsukuri", "standalone"],
+      "originKanji": "羽"
+    },
+    {
+      "slug": "old",
+      "character": "老",
+      "kangxiNumber": 125,
+      "strokeCount": 6,
+      "names": {
+        "ja": "おい",
+        "en": "Old",
+        "de": "Alt"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "老"
+    },
+    {
+      "slug": "and",
+      "character": "而",
+      "kangxiNumber": 126,
+      "strokeCount": 6,
+      "names": {
+        "ja": "しかして",
+        "en": "And",
+        "de": "Und"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "而"
+    },
+    {
+      "slug": "plow",
+      "character": "耒",
+      "kangxiNumber": 127,
+      "strokeCount": 6,
+      "names": {
+        "ja": "すきへん",
+        "en": "Plow",
+        "de": "Pflug"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "ear",
+      "character": "耳",
+      "kangxiNumber": 128,
+      "strokeCount": 6,
+      "names": {
+        "ja": "みみ",
+        "en": "Ear",
+        "de": "Ohr"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "耳"
+    },
+    {
+      "slug": "brush",
+      "character": "聿",
+      "kangxiNumber": 129,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ふでづくり",
+        "en": "Brush",
+        "de": "Pinsel"
+      },
+      "positions": ["ashi", "standalone"]
+    },
+    {
+      "slug": "meat",
+      "character": "肉",
+      "kangxiNumber": 130,
+      "strokeCount": 6,
+      "names": {
+        "ja": "にく",
+        "en": "Meat",
+        "de": "Fleisch"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "肉"
+    },
+    {
+      "slug": "minister",
+      "character": "臣",
+      "kangxiNumber": 131,
+      "strokeCount": 6,
+      "names": {
+        "ja": "しん",
+        "en": "Minister",
+        "de": "Minister"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "臣"
+    },
+    {
+      "slug": "self",
+      "character": "自",
+      "kangxiNumber": 132,
+      "strokeCount": 6,
+      "names": {
+        "ja": "みずから",
+        "en": "Self",
+        "de": "Selbst"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "自"
+    },
+    {
+      "slug": "arrive",
+      "character": "至",
+      "kangxiNumber": 133,
+      "strokeCount": 6,
+      "names": {
+        "ja": "いたる",
+        "en": "Arrive",
+        "de": "Ankommen"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "至"
+    },
+    {
+      "slug": "mortar",
+      "character": "臼",
+      "kangxiNumber": 134,
+      "strokeCount": 6,
+      "names": {
+        "ja": "うす",
+        "en": "Mortar",
+        "de": "Mörser"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "臼"
+    },
+    {
+      "slug": "tongue",
+      "character": "舌",
+      "kangxiNumber": 135,
+      "strokeCount": 6,
+      "names": {
+        "ja": "した",
+        "en": "Tongue",
+        "de": "Zunge"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "舌"
+    },
+    {
+      "slug": "oppose",
+      "character": "舛",
+      "kangxiNumber": 136,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ます",
+        "en": "Oppose",
+        "de": "Widersetzen"
+      },
+      "positions": ["ashi"]
+    },
+    {
+      "slug": "boat",
+      "character": "舟",
+      "kangxiNumber": 137,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ふね",
+        "en": "Boat",
+        "de": "Boot"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "舟"
+    },
+    {
+      "slug": "stopping",
+      "character": "艮",
+      "kangxiNumber": 138,
+      "strokeCount": 6,
+      "names": {
+        "ja": "うしとら",
+        "en": "Stopping",
+        "de": "Stillstand"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "艮"
+    },
+    {
+      "slug": "color",
+      "character": "色",
+      "kangxiNumber": 139,
+      "strokeCount": 6,
+      "names": {
+        "ja": "いろ",
+        "en": "Color",
+        "de": "Farbe"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "色"
+    },
+    {
+      "slug": "grass",
+      "character": "艸",
+      "kangxiNumber": 140,
+      "strokeCount": 6,
+      "names": {
+        "ja": "くさ",
+        "en": "Grass",
+        "de": "Gras"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "艸"
+    },
+    {
+      "slug": "tiger",
+      "character": "虍",
+      "kangxiNumber": 141,
+      "strokeCount": 6,
+      "names": {
+        "ja": "とらかんむり",
+        "en": "Tiger",
+        "de": "Tiger"
+      },
+      "positions": ["tare"]
+    },
+    {
+      "slug": "insect",
+      "character": "虫",
+      "kangxiNumber": 142,
+      "strokeCount": 6,
+      "names": {
+        "ja": "むし",
+        "en": "Insect",
+        "de": "Insekt"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "虫"
+    },
+    {
+      "slug": "blood",
+      "character": "血",
+      "kangxiNumber": 143,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ち",
+        "en": "Blood",
+        "de": "Blut"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "血"
+    },
+    {
+      "slug": "go-enclosure",
+      "character": "行",
+      "kangxiNumber": 144,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ぎょうがまえ",
+        "en": "Go (Enclosure)",
+        "de": "Gehen (Umfassung)"
+      },
+      "positions": ["kamae", "standalone"],
+      "originKanji": "行"
+    },
+    {
+      "slug": "clothes",
+      "character": "衣",
+      "kangxiNumber": 145,
+      "strokeCount": 6,
+      "names": {
+        "ja": "ころも",
+        "en": "Clothes",
+        "de": "Kleidung"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "衣"
+    },
+    {
+      "slug": "west",
+      "character": "襾",
+      "kangxiNumber": 146,
+      "strokeCount": 6,
+      "names": {
+        "ja": "にし",
+        "en": "West",
+        "de": "Westen"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "see",
+      "character": "見",
+      "kangxiNumber": 147,
+      "strokeCount": 7,
+      "names": {
+        "ja": "みる",
+        "en": "See",
+        "de": "Sehen"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "見"
+    },
+    {
+      "slug": "horn",
+      "character": "角",
+      "kangxiNumber": 148,
+      "strokeCount": 7,
+      "names": {
+        "ja": "つの",
+        "en": "Horn",
+        "de": "Horn"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "角"
+    },
+    {
+      "slug": "speech",
+      "character": "言",
+      "kangxiNumber": 149,
+      "strokeCount": 7,
+      "names": {
+        "ja": "ことば",
+        "en": "Speech",
+        "de": "Sprache"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "言"
+    },
+    {
+      "slug": "valley",
+      "character": "谷",
+      "kangxiNumber": 150,
+      "strokeCount": 7,
+      "names": {
+        "ja": "たに",
+        "en": "Valley",
+        "de": "Tal"
+      },
+      "positions": ["hen", "tsukuri", "standalone"],
+      "originKanji": "谷"
+    },
+    {
+      "slug": "bean",
+      "character": "豆",
+      "kangxiNumber": 151,
+      "strokeCount": 7,
+      "names": {
+        "ja": "まめ",
+        "en": "Bean",
+        "de": "Bohne"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "豆"
+    },
+    {
+      "slug": "pig",
+      "character": "豕",
+      "kangxiNumber": 152,
+      "strokeCount": 7,
+      "names": {
+        "ja": "いのこ",
+        "en": "Pig",
+        "de": "Schwein"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "豕"
+    },
+    {
+      "slug": "badger",
+      "character": "豸",
+      "kangxiNumber": 153,
+      "strokeCount": 7,
+      "names": {
+        "ja": "むじなへん",
+        "en": "Badger",
+        "de": "Dachs"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "shell",
+      "character": "貝",
+      "kangxiNumber": 154,
+      "strokeCount": 7,
+      "names": {
+        "ja": "かい",
+        "en": "Shell",
+        "de": "Muschel"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "貝"
+    },
+    {
+      "slug": "red",
+      "character": "赤",
+      "kangxiNumber": 155,
+      "strokeCount": 7,
+      "names": {
+        "ja": "あか",
+        "en": "Red",
+        "de": "Rot"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "赤"
+    },
+    {
+      "slug": "run",
+      "character": "走",
+      "kangxiNumber": 156,
+      "strokeCount": 7,
+      "names": {
+        "ja": "はしる",
+        "en": "Run",
+        "de": "Laufen"
+      },
+      "positions": ["nyou", "standalone"],
+      "originKanji": "走"
+    },
+    {
+      "slug": "foot",
+      "character": "足",
+      "kangxiNumber": 157,
+      "strokeCount": 7,
+      "names": {
+        "ja": "あし",
+        "en": "Foot",
+        "de": "Fuß"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "足"
+    },
+    {
+      "slug": "body",
+      "character": "身",
+      "kangxiNumber": 158,
+      "strokeCount": 7,
+      "names": {
+        "ja": "み",
+        "en": "Body",
+        "de": "Körper"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "身"
+    },
+    {
+      "slug": "cart",
+      "character": "車",
+      "kangxiNumber": 159,
+      "strokeCount": 7,
+      "names": {
+        "ja": "くるま",
+        "en": "Cart",
+        "de": "Wagen"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "車"
+    },
+    {
+      "slug": "bitter",
+      "character": "辛",
+      "kangxiNumber": 160,
+      "strokeCount": 7,
+      "names": {
+        "ja": "からい",
+        "en": "Bitter",
+        "de": "Bitter"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "辛"
+    },
+    {
+      "slug": "morning",
+      "character": "辰",
+      "kangxiNumber": 161,
+      "strokeCount": 7,
+      "names": {
+        "ja": "しんのたつ",
+        "en": "Morning",
+        "de": "Morgen"
+      },
+      "positions": ["tare", "ashi", "standalone"],
+      "originKanji": "辰"
+    },
+    {
+      "slug": "walk",
+      "character": "辵",
+      "kangxiNumber": 162,
+      "strokeCount": 7,
+      "names": {
+        "ja": "しんにょう",
+        "en": "Walk",
+        "de": "Weg"
+      },
+      "positions": ["nyou"],
+      "originKanji": "辵"
+    },
+    {
+      "slug": "city",
+      "character": "邑",
+      "kangxiNumber": 163,
+      "strokeCount": 7,
+      "names": {
+        "ja": "むら",
+        "en": "City",
+        "de": "Stadt"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "邑"
+    },
+    {
+      "slug": "wine",
+      "character": "酉",
+      "kangxiNumber": 164,
+      "strokeCount": 7,
+      "names": {
+        "ja": "とりへん",
+        "en": "Wine",
+        "de": "Wein"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "酉"
+    },
+    {
+      "slug": "divide",
+      "character": "釆",
+      "kangxiNumber": 165,
+      "strokeCount": 7,
+      "names": {
+        "ja": "のごめ",
+        "en": "Distinguish",
+        "de": "Unterscheiden"
+      },
+      "positions": ["hen", "kanmuri"]
+    },
+    {
+      "slug": "village",
+      "character": "里",
+      "kangxiNumber": 166,
+      "strokeCount": 7,
+      "names": {
+        "ja": "さと",
+        "en": "Village",
+        "de": "Dorf"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "里"
+    },
+    {
+      "slug": "gold",
+      "character": "金",
+      "kangxiNumber": 167,
+      "strokeCount": 8,
+      "names": {
+        "ja": "かね",
+        "en": "Gold",
+        "de": "Gold"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "金"
+    },
+    {
+      "slug": "long",
+      "character": "長",
+      "kangxiNumber": 168,
+      "strokeCount": 8,
+      "names": {
+        "ja": "ながい",
+        "en": "Long",
+        "de": "Lang"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "長"
+    },
+    {
+      "slug": "gate",
+      "character": "門",
+      "kangxiNumber": 169,
+      "strokeCount": 8,
+      "names": {
+        "ja": "もんがまえ",
+        "en": "Gate",
+        "de": "Tor"
+      },
+      "positions": ["kamae", "standalone"],
+      "originKanji": "門"
+    },
+    {
+      "slug": "mound",
+      "character": "阜",
+      "kangxiNumber": 170,
+      "strokeCount": 8,
+      "names": {
+        "ja": "おか",
+        "en": "Mound",
+        "de": "Hügel"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "阜"
+    },
+    {
+      "slug": "slave",
+      "character": "隶",
+      "kangxiNumber": 171,
+      "strokeCount": 8,
+      "names": {
+        "ja": "れいづくり",
+        "en": "Slave",
+        "de": "Sklave"
+      },
+      "positions": ["tsukuri"]
+    },
+    {
+      "slug": "short-tailed-bird",
+      "character": "隹",
+      "kangxiNumber": 172,
+      "strokeCount": 8,
+      "names": {
+        "ja": "ふるとり",
+        "en": "Short-Tailed Bird",
+        "de": "Kleiner Vogel"
+      },
+      "positions": ["tsukuri", "ashi"]
+    },
+    {
+      "slug": "rain",
+      "character": "雨",
+      "kangxiNumber": 173,
+      "strokeCount": 8,
+      "names": {
+        "ja": "あめ",
+        "en": "Rain",
+        "de": "Regen"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "雨"
+    },
+    {
+      "slug": "blue",
+      "character": "靑",
+      "kangxiNumber": 174,
+      "strokeCount": 8,
+      "names": {
+        "ja": "あお",
+        "en": "Blue",
+        "de": "Blau"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "青"
+    },
+    {
+      "slug": "wrong",
+      "character": "非",
+      "kangxiNumber": 175,
+      "strokeCount": 8,
+      "names": {
+        "ja": "あらず",
+        "en": "Wrong",
+        "de": "Falsch"
+      },
+      "positions": ["kanmuri", "ashi", "standalone"],
+      "originKanji": "非"
+    },
+    {
+      "slug": "face",
+      "character": "面",
+      "kangxiNumber": 176,
+      "strokeCount": 9,
+      "names": {
+        "ja": "めん",
+        "en": "Face",
+        "de": "Gesicht"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "面"
+    },
+    {
+      "slug": "leather",
+      "character": "革",
+      "kangxiNumber": 177,
+      "strokeCount": 9,
+      "names": {
+        "ja": "かくのかわ",
+        "en": "Leather",
+        "de": "Leder"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "革"
+    },
+    {
+      "slug": "tanned-leather",
+      "character": "韋",
+      "kangxiNumber": 178,
+      "strokeCount": 9,
+      "names": {
+        "ja": "なめしがわ",
+        "en": "Tanned Leather",
+        "de": "Gegerbtes Leder"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "leek",
+      "character": "韭",
+      "kangxiNumber": 179,
+      "strokeCount": 9,
+      "names": {
+        "ja": "にら",
+        "en": "Leek",
+        "de": "Lauch"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "韭"
+    },
+    {
+      "slug": "sound",
+      "character": "音",
+      "kangxiNumber": 180,
+      "strokeCount": 9,
+      "names": {
+        "ja": "おと",
+        "en": "Sound",
+        "de": "Ton"
+      },
+      "positions": ["hen", "kanmuri", "standalone"],
+      "originKanji": "音"
+    },
+    {
+      "slug": "leaf",
+      "character": "頁",
+      "kangxiNumber": 181,
+      "strokeCount": 9,
+      "names": {
+        "ja": "おおがい",
+        "en": "Page",
+        "de": "Seite"
+      },
+      "positions": ["tsukuri", "standalone"],
+      "originKanji": "頁"
+    },
+    {
+      "slug": "wind",
+      "character": "風",
+      "kangxiNumber": 182,
+      "strokeCount": 9,
+      "names": {
+        "ja": "かぜ",
+        "en": "Wind",
+        "de": "Wind"
+      },
+      "positions": ["kamae", "standalone"],
+      "originKanji": "風"
+    },
+    {
+      "slug": "fly",
+      "character": "飛",
+      "kangxiNumber": 183,
+      "strokeCount": 9,
+      "names": {
+        "ja": "とぶ",
+        "en": "Fly",
+        "de": "Fliegen"
+      },
+      "positions": ["standalone"],
+      "originKanji": "飛"
+    },
+    {
+      "slug": "eat",
+      "character": "食",
+      "kangxiNumber": 184,
+      "strokeCount": 9,
+      "names": {
+        "ja": "しょく",
+        "en": "Eat",
+        "de": "Essen"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "食"
+    },
+    {
+      "slug": "neck",
+      "character": "首",
+      "kangxiNumber": 185,
+      "strokeCount": 9,
+      "names": {
+        "ja": "くび",
+        "en": "Neck",
+        "de": "Hals"
+      },
+      "positions": ["standalone"],
+      "originKanji": "首"
+    },
+    {
+      "slug": "fragrant",
+      "character": "香",
+      "kangxiNumber": 186,
+      "strokeCount": 9,
+      "names": {
+        "ja": "かおり",
+        "en": "Fragrant",
+        "de": "Duft"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "香"
+    },
+    {
+      "slug": "horse",
+      "character": "馬",
+      "kangxiNumber": 187,
+      "strokeCount": 10,
+      "names": {
+        "ja": "うま",
+        "en": "Horse",
+        "de": "Pferd"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "馬"
+    },
+    {
+      "slug": "bone",
+      "character": "骨",
+      "kangxiNumber": 188,
+      "strokeCount": 10,
+      "names": {
+        "ja": "ほね",
+        "en": "Bone",
+        "de": "Knochen"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "骨"
+    },
+    {
+      "slug": "tall",
+      "character": "高",
+      "kangxiNumber": 189,
+      "strokeCount": 10,
+      "names": {
+        "ja": "たかい",
+        "en": "Tall",
+        "de": "Hoch"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "高"
+    },
+    {
+      "slug": "hair",
+      "character": "髟",
+      "kangxiNumber": 190,
+      "strokeCount": 10,
+      "names": {
+        "ja": "かみがしら",
+        "en": "Long Hair",
+        "de": "Langes Haar"
+      },
+      "positions": ["kanmuri"]
+    },
+    {
+      "slug": "fight",
+      "character": "鬥",
+      "kangxiNumber": 191,
+      "strokeCount": 10,
+      "names": {
+        "ja": "とうがまえ",
+        "en": "Fight",
+        "de": "Kampf"
+      },
+      "positions": ["kamae"]
+    },
+    {
+      "slug": "sacrificial-wine",
+      "character": "鬯",
+      "kangxiNumber": 192,
+      "strokeCount": 10,
+      "names": {
+        "ja": "ちょう",
+        "en": "Sacrificial Wine",
+        "de": "Opferwein"
+      },
+      "positions": ["standalone"]
+    },
+    {
+      "slug": "cauldron",
+      "character": "鬲",
+      "kangxiNumber": 193,
+      "strokeCount": 10,
+      "names": {
+        "ja": "れき",
+        "en": "Cauldron",
+        "de": "Kessel"
+      },
+      "positions": ["hen", "standalone"]
+    },
+    {
+      "slug": "ghost",
+      "character": "鬼",
+      "kangxiNumber": 194,
+      "strokeCount": 10,
+      "names": {
+        "ja": "おに",
+        "en": "Ghost",
+        "de": "Gespenst"
+      },
+      "positions": ["nyou", "tsukuri", "standalone"],
+      "originKanji": "鬼"
+    },
+    {
+      "slug": "fish",
+      "character": "魚",
+      "kangxiNumber": 195,
+      "strokeCount": 11,
+      "names": {
+        "ja": "うお",
+        "en": "Fish",
+        "de": "Fisch"
+      },
+      "positions": ["hen", "ashi", "standalone"],
+      "originKanji": "魚"
+    },
+    {
+      "slug": "bird",
+      "character": "鳥",
+      "kangxiNumber": 196,
+      "strokeCount": 11,
+      "names": {
+        "ja": "とり",
+        "en": "Bird",
+        "de": "Vogel"
+      },
+      "positions": ["tsukuri", "ashi", "standalone"],
+      "originKanji": "鳥"
+    },
+    {
+      "slug": "salt",
+      "character": "鹵",
+      "kangxiNumber": 197,
+      "strokeCount": 11,
+      "names": {
+        "ja": "ろ",
+        "en": "Salt",
+        "de": "Salz"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "鹵"
+    },
+    {
+      "slug": "deer",
+      "character": "鹿",
+      "kangxiNumber": 198,
+      "strokeCount": 11,
+      "names": {
+        "ja": "しか",
+        "en": "Deer",
+        "de": "Hirsch"
+      },
+      "positions": ["tare", "standalone"],
+      "originKanji": "鹿"
+    },
+    {
+      "slug": "wheat",
+      "character": "麥",
+      "kangxiNumber": 199,
+      "strokeCount": 11,
+      "names": {
+        "ja": "むぎ",
+        "en": "Wheat",
+        "de": "Weizen"
+      },
+      "positions": ["nyou", "standalone"],
+      "originKanji": "麦"
+    },
+    {
+      "slug": "hemp",
+      "character": "麻",
+      "kangxiNumber": 200,
+      "strokeCount": 11,
+      "names": {
+        "ja": "あさ",
+        "en": "Hemp",
+        "de": "Hanf"
+      },
+      "positions": ["tare", "standalone"],
+      "originKanji": "麻"
+    },
+    {
+      "slug": "yellow",
+      "character": "黃",
+      "kangxiNumber": 201,
+      "strokeCount": 12,
+      "names": {
+        "ja": "き",
+        "en": "Yellow",
+        "de": "Gelb"
+      },
+      "positions": ["standalone"],
+      "originKanji": "黄"
+    },
+    {
+      "slug": "millet",
+      "character": "黍",
+      "kangxiNumber": 202,
+      "strokeCount": 12,
+      "names": {
+        "ja": "きび",
+        "en": "Millet",
+        "de": "Hirse"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "黍"
+    },
+    {
+      "slug": "black",
+      "character": "黑",
+      "kangxiNumber": 203,
+      "strokeCount": 12,
+      "names": {
+        "ja": "くろ",
+        "en": "Black",
+        "de": "Schwarz"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "黒"
+    },
+    {
+      "slug": "embroidery",
+      "character": "黹",
+      "kangxiNumber": 204,
+      "strokeCount": 12,
+      "names": {
+        "ja": "ふつ",
+        "en": "Embroidery",
+        "de": "Stickerei"
+      },
+      "positions": ["hen"]
+    },
+    {
+      "slug": "frog",
+      "character": "黽",
+      "kangxiNumber": 205,
+      "strokeCount": 13,
+      "names": {
+        "ja": "べんあし",
+        "en": "Frog",
+        "de": "Frosch"
+      },
+      "positions": ["ashi", "standalone"]
+    },
+    {
+      "slug": "tripod",
+      "character": "鼎",
+      "kangxiNumber": 206,
+      "strokeCount": 13,
+      "names": {
+        "ja": "かなえ",
+        "en": "Tripod",
+        "de": "Dreifuß"
+      },
+      "positions": ["standalone"],
+      "originKanji": "鼎"
+    },
+    {
+      "slug": "drum",
+      "character": "鼓",
+      "kangxiNumber": 207,
+      "strokeCount": 13,
+      "names": {
+        "ja": "つづみ",
+        "en": "Drum",
+        "de": "Trommel"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "鼓"
+    },
+    {
+      "slug": "rat",
+      "character": "鼠",
+      "kangxiNumber": 208,
+      "strokeCount": 13,
+      "names": {
+        "ja": "ねずみ",
+        "en": "Rat",
+        "de": "Ratte"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "鼠"
+    },
+    {
+      "slug": "nose",
+      "character": "鼻",
+      "kangxiNumber": 209,
+      "strokeCount": 14,
+      "names": {
+        "ja": "はな",
+        "en": "Nose",
+        "de": "Nase"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "鼻"
+    },
+    {
+      "slug": "even",
+      "character": "齊",
+      "kangxiNumber": 210,
+      "strokeCount": 14,
+      "names": {
+        "ja": "せい",
+        "en": "Even",
+        "de": "Gleichmäßig"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "斉"
+    },
+    {
+      "slug": "tooth",
+      "character": "齒",
+      "kangxiNumber": 211,
+      "strokeCount": 15,
+      "names": {
+        "ja": "は",
+        "en": "Tooth",
+        "de": "Zahn"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "歯"
+    },
+    {
+      "slug": "dragon",
+      "character": "龍",
+      "kangxiNumber": 212,
+      "strokeCount": 16,
+      "names": {
+        "ja": "りゅう",
+        "en": "Dragon",
+        "de": "Drache"
+      },
+      "positions": ["standalone"],
+      "originKanji": "竜"
+    },
+    {
+      "slug": "turtle",
+      "character": "龜",
+      "kangxiNumber": 213,
+      "strokeCount": 16,
+      "names": {
+        "ja": "かめ",
+        "en": "Turtle",
+        "de": "Schildkröte"
+      },
+      "positions": ["standalone"],
+      "originKanji": "亀"
+    },
+    {
+      "slug": "flute",
+      "character": "龠",
+      "kangxiNumber": 214,
+      "strokeCount": 17,
+      "names": {
+        "ja": "やく",
+        "en": "Flute",
+        "de": "Flöte"
+      },
+      "positions": ["hen", "standalone"]
+    },
+    {
+      "slug": "water-left",
+      "character": "氵",
+      "canonicalSlug": "water",
+      "strokeCount": 3,
+      "names": {
+        "ja": "さんずい",
+        "en": "Three-Dot Water",
+        "de": "Dreipunkt-Wasser"
+      },
+      "positions": ["hen"],
+      "originKanji": "水"
+    },
+    {
+      "slug": "person-left",
+      "character": "亻",
+      "canonicalSlug": "person",
+      "strokeCount": 2,
+      "names": {
+        "ja": "にんべん",
+        "en": "Person (Left)",
+        "de": "Mensch (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "人"
+    },
+    {
+      "slug": "hand-left",
+      "character": "扌",
+      "canonicalSlug": "hand",
+      "strokeCount": 3,
+      "names": {
+        "ja": "てへん",
+        "en": "Hand (Left)",
+        "de": "Hand (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "手"
+    },
+    {
+      "slug": "heart-left",
+      "character": "忄",
+      "canonicalSlug": "heart",
+      "strokeCount": 3,
+      "names": {
+        "ja": "りっしんべん",
+        "en": "Heart (Left)",
+        "de": "Herz (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "心"
+    },
+    {
+      "slug": "grass-top",
+      "character": "艹",
+      "canonicalSlug": "grass",
+      "strokeCount": 3,
+      "names": {
+        "ja": "くさかんむり",
+        "en": "Grass (Top)",
+        "de": "Gras (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "艸"
+    },
+    {
+      "slug": "fire-bottom",
+      "character": "灬",
+      "canonicalSlug": "fire",
+      "strokeCount": 4,
+      "names": {
+        "ja": "れっか",
+        "en": "Four-Dot Fire",
+        "de": "Vierpunkt-Feuer"
+      },
+      "positions": ["ashi"],
+      "originKanji": "火"
+    },
+    {
+      "slug": "knife-right",
+      "character": "刂",
+      "canonicalSlug": "knife",
+      "strokeCount": 2,
+      "names": {
+        "ja": "りっとう",
+        "en": "Knife (Right)",
+        "de": "Messer (rechts)"
+      },
+      "positions": ["tsukuri"],
+      "originKanji": "刀"
+    },
+    {
+      "slug": "walk-nyou",
+      "character": "⻌",
+      "canonicalSlug": "walk",
+      "strokeCount": 3,
+      "names": {
+        "ja": "しんにょう",
+        "en": "Walk (Enclosure)",
+        "de": "Weg (Umfassung)"
+      },
+      "positions": ["nyou"],
+      "originKanji": "辵"
+    },
+    {
+      "slug": "city-right",
+      "character": "⻏",
+      "canonicalSlug": "city",
+      "strokeCount": 3,
+      "names": {
+        "ja": "おおざと",
+        "en": "City (Right)",
+        "de": "Stadt (rechts)"
+      },
+      "positions": ["tsukuri"],
+      "originKanji": "邑"
+    },
+    {
+      "slug": "mound-left",
+      "character": "⻖",
+      "canonicalSlug": "mound",
+      "strokeCount": 3,
+      "names": {
+        "ja": "こざとへん",
+        "en": "Mound (Left)",
+        "de": "Hügel (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "阜"
+    },
+    {
+      "slug": "spirit-left",
+      "character": "礻",
+      "canonicalSlug": "spirit",
+      "strokeCount": 4,
+      "names": {
+        "ja": "しめすへん",
+        "en": "Spirit (Left)",
+        "de": "Geist (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "示"
+    },
+    {
+      "slug": "clothes-left",
+      "character": "衤",
+      "canonicalSlug": "clothes",
+      "strokeCount": 5,
+      "names": {
+        "ja": "ころもへん",
+        "en": "Clothes (Left)",
+        "de": "Kleidung (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "衣"
+    },
+    {
+      "slug": "dog-left",
+      "character": "犭",
+      "canonicalSlug": "dog",
+      "strokeCount": 3,
+      "names": {
+        "ja": "けものへん",
+        "en": "Dog (Left)",
+        "de": "Hund (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "犬"
+    },
+    {
+      "slug": "bamboo-top",
+      "character": "⺮",
+      "canonicalSlug": "bamboo",
+      "strokeCount": 6,
+      "names": {
+        "ja": "たけかんむり",
+        "en": "Bamboo (Top)",
+        "de": "Bambus (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "竹"
+    },
+    {
+      "slug": "meat-moon",
+      "character": "⺼",
+      "canonicalSlug": "meat",
+      "strokeCount": 4,
+      "names": {
+        "ja": "にくづき",
+        "en": "Meat (Moon)",
+        "de": "Fleisch (Mond)"
+      },
+      "positions": ["hen", "tsukuri", "ashi"],
+      "originKanji": "肉"
+    },
+    {
+      "slug": "gold-left",
+      "character": "釒",
+      "canonicalSlug": "gold",
+      "strokeCount": 8,
+      "names": {
+        "ja": "かねへん",
+        "en": "Gold (Left)",
+        "de": "Gold (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "金"
+    },
+    {
+      "slug": "eat-left",
+      "character": "飠",
+      "canonicalSlug": "eat",
+      "strokeCount": 8,
+      "names": {
+        "ja": "しょくへん",
+        "en": "Eat (Left)",
+        "de": "Essen (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "食"
+    },
+    {
+      "slug": "cow-left",
+      "character": "牜",
+      "canonicalSlug": "cow",
+      "strokeCount": 4,
+      "names": {
+        "ja": "うしへん",
+        "en": "Cow (Left)",
+        "de": "Kuh (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "牛"
+    },
+    {
+      "slug": "old-top",
+      "character": "耂",
+      "canonicalSlug": "old",
+      "strokeCount": 4,
+      "names": {
+        "ja": "おいかんむり",
+        "en": "Old (Top)",
+        "de": "Alt (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "老"
+    },
+    {
+      "slug": "small-top",
+      "character": "⺌",
+      "canonicalSlug": "small",
+      "strokeCount": 3,
+      "names": {
+        "ja": "しょうかんむり",
+        "en": "Small (Top)",
+        "de": "Klein (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "小"
+    },
+    {
+      "slug": "net-top",
+      "character": "罒",
+      "canonicalSlug": "net",
+      "strokeCount": 5,
+      "names": {
+        "ja": "あみがしら",
+        "en": "Net (Top)",
+        "de": "Netz (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "网"
+    },
+    {
+      "slug": "person-roof",
+      "character": "𠆢",
+      "canonicalSlug": "person",
+      "strokeCount": 2,
+      "names": {
+        "ja": "ひとやね",
+        "en": "Person Roof",
+        "de": "Menschendach"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "人"
+    },
+    {
+      "slug": "eight-horns",
+      "character": "丷",
+      "canonicalSlug": "eight",
+      "strokeCount": 2,
+      "names": {
+        "ja": "はちがしら",
+        "en": "Horns (Top)",
+        "de": "Hörner (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "八"
+    },
+    {
+      "slug": "river-bent",
+      "character": "巛",
+      "canonicalSlug": "river",
+      "strokeCount": 3,
+      "names": {
+        "ja": "まがりかわ",
+        "en": "Curving River",
+        "de": "Gewundener Fluss"
+      },
+      "positions": ["kanmuri", "standalone"],
+      "originKanji": "川"
+    },
+    {
+      "slug": "strike-right",
+      "character": "攵",
+      "canonicalSlug": "strike",
+      "strokeCount": 4,
+      "names": {
+        "ja": "のぶん",
+        "en": "Strike (Right)",
+        "de": "Schlagen (rechts)"
+      },
+      "positions": ["tsukuri"],
+      "originKanji": "攴"
+    },
+    {
+      "slug": "jade-king",
+      "character": "王",
+      "canonicalSlug": "jade",
+      "strokeCount": 4,
+      "names": {
+        "ja": "たまへん",
+        "en": "Jade / King",
+        "de": "Jade / König"
+      },
+      "positions": ["hen", "standalone"],
+      "originKanji": "玉"
+    },
+    {
+      "slug": "claw-top",
+      "character": "爫",
+      "canonicalSlug": "claw",
+      "strokeCount": 4,
+      "names": {
+        "ja": "つめかんむり",
+        "en": "Claw (Top)",
+        "de": "Klaue (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "爪"
+    },
+    {
+      "slug": "water-bottom",
+      "character": "氺",
+      "canonicalSlug": "water",
+      "strokeCount": 5,
+      "names": {
+        "ja": "したみず",
+        "en": "Water (Bottom)",
+        "de": "Wasser (unten)"
+      },
+      "positions": ["ashi"],
+      "originKanji": "水"
+    },
+    {
+      "slug": "heart-bottom",
+      "character": "⺗",
+      "canonicalSlug": "heart",
+      "strokeCount": 4,
+      "names": {
+        "ja": "したごころ",
+        "en": "Heart (Bottom)",
+        "de": "Herz (unten)"
+      },
+      "positions": ["ashi"],
+      "originKanji": "心"
+    },
+    {
+      "slug": "silk-left",
+      "character": "糹",
+      "canonicalSlug": "silk",
+      "strokeCount": 6,
+      "names": {
+        "ja": "いとへん",
+        "en": "Silk (Left)",
+        "de": "Seide (links)"
+      },
+      "positions": ["hen"],
+      "originKanji": "糸"
+    },
+    {
+      "slug": "tsu-top",
+      "character": "⺍",
+      "canonicalSlug": "small",
+      "strokeCount": 3,
+      "names": {
+        "ja": "つかんむり",
+        "en": "Three-Dot Top",
+        "de": "Dreipunkt (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "小"
+    },
+    {
+      "slug": "knife-top",
+      "character": "⺈",
+      "canonicalSlug": "knife",
+      "strokeCount": 2,
+      "names": {
+        "ja": "くがしら",
+        "en": "Knife (Top)",
+        "de": "Messer (oben)"
+      },
+      "positions": ["kanmuri"],
+      "originKanji": "刀"
+    },
+    {
+      "slug": "snout-variant",
+      "character": "彑",
+      "canonicalSlug": "snout",
+      "strokeCount": 3,
+      "names": {
+        "ja": "けいがしら",
+        "en": "Snout (Variant)",
+        "de": "Schnauze (Variante)"
+      },
+      "positions": ["kanmuri", "tsukuri"],
+      "originKanji": "彐"
+    },
+    {
+      "slug": "mother-variant",
+      "character": "母",
+      "canonicalSlug": "do-not",
+      "strokeCount": 5,
+      "names": {
+        "ja": "はは",
+        "en": "Mother",
+        "de": "Mutter"
+      },
+      "positions": ["ashi", "standalone"],
+      "originKanji": "母"
+    }
+  ]
+}

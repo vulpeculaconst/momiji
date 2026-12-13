@@ -208,50 +208,6 @@ export interface paths {
         patch: operations["patchRadical"];
         trace?: never;
     };
-    "/api/v1/smoke/notes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List smoke notes
-         * @description Returns up to 50 smoke notes ordered newest-first.
-         */
-        get: operations["listSmokeNotes"];
-        put?: never;
-        /**
-         * Create smoke note
-         * @description Validates and stores a new smoke note in SQLite.
-         */
-        post: operations["createSmokeNote"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/smoke/notes/{noteId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete smoke note
-         * @description Deletes a smoke note by its identifier.
-         */
-        delete: operations["deleteSmokeNote"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -340,10 +296,6 @@ export interface components {
             translations: {
                 [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
             };
-        };
-        CreateNoteBody: {
-            /** @description Smoke note body (1-200 characters after trimming) */
-            body: string;
         };
         CreateRadicalBody: {
             /** @description Optional canonical radical public identifier */
@@ -738,29 +690,6 @@ export interface components {
             meanings: components["schemas"]["KanjiMeaningInputDTO"][];
             /** @description Optional reading mnemonic */
             readingMnemonic?: string;
-        };
-        NoteDTO: {
-            /** @description Note text content */
-            body: string;
-            /**
-             * Format: date-time
-             * @description Creation timestamp in UTC ISO-8601 format
-             */
-            createdAt: string;
-            /**
-             * Format: int64
-             * @description Unique note identifier
-             */
-            id: number;
-        };
-        NoteListDTO: {
-            /** @description Notes ordered newest-first */
-            items: components["schemas"]["NoteDTO"][];
-            /**
-             * Format: int64
-             * @description Total number of items returned
-             */
-            total: number;
         };
         PatchKanjiBody: {
             /** @description Single UTF-8 kanji character */
@@ -2096,162 +2025,6 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    listSmokeNotes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NoteListDTO"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    createSmokeNote: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNoteBody"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NoteDTO"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    deleteSmokeNote: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Smoke note identifier */
-                noteId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

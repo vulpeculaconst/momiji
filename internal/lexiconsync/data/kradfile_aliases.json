@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "aliases": [
+    {
+      "alias": "汁",
+      "targetSlug": "water-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "化",
+      "targetSlug": "person-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "扎",
+      "targetSlug": "hand-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "忙",
+      "targetSlug": "heart-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "艾",
+      "targetSlug": "grass-top",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "杰",
+      "targetSlug": "fire-bottom",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "刈",
+      "targetSlug": "knife-right",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "込",
+      "targetSlug": "walk-nyou",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "犯",
+      "targetSlug": "dog-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "礼",
+      "targetSlug": "spirit-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "初",
+      "targetSlug": "clothes-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "老",
+      "targetSlug": "old-top",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "禹",
+      "targetSlug": "track",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "邦",
+      "targetSlug": "city-right",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "阡",
+      "targetSlug": "mound-left",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "尚",
+      "targetSlug": "small-top",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "買",
+      "targetSlug": "net-top",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "个",
+      "targetSlug": "person-roof",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "並",
+      "targetSlug": "eight-horns",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "ヨ",
+      "targetSlug": "snout",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "乞",
+      "targetSlug": "second",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "ノ",
+      "targetSlug": "slash",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "｜",
+      "targetSlug": "line",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "ユ",
+      "targetSlug": "snout",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "マ",
+      "targetSlug": "private",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "ハ",
+      "targetSlug": "eight",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "九",
+      "targetSlug": "second",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "⺖",
+      "targetSlug": "heart-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺘",
+      "targetSlug": "hand-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺡",
+      "targetSlug": "water-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺾",
+      "targetSlug": "grass-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⻍",
+      "targetSlug": "walk-nyou",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺣",
+      "targetSlug": "fire-bottom",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺉",
+      "targetSlug": "knife-right",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺨",
+      "targetSlug": "dog-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺭",
+      "targetSlug": "spirit-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⻂",
+      "targetSlug": "clothes-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺹",
+      "targetSlug": "old-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺱",
+      "targetSlug": "net-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺲",
+      "targetSlug": "net-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺳",
+      "targetSlug": "net-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺺",
+      "targetSlug": "bamboo-top",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⺧",
+      "targetSlug": "cow-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⻠",
+      "targetSlug": "eat-left",
+      "kind": "unicode"
+    },
+    {
+      "alias": "⻎",
+      "targetSlug": "walk-nyou",
+      "kind": "unicode"
+    },
+    {
+      "alias": "戸",
+      "targetSlug": "door",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "青",
+      "targetSlug": "blue",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "麦",
+      "targetSlug": "wheat",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "黄",
+      "targetSlug": "yellow",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "黒",
+      "targetSlug": "black",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "斉",
+      "targetSlug": "even",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "歯",
+      "targetSlug": "tooth",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "竜",
+      "targetSlug": "dragon",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "亀",
+      "targetSlug": "turtle",
+      "kind": "shinjitai"
+    },
+    {
+      "alias": "疔",
+      "targetSlug": "sickness",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "西",
+      "targetSlug": "west",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "已",
+      "targetSlug": "oneself",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "尤",
+      "targetSlug": "lame",
+      "kind": "kradfile"
+    },
+    {
+      "alias": "并",
+      "targetSlug": "eight-horns",
+      "kind": "kradfile"
+    }
+  ]
+}
