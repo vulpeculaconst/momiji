@@ -242,9 +242,7 @@ export function ThemedSelect<T extends string = string>({
               onClick={() => selectIndex(index)}
             >
               <span className="themed-select-option-main">
-                {opt.icon && (
-                  <Icon name={opt.icon} className="icon-sm themed-select-option-icon" />
-                )}
+                {opt.icon && <Icon name={opt.icon} className="icon-sm themed-select-option-icon" />}
                 <span className="themed-select-option-copy">
                   <span className="themed-select-option-label">{opt.label}</span>
                   {opt.description && (
