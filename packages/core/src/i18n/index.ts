@@ -1,8 +1,8 @@
 import i18next, { type i18n, type Module } from "i18next";
-import enCommon from "./locales/en/common.json" with { type: "json" };
-import enSmoke from "./locales/en/smoke.json" with { type: "json" };
 import deCommon from "./locales/de/common.json" with { type: "json" };
 import deSmoke from "./locales/de/smoke.json" with { type: "json" };
+import enCommon from "./locales/en/common.json" with { type: "json" };
+import enSmoke from "./locales/en/smoke.json" with { type: "json" };
 
 export * from "./errors.js";
 

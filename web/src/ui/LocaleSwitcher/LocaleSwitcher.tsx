@@ -1,6 +1,6 @@
 import "./LocaleSwitcher.css";
+import { isSupportedLocale, type LocaleCode, SUPPORTED_LOCALES } from "@momiji/core/i18n";
 import { useTranslation } from "react-i18next";
-import { isSupportedLocale, SUPPORTED_LOCALES, type LocaleCode } from "@momiji/core/i18n";
 
 export function LocaleSwitcher() {
   const { i18n, t } = useTranslation("common");
@@ -20,11 +20,8 @@ export function LocaleSwitcher() {
 
   return (
     <div className="locale-switcher">
-      <div
-        className="locale-switcher-group"
-        role="group"
-        aria-label={t("locale.switch_label")}
-      >
+      {/* biome-ignore lint/a11y/useSemanticElements: segmented button group rather than a form fieldset */}
+      <div className="locale-switcher-group" role="group" aria-label={t("locale.switch_label")}>
         {SUPPORTED_LOCALES.map((loc) => (
           <button
             key={loc.code}

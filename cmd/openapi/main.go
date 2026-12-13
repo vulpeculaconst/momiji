@@ -40,9 +40,11 @@ func export(outPath string) error {
 		return err
 	}
 
+	//nolint:gosec // G301: exported OpenAPI output directory uses standard repo permissions.
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(outPath), err)
 	}
+	//nolint:gosec // G306: exported OpenAPI spec is non-sensitive and intentionally world-readable.
 	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", outPath, err)
 	}

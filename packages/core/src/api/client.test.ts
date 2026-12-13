@@ -4,9 +4,7 @@ import { ApiError, createApiClient, parseApiError, toNetworkApiError } from "./c
 function fakeResponse(status: number, body?: unknown) {
   const hasBody = body !== undefined;
   const serialized = hasBody ? JSON.stringify(body) : "";
-  const headerMap = new Map<string, string>(
-    hasBody ? [["content-type", "application/json"]] : [],
-  );
+  const headerMap = new Map<string, string>(hasBody ? [["content-type", "application/json"]] : []);
   return {
     ok: status >= 200 && status < 300,
     status,

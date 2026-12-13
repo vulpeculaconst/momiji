@@ -104,10 +104,8 @@
     --detent-neutral: light-dark(#cfc6b5, #2f2d2a);
     --detent-primary: light-dark(#8e1c18, #9c3e38);
 
-    --shadow-sm: 0 1px 2px
-      light-dark(rgb(26 25 24 / 0.06), rgb(8 8 7 / 0.35));
-    --shadow-md: 0 10px 24px -6px
-      light-dark(rgb(26 25 24 / 0.14), rgb(8 8 7 / 0.55));
+    --shadow-sm: 0 1px 2px light-dark(rgb(26 25 24 / 0.06), rgb(8 8 7 / 0.35));
+    --shadow-md: 0 10px 24px -6px light-dark(rgb(26 25 24 / 0.14), rgb(8 8 7 / 0.55));
 
     /* Motion */
     --duration-fast: 150ms;

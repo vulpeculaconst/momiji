@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+	// Register the pure-Go sqlite database/sql driver.
 	_ "modernc.org/sqlite"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
@@ -44,7 +45,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, errors.New("db: path must not be empty")
 	}
 	if strings.HasPrefix(strings.ToLower(path), "file:") {
-		return nil, errors.New("db: file: URIs are not permitted; pass a filesystem path or :memory:")
+		return nil, errors.New("db: file: URIs are not permitted; pass ':memory:' or a filesystem path")
 	}
 
 	if path == ":memory:" {
@@ -61,11 +62,13 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, fmt.Errorf("db: create parent directory: %w", err)
 	}
 	if parentDir != filepath.Clean(os.TempDir()) {
+		//nolint:gosec // G302: directories require owner execute bit (0o700) to traverse.
 		if err := os.Chmod(parentDir, 0o700); err != nil {
 			return nil, fmt.Errorf("db: chmod parent directory: %w", err)
 		}
 	}
 
+	//nolint:gosec // G304: absPath is operator-configured, cleaned, and validated against file: URIs above.
 	f, err := os.OpenFile(absPath, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("db: create database file: %w", err)

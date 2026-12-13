@@ -1,10 +1,8 @@
-import { QueryClient } from "@tanstack/react-query";
 import { ApiError, createApiClient } from "@momiji/core/api";
+import { QueryClient } from "@tanstack/react-query";
 
 const defaultBaseUrl =
-  typeof window !== "undefined" &&
-  window.location?.origin &&
-  window.location.origin !== "null"
+  typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null"
     ? window.location.origin
     : "";
 

@@ -1,0 +1,113 @@
+version: "2"
+
+run:
+  timeout: 5m
+  relative-path-mode: gomod
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - durationcheck
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - unconvert
+    - unparam
+
+  settings:
+    depguard:
+      rules:
+        pkg-isolation:
+          files:
+            - "**/pkg/**/*.go"
+          deny:
+            - pkg: github.com/vulpeculaconst/momiji/internal
+              desc: "pkg/* is application-agnostic and must never import internal/*."
+        pkg-apierr-stdlib:
+          files:
+            - "**/pkg/apierr/*.go"
+            - "!**/pkg/apierr/humaerr/**"
+          deny:
+            - pkg: github.com/danielgtaylor/huma
+              desc: "pkg/apierr must remain stdlib-only; Huma v2 integration belongs in pkg/apierr/humaerr."
+        domain-layer-purity:
+          files:
+            - "**/internal/**/model.go"
+            - "**/internal/**/service.go"
+          deny:
+            - pkg: net/http
+              desc: "Domain layer (model.go/service.go) must not import net/http."
+            - pkg: github.com/danielgtaylor/huma
+              desc: "Domain layer (model.go/service.go) must not import huma."
+        legacy-banned:
+          files:
+            - "$all"
+          deny:
+            - pkg: io/ioutil
+              desc: "io/ioutil is deprecated; use io or os packages instead."
+            - pkg: github.com/pkg/errors
+              desc: "Use stdlib errors and fmt.Errorf with %w instead."
+    gosec:
+      excludes:
+        - G104 # Unhandled errors are already enforced by errcheck.
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+          disabled: true
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: var-declaration
+        - name: var-naming
+    sloglint:
+      no-mixed-args: true
+      attr-only: true
+
+  exclusions:
+    generated: strict
+    rules:
+      - path: "_test\\.go$"
+        linters:
+          - bodyclose
+          - errcheck
+          - gosec
+          - noctx
+          - unparam
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/vulpeculaconst/momiji
+  exclusions:
+    generated: strict
+    paths:
+      - "^internal/db/sqlcgen/"

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
 
@@ -39,8 +40,7 @@ func fromHuma(status int, msg, requestID string, errs ...error) *apierr.APIError
 		if err == nil {
 			continue
 		}
-		var ae *apierr.APIError
-		if errors.As(err, &ae) {
+		if ae, ok := errors.AsType[*apierr.APIError](err); ok {
 			if ae.RequestID == "" && requestID != "" {
 				return ae.WithRequestID(requestID)
 			}
@@ -97,8 +97,8 @@ func normalizeMessage(status int, msg string) string {
 func extractField(location, message string) string {
 	loc := strings.TrimSpace(location)
 	for _, prefix := range []string{"body.", "query.", "path.", "header."} {
-		if strings.HasPrefix(loc, prefix) {
-			loc = strings.TrimPrefix(loc, prefix)
+		if after, ok := strings.CutPrefix(loc, prefix); ok {
+			loc = after
 			break
 		}
 	}
@@ -118,16 +118,15 @@ func extractField(location, message string) string {
 func extractRequiredProperty(message string) string {
 	const prefix = "expected required property "
 	const suffix = " to be present"
-	idx := strings.Index(message, prefix)
-	if idx < 0 {
+	_, rest, ok := strings.Cut(message, prefix)
+	if !ok {
 		return ""
 	}
-	rest := message[idx+len(prefix):]
-	end := strings.Index(rest, suffix)
-	if end <= 0 {
+	prop, _, ok := strings.Cut(rest, suffix)
+	if !ok || prop == "" {
 		return ""
 	}
-	return strings.TrimSpace(rest[:end])
+	return strings.TrimSpace(prop)
 }
 
 func inferIssueCode(status int, message string) string {

@@ -1,26 +1,26 @@
 import "./Toast.css";
 import {
+  AUTO_DISMISS_MS,
+  enqueueToast,
+  MAX_ACTIVE_TOASTS,
+  markToastClosing,
+  normalizeToastMessage,
+  RESUME_MIN_MS,
+  removeToast,
+  type ToastLevel,
+  type ToastRecord,
+} from "@momiji/core/toast";
+import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AUTO_DISMISS_MS,
-  MAX_ACTIVE_TOASTS,
-  RESUME_MIN_MS,
-  enqueueToast,
-  markToastClosing,
-  normalizeToastMessage,
-  removeToast,
-  type ToastLevel,
-  type ToastRecord,
-} from "@momiji/core/toast";
 import { Icon } from "../Icon/Icon";
 
 export type { ToastLevel };
@@ -118,7 +118,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       toastsRef.current = remaining;
       setToasts((prev) => removeToast(prev, id));
 
-      if (restoreFocusTarget && restoreFocusTarget.isConnected) {
+      if (restoreFocusTarget?.isConnected) {
         queueMicrotask(() => {
           const nextToast = remaining[0];
           if (nextToast) {
@@ -161,7 +161,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       closingIdsRef.current.add(id);
       clearTimer(id);
 
-      const wasFocusedOnClose = Boolean(el && el.contains(document.activeElement));
+      const wasFocusedOnClose = Boolean(el?.contains(document.activeElement));
       const priorFocusToRestore = wasFocusedOnClose ? target.priorFocus : null;
 
       setToasts((prev) => markToastClosing(prev, id));
@@ -352,13 +352,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ show }}>
       {children}
       <div className="toast-host">
-        <div
+        <section
           className="toast-region"
-          role="region"
           aria-label={t("toast.region_label")}
           hidden={toasts.length === 0}
         >
           {toasts.map((toast) => (
+            // biome-ignore lint/a11y/noStaticElementInteractions: hover/focus handlers pause auto-dismiss timer for WCAG 2.2.1
             <div
               key={toast.id}
               id={toast.id}
@@ -417,13 +417,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
           ))}
-        </div>
-        <div
-          ref={politeRef}
-          className="visually-hidden"
-          aria-live="polite"
-          aria-atomic="true"
-        />
+        </section>
+        <div ref={politeRef} className="visually-hidden" aria-live="polite" aria-atomic="true" />
         <div
           ref={assertiveRef}
           className="visually-hidden"

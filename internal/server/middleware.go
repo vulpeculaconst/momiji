@@ -6,10 +6,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,13 +81,13 @@ func Recover(log *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rw := &responseRecorder{ResponseWriter: w, status: http.StatusOK}
-			defer func() {
+			defer func(ctx context.Context) {
 				if p := recover(); p != nil {
-					if p == http.ErrAbortHandler {
+					if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 						panic(p)
 					}
-					reqID := RequestIDFromContext(r.Context())
-					log.ErrorContext(r.Context(), "panic recovered",
+					reqID := RequestIDFromContext(ctx)
+					log.ErrorContext(ctx, "panic recovered",
 						slog.Any("panic", p),
 						slog.String("stack", string(debug.Stack())),
 						slog.String("request_id", reqID),
@@ -102,7 +104,7 @@ func Recover(log *slog.Logger) Middleware {
 						http.Error(rw, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 					}
 				}
-			}()
+			}(r.Context())
 			next.ServeHTTP(rw, r)
 		})
 	}
@@ -179,9 +181,9 @@ func isAPIPath(p string) bool {
 
 func chain(h http.Handler, mws ...Middleware) http.Handler {
 	wrapped := h
-	for i := len(mws) - 1; i >= 0; i-- {
-		if mws[i] != nil {
-			wrapped = mws[i](wrapped)
+	for _, mw := range slices.Backward(mws) {
+		if mw != nil {
+			wrapped = mw(wrapped)
 		}
 	}
 	return wrapped

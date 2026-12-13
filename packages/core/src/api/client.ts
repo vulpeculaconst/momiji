@@ -51,9 +51,7 @@ export function parseApiError(status: number, payload: unknown): ApiError {
         ? obj.message
         : `Request failed with status ${status}`;
     const requestId = typeof obj.requestId === "string" ? obj.requestId : undefined;
-    const issues = Array.isArray(obj.issues)
-      ? obj.issues.filter(isValidationIssue)
-      : [];
+    const issues = Array.isArray(obj.issues) ? obj.issues.filter(isValidationIssue) : [];
 
     return new ApiError({ status, code, message, requestId, issues });
   }
@@ -118,9 +116,7 @@ export interface MomijiApiClient {
   };
 }
 
-export function createApiClient(
-  baseUrlOrOptions: string | ClientOptions = "",
-): MomijiApiClient {
+export function createApiClient(baseUrlOrOptions: string | ClientOptions = ""): MomijiApiClient {
   const opts: ClientOptions =
     typeof baseUrlOrOptions === "string" ? { baseUrl: baseUrlOrOptions } : baseUrlOrOptions;
 
@@ -138,18 +134,16 @@ export function createApiClient(
     raw,
     smoke: {
       async listNotes(): Promise<SmokeNoteList> {
-        let res;
-        try {
-          res = await raw.GET("/api/v1/smoke/notes");
-        } catch (err) {
+        const res = await raw.GET("/api/v1/smoke/notes").catch((err: unknown) => {
           throw toNetworkApiError(err);
-        }
+        });
+        const { status } = res.response;
         if (!res.response.ok || res.error !== undefined) {
-          throw parseApiError(res.response.status, res.error);
+          throw parseApiError(status, res.error);
         }
         if (!res.data) {
           throw new ApiError({
-            status: res.response.status,
+            status,
             code: "unexpected_response",
             message: "Empty response payload",
           });
@@ -158,20 +152,20 @@ export function createApiClient(
       },
 
       async createNote(input: CreateSmokeNoteBody): Promise<SmokeNote> {
-        let res;
-        try {
-          res = await raw.POST("/api/v1/smoke/notes", {
+        const res = await raw
+          .POST("/api/v1/smoke/notes", {
             body: input,
+          })
+          .catch((err: unknown) => {
+            throw toNetworkApiError(err);
           });
-        } catch (err) {
-          throw toNetworkApiError(err);
-        }
+        const { status } = res.response;
         if (!res.response.ok || res.error !== undefined) {
-          throw parseApiError(res.response.status, res.error);
+          throw parseApiError(status, res.error);
         }
         if (!res.data) {
           throw new ApiError({
-            status: res.response.status,
+            status,
             code: "unexpected_response",
             message: "Empty response payload",
           });
@@ -180,14 +174,13 @@ export function createApiClient(
       },
 
       async deleteNote(noteId: number): Promise<void> {
-        let res;
-        try {
-          res = await raw.DELETE("/api/v1/smoke/notes/{noteId}", {
+        const res = await raw
+          .DELETE("/api/v1/smoke/notes/{noteId}", {
             params: { path: { noteId } },
+          })
+          .catch((err: unknown) => {
+            throw toNetworkApiError(err);
           });
-        } catch (err) {
-          throw toNetworkApiError(err);
-        }
         if (!res.response.ok || res.error !== undefined) {
           throw parseApiError(res.response.status, res.error);
         }

@@ -3,7 +3,6 @@ package smoke_test
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +33,7 @@ func newSmokeTestServer(t *testing.T) (http.Handler, *db.DB) {
 		t.Fatalf("db.Migrate: %v", err)
 	}
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	h := smoke.NewHandler(smoke.NewService(database), logger)
 	srv, err := server.NewServer(server.Options{
 		Health:      database,

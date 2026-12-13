@@ -1,0 +1,153 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!packages/core/src/api/schema.d.ts",
+      "!!docs/design/guide",
+      "!!docs/design/mocks",
+      "!!package-lock.json",
+      "!!.agent",
+      "!!.agents",
+      "!!.impeccable",
+      "!!**/*.md",
+      "!!**/*.yaml",
+      "!!**/*.yml",
+      "!!**/*.svg"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "css": {
+    "parser": {
+      "cssModules": false
+    },
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "domains": {
+      "react": "recommended",
+      "types": "recommended"
+    },
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["web/src/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/features/**", "**/lib/api", "**/lib/api.*"],
+                    "message": "UI primitives under web/src/ui/ must not import feature slices or web/src/lib/api."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": "packages/core must remain DOM- and React-free.",
+                  "react-dom": "packages/core must remain DOM- and React-free.",
+                  "react-router": "packages/core must remain DOM- and React-free.",
+                  "react-i18next": "packages/core must remain DOM- and React-free."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/*.css"],
+                    "message": "packages/core must not import CSS files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["web/public/theme-init.js"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noInnerDeclarations": "off"
+          },
+          "suspicious": {
+            "noVar": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "web/src/styles/reset.css",
+        "web/src/styles/utilities.css",
+        "web/src/styles/base.css"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["web/src/styles/**/*.css", "web/src/ui/**/*.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ]
+}

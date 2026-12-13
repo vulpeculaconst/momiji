@@ -1,14 +1,14 @@
 import "./ThemeToggle.css";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import {
   COLOR_SCHEME_STORAGE_KEY,
+  type ColorScheme,
   colorSchemeMetaContent,
   computeNextSchemeOverride,
   parseColorScheme,
   resolveEffectiveScheme,
-  type ColorScheme,
 } from "@momiji/core/theme";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
 
 function readStoredScheme(): ColorScheme | null {

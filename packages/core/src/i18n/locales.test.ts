@@ -64,10 +64,9 @@ describe("i18n catalog parity", () => {
             `${code}/${ns}:${key} placeholders`,
           ).toEqual(extractPlaceholders(baseValue));
 
-          expect(
-            extractTags(targetValue ?? ""),
-            `${code}/${ns}:${key} rich tags`,
-          ).toEqual(extractTags(baseValue));
+          expect(extractTags(targetValue ?? ""), `${code}/${ns}:${key} rich tags`).toEqual(
+            extractTags(baseValue),
+          );
         }
 
         // Enforce _one / _other plural pairing inside every catalog.

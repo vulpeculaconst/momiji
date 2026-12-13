@@ -106,7 +106,9 @@ func serveStaticFile(w http.ResponseWriter, r *http.Request, fsys fs.FS, relPath
 		http.NotFound(w, r)
 		return
 	}
-	defer f.Close()
+	defer func() {
+		_ = f.Close()
+	}()
 
 	var rs io.ReadSeeker
 	if seeker, ok := f.(io.ReadSeeker); ok {

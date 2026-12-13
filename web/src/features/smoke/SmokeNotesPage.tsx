@@ -1,12 +1,9 @@
 import "./SmokeNotesPage.css";
-import { useId, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trans, useTranslation } from "react-i18next";
 import { ApiError } from "@momiji/core/api";
-import {
-  resolveApiErrorTranslation,
-  resolveValidationIssueTranslation,
-} from "@momiji/core/i18n";
+import { resolveApiErrorTranslation, resolveValidationIssueTranslation } from "@momiji/core/i18n";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { Icon, useToast } from "../../ui";
 
@@ -273,9 +270,7 @@ export function SmokeNotesPage() {
                   type="button"
                   className="btn btn-danger-ghost"
                   aria-label={t("smoke:notes.delete_aria", { body: note.body })}
-                  disabled={
-                    deleteMutation.isPending && deleteMutation.variables === note.id
-                  }
+                  disabled={deleteMutation.isPending && deleteMutation.variables === note.id}
                   onClick={() => deleteMutation.mutate(note.id)}
                 >
                   <Icon name="trash" className="icon-sm" />

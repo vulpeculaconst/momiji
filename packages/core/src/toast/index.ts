@@ -31,16 +31,10 @@ export function enqueueToast<T extends ToastRecord>(
   };
 }
 
-export function markToastClosing<T extends ToastRecord>(
-  queue: readonly T[],
-  id: string,
-): T[] {
+export function markToastClosing<T extends ToastRecord>(queue: readonly T[], id: string): T[] {
   return queue.map((item) => (item.id === id ? { ...item, closing: true } : item));
 }
 
-export function removeToast<T extends ToastRecord>(
-  queue: readonly T[],
-  id: string,
-): T[] {
+export function removeToast<T extends ToastRecord>(queue: readonly T[], id: string): T[] {
   return queue.filter((item) => item.id !== id);
 }

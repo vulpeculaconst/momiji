@@ -1,13 +1,13 @@
 import "./styles/app.css";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider } from "react-i18next";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
-import { ToastProvider } from "./ui";
 import { queryClient } from "./lib/api";
 import { initWebI18n } from "./lib/i18n";
+import { ToastProvider } from "./ui";
 
 async function bootstrap() {
   const i18n = await initWebI18n();

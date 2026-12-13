@@ -25,7 +25,9 @@
     border-radius: var(--radius-squircle);
     background-color: var(--color-surface-elevated);
     color: var(--color-text);
-    box-shadow: 0 2px 0 var(--detent-neutral), var(--shadow-md);
+    box-shadow:
+      0 2px 0 var(--detent-neutral),
+      var(--shadow-md);
     transition:
       opacity var(--duration-normal) var(--ease-out),
       transform var(--duration-normal) var(--ease-out),
@@ -57,7 +59,9 @@
     display: flex;
   }
 
-  .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(:not([data-closing])) {
+  .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(
+    :not([data-closing])
+  ) {
     opacity: 1;
 
     @starting-style {
@@ -92,7 +96,9 @@
       }
     }
 
-    .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(:not([data-closing])) {
+    .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(
+      :not([data-closing])
+    ) {
       @media (prefers-reduced-motion: no-preference) {
         transform: translateY(0);
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
@@ -120,8 +121,7 @@ func (h *Handler) mapCreateError(ctx context.Context, err error) error {
 			Code:  "smoke.note.invalid_utf8",
 		}).WithRequestID(reqID)
 	default:
-		var tooLong BodyTooLongError
-		if errors.As(err, &tooLong) {
+		if tooLong, ok := errors.AsType[BodyTooLongError](err); ok {
 			return apierr.Validation(apierr.ValidationIssue{
 				Field:  "body",
 				Code:   "smoke.note.too_long",

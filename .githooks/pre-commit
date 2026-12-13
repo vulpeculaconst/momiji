@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [[ -z "${staged_files}" ]]; then
+  exit 0
+fi
+
+# 1. Go staged check (non-generated .go files)
+mapfile -t go_files < <(printf '%s\n' "${staged_files}" | grep -E '\.go$' | grep -vE '^internal/db/sqlcgen/' || true)
+if (( ${#go_files[@]} > 0 )); then
+  mapfile -t go_pkgs < <(
+    for f in "${go_files[@]}"; do
+      dir="$(dirname "${f}")"
+      if [[ "${dir}" == "." ]]; then
+        echo "."
+      else
+        echo "./${dir}"
+      fi
+    done | sort -u
+  )
+
+  fmt_diff="$(go tool -modfile=golangci-lint.mod golangci-lint fmt --diff "${go_pkgs[@]}")" || {
+    echo "pre-commit: golangci-lint fmt check failed. Run 'make fmt' to format Go files." >&2
+    exit 1
+  }
+  if [[ -n "${fmt_diff}" ]]; then
+    printf '%s\n' "${fmt_diff}" >&2
+    echo "pre-commit: unformatted Go files detected. Run 'make fmt' to fix." >&2
+    exit 1
+  fi
+
+  if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    go tool -modfile=golangci-lint.mod golangci-lint run --new-from-rev=HEAD "${go_pkgs[@]}"
+  else
+    go tool -modfile=golangci-lint.mod golangci-lint run "${go_pkgs[@]}"
+  fi
+fi
+
+# 2. Frontend staged check (TS/JS/CSS/JSON)
+if printf '%s\n' "${staged_files}" | grep -qE '\.(ts|tsx|js|jsx|mjs|cjs|css|json|jsonc)$'; then
+  if ! npx --no-install biome check --staged --no-errors-on-unmatched; then
+    echo "pre-commit: Biome check failed. Run 'make fmt' or 'npm run lint:fix' to fix." >&2
+    exit 1
+  fi
+fi

@@ -1,10 +1,10 @@
-import { initReactI18next } from "react-i18next";
 import {
   createI18nInstance,
   isSupportedLocale,
-  resolveLocale,
   type LocaleCode,
+  resolveLocale,
 } from "@momiji/core/i18n";
+import { initReactI18next } from "react-i18next";
 
 const LOCALE_STORAGE_KEY = "momiji_locale";
 
