@@ -81,11 +81,7 @@ export function AppShell({
                   <Icon name="search" className="icon-sm" />
                   <span className="spotlight-trigger-text">{t("nav.search")}</span>
                 </span>
-                {spotlightShortcutHint && (
-                  <kbd className="kbd-pill" aria-hidden="true">
-                    {spotlightShortcutHint}
-                  </kbd>
-                )}
+                {spotlightShortcutHint && <kbd className="kbd-pill">{spotlightShortcutHint}</kbd>}
               </button>
             )}
             <PwaStatus />

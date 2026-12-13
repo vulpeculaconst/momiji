@@ -209,8 +209,26 @@ const SAMPLE_RADICAL_CANONICAL: RadicalDetail = {
   createdAt: "2026-12-13T00:00:00Z",
   updatedAt: "2026-12-13T00:00:00Z",
   variants: [
-    { id: "rad_sanzui", slug: "three-drop-water", character: "氵", name: "Three-drop Water" },
-    { id: "rad_shita_mizu", slug: "bottom-water", character: null, name: "Bottom Water" },
+    {
+      id: "rad_sanzui",
+      slug: "three-drop-water",
+      character: "氵",
+      strokeCount: 3,
+      japaneseName: "さんずい",
+      resolvedLocale: "en",
+      name: "Three-drop Water",
+      positions: ["hen"],
+    },
+    {
+      id: "rad_shita_mizu",
+      slug: "bottom-water",
+      character: null,
+      strokeCount: 4,
+      japaneseName: "したみず",
+      resolvedLocale: "en",
+      name: "Bottom Water",
+      positions: ["ashi"],
+    },
   ],
   tags: [],
   translations: {},
@@ -489,7 +507,9 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("Filters (1)")).toBeInTheDocument();
 
     // Clearing filters transitions to unsynced empty state with `momiji sync` code.
-    fireEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+    const clearButtons = screen.getAllByRole("button", { name: "Clear all filters" });
+    expect(clearButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(clearButtons[clearButtons.length - 1] as HTMLButtonElement);
     expect(
       await screen.findByRole("heading", { name: "Lexicon not synced yet" }),
     ).toBeInTheDocument();
@@ -572,7 +592,7 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByRole("heading", { name: "crimson" })).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Deutsche Übersetzung für diesen Eintrag noch nicht verfügbar. Es wird Englisch angezeigt.",
+        "Für diesen Eintrag liegt noch keine deutsche Übersetzung vor. Es wird Englisch angezeigt.",
       ),
     ).toBeInTheDocument();
   });

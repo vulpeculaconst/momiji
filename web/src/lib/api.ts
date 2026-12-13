@@ -8,6 +8,7 @@ const defaultBaseUrl =
 
 export const apiClient = createApiClient({
   baseUrl: defaultBaseUrl,
+  Request: typeof Request === "function" ? Request : undefined,
   fetch: (request) => globalThis.fetch(request),
 });
 

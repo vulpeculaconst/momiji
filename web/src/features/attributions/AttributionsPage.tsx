@@ -55,9 +55,7 @@ export function AttributionsPage() {
           <h1 id={headingId}>{t("attributions.heading")}</h1>
           <p className="hero-lead prose">{t("attributions.lead")}</p>
           {attributionsQuery.data && (
-            <p className="attributions-count">
-              {t("attributions.count", { count: items.length })}
-            </p>
+            <p className="attributions-count">{t("attributions.count", { count: items.length })}</p>
           )}
         </div>
         <Link className="btn btn-ghost" to="/lexicon/kanji">
@@ -94,9 +92,7 @@ export function AttributionsPage() {
             <li key={item.key} className="attribution-item">
               <div className="attribution-item-head">
                 <h2>{item.name}</h2>
-                <span
-                  className={item.active ? "chip attribution-status-active" : "chip"}
-                >
+                <span className={item.active ? "chip attribution-status-active" : "chip"}>
                   {item.active
                     ? t("attributions.status_active")
                     : t("attributions.status_inactive")}

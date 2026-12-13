@@ -105,10 +105,7 @@ export function ShortcutProvider({
   children: ReactNode;
   platform?: ShortcutPlatform;
 }) {
-  const platform = useMemo(
-    () => platformOverride ?? detectCurrentPlatform(),
-    [platformOverride],
-  );
+  const platform = useMemo(() => platformOverride ?? detectCurrentPlatform(), [platformOverride]);
   const registryRef = useRef(new Map<string, InternalRegisteredShortcut>());
   const [snapshot, setSnapshot] = useState<RegisteredShortcutInfo[]>([]);
 

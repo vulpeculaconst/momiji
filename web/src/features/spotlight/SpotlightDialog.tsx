@@ -1,11 +1,7 @@
 import "./SpotlightDialog.css";
 import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
-import {
-  formatReadingDisplay,
-  groupKanjiReadings,
-  splitKanjiMeanings,
-} from "@momiji/core/lexicon";
+import { formatReadingDisplay, groupKanjiReadings, splitKanjiMeanings } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -279,14 +275,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     }
 
     return list;
-  }, [
-    kanjiItems,
-    radicalItems,
-    trimmedQuery,
-    kanjiQuery.isPending,
-    radicalsQuery.isPending,
-    t,
-  ]);
+  }, [kanjiItems, radicalItems, trimmedQuery, kanjiQuery.isPending, radicalsQuery.isPending, t]);
 
   const optionIndexById = useMemo(() => {
     const map = new Map<string, number>();
@@ -443,7 +432,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
             </p>
           )}
 
-          {/* biome-ignore lint/a11y/useSemanticElements: ARIA combobox listbox renders rich multi-column Kanji/Radical items */}
           <div
             id={listboxId}
             className="spotlight-listbox"
@@ -465,7 +453,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
 
                     return (
                       <li key={opt.id} role="presentation">
-                        {/* biome-ignore lint/a11y/useSemanticElements: custom option inside ARIA combobox listbox */}
                         <button
                           ref={(node) => {
                             if (node) {
@@ -536,7 +523,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
 
                     return (
                       <li key={opt.id} role="presentation">
-                        {/* biome-ignore lint/a11y/useSemanticElements: custom option inside ARIA combobox listbox */}
                         <button
                           ref={(node) => {
                             if (node) {
@@ -600,7 +586,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
 
                   return (
                     <li key={opt.id} role="presentation">
-                      {/* biome-ignore lint/a11y/useSemanticElements: custom option inside ARIA combobox listbox */}
                       <button
                         ref={(node) => {
                           if (node) {
