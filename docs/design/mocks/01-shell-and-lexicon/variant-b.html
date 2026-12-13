@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var storedScheme = localStorage.getItem("color-scheme");
+      if (storedScheme === "light" || storedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = storedScheme;
+      }
+    } catch (e) {}
+  </script>
+  <title>Momiji — Variant B: Scholar Index</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23C42824' d='M16 2.5 L18.1 9.4 C18.3 10.1 18.8 11.4 18.3 13.6 L21.7 8.4 L22.2 11.2 L27.6 9.5 L24.2 14.3 L25.6 15.1 L19.8 17.5 L25.9 17.8 L23.5 19.3 L26.7 21.8 L20.5 21.6 L21.1 24.4 L17.3 22.1 L16 22.4 L14.7 22.1 L10.9 24.4 L11.5 21.6 L5.3 21.8 L8.5 19.3 L6.1 17.8 L12.2 17.5 L6.4 15.1 L7.8 14.3 L4.4 9.5 L9.8 11.2 L10.3 8.4 L13.7 13.6 C13.2 11.4 13.7 10.1 13.9 9.4 Z'/%3E%3Cpath stroke='%23C42824' stroke-width='1.7' stroke-linecap='round' fill='none' d='M16 21.5 C16 24.8 15.5 27.3 14.4 29.5'/%3E%3C/svg%3E">
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production stylesheets -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/ui/Icon/Icon.css">
+  <link rel="stylesheet" href="../../../../web/src/ui/LocaleSwitcher/LocaleSwitcher.css">
+  <link rel="stylesheet" href="../../../../web/src/ui/ThemeToggle/ThemeToggle.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+
+  <style>
+    @layer utilities {
+      /* Variant B: Scholar Index — Tighter academic index density & split filter rail */
+      .scholar-container {
+        inline-size: min(100% - 2 * var(--space-4), 66rem);
+        margin-inline: auto;
+      }
+
+      .scholar-header-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-block: var(--space-2);
+      }
+
+      .scholar-left-cluster {
+        display: flex;
+        align-items: center;
+        gap: var(--space-4);
+      }
+
+      .scholar-inline-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding-inline-start: var(--space-3);
+        border-inline-start: 1px solid var(--color-border);
+      }
+
+      .scholar-nav-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-block-size: 2.75rem;
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1.5px solid transparent;
+        color: var(--color-text-secondary);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+          background-color: var(--color-wash-hover);
+          color: var(--color-text);
+        }
+
+        &[aria-selected="true"] {
+          color: var(--color-indigo-text);
+          background-color: var(--color-indigo-soft);
+          border-color: var(--color-indigo-border);
+        }
+      }
+
+      .spotlight-compact-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: 1.2px 2px 2px 1.2px;
+        background-color: var(--color-surface-elevated);
+        color: var(--color-text-secondary);
+        box-shadow: 0 2px 0 var(--detent-neutral);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+          border-color: var(--color-text);
+          color: var(--color-text);
+        }
+      }
+
+      /* Mobile bottom nav <= 48rem */
+      .mobile-bottom-nav {
+        display: none;
+      }
+
+      @media (max-width: 48rem) {
+        .scholar-inline-nav {
+          display: none;
+        }
+
+        .spotlight-compact-text,
+        .spotlight-compact-btn .kbd-pill {
+          display: none;
+        }
+
+        .site-main {
+          padding-block: var(--space-5) 6.5rem;
+        }
+
+        .site-footer {
+          padding-block-end: 6rem;
+        }
+
+        .mobile-bottom-nav {
+          display: block;
+          position: fixed;
+          inset-block-end: 0;
+          inset-inline: 0;
+          z-index: 40;
+          background-color: var(--color-surface-elevated);
+          border-block-start: 1px solid var(--color-border);
+          padding-block: var(--space-1) max(var(--space-2), env(safe-area-inset-bottom));
+          padding-inline: var(--space-3);
+        }
+
+        .mobile-bottom-list {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: var(--space-2);
+          list-style: none;
+        }
+
+        .mobile-nav-btn {
+          inline-size: 100%;
+          min-block-size: 3rem;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
+          border-radius: var(--radius-squircle-sm);
+          color: var(--color-text-secondary);
+          font-size: var(--text-xs);
+          font-weight: 600;
+          cursor: pointer;
+
+          &[aria-current="page"] {
+            color: var(--color-indigo-text);
+            background-color: var(--color-indigo-soft);
+          }
+        }
+      }
+
+      /* Home View: Catalog Index Balance */
+      .scholar-home-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
+        gap: var(--space-8);
+        align-items: start;
+      }
+
+      @media (max-width: 54rem) {
+        .scholar-home-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: var(--space-6);
+        }
+      }
+
+      .scholar-frontispiece {
+        display: grid;
+        gap: var(--space-5);
+      }
+
+      .scholar-search-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+      }
+
+      .scholar-search-bar .field-control {
+        flex: 1 1 15rem;
+      }
+
+      .index-jump-section {
+        border-block-start: 1px solid var(--color-border);
+        padding-block-start: var(--space-4);
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .index-matrix {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+        gap: var(--space-2);
+        list-style: none;
+      }
+
+      .index-cell-btn {
+        inline-size: 100%;
+        min-block-size: 3.25rem;
+        padding: var(--space-2);
+        border-radius: var(--radius-squircle-sm);
+        border: 1px solid var(--color-border-strong);
+        background-color: var(--color-surface-elevated);
+        display: grid;
+        justify-items: start;
+        gap: 2px;
+        text-align: start;
+        cursor: pointer;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          border-color var(--duration-fast) var(--ease-out);
+
+        &:hover {
+          background-color: var(--color-indigo-soft);
+          border-color: var(--color-indigo-border);
+        }
+      }
+
+      .index-cell-code {
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--color-text);
+      }
+
+      .index-cell-sub {
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+      }
+
+      .scholar-ledger {
+        border-block-start: 2px solid var(--color-border-strong);
+        padding-block-start: var(--space-4);
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .ledger-dl {
+        display: grid;
+        gap: 0;
+        margin: 0;
+      }
+
+      .ledger-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-block: var(--space-2);
+        border-block-end: 1px solid var(--color-border);
+        font-size: var(--text-sm);
+
+        & dt {
+          color: var(--color-text-secondary);
+        }
+
+        & dd {
+          font-family: var(--font-mono);
+          font-variant-numeric: tabular-nums;
+          font-weight: 500;
+          color: var(--color-text);
+        }
+      }
+
+      .scholar-upcoming-note {
+        padding: var(--space-4);
+        border-radius: var(--radius-squircle);
+        border: 1px dashed var(--color-border-strong);
+        background-color: var(--color-surface);
+        display: grid;
+        gap: var(--space-2);
+      }
+
+      /* Lexicon View: Split Quick-Filter Rail -> Mobile <details> */
+      .scholar-lex-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-block-end: var(--space-4);
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .scholar-workspace {
+        display: grid;
+        grid-template-columns: 16.5rem minmax(0, 1fr);
+        gap: var(--space-6);
+        align-items: start;
+        padding-block-start: var(--space-5);
+      }
+
+      @media (max-width: 54rem) {
+        .scholar-workspace {
+          grid-template-columns: minmax(0, 1fr);
+          gap: var(--space-4);
+        }
+      }
+
+      .scholar-rail-details {
+        border-radius: var(--radius-squircle);
+        border: 1px solid var(--color-border);
+        background-color: var(--color-surface);
+        padding: var(--space-3) var(--space-4);
+      }
+
+      .scholar-rail-details > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-block-size: 2.75rem;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        cursor: pointer;
+
+        &::-webkit-details-marker {
+          display: none;
+        }
+      }
+
+      @media (min-width: 54.01rem) {
+        .scholar-rail-details {
+          position: sticky;
+          inset-block-start: var(--space-4);
+          background-color: transparent;
+          border: 0;
+          border-inline-end: 1px solid var(--color-border);
+          border-radius: 0;
+          padding: 0 var(--space-5) 0 0;
+        }
+
+        .scholar-rail-details > summary {
+          display: none;
+        }
+      }
+
+      .rail-form {
+        display: grid;
+        gap: var(--space-5);
+      }
+
+      .rail-group {
+        display: grid;
+        gap: var(--space-2);
+      }
+
+      .rail-group-title {
+        font-size: var(--text-xs);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--color-text-muted);
+      }
+
+      .rail-pill-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1);
+      }
+
+      .rail-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1px solid var(--color-border-strong);
+        background-color: var(--color-surface-elevated);
+        color: var(--color-text-secondary);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+          border-color: var(--color-text);
+          color: var(--color-text);
+        }
+
+        &[aria-pressed="true"] {
+          background-color: var(--color-indigo-soft);
+          border-color: var(--color-indigo-border);
+          color: var(--color-indigo-text);
+        }
+      }
+
+      /* Main Index Column */
+      .scholar-main-col {
+        container: scholar-results / inline-size;
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .scholar-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      .scholar-active-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .active-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-block-size: 2.75rem;
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1.5px solid var(--color-indigo-border);
+        background-color: var(--color-indigo-soft);
+        color: var(--color-indigo-text);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      /* Scholarly Index Rows */
+      .index-row-list {
+        list-style: none;
+        border-block-start: 1px solid var(--color-border);
+      }
+
+      .index-row-item {
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .index-row-btn {
+        inline-size: 100%;
+        min-block-size: 4.5rem;
+        padding-block: var(--space-3);
+        padding-inline: var(--space-2);
+        display: grid;
+        grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+        gap: var(--space-3);
+        align-items: center;
+        text-align: start;
+        cursor: pointer;
+        border-radius: var(--radius-squircle-sm);
+        transition: background-color var(--duration-fast) var(--ease-out);
+
+        &:hover {
+          background-color: var(--color-wash-hover);
+        }
+      }
+
+      .index-row-char {
+        font-family: var(--font-ja-display);
+        font-size: 2.25rem;
+        font-weight: 500;
+        line-height: 1.1;
+        text-align: center;
+        color: var(--color-text);
+      }
+
+      .index-row-body {
+        display: grid;
+        gap: 2px;
+        min-inline-size: 0;
+      }
+
+      .index-row-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-2);
+      }
+
+      .index-row-meaning {
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--color-text);
+      }
+
+      .index-row-readings {
+        font-family: var(--font-ja);
+        font-size: var(--text-xs);
+        color: var(--color-text-secondary);
+      }
+
+      .index-row-example {
+        font-family: var(--font-ja);
+        font-size: var(--text-sm);
+        color: var(--color-text-secondary);
+      }
+
+      .index-row-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--space-1);
+      }
+
+      @container scholar-results (max-width: 34rem) {
+        .index-row-btn {
+          grid-template-columns: 3rem minmax(0, 1fr);
+        }
+
+        .index-row-meta {
+          grid-column: 2;
+          justify-content: flex-start;
+        }
+      }
+
+      /* Compact Specimen Tiles Mode */
+      .scholar-tile-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        list-style: none;
+      }
+
+      @container scholar-results (min-width: 34rem) {
+        .scholar-tile-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      .scholar-tile-btn {
+        inline-size: 100%;
+        min-block-size: 8.5rem;
+        padding: var(--space-3);
+        border-radius: var(--radius-squircle);
+        border: 1px solid var(--color-border-strong);
+        background-color: var(--color-surface-elevated);
+        display: grid;
+        gap: var(--space-1);
+        align-content: space-between;
+        text-align: start;
+        cursor: pointer;
+
+        &:hover {
+          background-color: var(--color-surface);
+          border-color: var(--color-text);
+        }
+      }
+
+      /* Dialog styles */
+      dialog.momiji-dialog {
+        margin: auto;
+        inline-size: min(calc(100dvw - 2rem), 36rem);
+        max-block-size: min(85dvh, 40rem);
+        padding: 0;
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: 1.5px 2.2px 2.2px 1.5px;
+        background-color: var(--color-surface-elevated);
+        color: var(--color-text);
+        box-shadow: var(--shadow-md);
+      }
+
+      dialog.momiji-dialog:modal {
+        overscroll-behavior: contain;
+      }
+
+      dialog.momiji-dialog::backdrop {
+        background-color: light-dark(rgb(26 25 24 / 0.44), rgb(12 12 11 / 0.68));
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+
+      .dialog-inner {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        max-block-size: min(85dvh, 40rem);
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--space-3) var(--space-4);
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .dialog-title {
+        font-size: var(--text-lg);
+      }
+
+      .dialog-close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+        border-radius: var(--radius-squircle-sm);
+        border: 1px solid var(--color-border-strong);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        cursor: pointer;
+      }
+
+      .dialog-body {
+        padding: var(--space-4);
+        overflow-y: auto;
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .spotlight-row-btn {
+        inline-size: 100%;
+        min-block-size: 2.85rem;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1.5px solid transparent;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        text-align: start;
+        cursor: pointer;
+
+        &:hover,
+        &[data-active="true"] {
+          background-color: var(--color-indigo-soft);
+          border-color: var(--color-indigo-border);
+        }
+      }
+
+      .footer-link-btn {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 2.75rem;
+        padding-inline: var(--space-2);
+        color: var(--color-text-secondary);
+        font-size: var(--text-sm);
+        text-decoration: underline;
+        cursor: pointer;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link visually-hidden" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="scholar-container">
+      <div class="scholar-header-inner">
+        <div class="scholar-left-cluster">
+          <a class="brand" href="#home" id="brand-home-link">
+            <svg class="icon momiji-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="24" height="24" fill="none" aria-hidden="true">
+              <path d="M16 2.5 L18.1 9.4 C18.3 10.1 18.8 11.4 18.3 13.6 L21.7 8.4 L22.2 11.2 L27.6 9.5 L24.2 14.3 L25.6 15.1 L19.8 17.5 L25.9 17.8 L23.5 19.3 L26.7 21.8 L20.5 21.6 L21.1 24.4 L17.3 22.1 L16 22.4 L14.7 22.1 L10.9 24.4 L11.5 21.6 L5.3 21.8 L8.5 19.3 L6.1 17.8 L12.2 17.5 L6.4 15.1 L7.8 14.3 L4.4 9.5 L9.8 11.2 L10.3 8.4 L13.7 13.6 C13.2 11.4 13.7 10.1 13.9 9.4 Z" fill="currentColor"/>
+              <path d="M16 21.5 C16 24.8 15.5 27.3 14.4 29.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+            </svg>
+            <span class="brand-wordmark">Momiji</span>
+            <span class="brand-kanji" lang="ja">紅葉</span>
+          </a>
+
+          <nav class="scholar-inline-nav" aria-label="Primary navigation">
+            <div role="tablist" aria-label="Workspace sections" style="display:flex;gap:var(--space-1);">
+              <button type="button" class="scholar-nav-tab" role="tab" data-view-tab="home" aria-selected="true">Home</button>
+              <button type="button" class="scholar-nav-tab" role="tab" data-view-tab="lexicon" aria-selected="false">Lexicon</button>
+            </div>
+          </nav>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="spotlight-compact-btn" id="open-spotlight-btn" aria-label="Quick jump search (Ctrl+K)">
+            <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+            <span class="spotlight-compact-text">Index Jump</span>
+            <span class="kbd-pill" aria-hidden="true">Ctrl K</span>
+          </button>
+
+          <div class="locale-switcher-group" role="group" aria-label="Interface language">
+            <button type="button" class="locale-btn" data-locale-btn="en" aria-current="true">EN</button>
+            <button type="button" class="locale-btn" data-locale-btn="de">DE</button>
+          </div>
+
+          <momiji-theme-toggle>
+            <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle dark theme" aria-pressed="false">
+              <svg class="icon theme-icon theme-icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4v2"/><path d="M12 18v2"/><path d="M4 12h2"/><path d="M18 12h2"/>
+                <path d="m6.34 6.34 1.42 1.42"/><path d="m16.24 16.24 1.42 1.42"/>
+                <path d="m6.34 17.66 1.42-1.42"/><path d="m16.24 7.76 1.42-1.42"/>
+                <circle cx="12" cy="12" r="4"/>
+              </svg>
+              <svg class="icon theme-icon theme-icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646Z"/>
+              </svg>
+            </button>
+          </momiji-theme-toggle>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <div class="scholar-container">
+      <!-- HOME VIEW -->
+      <section id="view-home" aria-labelledby="scholar-home-h1">
+        <div class="scholar-home-grid">
+          <div class="scholar-frontispiece">
+            <div class="page-hero">
+              <span class="eyebrow">Scholar Index · Catalog</span>
+              <h1 id="scholar-home-h1">Kanji &amp; Radical Reference <span class="heading-ja" lang="ja">字書総覧</span></h1>
+              <p class="hero-lead prose">
+                Direct academic index across KANJIDIC2 readings, Kangxi radicals, and phono-semantic series.
+              </p>
+            </div>
+
+            <search>
+              <form class="scholar-search-bar" id="home-search-form">
+                <label class="visually-hidden" for="home-query">Search kanji or reading</label>
+                <input class="field-control" id="home-query" type="search" placeholder="Kanji, kana (うつ, ひびく), or gloss…" autocomplete="off">
+                <button type="submit" class="btn btn-primary">Open Index</button>
+              </form>
+            </search>
+
+            <div class="index-jump-section">
+              <h2>Jump by JLPT Level</h2>
+              <ul class="index-matrix">
+                <li><button type="button" class="index-cell-btn" data-jump-jlpt="N5"><span class="index-cell-code">N5</span><span class="index-cell-sub">Introductory</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-jlpt="N4"><span class="index-cell-code">N4</span><span class="index-cell-sub">Foundation</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-jlpt="N3"><span class="index-cell-code">N3</span><span class="index-cell-sub">Intermediate</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-jlpt="N2"><span class="index-cell-code">N2</span><span class="index-cell-sub">Academic</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-jlpt="N1"><span class="index-cell-code">N1</span><span class="index-cell-sub">Dense / Literary</span></button></li>
+              </ul>
+            </div>
+
+            <div class="index-jump-section">
+              <h2>Jump by Stroke Band</h2>
+              <ul class="index-matrix">
+                <li><button type="button" class="index-cell-btn" data-jump-strokes="1-8"><span class="index-cell-code">1–8</span><span class="index-cell-sub">Simple strokes</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-strokes="9-14"><span class="index-cell-code">9–14</span><span class="index-cell-sub">Core compounds</span></button></li>
+                <li><button type="button" class="index-cell-btn" data-jump-strokes="15-29"><span class="index-cell-code">15–29</span><span class="index-cell-sub">High-density (<span lang="ja">鬱</span>)</span></button></li>
+              </ul>
+            </div>
+          </div>
+
+          <aside style="display:grid;gap:var(--space-6);">
+            <section class="scholar-ledger" aria-labelledby="ledger-heading">
+              <h2 id="ledger-heading">Index Ledger</h2>
+              <dl class="ledger-dl">
+                <div class="ledger-row"><dt>Jōyō Kanji</dt><dd>2,136</dd></div>
+                <div class="ledger-row"><dt>Kangxi Radicals</dt><dd>214</dd></div>
+                <div class="ledger-row"><dt>Phono-semantic (<span lang="ja">形声</span>)</dt><dd>Indigo-tagged</dd></div>
+                <div class="ledger-row"><dt>Interface Locales</dt><dd>EN · DE</dd></div>
+              </dl>
+              <button type="button" class="btn btn-secondary" id="home-open-radicals-btn">Browse 214 Radicals</button>
+            </section>
+
+            <section class="scholar-upcoming-note" aria-labelledby="scholar-upcoming-title">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);">
+                <h2 id="scholar-upcoming-title" style="font-size:var(--text-base);">Upcoming · Study &amp; Courses</h2>
+                <span class="badge">Preview Only</span>
+              </div>
+              <p class="status-card-body">
+                Course syllabi, dependency unlock trees, and FSRS-5 recall queues will anchor here once Phase 2 ships.
+              </p>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- LEXICON VIEW -->
+      <section id="view-lexicon" aria-labelledby="scholar-lex-h1" hidden>
+        <div class="scholar-lex-header">
+          <div>
+            <span class="eyebrow">Lexicon Index</span>
+            <h1 id="scholar-lex-h1">Dictionary Browse <span class="heading-ja" lang="ja">索引</span></h1>
+          </div>
+
+          <div class="btn-strip" role="tablist" aria-label="Entry kind">
+            <button type="button" role="tab" data-lex-kind="kanji" aria-selected="true" aria-pressed="true">Kanji</button>
+            <button type="button" role="tab" data-lex-kind="radicals" aria-selected="false" aria-pressed="false">Radicals</button>
+          </div>
+        </div>
+
+        <div class="scholar-workspace">
+          <!-- Desktop Rail / Mobile <details> Drawer -->
+          <aside aria-label="Lexicon filters">
+            <details class="scholar-rail-details" id="scholar-filter-details" open>
+              <summary>
+                <span>Filters &amp; Radical Rail</span>
+                <span class="badge" id="mobile-filter-count">0 active</span>
+              </summary>
+              <search>
+                <form class="rail-form" id="rail-filter-form" onsubmit="return false;">
+                  <div class="rail-group">
+                    <label class="rail-group-title" for="rail-search">Query</label>
+                    <input class="field-control" id="rail-search" type="search" placeholder="Kanji, kana, gloss…" autocomplete="off">
+                  </div>
+
+                  <div class="rail-group" id="rail-jlpt-group">
+                    <span class="rail-group-title">JLPT Level</span>
+                    <div class="rail-pill-grid">
+                      <button type="button" class="rail-pill" data-rail-jlpt="" aria-pressed="true">All</button>
+                      <button type="button" class="rail-pill" data-rail-jlpt="N5" aria-pressed="false">N5</button>
+                      <button type="button" class="rail-pill" data-rail-jlpt="N4" aria-pressed="false">N4</button>
+                      <button type="button" class="rail-pill" data-rail-jlpt="N3" aria-pressed="false">N3</button>
+                      <button type="button" class="rail-pill" data-rail-jlpt="N2" aria-pressed="false">N2</button>
+                      <button type="button" class="rail-pill" data-rail-jlpt="N1" aria-pressed="false">N1</button>
+                    </div>
+                  </div>
+
+                  <div class="rail-group" id="rail-component-group">
+                    <span class="rail-group-title">Radical / Component</span>
+                    <div class="rail-pill-grid">
+                      <button type="button" class="rail-pill" data-rail-comp="" aria-pressed="true">Any</button>
+                      <button type="button" class="rail-pill" lang="ja" data-rail-comp="木" aria-pressed="false">木</button>
+                      <button type="button" class="rail-pill" lang="ja" data-rail-comp="氵" aria-pressed="false">氵</button>
+                      <button type="button" class="rail-pill" lang="ja" data-rail-comp="言" aria-pressed="false">言</button>
+                      <button type="button" class="rail-pill" lang="ja" data-rail-comp="音" aria-pressed="false">音</button>
+                      <button type="button" class="rail-pill" lang="ja" data-rail-comp="糸" aria-pressed="false">糸</button>
+                    </div>
+                  </div>
+
+                  <div class="rail-group" id="rail-stroke-group">
+                    <span class="rail-group-title">Stroke Band</span>
+                    <div class="rail-pill-grid">
+                      <button type="button" class="rail-pill" data-rail-strokes="" aria-pressed="true">All</button>
+                      <button type="button" class="rail-pill" data-rail-strokes="1-8" aria-pressed="false">1–8</button>
+                      <button type="button" class="rail-pill" data-rail-strokes="9-14" aria-pressed="false">9–14</button>
+                      <button type="button" class="rail-pill" data-rail-strokes="15-29" aria-pressed="false">15–29</button>
+                    </div>
+                  </div>
+
+                  <div class="rail-group" id="rail-phonetic-group">
+                    <label class="check-row">
+                      <input type="checkbox" id="rail-phonetic-check">
+                      <span><span lang="ja">形声</span> Phonetic only</span>
+                    </label>
+                  </div>
+
+                  <button type="button" class="btn btn-ghost" id="rail-reset-btn">Clear all filters</button>
+                </form>
+              </search>
+            </details>
+          </aside>
+
+          <!-- Results Main Column -->
+          <div class="scholar-main-col">
+            <div class="scholar-toolbar">
+              <span id="scholar-results-summary" style="font-size:var(--text-sm);color:var(--color-text-secondary);">Showing 8 of 12 kanji</span>
+
+              <div class="btn-strip" role="group" aria-label="Results density">
+                <button type="button" data-density="rows" aria-pressed="true">Index Rows</button>
+                <button type="button" data-density="tiles" aria-pressed="false">Grid Tiles</button>
+              </div>
+            </div>
+
+            <div class="scholar-active-strip" id="scholar-active-strip" hidden></div>
+
+            <ul class="index-row-list" id="scholar-results-list"></ul>
+
+            <div style="display:flex;justify-content:center;padding-block-start:var(--space-2);" id="scholar-load-more-wrap">
+              <button type="button" class="btn btn-secondary" id="scholar-load-more">Load more entries</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="scholar-container">
+      <div class="site-footer-inner">
+        <div>
+          <button type="button" class="footer-link-btn" id="open-sources-btn">Sources &amp; Licenses</button>
+          <span> · KANJIDIC2 · RADKFILE · KRADFILE</span>
+        </div>
+        <span class="site-footer-version">v0.1.0-alpha.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Navigation <= 48rem -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <ul class="mobile-bottom-list">
+      <li>
+        <button type="button" class="mobile-nav-btn" data-mobile-tab="home" aria-current="page">
+          <svg class="icon icon-md" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/>
+          </svg>
+          <span>Home</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="mobile-nav-btn" data-mobile-tab="lexicon">
+          <svg class="icon icon-md" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M4 19V5.5"/>
+          </svg>
+          <span>Lexicon</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="mobile-nav-btn" id="mobile-spotlight-btn">
+          <svg class="icon icon-md" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+          </svg>
+          <span>Jump</span>
+        </button>
+      </li>
+    </ul>
+  </nav>
+
+  <dialog class="momiji-dialog" id="spotlight-dialog" closedby="any" aria-labelledby="spotlight-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 class="dialog-title" id="spotlight-title">Index Jump (Ctrl+K)</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close-btn" aria-label="Close index jump">
+            <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <search>
+          <label class="visually-hidden" for="spotlight-input">Jump to kanji or radical</label>
+          <input class="field-control" id="spotlight-input" type="search" placeholder="Type 鬱, 響, うつ, or 木…" autocomplete="off" autofocus>
+        </search>
+        <div id="spotlight-results"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="momiji-dialog" id="sources-dialog" closedby="any" aria-labelledby="sources-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 class="dialog-title" id="sources-title">Sources &amp; Licenses</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close-btn" aria-label="Close sources">
+            <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <p class="status-card-body"><strong>KANJIDIC2</strong> &amp; <strong>RADKFILE/KRADFILE</strong> — EDRDG (CC BY-SA 4.0).</p>
+        <p class="status-card-body">Self-hosted fonts via <code>@fontsource</code> (OFL 1.1).</p>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      const KANJI = [
+        { char: "鬱", jlpt: "N1", strokes: 29, radical: "鬯", components: ["木", "缶"], phonetic: null, on: "ウツ", kun: "—", en: "gloom, melancholy, lush", de: "Schwermut, üppig", ex: "<ruby>鬱<rt>うつ</rt></ruby><ruby>蒼<rt>そう</rt></ruby>" },
+        { char: "響", jlpt: "N1", strokes: 20, radical: "音", components: ["音", "郷"], phonetic: "郷", on: "キョウ", kun: "ひび.く", en: "echo, resound", de: "Widerhall, klingen", ex: "<ruby>響<rt>ひび</rt></ruby>き" },
+        { char: "紅", jlpt: "N2", strokes: 9, radical: "糸", components: ["糸", "工"], phonetic: "工", on: "コウ · ク", kun: "べに · くれない", en: "crimson, deep red", de: null, ex: "<ruby>紅<rt>もみ</rt></ruby><ruby>葉<rt>じ</rt></ruby>" },
+        { char: "葉", jlpt: "N3", strokes: 12, radical: "艹", components: ["艹", "木"], phonetic: null, on: "ヨウ", kun: "は", en: "leaf, foliage", de: "Blatt, Laub", ex: "<ruby>紅<rt>もみ</rt></ruby><ruby>葉<rt>じ</rt></ruby>" },
+        { char: "桜", jlpt: "N3", strokes: 10, radical: "木", components: ["木"], phonetic: null, on: "オウ", kun: "さくら", en: "cherry blossom", de: "Kirschblüte", ex: "<ruby>桜<rt>さくら</rt></ruby>" },
+        { char: "清", jlpt: "N3", strokes: 11, radical: "氵", components: ["氵", "青"], phonetic: "青", on: "セイ · ショウ", kun: "きよ.い", en: "pure, clear", de: "klar, rein", ex: "<ruby>清<rt>せい</rt></ruby><ruby>流<rt>りゅう</rt></ruby>" },
+        { char: "語", jlpt: "N4", strokes: 14, radical: "言", components: ["言", "吾"], phonetic: "吾", on: "ゴ", kun: "かた.る", en: "word, language", de: "Sprache, Wort", ex: "<ruby>日<rt>に</rt></ruby><ruby>本<rt>ほん</rt></ruby><ruby>語<rt>ご</rt></ruby>" },
+        { char: "森", jlpt: "N4", strokes: 12, radical: "木", components: ["木"], phonetic: null, on: "シン", kun: "もり", en: "dense forest", de: "dichter Wald", ex: "<ruby>森<rt>しん</rt></ruby><ruby>林<rt>りん</rt></ruby>" },
+        { char: "鐘", jlpt: "N1", strokes: 20, radical: "金", components: ["金", "童"], phonetic: "童", on: "ショウ", kun: "かね", en: "temple bell", de: "Glocke", ex: "<ruby>鐘<rt>かね</rt></ruby>の<ruby>音<rt>おと</rt></ruby>" },
+        { char: "流", jlpt: "N3", strokes: 10, radical: "氵", components: ["氵"], phonetic: null, on: "リュウ · ル", kun: "なが.れる", en: "stream, current", de: "Strömung", ex: "<ruby>流<rt>なが</rt></ruby>れる" }
+      ];
+
+      const RADICALS = [
+        { char: "氵", num: 85, strokes: 3, en: "Three-drop Water", de: "Dreitropfen-Wasser", pos: "偏 · Left", count: 168 },
+        { char: "木", num: 75, strokes: 4, en: "Tree / Wood", de: "Baum / Holz", pos: "偏 · 脚 · Full", count: 194 },
+        { char: "言", num: 149, strokes: 7, en: "Speech / Words", de: "Sprache", pos: "偏 · Left", count: 142 },
+        { char: "音", num: 180, strokes: 9, en: "Sound / Tone", de: "Klang", pos: "偏 · Full", count: 18 },
+        { char: "糸", num: 120, strokes: 6, en: "Silk Thread", de: "Seidenfaden", pos: "偏 · Left", count: 112 }
+      ];
+
+      const state = {
+        view: "home",
+        kind: "kanji",
+        density: "rows",
+        locale: "en",
+        query: "",
+        jlpt: "",
+        comp: "",
+        strokes: "",
+        phoneticOnly: false,
+        limit: 8
+      };
+
+      // Theme Toggle
+      const STORAGE_KEY = "color-scheme";
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      function syncTheme() {
+        let s = null;
+        try { const v = localStorage.getItem(STORAGE_KEY); if (v === "light" || v === "dark") s = v; } catch {}
+        if (meta) meta.content = s ?? "light dark";
+        const eff = s ?? (mq.matches ? "dark" : "light");
+        document.getElementById("theme-toggle-btn")?.setAttribute("aria-pressed", String(eff === "dark"));
+      }
+      if (!customElements.get("momiji-theme-toggle")) {
+        customElements.define("momiji-theme-toggle", class extends HTMLElement {
+          connectedCallback() {
+            this.querySelector("button")?.addEventListener("click", () => {
+              const sys = mq.matches ? "dark" : "light";
+              let cur = sys;
+              try { const v = localStorage.getItem(STORAGE_KEY); if (v === "light" || v === "dark") cur = v; } catch {}
+              const next = cur === "dark" ? "light" : "dark";
+              try { if (next === sys) localStorage.removeItem(STORAGE_KEY); else localStorage.setItem(STORAGE_KEY, next); } catch {}
+              syncTheme();
+            });
+          }
+        });
+      }
+      mq.addEventListener("change", syncTheme);
+      syncTheme();
+
+      // Collapse rail <details> automatically on mobile (<= 54rem) while keeping it open on desktop
+      const railDetails = document.getElementById("scholar-filter-details");
+      const desktopRailMQ = window.matchMedia("(min-width: 54.01rem)");
+      function syncRailOpenState() {
+        if (!railDetails) return;
+        railDetails.open = desktopRailMQ.matches;
+      }
+      desktopRailMQ.addEventListener("change", syncRailOpenState);
+      syncRailOpenState();
+
+      // Dialog light-dismiss fallback
+      document.querySelectorAll("dialog[closedby='any']").forEach((dlg) => {
+        if ("closedBy" in HTMLDialogElement.prototype) return;
+        let downOut = false;
+        const out = (e) => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+        dlg.addEventListener("pointerdown", (e) => { downOut = out(e); });
+        dlg.addEventListener("pointerup", (e) => { if (downOut && out(e)) dlg.close(); });
+      });
+
+      function setView(v) {
+        state.view = v;
+        document.getElementById("view-home").hidden = v !== "home";
+        document.getElementById("view-lexicon").hidden = v !== "lexicon";
+        document.querySelectorAll("[data-view-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.viewTab === v)));
+        document.querySelectorAll("[data-mobile-tab]").forEach((b) => {
+          if (b.dataset.mobileTab === v) b.setAttribute("aria-current", "page");
+          else b.removeAttribute("aria-current");
+        });
+      }
+
+      document.querySelectorAll("[data-view-tab]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.viewTab)));
+      document.querySelectorAll("[data-mobile-tab]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.mobileTab)));
+      document.getElementById("brand-home-link")?.addEventListener("click", (e) => { e.preventDefault(); setView("home"); });
+
+      document.querySelectorAll("[data-locale-btn]").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.locale = b.dataset.localeBtn;
+          document.documentElement.lang = state.locale;
+          document.querySelectorAll("[data-locale-btn]").forEach((x) => {
+            if (x === b) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current");
+          });
+          render();
+        });
+      });
+
+      document.getElementById("home-search-form")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        state.query = document.getElementById("home-query").value.trim();
+        document.getElementById("rail-search").value = state.query;
+        setView("lexicon");
+        render();
+      });
+
+      document.querySelectorAll("[data-jump-jlpt]").forEach((b) => {
+        b.addEventListener("click", () => { state.kind = "kanji"; state.jlpt = b.dataset.jumpJlpt; setView("lexicon"); render(); });
+      });
+      document.querySelectorAll("[data-jump-strokes]").forEach((b) => {
+        b.addEventListener("click", () => { state.kind = "kanji"; state.strokes = b.dataset.jumpStrokes; setView("lexicon"); render(); });
+      });
+      document.getElementById("home-open-radicals-btn")?.addEventListener("click", () => {
+        state.kind = "radicals";
+        setView("lexicon");
+        render();
+      });
+
+      document.querySelectorAll("[data-lex-kind]").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.kind = b.dataset.lexKind;
+          document.querySelectorAll("[data-lex-kind]").forEach((x) => {
+            x.setAttribute("aria-selected", String(x === b));
+            x.setAttribute("aria-pressed", String(x === b));
+          });
+          const hideKanjiOnly = state.kind === "radicals";
+          ["rail-jlpt-group", "rail-component-group", "rail-stroke-group", "rail-phonetic-group"].forEach((id) => {
+            document.getElementById(id).hidden = hideKanjiOnly;
+          });
+          render();
+        });
+      });
+
+      document.querySelectorAll("[data-density]").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.density = b.dataset.density;
+          document.querySelectorAll("[data-density]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          render();
+        });
+      });
+
+      document.getElementById("rail-search")?.addEventListener("input", (e) => { state.query = e.target.value.trim(); render(); });
+      document.querySelectorAll("[data-rail-jlpt]").forEach((b) => b.addEventListener("click", () => { state.jlpt = b.dataset.railJlpt; render(); }));
+      document.querySelectorAll("[data-rail-comp]").forEach((b) => b.addEventListener("click", () => { state.comp = b.dataset.railComp; render(); }));
+      document.querySelectorAll("[data-rail-strokes]").forEach((b) => b.addEventListener("click", () => { state.strokes = b.dataset.railStrokes; render(); }));
+      document.getElementById("rail-phonetic-check")?.addEventListener("change", (e) => { state.phoneticOnly = e.target.checked; render(); });
+      document.getElementById("scholar-load-more")?.addEventListener("click", () => { state.limit += 4; render(); });
+      document.getElementById("rail-reset-btn")?.addEventListener("click", () => {
+        state.query = ""; state.jlpt = ""; state.comp = ""; state.strokes = ""; state.phoneticOnly = false;
+        document.getElementById("rail-search").value = "";
+        document.getElementById("rail-phonetic-check").checked = false;
+        render();
+      });
+
+      function render() {
+        document.querySelectorAll("[data-rail-jlpt]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.railJlpt === state.jlpt)));
+        document.querySelectorAll("[data-rail-comp]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.railComp === state.comp)));
+        document.querySelectorAll("[data-rail-strokes]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.railStrokes === state.strokes)));
+
+        const pills = [];
+        if (state.jlpt) pills.push({ label: `JLPT · ${state.jlpt}`, fn: () => { state.jlpt = ""; } });
+        if (state.comp) pills.push({ label: `Component · ${state.comp}`, fn: () => { state.comp = ""; } });
+        if (state.strokes) pills.push({ label: `Strokes · ${state.strokes}`, fn: () => { state.strokes = ""; } });
+        if (state.phoneticOnly) pills.push({ label: "形声 Phonetic", fn: () => { state.phoneticOnly = false; document.getElementById("rail-phonetic-check").checked = false; } });
+        document.getElementById("mobile-filter-count").textContent = `${pills.length} active`;
+
+        const strip = document.getElementById("scholar-active-strip");
+        strip.innerHTML = "";
+        strip.hidden = pills.length === 0 || state.kind === "radicals";
+        pills.forEach((p) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "active-pill";
+          btn.innerHTML = `<span>${p.label}</span><span aria-hidden="true">×</span>`;
+          btn.addEventListener("click", () => { p.fn(); render(); });
+          strip.appendChild(btn);
+        });
+
+        const ul = document.getElementById("scholar-results-list");
+        const summary = document.getElementById("scholar-results-summary");
+        const loadWrap = document.getElementById("scholar-load-more-wrap");
+        ul.className = state.density === "rows" ? "index-row-list" : "scholar-tile-grid";
+        ul.innerHTML = "";
+        const q = state.query.toLowerCase();
+
+        if (state.kind === "radicals") {
+          const items = RADICALS.filter((r) => !q || r.char.includes(q) || r.en.toLowerCase().includes(q));
+          summary.textContent = `${items.length} radicals`;
+          loadWrap.hidden = true;
+          items.forEach((r) => {
+            const li = document.createElement("li");
+            li.className = state.density === "rows" ? "index-row-item" : "";
+            li.innerHTML = state.density === "rows"
+              ? `<button type="button" class="index-row-btn" data-pick-rad="${r.char}">
+                   <span class="index-row-char" lang="ja">${r.char}</span>
+                   <span class="index-row-body">
+                     <span class="index-row-meaning">${state.locale === "de" ? r.de : r.en}</span>
+                     <span class="index-row-readings">Kangxi #${r.num} · ${r.pos}</span>
+                   </span>
+                   <span class="index-row-meta"><span class="badge">${r.strokes} str</span><span class="badge">${r.count} kanji</span></span>
+                 </button>`
+              : `<button type="button" class="scholar-tile-btn" data-pick-rad="${r.char}">
+                   <span class="index-row-char" lang="ja">${r.char}</span>
+                   <span class="index-row-meaning">${state.locale === "de" ? r.de : r.en}</span>
+                   <span class="badge">#${r.num} · ${r.count} kanji</span>
+                 </button>`;
+            li.querySelector("button").addEventListener("click", () => {
+              state.kind = "kanji";
+              state.comp = r.char;
+              document.querySelectorAll("[data-lex-kind]").forEach((x) => {
+                const isK = x.dataset.lexKind === "kanji";
+                x.setAttribute("aria-selected", String(isK));
+                x.setAttribute("aria-pressed", String(isK));
+              });
+              ["rail-jlpt-group", "rail-component-group", "rail-stroke-group", "rail-phonetic-group"].forEach((id) => {
+                document.getElementById(id).hidden = false;
+              });
+              render();
+            });
+            ul.appendChild(li);
+          });
+          return;
+        }
+
+        const filtered = KANJI.filter((k) => {
+          if (state.jlpt && k.jlpt !== state.jlpt) return false;
+          if (state.comp && k.radical !== state.comp && !k.components.includes(state.comp)) return false;
+          if (state.phoneticOnly && !k.phonetic) return false;
+          if (state.strokes) {
+            const [min, max] = state.strokes.split("-").map(Number);
+            if (k.strokes < min || k.strokes > max) return false;
+          }
+          if (q && !`${k.char} ${k.on} ${k.kun} ${k.en} ${k.de ?? ""}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const shown = filtered.slice(0, state.limit);
+        summary.textContent = `Showing ${shown.length} of ${filtered.length} matching kanji`;
+        loadWrap.hidden = shown.length >= filtered.length;
+
+        shown.forEach((k) => {
+          const gloss = state.locale === "de" ? (k.de || k.en) : k.en;
+          const fallback = state.locale === "de" && !k.de;
+          const li = document.createElement("li");
+          li.className = state.density === "rows" ? "index-row-item" : "";
+          if (state.density === "rows") {
+            li.innerHTML = `
+              <button type="button" class="index-row-btn">
+                <span class="index-row-char" lang="ja">${k.char}</span>
+                <span class="index-row-body">
+                  <span class="index-row-top">
+                    <span class="index-row-meaning">${gloss}</span>
+                    <span class="index-row-readings" lang="ja">${k.on} / ${k.kun}</span>
+                  </span>
+                  <span class="index-row-example ruby-dense" lang="ja">${k.ex}</span>
+                </span>
+                <span class="index-row-meta">
+                  <span class="badge">${k.jlpt} · ${k.strokes} str</span>
+                  <span class="chip">Radical · <span lang="ja">${k.radical}</span></span>
+                  ${k.phonetic ? `<span class="chip chip-phonetic"><span lang="ja">形声</span> · <span lang="ja">${k.phonetic}</span></span>` : ""}
+                  ${fallback ? `<span class="badge">de→en</span>` : ""}
+                </span>
+              </button>`;
+          } else {
+            li.innerHTML = `
+              <button type="button" class="scholar-tile-btn">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                  <span class="index-row-char" lang="ja">${k.char}</span>
+                  <span class="badge">${k.jlpt} · ${k.strokes}</span>
+                </div>
+                <span class="index-row-meaning">${gloss}</span>
+                <span class="index-row-readings" lang="ja">${k.kun !== "—" ? k.kun : k.on}</span>
+              </button>`;
+          }
+          ul.appendChild(li);
+        });
+      }
+
+      // Spotlight Dialog
+      const spotlightDialog = document.getElementById("spotlight-dialog");
+      const spotlightInput = document.getElementById("spotlight-input");
+      const spotlightResults = document.getElementById("spotlight-results");
+
+      function renderSpotlight(q) {
+        const needle = (q || "").trim().toLowerCase();
+        const matches = KANJI.filter((k) => !needle || `${k.char} ${k.on} ${k.kun} ${k.en}`.toLowerCase().includes(needle)).slice(0, 5);
+        spotlightResults.innerHTML = matches.map((k, idx) => `
+          <button type="button" class="spotlight-row-btn" data-active="${idx === 0}" data-pick="${k.char}">
+            <span><strong lang="ja" style="font-family:var(--font-ja-display);font-size:1.35rem;margin-inline-end:0.65rem;">${k.char}</strong>${k.en}</span>
+            <span class="badge">${k.jlpt}</span>
+          </button>`).join("");
+        spotlightResults.querySelectorAll("[data-pick]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            spotlightDialog.close();
+            state.query = btn.dataset.pick;
+            document.getElementById("rail-search").value = state.query;
+            setView("lexicon");
+            render();
+          });
+        });
+      }
+
+      function openSpotlight() {
+        renderSpotlight(spotlightInput.value);
+        spotlightDialog.showModal();
+        spotlightInput.focus();
+      }
+
+      document.getElementById("open-spotlight-btn")?.addEventListener("click", openSpotlight);
+      document.getElementById("mobile-spotlight-btn")?.addEventListener("click", openSpotlight);
+      document.getElementById("open-sources-btn")?.addEventListener("click", () => document.getElementById("sources-dialog").showModal());
+      spotlightInput?.addEventListener("input", () => renderSpotlight(spotlightInput.value));
+
+      document.addEventListener("keydown", (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          if (spotlightDialog.open) spotlightDialog.close();
+          else openSpotlight();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
