@@ -1,0 +1,252 @@
+{
+  "meta": {
+    "title_kanji": "Kanji Lexicon — Momiji",
+    "title_radicals": "Radical Lexicon — Momiji",
+    "title_kanji_detail": "{{character}} — Kanji Monograph — Momiji",
+    "title_radical_detail": "{{name}} — Radical Monograph — Momiji"
+  },
+  "tabs": {
+    "label": "Lexicon sections",
+    "kanji": "Kanji",
+    "radicals": "Radicals"
+  },
+  "view": {
+    "label": "Display mode",
+    "rows": "Index Rows",
+    "grid": "Grid Tiles"
+  },
+  "filters": {
+    "heading": "Filters",
+    "open_drawer": "Filters",
+    "open_drawer_count": "Filters ({{count}})",
+    "close_drawer": "Close filters",
+    "apply": "Done",
+    "clear_all": "Clear filters",
+    "more_filters": "More filters",
+    "more_filters_count": "More filters ({{count}})",
+    "search_kanji_label": "Search kanji",
+    "search_kanji_placeholder": "Character, reading, or meaning…",
+    "search_radicals_label": "Search radicals",
+    "search_radicals_placeholder": "Character, name, or slug…",
+    "jlpt_label": "JLPT Level",
+    "grade_label": "Joyo Grade",
+    "strokes_label": "Stroke Count",
+    "min_strokes_label": "Min strokes",
+    "max_strokes_label": "Max strokes",
+    "exact_strokes_label": "Exact strokes",
+    "composition_label": "Composition (Rikusho)",
+    "position_label": "Structural Position",
+    "kangxi_only_label": "Kangxi 214 only",
+    "kangxi_number_label": "Kangxi Number",
+    "kangxi_number_placeholder": "1–214",
+    "sort_label": "Sort by",
+    "any": "Any",
+    "active_label": "Active filters",
+    "remove_pill": "Remove filter: {{label}}"
+  },
+  "cross_filter": {
+    "radical": "Radical: {{label}}",
+    "component": "Component: {{label}}",
+    "phonetic": "Phonetic: {{label}}",
+    "canonical_radical": "Variants of: {{label}}"
+  },
+  "jlpt": {
+    "all": "All JLPT",
+    "n5": "JLPT N5",
+    "n4": "JLPT N4",
+    "n3": "JLPT N3",
+    "n2": "JLPT N2",
+    "n1": "JLPT N1",
+    "short": "N{{level}}"
+  },
+  "grade": {
+    "all": "All grades",
+    "g1": "Grade 1",
+    "g2": "Grade 2",
+    "g3": "Grade 3",
+    "g4": "Grade 4",
+    "g5": "Grade 5",
+    "g6": "Grade 6",
+    "g8": "Secondary (Joyo)",
+    "short": "G{{grade}}",
+    "short_secondary": "Secondary"
+  },
+  "composition": {
+    "pictograph": "Pictograph (Shokei)",
+    "ideograph": "Simple Ideograph (Shiji)",
+    "compound_ideograph": "Compound Ideograph (Kaii)",
+    "phono_semantic": "Phono-Semantic (Keisei)",
+    "derivative": "Derivative (Tenchu)",
+    "borrowing": "Phonetic Loan (Kasha)"
+  },
+  "sort": {
+    "id": "Index order",
+    "strokes": "Stroke count",
+    "jlpt": "JLPT level",
+    "frequency": "Frequency"
+  },
+  "positions": {
+    "hen": "Left (Hen)",
+    "tsukuri": "Right (Tsukuri)",
+    "kanmuri": "Top (Kanmuri)",
+    "ashi": "Bottom (Ashi)",
+    "tare": "Top-left wrap (Tare)",
+    "nyou": "Bottom-left wrap (Nyou)",
+    "kamae": "Enclosure (Kamae)",
+    "inside": "Inside",
+    "standalone": "Standalone"
+  },
+  "roles": {
+    "semantic": "Semantic",
+    "phonetic": "Phonetic (形声)",
+    "component": "Component"
+  },
+  "kanji_detail": {
+    "back_to_index": "Back to Kanji",
+    "codepoint": "Codepoint",
+    "frequency": "Frequency #{{rank}}",
+    "meanings_heading": "Meanings",
+    "primary_meaning": "Primary",
+    "secondary_meanings": "Additional meanings",
+    "readings_heading": "Readings",
+    "readings_on": "On'yomi",
+    "readings_kun": "Kun'yomi",
+    "readings_nanori": "Nanori (Names)",
+    "readings_empty": "No readings recorded.",
+    "reading_primary": "Primary",
+    "reading_joyo": "Joyo",
+    "reading_non_joyo": "Non-Joyo",
+    "structure_heading": "Structure & Decomposition",
+    "kangxi_radical": "Kangxi Radical",
+    "components_heading": "Components",
+    "components_empty": "No structural components recorded.",
+    "filter_by_phonetic": "Kanji with this phonetic",
+    "derived_radicals_heading": "Derived Radicals",
+    "notes_heading": "Mnemonics & Etymology",
+    "meaning_mnemonic": "Meaning mnemonic",
+    "reading_mnemonic": "Reading mnemonic",
+    "etymology": "Etymology",
+    "tags_heading": "Tags",
+    "used_in_heading": "Used in Other Kanji",
+    "used_in_view_all": "Browse all kanji containing {{character}}",
+    "loading": "Loading kanji monograph…",
+    "not_found_title": "Kanji not found",
+    "not_found_body": "No kanji matches this identifier in the lexicon."
+  },
+  "radical_detail": {
+    "back_to_index": "Back to Radicals",
+    "kangxi_number": "Kangxi #{{number}}",
+    "non_kangxi": "Component radical",
+    "japanese_name": "Japanese name",
+    "slug": "Slug",
+    "positions_heading": "Structural Positions",
+    "positions_empty": "No fixed structural position recorded.",
+    "canonical_heading": "Canonical Radical",
+    "canonical_link": "View canonical form",
+    "variants_heading": "Variant Forms",
+    "origin_kanji_heading": "Origin Kanji",
+    "mnemonic_heading": "Mnemonic",
+    "tags_heading": "Tags",
+    "used_in_heading": "Kanji Using This Radical",
+    "used_in_view_all": "Browse all kanji with this radical",
+    "loading": "Loading radical monograph…",
+    "not_found_title": "Radical not found",
+    "not_found_body": "No radical matches this identifier in the lexicon."
+  },
+  "locale_fallback": {
+    "notice": "German translation is not yet available for this entry. Showing English."
+  },
+  "counts": {
+    "kanji_one": "{{count}} kanji",
+    "kanji_other": "{{count}} kanji",
+    "radicals_one": "{{count}} radical",
+    "radicals_other": "{{count}} radicals",
+    "strokes_one": "{{count}} stroke",
+    "strokes_other": "{{count}} strokes",
+    "used_in_kanji_one": "Used in {{count}} kanji",
+    "used_in_kanji_other": "Used in {{count}} kanji",
+    "variants_one": "{{count}} variant",
+    "variants_other": "{{count}} variants"
+  },
+  "pagination": {
+    "showing": "Showing {{shown}} of {{total}}",
+    "load_more": "Load more",
+    "loading_more": "Loading more…",
+    "loading": "Loading lexicon…",
+    "end_of_list": "All matching entries loaded.",
+    "retry": "Try again"
+  },
+  "empty": {
+    "unsynced_title": "Lexicon not synced yet",
+    "unsynced_body": "The database does not contain lexicon entries yet. Run <cmd/> on the server to import kanji and radicals.",
+    "no_kanji_matches_title": "No matching kanji",
+    "no_kanji_matches_body": "No kanji match your active search or filter criteria.",
+    "no_radical_matches_title": "No matching radicals",
+    "no_radical_matches_body": "No radicals match your active search or filter criteria.",
+    "clear_filters": "Clear all filters"
+  },
+  "err": {
+    "kanji": {
+      "not_found": "Kanji not found.",
+      "invalid_id": "Invalid kanji identifier.",
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "query": {
+        "invalid_utf8": "Search query contains invalid text."
+      },
+      "public_id": {
+        "invalid": "Invalid cross-filter identifier."
+      },
+      "jlpt_level": {
+        "out_of_range": "JLPT level must be between N5 and N1."
+      },
+      "joyo_grade": {
+        "out_of_range": "Joyo grade must be between 1 and 8."
+      },
+      "stroke_count": {
+        "out_of_range": "Stroke count must be between 1 and 64."
+      },
+      "stroke_range": {
+        "invalid": "Minimum strokes cannot exceed maximum strokes."
+      },
+      "composition_type": {
+        "invalid": "Unknown Rikusho composition type."
+      },
+      "sort": {
+        "invalid": "Unsupported kanji sort order."
+      },
+      "limit": {
+        "out_of_range": "Requested page size is out of range."
+      }
+    },
+    "radical": {
+      "not_found": "Radical not found.",
+      "invalid_id": "Invalid radical identifier.",
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "query": {
+        "invalid_utf8": "Search query contains invalid text."
+      },
+      "kangxi_number": {
+        "out_of_range": "Kangxi radical number must be between 1 and 214."
+      },
+      "stroke_count": {
+        "out_of_range": "Radical stroke count must be between 1 and 32."
+      },
+      "position": {
+        "invalid": "Unknown structural position."
+      },
+      "canonical_id": {
+        "invalid": "Invalid canonical radical identifier."
+      }
+    },
+    "pagination": {
+      "invalid_cursor": "Pagination cursor expired or is invalid. Reloading from the start may help.",
+      "limit": {
+        "out_of_range": "Requested page size is out of range."
+      }
+    }
+  }
+}

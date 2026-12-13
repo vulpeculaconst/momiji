@@ -39,6 +39,8 @@ describe("i18n catalog parity", () => {
   const namespaces = Object.keys(baseLocale) as (keyof typeof baseLocale)[];
 
   it("enforces 100% key, plural, placeholder, and rich-tag parity across locales", () => {
+    expect(namespaces.slice().sort()).toEqual(["common", "lexicon"]);
+
     for (const { code } of SUPPORTED_LOCALES) {
       if (code === DEFAULT_LOCALE) {
         continue;
@@ -84,30 +86,48 @@ describe("i18n catalog parity", () => {
     }
   });
 
-  it("initializes i18next in en and de with working plurals", async () => {
-    const i18n = await createI18nInstance({ lng: "de" });
-    expect(i18n.t("smoke:notes.saved_count", { count: 1 })).toBe("1 Notiz gespeichert");
-    expect(i18n.t("smoke:notes.saved_count", { count: 2 })).toBe("2 Notizen gespeichert");
-    expect(i18n.t("smoke:err.smoke.note.too_long", { max: 200 })).toBe(
-      "Die Notiz darf maximal 200 Zeichen lang sein.",
+  it("initializes i18next in en and de with lexicon plurals and error lookups", async () => {
+    const i18nEn = await createI18nInstance({ lng: "en" });
+    expect(i18nEn.t("lexicon:counts.radicals", { count: 1 })).toBe("1 radical");
+    expect(i18nEn.t("lexicon:counts.radicals", { count: 4 })).toBe("4 radicals");
+    expect(i18nEn.t("lexicon:counts.strokes", { count: 1 })).toBe("1 stroke");
+    expect(i18nEn.t("lexicon:counts.strokes", { count: 9 })).toBe("9 strokes");
+    expect(i18nEn.t("lexicon:pagination.showing", { shown: 24, total: 2136 })).toBe(
+      "Showing 24 of 2136",
     );
 
-    const apiErr = new ApiError({
+    const i18nDe = await createI18nInstance({ lng: "de" });
+    expect(i18nDe.t("lexicon:counts.radicals", { count: 1 })).toBe("1 Radikal");
+    expect(i18nDe.t("lexicon:counts.radicals", { count: 4 })).toBe("4 Radikale");
+    expect(i18nDe.t("lexicon:counts.strokes", { count: 1 })).toBe("1 Strich");
+    expect(i18nDe.t("lexicon:counts.strokes", { count: 9 })).toBe("9 Striche");
+    expect(i18nDe.t("common:attributions.count", { count: 1 })).toBe("1 Quelle");
+    expect(i18nDe.t("common:attributions.count", { count: 3 })).toBe("3 Quellen");
+
+    const notFoundErr = new ApiError({
+      status: 404,
+      code: "kanji.not_found",
+      message: "not found",
+    });
+    const notFoundLookup = resolveApiErrorTranslation(notFoundErr, "lexicon");
+    expect(i18nDe.t(notFoundLookup.keys, notFoundLookup.params)).toBe("Kanji nicht gefunden.");
+
+    const csrfErr = new ApiError({
       status: 403,
       code: "csrf.blocked",
       message: "blocked",
     });
-    const apiLookup = resolveApiErrorTranslation(apiErr, "smoke");
-    expect(i18n.t(apiLookup.keys, apiLookup.params)).toBe(
+    const csrfLookup = resolveApiErrorTranslation(csrfErr, "lexicon");
+    expect(i18nDe.t(csrfLookup.keys, csrfLookup.params)).toBe(
       "Anfrage durch Cross-Origin-Schutz blockiert.",
     );
 
     const issueLookup = resolveValidationIssueTranslation(
-      { field: "body", code: "smoke.note.too_long", params: { max: 200 } },
-      "smoke",
+      { field: "minStrokes", code: "kanji.stroke_range.invalid" },
+      "lexicon",
     );
-    expect(i18n.t(issueLookup.keys, issueLookup.params)).toBe(
-      "Die Notiz darf maximal 200 Zeichen lang sein.",
+    expect(i18nDe.t(issueLookup.keys, issueLookup.params)).toBe(
+      "Die minimale Strichzahl darf die maximale Strichzahl nicht überschreiten.",
     );
   });
 });

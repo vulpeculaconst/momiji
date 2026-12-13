@@ -1,5 +1,13 @@
 {
   "skip_to_content": "Zum Inhalt springen",
+  "nav": {
+    "primary_label": "Hauptnavigation",
+    "mobile_label": "Mobile Navigation",
+    "home": "Start",
+    "lexicon": "Lexikon",
+    "search": "Suche",
+    "search_aria": "Schnellsuche öffnen ({{shortcut}})"
+  },
   "theme": {
     "dark_label": "Dunkles Design"
   },
@@ -8,7 +16,95 @@
   },
   "footer": {
     "tagline": "Kanji- & Radikal-SRS",
+    "attributions": "Quellen & Lizenzen",
     "version_aria": "Version {{version}}"
+  },
+  "spotlight": {
+    "title": "Schnellsuche",
+    "input_label": "Kanji und Radikale durchsuchen",
+    "placeholder": "Kanji, Lesungen, Bedeutungen oder Radikale suchen…",
+    "close": "Schließen",
+    "loading": "Lexikon wird durchsucht…",
+    "empty_prompt": "Gib ein Kanji, eine Lesung, Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
+    "no_results": "Keine Kanji oder Radikale für „{{query}}“ gefunden.",
+    "groups": {
+      "kanji": "Kanji",
+      "radicals": "Radikale"
+    },
+    "view_all_kanji": "Alle Kanji für „{{query}}“ anzeigen",
+    "view_all_radicals": "Alle Radikale für „{{query}}“ anzeigen",
+    "hints": {
+      "navigate": "Navigieren",
+      "open": "Öffnen",
+      "close": "Schließen"
+    },
+    "results_summary_one": "{{count}} Treffer",
+    "results_summary_other": "{{count}} Treffer"
+  },
+  "home": {
+    "meta": {
+      "title": "Momiji — Kanji- & Radikal-Lexikon",
+      "description": "Entdecke Kanji, Kangxi-Radikale, Lesungen und Strukturzerlegung in Momiji."
+    },
+    "hero": {
+      "eyebrow": "Kanji- & Radikal-Lexikon",
+      "title": "Momiji <kanji/> — Kanji- & Radikal-Referenz",
+      "lead": "Durchsuche Jōyō- und JLPT-Kanji, Kangxi-Radikale, Bestandteile und zweisprachige Lesungen in einem ruhigen, offlinefähigen Kompendium."
+    },
+    "search": {
+      "label": "Schnellsuche im Lexikon",
+      "placeholder": "Kanji, Lesung, Bedeutung oder Radikal nachschlagen…",
+      "submit": "Suchen",
+      "shortcut_hint": "Überall mit {{shortcut}}"
+    },
+    "jumps": {
+      "jlpt_heading": "Nach JLPT-Stufe",
+      "strokes_heading": "Nach Strichzahl",
+      "strokes_label": "{{range}} Striche",
+      "browse_kanji": "Alle Kanji durchsuchen",
+      "browse_radicals": "Alle Radikale durchsuchen"
+    },
+    "ledger": {
+      "heading": "Lexikon-Bestand",
+      "kanji_label": "Kanji-Einträge",
+      "radicals_label": "Radikal-Einträge",
+      "loading": "Zahlen werden geladen…",
+      "unsynced_title": "Lexikon noch nicht synchronisiert",
+      "unsynced_body": "Es sind noch keine Kanji oder Radikale geladen. Führe <cmd/> auf dem Server aus, um das Referenzlexikon zu befüllen."
+    },
+    "upcoming": {
+      "badge": "Vorschau · Noch nicht aktiv",
+      "heading": "Kommende Lern- & Kursfunktionen",
+      "lead": "Diese vorläufige Startseite konzentriert sich auf das Referenzlexikon. Spaced-Repetition-Lernstapel und kuratierte Kurse werden diese Vorschau in kommenden Meilensteinen ablösen.",
+      "study_title": "FSRS-Wiederholungen",
+      "study_body": "Tägliche fällige Karten mit Tastaturbewertung, Kana-Prüfung und Offline-Synchronisation.",
+      "courses_title": "Strukturierte Kurse",
+      "courses_body": "Aufbauende Lernpfade vom Radikal zum Kanji, geordnet nach JLPT-Stufen und Strukturfamilien."
+    }
+  },
+  "attributions": {
+    "meta": {
+      "title": "Quellen & Lizenzen — Momiji",
+      "description": "Lizenzbedingungen, Herkunft und Anpassungen der Kanji- & Radikal-Quellen von Momiji."
+    },
+    "heading": "Quellen & Lizenzen",
+    "lead": "Momiji erstellt sein Referenzlexikon aus offenen Sprachdatensätzen. Unten findest du aktive Herkunftsangaben, Lizenzbedingungen und Anpassungen.",
+    "back_lexicon": "Zurück zum Lexikon",
+    "loading": "Quellenangaben werden geladen…",
+    "empty": "Es sind noch keine Quellenangaben für das Lexikon hinterlegt.",
+    "status_active": "Aktiv",
+    "status_inactive": "Inaktiv",
+    "holder_label": "Urheber",
+    "license_label": "Lizenz",
+    "source_link": "Quelldokumentation",
+    "license_link": "Lizenz ansehen",
+    "synced_at": "Zuletzt synchronisiert",
+    "not_synced": "Noch nicht synchronisiert",
+    "adaptations_heading": "Anpassungen durch Momiji",
+    "notice_heading": "Lizenzhinweis",
+    "retry": "Erneut versuchen",
+    "count_one": "{{count}} Quelle",
+    "count_other": "{{count}} Quellen"
   },
   "toast": {
     "region_label": "Benachrichtigungen",

@@ -1,8 +1,8 @@
 import i18next, { type i18n, type Module } from "i18next";
 import deCommon from "./locales/de/common.json" with { type: "json" };
-import deSmoke from "./locales/de/smoke.json" with { type: "json" };
+import deLexicon from "./locales/de/lexicon.json" with { type: "json" };
 import enCommon from "./locales/en/common.json" with { type: "json" };
-import enSmoke from "./locales/en/smoke.json" with { type: "json" };
+import enLexicon from "./locales/en/lexicon.json" with { type: "json" };
 
 export * from "./errors.js";
 
@@ -18,11 +18,11 @@ export type LocaleCode = (typeof SUPPORTED_LOCALES)[number]["code"];
 export const resources = {
   en: {
     common: enCommon,
-    smoke: enSmoke,
+    lexicon: enLexicon,
   },
   de: {
     common: deCommon,
-    smoke: deSmoke,
+    lexicon: deLexicon,
   },
 } as const;
 
@@ -63,7 +63,7 @@ export async function createI18nInstance(options: CreateI18nOptions = {}): Promi
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: SUPPORTED_LOCALES.map((l) => l.code),
     defaultNS: "common",
-    ns: ["common", "smoke"],
+    ns: ["common", "lexicon"],
     interpolation: {
       escapeValue: false,
     },

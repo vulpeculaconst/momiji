@@ -1,0 +1,252 @@
+{
+  "meta": {
+    "title_kanji": "Kanji-Lexikon — Momiji",
+    "title_radicals": "Radikal-Lexikon — Momiji",
+    "title_kanji_detail": "{{character}} — Kanji-Monografie — Momiji",
+    "title_radical_detail": "{{name}} — Radikal-Monografie — Momiji"
+  },
+  "tabs": {
+    "label": "Lexikon-Bereiche",
+    "kanji": "Kanji",
+    "radicals": "Radikale"
+  },
+  "view": {
+    "label": "Ansichtsmodus",
+    "rows": "Indexzeilen",
+    "grid": "Kachelansicht"
+  },
+  "filters": {
+    "heading": "Filter",
+    "open_drawer": "Filter",
+    "open_drawer_count": "Filter ({{count}})",
+    "close_drawer": "Filter schließen",
+    "apply": "Fertig",
+    "clear_all": "Filter zurücksetzen",
+    "more_filters": "Weitere Filter",
+    "more_filters_count": "Weitere Filter ({{count}})",
+    "search_kanji_label": "Kanji suchen",
+    "search_kanji_placeholder": "Zeichen, Lesung oder Bedeutung…",
+    "search_radicals_label": "Radikale suchen",
+    "search_radicals_placeholder": "Zeichen, Name oder Kürzel…",
+    "jlpt_label": "JLPT-Stufe",
+    "grade_label": "Jōyō-Schulstufe",
+    "strokes_label": "Strichzahl",
+    "min_strokes_label": "Min. Striche",
+    "max_strokes_label": "Max. Striche",
+    "exact_strokes_label": "Exakte Strichzahl",
+    "composition_label": "Bildungstyp (Rikusho)",
+    "position_label": "Strukturposition",
+    "kangxi_only_label": "Nur 214 Kangxi-Radikale",
+    "kangxi_number_label": "Kangxi-Nummer",
+    "kangxi_number_placeholder": "1–214",
+    "sort_label": "Sortieren nach",
+    "any": "Alle",
+    "active_label": "Aktive Filter",
+    "remove_pill": "Filter entfernen: {{label}}"
+  },
+  "cross_filter": {
+    "radical": "Radikal: {{label}}",
+    "component": "Bestandteil: {{label}}",
+    "phonetic": "Phonetikum: {{label}}",
+    "canonical_radical": "Varianten von: {{label}}"
+  },
+  "jlpt": {
+    "all": "Alle JLPT",
+    "n5": "JLPT N5",
+    "n4": "JLPT N4",
+    "n3": "JLPT N3",
+    "n2": "JLPT N2",
+    "n1": "JLPT N1",
+    "short": "N{{level}}"
+  },
+  "grade": {
+    "all": "Alle Stufen",
+    "g1": "Klasse 1",
+    "g2": "Klasse 2",
+    "g3": "Klasse 3",
+    "g4": "Klasse 4",
+    "g5": "Klasse 5",
+    "g6": "Klasse 6",
+    "g8": "Sekundarstufe (Jōyō)",
+    "short": "Kl. {{grade}}",
+    "short_secondary": "Sek."
+  },
+  "composition": {
+    "pictograph": "Piktogramm (Shōkei)",
+    "ideograph": "Einfaches Ideogramm (Shiji)",
+    "compound_ideograph": "Zusammengesetztes Ideogramm (Kaii)",
+    "phono_semantic": "Phonosemantisch (Keisei)",
+    "derivative": "Abgeleitet (Tenchū)",
+    "borrowing": "Entlehnung (Kasha)"
+  },
+  "sort": {
+    "id": "Indexreihenfolge",
+    "strokes": "Strichzahl",
+    "jlpt": "JLPT-Stufe",
+    "frequency": "Häufigkeit"
+  },
+  "positions": {
+    "hen": "Links (Hen)",
+    "tsukuri": "Rechts (Tsukuri)",
+    "kanmuri": "Oben (Kanmuri)",
+    "ashi": "Unten (Ashi)",
+    "tare": "Oben-links (Tare)",
+    "nyou": "Unten-links (Nyō)",
+    "kamae": "Umrahmung (Kamae)",
+    "inside": "Innen",
+    "standalone": "Eigenständig"
+  },
+  "roles": {
+    "semantic": "Semantisch",
+    "phonetic": "Phonetisch (形声)",
+    "component": "Bestandteil"
+  },
+  "kanji_detail": {
+    "back_to_index": "Zurück zu Kanji",
+    "codepoint": "Codepunkt",
+    "frequency": "Häufigkeit #{{rank}}",
+    "meanings_heading": "Bedeutungen",
+    "primary_meaning": "Hauptbedeutung",
+    "secondary_meanings": "Weitere Bedeutungen",
+    "readings_heading": "Lesungen",
+    "readings_on": "On-Lesung",
+    "readings_kun": "Kun-Lesung",
+    "readings_nanori": "Nanori (Namen)",
+    "readings_empty": "Keine Lesungen hinterlegt.",
+    "reading_primary": "Primär",
+    "reading_joyo": "Jōyō",
+    "reading_non_joyo": "Nicht-Jōyō",
+    "structure_heading": "Struktur & Zerlegung",
+    "kangxi_radical": "Kangxi-Radikal",
+    "components_heading": "Bestandteile",
+    "components_empty": "Keine Bestandteile hinterlegt.",
+    "filter_by_phonetic": "Kanji mit diesem Phonetikum",
+    "derived_radicals_heading": "Abgeleitete Radikale",
+    "notes_heading": "Merkhilfen & Etymologie",
+    "meaning_mnemonic": "Bedeutungs-Merkhilfe",
+    "reading_mnemonic": "Lesungs-Merkhilfe",
+    "etymology": "Etymologie",
+    "tags_heading": "Schlagwörter",
+    "used_in_heading": "Verwendet in anderen Kanji",
+    "used_in_view_all": "Alle Kanji mit {{character}} anzeigen",
+    "loading": "Kanji-Monografie wird geladen…",
+    "not_found_title": "Kanji nicht gefunden",
+    "not_found_body": "Kein Kanji im Lexikon entspricht dieser Kennung."
+  },
+  "radical_detail": {
+    "back_to_index": "Zurück zu Radikalen",
+    "kangxi_number": "Kangxi Nr. {{number}}",
+    "non_kangxi": "Bestandteil-Radikal",
+    "japanese_name": "Japanischer Name",
+    "slug": "Kürzel",
+    "positions_heading": "Strukturpositionen",
+    "positions_empty": "Keine feste Strukturposition hinterlegt.",
+    "canonical_heading": "Kanonisches Radikal",
+    "canonical_link": "Grundform anzeigen",
+    "variants_heading": "Variantenformen",
+    "origin_kanji_heading": "Ursprungs-Kanji",
+    "mnemonic_heading": "Merkhilfe",
+    "tags_heading": "Schlagwörter",
+    "used_in_heading": "Kanji mit diesem Radikal",
+    "used_in_view_all": "Alle Kanji mit diesem Radikal anzeigen",
+    "loading": "Radikal-Monografie wird geladen…",
+    "not_found_title": "Radikal nicht gefunden",
+    "not_found_body": "Kein Radikal im Lexikon entspricht dieser Kennung."
+  },
+  "locale_fallback": {
+    "notice": "Für diesen Eintrag liegt noch keine deutsche Übersetzung vor. Es wird Englisch angezeigt."
+  },
+  "counts": {
+    "kanji_one": "{{count}} Kanji",
+    "kanji_other": "{{count}} Kanji",
+    "radicals_one": "{{count}} Radikal",
+    "radicals_other": "{{count}} Radikale",
+    "strokes_one": "{{count}} Strich",
+    "strokes_other": "{{count}} Striche",
+    "used_in_kanji_one": "In {{count}} Kanji verwendet",
+    "used_in_kanji_other": "In {{count}} Kanji verwendet",
+    "variants_one": "{{count}} Variante",
+    "variants_other": "{{count}} Varianten"
+  },
+  "pagination": {
+    "showing": "{{shown}} von {{total}} angezeigt",
+    "load_more": "Mehr laden",
+    "loading_more": "Weitere Einträge werden geladen…",
+    "loading": "Lexikon wird geladen…",
+    "end_of_list": "Alle passenden Einträge geladen.",
+    "retry": "Erneut versuchen"
+  },
+  "empty": {
+    "unsynced_title": "Lexikon noch nicht synchronisiert",
+    "unsynced_body": "Die Datenbank enthält noch keine Lexikon-Einträge. Führe <cmd/> auf dem Server aus, um Kanji und Radikale zu importieren.",
+    "no_kanji_matches_title": "Keine passenden Kanji",
+    "no_kanji_matches_body": "Keine Kanji entsprechen deinen aktuellen Such- oder Filterkriterien.",
+    "no_radical_matches_title": "Keine passenden Radikale",
+    "no_radical_matches_body": "Keine Radikale entsprechen deinen aktuellen Such- oder Filterkriterien.",
+    "clear_filters": "Alle Filter zurücksetzen"
+  },
+  "err": {
+    "kanji": {
+      "not_found": "Kanji nicht gefunden.",
+      "invalid_id": "Ungültige Kanji-Kennung.",
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "query": {
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text."
+      },
+      "public_id": {
+        "invalid": "Ungültige Filter-Kennung."
+      },
+      "jlpt_level": {
+        "out_of_range": "Die JLPT-Stufe muss zwischen N5 und N1 liegen."
+      },
+      "joyo_grade": {
+        "out_of_range": "Die Jōyō-Schulstufe muss zwischen 1 und 8 liegen."
+      },
+      "stroke_count": {
+        "out_of_range": "Die Strichzahl muss zwischen 1 und 64 liegen."
+      },
+      "stroke_range": {
+        "invalid": "Die minimale Strichzahl darf die maximale Strichzahl nicht überschreiten."
+      },
+      "composition_type": {
+        "invalid": "Unbekannter Rikusho-Bildungstyp."
+      },
+      "sort": {
+        "invalid": "Nicht unterstützte Kanji-Sortierung."
+      },
+      "limit": {
+        "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+      }
+    },
+    "radical": {
+      "not_found": "Radikal nicht gefunden.",
+      "invalid_id": "Ungültige Radikal-Kennung.",
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "query": {
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text."
+      },
+      "kangxi_number": {
+        "out_of_range": "Die Kangxi-Nummer muss zwischen 1 und 214 liegen."
+      },
+      "stroke_count": {
+        "out_of_range": "Die Strichzahl eines Radikals muss zwischen 1 und 32 liegen."
+      },
+      "position": {
+        "invalid": "Unbekannte Strukturposition."
+      },
+      "canonical_id": {
+        "invalid": "Ungültige kanonische Radikal-Kennung."
+      }
+    },
+    "pagination": {
+      "invalid_cursor": "Der Seiten-Cursor ist abgelaufen oder ungültig. Ein Neustart ab Seite 1 kann helfen.",
+      "limit": {
+        "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+      }
+    }
+  }
+}

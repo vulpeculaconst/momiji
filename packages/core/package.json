@@ -7,6 +7,8 @@
     ".": "./src/index.ts",
     "./api": "./src/api/client.ts",
     "./i18n": "./src/i18n/index.ts",
+    "./lexicon": "./src/lexicon/index.ts",
+    "./shortcuts": "./src/shortcuts/index.ts",
     "./storage": "./src/storage/adapter.ts",
     "./theme": "./src/theme/index.ts",
     "./toast": "./src/toast/index.ts",

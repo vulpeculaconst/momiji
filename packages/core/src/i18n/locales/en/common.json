@@ -1,5 +1,13 @@
 {
   "skip_to_content": "Skip to content",
+  "nav": {
+    "primary_label": "Primary navigation",
+    "mobile_label": "Mobile navigation",
+    "home": "Home",
+    "lexicon": "Lexicon",
+    "search": "Search",
+    "search_aria": "Open quick search ({{shortcut}})"
+  },
   "theme": {
     "dark_label": "Dark theme"
   },
@@ -8,7 +16,95 @@
   },
   "footer": {
     "tagline": "Kanji & Radical SRS",
+    "attributions": "Sources & Licenses",
     "version_aria": "Version {{version}}"
+  },
+  "spotlight": {
+    "title": "Quick Lookup",
+    "input_label": "Search kanji and radicals",
+    "placeholder": "Search kanji, readings, meanings, or radicals…",
+    "close": "Close",
+    "loading": "Searching lexicon…",
+    "empty_prompt": "Type a kanji, reading, meaning, or radical name to jump straight to its entry.",
+    "no_results": "No kanji or radicals matched \"{{query}}\".",
+    "groups": {
+      "kanji": "Kanji",
+      "radicals": "Radicals"
+    },
+    "view_all_kanji": "View all kanji for \"{{query}}\"",
+    "view_all_radicals": "View all radicals for \"{{query}}\"",
+    "hints": {
+      "navigate": "Navigate",
+      "open": "Open",
+      "close": "Close"
+    },
+    "results_summary_one": "{{count}} match",
+    "results_summary_other": "{{count}} matches"
+  },
+  "home": {
+    "meta": {
+      "title": "Momiji — Kanji & Radical Lexicon",
+      "description": "Explore Kanji, Kangxi radicals, readings, and structural decomposition in Momiji."
+    },
+    "hero": {
+      "eyebrow": "Kanji & Radical Lexicon",
+      "title": "Momiji <kanji/> — Kanji & Radical Reference",
+      "lead": "Browse Joyo and JLPT kanji, Kangxi radicals, structural components, and bilingual readings in a calm, offline-ready folio."
+    },
+    "search": {
+      "label": "Quick lexicon lookup",
+      "placeholder": "Look up a kanji, reading, meaning, or radical…",
+      "submit": "Search",
+      "shortcut_hint": "Press {{shortcut}} anywhere"
+    },
+    "jumps": {
+      "jlpt_heading": "Jump by JLPT level",
+      "strokes_heading": "Jump by stroke count",
+      "strokes_label": "{{range}} strokes",
+      "browse_kanji": "Browse all kanji",
+      "browse_radicals": "Browse all radicals"
+    },
+    "ledger": {
+      "heading": "Lexicon Index",
+      "kanji_label": "Kanji entries",
+      "radicals_label": "Radical entries",
+      "loading": "Loading counts…",
+      "unsynced_title": "Lexicon not synced yet",
+      "unsynced_body": "No kanji or radicals are loaded yet. Run <cmd/> on the server to populate the reference lexicon."
+    },
+    "upcoming": {
+      "badge": "Preview · Not yet active",
+      "heading": "Upcoming Study & Courses",
+      "lead": "This temporary landing page focuses on the reference lexicon. Spaced-repetition study queues and curated courses will replace this preview in upcoming milestones.",
+      "study_title": "FSRS Review Sessions",
+      "study_body": "Daily due queues with keyboard grading, kana validation, and offline review sync.",
+      "courses_title": "Structured Courses",
+      "courses_body": "Progressive radical-first pathways organized by JLPT level and structural families."
+    }
+  },
+  "attributions": {
+    "meta": {
+      "title": "Sources & Licenses — Momiji",
+      "description": "Licensing, provenance, and adaptations for Momiji's Kanji & Radical lexicon sources."
+    },
+    "heading": "Sources & Licenses",
+    "lead": "Momiji builds its reference lexicon from open linguistic datasets. Below are the active provenance records, license terms, and adaptations.",
+    "back_lexicon": "Back to Lexicon",
+    "loading": "Loading source attributions…",
+    "empty": "No lexicon source attributions are registered yet.",
+    "status_active": "Active",
+    "status_inactive": "Inactive",
+    "holder_label": "Maintainer",
+    "license_label": "License",
+    "source_link": "Source documentation",
+    "license_link": "View license",
+    "synced_at": "Last synced",
+    "not_synced": "Not synced yet",
+    "adaptations_heading": "Adaptations by Momiji",
+    "notice_heading": "Attribution notice",
+    "retry": "Try again",
+    "count_one": "{{count}} source",
+    "count_other": "{{count}} sources"
   },
   "toast": {
     "region_label": "Notifications",
