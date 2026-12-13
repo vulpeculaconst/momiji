@@ -124,6 +124,9 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 - All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), and `forced-colors: active` in `tokens.css`, plus `prefers-reduced-motion` rules in `web/src/styles/base.css` and `web/src/ui/Toast/Toast.css`.
 - The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
 - Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
+- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` River Indigo underline navigation + compact `Mod+K` Spotlight trigger.
+- **Themed Pickers & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/StrokeRangeSlider/`)**: Accessible ARIA combobox/listbox (`ThemedSelect`) with viewport-aware `top`/`bottom` flip, `>= 44px` option rows, optional SVG icons, and River Indigo checked state; dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress and separate WebKit/Firefox pseudo-element blocks.
+- **Interactive Reference Tiles (`web/src/features/lexicon/shared.css`)**: Scholar Index grid tiles and monograph preview tiles share the asymmetric carved border (`1.2px 2.2px 2.2px 1.2px`) and `0 2px 0 var(--detent-neutral)` detent physics.
 
 ### Free for Feature Slices to Design
 
