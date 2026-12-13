@@ -1,13 +1,22 @@
+import {
+  type BuildInfo,
+  formatBuildDetails,
+  formatVersion,
+  normalizeVersion,
+} from "@momiji/core/version";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { Icon } from "../Icon/Icon";
 import { LocaleSwitcher } from "../LocaleSwitcher/LocaleSwitcher";
 import { PwaStatus } from "../PwaStatus/PwaStatus";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle";
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, buildInfo }: { children: ReactNode; buildInfo?: BuildInfo }) {
   const { t } = useTranslation("common");
+  const versionLabel = buildInfo ? formatVersion(buildInfo) : null;
+  const versionDetails = buildInfo ? formatBuildDetails(buildInfo) : undefined;
+  const versionValue = buildInfo ? normalizeVersion(buildInfo.version) : "";
 
   return (
     <>
@@ -38,6 +47,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span>
             Momiji (<span lang="ja">紅葉</span>) · {t("footer.tagline")}
           </span>
+          {versionLabel && (
+            <span className="site-footer-version" title={versionDetails}>
+              <span className="visually-hidden">
+                {t("footer.version_aria", { version: versionValue })}
+              </span>
+              <span aria-hidden="true">{versionLabel}</span>
+            </span>
+          )}
         </div>
       </footer>
     </>

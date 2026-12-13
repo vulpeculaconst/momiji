@@ -99,4 +99,11 @@
     justify-content: space-between;
     gap: var(--space-3);
   }
+
+  .site-footer-version {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+  }
 }

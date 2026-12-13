@@ -57,4 +57,28 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	if _, err := config.Load(nil); err == nil {
 		t.Fatal("expected error for invalid MOMIJI_EXPOSE_OPENAPI")
 	}
+
+	overrideExpose, err := config.Load([]string{"-expose-openapi"})
+	if err != nil {
+		t.Fatalf("config.Load(-expose-openapi with invalid env): %v", err)
+	}
+	if !overrideExpose.ExposeOpenAPI {
+		t.Error("expected ExposeOpenAPI=true when flag overrides invalid env")
+	}
+}
+
+func TestConfigLoadShowVersionSkipsValidation(t *testing.T) {
+	t.Setenv("MOMIJI_EXPOSE_OPENAPI", "invalid")
+	t.Setenv("MOMIJI_LOG_FORMAT", "invalid")
+	t.Setenv("MOMIJI_LOG_LEVEL", "invalid")
+
+	for _, args := range [][]string{{"-version"}, {"--version"}, {"-addr", " ", "-version"}} {
+		cfg, err := config.Load(args)
+		if err != nil {
+			t.Fatalf("config.Load(%v): %v", args, err)
+		}
+		if !cfg.ShowVersion {
+			t.Errorf("config.Load(%v).ShowVersion = false, want true", args)
+		}
+	}
 }

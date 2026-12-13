@@ -19,14 +19,12 @@ type Config struct {
 	StaticDir      string
 	ExposeOpenAPI  bool
 	TrustedOrigins []string
+	ShowVersion    bool
 }
 
 // Load reads defaults from environment variables and applies flag overrides from args.
 func Load(args []string) (Config, error) {
-	exposeOpenAPI, err := envBoolOrDefault("MOMIJI_EXPOSE_OPENAPI", false)
-	if err != nil {
-		return Config{}, fmt.Errorf("config: invalid MOMIJI_EXPOSE_OPENAPI: %w", err)
-	}
+	exposeOpenAPI, exposeOpenAPIErr := envBoolOrDefault("MOMIJI_EXPOSE_OPENAPI", false)
 
 	cfg := Config{
 		Addr:          envOrDefault("MOMIJI_ADDR", "127.0.0.1:8080"),
@@ -46,9 +44,24 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&cfg.StaticDir, "static-dir", cfg.StaticDir, "optional directory to serve static SPA assets from instead of embedded dist")
 	fs.BoolVar(&cfg.ExposeOpenAPI, "expose-openapi", cfg.ExposeOpenAPI, "expose /api/openapi and /api/schemas endpoints")
 	fs.StringVar(&trustedOriginsRaw, "trusted-origins", trustedOriginsRaw, "comma-separated list of additional trusted CSRF origins")
+	fs.BoolVar(&cfg.ShowVersion, "version", false, "print build version information and exit")
 
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
+	}
+
+	if cfg.ShowVersion {
+		return Config{ShowVersion: true}, nil
+	}
+
+	exposeOpenAPISet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "expose-openapi" {
+			exposeOpenAPISet = true
+		}
+	})
+	if !exposeOpenAPISet && exposeOpenAPIErr != nil {
+		return Config{}, fmt.Errorf("config: invalid MOMIJI_EXPOSE_OPENAPI: %w", exposeOpenAPIErr)
 	}
 
 	cfg.Addr = strings.TrimSpace(cfg.Addr)

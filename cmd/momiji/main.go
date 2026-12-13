@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/buildinfo"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/server"
@@ -37,6 +38,11 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 
+	if cfg.ShowVersion {
+		fmt.Println(buildinfo.Current().String())
+		return nil
+	}
+
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -47,7 +53,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
+	defer func() { //nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on shutdown after ctx is cancelled.
 		if closeErr := database.Close(); closeErr != nil {
 			logger.Error("close database", slog.Any("error", closeErr))
 		}
@@ -68,6 +74,7 @@ func run(ctx context.Context, args []string) error {
 	}
 
 	smokeHandler := smoke.NewHandler(smoke.NewService(database), logger)
+	//nolint:contextcheck // NewServer wires request-time HTTP handlers rather than executing with startup ctx.
 	handler, err := server.NewServer(server.Options{
 		TrustedOrigins: cfg.TrustedOrigins,
 		Health:         database,
@@ -92,9 +99,15 @@ func run(ctx context.Context, args []string) error {
 
 	errCh := make(chan error, 1)
 	go func() {
+		bi := buildinfo.Current()
 		logger.Info("starting http server",
 			slog.String("addr", cfg.Addr),
 			slog.String("log_format", cfg.LogFormat),
+			slog.String("version", bi.Version),
+			slog.String("commit", bi.ShortCommit()),
+			slog.String("build_date", bi.BuildDate),
+			slog.Bool("dirty", bi.Dirty),
+			slog.String("go_version", bi.GoVersion),
 		)
 		if serveErr := srv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			errCh <- serveErr
@@ -111,7 +124,7 @@ func run(ctx context.Context, args []string) error {
 	case <-ctx.Done():
 		stop()
 		logger.Info("shutting down http server")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if shutdownErr := srv.Shutdown(shutdownCtx); shutdownErr != nil {
 			_ = srv.Close()

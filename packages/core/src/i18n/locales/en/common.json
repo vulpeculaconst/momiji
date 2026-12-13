@@ -7,7 +7,8 @@
     "switch_label": "Language"
   },
   "footer": {
-    "tagline": "Kanji & Radical SRS"
+    "tagline": "Kanji & Radical SRS",
+    "version_aria": "Version {{version}}"
   },
   "toast": {
     "region_label": "Notifications",

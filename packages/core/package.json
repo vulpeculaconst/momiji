@@ -1,6 +1,6 @@
 {
   "name": "@momiji/core",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,7 +9,8 @@
     "./i18n": "./src/i18n/index.ts",
     "./storage": "./src/storage/adapter.ts",
     "./theme": "./src/theme/index.ts",
-    "./toast": "./src/toast/index.ts"
+    "./toast": "./src/toast/index.ts",
+    "./version": "./src/version/index.ts"
   },
   "scripts": {
     "generate:api": "openapi-typescript ../../api/openapi.yaml -o src/api/schema.d.ts",

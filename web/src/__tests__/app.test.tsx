@@ -1,24 +1,38 @@
 import "@testing-library/jest-dom/vitest";
+import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { I18nextProvider } from "react-i18next";
+import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initReactI18next } from "react-i18next";
-import { createI18nInstance } from "@momiji/core/i18n";
 import { App } from "../App";
-import { ToastProvider, useToast } from "../ui";
+import { AppShell, ToastProvider, useToast } from "../ui";
 
 let mockNeedRefresh = false;
 const mockUpdateServiceWorker = vi.fn(async () => {});
+let mockRegistration: ServiceWorkerRegistration | undefined;
 
 vi.mock("virtual:pwa-register/react", () => ({
-  useRegisterSW: () => ({
-    needRefresh: [mockNeedRefresh, vi.fn()],
-    offlineReady: [false, vi.fn()],
-    updateServiceWorker: mockUpdateServiceWorker,
-  }),
+  useRegisterSW: (options?: {
+    onRegisteredSW?: (swUrl: string, registration: ServiceWorkerRegistration | undefined) => void;
+  }) => {
+    options?.onRegisteredSW?.("/sw.js", mockRegistration);
+    return {
+      needRefresh: [mockNeedRefresh, vi.fn()],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    };
+  },
 }));
+
+function TriggerHarness() {
+  const toast = useToast();
+  return (
+    <button type="button" onClick={() => toast.show("Saved entry", "success")}>
+      Trigger toast
+    </button>
+  );
+}
 
 async function renderApp() {
   const i18n = await createI18nInstance({
@@ -72,6 +86,7 @@ function createMemoryStorage(): Storage {
 describe("Momiji React App", () => {
   beforeEach(() => {
     mockNeedRefresh = false;
+    mockRegistration = undefined;
     mockUpdateServiceWorker.mockClear();
     const storage = createMemoryStorage();
     Object.defineProperty(globalThis, "localStorage", {
@@ -120,16 +135,16 @@ describe("Momiji React App", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("color-scheme")).toBe("dark");
-    expect(
-      document.querySelector('meta[name="color-scheme"]')?.getAttribute("content"),
-    ).toBe("dark");
+    expect(document.querySelector('meta[name="color-scheme"]')?.getAttribute("content")).toBe(
+      "dark",
+    );
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(localStorage.getItem("color-scheme")).toBeNull();
-    expect(
-      document.querySelector('meta[name="color-scheme"]')?.getAttribute("content"),
-    ).toBe("light dark");
+    expect(document.querySelector('meta[name="color-scheme"]')?.getAttribute("content")).toBe(
+      "light dark",
+    );
   });
 
   it("switches UI locale instantaneously between EN and DE", async () => {
@@ -175,7 +190,7 @@ describe("Momiji React App", () => {
               ? await input.text()
               : "{}";
         const parsed = JSON.parse(rawBody) as { body?: string };
-        if (!parsed.body || !parsed.body.trim()) {
+        if (!parsed.body?.trim()) {
           return new Response(
             JSON.stringify({
               code: "validation.failed",
@@ -264,15 +279,6 @@ describe("Momiji React App", () => {
       plugins: [initReactI18next],
     });
 
-    function TriggerHarness() {
-      const toast = useToast();
-      return (
-        <button type="button" onClick={() => toast.show("Saved entry", "success")}>
-          Trigger toast
-        </button>
-      );
-    }
-
     render(
       <I18nextProvider i18n={i18n}>
         <ToastProvider>
@@ -297,5 +303,80 @@ describe("Momiji React App", () => {
       ).not.toBeInTheDocument();
       expect(document.activeElement).toBe(trigger);
     });
+  });
+
+  it("renders subtle footer version metadata from buildInfo prop", async () => {
+    const i18n = await createI18nInstance({
+      lng: "en",
+      plugins: [initReactI18next],
+    });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AppShell
+            buildInfo={{
+              version: "0.1.0",
+              commit: "39b84b1abcdef",
+              buildDate: "2026-12-13T01:00:00Z",
+            }}
+          >
+            <p>Content</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const visibleVersion = screen.getByText("v0.1.0");
+    expect(visibleVersion).toHaveAttribute("aria-hidden", "true");
+    expect(visibleVersion.parentElement).toHaveAttribute(
+      "title",
+      "v0.1.0 (39b84b1, 2026-12-13T01:00:00Z)",
+    );
+    expect(screen.getByText("Version 0.1.0")).toHaveClass("visually-hidden");
+  });
+
+  it("checks for service worker updates on online and throttled visibilitychange", async () => {
+    const updateMock = vi.fn(async () => {});
+    mockRegistration = { update: updateMock } as unknown as ServiceWorkerRegistration;
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    const { unmount } = await renderApp();
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // Immediate visibilitychange within 15-minute throttle should not trigger update.
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // After 15 minutes, returning to visible triggers update.
+    now += 15 * 60 * 1000;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(updateMock).toHaveBeenCalledTimes(1);
+
+    // Reconnecting online always triggers update immediately.
+    window.dispatchEvent(new Event("online"));
+    expect(updateMock).toHaveBeenCalledTimes(2);
+
+    // Unmounting cleans up listeners.
+    unmount();
+    now += 15 * 60 * 1000;
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(updateMock).toHaveBeenCalledTimes(2);
   });
 });

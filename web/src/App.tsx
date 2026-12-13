@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { Link, Route, Routes } from "react-router";
-import { AppShell } from "./ui";
 import { SmokeNotesPage } from "./features/smoke/SmokeNotesPage";
+import { appBuildInfo } from "./lib/buildInfo";
+import { AppShell } from "./ui";
 
 function NotFoundPage() {
   const { t } = useTranslation("common");
@@ -20,7 +21,7 @@ function NotFoundPage() {
 
 export function App() {
   return (
-    <AppShell>
+    <AppShell buildInfo={appBuildInfo}>
       <Routes>
         <Route path="/" element={<SmokeNotesPage />} />
         <Route path="*" element={<NotFoundPage />} />

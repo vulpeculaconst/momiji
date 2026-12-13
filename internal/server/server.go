@@ -8,11 +8,17 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 	"github.com/vulpeculaconst/momiji/pkg/apierr/humaerr"
 )
 
-const maxRequestBodyBytes int64 = 1 << 20
+const (
+	maxRequestBodyBytes int64 = 1 << 20
+	// apiVersion tracks the /api/v1 HTTP contract independently from application
+	// release/build versions so exported api/openapi.yaml stays deterministic.
+	apiVersion = "1.0.0"
+)
 
 // HealthChecker reports whether the backing datastore reader pool is reachable.
 type HealthChecker interface {
@@ -39,7 +45,7 @@ type Options struct {
 func NewAPI(mux *http.ServeMux, opts APIOptions) huma.API {
 	humaerr.Install(RequestIDFromContext)
 
-	cfg := huma.DefaultConfig("Momiji API", "1.0.0")
+	cfg := huma.DefaultConfig("Momiji API", apiVersion)
 	// Zero external CDNs: Huma's built-in docs UI loads external JS/CSS.
 	cfg.DocsPath = ""
 	if opts.ExposeOpenAPI {
