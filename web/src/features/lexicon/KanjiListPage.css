@@ -1,0 +1,12 @@
+@layer components {
+  .kanji-stroke-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .kanji-stroke-field {
+    display: grid;
+    gap: var(--space-1);
+  }
+}
