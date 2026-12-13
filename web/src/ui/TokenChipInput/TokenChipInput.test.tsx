@@ -1,0 +1,93 @@
+import "@testing-library/jest-dom/vitest";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { type ReactElement, useState } from "react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { afterEach, describe, expect, it } from "vitest";
+import { TokenChipInput } from "./TokenChipInput";
+
+function TokenChipInputHarness({ labelAction }: { labelAction?: ReactElement }) {
+  const [tokens, setTokens] = useState<string[]>(["sakura"]);
+  return (
+    <TokenChipInput
+      label="Tags"
+      labelAction={labelAction}
+      tokens={tokens}
+      onChange={setTokens}
+      commitOnComma
+      maxTokens={3}
+      maxLength={12}
+      suggestions={["sakura", "spring", "week-4"]}
+      suggestionsLabel="Existing tags"
+    />
+  );
+}
+
+describe("TokenChipInput", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("commits via Enter/comma, guards IME, removes via Backspace/close, enforces caps, and supports unified chip box + labelAction", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <TokenChipInputHarness labelAction={<button type="button">Clear all</button>} />
+      </I18nextProvider>,
+    );
+    const input = screen.getByLabelText("Tags");
+    expect(screen.getByRole("button", { name: "Clear all" })).toBeInTheDocument();
+
+    const chipBox = container.querySelector(".token-chip-box") as HTMLElement;
+    expect(chipBox).not.toBeNull();
+    expect(chipBox.querySelector("ul.token-chip-list")).not.toBeNull();
+    expect(chipBox.querySelector("input.token-chip-input")).toBe(input);
+
+    // Clicking chip box focuses the embedded input.
+    fireEvent.click(chipBox);
+    expect(document.activeElement).toBe(input);
+
+    // IME composition Enter is ignored.
+    fireEvent.change(input, { target: { value: "さくら" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(screen.queryByRole("button", { name: "Remove tag さくら" })).not.toBeInTheDocument();
+
+    // Normal Enter commits token.
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Remove tag さくら" })).toBeInTheDocument();
+    expect(input).toHaveValue("");
+
+    // Duplicate validation feedback sets data-invalid on the unified box.
+    fireEvent.change(input, { target: { value: "SAKURA" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Already added.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(chipBox).toHaveAttribute("data-invalid", "true");
+
+    // Max length validation feedback.
+    fireEvent.change(input, { target: { value: "too-long-tag-value" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Must be 12 characters or fewer.");
+
+    // Comma commit adds 3rd token and hides used suggestion.
+    fireEvent.change(input, { target: { value: "spring," } });
+    expect(screen.getByRole("button", { name: "Remove tag spring" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "spring" })).not.toBeInTheDocument();
+
+    // Max tokens enforced on suggestion click when at limit (3).
+    const week4Btn = screen.getByRole("button", { name: "week-4" });
+    expect(week4Btn).toBeDisabled();
+
+    // Backspace on empty input removes last token ("spring").
+    fireEvent.keyDown(input, { key: "Backspace" });
+    expect(screen.queryByRole("button", { name: "Remove tag spring" })).not.toBeInTheDocument();
+
+    // Clicking chip remove button removes "sakura".
+    fireEvent.click(screen.getByRole("button", { name: "Remove tag sakura" }));
+    expect(screen.queryByRole("button", { name: "Remove tag sakura" })).not.toBeInTheDocument();
+
+    // Clicking remaining suggestion adds it.
+    fireEvent.click(screen.getByRole("button", { name: "week-4" }));
+    expect(screen.getByRole("button", { name: "Remove tag week-4" })).toBeInTheDocument();
+  });
+});

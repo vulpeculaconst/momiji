@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App";
-import { AppShell, ToastProvider, useToast } from "../ui";
+import { App } from "./App";
+import { ToastProvider } from "./ui";
 
 let mockNeedRefresh = false;
 const mockUpdateServiceWorker = vi.fn(async () => {});
@@ -24,15 +24,6 @@ vi.mock("virtual:pwa-register/react", () => ({
     };
   },
 }));
-
-function TriggerHarness() {
-  const toast = useToast();
-  return (
-    <button type="button" onClick={() => toast.show("Saved entry", "success")}>
-      Trigger toast
-    </button>
-  );
-}
 
 async function renderApp(initialEntries: string[] = ["/"]) {
   const i18n = await createI18nInstance({
@@ -429,69 +420,6 @@ describe("Momiji React App", () => {
     expect(await screen.findByText("Offline")).toBeInTheDocument();
   });
 
-  it("restores focus cleanly when dismissing a focused toast", async () => {
-    const i18n = await createI18nInstance({
-      lng: "en",
-      plugins: [initReactI18next],
-    });
-
-    render(
-      <I18nextProvider i18n={i18n}>
-        <ToastProvider>
-          <TriggerHarness />
-        </ToastProvider>
-      </I18nextProvider>,
-    );
-
-    const trigger = screen.getByRole("button", { name: "Trigger toast" });
-    trigger.focus();
-    fireEvent.click(trigger);
-
-    const closeBtn = await screen.findByRole("button", {
-      name: "Dismiss notification: Saved entry",
-    });
-    closeBtn.focus();
-    fireEvent.click(closeBtn);
-
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("button", { name: "Dismiss notification: Saved entry" }),
-      ).not.toBeInTheDocument();
-      expect(document.activeElement).toBe(trigger);
-    });
-  });
-
-  it("renders subtle footer version metadata from buildInfo prop", async () => {
-    const i18n = await createI18nInstance({
-      lng: "en",
-      plugins: [initReactI18next],
-    });
-
-    render(
-      <I18nextProvider i18n={i18n}>
-        <MemoryRouter>
-          <AppShell
-            buildInfo={{
-              version: "0.1.0-alpha.0",
-              commit: "39b84b1abcdef",
-              buildDate: "2026-12-13T01:00:00Z",
-            }}
-          >
-            <p>Content</p>
-          </AppShell>
-        </MemoryRouter>
-      </I18nextProvider>,
-    );
-
-    const visibleVersion = screen.getByText("v0.1.0-alpha.0");
-    expect(visibleVersion).toHaveAttribute("aria-hidden", "true");
-    expect(visibleVersion.parentElement).toHaveAttribute(
-      "title",
-      "v0.1.0-alpha.0 (39b84b1, 2026-12-13T01:00:00Z)",
-    );
-    expect(screen.getByText("Version 0.1.0-alpha.0")).toHaveClass("visually-hidden");
-  });
-
   it("checks for service worker updates on online and throttled visibilitychange", async () => {
     const updateMock = vi.fn(async () => {});
     mockRegistration = { update: updateMock } as unknown as ServiceWorkerRegistration;
@@ -522,48 +450,5 @@ describe("Momiji React App", () => {
     window.dispatchEvent(new Event("online"));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(updateMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("provides accessible account popover menu attributes and closes fallback menu on Escape and outside click", async () => {
-    const i18n = await createI18nInstance({
-      lng: "en",
-      plugins: [initReactI18next],
-    });
-
-    render(
-      <I18nextProvider i18n={i18n}>
-        <MemoryRouter>
-          <AppShell
-            account={{
-              username: "akari",
-              displayName: "Akari",
-              canManageUsers: true,
-              canManageInvites: false,
-            }}
-            onLogout={() => {}}
-          >
-            <button type="button">Outside target</button>
-          </AppShell>
-        </MemoryRouter>
-      </I18nextProvider>,
-    );
-
-    const trigger = screen.getByRole("button", { name: "Akari — Account menu" });
-    expect(trigger).not.toHaveAttribute("aria-haspopup");
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    // Trigger opens fallback menu in jsdom (where showPopover/togglePopover is absent).
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-
-    const outside = screen.getByRole("button", { name: "Outside target" });
-    fireEvent.pointerDown(outside);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 });

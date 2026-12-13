@@ -5,8 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App";
-import { ToastProvider } from "../ui";
+import { App } from "../../App";
+import { ToastProvider } from "../../ui";
 
 vi.mock("virtual:pwa-register/react", () => ({
   useRegisterSW: () => ({

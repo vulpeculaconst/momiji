@@ -17,6 +17,7 @@ Momiji uses npm workspaces with a hard compile-time boundary between shared logi
 - Never hand-edit `packages/core/src/api/schema.d.ts` — regenerate it from Go's OpenAPI spec via `make generate`.
 - `web/src/ui/*` primitives may import `@momiji/core/*` and sibling `web/src/ui/*` primitives, **never** `web/src/features/*` or `web/src/lib/api.ts`.
 - **Linting, Formatting, Hooks & Guardrails (`biome.json`, `.editorconfig`, `.githooks/`)**: Biome v2 (`make fmt` / `make lint` / `make check`) formats and lints TS/JSX/CSS/JSON (excluding generated `packages/core/src/api/schema.d.ts` and `web/dist/`), validates React hooks and a11y, and enforces `web/src/ui/**` and `packages/core/**` import boundaries via `noRestrictedImports`. Enable staged pre-commit + pre-push checks via `make hooks`.
+- **Colocated Tests**: Keep unit and component tests (`*.test.{ts,tsx}`) colocated alongside their source files across `packages/core/` and `web/src/`, keeping only shared Vitest setup (`setup.ts`, `pwa-register-stub.ts`) in `web/src/__tests__/`.
 - **Versioning**: Workspace `package.json` versions remain pinned to `"0.0.0"` (preserving OCI `npm ci` caching in `Containerfile`). `web/vite.config.ts` reads `MOMIJI_VERSION` (falling back to root `VERSION` → `"dev"`), `MOMIJI_COMMIT`, and `MOMIJI_BUILD_DATE` (empty default, never `Date.now()`) into `__MOMIJI_*__` build constants consumed via `web/src/lib/buildInfo.ts` and rendered calmly in `AppShell`'s footer.
 
 ---
