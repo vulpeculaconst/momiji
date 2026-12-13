@@ -171,9 +171,33 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 		t.Fatal("ReadQueries().CreateSmokeNote unexpectedly succeeded on query_only reader pool")
 	}
 
-	// Verify idempotent re-migration succeeds cleanly.
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("second Migrate() failed: %v", err)
+	// Verify idempotent re-migration succeeds cleanly and reports 0 newly applied migrations.
+	applied, err := database.MigrateApplied(ctx)
+	if err != nil {
+		t.Fatalf("second MigrateApplied() failed: %v", err)
+	}
+	if len(applied) != 0 {
+		t.Fatalf("second MigrateApplied() applied = %v, want empty", applied)
+	}
+}
+
+func TestMigrateAppliedReportsFilenames(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "applied.db")
+	database, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+
+	applied, err := database.MigrateApplied(ctx)
+	if err != nil {
+		t.Fatalf("MigrateApplied(): %v", err)
+	}
+	if len(applied) != 2 || applied[0] != "00001_init_smoke_notes.sql" || applied[1] != "00002_init_lexicon.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00001_init_smoke_notes.sql 00002_init_lexicon.sql]", applied)
 	}
 }
 

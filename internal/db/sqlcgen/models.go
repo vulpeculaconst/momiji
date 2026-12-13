@@ -4,6 +4,100 @@
 
 package sqlcgen
 
+import (
+	"database/sql"
+)
+
+type Kanji struct {
+	ID              int64
+	Kind            string
+	Character       string
+	StrokeCount     int64
+	KangxiRadicalID sql.NullInt64
+	JlptLevel       sql.NullInt64
+	JoyoGrade       sql.NullInt64
+	FrequencyRank   sql.NullInt64
+	CompositionType sql.NullString
+}
+
+type KanjiComponent struct {
+	KanjiID     int64
+	ComponentID int64
+	Role        string
+	Position    sql.NullString
+	SortOrder   int64
+}
+
+type KanjiMeaning struct {
+	ID        int64
+	KanjiID   int64
+	Locale    string
+	Meaning   string
+	IsPrimary int64
+	SortOrder int64
+}
+
+type KanjiReading struct {
+	ID          int64
+	KanjiID     int64
+	ReadingType string
+	Reading     string
+	Okurigana   string
+	IsPrimary   int64
+	IsJoyo      int64
+	SortOrder   int64
+}
+
+type KanjiTranslation struct {
+	KanjiID         int64
+	Locale          string
+	MeaningMnemonic string
+	ReadingMnemonic string
+	EtymologyNote   string
+}
+
+type LexiconEntry struct {
+	ID        int64
+	PublicID  string
+	Kind      string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type LexiconEntryTag struct {
+	EntryID int64
+	Key     string
+	Value   string
+}
+
+type Radical struct {
+	ID                 int64
+	Kind               string
+	Slug               string
+	Character          sql.NullString
+	KangxiNumber       sql.NullInt64
+	CanonicalRadicalID sql.NullInt64
+	StrokeCount        int64
+	JapaneseName       string
+}
+
+type RadicalOriginKanji struct {
+	RadicalID int64
+	KanjiID   int64
+}
+
+type RadicalPosition struct {
+	RadicalID int64
+	Position  string
+}
+
+type RadicalTranslation struct {
+	RadicalID int64
+	Locale    string
+	Name      string
+	Mnemonic  string
+}
+
 type SmokeNote struct {
 	ID        int64
 	Body      string

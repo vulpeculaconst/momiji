@@ -1,0 +1,1489 @@
+package radicals
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
+)
+
+const (
+	lexiconKindRadical = "radical"
+	lexiconKindKanji   = "kanji"
+	cursorPrefixV1     = "v1:"
+	maxPublicIDRetries = 3
+)
+
+// Service encapsulates radical domain validation, locale resolution, cursor
+// pagination, and atomic SQLite persistence.
+type Service struct {
+	db *db.DB
+}
+
+// NewService constructs a radicals Service backed by database.
+func NewService(database *db.DB) *Service {
+	return &Service{db: database}
+}
+
+type radicalRow struct {
+	ID                       int64
+	PublicID                 string
+	CreatedAt                int64
+	UpdatedAt                int64
+	Slug                     string
+	Character                sql.NullString
+	KangxiNumber             sql.NullInt64
+	CanonicalRadicalID       sql.NullInt64
+	CanonicalRadicalPublicID sql.NullString
+	StrokeCount              int64
+	JapaneseName             string
+}
+
+// List returns a cursor-paginated list of radicals matching filter, batch-loading
+// positions, translations, and tags without N+1 queries.
+func (s *Service) List(ctx context.Context, filter ListFilter) (ListResult, error) {
+	locale, limit, cursorPublicID, err := validateListFilter(filter)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	q := s.db.ReadQueries()
+
+	var canonicalID sql.NullInt64
+	if filter.CanonicalRadicalID != nil && strings.TrimSpace(*filter.CanonicalRadicalID) != "" {
+		canonRow, lookupErr := q.GetRadicalByPublicID(ctx, strings.TrimSpace(*filter.CanonicalRadicalID))
+		if lookupErr != nil {
+			if errors.Is(lookupErr, sql.ErrNoRows) {
+				return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+			}
+			return ListResult{}, fmt.Errorf("lookup canonical radical filter: %w", lookupErr)
+		}
+		canonicalID = sql.NullInt64{Int64: canonRow.ID, Valid: true}
+	}
+
+	qParam := nullTrimmedString(filter.Q)
+	kangxiNumParam := nullIntPtr(filter.KangxiNumber)
+	var kangxiOnlyParam sql.NullInt64
+	if filter.KangxiOnly {
+		kangxiOnlyParam = sql.NullInt64{Int64: 1, Valid: true}
+	}
+	strokesParam := nullIntPtr(filter.Strokes)
+	var posParam sql.NullString
+	if filter.Position != nil && *filter.Position != "" {
+		posParam = sql.NullString{String: string(*filter.Position), Valid: true}
+	}
+	var tagKeyParam sql.NullString
+	if filter.TagKey != nil {
+		if trimmed := normalizeNFC(*filter.TagKey); trimmed != "" {
+			tagKeyParam = sql.NullString{String: trimmed, Valid: true}
+		}
+	}
+	var tagValueParam sql.NullString
+	if filter.TagValue != nil {
+		tagValueParam = sql.NullString{String: normalizeNFC(*filter.TagValue), Valid: true}
+	}
+
+	total, err := q.CountRadicals(ctx, sqlcgen.CountRadicalsParams{
+		Q:                  qParam,
+		KangxiNumber:       kangxiNumParam,
+		KangxiOnly:         kangxiOnlyParam,
+		StrokeCount:        strokesParam,
+		Position:           posParam,
+		CanonicalRadicalID: canonicalID,
+		TagKey:             tagKeyParam,
+		TagValue:           tagValueParam,
+	})
+	if err != nil {
+		return ListResult{}, fmt.Errorf("count radicals: %w", err)
+	}
+
+	var cursorParam sql.NullString
+	if cursorPublicID != "" {
+		cursorParam = sql.NullString{String: cursorPublicID, Valid: true}
+	}
+
+	rows, err := q.ListRadicals(ctx, sqlcgen.ListRadicalsParams{
+		Q:                  qParam,
+		KangxiNumber:       kangxiNumParam,
+		KangxiOnly:         kangxiOnlyParam,
+		StrokeCount:        strokesParam,
+		Position:           posParam,
+		CanonicalRadicalID: canonicalID,
+		TagKey:             tagKeyParam,
+		TagValue:           tagValueParam,
+		CursorPublicID:     cursorParam,
+		Limit:              int64(limit + 1),
+	})
+	if err != nil {
+		return ListResult{}, fmt.Errorf("list radicals: %w", err)
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	if len(rows) == 0 {
+		return ListResult{
+			Items: []RadicalSummary{},
+			Total: int(total),
+		}, nil
+	}
+
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+
+	posRows, err := q.ListRadicalPositionsByIDs(ctx, ids)
+	if err != nil {
+		return ListResult{}, fmt.Errorf("batch load radical positions: %w", err)
+	}
+	positionsByID := make(map[int64][]Position, len(rows))
+	for _, p := range posRows {
+		positionsByID[p.RadicalID] = append(positionsByID[p.RadicalID], Position(p.Position))
+	}
+
+	trRows, err := q.ListRadicalTranslationsByIDs(ctx, ids)
+	if err != nil {
+		return ListResult{}, fmt.Errorf("batch load radical translations: %w", err)
+	}
+	translationsByID := make(map[int64]map[string]Translation, len(rows))
+	for _, tr := range trRows {
+		m, ok := translationsByID[tr.RadicalID]
+		if !ok {
+			m = make(map[string]Translation, 2)
+			translationsByID[tr.RadicalID] = m
+		}
+		m[tr.Locale] = Translation{
+			Locale:   tr.Locale,
+			Name:     tr.Name,
+			Mnemonic: tr.Mnemonic,
+		}
+	}
+
+	tagRows, err := q.ListEntryTagsByEntryIDs(ctx, ids)
+	if err != nil {
+		return ListResult{}, fmt.Errorf("batch load radical tags: %w", err)
+	}
+	tagsByID := make(map[int64][]Tag, len(rows))
+	for _, t := range tagRows {
+		tagsByID[t.EntryID] = append(tagsByID[t.EntryID], Tag{
+			Key:   t.Key,
+			Value: t.Value,
+		})
+	}
+
+	items := make([]RadicalSummary, 0, len(rows))
+	for _, r := range rows {
+		resolvedLoc, name, mnemonic := resolveTranslation(translationsByID[r.ID], locale)
+		positions := positionsByID[r.ID]
+		if positions == nil {
+			positions = []Position{}
+		}
+		tags := tagsByID[r.ID]
+		if tags == nil {
+			tags = []Tag{}
+		}
+		items = append(items, RadicalSummary{
+			ID:                 r.PublicID,
+			Slug:               r.Slug,
+			Character:          nullStringToPtr(r.Character),
+			KangxiNumber:       nullInt64ToPtr(r.KangxiNumber),
+			CanonicalRadicalID: nullStringToPtr(r.CanonicalRadicalPublicID),
+			StrokeCount:        int(r.StrokeCount),
+			JapaneseName:       r.JapaneseName,
+			Positions:          positions,
+			ResolvedLocale:     resolvedLoc,
+			Name:               name,
+			Mnemonic:           mnemonic,
+			Tags:               tags,
+			CreatedAt:          time.Unix(r.CreatedAt, 0).UTC(),
+			UpdatedAt:          time.Unix(r.UpdatedAt, 0).UTC(),
+		})
+	}
+
+	var nextCursor string
+	if hasMore {
+		nextCursor = encodeCursor(rows[len(rows)-1].PublicID)
+	}
+
+	return ListResult{
+		Items:      items,
+		Total:      int(total),
+		NextCursor: nextCursor,
+	}, nil
+}
+
+// Get returns the full detail view for a single radical identified by publicID.
+func (s *Service) Get(ctx context.Context, publicID, locale string) (Radical, error) {
+	if !publicid.IsValid(publicID) {
+		return Radical{}, ErrInvalidID
+	}
+	normalizedLocale, issue := validateLocale(locale)
+	if issue != nil {
+		return Radical{}, &ValidationError{Issues: []ValidationIssue{*issue}}
+	}
+
+	q := s.db.ReadQueries()
+	row, err := q.GetRadicalByPublicID(ctx, publicID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Radical{}, ErrNotFound
+		}
+		return Radical{}, fmt.Errorf("get radical by public id: %w", err)
+	}
+
+	return hydrateRadical(ctx, q, radicalRowFromPublicID(row), normalizedLocale)
+}
+
+// Create validates input and atomically inserts a radical with its positions,
+// translations, tags, and optional origin kanji link.
+func (s *Service) Create(ctx context.Context, input CreateInput) (Radical, error) {
+	norm, err := validateCreateInput(input)
+	if err != nil {
+		return Radical{}, err
+	}
+
+	var created Radical
+	txErr := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		var canonicalID sql.NullInt64
+		if norm.canonicalRadicalID != "" {
+			canon, lookupErr := q.GetRadicalByPublicID(ctx, norm.canonicalRadicalID)
+			if lookupErr != nil {
+				if errors.Is(lookupErr, sql.ErrNoRows) {
+					return ErrCanonicalRadicalNotFound
+				}
+				return fmt.Errorf("lookup canonical radical: %w", lookupErr)
+			}
+			canonicalID = sql.NullInt64{Int64: canon.ID, Valid: true}
+		}
+
+		var originKanjiID sql.NullInt64
+		if norm.originKanjiID != "" {
+			entry, lookupErr := q.GetLexiconEntryByPublicID(ctx, norm.originKanjiID)
+			if lookupErr != nil {
+				if errors.Is(lookupErr, sql.ErrNoRows) {
+					return ErrOriginKanjiNotFound
+				}
+				return fmt.Errorf("lookup origin kanji: %w", lookupErr)
+			}
+			if entry.Kind != lexiconKindKanji {
+				return ErrOriginKanjiNotFound
+			}
+			originKanjiID = sql.NullInt64{Int64: entry.ID, Valid: true}
+		}
+
+		entry, createEntryErr := createRadicalLexiconEntry(ctx, q)
+		if createEntryErr != nil {
+			return createEntryErr
+		}
+
+		if _, createErr := q.CreateRadical(ctx, sqlcgen.CreateRadicalParams{
+			ID:                 entry.ID,
+			Slug:               norm.slug,
+			Character:          norm.character,
+			KangxiNumber:       norm.kangxiNumber,
+			CanonicalRadicalID: canonicalID,
+			StrokeCount:        int64(norm.strokeCount),
+			JapaneseName:       norm.japaneseName,
+		}); createErr != nil {
+			if db.IsUniqueViolation(createErr) {
+				return classifyUniqueConflict(createErr)
+			}
+			return fmt.Errorf("insert radical: %w", createErr)
+		}
+
+		for _, pos := range norm.positions {
+			if posErr := q.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{
+				RadicalID: entry.ID,
+				Position:  string(pos),
+			}); posErr != nil {
+				return fmt.Errorf("insert radical position: %w", posErr)
+			}
+		}
+
+		for _, tr := range norm.translations {
+			if _, trErr := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+				RadicalID: entry.ID,
+				Locale:    tr.Locale,
+				Name:      tr.Name,
+				Mnemonic:  tr.Mnemonic,
+			}); trErr != nil {
+				return fmt.Errorf("insert radical translation: %w", trErr)
+			}
+		}
+
+		for _, tag := range norm.tags {
+			if tagErr := q.InsertEntryTag(ctx, sqlcgen.InsertEntryTagParams{
+				EntryID: entry.ID,
+				Key:     tag.Key,
+				Value:   tag.Value,
+			}); tagErr != nil {
+				return fmt.Errorf("insert radical tag: %w", tagErr)
+			}
+		}
+
+		if originKanjiID.Valid {
+			if _, originErr := q.UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+				RadicalID: entry.ID,
+				KanjiID:   originKanjiID.Int64,
+			}); originErr != nil {
+				return fmt.Errorf("insert radical origin kanji: %w", originErr)
+			}
+		}
+
+		row, getErr := q.GetRadicalByID(ctx, entry.ID)
+		if getErr != nil {
+			return fmt.Errorf("reload created radical: %w", getErr)
+		}
+		hydrated, hydrateErr := hydrateRadical(ctx, q, radicalRowFromID(row), DefaultLocale)
+		if hydrateErr != nil {
+			return hydrateErr
+		}
+		created = hydrated
+		return nil
+	})
+	if txErr != nil {
+		return Radical{}, txErr
+	}
+
+	return created, nil
+}
+
+// Patch validates provided fields/sections and atomically updates the radical.
+// Omitted sections remain untouched; explicit nulls clear nullable scalar fields.
+func (s *Service) Patch(ctx context.Context, publicID string, input PatchInput) (Radical, error) {
+	if !publicid.IsValid(publicID) {
+		return Radical{}, ErrInvalidID
+	}
+
+	norm, err := validatePatchInput(input)
+	if err != nil {
+		return Radical{}, err
+	}
+
+	var updated Radical
+	txErr := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		existing, getErr := q.GetRadicalByPublicID(ctx, publicID)
+		if getErr != nil {
+			if errors.Is(getErr, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("load radical for patch: %w", getErr)
+		}
+
+		slug := existing.Slug
+		if norm.slugSet {
+			slug = norm.slug
+		}
+
+		character := existing.Character
+		if norm.characterSet {
+			character = norm.character
+		}
+
+		kangxiNumber := existing.KangxiNumber
+		if norm.kangxiNumberSet {
+			kangxiNumber = norm.kangxiNumber
+		}
+
+		strokeCount := existing.StrokeCount
+		if norm.strokeCountSet {
+			strokeCount = int64(norm.strokeCount)
+		}
+
+		japaneseName := existing.JapaneseName
+		if norm.japaneseNameSet {
+			japaneseName = norm.japaneseName
+		}
+
+		canonicalID := existing.CanonicalRadicalID
+		if norm.canonicalSet {
+			if norm.canonicalNull {
+				canonicalID = sql.NullInt64{}
+			} else {
+				resolvedCanonID, cycleErr := resolveAndCheckCanonical(ctx, q, existing.ID, norm.canonicalPublicID)
+				if cycleErr != nil {
+					return cycleErr
+				}
+				canonicalID = sql.NullInt64{Int64: resolvedCanonID, Valid: true}
+			}
+		}
+
+		var originKanjiInternalID int64
+		if norm.originKanjiSet && !norm.originKanjiNull {
+			entry, lookupErr := q.GetLexiconEntryByPublicID(ctx, norm.originKanjiPublicID)
+			if lookupErr != nil {
+				if errors.Is(lookupErr, sql.ErrNoRows) {
+					return ErrOriginKanjiNotFound
+				}
+				return fmt.Errorf("lookup origin kanji: %w", lookupErr)
+			}
+			if entry.Kind != lexiconKindKanji {
+				return ErrOriginKanjiNotFound
+			}
+			originKanjiInternalID = entry.ID
+		}
+
+		if _, updErr := q.UpdateRadical(ctx, sqlcgen.UpdateRadicalParams{
+			Slug:               slug,
+			Character:          character,
+			KangxiNumber:       kangxiNumber,
+			CanonicalRadicalID: canonicalID,
+			StrokeCount:        strokeCount,
+			JapaneseName:       japaneseName,
+			ID:                 existing.ID,
+		}); updErr != nil {
+			if db.IsUniqueViolation(updErr) {
+				return classifyUniqueConflict(updErr)
+			}
+			return fmt.Errorf("update radical: %w", updErr)
+		}
+
+		if norm.positionsSet {
+			if _, delErr := q.DeleteRadicalPositions(ctx, existing.ID); delErr != nil {
+				return fmt.Errorf("delete radical positions: %w", delErr)
+			}
+			for _, pos := range norm.positions {
+				if insErr := q.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{
+					RadicalID: existing.ID,
+					Position:  string(pos),
+				}); insErr != nil {
+					return fmt.Errorf("insert radical position: %w", insErr)
+				}
+			}
+		}
+
+		if norm.translationsSet {
+			if _, delErr := q.DeleteRadicalTranslations(ctx, existing.ID); delErr != nil {
+				return fmt.Errorf("delete radical translations: %w", delErr)
+			}
+			for _, tr := range norm.translations {
+				if _, insErr := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+					RadicalID: existing.ID,
+					Locale:    tr.Locale,
+					Name:      tr.Name,
+					Mnemonic:  tr.Mnemonic,
+				}); insErr != nil {
+					return fmt.Errorf("insert radical translation: %w", insErr)
+				}
+			}
+		}
+
+		if norm.tagsSet {
+			if _, delErr := q.DeleteEntryTags(ctx, existing.ID); delErr != nil {
+				return fmt.Errorf("delete radical tags: %w", delErr)
+			}
+			for _, tag := range norm.tags {
+				if insErr := q.InsertEntryTag(ctx, sqlcgen.InsertEntryTagParams{
+					EntryID: existing.ID,
+					Key:     tag.Key,
+					Value:   tag.Value,
+				}); insErr != nil {
+					return fmt.Errorf("insert radical tag: %w", insErr)
+				}
+			}
+		}
+
+		if norm.originKanjiSet {
+			if norm.originKanjiNull {
+				if _, delErr := q.DeleteRadicalOriginKanji(ctx, existing.ID); delErr != nil {
+					return fmt.Errorf("delete radical origin kanji: %w", delErr)
+				}
+			} else {
+				if _, upsErr := q.UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+					RadicalID: existing.ID,
+					KanjiID:   originKanjiInternalID,
+				}); upsErr != nil {
+					return fmt.Errorf("upsert radical origin kanji: %w", upsErr)
+				}
+			}
+		}
+
+		if _, touchErr := q.TouchLexiconEntry(ctx, existing.ID); touchErr != nil {
+			return fmt.Errorf("touch radical updated_at: %w", touchErr)
+		}
+
+		reloaded, reloadErr := q.GetRadicalByID(ctx, existing.ID)
+		if reloadErr != nil {
+			return fmt.Errorf("reload patched radical: %w", reloadErr)
+		}
+		hydrated, hydrateErr := hydrateRadical(ctx, q, radicalRowFromID(reloaded), DefaultLocale)
+		if hydrateErr != nil {
+			return hydrateErr
+		}
+		updated = hydrated
+		return nil
+	})
+	if txErr != nil {
+		return Radical{}, txErr
+	}
+
+	return updated, nil
+}
+
+// Delete removes a radical by publicID. Returns ErrNotFound if no matching radical
+// exists, or ErrInUse if other radicals or kanji still reference it.
+func (s *Service) Delete(ctx context.Context, publicID string) error {
+	if !publicid.IsValid(publicID) {
+		return ErrInvalidID
+	}
+
+	return s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		rows, err := q.DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
+			PublicID: publicID,
+			Kind:     lexiconKindRadical,
+		})
+		if err != nil {
+			if db.IsForeignKeyViolation(err) {
+				return ErrInUse
+			}
+			return fmt.Errorf("delete radical: %w", err)
+		}
+		if rows == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+func resolveAndCheckCanonical(ctx context.Context, q *sqlcgen.Queries, selfID int64, targetPublicID string) (int64, error) {
+	target, err := q.GetRadicalByPublicID(ctx, targetPublicID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrCanonicalRadicalNotFound
+		}
+		return 0, fmt.Errorf("lookup canonical radical: %w", err)
+	}
+	if target.ID == selfID {
+		return 0, ErrCanonicalCycle
+	}
+
+	visited := map[int64]struct{}{
+		selfID:    {},
+		target.ID: {},
+	}
+	curr := target.CanonicalRadicalID
+	for curr.Valid {
+		if curr.Int64 == selfID {
+			return 0, ErrCanonicalCycle
+		}
+		if _, seen := visited[curr.Int64]; seen {
+			return 0, ErrCanonicalCycle
+		}
+		visited[curr.Int64] = struct{}{}
+
+		ancestor, ancErr := q.GetRadicalByID(ctx, curr.Int64)
+		if ancErr != nil {
+			if errors.Is(ancErr, sql.ErrNoRows) {
+				break
+			}
+			return 0, fmt.Errorf("walk canonical radical ancestors: %w", ancErr)
+		}
+		curr = ancestor.CanonicalRadicalID
+	}
+	return target.ID, nil
+}
+
+func createRadicalLexiconEntry(ctx context.Context, q *sqlcgen.Queries) (sqlcgen.LexiconEntry, error) {
+	for range maxPublicIDRetries {
+		pubID, err := publicid.New()
+		if err != nil {
+			return sqlcgen.LexiconEntry{}, fmt.Errorf("generate public id: %w", err)
+		}
+		entry, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+			PublicID: pubID,
+			Kind:     lexiconKindRadical,
+		})
+		if err != nil {
+			if db.IsUniqueViolation(err) {
+				continue
+			}
+			return sqlcgen.LexiconEntry{}, fmt.Errorf("insert lexicon entry: %w", err)
+		}
+		return entry, nil
+	}
+	return sqlcgen.LexiconEntry{}, errors.New("radicals: exhausted public id generation retries")
+}
+
+func hydrateRadical(ctx context.Context, q *sqlcgen.Queries, row radicalRow, locale string) (Radical, error) {
+	posRows, err := q.ListRadicalPositions(ctx, row.ID)
+	if err != nil {
+		return Radical{}, fmt.Errorf("list radical positions: %w", err)
+	}
+	positions := make([]Position, 0, len(posRows))
+	for _, p := range posRows {
+		positions = append(positions, Position(p.Position))
+	}
+
+	trRows, err := q.ListRadicalTranslations(ctx, row.ID)
+	if err != nil {
+		return Radical{}, fmt.Errorf("list radical translations: %w", err)
+	}
+	translations := make(map[string]Translation, len(trRows))
+	for _, tr := range trRows {
+		translations[tr.Locale] = Translation{
+			Locale:   tr.Locale,
+			Name:     tr.Name,
+			Mnemonic: tr.Mnemonic,
+		}
+	}
+	resolvedLoc, name, mnemonic := resolveTranslation(translations, locale)
+
+	tagRows, err := q.ListEntryTags(ctx, row.ID)
+	if err != nil {
+		return Radical{}, fmt.Errorf("list radical tags: %w", err)
+	}
+	tags := make([]Tag, 0, len(tagRows))
+	for _, t := range tagRows {
+		tags = append(tags, Tag{
+			Key:   t.Key,
+			Value: t.Value,
+		})
+	}
+
+	var originKanji *OriginKanjiRef
+	originRow, originErr := q.GetRadicalOriginKanji(ctx, row.ID)
+	if originErr == nil {
+		originKanji = &OriginKanjiRef{
+			ID:          originRow.PublicID,
+			Character:   originRow.Character,
+			StrokeCount: int(originRow.StrokeCount),
+		}
+	} else if !errors.Is(originErr, sql.ErrNoRows) {
+		return Radical{}, fmt.Errorf("get radical origin kanji: %w", originErr)
+	}
+
+	variantRows, err := q.ListRadicalVariants(ctx, row.ID)
+	if err != nil {
+		return Radical{}, fmt.Errorf("list radical variants: %w", err)
+	}
+	variants := make([]RadicalVariant, 0, len(variantRows))
+	if len(variantRows) > 0 {
+		variantIDs := make([]int64, len(variantRows))
+		for i, v := range variantRows {
+			variantIDs[i] = v.ID
+		}
+
+		varTrRows, varTrErr := q.ListRadicalTranslationsByIDs(ctx, variantIDs)
+		if varTrErr != nil {
+			return Radical{}, fmt.Errorf("batch load variant translations: %w", varTrErr)
+		}
+		varTrByID := make(map[int64]map[string]Translation, len(variantRows))
+		for _, tr := range varTrRows {
+			m, ok := varTrByID[tr.RadicalID]
+			if !ok {
+				m = make(map[string]Translation, 2)
+				varTrByID[tr.RadicalID] = m
+			}
+			m[tr.Locale] = Translation{
+				Locale:   tr.Locale,
+				Name:     tr.Name,
+				Mnemonic: tr.Mnemonic,
+			}
+		}
+
+		varPosRows, varPosErr := q.ListRadicalPositionsByIDs(ctx, variantIDs)
+		if varPosErr != nil {
+			return Radical{}, fmt.Errorf("batch load variant positions: %w", varPosErr)
+		}
+		varPosByID := make(map[int64][]Position, len(variantRows))
+		for _, p := range varPosRows {
+			varPosByID[p.RadicalID] = append(varPosByID[p.RadicalID], Position(p.Position))
+		}
+
+		for _, v := range variantRows {
+			vLoc, vName, _ := resolveTranslation(varTrByID[v.ID], locale)
+			vPos := varPosByID[v.ID]
+			if vPos == nil {
+				vPos = []Position{}
+			}
+			variants = append(variants, RadicalVariant{
+				ID:             v.PublicID,
+				Slug:           v.Slug,
+				Character:      nullStringToPtr(v.Character),
+				StrokeCount:    int(v.StrokeCount),
+				JapaneseName:   v.JapaneseName,
+				ResolvedLocale: vLoc,
+				Name:           vName,
+				Positions:      vPos,
+			})
+		}
+	}
+
+	usedCount, err := q.CountRadicalUsedInKanji(ctx, row.ID)
+	if err != nil {
+		return Radical{}, fmt.Errorf("count radical used in kanji: %w", err)
+	}
+
+	return Radical{
+		ID:                 row.PublicID,
+		Slug:               row.Slug,
+		Character:          nullStringToPtr(row.Character),
+		KangxiNumber:       nullInt64ToPtr(row.KangxiNumber),
+		CanonicalRadicalID: nullStringToPtr(row.CanonicalRadicalPublicID),
+		StrokeCount:        int(row.StrokeCount),
+		JapaneseName:       row.JapaneseName,
+		Positions:          positions,
+		ResolvedLocale:     resolvedLoc,
+		Name:               name,
+		Mnemonic:           mnemonic,
+		Translations:       translations,
+		OriginKanji:        originKanji,
+		Variants:           variants,
+		Tags:               tags,
+		UsedInKanjiCount:   int(usedCount),
+		CreatedAt:          time.Unix(row.CreatedAt, 0).UTC(),
+		UpdatedAt:          time.Unix(row.UpdatedAt, 0).UTC(),
+	}, nil
+}
+
+type normalizedCreate struct {
+	slug               string
+	character          sql.NullString
+	kangxiNumber       sql.NullInt64
+	canonicalRadicalID string
+	originKanjiID      string
+	strokeCount        int
+	japaneseName       string
+	positions          []Position
+	translations       []Translation
+	tags               []Tag
+}
+
+func validateCreateInput(input CreateInput) (normalizedCreate, error) {
+	var out normalizedCreate
+	var issues []ValidationIssue
+
+	if slug, issue := validateSlug(input.Slug); issue != nil {
+		issues = append(issues, *issue)
+	} else {
+		out.slug = slug
+	}
+
+	if input.Character != nil {
+		if ch, issue := validateCharacter(*input.Character); issue != nil {
+			issues = append(issues, *issue)
+		} else {
+			out.character = sql.NullString{String: ch, Valid: true}
+		}
+	}
+
+	if input.KangxiNumber != nil {
+		if *input.KangxiNumber < MinKangxiNumber || *input.KangxiNumber > MaxKangxiNumber {
+			issues = append(issues, ValidationIssue{
+				Field:  "kangxiNumber",
+				Code:   "radical.kangxi_number.out_of_range",
+				Params: map[string]any{"min": MinKangxiNumber, "max": MaxKangxiNumber},
+			})
+		} else {
+			out.kangxiNumber = sql.NullInt64{Int64: int64(*input.KangxiNumber), Valid: true}
+		}
+	}
+
+	if input.CanonicalRadicalID != nil {
+		cid := strings.TrimSpace(*input.CanonicalRadicalID)
+		if !publicid.IsValid(cid) {
+			issues = append(issues, ValidationIssue{
+				Field: "canonicalRadicalId",
+				Code:  "radical.canonical_id.invalid",
+			})
+		} else {
+			out.canonicalRadicalID = cid
+		}
+	}
+
+	if input.OriginKanjiID != nil {
+		oid := strings.TrimSpace(*input.OriginKanjiID)
+		if !publicid.IsValid(oid) {
+			issues = append(issues, ValidationIssue{
+				Field: "originKanjiId",
+				Code:  "radical.origin_kanji_id.invalid",
+			})
+		} else {
+			out.originKanjiID = oid
+		}
+	}
+
+	if input.StrokeCount < MinStrokeCount || input.StrokeCount > MaxStrokeCount {
+		issues = append(issues, ValidationIssue{
+			Field:  "strokeCount",
+			Code:   "radical.stroke_count.out_of_range",
+			Params: map[string]any{"min": MinStrokeCount, "max": MaxStrokeCount},
+		})
+	} else {
+		out.strokeCount = input.StrokeCount
+	}
+
+	if jp, issue := validateJapaneseName(input.JapaneseName); issue != nil {
+		issues = append(issues, *issue)
+	} else {
+		out.japaneseName = jp
+	}
+
+	pos, posIssues := validatePositions(input.Positions)
+	issues = append(issues, posIssues...)
+	out.positions = pos
+
+	trs, trIssues := validateTranslations(input.Translations)
+	issues = append(issues, trIssues...)
+	out.translations = trs
+
+	tags, tagIssues := validateTags(input.Tags)
+	issues = append(issues, tagIssues...)
+	out.tags = tags
+
+	if len(issues) > 0 {
+		return normalizedCreate{}, &ValidationError{Issues: issues}
+	}
+	return out, nil
+}
+
+type normalizedPatch struct {
+	slugSet             bool
+	slug                string
+	characterSet        bool
+	character           sql.NullString
+	kangxiNumberSet     bool
+	kangxiNumber        sql.NullInt64
+	canonicalSet        bool
+	canonicalNull       bool
+	canonicalPublicID   string
+	originKanjiSet      bool
+	originKanjiNull     bool
+	originKanjiPublicID string
+	strokeCountSet      bool
+	strokeCount         int
+	japaneseNameSet     bool
+	japaneseName        string
+	positionsSet        bool
+	positions           []Position
+	translationsSet     bool
+	translations        []Translation
+	tagsSet             bool
+	tags                []Tag
+}
+
+func validatePatchInput(input PatchInput) (normalizedPatch, error) {
+	var out normalizedPatch
+	var issues []ValidationIssue
+
+	if input.Slug.Set {
+		out.slugSet = true
+		if input.Slug.Null {
+			issues = append(issues, ValidationIssue{Field: "slug", Code: "radical.slug.required"})
+		} else if slug, issue := validateSlug(input.Slug.Value); issue != nil {
+			issues = append(issues, *issue)
+		} else {
+			out.slug = slug
+		}
+	}
+
+	if input.Character.Set {
+		out.characterSet = true
+		if input.Character.Null {
+			out.character = sql.NullString{}
+		} else if ch, issue := validateCharacter(input.Character.Value); issue != nil {
+			issues = append(issues, *issue)
+		} else {
+			out.character = sql.NullString{String: ch, Valid: true}
+		}
+	}
+
+	if input.KangxiNumber.Set {
+		out.kangxiNumberSet = true
+		switch {
+		case input.KangxiNumber.Null:
+			out.kangxiNumber = sql.NullInt64{}
+		case input.KangxiNumber.Value < MinKangxiNumber || input.KangxiNumber.Value > MaxKangxiNumber:
+			issues = append(issues, ValidationIssue{
+				Field:  "kangxiNumber",
+				Code:   "radical.kangxi_number.out_of_range",
+				Params: map[string]any{"min": MinKangxiNumber, "max": MaxKangxiNumber},
+			})
+		default:
+			out.kangxiNumber = sql.NullInt64{Int64: int64(input.KangxiNumber.Value), Valid: true}
+		}
+	}
+
+	if input.CanonicalRadicalID.Set {
+		out.canonicalSet = true
+		if input.CanonicalRadicalID.Null {
+			out.canonicalNull = true
+		} else {
+			cid := strings.TrimSpace(input.CanonicalRadicalID.Value)
+			if !publicid.IsValid(cid) {
+				issues = append(issues, ValidationIssue{
+					Field: "canonicalRadicalId",
+					Code:  "radical.canonical_id.invalid",
+				})
+			} else {
+				out.canonicalPublicID = cid
+			}
+		}
+	}
+
+	if input.OriginKanjiID.Set {
+		out.originKanjiSet = true
+		if input.OriginKanjiID.Null {
+			out.originKanjiNull = true
+		} else {
+			oid := strings.TrimSpace(input.OriginKanjiID.Value)
+			if !publicid.IsValid(oid) {
+				issues = append(issues, ValidationIssue{
+					Field: "originKanjiId",
+					Code:  "radical.origin_kanji_id.invalid",
+				})
+			} else {
+				out.originKanjiPublicID = oid
+			}
+		}
+	}
+
+	if input.StrokeCount.Set {
+		out.strokeCountSet = true
+		switch {
+		case input.StrokeCount.Null:
+			issues = append(issues, ValidationIssue{Field: "strokeCount", Code: "radical.stroke_count.required"})
+		case input.StrokeCount.Value < MinStrokeCount || input.StrokeCount.Value > MaxStrokeCount:
+			issues = append(issues, ValidationIssue{
+				Field:  "strokeCount",
+				Code:   "radical.stroke_count.out_of_range",
+				Params: map[string]any{"min": MinStrokeCount, "max": MaxStrokeCount},
+			})
+		default:
+			out.strokeCount = input.StrokeCount.Value
+		}
+	}
+
+	if input.JapaneseName.Set {
+		out.japaneseNameSet = true
+		if input.JapaneseName.Null {
+			issues = append(issues, ValidationIssue{Field: "japaneseName", Code: "radical.japanese_name.invalid"})
+		} else if jp, issue := validateJapaneseName(input.JapaneseName.Value); issue != nil {
+			issues = append(issues, *issue)
+		} else {
+			out.japaneseName = jp
+		}
+	}
+
+	if input.Positions.Set {
+		out.positionsSet = true
+		if input.Positions.Null {
+			issues = append(issues, ValidationIssue{Field: "positions", Code: "radical.positions.invalid"})
+		} else {
+			pos, posIssues := validatePositions(input.Positions.Value)
+			issues = append(issues, posIssues...)
+			out.positions = pos
+		}
+	}
+
+	if input.Translations.Set {
+		out.translationsSet = true
+		if input.Translations.Null {
+			issues = append(issues, ValidationIssue{Field: "translations", Code: "radical.translations.required"})
+		} else {
+			trs, trIssues := validateTranslations(input.Translations.Value)
+			issues = append(issues, trIssues...)
+			out.translations = trs
+		}
+	}
+
+	if input.Tags.Set {
+		out.tagsSet = true
+		if input.Tags.Null {
+			issues = append(issues, ValidationIssue{Field: "tags", Code: "radical.tags.invalid"})
+		} else {
+			tags, tagIssues := validateTags(input.Tags.Value)
+			issues = append(issues, tagIssues...)
+			out.tags = tags
+		}
+	}
+
+	if len(issues) > 0 {
+		return normalizedPatch{}, &ValidationError{Issues: issues}
+	}
+	return out, nil
+}
+
+func validateListFilter(filter ListFilter) (locale string, limit int, cursorPublicID string, err error) {
+	var issues []ValidationIssue
+
+	if filter.Cursor != "" {
+		pid, cursorErr := decodeCursor(filter.Cursor)
+		if cursorErr != nil {
+			return "", 0, "", ErrInvalidCursor
+		}
+		cursorPublicID = pid
+	}
+
+	loc, locIssue := validateLocale(filter.Locale)
+	if locIssue != nil {
+		issues = append(issues, *locIssue)
+	}
+	locale = loc
+
+	limit = filter.Limit
+	if limit == 0 {
+		limit = DefaultListLimit
+	} else if limit < MinListLimit || limit > MaxListLimit {
+		issues = append(issues, ValidationIssue{
+			Field:  "limit",
+			Code:   "pagination.limit.out_of_range",
+			Params: map[string]any{"min": MinListLimit, "max": MaxListLimit},
+		})
+	}
+
+	if !utf8.ValidString(filter.Q) {
+		issues = append(issues, ValidationIssue{Field: "q", Code: "radical.query.invalid_utf8"})
+	}
+
+	if filter.KangxiNumber != nil && (*filter.KangxiNumber < MinKangxiNumber || *filter.KangxiNumber > MaxKangxiNumber) {
+		issues = append(issues, ValidationIssue{
+			Field:  "kangxiNumber",
+			Code:   "radical.kangxi_number.out_of_range",
+			Params: map[string]any{"min": MinKangxiNumber, "max": MaxKangxiNumber},
+		})
+	}
+
+	if filter.Strokes != nil && (*filter.Strokes < MinStrokeCount || *filter.Strokes > MaxStrokeCount) {
+		issues = append(issues, ValidationIssue{
+			Field:  "strokes",
+			Code:   "radical.stroke_count.out_of_range",
+			Params: map[string]any{"min": MinStrokeCount, "max": MaxStrokeCount},
+		})
+	}
+
+	if filter.Position != nil && *filter.Position != "" && !filter.Position.IsValid() {
+		issues = append(issues, ValidationIssue{Field: "position", Code: "radical.position.invalid"})
+	}
+
+	if filter.CanonicalRadicalID != nil {
+		cid := strings.TrimSpace(*filter.CanonicalRadicalID)
+		if cid != "" && !publicid.IsValid(cid) {
+			issues = append(issues, ValidationIssue{
+				Field: "canonicalRadicalId",
+				Code:  "radical.canonical_id.invalid",
+			})
+		}
+	}
+
+	if filter.TagKey != nil {
+		if !utf8.ValidString(*filter.TagKey) {
+			issues = append(issues, ValidationIssue{Field: "tagKey", Code: "radical.tag.invalid_utf8"})
+		} else if utf8.RuneCountInString(normalizeNFC(*filter.TagKey)) > MaxTagKeyRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  "tagKey",
+				Code:   "radical.tag.key_too_long",
+				Params: map[string]any{"max": MaxTagKeyRunes},
+			})
+		}
+	}
+
+	if filter.TagValue != nil {
+		if !utf8.ValidString(*filter.TagValue) {
+			issues = append(issues, ValidationIssue{Field: "tagValue", Code: "radical.tag.invalid_utf8"})
+		} else if utf8.RuneCountInString(normalizeNFC(*filter.TagValue)) > MaxTagValueRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  "tagValue",
+				Code:   "radical.tag.value_too_long",
+				Params: map[string]any{"max": MaxTagValueRunes},
+			})
+		}
+	}
+
+	if len(issues) > 0 {
+		return "", 0, "", &ValidationError{Issues: issues}
+	}
+	return locale, limit, cursorPublicID, nil
+}
+
+func validateLocale(raw string) (string, *ValidationIssue) {
+	loc := strings.ToLower(strings.TrimSpace(raw))
+	if loc == "" {
+		return DefaultLocale, nil
+	}
+	if !isSupportedLocale(loc) {
+		return "", &ValidationIssue{Field: "locale", Code: "radical.locale.invalid"}
+	}
+	return loc, nil
+}
+
+func isSupportedLocale(loc string) bool {
+	return loc == "en" || loc == "de"
+}
+
+func validateSlug(raw string) (string, *ValidationIssue) {
+	if !utf8.ValidString(raw) {
+		return "", &ValidationIssue{Field: "slug", Code: "radical.slug.invalid_utf8"}
+	}
+	if raw == "" {
+		return "", &ValidationIssue{Field: "slug", Code: "radical.slug.required"}
+	}
+	if len(raw) > MaxSlugLength {
+		return "", &ValidationIssue{
+			Field:  "slug",
+			Code:   "radical.slug.too_long",
+			Params: map[string]any{"max": MaxSlugLength},
+		}
+	}
+	if !isASCIIKebabCase(raw) {
+		return "", &ValidationIssue{Field: "slug", Code: "radical.slug.invalid_format"}
+	}
+	return raw, nil
+}
+
+func isASCIIKebabCase(s string) bool {
+	if len(s) < MinSlugLength || s[0] == '-' || s[len(s)-1] == '-' {
+		return false
+	}
+	prevHyphen := false
+	for i := range len(s) {
+		c := s[i]
+		switch {
+		case (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'):
+			prevHyphen = false
+		case c == '-':
+			if prevHyphen {
+				return false
+			}
+			prevHyphen = true
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func validateCharacter(raw string) (string, *ValidationIssue) {
+	if !utf8.ValidString(raw) {
+		return "", &ValidationIssue{Field: "character", Code: "radical.character.invalid_utf8"}
+	}
+	trimmed := normalizeNFC(raw)
+	if trimmed == "" {
+		return "", &ValidationIssue{Field: "character", Code: "radical.character.empty"}
+	}
+	if utf8.RuneCountInString(trimmed) != 1 {
+		return "", &ValidationIssue{Field: "character", Code: "radical.character.must_be_single_rune"}
+	}
+	return trimmed, nil
+}
+
+func validateJapaneseName(raw string) (string, *ValidationIssue) {
+	if !utf8.ValidString(raw) {
+		return "", &ValidationIssue{Field: "japaneseName", Code: "radical.japanese_name.invalid_utf8"}
+	}
+	trimmed := normalizeNFC(raw)
+	if utf8.RuneCountInString(trimmed) > MaxJapaneseNameRunes {
+		return "", &ValidationIssue{
+			Field:  "japaneseName",
+			Code:   "radical.japanese_name.too_long",
+			Params: map[string]any{"max": MaxJapaneseNameRunes},
+		}
+	}
+	return trimmed, nil
+}
+
+func validatePositions(raw []Position) ([]Position, []ValidationIssue) {
+	var issues []ValidationIssue
+	seen := make(map[Position]struct{}, len(raw))
+	deduped := make([]Position, 0, len(raw))
+
+	for i, p := range raw {
+		s := string(p)
+		if !utf8.ValidString(s) {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("positions[%d]", i),
+				Code:  "radical.position.invalid_utf8",
+			})
+			continue
+		}
+		trimmed := Position(strings.TrimSpace(s))
+		if !trimmed.IsValid() {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("positions[%d]", i),
+				Code:  "radical.position.invalid",
+			})
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		deduped = append(deduped, trimmed)
+	}
+
+	slices.Sort(deduped)
+	return deduped, issues
+}
+
+func validateTranslations(raw map[string]Translation) ([]Translation, []ValidationIssue) {
+	if len(raw) == 0 {
+		return nil, []ValidationIssue{{
+			Field: "translations",
+			Code:  "radical.translations.required",
+		}}
+	}
+
+	keys := slices.Sorted(maps.Keys(raw))
+	var issues []ValidationIssue
+	out := make([]Translation, 0, len(keys))
+
+	for _, locKey := range keys {
+		tr := raw[locKey]
+		if !utf8.ValidString(locKey) || !isSupportedLocale(locKey) {
+			issues = append(issues, ValidationIssue{
+				Field: "translations." + locKey,
+				Code:  "radical.translation.invalid_locale",
+			})
+			continue
+		}
+		if tr.Locale != "" && tr.Locale != locKey {
+			issues = append(issues, ValidationIssue{
+				Field: "translations." + locKey,
+				Code:  "radical.translation.invalid_locale",
+			})
+			continue
+		}
+
+		if !utf8.ValidString(tr.Name) {
+			issues = append(issues, ValidationIssue{
+				Field: "translations." + locKey + ".name",
+				Code:  "radical.translation.invalid_utf8",
+			})
+			continue
+		}
+		name := normalizeNFC(tr.Name)
+		if name == "" {
+			issues = append(issues, ValidationIssue{
+				Field: "translations." + locKey + ".name",
+				Code:  "radical.translation.name_required",
+			})
+		} else if utf8.RuneCountInString(name) > MaxTranslationNameRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  "translations." + locKey + ".name",
+				Code:   "radical.translation.name_too_long",
+				Params: map[string]any{"max": MaxTranslationNameRunes},
+			})
+		}
+
+		if !utf8.ValidString(tr.Mnemonic) {
+			issues = append(issues, ValidationIssue{
+				Field: "translations." + locKey + ".mnemonic",
+				Code:  "radical.translation.invalid_utf8",
+			})
+			continue
+		}
+		mnemonic := normalizeNFC(tr.Mnemonic)
+		if utf8.RuneCountInString(mnemonic) > MaxMnemonicRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  "translations." + locKey + ".mnemonic",
+				Code:   "radical.translation.mnemonic_too_long",
+				Params: map[string]any{"max": MaxMnemonicRunes},
+			})
+		}
+
+		out = append(out, Translation{
+			Locale:   locKey,
+			Name:     name,
+			Mnemonic: mnemonic,
+		})
+	}
+
+	return out, issues
+}
+
+func validateTags(raw []Tag) ([]Tag, []ValidationIssue) {
+	var issues []ValidationIssue
+	type tagPair struct {
+		key   string
+		value string
+	}
+	seen := make(map[tagPair]struct{}, len(raw))
+	deduped := make([]Tag, 0, len(raw))
+
+	for i, t := range raw {
+		if !utf8.ValidString(t.Key) {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("tags[%d].key", i),
+				Code:  "radical.tag.invalid_utf8",
+			})
+			continue
+		}
+		if !utf8.ValidString(t.Value) {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("tags[%d].value", i),
+				Code:  "radical.tag.invalid_utf8",
+			})
+			continue
+		}
+		key := normalizeNFC(t.Key)
+		val := normalizeNFC(t.Value)
+
+		keyRunes := utf8.RuneCountInString(key)
+		valRunes := utf8.RuneCountInString(val)
+		valid := true
+		if keyRunes < MinTagKeyRunes {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("tags[%d].key", i),
+				Code:  "radical.tag.key_required",
+			})
+			valid = false
+		} else if keyRunes > MaxTagKeyRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  fmt.Sprintf("tags[%d].key", i),
+				Code:   "radical.tag.key_too_long",
+				Params: map[string]any{"max": MaxTagKeyRunes},
+			})
+			valid = false
+		}
+		if valRunes > MaxTagValueRunes {
+			issues = append(issues, ValidationIssue{
+				Field:  fmt.Sprintf("tags[%d].value", i),
+				Code:   "radical.tag.value_too_long",
+				Params: map[string]any{"max": MaxTagValueRunes},
+			})
+			valid = false
+		}
+		if !valid {
+			continue
+		}
+
+		pair := tagPair{key: key, value: val}
+		if _, ok := seen[pair]; ok {
+			continue
+		}
+		seen[pair] = struct{}{}
+		deduped = append(deduped, Tag{Key: key, Value: val})
+	}
+
+	slices.SortFunc(deduped, func(a, b Tag) int {
+		if a.Key != b.Key {
+			return strings.Compare(a.Key, b.Key)
+		}
+		return strings.Compare(a.Value, b.Value)
+	})
+	return deduped, issues
+}
+
+func resolveTranslation(byLocale map[string]Translation, requested string) (resolvedLocale, name, mnemonic string) {
+	chain := []string{"en"}
+	if requested == "de" {
+		chain = []string{"de", "en"}
+	}
+	for _, loc := range chain {
+		if tr, ok := byLocale[loc]; ok {
+			return tr.Locale, tr.Name, tr.Mnemonic
+		}
+	}
+	for _, loc := range []string{"en", "de"} {
+		if tr, ok := byLocale[loc]; ok {
+			return tr.Locale, tr.Name, tr.Mnemonic
+		}
+	}
+	return requested, "", ""
+}
+
+func encodeCursor(publicID string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(cursorPrefixV1 + publicID))
+}
+
+func decodeCursor(raw string) (string, error) {
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(raw)
+	if err != nil {
+		return "", ErrInvalidCursor
+	}
+	pid, ok := strings.CutPrefix(string(decoded), cursorPrefixV1)
+	if !ok || !publicid.IsValid(pid) {
+		return "", ErrInvalidCursor
+	}
+	return pid, nil
+}
+
+func classifyUniqueConflict(err error) error {
+	msg := err.Error()
+	if strings.Contains(msg, "radicals.character") {
+		return ErrCharacterConflict
+	}
+	return ErrSlugConflict
+}
+
+func radicalRowFromPublicID(r sqlcgen.GetRadicalByPublicIDRow) radicalRow {
+	return radicalRow{
+		ID:                       r.ID,
+		PublicID:                 r.PublicID,
+		CreatedAt:                r.CreatedAt,
+		UpdatedAt:                r.UpdatedAt,
+		Slug:                     r.Slug,
+		Character:                r.Character,
+		KangxiNumber:             r.KangxiNumber,
+		CanonicalRadicalID:       r.CanonicalRadicalID,
+		CanonicalRadicalPublicID: r.CanonicalRadicalPublicID,
+		StrokeCount:              r.StrokeCount,
+		JapaneseName:             r.JapaneseName,
+	}
+}
+
+func radicalRowFromID(r sqlcgen.GetRadicalByIDRow) radicalRow {
+	return radicalRow{
+		ID:                       r.ID,
+		PublicID:                 r.PublicID,
+		CreatedAt:                r.CreatedAt,
+		UpdatedAt:                r.UpdatedAt,
+		Slug:                     r.Slug,
+		Character:                r.Character,
+		KangxiNumber:             r.KangxiNumber,
+		CanonicalRadicalID:       r.CanonicalRadicalID,
+		CanonicalRadicalPublicID: r.CanonicalRadicalPublicID,
+		StrokeCount:              r.StrokeCount,
+		JapaneseName:             r.JapaneseName,
+	}
+}
+
+func normalizeNFC(s string) string {
+	return norm.NFC.String(strings.TrimSpace(s))
+}
+
+func nullTrimmedString(s string) sql.NullString {
+	trimmed := normalizeNFC(s)
+	if trimmed == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: trimmed, Valid: true}
+}
+
+func nullIntPtr(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func nullStringToPtr(ns sql.NullString) *string {
+	if !ns.Valid {
+		return nil
+	}
+	s := ns.String
+	return &s
+}
+
+func nullInt64ToPtr(ni sql.NullInt64) *int {
+	if !ni.Valid {
+		return nil
+	}
+	v := int(ni.Int64)
+	return &v
+}

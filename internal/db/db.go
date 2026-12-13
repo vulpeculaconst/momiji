@@ -164,26 +164,46 @@ func chmodSidecars(dbPath string) error {
 
 // Migrate runs embedded SQL migrations against the writer pool using a concurrent-safe provider.
 func (d *DB) Migrate(ctx context.Context) error {
+	_, err := d.MigrateApplied(ctx)
+	return err
+}
+
+// MigrateApplied runs embedded SQL migrations against the writer pool and returns
+// the filenames (or version strings) of migrations applied during this call.
+func (d *DB) MigrateApplied(ctx context.Context) ([]string, error) {
 	if d == nil || d.writer == nil {
-		return errors.New("db: nil database")
+		return nil, errors.New("db: nil database")
 	}
 
 	subFS, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
-		return fmt.Errorf("db: open embedded migrations fs: %w", err)
+		return nil, fmt.Errorf("db: open embedded migrations fs: %w", err)
 	}
 
 	provider, err := goose.NewProvider(goose.DialectSQLite3, d.writer, subFS)
 	if err != nil {
-		return fmt.Errorf("db: create migration provider: %w", err)
+		return nil, fmt.Errorf("db: create migration provider: %w", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
-		return fmt.Errorf("db: migrate up: %w", err)
+	results, err := provider.Up(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("db: migrate up: %w", err)
 	}
 	if err := chmodSidecars(d.path); err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+
+	applied := make([]string, 0, len(results))
+	for _, res := range results {
+		if res == nil || res.Source == nil {
+			continue
+		}
+		if name := filepath.Base(res.Source.Path); name != "" && name != "." {
+			applied = append(applied, name)
+		} else {
+			applied = append(applied, fmt.Sprintf("%05d", res.Source.Version))
+		}
+	}
+	return applied, nil
 }
 
 // Close runs best-effort PRAGMA optimize and closes reader and writer pools without double-closing.

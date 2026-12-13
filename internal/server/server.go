@@ -73,10 +73,7 @@ func NewAPI(mux *http.ServeMux, opts APIOptions) huma.API {
 // NewServer configures global security/observability middlewares, /healthz,
 // Huma JSON API routes, JSON 404 isolation for /api/*, and the SPA/PWA static handler.
 func NewServer(opts Options) (http.Handler, error) {
-	logger := opts.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := EnsureContextLogger(opts.Logger)
 	spa := opts.SPA
 	if spa == nil {
 		spa = http.NotFoundHandler()
@@ -141,7 +138,6 @@ func healthHandler(health HealthChecker, logger *slog.Logger) http.HandlerFunc {
 		if err := health.PingReader(ctx); err != nil {
 			logger.ErrorContext(r.Context(), "healthz database ping failed",
 				slog.Any("error", err),
-				slog.String("request_id", RequestIDFromContext(r.Context())),
 			)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"status":"degraded"}`))

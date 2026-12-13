@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/smoke"
 )
@@ -29,6 +31,8 @@ func export(outPath string) error {
 	api := server.NewAPI(mux, server.APIOptions{})
 
 	smoke.NewHandler(nil, nil).Register(api)
+	radicals.NewHandler(nil, nil).Register(api)
+	kanji.NewHandler(nil, nil).Register(api)
 
 	raw, err := api.OpenAPI().YAML()
 	if err != nil {

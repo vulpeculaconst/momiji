@@ -13,9 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/vulpeculaconst/momiji/internal/buildinfo"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/smoke"
 )
@@ -59,9 +63,19 @@ func run(ctx context.Context, args []string) error {
 		}
 	}()
 
-	if err := database.Migrate(ctx); err != nil {
+	applied, err := database.MigrateApplied(ctx)
+	if err != nil {
 		return err
 	}
+	dbAttrs := []slog.Attr{
+		slog.Int("migrations_applied", len(applied)),
+		slog.Bool("in_memory", cfg.DBPath == ":memory:"),
+		slog.String("db_path", cfg.DBPath),
+	}
+	if len(applied) > 0 {
+		dbAttrs = append(dbAttrs, slog.Any("applied_migrations", applied))
+	}
+	logger.LogAttrs(ctx, slog.LevelInfo, "database ready", dbAttrs...)
 
 	var spaHandler http.Handler
 	if cfg.StaticDir != "" {
@@ -74,6 +88,8 @@ func run(ctx context.Context, args []string) error {
 	}
 
 	smokeHandler := smoke.NewHandler(smoke.NewService(database), logger)
+	radicalsHandler := radicals.NewHandler(radicals.NewService(database), logger)
+	kanjiHandler := kanji.NewHandler(kanji.NewService(database), logger)
 	//nolint:contextcheck // NewServer wires request-time HTTP handlers rather than executing with startup ctx.
 	handler, err := server.NewServer(server.Options{
 		TrustedOrigins: cfg.TrustedOrigins,
@@ -81,7 +97,11 @@ func run(ctx context.Context, args []string) error {
 		SPA:            spaHandler,
 		ExposeOpenAPI:  cfg.ExposeOpenAPI,
 		Logger:         logger,
-		RegisterAPI:    smokeHandler.Register,
+		RegisterAPI: func(api huma.API) {
+			smokeHandler.Register(api)
+			radicalsHandler.Register(api)
+			kanjiHandler.Register(api)
+		},
 	})
 	if err != nil {
 		return err
@@ -151,8 +171,11 @@ func newLogger(cfg config.Config) *slog.Logger {
 	}
 
 	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler
 	if cfg.LogFormat == "text" {
-		return slog.New(slog.NewTextHandler(os.Stdout, opts))
+		handler = slog.NewTextHandler(os.Stdout, opts)
+	} else {
+		handler = slog.NewJSONHandler(os.Stdout, opts)
 	}
-	return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	return slog.New(server.NewContextLogHandler(handler))
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -330,4 +331,110 @@ func TestExplicitOptionsCSRFJSONAndPanicRecovery(t *testing.T) {
 	if !strings.Contains(logBuf.String(), `"msg":"panic recovered"`) || !strings.Contains(logBuf.String(), `"request_id":"`+reqID+`"`) {
 		t.Errorf("panic log missing request_id %q: %s", reqID, logBuf.String())
 	}
+}
+
+func TestAccessLogLevels(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	var logBuf bytes.Buffer
+	handler, err := server.NewServer(server.Options{
+		Health: database,
+		SPA:    server.NewSPAHandler(testSPAFS(), server.SPAOptions{}),
+		Logger: slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		RegisterAPI: func(api huma.API) {
+			huma.Get(api, "/api/v1/ok", func(context.Context, *struct{}) (*struct{}, error) {
+				return &struct{}{}, nil
+			})
+			huma.Post(api, "/api/v1/ok", func(
+				_ context.Context,
+				_ *struct {
+					Body struct {
+						Data string `json:"data"`
+					}
+				},
+			) (*struct{}, error) {
+				return &struct{}{}, nil
+			})
+			huma.Get(api, "/api/v1/boom", func(context.Context, *struct{}) (*struct{}, error) {
+				return nil, huma.Error500InternalServerError("boom")
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+
+	type logEntry struct {
+		Level  string `json:"level"`
+		Msg    string `json:"msg"`
+		Path   string `json:"path"`
+		Status int    `json:"status"`
+	}
+	lastAccessLog := func(t *testing.T) logEntry {
+		t.Helper()
+		lines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
+		for _, line := range slices.Backward(lines) {
+			var entry logEntry
+			if err := json.Unmarshal([]byte(line), &entry); err == nil && entry.Msg == "http request" {
+				return entry
+			}
+		}
+		t.Fatalf("no http request log found in:\n%s", logBuf.String())
+		return logEntry{}
+	}
+
+	checkReq := func(req *http.Request, wantStatus int, wantLevel string) {
+		t.Helper()
+		logBuf.Reset()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != wantStatus {
+			t.Fatalf("%s %s status = %d, want %d", req.Method, req.URL.Path, rec.Code, wantStatus)
+		}
+		entry := lastAccessLog(t)
+		if entry.Level != wantLevel || entry.Status != wantStatus {
+			t.Fatalf("%s %s log = %+v, want level=%s status=%d", req.Method, req.URL.Path, entry, wantLevel, wantStatus)
+		}
+	}
+
+	// Quiet static/health routes log at DEBUG when < 400.
+	checkReq(httptest.NewRequest(http.MethodGet, "/healthz", nil), http.StatusOK, "DEBUG")
+	checkReq(httptest.NewRequest(http.MethodGet, "/assets/app-123.js", nil), http.StatusOK, "DEBUG")
+	checkReq(httptest.NewRequest(http.MethodGet, "/sw.js", nil), http.StatusOK, "DEBUG")
+	checkReq(httptest.NewRequest(http.MethodGet, "/icons/favicon.svg", nil), http.StatusOK, "DEBUG")
+
+	// Normal API 2xx and 404 log at INFO.
+	checkReq(httptest.NewRequest(http.MethodGet, "/api/v1/ok", nil), http.StatusNoContent, "INFO")
+	checkReq(httptest.NewRequest(http.MethodGet, "/api/v1/missing", nil), http.StatusNotFound, "INFO")
+
+	// Security/rate/size rejections (403, 413) log at WARN.
+	csrfReq := httptest.NewRequest(http.MethodPost, "/api/v1/ok", strings.NewReader(`{"data":"x"}`))
+	csrfReq.Host = "localhost:8080"
+	csrfReq.Header.Set("Origin", "https://evil.example")
+	csrfReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	csrfReq.Header.Set("Content-Type", "application/json")
+	checkReq(csrfReq, http.StatusForbidden, "WARN")
+
+	oversized := `{"data":"` + strings.Repeat("a", (1<<20)+64) + `"}`
+	bigReq := httptest.NewRequest(http.MethodPost, "/api/v1/ok", strings.NewReader(oversized))
+	bigReq.Header.Set("Content-Type", "application/json")
+	checkReq(bigReq, http.StatusRequestEntityTooLarge, "WARN")
+
+	// 5xx responses (including degraded /healthz) log at ERROR.
+	checkReq(httptest.NewRequest(http.MethodGet, "/api/v1/boom", nil), http.StatusInternalServerError, "ERROR")
+	if err := database.Close(); err != nil {
+		t.Fatalf("database.Close: %v", err)
+	}
+	checkReq(httptest.NewRequest(http.MethodGet, "/healthz", nil), http.StatusServiceUnavailable, "ERROR")
 }

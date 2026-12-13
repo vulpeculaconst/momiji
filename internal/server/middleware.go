@@ -50,9 +50,7 @@ func RequestID(next http.Handler) http.Handler {
 
 // Logger logs structured request metadata after each HTTP request completes.
 func Logger(log *slog.Logger) Middleware {
-	if log == nil {
-		log = slog.Default()
-	}
+	log = EnsureContextLogger(log)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -60,24 +58,48 @@ func Logger(log *slog.Logger) Middleware {
 			next.ServeHTTP(rw, r)
 
 			durationMS := float64(time.Since(start).Microseconds()) / 1000.0
-			log.InfoContext(r.Context(), "http request",
+			level := accessLogLevel(rw.status, r.URL.Path)
+			log.LogAttrs(r.Context(), level, "http request",
 				slog.String("method", r.Method),
 				slog.String("path", r.URL.Path),
 				slog.Int("status", rw.status),
 				slog.Float64("duration_ms", durationMS),
-				slog.String("request_id", RequestIDFromContext(r.Context())),
 			)
 		})
 	}
+}
+
+func accessLogLevel(status int, path string) slog.Level {
+	switch {
+	case status >= http.StatusInternalServerError:
+		return slog.LevelError
+	case status == http.StatusUnauthorized ||
+		status == http.StatusForbidden ||
+		status == http.StatusRequestEntityTooLarge ||
+		status == http.StatusTooManyRequests:
+		return slog.LevelWarn
+	case status < http.StatusBadRequest && isQuietPath(path):
+		return slog.LevelDebug
+	default:
+		return slog.LevelInfo
+	}
+}
+
+func isQuietPath(p string) bool {
+	switch p {
+	case "/healthz", "/sw.js", "/registerSW.js", "/manifest.webmanifest", "/theme-init.js":
+		return true
+	}
+	return strings.HasPrefix(p, "/assets/") ||
+		strings.HasPrefix(p, "/icons/") ||
+		strings.HasPrefix(p, "/workbox-")
 }
 
 // Recover recovers from downstream handler panics, logs the stack trace, and
 // writes a 500 Internal Server Error response (JSON for /api/* paths) if headers
 // have not yet been sent.
 func Recover(log *slog.Logger) Middleware {
-	if log == nil {
-		log = slog.Default()
-	}
+	log = EnsureContextLogger(log)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rw := &responseRecorder{ResponseWriter: w, status: http.StatusOK}
@@ -90,7 +112,6 @@ func Recover(log *slog.Logger) Middleware {
 					log.ErrorContext(ctx, "panic recovered",
 						slog.Any("panic", p),
 						slog.String("stack", string(debug.Stack())),
-						slog.String("request_id", reqID),
 					)
 					if !rw.wroteHeader {
 						if isAPIPath(r.URL.Path) {
@@ -141,9 +162,7 @@ func SecurityHeaders() Middleware {
 // CrossOriginProtection enforces CSRF checks via Go's stdlib CrossOriginProtection,
 // configuring optional trusted origins and returning a structured JSON 403 error.
 func CrossOriginProtection(trustedOrigins []string, log *slog.Logger) (Middleware, error) {
-	if log == nil {
-		log = slog.Default()
-	}
+	log = EnsureContextLogger(log)
 
 	cop := http.NewCrossOriginProtection()
 	for _, origin := range trustedOrigins {
@@ -159,7 +178,6 @@ func CrossOriginProtection(trustedOrigins []string, log *slog.Logger) (Middlewar
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqID := RequestIDFromContext(r.Context())
 		log.WarnContext(r.Context(), "cross-origin request blocked",
-			slog.String("request_id", reqID),
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.String("origin", r.Header.Get("Origin")),

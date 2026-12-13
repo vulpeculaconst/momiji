@@ -21,12 +21,9 @@ type Handler struct {
 
 // NewHandler constructs a smoke Handler with the given domain service and logger.
 func NewHandler(service *Service, logger *slog.Logger) *Handler {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	return &Handler{
 		service: service,
-		logger:  logger,
+		logger:  server.EnsureContextLogger(logger),
 	}
 }
 
@@ -154,10 +151,15 @@ func (h *Handler) mapDeleteError(ctx context.Context, err error) error {
 
 func (h *Handler) internalError(ctx context.Context, msg string, err error) error {
 	reqID := server.RequestIDFromContext(ctx)
-	h.logger.ErrorContext(ctx, msg,
-		slog.Any("error", err),
-		slog.String("request_id", reqID),
-	)
+	if errors.Is(err, context.Canceled) {
+		h.logger.DebugContext(ctx, "request canceled",
+			slog.String("operation", msg),
+		)
+	} else {
+		h.logger.ErrorContext(ctx, msg,
+			slog.Any("error", err),
+		)
+	}
 	return apierr.New(
 		http.StatusInternalServerError,
 		"internal_error",

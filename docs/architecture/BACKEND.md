@@ -37,12 +37,13 @@ internal/
   2. **Domain / Service (`model.go`, `service.go`)**: Pure Go domain types (`time.Time`) and typed domain errors (`ErrEmptyBody`, `ErrNoteNotFound`). **Zero** `net/http`, `huma`, or JSON tags.
   3. **HTTP Transport (`dto.go`, `handler.go`)**: Owns `huma.NewGroup(api, "/api/v1/...")`, `camelCase` JSON DTOs with ISO-8601 UTC timestamps, explicit domain↔DTO mappers, HTTP status codes, headers (`Location`), and domain-error → `*apierr.APIError` mapping.
 
-### Dependency Policy (Stdlib-First, Review Before Adding)
-- Evaluate the Go standard library (`net/http`, `log/slog`, `embed.FS`, `database/sql`, `context`) first, and **review and justify any new runtime dependency before adding it to `go.mod`**.
+### Dependency Policy (Stdlib-First, Strong Third-Party Libs When Warranted)
+- Prefer the Go standard library (`net/http`, `log/slog`, `embed.FS`, `database/sql`, `context`) first; adopt a strong, well-maintained third-party library whenever it clearly improves on stdlib or fills a gap stdlib does not cover (e.g., `golang.org/x/*`, OIDC/WebAuthn, FSRS, rate limiting). Keep CLI dev tools isolated in `tools.mod` / `golangci-lint.mod`, never `go.mod`.
 - Direct runtime dependencies in `go.mod`:
   1. `modernc.org/sqlite` (pure-Go driver supporting `CGO_ENABLED=0` static builds)
   2. `pressly/goose/v3` (embedded SQL schema migrations via `goose.NewProvider`)
   3. `github.com/danielgtaylor/huma/v2` (OpenAPI 3.1 contract, schema validation, and stdlib `net/http` integration via `humago`)
+  4. `golang.org/x/text` (Unicode NFC normalization for Japanese kanji/reading inputs and search queries)
 - **Never add CLI dev tools to `go.mod`**: `air`, `sqlc`, and `goose` live separately in `tools.mod` (`go tool -modfile=tools.mod <tool>` via `make`); `golangci-lint` v2 lives in isolated `golangci-lint.mod` (`go tool -modfile=golangci-lint.mod golangci-lint`) with `.golangci.yml` enforcing `gofumpt`/`goimports` formatting, `sloglint` (`attr-only`, `no-mixed-args`), and `depguard` rules (`pkg/*` isolation, stdlib-only `pkg/apierr`, pure `model.go`/`service.go`, and `legacy-banned` `io/ioutil`/`github.com/pkg/errors`).
 - **Build Metadata & Versioning (`internal/buildinfo`)**: Release version lives in root `VERSION` (bare SemVer, paired with annotated Git tags `vX.Y.Z`) and is injected at build time via `-ldflags` (`Makefile` and `Containerfile`) with `runtime/debug.ReadBuildInfo()` fallback for `air`/`go build`. Surfaced via `./bin/momiji --version` and startup `slog` only—never used for `isDev` mode branching. OpenAPI `info.version` (`apiVersion = "1.0.0"` in `internal/server/server.go`) stays decoupled from app release versions so `api/openapi.yaml` remains deterministic. Never hand-edit `api/openapi.yaml` or `internal/db/sqlcgen/` — run `make generate` after any SQL, route, or DTO change.
 

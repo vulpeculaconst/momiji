@@ -21,6 +21,84 @@ components:
         - code
         - message
       type: object
+    CreateKanjiBody:
+      additionalProperties: false
+      properties:
+        character:
+          description: Single UTF-8 kanji character
+          type: string
+        components:
+          description: Optional structural components
+          items:
+            $ref: "#/components/schemas/KanjiComponentInputDTO"
+          type: array
+        compositionType:
+          description: Optional Rikusho composition type
+          enum:
+            - pictograph
+            - ideograph
+            - compound_ideograph
+            - phono_semantic
+            - derivative
+            - borrowing
+          type:
+            - string
+            - "null"
+        frequencyRank:
+          description: Optional frequency rank (>= 1)
+          format: int64
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        jlptLevel:
+          description: Optional JLPT level (1=N1 to 5=N5)
+          format: int64
+          maximum: 5
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Optional Joyo school grade (1-8)
+          format: int64
+          maximum: 8
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        kangxiRadicalId:
+          description: Optional public ID of traditional Kangxi radical
+          type:
+            - string
+            - "null"
+        readings:
+          description: At least one reading
+          items:
+            $ref: "#/components/schemas/KanjiReadingInputDTO"
+          type: array
+        strokeCount:
+          description: Stroke count (1-64)
+          format: int64
+          maximum: 64
+          minimum: 1
+          type: integer
+        tags:
+          description: Optional key-value tags
+          items:
+            $ref: "#/components/schemas/KanjiTagDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/KanjiTranslationInputDTO"
+          description: Localized translations keyed by locale (en, de)
+          type: object
+      required:
+        - character
+        - strokeCount
+        - readings
+        - translations
+      type: object
     CreateNoteBody:
       additionalProperties: false
       properties:
@@ -29,6 +107,596 @@ components:
           type: string
       required:
         - body
+      type: object
+    CreateRadicalBody:
+      additionalProperties: false
+      properties:
+        canonicalRadicalId:
+          description: Optional canonical radical public identifier
+          type:
+            - string
+            - "null"
+        character:
+          description: Optional single Unicode character
+          type:
+            - string
+            - "null"
+        japaneseName:
+          description: Optional Japanese name
+          type: string
+        kangxiNumber:
+          description: Optional Kangxi dictionary radical number (1-214)
+          format: int64
+          type:
+            - integer
+            - "null"
+        originKanjiId:
+          description: Optional origin kanji public identifier
+          type:
+            - string
+            - "null"
+        positions:
+          description: Applicable structural positions
+          items:
+            type: string
+          type: array
+        slug:
+          description: Unique ASCII kebab-case slug (1-64 characters)
+          type: string
+        strokeCount:
+          description: Stroke count (1-32)
+          format: int64
+          type: integer
+        tags:
+          description: Optional metadata tags
+          items:
+            $ref: "#/components/schemas/RadicalTagInputDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/RadicalTranslationInputDTO"
+          description: Localized names and mnemonics keyed by locale (en, de)
+          type: object
+      required:
+        - slug
+        - strokeCount
+        - translations
+      type: object
+    DerivedRadicalRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Optional Unicode character
+          type:
+            - string
+            - "null"
+        id:
+          description: Public radical identifier
+          type: string
+        name:
+          description: Locale-resolved radical name
+          type: string
+        slug:
+          description: Radical ASCII slug
+          type: string
+      required:
+        - id
+        - slug
+        - name
+      type: object
+    KangxiRadicalRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Optional Unicode character
+          type:
+            - string
+            - "null"
+        id:
+          description: Public radical identifier
+          type: string
+        kangxiNumber:
+          description: Optional Kangxi radical number (1-214)
+          format: int64
+          type:
+            - integer
+            - "null"
+        name:
+          description: Locale-resolved radical name
+          type: string
+        slug:
+          description: Radical ASCII slug
+          type: string
+      required:
+        - id
+        - slug
+        - name
+      type: object
+    KanjiComponentInputDTO:
+      additionalProperties: false
+      properties:
+        componentId:
+          description: Public ID of the referenced radical or kanji
+          type: string
+        position:
+          description: Optional structural position
+          enum:
+            - hen
+            - tsukuri
+            - kanmuri
+            - ashi
+            - tare
+            - nyou
+            - kamae
+            - inside
+          type:
+            - string
+            - "null"
+        role:
+          description: Structural role
+          enum:
+            - semantic
+            - phonetic
+            - component
+          type: string
+        sortOrder:
+          description: Display sort order (non-negative)
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - componentId
+        - role
+      type: object
+    KanjiComponentRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Optional Unicode character
+          type:
+            - string
+            - "null"
+        componentId:
+          description: Public ID of the referenced radical or kanji
+          type: string
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        kind:
+          description: Kind of lexicon entry
+          enum:
+            - radical
+            - kanji
+          type: string
+        position:
+          description: Optional structural position
+          enum:
+            - hen
+            - tsukuri
+            - kanmuri
+            - ashi
+            - tare
+            - nyou
+            - kamae
+            - inside
+          type:
+            - string
+            - "null"
+        role:
+          description: Structural role
+          enum:
+            - semantic
+            - phonetic
+            - component
+          type: string
+        slug:
+          description: Optional radical slug (present for radical components)
+          type:
+            - string
+            - "null"
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+      required:
+        - componentId
+        - kind
+        - displayName
+        - role
+        - sortOrder
+      type: object
+    KanjiDetailDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Single UTF-8 kanji character
+          type: string
+        codepoint:
+          description: Unicode codepoint (e.g. U+6D77)
+          type: string
+        components:
+          description: Structural components (radicals and kanji)
+          items:
+            $ref: "#/components/schemas/KanjiComponentRefDTO"
+          type: array
+        compositionType:
+          description: Rikusho composition type
+          enum:
+            - pictograph
+            - ideograph
+            - compound_ideograph
+            - phono_semantic
+            - derivative
+            - borrowing
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        derivedRadicals:
+          description: Radicals derived from this kanji
+          items:
+            $ref: "#/components/schemas/DerivedRadicalRefDTO"
+          type: array
+        etymologyNote:
+          description: Locale-resolved etymology note
+          type: string
+        frequencyRank:
+          description: Corpus frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          description: Public Kanji identifier
+          type: string
+        jlptLevel:
+          description: JLPT level (1=N1 to 5=N5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo school grade (1-8)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kangxiRadical:
+          $ref: "#/components/schemas/KangxiRadicalRefDTO"
+          description: Resolved traditional Kangxi radical
+        meaningMnemonic:
+          description: Locale-resolved meaning mnemonic
+          type: string
+        meanings:
+          description: Locale-resolved meanings
+          items:
+            $ref: "#/components/schemas/KanjiMeaningDTO"
+          type: array
+        readingMnemonic:
+          description: Locale-resolved reading mnemonic
+          type: string
+        readings:
+          description: Kanji readings
+          items:
+            $ref: "#/components/schemas/KanjiReadingDTO"
+          type: array
+        resolvedLocale:
+          description: Locale resolved for top-level meanings and mnemonics
+          type: string
+        strokeCount:
+          description: Total stroke count
+          format: int64
+          type: integer
+        tags:
+          description: Key-value metadata tags
+          items:
+            $ref: "#/components/schemas/KanjiTagDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/KanjiTranslationDTO"
+          description: All available translations keyed by locale
+          type: object
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        usedInKanjiCount:
+          description: Number of other kanji using this kanji as a component
+          format: int64
+          type: integer
+      required:
+        - id
+        - character
+        - codepoint
+        - strokeCount
+        - derivedRadicals
+        - readings
+        - components
+        - resolvedLocale
+        - meanings
+        - meaningMnemonic
+        - readingMnemonic
+        - etymologyNote
+        - translations
+        - tags
+        - usedInKanjiCount
+        - createdAt
+        - updatedAt
+      type: object
+    KanjiListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching kanji items
+          items:
+            $ref: "#/components/schemas/KanjiListItemDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        total:
+          description: Total matching kanji across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    KanjiListItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Single UTF-8 kanji character
+          type: string
+        codepoint:
+          description: Unicode codepoint (e.g. U+6D77)
+          type: string
+        compositionType:
+          description: Rikusho composition type
+          enum:
+            - pictograph
+            - ideograph
+            - compound_ideograph
+            - phono_semantic
+            - derivative
+            - borrowing
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        frequencyRank:
+          description: Corpus frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          description: Public Kanji identifier
+          type: string
+        jlptLevel:
+          description: JLPT level (1=N1 to 5=N5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo school grade (1-8)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kangxiRadicalId:
+          description: Public ID of traditional Kangxi radical
+          type:
+            - string
+            - "null"
+        meanings:
+          description: Locale-resolved meanings
+          items:
+            $ref: "#/components/schemas/KanjiMeaningDTO"
+          type: array
+        readings:
+          description: Kanji readings
+          items:
+            $ref: "#/components/schemas/KanjiReadingDTO"
+          type: array
+        resolvedLocale:
+          description: Locale resolved for meanings
+          type: string
+        strokeCount:
+          description: Total stroke count
+          format: int64
+          type: integer
+        tags:
+          description: Key-value metadata tags
+          items:
+            $ref: "#/components/schemas/KanjiTagDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - id
+        - character
+        - codepoint
+        - strokeCount
+        - resolvedLocale
+        - meanings
+        - readings
+        - tags
+        - createdAt
+        - updatedAt
+      type: object
+    KanjiMeaningDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        text:
+          description: Localized kanji meaning
+          type: string
+      required:
+        - text
+        - isPrimary
+        - sortOrder
+      type: object
+    KanjiMeaningInputDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        sortOrder:
+          description: Display sort order (non-negative)
+          format: int64
+          minimum: 0
+          type: integer
+        text:
+          description: Localized kanji meaning
+          type: string
+      required:
+        - text
+      type: object
+    KanjiReadingDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is an official Joyo reading
+          type: boolean
+        isPrimary:
+          description: Whether this is a primary reading
+          type: boolean
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        type:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - type
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - sortOrder
+      type: object
+    KanjiReadingInputDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is an official Joyo reading (defaults to true)
+          type: boolean
+        isPrimary:
+          description: Whether this is a primary reading
+          type: boolean
+        okurigana:
+          description: Optional okurigana suffix
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        sortOrder:
+          description: Display sort order (non-negative)
+          format: int64
+          minimum: 0
+          type: integer
+        type:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - type
+        - reading
+      type: object
+    KanjiTagDTO:
+      additionalProperties: false
+      properties:
+        key:
+          description: Tag key (1-64 characters after trimming)
+          type: string
+        value:
+          description: Tag value (0-128 characters after trimming)
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    KanjiTranslationDTO:
+      additionalProperties: false
+      properties:
+        etymologyNote:
+          description: Etymology note
+          type: string
+        locale:
+          description: Locale code
+          enum:
+            - en
+            - de
+          type: string
+        meaningMnemonic:
+          description: Meaning mnemonic
+          type: string
+        meanings:
+          description: Localized meanings
+          items:
+            $ref: "#/components/schemas/KanjiMeaningDTO"
+          type: array
+        readingMnemonic:
+          description: Reading mnemonic
+          type: string
+      required:
+        - locale
+        - meanings
+        - meaningMnemonic
+        - readingMnemonic
+        - etymologyNote
+      type: object
+    KanjiTranslationInputDTO:
+      additionalProperties: false
+      properties:
+        etymologyNote:
+          description: Optional etymology note
+          type: string
+        meaningMnemonic:
+          description: Optional meaning mnemonic
+          type: string
+        meanings:
+          description: Localized meanings
+          items:
+            $ref: "#/components/schemas/KanjiMeaningInputDTO"
+          type: array
+        readingMnemonic:
+          description: Optional reading mnemonic
+          type: string
+      required:
+        - meanings
       type: object
     NoteDTO:
       additionalProperties: false
@@ -65,6 +733,428 @@ components:
         - items
         - total
       type: object
+    PatchKanjiBody:
+      additionalProperties: false
+      properties:
+        character:
+          description: Single UTF-8 kanji character
+          type: string
+        components:
+          description: Atomic replacement list of components
+          items:
+            $ref: "#/components/schemas/KanjiComponentInputDTO"
+          type: array
+        compositionType:
+          description: Rikusho composition type (null to clear)
+          enum:
+            - pictograph
+            - ideograph
+            - compound_ideograph
+            - phono_semantic
+            - derivative
+            - borrowing
+          type:
+            - string
+            - "null"
+        frequencyRank:
+          description: Frequency rank >= 1 (null to clear)
+          format: int64
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        jlptLevel:
+          description: JLPT level 1-5 (null to clear)
+          format: int64
+          maximum: 5
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo school grade 1-8 (null to clear)
+          format: int64
+          maximum: 8
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        kangxiRadicalId:
+          description: Public ID of traditional Kangxi radical (null to clear)
+          type:
+            - string
+            - "null"
+        readings:
+          description: Atomic replacement list of readings
+          items:
+            $ref: "#/components/schemas/KanjiReadingInputDTO"
+          type: array
+        strokeCount:
+          description: Stroke count (1-64)
+          format: int64
+          maximum: 64
+          minimum: 1
+          type: integer
+        tags:
+          description: Atomic replacement list of tags
+          items:
+            $ref: "#/components/schemas/KanjiTagDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/KanjiTranslationInputDTO"
+          description: Atomic replacement map of translations
+          type: object
+      type: object
+    PatchRadicalBody:
+      additionalProperties: false
+      properties:
+        canonicalRadicalId:
+          description: Canonical radical public identifier, or null to clear
+          type:
+            - string
+            - "null"
+        character:
+          description: Single Unicode character, or null to clear
+          type:
+            - string
+            - "null"
+        japaneseName:
+          description: Japanese name (empty string clears)
+          type: string
+        kangxiNumber:
+          description: Kangxi dictionary radical number (1-214), or null to clear
+          format: int64
+          type:
+            - integer
+            - "null"
+        originKanjiId:
+          description: Origin kanji public identifier, or null to clear
+          type:
+            - string
+            - "null"
+        positions:
+          description: Replaces all structural positions when provided
+          items:
+            type: string
+          type: array
+        slug:
+          description: Unique ASCII kebab-case slug (1-64 characters)
+          type: string
+        strokeCount:
+          description: Stroke count (1-32)
+          format: int64
+          type: integer
+        tags:
+          description: Replaces all metadata tags when provided
+          items:
+            $ref: "#/components/schemas/RadicalTagInputDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/RadicalTranslationInputDTO"
+          description: Replaces all localized translations when provided
+          type: object
+      type: object
+    RadicalDetailDTO:
+      additionalProperties: false
+      properties:
+        canonicalRadicalId:
+          description: Canonical radical public identifier for variants
+          type:
+            - string
+            - "null"
+        character:
+          description: Radical character, if any
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        id:
+          description: Radical public identifier
+          type: string
+        japaneseName:
+          description: Japanese name
+          type: string
+        kangxiNumber:
+          description: Kangxi dictionary radical number (1-214), if applicable
+          format: int64
+          type:
+            - integer
+            - "null"
+        mnemonic:
+          description: Localized mnemonic
+          type: string
+        name:
+          description: Localized radical name
+          type: string
+        originKanji:
+          $ref: "#/components/schemas/RadicalOriginKanjiRefDTO"
+          description: Origin kanji summary if this radical derives from a kanji
+        positions:
+          description: Applicable structural positions
+          items:
+            type: string
+          type: array
+        resolvedLocale:
+          description: Locale resolved for name and mnemonic
+          type: string
+        slug:
+          description: Unique ASCII kebab-case slug
+          type: string
+        strokeCount:
+          description: Stroke count (1-32)
+          format: int64
+          type: integer
+        tags:
+          description: Metadata tags
+          items:
+            $ref: "#/components/schemas/RadicalTagDTO"
+          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/RadicalTranslationDTO"
+          description: All localized translations keyed by locale
+          type: object
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        usedInKanjiCount:
+          description: Number of kanji referencing this radical
+          format: int64
+          type: integer
+        variants:
+          description: Variant radicals referencing this radical as canonical
+          items:
+            $ref: "#/components/schemas/RadicalVariantDTO"
+          type: array
+      required:
+        - id
+        - slug
+        - character
+        - kangxiNumber
+        - canonicalRadicalId
+        - strokeCount
+        - japaneseName
+        - positions
+        - resolvedLocale
+        - name
+        - mnemonic
+        - translations
+        - variants
+        - tags
+        - usedInKanjiCount
+        - createdAt
+        - updatedAt
+      type: object
+    RadicalListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Radicals matching the filter
+          items:
+            $ref: "#/components/schemas/RadicalListItemDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        total:
+          description: Total number of matching radicals across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    RadicalListItemDTO:
+      additionalProperties: false
+      properties:
+        canonicalRadicalId:
+          description: Canonical radical public identifier for variants
+          type:
+            - string
+            - "null"
+        character:
+          description: Radical character, if any
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        id:
+          description: Radical public identifier
+          type: string
+        japaneseName:
+          description: Japanese name
+          type: string
+        kangxiNumber:
+          description: Kangxi dictionary radical number (1-214), if applicable
+          format: int64
+          type:
+            - integer
+            - "null"
+        mnemonic:
+          description: Localized mnemonic
+          type: string
+        name:
+          description: Localized radical name
+          type: string
+        positions:
+          description: Applicable structural positions
+          items:
+            type: string
+          type: array
+        resolvedLocale:
+          description: Locale resolved for name and mnemonic
+          type: string
+        slug:
+          description: Unique ASCII kebab-case slug
+          type: string
+        strokeCount:
+          description: Stroke count (1-32)
+          format: int64
+          type: integer
+        tags:
+          description: Metadata tags
+          items:
+            $ref: "#/components/schemas/RadicalTagDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - id
+        - slug
+        - character
+        - kangxiNumber
+        - canonicalRadicalId
+        - strokeCount
+        - japaneseName
+        - positions
+        - resolvedLocale
+        - name
+        - mnemonic
+        - tags
+        - createdAt
+        - updatedAt
+      type: object
+    RadicalOriginKanjiRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Origin kanji character
+          type: string
+        id:
+          description: Origin kanji public identifier
+          type: string
+        strokeCount:
+          description: Origin kanji stroke count
+          format: int64
+          type: integer
+      required:
+        - id
+        - character
+        - strokeCount
+      type: object
+    RadicalTagDTO:
+      additionalProperties: false
+      properties:
+        key:
+          description: Tag key
+          type: string
+        value:
+          description: Tag value (empty string for flag-style tags)
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    RadicalTagInputDTO:
+      additionalProperties: false
+      properties:
+        key:
+          description: Tag key (1-64 characters after trimming)
+          type: string
+        value:
+          description: Optional tag value (0-128 characters after trimming)
+          type: string
+      required:
+        - key
+      type: object
+    RadicalTranslationDTO:
+      additionalProperties: false
+      properties:
+        mnemonic:
+          description: Localized mnemonic
+          type: string
+        name:
+          description: Localized radical name
+          type: string
+      required:
+        - name
+        - mnemonic
+      type: object
+    RadicalTranslationInputDTO:
+      additionalProperties: false
+      properties:
+        mnemonic:
+          description: Optional localized mnemonic
+          type: string
+        name:
+          description: Localized radical name (required, non-empty)
+          type: string
+      required:
+        - name
+      type: object
+    RadicalVariantDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Variant radical character, if any
+          type:
+            - string
+            - "null"
+        id:
+          description: Variant radical public identifier
+          type: string
+        japaneseName:
+          description: Variant Japanese name
+          type: string
+        name:
+          description: Localized variant name
+          type: string
+        positions:
+          description: Applicable structural positions for this variant
+          items:
+            type: string
+          type: array
+        resolvedLocale:
+          description: Locale resolved for the variant name
+          type: string
+        slug:
+          description: Variant radical slug
+          type: string
+        strokeCount:
+          description: Variant radical stroke count
+          format: int64
+          type: integer
+      required:
+        - id
+        - slug
+        - character
+        - strokeCount
+        - japaneseName
+        - resolvedLocale
+        - name
+        - positions
+      type: object
     ValidationIssue:
       additionalProperties: false
       properties:
@@ -86,6 +1176,783 @@ info:
   version: 1.0.0
 openapi: 3.1.0
 paths:
+  /api/v1/kanji:
+    get:
+      description: Returns a filtered, sorted, cursor-paginated list of kanji.
+      operationId: listKanji
+      parameters:
+        - description: Display locale (de falls back to en)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale (de falls back to en)
+            enum:
+              - en
+              - de
+            type: string
+        - description: Search across character, readings, and meanings
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Search across character, readings, and meanings
+            type: string
+        - description: Exact kanji character filter
+          explode: false
+          in: query
+          name: character
+          schema:
+            description: Exact kanji character filter
+            type: string
+        - description: Filter by Kangxi radical, direct component, or canonical radical (matches variants)
+          explode: false
+          in: query
+          name: radicalId
+          schema:
+            description: Filter by Kangxi radical, direct component, or canonical radical (matches variants)
+            type: string
+        - description: Filter by direct component public ID (radical or kanji)
+          explode: false
+          in: query
+          name: componentId
+          schema:
+            description: Filter by direct component public ID (radical or kanji)
+            type: string
+        - description: Filter by phonetic component public ID
+          explode: false
+          in: query
+          name: phoneticId
+          schema:
+            description: Filter by phonetic component public ID
+            type: string
+        - description: Filter by JLPT level (1=N1 to 5=N5)
+          explode: false
+          in: query
+          name: jlpt
+          schema:
+            description: Filter by JLPT level (1=N1 to 5=N5)
+            format: int64
+            maximum: 5
+            minimum: 1
+            type: integer
+        - description: Filter by Joyo school grade (1-8)
+          explode: false
+          in: query
+          name: grade
+          schema:
+            description: Filter by Joyo school grade (1-8)
+            format: int64
+            maximum: 8
+            minimum: 1
+            type: integer
+        - description: Minimum stroke count
+          explode: false
+          in: query
+          name: minStrokes
+          schema:
+            description: Minimum stroke count
+            format: int64
+            maximum: 64
+            minimum: 1
+            type: integer
+        - description: Maximum stroke count
+          explode: false
+          in: query
+          name: maxStrokes
+          schema:
+            description: Maximum stroke count
+            format: int64
+            maximum: 64
+            minimum: 1
+            type: integer
+        - description: Filter by Rikusho composition type
+          explode: false
+          in: query
+          name: compositionType
+          schema:
+            description: Filter by Rikusho composition type
+            enum:
+              - pictograph
+              - ideograph
+              - compound_ideograph
+              - phono_semantic
+              - derivative
+              - borrowing
+            type: string
+        - description: Filter by tag key
+          explode: false
+          in: query
+          name: tagKey
+          schema:
+            description: Filter by tag key
+            type: string
+        - description: Filter by tag value
+          explode: false
+          in: query
+          name: tagValue
+          schema:
+            description: Filter by tag value
+            type: string
+        - description: Sort order
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: id
+            description: Sort order
+            enum:
+              - id
+              - strokes
+              - jlpt
+              - frequency
+            type: string
+        - description: Maximum items per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum items per page
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanjiListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: List kanji
+      tags:
+        - kanji
+    post:
+      description: Validates and stores a new kanji with readings, components, localized meanings/mnemonics, and tags.
+      operationId: createKanji
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKanjiBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanjiDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created kanji
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Create kanji
+      tags:
+        - kanji
+  /api/v1/kanji/{kanjiId}:
+    delete:
+      description: Deletes a kanji by its public identifier if it is not referenced by another lexicon entry.
+      operationId: deleteKanji
+      parameters:
+        - description: Public Kanji identifier
+          in: path
+          name: kanjiId
+          required: true
+          schema:
+            description: Public Kanji identifier
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Delete kanji
+      tags:
+        - kanji
+    get:
+      description: Returns full detail for a kanji including resolved components, Kangxi radical, derived radicals, and all translations.
+      operationId: getKanji
+      parameters:
+        - description: Public Kanji identifier
+          in: path
+          name: kanjiId
+          required: true
+          schema:
+            description: Public Kanji identifier
+            type: string
+        - description: Display locale (de falls back to en)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale (de falls back to en)
+            enum:
+              - en
+              - de
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanjiDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Get kanji detail
+      tags:
+        - kanji
+    patch:
+      description: Partially updates a kanji's scalar fields and/or atomically replaces provided nested collections.
+      operationId: patchKanji
+      parameters:
+        - description: Public Kanji identifier
+          in: path
+          name: kanjiId
+          required: true
+          schema:
+            description: Public Kanji identifier
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchKanjiBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanjiDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Update kanji
+      tags:
+        - kanji
+  /api/v1/radicals:
+    get:
+      description: Returns a cursor-paginated list of radicals matching optional filters with locale fallback.
+      operationId: listRadicals
+      parameters:
+        - description: Preferred content locale (falls back to en when de is unavailable)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Preferred content locale (falls back to en when de is unavailable)
+            enum:
+              - en
+              - de
+            type: string
+        - description: Search query matching slug, character, Japanese name, or localized name
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Search query matching slug, character, Japanese name, or localized name
+            type: string
+        - description: Filter by exact Kangxi radical number (1-214)
+          explode: false
+          in: query
+          name: kangxiNumber
+          schema:
+            description: Filter by exact Kangxi radical number (1-214)
+            format: int64
+            maximum: 214
+            minimum: 1
+            type: integer
+        - description: When true, return only Kangxi radicals
+          explode: false
+          in: query
+          name: kangxiOnly
+          schema:
+            description: When true, return only Kangxi radicals
+            type: boolean
+        - description: Filter by exact stroke count (1-32)
+          explode: false
+          in: query
+          name: strokes
+          schema:
+            description: Filter by exact stroke count (1-32)
+            format: int64
+            maximum: 32
+            minimum: 1
+            type: integer
+        - description: Filter by structural position
+          explode: false
+          in: query
+          name: position
+          schema:
+            description: Filter by structural position
+            enum:
+              - hen
+              - tsukuri
+              - kanmuri
+              - ashi
+              - tare
+              - nyou
+              - kamae
+              - standalone
+            type: string
+        - description: Filter variants belonging to this canonical radical public ID
+          explode: false
+          in: query
+          name: canonicalRadicalId
+          schema:
+            description: Filter variants belonging to this canonical radical public ID
+            type: string
+        - description: Filter by metadata tag key
+          explode: false
+          in: query
+          name: tagKey
+          schema:
+            description: Filter by metadata tag key
+            type: string
+        - description: Filter by metadata tag value
+          explode: false
+          in: query
+          name: tagValue
+          schema:
+            description: Filter by metadata tag value
+            type: string
+        - description: Maximum items per page (1-100)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum items per page (1-100)
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Opaque pagination cursor from a previous list response
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque pagination cursor from a previous list response
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadicalListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: List radicals
+      tags:
+        - radicals
+    post:
+      description: Validates and creates a new radical along with its positions, translations, tags, and optional origin kanji link.
+      operationId: createRadical
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRadicalBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadicalDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created radical
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Create radical
+      tags:
+        - radicals
+  /api/v1/radicals/{radicalId}:
+    delete:
+      description: Deletes a radical if no variants or kanji entries reference it.
+      operationId: deleteRadical
+      parameters:
+        - description: Radical public identifier
+          in: path
+          name: radicalId
+          required: true
+          schema:
+            description: Radical public identifier
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Delete radical
+      tags:
+        - radicals
+    get:
+      description: Returns full detail for a single radical including translations, variants, origin kanji, tags, and usage count.
+      operationId: getRadical
+      parameters:
+        - description: Radical public identifier
+          in: path
+          name: radicalId
+          required: true
+          schema:
+            description: Radical public identifier
+            type: string
+        - description: Preferred content locale (falls back to en when de is unavailable)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Preferred content locale (falls back to en when de is unavailable)
+            enum:
+              - en
+              - de
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadicalDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Get radical
+      tags:
+        - radicals
+    patch:
+      description: Partially updates a radical. Omitted fields remain unchanged; explicit null clears nullable scalar fields.
+      operationId: patchRadical
+      parameters:
+        - description: Radical public identifier
+          in: path
+          name: radicalId
+          required: true
+          schema:
+            description: Radical public identifier
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchRadicalBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadicalDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Update radical
+      tags:
+        - radicals
   /api/v1/smoke/notes:
     get:
       description: Returns up to 50 smoke notes ordered newest-first.

@@ -1,0 +1,1295 @@
+package kanji_test
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
+)
+
+type apiErrorResp struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	RequestID string `json:"requestId"`
+	Issues    []struct {
+		Field  string         `json:"field"`
+		Code   string         `json:"code"`
+		Params map[string]any `json:"params"`
+	} `json:"issues"`
+}
+
+func newKanjiTestServer(t *testing.T) (http.Handler, *db.DB) {
+	t.Helper()
+	ctx := t.Context()
+
+	dbPath := filepath.Join(t.TempDir(), "kanji_test.db")
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	logger := slog.New(slog.DiscardHandler)
+	h := kanji.NewHandler(kanji.NewService(database), logger)
+	srv, err := server.NewServer(server.Options{
+		Health:      database,
+		Logger:      logger,
+		RegisterAPI: h.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+	return srv, database
+}
+
+func doJSON(t *testing.T, handler http.Handler, method, target string, payload any) *httptest.ResponseRecorder {
+	t.Helper()
+	var bodyReader *bytes.Reader
+	if payload != nil {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		bodyReader = bytes.NewReader(raw)
+	} else {
+		bodyReader = bytes.NewReader(nil)
+	}
+
+	req := httptest.NewRequest(method, target, bodyReader)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func doRawJSON(t *testing.T, handler http.Handler, method, target, rawJSON string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, target, strings.NewReader(rawJSON))
+	req.Header.Set("Content-Type", "application/json")
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type seedRadicalOpts struct {
+	slug         string
+	char         string
+	kangxiNum    int64
+	canonicalID  int64
+	strokeCount  int64
+	japaneseName string
+	nameEn       string
+	nameDe       string
+}
+
+func seedRadical(t *testing.T, database *db.DB, opts seedRadicalOpts) (int64, string) {
+	t.Helper()
+	pubID, err := publicid.New()
+	if err != nil {
+		t.Fatalf("publicid.New: %v", err)
+	}
+	var internalID int64
+	err = database.WriteTx(t.Context(), func(q *sqlcgen.Queries) error {
+		le, err := q.CreateLexiconEntry(t.Context(), sqlcgen.CreateLexiconEntryParams{
+			PublicID: pubID,
+			Kind:     "radical",
+		})
+		if err != nil {
+			return err
+		}
+		internalID = le.ID
+
+		var char sql.NullString
+		if opts.char != "" {
+			char = sql.NullString{String: opts.char, Valid: true}
+		}
+		var kangxi sql.NullInt64
+		if opts.kangxiNum > 0 {
+			kangxi = sql.NullInt64{Int64: opts.kangxiNum, Valid: true}
+		}
+		var canonical sql.NullInt64
+		if opts.canonicalID > 0 {
+			canonical = sql.NullInt64{Int64: opts.canonicalID, Valid: true}
+		}
+
+		if _, err := q.CreateRadical(t.Context(), sqlcgen.CreateRadicalParams{
+			ID:                 le.ID,
+			Slug:               opts.slug,
+			Character:          char,
+			KangxiNumber:       kangxi,
+			CanonicalRadicalID: canonical,
+			StrokeCount:        opts.strokeCount,
+			JapaneseName:       opts.japaneseName,
+		}); err != nil {
+			return err
+		}
+		if opts.nameEn != "" {
+			if _, err := q.UpsertRadicalTranslation(t.Context(), sqlcgen.UpsertRadicalTranslationParams{
+				RadicalID: le.ID,
+				Locale:    "en",
+				Name:      opts.nameEn,
+				Mnemonic:  "",
+			}); err != nil {
+				return err
+			}
+		}
+		if opts.nameDe != "" {
+			if _, err := q.UpsertRadicalTranslation(t.Context(), sqlcgen.UpsertRadicalTranslationParams{
+				RadicalID: le.ID,
+				Locale:    "de",
+				Name:      opts.nameDe,
+				Mnemonic:  "",
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("seedRadical(%s): %v", opts.slug, err)
+	}
+	return internalID, pubID
+}
+
+func linkRadicalOriginKanji(t *testing.T, database *db.DB, radicalID int64, kanjiPublicID string) {
+	t.Helper()
+	err := database.WriteTx(t.Context(), func(q *sqlcgen.Queries) error {
+		k, err := q.GetKanjiByPublicID(t.Context(), kanjiPublicID)
+		if err != nil {
+			return err
+		}
+		_, err = q.UpsertRadicalOriginKanji(t.Context(), sqlcgen.UpsertRadicalOriginKanjiParams{
+			RadicalID: radicalID,
+			KanjiID:   k.ID,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("linkRadicalOriginKanji: %v", err)
+	}
+}
+
+func mustCreateKanji(t *testing.T, handler http.Handler, payload map[string]any) kanji.KanjiDetailDTO {
+	t.Helper()
+	rec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", payload)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/kanji status = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+	var dto kanji.KanjiDetailDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+		t.Fatalf("unmarshal 201 kanji: %v", err)
+	}
+	wantLoc := "/api/v1/kanji/" + dto.ID
+	if loc := rec.Header().Get("Location"); loc != wantLoc {
+		t.Fatalf("Location = %q, want %q", loc, wantLoc)
+	}
+	if !publicid.IsValid(dto.ID) {
+		t.Fatalf("created kanji ID %q is not a valid publicid", dto.ID)
+	}
+	return dto
+}
+
+func TestKanjiCRUDDecompositionBilingualAndFilters(t *testing.T) {
+	handler, database := newKanjiTestServer(t)
+
+	// 1. Initial empty list returns non-null items array and total 0.
+	emptyRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji", nil)
+	if emptyRec.Code != http.StatusOK {
+		t.Fatalf("initial GET /api/v1/kanji status = %d, want 200; body=%s", emptyRec.Code, emptyRec.Body.String())
+	}
+	if cc := emptyRec.Header().Get("Cache-Control"); cc != "private, no-store" {
+		t.Errorf("Cache-Control = %q, want private, no-store", cc)
+	}
+	if !strings.Contains(emptyRec.Body.String(), `"items":[]`) {
+		t.Fatalf("expected non-null empty items array, got %s", emptyRec.Body.String())
+	}
+
+	// Seed radicals: 水 (canonical, Kangxi #85), 氵 (variant of 水), 木 (Kangxi #75).
+	radWaterID, radWaterPub := seedRadical(t, database, seedRadicalOpts{
+		slug:         "water",
+		char:         "水",
+		kangxiNum:    85,
+		strokeCount:  4,
+		japaneseName: "みず",
+		nameEn:       "Water",
+		nameDe:       "Wasser",
+	})
+	radSanzuiID, radSanzuiPub := seedRadical(t, database, seedRadicalOpts{
+		slug:         "sanzui",
+		char:         "氵",
+		canonicalID:  radWaterID,
+		strokeCount:  3,
+		japaneseName: "さんずい",
+		nameEn:       "Water (left)",
+		nameDe:       "Wasser (links)",
+	})
+	_, radTreePub := seedRadical(t, database, seedRadicalOpts{
+		slug:         "tree",
+		char:         "木",
+		kangxiNum:    75,
+		strokeCount:  4,
+		japaneseName: "き",
+		nameEn:       "Tree",
+		nameDe:       "Baum",
+	})
+
+	// Create Kanji fixtures:
+	// 水 (pictograph, derived radicals: 水 & 氵)
+	kWater := mustCreateKanji(t, handler, map[string]any{
+		"character":       "水",
+		"strokeCount":     4,
+		"kangxiRadicalId": radWaterPub,
+		"jlptLevel":       5,
+		"joyoGrade":       1,
+		"frequencyRank":   223,
+		"compositionType": "pictograph",
+		"readings": []map[string]any{
+			{"type": "on", "reading": "スイ", "isPrimary": true, "sortOrder": 0},
+			{"type": "kun", "reading": "みず", "isPrimary": true, "sortOrder": 0},
+			{"type": "nanori", "reading": "み", "isJoyo": false, "sortOrder": 0},
+			// Duplicate reading should be deduplicated cleanly.
+			{"type": "on", "reading": "スイ", "isPrimary": false, "sortOrder": 5},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "water", "isPrimary": true, "sortOrder": 0}},
+				"meaningMnemonic": "Flowing stream.",
+			},
+			"de": map[string]any{
+				"meanings": []map[string]any{{"text": "Wasser", "isPrimary": true, "sortOrder": 0}},
+			},
+		},
+		"tags": []map[string]any{
+			{"key": "genki", "value": "ch5"},
+			{"key": "genki", "value": "ch5"}, // duplicate deduped
+		},
+	})
+	linkRadicalOriginKanji(t, database, radWaterID, kWater.ID)
+	linkRadicalOriginKanji(t, database, radSanzuiID, kWater.ID)
+
+	if kWater.Codepoint != "U+6C34" {
+		t.Fatalf("水 codepoint = %q, want U+6C34", kWater.Codepoint)
+	}
+	if len(kWater.Readings) != 3 {
+		t.Fatalf("水 readings count = %d (want 3 after dedupe): %+v", len(kWater.Readings), kWater.Readings)
+	}
+	if len(kWater.Tags) != 1 {
+		t.Fatalf("水 tags count = %d (want 1 after dedupe): %+v", len(kWater.Tags), kWater.Tags)
+	}
+
+	// Verify Water's German-only-meanings locale did NOT need a placeholder kanji_translations row.
+	waterRow, err := database.ReadQueries().GetKanjiByPublicID(t.Context(), kWater.ID)
+	if err != nil {
+		t.Fatalf("GetKanjiByPublicID(水): %v", err)
+	}
+	waterTransRows, err := database.ReadQueries().ListKanjiTranslations(t.Context(), waterRow.ID)
+	if err != nil {
+		t.Fatalf("ListKanjiTranslations(水): %v", err)
+	}
+	if len(waterTransRows) != 1 || waterTransRows[0].Locale != "en" {
+		t.Fatalf("expected only en row in kanji_translations when de has empty mnemonics, got %+v", waterTransRows)
+	}
+
+	// 毎 (every)
+	kEvery := mustCreateKanji(t, handler, map[string]any{
+		"character":     "毎",
+		"strokeCount":   6,
+		"jlptLevel":     5,
+		"joyoGrade":     2,
+		"frequencyRank": 436,
+		"readings": []map[string]any{
+			{"type": "on", "reading": "マイ", "isPrimary": true},
+			{"type": "kun", "reading": "ごと", "okurigana": "に", "isPrimary": false},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings": []map[string]any{{"text": "every", "isPrimary": true}},
+			},
+		},
+		"tags": []map[string]any{
+			{"key": "genki", "value": "ch4"},
+		},
+	})
+
+	// 海 (sea): components 氵 (variant of 水, semantic, hen) + 毎 (phonetic, tsukuri).
+	// Intentionally omit kangxiRadicalId so ?radicalId=<水> proves variant matching via kanji_components!
+	kSea := mustCreateKanji(t, handler, map[string]any{
+		"character":       "海",
+		"strokeCount":     9,
+		"jlptLevel":       4,
+		"joyoGrade":       2,
+		"frequencyRank":   200,
+		"compositionType": "phono_semantic",
+		"readings": []map[string]any{
+			{"type": "on", "reading": "カイ", "isPrimary": true},
+			{"type": "kun", "reading": "うみ", "isPrimary": true},
+		},
+		"components": []map[string]any{
+			{"componentId": radSanzuiPub, "role": "semantic", "position": "hen", "sortOrder": 0},
+			{"componentId": kEvery.ID, "role": "phonetic", "position": "tsukuri", "sortOrder": 1},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "sea", "isPrimary": true, "sortOrder": 0}, {"text": "ocean", "sortOrder": 1}},
+				"meaningMnemonic": "Every day by the water is the sea.",
+				"readingMnemonic": "Kai swims in the umi.",
+				"etymologyNote":   "氵 (water) + 毎 (phonetic)",
+			},
+			"de": map[string]any{
+				"meanings":        []map[string]any{{"text": "Meer", "isPrimary": true, "sortOrder": 0}},
+				"meaningMnemonic": "Jeden Tag am Wasser ist das Meer.",
+			},
+		},
+		"tags": []map[string]any{
+			{"key": "genki", "value": "ch5"},
+			{"key": "theme", "value": "nature"},
+		},
+	})
+
+	// 音 (sound)
+	kSound := mustCreateKanji(t, handler, map[string]any{
+		"character":     "音",
+		"strokeCount":   9,
+		"jlptLevel":     4,
+		"joyoGrade":     1,
+		"frequencyRank": 491,
+		"readings": []map[string]any{
+			{"type": "on", "reading": "オン", "isPrimary": true},
+			{"type": "kun", "reading": "おと", "isPrimary": true},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings": []map[string]any{{"text": "sound", "isPrimary": true}},
+			},
+		},
+	})
+
+	// 郷 (hometown)
+	kHometown := mustCreateKanji(t, handler, map[string]any{
+		"character":     "郷",
+		"strokeCount":   11,
+		"jlptLevel":     1,
+		"joyoGrade":     8,
+		"frequencyRank": 1200,
+		"readings": []map[string]any{
+			{"type": "on", "reading": "キョウ", "isPrimary": true},
+			{"type": "kun", "reading": "さと"},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings": []map[string]any{{"text": "hometown", "isPrimary": true}},
+			},
+		},
+	})
+
+	// 響 (echo): phono_semantic, components 郷 (phonetic, kanmuri) + 音 (semantic, ashi).
+	// English-only translation to verify de -> en fallback!
+	kEcho := mustCreateKanji(t, handler, map[string]any{
+		"character":       "響",
+		"strokeCount":     20,
+		"jlptLevel":       1,
+		"joyoGrade":       8,
+		"compositionType": "phono_semantic",
+		"readings": []map[string]any{
+			{"type": "on", "reading": "キョウ", "isPrimary": true},
+			{"type": "kun", "reading": "ひび", "okurigana": "く", "isPrimary": true},
+		},
+		"components": []map[string]any{
+			{"componentId": kHometown.ID, "role": "phonetic", "position": "kanmuri", "sortOrder": 0},
+			{"componentId": kSound.ID, "role": "semantic", "position": "ashi", "sortOrder": 1},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "echo", "isPrimary": true}, {"text": "resound", "sortOrder": 1}},
+				"meaningMnemonic": "Sound echoing across your hometown.",
+			},
+		},
+		"tags": []map[string]any{
+			{"key": "book", "value": "tobira"},
+		},
+	})
+
+	// 木 & 林 (compound_ideograph, component without position)
+	kTree := mustCreateKanji(t, handler, map[string]any{
+		"character":       "木",
+		"strokeCount":     4,
+		"kangxiRadicalId": radTreePub,
+		"jlptLevel":       5,
+		"joyoGrade":       1,
+		"frequencyRank":   317,
+		"compositionType": "pictograph",
+		"readings": []map[string]any{
+			{"type": "on", "reading": "モク", "isPrimary": true},
+			{"type": "kun", "reading": "き", "isPrimary": true},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "tree", "isPrimary": true}}},
+			"de": map[string]any{"meanings": []map[string]any{{"text": "Baum", "isPrimary": true}}},
+		},
+	})
+
+	kGrove := mustCreateKanji(t, handler, map[string]any{
+		"character":       "林",
+		"strokeCount":     8,
+		"kangxiRadicalId": radTreePub,
+		"jlptLevel":       3,
+		"joyoGrade":       1,
+		"compositionType": "compound_ideograph",
+		"readings": []map[string]any{
+			{"type": "on", "reading": "リン", "isPrimary": true},
+			{"type": "kun", "reading": "はやし", "isPrimary": true},
+		},
+		"components": []map[string]any{
+			{"componentId": kTree.ID, "role": "component", "sortOrder": 0}, // no position
+		},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "grove", "isPrimary": true}}},
+		},
+	})
+
+	// 2. Detail check on 水 (locale=de): kangxiRadical + derivedRadicals[] + full translations map.
+	waterDeRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kWater.ID+"?locale=de", nil)
+	if waterDeRec.Code != http.StatusOK {
+		t.Fatalf("GET 水?locale=de status = %d; body=%s", waterDeRec.Code, waterDeRec.Body.String())
+	}
+	var waterDetail kanji.KanjiDetailDTO
+	if err := json.Unmarshal(waterDeRec.Body.Bytes(), &waterDetail); err != nil {
+		t.Fatalf("unmarshal 水 detail: %v", err)
+	}
+	if waterDetail.ResolvedLocale != "de" || len(waterDetail.Meanings) != 1 || waterDetail.Meanings[0].Text != "Wasser" {
+		t.Fatalf("unexpected 水 de resolved meanings: locale=%q meanings=%+v", waterDetail.ResolvedLocale, waterDetail.Meanings)
+	}
+	if waterDetail.KangxiRadical == nil || waterDetail.KangxiRadical.ID != radWaterPub || waterDetail.KangxiRadical.Name != "Wasser" {
+		t.Fatalf("unexpected 水 kangxiRadical: %+v", waterDetail.KangxiRadical)
+	}
+	if len(waterDetail.DerivedRadicals) != 2 {
+		t.Fatalf("expected 2 derivedRadicals on 水 (水 and 氵), got %+v", waterDetail.DerivedRadicals)
+	}
+	if _, hasEn := waterDetail.Translations["en"]; !hasEn {
+		t.Fatalf("expected en in 水 translations map: %+v", waterDetail.Translations)
+	}
+	if _, hasDe := waterDetail.Translations["de"]; !hasDe {
+		t.Fatalf("expected de in 水 translations map: %+v", waterDetail.Translations)
+	}
+
+	// 3. Bilingual de -> en fallback on 響 (detail + list).
+	echoDeRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kEcho.ID+"?locale=de", nil)
+	if echoDeRec.Code != http.StatusOK {
+		t.Fatalf("GET 響?locale=de status = %d; body=%s", echoDeRec.Code, echoDeRec.Body.String())
+	}
+	var echoDetail kanji.KanjiDetailDTO
+	if err := json.Unmarshal(echoDeRec.Body.Bytes(), &echoDetail); err != nil {
+		t.Fatalf("unmarshal 響 detail: %v", err)
+	}
+	if echoDetail.ResolvedLocale != "en" || len(echoDetail.Meanings) != 2 || echoDetail.Meanings[0].Text != "echo" {
+		t.Fatalf("expected de->en fallback on 響 detail, got locale=%q meanings=%+v", echoDetail.ResolvedLocale, echoDetail.Meanings)
+	}
+	if echoDetail.MeaningMnemonic != "Sound echoing across your hometown." {
+		t.Fatalf("expected fallback meaningMnemonic on 響, got %q", echoDetail.MeaningMnemonic)
+	}
+	if len(echoDetail.Components) != 2 {
+		t.Fatalf("expected 2 components on 響, got %+v", echoDetail.Components)
+	}
+	if echoDetail.Components[0].ComponentID != kHometown.ID || echoDetail.Components[0].Role != "phonetic" ||
+		echoDetail.Components[0].Position == nil || *echoDetail.Components[0].Position != "kanmuri" ||
+		echoDetail.Components[0].DisplayName != "hometown" {
+		t.Fatalf("unexpected first component on 響: %+v", echoDetail.Components[0])
+	}
+	if echoDetail.Components[1].ComponentID != kSound.ID || echoDetail.Components[1].Role != "semantic" ||
+		echoDetail.Components[1].Position == nil || *echoDetail.Components[1].Position != "ashi" {
+		t.Fatalf("unexpected second component on 響: %+v", echoDetail.Components[1])
+	}
+
+	// Verify 林 component has nil position.
+	groveRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kGrove.ID+"?locale=de", nil)
+	var groveDetail kanji.KanjiDetailDTO
+	_ = json.Unmarshal(groveRec.Body.Bytes(), &groveDetail)
+	if len(groveDetail.Components) != 1 || groveDetail.Components[0].Position != nil || groveDetail.Components[0].DisplayName != "Baum" {
+		t.Fatalf("unexpected 林 component: %+v", groveDetail.Components)
+	}
+
+	// Verify usedInKanjiCount on 郷 == 1.
+	hometownRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kHometown.ID, nil)
+	var hometownDetail kanji.KanjiDetailDTO
+	_ = json.Unmarshal(hometownRec.Body.Bytes(), &hometownDetail)
+	if hometownDetail.UsedInKanjiCount != 1 {
+		t.Fatalf("郷 usedInKanjiCount = %d, want 1", hometownDetail.UsedInKanjiCount)
+	}
+
+	// 4. Decomposition & phonetic queries:
+	// ?radicalId=<水> must match BOTH 水 (Kangxi) and 海 (via variant 氵 component).
+	byRadRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?radicalId="+radWaterPub, nil)
+	var byRad kanji.KanjiListDTO
+	_ = json.Unmarshal(byRadRec.Body.Bytes(), &byRad)
+	radChars := extractChars(byRad.Items)
+	if !slices.Contains(radChars, "水") || !slices.Contains(radChars, "海") || len(radChars) != 2 {
+		t.Fatalf("?radicalId=<水> got %v, want [水, 海]", radChars)
+	}
+
+	// ?phoneticId=<郷> must match 響 only.
+	byPhonRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?phoneticId="+kHometown.ID, nil)
+	var byPhon kanji.KanjiListDTO
+	_ = json.Unmarshal(byPhonRec.Body.Bytes(), &byPhon)
+	if got := extractChars(byPhon.Items); !slices.Equal(got, []string{"響"}) {
+		t.Fatalf("?phoneticId=<郷> got %v, want [響]", got)
+	}
+
+	// ?componentId=<音> must match 響 only.
+	byCompRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?componentId="+kSound.ID, nil)
+	var byComp kanji.KanjiListDTO
+	_ = json.Unmarshal(byCompRec.Body.Bytes(), &byComp)
+	if got := extractChars(byComp.Items); !slices.Equal(got, []string{"響"}) {
+		t.Fatalf("?componentId=<音> got %v, want [響]", got)
+	}
+
+	// 5. q search across character, reading+okurigana, and English/German meanings + list de->en fallback.
+	for _, tc := range []struct {
+		name     string
+		query    string
+		wantChar string
+	}{
+		{"character", "q=" + url.QueryEscape("海"), "海"},
+		{"reading with okurigana", "q=" + url.QueryEscape("ひびく"), "響"},
+		{"english meaning", "q=resound", "響"},
+		{"german meaning", "q=Meer", "海"},
+		{"exact character", "character=" + url.QueryEscape("林"), "林"},
+		{"compositionType", "compositionType=compound_ideograph", "林"},
+		{"strokes range", "minStrokes=15&maxStrokes=25", "響"},
+		{"jlpt and grade", "jlpt=4&grade=2", "海"},
+	} {
+		rec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?"+tc.query+"&locale=de", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d; body=%s", tc.name, rec.Code, rec.Body.String())
+		}
+		var list kanji.KanjiListDTO
+		_ = json.Unmarshal(rec.Body.Bytes(), &list)
+		if !slices.Contains(extractChars(list.Items), tc.wantChar) {
+			t.Fatalf("%s: expected %q in %v", tc.name, tc.wantChar, extractChars(list.Items))
+		}
+		if tc.wantChar == "響" {
+			if list.Items[0].ResolvedLocale != "en" {
+				t.Fatalf("%s: expected list de->en fallback for 響, got %q", tc.name, list.Items[0].ResolvedLocale)
+			}
+		}
+	}
+
+	// 6. Split key/value tag filtering: ?tagKey=genki&tagValue=ch5 vs ?tagKey=genki.
+	tagKVRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?tagKey=genki&tagValue=ch5", nil)
+	var tagKV kanji.KanjiListDTO
+	_ = json.Unmarshal(tagKVRec.Body.Bytes(), &tagKV)
+	kvChars := extractChars(tagKV.Items)
+	slices.Sort(kvChars)
+	if !slices.Equal(kvChars, []string{"水", "海"}) {
+		t.Fatalf("?tagKey=genki&tagValue=ch5 got %v, want [水 海]", kvChars)
+	}
+
+	tagKeyOnlyRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?tagKey=genki", nil)
+	var tagKeyOnly kanji.KanjiListDTO
+	_ = json.Unmarshal(tagKeyOnlyRec.Body.Bytes(), &tagKeyOnly)
+	keyOnlyChars := extractChars(tagKeyOnly.Items)
+	slices.Sort(keyOnlyChars)
+	if !slices.Equal(keyOnlyChars, []string{"毎", "水", "海"}) {
+		t.Fatalf("?tagKey=genki got %v, want [毎 水 海]", keyOnlyChars)
+	}
+
+	// 7. 409 kanji.in_use when 郷 is deleted while referenced by 響.
+	delInUseRec := doJSON(t, handler, http.MethodDelete, "/api/v1/kanji/"+kHometown.ID, nil)
+	if delInUseRec.Code != http.StatusConflict {
+		t.Fatalf("DELETE 郷 in-use status = %d, want 409; body=%s", delInUseRec.Code, delInUseRec.Body.String())
+	}
+	var inUseErr apiErrorResp
+	_ = json.Unmarshal(delInUseRec.Body.Bytes(), &inUseErr)
+	if inUseErr.Code != "kanji.in_use" || len(inUseErr.RequestID) != 32 {
+		t.Fatalf("unexpected 409 in_use error: %+v", inUseErr)
+	}
+
+	// Delete 響 (succeeds 204), then delete 郷 (now unreferenced, succeeds 204), then second delete -> 404.
+	delEchoRec := doJSON(t, handler, http.MethodDelete, "/api/v1/kanji/"+kEcho.ID, nil)
+	if delEchoRec.Code != http.StatusNoContent || delEchoRec.Body.Len() != 0 {
+		t.Fatalf("DELETE 響 status=%d body=%q, want 204 empty", delEchoRec.Code, delEchoRec.Body.String())
+	}
+	delHometownRec := doJSON(t, handler, http.MethodDelete, "/api/v1/kanji/"+kHometown.ID, nil)
+	if delHometownRec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE 郷 after removing 響 status=%d, want 204; body=%s", delHometownRec.Code, delHometownRec.Body.String())
+	}
+	delAgainRec := doJSON(t, handler, http.MethodDelete, "/api/v1/kanji/"+kHometown.ID, nil)
+	if delAgainRec.Code != http.StatusNotFound {
+		t.Fatalf("second DELETE 郷 status=%d, want 404", delAgainRec.Code)
+	}
+	var notFoundErr apiErrorResp
+	_ = json.Unmarshal(delAgainRec.Body.Bytes(), &notFoundErr)
+	if notFoundErr.Code != "kanji.not_found" {
+		t.Fatalf("expected kanji.not_found, got %+v", notFoundErr)
+	}
+
+	// Ensure unused Sea variable is asserted on.
+	if kSea.Codepoint != "U+6D77" {
+		t.Fatalf("海 codepoint = %q, want U+6D77", kSea.Codepoint)
+	}
+}
+
+func TestKanjiPatchNullClearNestedReplacementAndCycles(t *testing.T) {
+	handler, database := newKanjiTestServer(t)
+
+	_, radWaterPub := seedRadical(t, database, seedRadicalOpts{
+		slug:        "water",
+		char:        "水",
+		kangxiNum:   85,
+		strokeCount: 4,
+		nameEn:      "Water",
+	})
+
+	kSound := mustCreateKanji(t, handler, map[string]any{
+		"character":   "音",
+		"strokeCount": 9,
+		"readings":    []map[string]any{{"type": "on", "reading": "オン", "isPrimary": true}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "sound", "isPrimary": true}}},
+		},
+	})
+	kHometown := mustCreateKanji(t, handler, map[string]any{
+		"character":       "郷",
+		"strokeCount":     11,
+		"kangxiRadicalId": radWaterPub,
+		"jlptLevel":       1,
+		"joyoGrade":       8,
+		"frequencyRank":   1200,
+		"compositionType": "ideograph",
+		"readings":        []map[string]any{{"type": "on", "reading": "キョウ", "isPrimary": true}},
+		"components": []map[string]any{
+			{"componentId": kSound.ID, "role": "component", "sortOrder": 0},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "hometown", "isPrimary": true}},
+				"meaningMnemonic": "Initial mnemonic",
+			},
+		},
+		"tags": []map[string]any{{"key": "level", "value": "advanced"}},
+	})
+	kEcho := mustCreateKanji(t, handler, map[string]any{
+		"character":   "響",
+		"strokeCount": 20,
+		"readings":    []map[string]any{{"type": "on", "reading": "キョウ", "isPrimary": true}},
+		"components": []map[string]any{
+			{"componentId": kHometown.ID, "role": "phonetic", "position": "kanmuri", "sortOrder": 0},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "echo", "isPrimary": true}}},
+		},
+	})
+
+	// 1. PATCH scalar update + explicit null clears, leaving omitted nested collections untouched.
+	patchRec := doRawJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+kHometown.ID, `{
+		"strokeCount": 12,
+		"kangxiRadicalId": null,
+		"jlptLevel": null,
+		"frequencyRank": null,
+		"compositionType": null
+	}`)
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("PATCH scalar+null status = %d, want 200; body=%s", patchRec.Code, patchRec.Body.String())
+	}
+	var patched kanji.KanjiDetailDTO
+	_ = json.Unmarshal(patchRec.Body.Bytes(), &patched)
+	if patched.StrokeCount != 12 {
+		t.Fatalf("strokeCount = %d, want 12", patched.StrokeCount)
+	}
+	if patched.KangxiRadical != nil || patched.JLPTLevel != nil || patched.FrequencyRank != nil || patched.CompositionType != nil {
+		t.Fatalf("expected nullable scalars cleared to nil, got %+v", patched)
+	}
+	if patched.JoyoGrade == nil || *patched.JoyoGrade != 8 {
+		t.Fatalf("omitted joyoGrade should remain 8, got %v", patched.JoyoGrade)
+	}
+	if len(patched.Readings) != 1 || len(patched.Components) != 1 || len(patched.Tags) != 1 || patched.MeaningMnemonic != "Initial mnemonic" {
+		t.Fatalf("omitted nested collections should remain untouched: %+v", patched)
+	}
+
+	// 2. PATCH atomic nested replacement (readings, translations, tags).
+	nestRec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+kHometown.ID, map[string]any{
+		"readings": []map[string]any{
+			{"type": "on", "reading": "ゴウ", "isPrimary": true},
+			{"type": "kun", "reading": "さと", "isPrimary": false},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "village", "isPrimary": true}},
+				"meaningMnemonic": "Updated mnemonic",
+			},
+			"de": map[string]any{
+				"meanings": []map[string]any{{"text": "Heimat", "isPrimary": true}},
+			},
+		},
+		"tags": []map[string]any{},
+	})
+	if nestRec.Code != http.StatusOK {
+		t.Fatalf("PATCH nested status = %d, want 200; body=%s", nestRec.Code, nestRec.Body.String())
+	}
+	var nestPatched kanji.KanjiDetailDTO
+	_ = json.Unmarshal(nestRec.Body.Bytes(), &nestPatched)
+	if len(nestPatched.Readings) != 2 || len(nestPatched.Tags) != 0 || nestPatched.Meanings[0].Text != "village" || nestPatched.MeaningMnemonic != "Updated mnemonic" {
+		t.Fatalf("unexpected nested replacement result: %+v", nestPatched)
+	}
+	if _, hasDe := nestPatched.Translations["de"]; !hasDe {
+		t.Fatalf("expected de translation after replacement: %+v", nestPatched.Translations)
+	}
+
+	// 3. Self-component cycle rejection (郷 -> 郷) -> 409 kanji.component_cycle.
+	selfRec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+kHometown.ID, map[string]any{
+		"components": []map[string]any{
+			{"componentId": kHometown.ID, "role": "component"},
+		},
+	})
+	if selfRec.Code != http.StatusConflict {
+		t.Fatalf("self-component PATCH status = %d, want 409; body=%s", selfRec.Code, selfRec.Body.String())
+	}
+	var selfErr apiErrorResp
+	_ = json.Unmarshal(selfRec.Body.Bytes(), &selfErr)
+	if selfErr.Code != "kanji.component_cycle" {
+		t.Fatalf("expected kanji.component_cycle for self-component, got %+v", selfErr)
+	}
+
+	// 4. Multi-hop component cycle rejection: currently 響 -> 郷 -> 音; patching 音 -> 響 forms 3-hop cycle!
+	cycleRec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+kSound.ID, map[string]any{
+		"components": []map[string]any{
+			{"componentId": kEcho.ID, "role": "component"},
+		},
+	})
+	if cycleRec.Code != http.StatusConflict {
+		t.Fatalf("multi-hop cycle PATCH status = %d, want 409; body=%s", cycleRec.Code, cycleRec.Body.String())
+	}
+	var cycleErr apiErrorResp
+	_ = json.Unmarshal(cycleRec.Body.Bytes(), &cycleErr)
+	if cycleErr.Code != "kanji.component_cycle" {
+		t.Fatalf("expected kanji.component_cycle for 3-hop cycle, got %+v", cycleErr)
+	}
+
+	// 5. Valid diamond DAG (響 -> [郷, 音] where 郷 -> 音) must succeed.
+	diamondRec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+kEcho.ID, map[string]any{
+		"components": []map[string]any{
+			{"componentId": kHometown.ID, "role": "phonetic", "position": "kanmuri", "sortOrder": 0},
+			{"componentId": kSound.ID, "role": "semantic", "position": "ashi", "sortOrder": 1},
+		},
+	})
+	if diamondRec.Code != http.StatusOK {
+		t.Fatalf("valid diamond DAG PATCH status = %d, want 200; body=%s", diamondRec.Code, diamondRec.Body.String())
+	}
+}
+
+func TestKanjiSortingAndCursorPagination(t *testing.T) {
+	handler, database := newKanjiTestServer(t)
+
+	fixtures := []map[string]any{
+		{
+			"character": "木", "strokeCount": 4, "jlptLevel": 5, "frequencyRank": 300,
+			"readings":     []map[string]any{{"type": "kun", "reading": "き"}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "tree"}}}},
+		},
+		{
+			"character": "水", "strokeCount": 4, "jlptLevel": 5, "frequencyRank": 100,
+			"readings":     []map[string]any{{"type": "kun", "reading": "みず"}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "water"}}}},
+		},
+		{
+			"character": "海", "strokeCount": 9, "jlptLevel": 4, "frequencyRank": 200,
+			"readings":     []map[string]any{{"type": "kun", "reading": "うみ"}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "sea"}}}},
+		},
+		{
+			"character": "響", "strokeCount": 20, "jlptLevel": 1,
+			"readings":     []map[string]any{{"type": "on", "reading": "キョウ"}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "echo"}}}},
+		},
+		{
+			"character": "林", "strokeCount": 8,
+			"readings":     []map[string]any{{"type": "kun", "reading": "はやし"}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "grove"}}}},
+		},
+	}
+
+	internalIDs := make([]int64, 0, len(fixtures))
+	for _, f := range fixtures {
+		created := mustCreateKanji(t, handler, f)
+		row, err := database.ReadQueries().GetKanjiByPublicID(t.Context(), created.ID)
+		if err != nil {
+			t.Fatalf("GetKanjiByPublicID: %v", err)
+		}
+		internalIDs = append(internalIDs, row.ID)
+	}
+
+	collectAllPages := func(sortBy string) ([]kanji.KanjiListItemDTO, []string) {
+		var all []kanji.KanjiListItemDTO
+		var cursors []string
+		cursor := ""
+		seenIDs := map[string]bool{}
+		for page := range 10 {
+			u := fmt.Sprintf("/api/v1/kanji?sort=%s&limit=2", sortBy)
+			if cursor != "" {
+				u += "&cursor=" + url.QueryEscape(cursor)
+			}
+			rec := doJSON(t, handler, http.MethodGet, u, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("sort=%s page=%d status=%d body=%s", sortBy, page, rec.Code, rec.Body.String())
+			}
+			var res kanji.KanjiListDTO
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+				t.Fatalf("unmarshal list: %v", err)
+			}
+			if res.Total != len(fixtures) {
+				t.Fatalf("sort=%s total=%d, want %d", sortBy, res.Total, len(fixtures))
+			}
+			for _, item := range res.Items {
+				if seenIDs[item.ID] {
+					t.Fatalf("sort=%s duplicate item %q across pages", sortBy, item.ID)
+				}
+				seenIDs[item.ID] = true
+				all = append(all, item)
+			}
+			if res.NextCursor == "" {
+				break
+			}
+			cursors = append(cursors, res.NextCursor)
+			// Verify cursor decodes cleanly and uses public_id (never internal integer ID).
+			rawCursor, err := base64.RawURLEncoding.DecodeString(res.NextCursor)
+			if err != nil {
+				t.Fatalf("cursor not valid raw base64url: %v", err)
+			}
+			parts := strings.Split(string(rawCursor), "|")
+			if len(parts) != 4 || !publicid.IsValid(parts[3]) {
+				t.Fatalf("unexpected decoded cursor structure: %q", string(rawCursor))
+			}
+			for _, iid := range internalIDs {
+				if parts[3] == strconv.FormatInt(iid, 10) {
+					t.Fatalf("cursor leaked internal integer ID %d: %q", iid, string(rawCursor))
+				}
+			}
+			cursor = res.NextCursor
+		}
+		if len(all) != len(fixtures) {
+			t.Fatalf("sort=%s collected %d items, want %d", sortBy, len(all), len(fixtures))
+		}
+		return all, cursors
+	}
+
+	// sort=id: public_id ascending.
+	idItems, idCursors := collectAllPages("id")
+	for i := 1; i < len(idItems); i++ {
+		if idItems[i-1].ID >= idItems[i].ID {
+			t.Fatalf("sort=id not ascending: %q >= %q", idItems[i-1].ID, idItems[i].ID)
+		}
+	}
+
+	// sort=strokes: stroke_count ascending (4, 4, 8, 9, 20).
+	strokeItems, strokeCursors := collectAllPages("strokes")
+	gotStrokes := make([]int, len(strokeItems))
+	for i, it := range strokeItems {
+		gotStrokes[i] = it.StrokeCount
+	}
+	if !slices.Equal(gotStrokes, []int{4, 4, 8, 9, 20}) {
+		t.Fatalf("sort=strokes got %v, want [4 4 8 9 20]", gotStrokes)
+	}
+
+	// sort=jlpt: N5(5), N5(5), N4(4), N1(1), NULL(林).
+	jlptItems, _ := collectAllPages("jlpt")
+	if jlptItems[0].JLPTLevel == nil || *jlptItems[0].JLPTLevel != 5 ||
+		jlptItems[1].JLPTLevel == nil || *jlptItems[1].JLPTLevel != 5 ||
+		jlptItems[2].JLPTLevel == nil || *jlptItems[2].JLPTLevel != 4 ||
+		jlptItems[3].JLPTLevel == nil || *jlptItems[3].JLPTLevel != 1 ||
+		jlptItems[4].JLPTLevel != nil || jlptItems[4].Character != "林" {
+		t.Fatalf("sort=jlpt unexpected order: %+v", extractChars(jlptItems))
+	}
+
+	// sort=frequency: 100 (水), 200 (海), 300 (木), NULLs last (林, 響).
+	freqItems, _ := collectAllPages("frequency")
+	if freqItems[0].Character != "水" || freqItems[1].Character != "海" || freqItems[2].Character != "木" ||
+		freqItems[3].FrequencyRank != nil || freqItems[4].FrequencyRank != nil {
+		t.Fatalf("sort=frequency unexpected order: %+v", extractChars(freqItems))
+	}
+
+	// Using a cursor from sort=strokes with sort=jlpt must return 400 pagination.invalid_cursor.
+	if len(strokeCursors) == 0 || len(idCursors) == 0 {
+		t.Fatalf("expected non-empty cursors")
+	}
+	mismatchRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?sort=jlpt&cursor="+url.QueryEscape(strokeCursors[0]), nil)
+	if mismatchRec.Code != http.StatusBadRequest {
+		t.Fatalf("mismatched cursor status = %d, want 400; body=%s", mismatchRec.Code, mismatchRec.Body.String())
+	}
+	var curErr apiErrorResp
+	_ = json.Unmarshal(mismatchRec.Body.Bytes(), &curErr)
+	if curErr.Code != "pagination.invalid_cursor" {
+		t.Fatalf("expected pagination.invalid_cursor, got %+v", curErr)
+	}
+}
+
+func TestKanjiErrorsValidationAndOpenAPIContract(t *testing.T) {
+	handler, database := newKanjiTestServer(t)
+
+	_, radPub := seedRadical(t, database, seedRadicalOpts{
+		slug:        "water",
+		char:        "水",
+		kangxiNum:   85,
+		strokeCount: 4,
+		nameEn:      "Water",
+	})
+
+	kWater := mustCreateKanji(t, handler, map[string]any{
+		"character":   "水",
+		"strokeCount": 4,
+		"readings":    []map[string]any{{"type": "kun", "reading": "みず"}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "water"}}},
+		},
+	})
+
+	// 1. 409 kanji.character_conflict on duplicate character create.
+	dupRec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":   "水",
+		"strokeCount": 4,
+		"readings":    []map[string]any{{"type": "on", "reading": "スイ"}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "water"}}},
+		},
+	})
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("duplicate character status = %d, want 409; body=%s", dupRec.Code, dupRec.Body.String())
+	}
+	var dupErr apiErrorResp
+	_ = json.Unmarshal(dupRec.Body.Bytes(), &dupErr)
+	if dupErr.Code != "kanji.character_conflict" {
+		t.Fatalf("expected kanji.character_conflict, got %+v", dupErr)
+	}
+
+	// 2. 422 validation.failed with issues[] for multi-rune character, empty readings, duplicate componentId, invalid locale.
+	badValRec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":   "海水",
+		"strokeCount": 9,
+		"readings":    []map[string]any{},
+		"components": []map[string]any{
+			{"componentId": radPub, "role": "semantic"},
+			{"componentId": radPub, "role": "phonetic"},
+		},
+		"translations": map[string]any{
+			"fr": map[string]any{"meanings": []map[string]any{{"text": "mer"}}},
+		},
+		"tags": []map[string]any{
+			{"key": "   ", "value": "x"},
+		},
+	})
+	if badValRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("validation failure status = %d, want 422; body=%s", badValRec.Code, badValRec.Body.String())
+	}
+	var valErr apiErrorResp
+	_ = json.Unmarshal(badValRec.Body.Bytes(), &valErr)
+	if valErr.Code != "validation.failed" || len(valErr.Issues) < 4 {
+		t.Fatalf("expected >=4 validation issues, got %+v", valErr)
+	}
+
+	// 422 on nonexistent kangxiRadicalId & nonexistent componentId.
+	nonexistentPub := "ZZZZZZZZZZZZZZZZ"
+	missingRadRec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":       "海",
+		"strokeCount":     9,
+		"kangxiRadicalId": nonexistentPub,
+		"readings":        []map[string]any{{"type": "on", "reading": "カイ"}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "sea"}}},
+		},
+	})
+	if missingRadRec.Code != http.StatusUnprocessableEntity || !strings.Contains(missingRadRec.Body.String(), `"kanji.kangxi_radical_not_found"`) {
+		t.Fatalf("missing kangxiRadicalId = (%d, %s), want 422 kanji.kangxi_radical_not_found", missingRadRec.Code, missingRadRec.Body.String())
+	}
+
+	missingCompRec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":   "海",
+		"strokeCount": 9,
+		"readings":    []map[string]any{{"type": "on", "reading": "カイ"}},
+		"components":  []map[string]any{{"componentId": nonexistentPub, "role": "component"}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "sea"}}},
+		},
+	})
+	if missingCompRec.Code != http.StatusUnprocessableEntity || !strings.Contains(missingCompRec.Body.String(), `"kanji.component_not_found"`) {
+		t.Fatalf("missing componentId = (%d, %s), want 422 kanji.component_not_found", missingCompRec.Code, missingCompRec.Body.String())
+	}
+
+	// 422 on minStrokes > maxStrokes.
+	badRangeRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?minStrokes=10&maxStrokes=5", nil)
+	if badRangeRec.Code != http.StatusUnprocessableEntity || !strings.Contains(badRangeRec.Body.String(), `"kanji.stroke_range.invalid"`) {
+		t.Fatalf("minStrokes>maxStrokes = (%d, %s), want 422", badRangeRec.Code, badRangeRec.Body.String())
+	}
+
+	// 3. 400 bad cursor & 400 invalid ID across GET / PATCH / DELETE.
+	badCurRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?cursor=!!!not-base64!!!", nil)
+	if badCurRec.Code != http.StatusBadRequest || !strings.Contains(badCurRec.Body.String(), `"pagination.invalid_cursor"`) {
+		t.Fatalf("bad cursor = (%d, %s), want 400 pagination.invalid_cursor", badCurRec.Code, badCurRec.Body.String())
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodDelete} {
+		var payload any
+		if method == http.MethodPatch {
+			payload = map[string]any{"strokeCount": 5}
+		}
+		badIDRec := doJSON(t, handler, method, "/api/v1/kanji/bad", payload)
+		if badIDRec.Code != http.StatusBadRequest || !strings.Contains(badIDRec.Body.String(), `"kanji.invalid_id"`) {
+			t.Fatalf("%s /api/v1/kanji/bad = (%d, %s), want 400 kanji.invalid_id", method, badIDRec.Code, badIDRec.Body.String())
+		}
+	}
+
+	// 4. 404 kanji.not_found on valid-format missing ID and on radical public ID.
+	for _, targetID := range []string{nonexistentPub, radPub} {
+		getRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+targetID, nil)
+		if getRec.Code != http.StatusNotFound || !strings.Contains(getRec.Body.String(), `"kanji.not_found"`) {
+			t.Fatalf("GET %s = (%d, %s), want 404 kanji.not_found", targetID, getRec.Code, getRec.Body.String())
+		}
+		delRec := doJSON(t, handler, http.MethodDelete, "/api/v1/kanji/"+targetID, nil)
+		if delRec.Code != http.StatusNotFound || !strings.Contains(delRec.Body.String(), `"kanji.not_found"`) {
+			t.Fatalf("DELETE %s = (%d, %s), want 404 kanji.not_found", targetID, delRec.Code, delRec.Body.String())
+		}
+	}
+
+	// 5. OpenAPI 3.1 schema check: PatchKanjiBody nullable optionalField[T] emits [type, "null"] and has no required fields.
+	mux := http.NewServeMux()
+	api := server.NewAPI(mux, server.APIOptions{})
+	kanji.NewHandler(nil, nil).Register(api)
+	patchSchema := api.OpenAPI().Components.Schemas.Map()["PatchKanjiBody"]
+	if patchSchema == nil {
+		t.Fatalf("expected PatchKanjiBody schema in OpenAPI components")
+	}
+	if len(patchSchema.Required) != 0 {
+		t.Fatalf("PatchKanjiBody.Required = %v, want empty", patchSchema.Required)
+	}
+	for _, field := range []string{"kangxiRadicalId", "jlptLevel", "joyoGrade", "frequencyRank", "compositionType"} {
+		prop := patchSchema.Properties[field]
+		if prop == nil || !prop.Nullable {
+			t.Fatalf("PatchKanjiBody.%s expected nullable OpenAPI 3.1 schema, got %+v", field, prop)
+		}
+	}
+	rawYAML, err := api.OpenAPI().YAML()
+	if err != nil {
+		t.Fatalf("OpenAPI YAML export: %v", err)
+	}
+	spec := string(rawYAML)
+	if !strings.Contains(spec, "operationId: listKanji") ||
+		!strings.Contains(spec, "operationId: createKanji") ||
+		!strings.Contains(spec, "operationId: getKanji") ||
+		!strings.Contains(spec, "operationId: patchKanji") ||
+		!strings.Contains(spec, "operationId: deleteKanji") {
+		t.Fatalf("OpenAPI spec missing expected kanji operationIds")
+	}
+	if !strings.Contains(spec, "- \"null\"") && !strings.Contains(spec, "- 'null'") && !strings.Contains(spec, "- null") {
+		t.Fatalf("expected OpenAPI 3.1 nullable type array in spec")
+	}
+
+	// Ensure kWater is still reachable.
+	okRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kWater.ID, nil)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("GET 水 = %d, want 200", okRec.Code)
+	}
+}
+
+func TestKanjiHandlerStructuredLogging(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "kanji_log_test.db")
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	var logBuf bytes.Buffer
+	handlerLogger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := kanji.NewHandler(kanji.NewService(database), handlerLogger)
+	srv, err := server.NewServer(server.Options{
+		Health:      database,
+		Logger:      slog.New(slog.DiscardHandler),
+		RegisterAPI: h.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+
+	created := mustCreateKanji(t, srv, map[string]any{
+		"character":   "山",
+		"strokeCount": 3,
+		"readings":    []map[string]any{{"type": "kun", "reading": "やま", "isPrimary": true}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "mountain", "isPrimary": true}}},
+		},
+	})
+
+	// GET success should emit zero handler logs.
+	if rec := doJSON(t, srv, http.MethodGet, "/api/v1/kanji/"+created.ID, nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d", rec.Code)
+	}
+	if rec := doJSON(t, srv, http.MethodGet, "/api/v1/kanji", nil); rec.Code != http.StatusOK {
+		t.Fatalf("LIST status = %d", rec.Code)
+	}
+
+	// PATCH and DELETE mutations emit INFO logs.
+	if rec := doJSON(t, srv, http.MethodPatch, "/api/v1/kanji/"+created.ID, map[string]any{"strokeCount": 4}); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, srv, http.MethodDelete, "/api/v1/kanji/"+created.ID, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE status = %d", rec.Code)
+	}
+
+	// 404 and 422 domain rejections emit DEBUG logs.
+	if rec := doJSON(t, srv, http.MethodGet, "/api/v1/kanji/ZZZZZZZZZZZZZZZZ", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing GET status = %d", rec.Code)
+	}
+	if rec := doJSON(t, srv, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":    "山川",
+		"strokeCount":  3,
+		"readings":     []map[string]any{},
+		"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "mountain"}}}},
+	}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid POST status = %d", rec.Code)
+	}
+
+	type logEntry struct {
+		Level      string `json:"level"`
+		Msg        string `json:"msg"`
+		KanjiID    string `json:"kanji_id"`
+		Operation  string `json:"operation"`
+		Code       string `json:"code"`
+		Status     int    `json:"status"`
+		IssueCount int    `json:"issue_count"`
+		RequestID  string `json:"request_id"`
+	}
+
+	var entries []logEntry
+	for line := range strings.SplitSeq(strings.TrimSpace(logBuf.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var e logEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("unmarshal log line %q: %v", line, err)
+		}
+		entries = append(entries, e)
+	}
+
+	if len(entries) != 5 {
+		t.Fatalf("expected exactly 5 handler log records (3 mutations + 2 rejections, 0 for GETs), got %d: %+v", len(entries), entries)
+	}
+
+	if entries[0].Level != "INFO" || entries[0].Msg != "kanji created" || entries[0].KanjiID != created.ID || len(entries[0].RequestID) != 32 {
+		t.Fatalf("unexpected create log: %+v", entries[0])
+	}
+	if entries[1].Level != "INFO" || entries[1].Msg != "kanji updated" || entries[1].KanjiID != created.ID || len(entries[1].RequestID) != 32 {
+		t.Fatalf("unexpected update log: %+v", entries[1])
+	}
+	if entries[2].Level != "INFO" || entries[2].Msg != "kanji deleted" || entries[2].KanjiID != created.ID || len(entries[2].RequestID) != 32 {
+		t.Fatalf("unexpected delete log: %+v", entries[2])
+	}
+	if entries[3].Level != "DEBUG" || entries[3].Msg != "kanji request rejected" || entries[3].Operation != "getKanji" || entries[3].Code != "kanji.not_found" || entries[3].Status != http.StatusNotFound || len(entries[3].RequestID) != 32 {
+		t.Fatalf("unexpected 404 debug log: %+v", entries[3])
+	}
+	if entries[4].Level != "DEBUG" || entries[4].Msg != "kanji request rejected" || entries[4].Operation != "createKanji" || entries[4].Code != "validation.failed" || entries[4].Status != http.StatusUnprocessableEntity || entries[4].IssueCount != 2 || len(entries[4].RequestID) != 32 {
+		t.Fatalf("unexpected 422 debug log: %+v", entries[4])
+	}
+}
+
+func extractChars(items []kanji.KanjiListItemDTO) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.Character)
+	}
+	return out
+}
+
+func TestKanjiUnicodeNFCNormalization(t *testing.T) {
+	srv, _ := newKanjiTestServer(t)
+
+	// Create kanji using CJK Compatibility Ideograph U+FA45 (海 -> NFC U+6D77 海)
+	// and NFD reading ("か\u3099く" -> NFC "がく").
+	body := `{
+		"character": "\uFA45",
+		"strokeCount": 9,
+		"readings": [
+			{"type": "kun", "reading": "か\u3099く", "okurigana": "す\u3099", "isPrimary": true}
+		],
+		"translations": {
+			"en": {"meanings": [{"text": "sea", "isPrimary": true}]}
+		}
+	}`
+	rec := doRawJSON(t, srv, http.MethodPost, "/api/v1/kanji", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+
+	var created kanji.KanjiDetailDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if created.Character != "海" || created.Codepoint != "U+6D77" {
+		t.Fatalf("Character/Codepoint = (%q, %q), want (海, U+6D77)", created.Character, created.Codepoint)
+	}
+	if len(created.Readings) != 1 || created.Readings[0].Reading != "がく" || created.Readings[0].Okurigana != "ず" {
+		t.Fatalf("Readings = %+v, want NFC がく + ず", created.Readings)
+	}
+
+	// Duplicate creation using canonical "海" must return 409 kanji.character_conflict.
+	dupBody := `{
+		"character": "海",
+		"strokeCount": 9,
+		"readings": [{"type": "on", "reading": "カイ", "isPrimary": true}],
+		"translations": {"en": {"meanings": [{"text": "ocean", "isPrimary": true}]}}
+	}`
+	dupRec := doRawJSON(t, srv, http.MethodPost, "/api/v1/kanji", dupBody)
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("duplicate POST status = %d, want 409: %s", dupRec.Code, dupRec.Body.String())
+	}
+
+	// ?character= using U+FA45 and ?q= using NFD "か\u3099く" both find the NFC-stored entry.
+	for _, target := range []string{
+		"/api/v1/kanji?character=" + url.QueryEscape("\uFA45"),
+		"/api/v1/kanji?q=" + url.QueryEscape("か\u3099く"),
+	} {
+		getRec := doJSON(t, srv, http.MethodGet, target, nil)
+		if getRec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200: %s", target, getRec.Code, getRec.Body.String())
+		}
+		var list kanji.KanjiListDTO
+		if err := json.Unmarshal(getRec.Body.Bytes(), &list); err != nil {
+			t.Fatalf("unmarshal list: %v", err)
+		}
+		if list.Total != 1 || len(list.Items) != 1 || list.Items[0].ID != created.ID {
+			t.Fatalf("GET %s unexpected result: %+v", target, list)
+		}
+	}
+}

@@ -4,6 +4,110 @@
  */
 
 export interface paths {
+    "/api/v1/kanji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List kanji
+         * @description Returns a filtered, sorted, cursor-paginated list of kanji.
+         */
+        get: operations["listKanji"];
+        put?: never;
+        /**
+         * Create kanji
+         * @description Validates and stores a new kanji with readings, components, localized meanings/mnemonics, and tags.
+         */
+        post: operations["createKanji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kanji/{kanjiId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get kanji detail
+         * @description Returns full detail for a kanji including resolved components, Kangxi radical, derived radicals, and all translations.
+         */
+        get: operations["getKanji"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete kanji
+         * @description Deletes a kanji by its public identifier if it is not referenced by another lexicon entry.
+         */
+        delete: operations["deleteKanji"];
+        options?: never;
+        head?: never;
+        /**
+         * Update kanji
+         * @description Partially updates a kanji's scalar fields and/or atomically replaces provided nested collections.
+         */
+        patch: operations["patchKanji"];
+        trace?: never;
+    };
+    "/api/v1/radicals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List radicals
+         * @description Returns a cursor-paginated list of radicals matching optional filters with locale fallback.
+         */
+        get: operations["listRadicals"];
+        put?: never;
+        /**
+         * Create radical
+         * @description Validates and creates a new radical along with its positions, translations, tags, and optional origin kanji link.
+         */
+        post: operations["createRadical"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/radicals/{radicalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get radical
+         * @description Returns full detail for a single radical including translations, variants, origin kanji, tags, and usage count.
+         */
+        get: operations["getRadical"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete radical
+         * @description Deletes a radical if no variants or kanji entries reference it.
+         */
+        delete: operations["deleteRadical"];
+        options?: never;
+        head?: never;
+        /**
+         * Update radical
+         * @description Partially updates a radical. Omitted fields remain unchanged; explicit null clears nullable scalar fields.
+         */
+        patch: operations["patchRadical"];
+        trace?: never;
+    };
     "/api/v1/smoke/notes": {
         parameters: {
             query?: never;
@@ -62,9 +166,383 @@ export interface components {
             /** @description Server request ID for log correlation */
             requestId?: string;
         };
+        CreateKanjiBody: {
+            /** @description Single UTF-8 kanji character */
+            character: string;
+            /** @description Optional structural components */
+            components?: components["schemas"]["KanjiComponentInputDTO"][];
+            /**
+             * @description Optional Rikusho composition type
+             * @enum {string|null}
+             */
+            compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing" | null;
+            /**
+             * Format: int64
+             * @description Optional frequency rank (>= 1)
+             */
+            frequencyRank?: number | null;
+            /**
+             * Format: int64
+             * @description Optional JLPT level (1=N1 to 5=N5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Optional Joyo school grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /** @description Optional public ID of traditional Kangxi radical */
+            kangxiRadicalId?: string | null;
+            /** @description At least one reading */
+            readings: components["schemas"]["KanjiReadingInputDTO"][];
+            /**
+             * Format: int64
+             * @description Stroke count (1-64)
+             */
+            strokeCount: number;
+            /** @description Optional key-value tags */
+            tags?: components["schemas"]["KanjiTagDTO"][];
+            /** @description Localized translations keyed by locale (en, de) */
+            translations: {
+                [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
+            };
+        };
         CreateNoteBody: {
             /** @description Smoke note body (1-200 characters after trimming) */
             body: string;
+        };
+        CreateRadicalBody: {
+            /** @description Optional canonical radical public identifier */
+            canonicalRadicalId?: string | null;
+            /** @description Optional single Unicode character */
+            character?: string | null;
+            /** @description Optional Japanese name */
+            japaneseName?: string;
+            /**
+             * Format: int64
+             * @description Optional Kangxi dictionary radical number (1-214)
+             */
+            kangxiNumber?: number | null;
+            /** @description Optional origin kanji public identifier */
+            originKanjiId?: string | null;
+            /** @description Applicable structural positions */
+            positions?: string[];
+            /** @description Unique ASCII kebab-case slug (1-64 characters) */
+            slug: string;
+            /**
+             * Format: int64
+             * @description Stroke count (1-32)
+             */
+            strokeCount: number;
+            /** @description Optional metadata tags */
+            tags?: components["schemas"]["RadicalTagInputDTO"][];
+            /** @description Localized names and mnemonics keyed by locale (en, de) */
+            translations: {
+                [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
+            };
+        };
+        DerivedRadicalRefDTO: {
+            /** @description Optional Unicode character */
+            character?: string | null;
+            /** @description Public radical identifier */
+            id: string;
+            /** @description Locale-resolved radical name */
+            name: string;
+            /** @description Radical ASCII slug */
+            slug: string;
+        };
+        KangxiRadicalRefDTO: {
+            /** @description Optional Unicode character */
+            character?: string | null;
+            /** @description Public radical identifier */
+            id: string;
+            /**
+             * Format: int64
+             * @description Optional Kangxi radical number (1-214)
+             */
+            kangxiNumber?: number | null;
+            /** @description Locale-resolved radical name */
+            name: string;
+            /** @description Radical ASCII slug */
+            slug: string;
+        };
+        KanjiComponentInputDTO: {
+            /** @description Public ID of the referenced radical or kanji */
+            componentId: string;
+            /**
+             * @description Optional structural position
+             * @enum {string|null}
+             */
+            position?: "hen" | "tsukuri" | "kanmuri" | "ashi" | "tare" | "nyou" | "kamae" | "inside" | null;
+            /**
+             * @description Structural role
+             * @enum {string}
+             */
+            role: "semantic" | "phonetic" | "component";
+            /**
+             * Format: int64
+             * @description Display sort order (non-negative)
+             */
+            sortOrder?: number;
+        };
+        KanjiComponentRefDTO: {
+            /** @description Optional Unicode character */
+            character?: string | null;
+            /** @description Public ID of the referenced radical or kanji */
+            componentId: string;
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /**
+             * @description Kind of lexicon entry
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /**
+             * @description Optional structural position
+             * @enum {string|null}
+             */
+            position?: "hen" | "tsukuri" | "kanmuri" | "ashi" | "tare" | "nyou" | "kamae" | "inside" | null;
+            /**
+             * @description Structural role
+             * @enum {string}
+             */
+            role: "semantic" | "phonetic" | "component";
+            /** @description Optional radical slug (present for radical components) */
+            slug?: string | null;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+        };
+        KanjiDetailDTO: {
+            /** @description Single UTF-8 kanji character */
+            character: string;
+            /** @description Unicode codepoint (e.g. U+6D77) */
+            codepoint: string;
+            /** @description Structural components (radicals and kanji) */
+            components: components["schemas"]["KanjiComponentRefDTO"][];
+            /**
+             * @description Rikusho composition type
+             * @enum {string|null}
+             */
+            compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing" | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Radicals derived from this kanji */
+            derivedRadicals: components["schemas"]["DerivedRadicalRefDTO"][];
+            /** @description Locale-resolved etymology note */
+            etymologyNote: string;
+            /**
+             * Format: int64
+             * @description Corpus frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Public Kanji identifier */
+            id: string;
+            /**
+             * Format: int64
+             * @description JLPT level (1=N1 to 5=N5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /** @description Resolved traditional Kangxi radical */
+            kangxiRadical?: components["schemas"]["KangxiRadicalRefDTO"];
+            /** @description Locale-resolved meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Locale-resolved meanings */
+            meanings: components["schemas"]["KanjiMeaningDTO"][];
+            /** @description Locale-resolved reading mnemonic */
+            readingMnemonic: string;
+            /** @description Kanji readings */
+            readings: components["schemas"]["KanjiReadingDTO"][];
+            /** @description Locale resolved for top-level meanings and mnemonics */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["KanjiTagDTO"][];
+            /** @description All available translations keyed by locale */
+            translations: {
+                [key: string]: components["schemas"]["KanjiTranslationDTO"];
+            };
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /**
+             * Format: int64
+             * @description Number of other kanji using this kanji as a component
+             */
+            usedInKanjiCount: number;
+        };
+        KanjiListDTO: {
+            /** @description Matching kanji items */
+            items: components["schemas"]["KanjiListItemDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching kanji across all pages
+             */
+            total: number;
+        };
+        KanjiListItemDTO: {
+            /** @description Single UTF-8 kanji character */
+            character: string;
+            /** @description Unicode codepoint (e.g. U+6D77) */
+            codepoint: string;
+            /**
+             * @description Rikusho composition type
+             * @enum {string|null}
+             */
+            compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing" | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /**
+             * Format: int64
+             * @description Corpus frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Public Kanji identifier */
+            id: string;
+            /**
+             * Format: int64
+             * @description JLPT level (1=N1 to 5=N5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /** @description Public ID of traditional Kangxi radical */
+            kangxiRadicalId?: string | null;
+            /** @description Locale-resolved meanings */
+            meanings: components["schemas"]["KanjiMeaningDTO"][];
+            /** @description Kanji readings */
+            readings: components["schemas"]["KanjiReadingDTO"][];
+            /** @description Locale resolved for meanings */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["KanjiTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        KanjiMeaningDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary: boolean;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Localized kanji meaning */
+            text: string;
+        };
+        KanjiMeaningInputDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary?: boolean;
+            /**
+             * Format: int64
+             * @description Display sort order (non-negative)
+             */
+            sortOrder?: number;
+            /** @description Localized kanji meaning */
+            text: string;
+        };
+        KanjiReadingDTO: {
+            /** @description Whether this is an official Joyo reading */
+            isJoyo: boolean;
+            /** @description Whether this is a primary reading */
+            isPrimary: boolean;
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            type: "on" | "kun" | "nanori";
+        };
+        KanjiReadingInputDTO: {
+            /** @description Whether this is an official Joyo reading (defaults to true) */
+            isJoyo?: boolean;
+            /** @description Whether this is a primary reading */
+            isPrimary?: boolean;
+            /** @description Optional okurigana suffix */
+            okurigana?: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * Format: int64
+             * @description Display sort order (non-negative)
+             */
+            sortOrder?: number;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            type: "on" | "kun" | "nanori";
+        };
+        KanjiTagDTO: {
+            /** @description Tag key (1-64 characters after trimming) */
+            key: string;
+            /** @description Tag value (0-128 characters after trimming) */
+            value: string;
+        };
+        KanjiTranslationDTO: {
+            /** @description Etymology note */
+            etymologyNote: string;
+            /**
+             * @description Locale code
+             * @enum {string}
+             */
+            locale: "en" | "de";
+            /** @description Meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Localized meanings */
+            meanings: components["schemas"]["KanjiMeaningDTO"][];
+            /** @description Reading mnemonic */
+            readingMnemonic: string;
+        };
+        KanjiTranslationInputDTO: {
+            /** @description Optional etymology note */
+            etymologyNote?: string;
+            /** @description Optional meaning mnemonic */
+            meaningMnemonic?: string;
+            /** @description Localized meanings */
+            meanings: components["schemas"]["KanjiMeaningInputDTO"][];
+            /** @description Optional reading mnemonic */
+            readingMnemonic?: string;
         };
         NoteDTO: {
             /** @description Note text content */
@@ -89,6 +567,241 @@ export interface components {
              */
             total: number;
         };
+        PatchKanjiBody: {
+            /** @description Single UTF-8 kanji character */
+            character?: string;
+            /** @description Atomic replacement list of components */
+            components?: components["schemas"]["KanjiComponentInputDTO"][];
+            /**
+             * @description Rikusho composition type (null to clear)
+             * @enum {string|null}
+             */
+            compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing" | null;
+            /**
+             * Format: int64
+             * @description Frequency rank >= 1 (null to clear)
+             */
+            frequencyRank?: number | null;
+            /**
+             * Format: int64
+             * @description JLPT level 1-5 (null to clear)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade 1-8 (null to clear)
+             */
+            joyoGrade?: number | null;
+            /** @description Public ID of traditional Kangxi radical (null to clear) */
+            kangxiRadicalId?: string | null;
+            /** @description Atomic replacement list of readings */
+            readings?: components["schemas"]["KanjiReadingInputDTO"][];
+            /**
+             * Format: int64
+             * @description Stroke count (1-64)
+             */
+            strokeCount?: number;
+            /** @description Atomic replacement list of tags */
+            tags?: components["schemas"]["KanjiTagDTO"][];
+            /** @description Atomic replacement map of translations */
+            translations?: {
+                [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
+            };
+        };
+        PatchRadicalBody: {
+            /** @description Canonical radical public identifier, or null to clear */
+            canonicalRadicalId?: string | null;
+            /** @description Single Unicode character, or null to clear */
+            character?: string | null;
+            /** @description Japanese name (empty string clears) */
+            japaneseName?: string;
+            /**
+             * Format: int64
+             * @description Kangxi dictionary radical number (1-214), or null to clear
+             */
+            kangxiNumber?: number | null;
+            /** @description Origin kanji public identifier, or null to clear */
+            originKanjiId?: string | null;
+            /** @description Replaces all structural positions when provided */
+            positions?: string[];
+            /** @description Unique ASCII kebab-case slug (1-64 characters) */
+            slug?: string;
+            /**
+             * Format: int64
+             * @description Stroke count (1-32)
+             */
+            strokeCount?: number;
+            /** @description Replaces all metadata tags when provided */
+            tags?: components["schemas"]["RadicalTagInputDTO"][];
+            /** @description Replaces all localized translations when provided */
+            translations?: {
+                [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
+            };
+        };
+        RadicalDetailDTO: {
+            /** @description Canonical radical public identifier for variants */
+            canonicalRadicalId: string | null;
+            /** @description Radical character, if any */
+            character: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Radical public identifier */
+            id: string;
+            /** @description Japanese name */
+            japaneseName: string;
+            /**
+             * Format: int64
+             * @description Kangxi dictionary radical number (1-214), if applicable
+             */
+            kangxiNumber: number | null;
+            /** @description Localized mnemonic */
+            mnemonic: string;
+            /** @description Localized radical name */
+            name: string;
+            /** @description Origin kanji summary if this radical derives from a kanji */
+            originKanji?: components["schemas"]["RadicalOriginKanjiRefDTO"];
+            /** @description Applicable structural positions */
+            positions: string[];
+            /** @description Locale resolved for name and mnemonic */
+            resolvedLocale: string;
+            /** @description Unique ASCII kebab-case slug */
+            slug: string;
+            /**
+             * Format: int64
+             * @description Stroke count (1-32)
+             */
+            strokeCount: number;
+            /** @description Metadata tags */
+            tags: components["schemas"]["RadicalTagDTO"][];
+            /** @description All localized translations keyed by locale */
+            translations: {
+                [key: string]: components["schemas"]["RadicalTranslationDTO"];
+            };
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /**
+             * Format: int64
+             * @description Number of kanji referencing this radical
+             */
+            usedInKanjiCount: number;
+            /** @description Variant radicals referencing this radical as canonical */
+            variants: components["schemas"]["RadicalVariantDTO"][];
+        };
+        RadicalListDTO: {
+            /** @description Radicals matching the filter */
+            items: components["schemas"]["RadicalListItemDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total number of matching radicals across all pages
+             */
+            total: number;
+        };
+        RadicalListItemDTO: {
+            /** @description Canonical radical public identifier for variants */
+            canonicalRadicalId: string | null;
+            /** @description Radical character, if any */
+            character: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Radical public identifier */
+            id: string;
+            /** @description Japanese name */
+            japaneseName: string;
+            /**
+             * Format: int64
+             * @description Kangxi dictionary radical number (1-214), if applicable
+             */
+            kangxiNumber: number | null;
+            /** @description Localized mnemonic */
+            mnemonic: string;
+            /** @description Localized radical name */
+            name: string;
+            /** @description Applicable structural positions */
+            positions: string[];
+            /** @description Locale resolved for name and mnemonic */
+            resolvedLocale: string;
+            /** @description Unique ASCII kebab-case slug */
+            slug: string;
+            /**
+             * Format: int64
+             * @description Stroke count (1-32)
+             */
+            strokeCount: number;
+            /** @description Metadata tags */
+            tags: components["schemas"]["RadicalTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        RadicalOriginKanjiRefDTO: {
+            /** @description Origin kanji character */
+            character: string;
+            /** @description Origin kanji public identifier */
+            id: string;
+            /**
+             * Format: int64
+             * @description Origin kanji stroke count
+             */
+            strokeCount: number;
+        };
+        RadicalTagDTO: {
+            /** @description Tag key */
+            key: string;
+            /** @description Tag value (empty string for flag-style tags) */
+            value: string;
+        };
+        RadicalTagInputDTO: {
+            /** @description Tag key (1-64 characters after trimming) */
+            key: string;
+            /** @description Optional tag value (0-128 characters after trimming) */
+            value?: string;
+        };
+        RadicalTranslationDTO: {
+            /** @description Localized mnemonic */
+            mnemonic: string;
+            /** @description Localized radical name */
+            name: string;
+        };
+        RadicalTranslationInputDTO: {
+            /** @description Optional localized mnemonic */
+            mnemonic?: string;
+            /** @description Localized radical name (required, non-empty) */
+            name: string;
+        };
+        RadicalVariantDTO: {
+            /** @description Variant radical character, if any */
+            character: string | null;
+            /** @description Variant radical public identifier */
+            id: string;
+            /** @description Variant Japanese name */
+            japaneseName: string;
+            /** @description Localized variant name */
+            name: string;
+            /** @description Applicable structural positions for this variant */
+            positions: string[];
+            /** @description Locale resolved for the variant name */
+            resolvedLocale: string;
+            /** @description Variant radical slug */
+            slug: string;
+            /**
+             * Format: int64
+             * @description Variant radical stroke count
+             */
+            strokeCount: number;
+        };
         ValidationIssue: {
             /** @description Machine-readable issue code for client localization */
             code: string;
@@ -108,6 +821,750 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listKanji: {
+        parameters: {
+            query?: {
+                /** @description Display locale (de falls back to en) */
+                locale?: "en" | "de";
+                /** @description Search across character, readings, and meanings */
+                q?: string;
+                /** @description Exact kanji character filter */
+                character?: string;
+                /** @description Filter by Kangxi radical, direct component, or canonical radical (matches variants) */
+                radicalId?: string;
+                /** @description Filter by direct component public ID (radical or kanji) */
+                componentId?: string;
+                /** @description Filter by phonetic component public ID */
+                phoneticId?: string;
+                /** @description Filter by JLPT level (1=N1 to 5=N5) */
+                jlpt?: number;
+                /** @description Filter by Joyo school grade (1-8) */
+                grade?: number;
+                /** @description Minimum stroke count */
+                minStrokes?: number;
+                /** @description Maximum stroke count */
+                maxStrokes?: number;
+                /** @description Filter by Rikusho composition type */
+                compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing";
+                /** @description Filter by tag key */
+                tagKey?: string;
+                /** @description Filter by tag value */
+                tagValue?: string;
+                /** @description Sort order */
+                sort?: "id" | "strokes" | "jlpt" | "frequency";
+                /** @description Maximum items per page */
+                limit?: number;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KanjiListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createKanji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKanjiBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KanjiDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getKanji: {
+        parameters: {
+            query?: {
+                /** @description Display locale (de falls back to en) */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Public Kanji identifier */
+                kanjiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KanjiDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteKanji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public Kanji identifier */
+                kanjiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchKanji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public Kanji identifier */
+                kanjiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchKanjiBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KanjiDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listRadicals: {
+        parameters: {
+            query?: {
+                /** @description Preferred content locale (falls back to en when de is unavailable) */
+                locale?: "en" | "de";
+                /** @description Search query matching slug, character, Japanese name, or localized name */
+                q?: string;
+                /** @description Filter by exact Kangxi radical number (1-214) */
+                kangxiNumber?: number;
+                /** @description When true, return only Kangxi radicals */
+                kangxiOnly?: boolean;
+                /** @description Filter by exact stroke count (1-32) */
+                strokes?: number;
+                /** @description Filter by structural position */
+                position?: "hen" | "tsukuri" | "kanmuri" | "ashi" | "tare" | "nyou" | "kamae" | "standalone";
+                /** @description Filter variants belonging to this canonical radical public ID */
+                canonicalRadicalId?: string;
+                /** @description Filter by metadata tag key */
+                tagKey?: string;
+                /** @description Filter by metadata tag value */
+                tagValue?: string;
+                /** @description Maximum items per page (1-100) */
+                limit?: number;
+                /** @description Opaque pagination cursor from a previous list response */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadicalListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createRadical: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRadicalBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadicalDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getRadical: {
+        parameters: {
+            query?: {
+                /** @description Preferred content locale (falls back to en when de is unavailable) */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Radical public identifier */
+                radicalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadicalDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteRadical: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radical public identifier */
+                radicalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchRadical: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radical public identifier */
+                radicalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchRadicalBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadicalDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listSmokeNotes: {
         parameters: {
             query?: never;
