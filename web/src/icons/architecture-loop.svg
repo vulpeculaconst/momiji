@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 704 108" width="704" height="108">
+  <rect x="6" y="18" width="150" height="72" rx="8" fill="var(--color-surface, #f1ece1)" stroke="var(--color-border-strong, #7d7466)" stroke-width="1.25" />
+  <text x="81" y="47" text-anchor="middle" fill="var(--color-text, #1a1918)" font-family="var(--font-sans, system-ui, sans-serif)" font-size="13" font-weight="600">React 19 PWA</text>
+  <text x="81" y="67" text-anchor="middle" fill="var(--color-text-secondary, #5a5349)" font-family="var(--font-mono, ui-monospace, monospace)" font-size="10.5">Vite · Workbox SW</text>
+
+  <line x1="158" y1="54" x2="180" y2="54" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" />
+  <path d="M176 49.5 182 54 176 58.5" fill="none" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <rect x="184" y="18" width="152" height="72" rx="8" fill="var(--color-surface, #f1ece1)" stroke="var(--color-border-strong, #7d7466)" stroke-width="1.25" />
+  <text x="260" y="47" text-anchor="middle" fill="var(--color-text, #1a1918)" font-family="var(--font-sans, system-ui, sans-serif)" font-size="13" font-weight="600">@momiji/core</text>
+  <text x="260" y="67" text-anchor="middle" fill="var(--color-text-secondary, #5a5349)" font-family="var(--font-mono, ui-monospace, monospace)" font-size="10.5">openapi-fetch · i18n</text>
+
+  <line x1="338" y1="54" x2="360" y2="54" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" />
+  <path d="M356 49.5 362 54 356 58.5" fill="none" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <rect x="364" y="18" width="152" height="72" rx="8" fill="var(--color-surface, #f1ece1)" stroke="var(--color-accent, #b3211d)" stroke-width="1.4" />
+  <text x="440" y="47" text-anchor="middle" fill="var(--color-text, #1a1918)" font-family="var(--font-sans, system-ui, sans-serif)" font-size="13" font-weight="600">Go + Huma v2</text>
+  <text x="440" y="67" text-anchor="middle" fill="var(--color-text-secondary, #5a5349)" font-family="var(--font-mono, ui-monospace, monospace)" font-size="10.5">OpenAPI 3.1 · CSP</text>
+
+  <line x1="518" y1="54" x2="540" y2="54" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" />
+  <path d="M536 49.5 542 54 536 58.5" fill="none" stroke="var(--color-accent, #b3211d)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <rect x="544" y="18" width="154" height="72" rx="8" fill="var(--color-surface, #f1ece1)" stroke="var(--color-border-strong, #7d7466)" stroke-width="1.25" />
+  <text x="621" y="47" text-anchor="middle" fill="var(--color-text, #1a1918)" font-family="var(--font-sans, system-ui, sans-serif)" font-size="13" font-weight="600">SQLite WAL</text>
+  <text x="621" y="67" text-anchor="middle" fill="var(--color-text-secondary, #5a5349)" font-family="var(--font-mono, ui-monospace, monospace)" font-size="10.5">sqlc · goose</text>
+</svg>

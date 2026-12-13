@@ -1,0 +1,4 @@
+{
+  "extends": "@momiji/tsconfig/base.json",
+  "files": []
+}

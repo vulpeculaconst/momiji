@@ -1,0 +1,50 @@
+// Command openapi exports Momiji's OpenAPI 3.1 specification from the Go Huma
+// route and DTO definitions without opening a database or starting a server.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/internal/smoke"
+)
+
+func main() {
+	outPath := flag.String("out", "", "optional output file path (defaults to stdout)")
+	flag.Parse()
+
+	if err := export(*outPath); err != nil {
+		fmt.Fprintf(os.Stderr, "openapi: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func export(outPath string) error {
+	mux := http.NewServeMux()
+	api := server.NewAPI(mux, server.APIOptions{})
+
+	smoke.NewHandler(nil, nil).Register(api)
+
+	raw, err := api.OpenAPI().YAML()
+	if err != nil {
+		return fmt.Errorf("marshal openapi yaml: %w", err)
+	}
+
+	if outPath == "" {
+		_, err = io.Writer(os.Stdout).Write(raw)
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(outPath), err)
+	}
+	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", outPath, err)
+	}
+	return nil
+}

@@ -1,0 +1,51 @@
+{
+  "skip_to_content": "Zum Inhalt springen",
+  "theme": {
+    "dark_label": "Dunkles Design"
+  },
+  "locale": {
+    "switch_label": "Sprache"
+  },
+  "footer": {
+    "tagline": "Kanji- & Radikal-SRS"
+  },
+  "toast": {
+    "region_label": "Benachrichtigungen",
+    "dismiss_label": "Benachrichtigung schließen"
+  },
+  "pwa": {
+    "offline_badge": "Offline",
+    "update_available": "Eine neue Version von Momiji ist bereit.",
+    "update_action": "Neu laden"
+  },
+  "not_found": {
+    "title": "Seite nicht gefunden",
+    "body": "Die angeforderte Seite existiert nicht.",
+    "back_home": "Zur Startseite"
+  },
+  "err": {
+    "csrf": {
+      "blocked": "Anfrage durch Cross-Origin-Schutz blockiert."
+    },
+    "network": {
+      "error": "Netzwerkfehler. Prüfe deine Verbindung und versuche es erneut."
+    },
+    "request": {
+      "too_large": "Die Eingabe ist zu groß.",
+      "invalid": "Ungültige Anfrage.",
+      "unsupported_media_type": "Nicht unterstütztes Anfrageformat."
+    },
+    "validation": {
+      "failed": "Bitte prüfe die markierten Felder.",
+      "required": "Dieses Feld ist erforderlich.",
+      "invalid": "Ungültiger Wert.",
+      "unknown_field": "Unerwartetes Feld in der Anfrage.",
+      "too_short": "Eingabe ist zu kurz.",
+      "too_long": "Eingabe ist zu lang."
+    },
+    "internal_error": "Serverfehler. Bitte versuche es erneut.",
+    "unexpected_response": "Unerwartete Serverantwort. Bitte versuche es erneut.",
+    "not_found": "Der angeforderte Eintrag wurde nicht gefunden.",
+    "generic": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+  }
+}

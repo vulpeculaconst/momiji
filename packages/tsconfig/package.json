@@ -1,0 +1,10 @@
+{
+  "name": "@momiji/tsconfig",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./base.json": "./base.json",
+    "./core.json": "./core.json",
+    "./react.json": "./react.json"
+  }
+}

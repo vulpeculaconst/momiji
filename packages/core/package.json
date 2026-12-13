@@ -1,0 +1,29 @@
+{
+  "name": "@momiji/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/client.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./storage": "./src/storage/adapter.ts",
+    "./theme": "./src/theme/index.ts",
+    "./toast": "./src/toast/index.ts"
+  },
+  "scripts": {
+    "generate:api": "openapi-typescript ../../api/openapi.yaml -o src/api/schema.d.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "i18next": "^25.0.0",
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "@momiji/tsconfig": "*",
+    "openapi-typescript": "^7.8.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

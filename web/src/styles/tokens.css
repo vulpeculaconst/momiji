@@ -1,0 +1,148 @@
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    /* Tier 1: Washi (light) & Sumi (dark) paper/ink primitives */
+    --washi-0: #fffdf9;
+    --washi-50: #faf7f0;
+    --washi-100: #f1ece1;
+    --washi-200: #e5ddd0;
+    --washi-300: #b5afa4;
+    --washi-400: #8c8478;
+
+    --sumi-950: #141413;
+    --sumi-900: #1d1c1b;
+    --sumi-800: #252422;
+    --sumi-700: #383633;
+    --sumi-600: #5a5349;
+    --sumi-500: #6e665c;
+
+    /* Tier 2 & 3: Semantic surface, ink, border & status tokens */
+    --color-bg: light-dark(var(--washi-50), var(--sumi-950));
+    --color-surface: light-dark(var(--washi-100), var(--sumi-900));
+    --color-surface-elevated: light-dark(var(--washi-0), var(--sumi-800));
+    --color-surface-hover: light-dark(var(--washi-200), var(--sumi-700));
+    --color-wash-hover: light-dark(rgb(26 25 24 / 0.055), rgb(242 239 232 / 0.075));
+
+    --color-text: light-dark(#1a1918, #f2efe8);
+    --color-text-secondary: light-dark(#5a5349, #b5afa4);
+    --color-text-muted: light-dark(#5a5349, #b5afa4);
+
+    /* Primary: Momiji Vermilion */
+    --color-accent: light-dark(#b3211d, #f06e65);
+    --color-accent-fill: light-dark(#c42824, #f06e65);
+    --color-accent-hover: light-dark(#a9201c, #f58880);
+    --color-accent-on-fill: light-dark(#fdfefe, #141413);
+    --color-accent-subtle: light-dark(#fcece9, #2d1b1a);
+
+    /* Secondary: River Prussian Indigo */
+    --color-indigo: light-dark(#1b365d, #6e95cc);
+    --color-indigo-text: light-dark(#1b365d, #89afe0);
+    --color-indigo-soft: light-dark(#e7ecef, #252422);
+    --color-indigo-border: light-dark(#1b365d, #6e95cc);
+
+    /* Hairline & Edge */
+    --color-border: light-dark(#d7cfc0, #383633);
+    --color-border-strong: light-dark(#7d7466, #807a70);
+
+    /* Hollow Oxblood Danger & Moss/Pine Success */
+    --color-danger: light-dark(#9e1d1a, #f58880);
+    --color-danger-bg: light-dark(#fcece9, #2d1b1a);
+    --color-success: light-dark(#2b633c, #82c98a);
+    --color-success-bg: light-dark(#eaf3ec, #19291e);
+
+    --color-focus: var(--color-indigo-text);
+
+    accent-color: var(--color-accent);
+
+    /* Typography */
+    --font-display: "Literata Variable", Georgia, serif;
+    --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+    --font-ja: "BIZ UDPGothic", "Hiragino Sans", sans-serif;
+    --font-ja-display: "Zen Old Mincho", "BIZ UDPGothic", serif;
+    --font-ja-write: "Klee One", "BIZ UDPGothic", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: clamp(1.25rem, 1.1rem + 0.65vw, 1.5rem);
+    --text-2xl: clamp(1.5rem, 1.25rem + 1.15vw, 2rem);
+
+    /* Spacing & layout */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+    --space-12: 3rem;
+
+    --measure-container: 56rem;
+    --measure-prose: 62ch;
+
+    /* Shape, Squircles & Detents */
+    --radius-sm: 0.375rem;
+    --radius-md: 0.625rem;
+    --radius-full: 9999px;
+    --radius-squircle: 18px 14px 20px 15px / 14px 18px 15px 19px;
+    --radius-squircle-sm: 12px 9px 14px 10px / 10px 12px 9px 13px;
+    --radius-strip-outer: 18px;
+    --radius-strip-inner: 7px;
+
+    --detent-neutral: light-dark(#cfc6b5, #2f2d2a);
+    --detent-primary: light-dark(#8e1c18, #9c3e38);
+
+    --shadow-sm: 0 1px 2px
+      light-dark(rgb(26 25 24 / 0.06), rgb(8 8 7 / 0.35));
+    --shadow-md: 0 10px 24px -6px
+      light-dark(rgb(26 25 24 / 0.14), rgb(8 8 7 / 0.55));
+
+    /* Motion */
+    --duration-fast: 150ms;
+    --duration-normal: 220ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (forced-colors: active) {
+    :root {
+      --color-bg: Canvas;
+      --color-surface: Canvas;
+      --color-surface-elevated: Canvas;
+      --color-surface-hover: ButtonFace;
+      --color-wash-hover: ButtonFace;
+      --color-text: CanvasText;
+      --color-text-secondary: CanvasText;
+      --color-text-muted: GrayText;
+      --color-accent: LinkText;
+      --color-accent-hover: Highlight;
+      --color-accent-fill: ButtonFace;
+      --color-accent-on-fill: ButtonText;
+      --color-accent-subtle: Canvas;
+      --color-indigo: LinkText;
+      --color-indigo-text: LinkText;
+      --color-indigo-soft: Canvas;
+      --color-indigo-border: Highlight;
+      --color-border: CanvasText;
+      --color-border-strong: ButtonBorder;
+      --color-danger: Highlight;
+      --color-danger-bg: Canvas;
+      --color-success: Highlight;
+      --color-success-bg: Canvas;
+      --color-focus: Highlight;
+      --detent-neutral: ButtonBorder;
+      --detent-primary: Highlight;
+    }
+  }
+}

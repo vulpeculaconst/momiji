@@ -1,0 +1,51 @@
+{
+  "skip_to_content": "Skip to content",
+  "theme": {
+    "dark_label": "Dark theme"
+  },
+  "locale": {
+    "switch_label": "Language"
+  },
+  "footer": {
+    "tagline": "Kanji & Radical SRS"
+  },
+  "toast": {
+    "region_label": "Notifications",
+    "dismiss_label": "Dismiss notification"
+  },
+  "pwa": {
+    "offline_badge": "Offline",
+    "update_available": "A new version of Momiji is ready.",
+    "update_action": "Reload"
+  },
+  "not_found": {
+    "title": "Page not found",
+    "body": "The page you requested does not exist.",
+    "back_home": "Back to home"
+  },
+  "err": {
+    "csrf": {
+      "blocked": "Request blocked by cross-origin protection."
+    },
+    "network": {
+      "error": "Network error. Check your connection and try again."
+    },
+    "request": {
+      "too_large": "Submission is too large.",
+      "invalid": "Invalid request submission.",
+      "unsupported_media_type": "Unsupported request format."
+    },
+    "validation": {
+      "failed": "Please check the highlighted fields.",
+      "required": "This field is required.",
+      "invalid": "Invalid value.",
+      "unknown_field": "Unexpected field in request.",
+      "too_short": "Value is too short.",
+      "too_long": "Value is too long."
+    },
+    "internal_error": "Server error. Please try again.",
+    "unexpected_response": "Unexpected server response. Please try again.",
+    "not_found": "Requested resource was not found.",
+    "generic": "Something went wrong. Please try again."
+  }
+}

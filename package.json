@@ -1,0 +1,16 @@
+{
+  "name": "momiji",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "web"
+  ],
+  "scripts": {
+    "generate:api": "npm --workspace @momiji/core run generate:api",
+    "typecheck": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/web run typecheck",
+    "test": "npm --workspace @momiji/core run test && npm --workspace @momiji/web run test",
+    "build": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/web run build",
+    "dev:web": "npm --workspace @momiji/web run dev"
+  }
+}

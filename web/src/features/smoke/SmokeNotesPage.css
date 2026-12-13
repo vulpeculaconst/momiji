@@ -1,0 +1,174 @@
+@layer components {
+  .architecture-figure {
+    background-color: var(--color-surface-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-squircle);
+    padding: var(--space-5);
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .architecture-diagram {
+    inline-size: 100%;
+    block-size: auto;
+    color: var(--color-text);
+  }
+
+  .architecture-caption {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .smoke-section {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .smoke-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .smoke-section-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .note-form {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .field {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .field-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .field-hint {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .text-input {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+    min-block-size: 2.75rem;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-4);
+    font-size: max(1rem, 1em);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+
+    &::placeholder {
+      color: var(--color-text-muted);
+    }
+
+    &:focus {
+      border-color: var(--color-focus);
+    }
+
+    &[aria-invalid="true"] {
+      border-width: 2px;
+      border-color: var(--color-danger);
+      background-color: var(--color-danger-bg);
+    }
+
+    @media (forced-colors: active) {
+      border-color: ButtonText;
+
+      &[aria-invalid="true"] {
+        border: 2.5px solid Mark;
+      }
+    }
+  }
+
+  .form-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .field-error {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1.5px solid var(--color-danger);
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .notes-list {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+  }
+
+  .note-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-squircle);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-elevated);
+  }
+
+  .note-content {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    flex: 1 1 14rem;
+  }
+
+  .note-body {
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .note-time {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .empty-state {
+    padding: var(--space-4);
+    border-radius: var(--radius-squircle);
+    border: 1.5px dashed var(--color-border-strong);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+}

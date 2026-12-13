@@ -1,0 +1,134 @@
+# Momiji Visual Design Specification
+
+**Status: Locked — Tatsutagawa Folio (Warm Washi + Momiji Vermilion)**
+
+This specification is the visual design source of truth for Momiji (`github.com/vulpeculaconst/momiji`). Live reference specimens and interactive state checks live in [`guide/index.html`](guide/index.html); production CSS tokens and primitives live in [`web/src/styles/`](../../web/src/styles/).
+
+---
+
+## Artistic Inspiration & Domain Purpose
+
+Momiji draws from the **Tatsutagawa (竜田川)** woodblock print tradition—autumn maple vermilion (`紅葉`) and mineral river indigo over warm hand-made paper—applied strictly as an editorial color, typography, and tactile print grammar. Never use themed cosplay labels, archaic flavor copy, or decorative clutter in UI text.
+
+Every token and layout rule is tuned for **long academic study sessions (30–60 minutes)** across three first-class scenes:
+
+1. **Desktop**: Keyboard-driven active recall, typing readings, authoring course entries, and inspecting radical/phonetic (`形声`) etymology.
+2. **Mobile**: One-handed review sessions between lectures and commutes.
+3. **Tablet (stylus/touch)**: Guided Kanji writing practice (`Write` mode) with generous stroke-frame clearance.
+
+---
+
+## Locked Color Role Map & Contrast Floors (`light-dark()`)
+
+All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/tokens.css) using CSS `light-dark()` with `color-scheme: light dark`, `:has(> head > meta[name="color-scheme"][content="dark" | "light"])`, and `@media (prefers-color-scheme: dark)` fallback.
+
+**Absolute prohibitions**: Zero `#FFFFFF` or `#000000`, zero blue-tinted dark backgrounds, zero purple, and zero ochre.
+
+### Paper & Ink Grounds
+
+| Role | Tokens (`tokens.css`) | Warm Washi Light | Neutral Charcoal Dark | Usage |
+| --- | --- | --- | --- | --- |
+| Page Ground | `--color-bg` (`--washi-50` / `--sumi-950`) | `#FAF7F0` | `#141413` | Main study canvas; matte low-glare reading ground |
+| Secondary Tint | `--color-surface` (`--washi-100` / `--sumi-900`) | `#F1ECE1` | `#1D1C1B` | Static chips, secondary containers, disabled grounds |
+| Elevated Surface | `--color-surface-elevated` (`--washi-0` / `--sumi-800`) | `#FFFDF9` | `#252422` | Kanji hero halo, form inputs, FSRS strip, toasts |
+| Hairline Border | `--color-border` (`--sumi-700` dark) | `#D7CFC0` | `#383633` | Band dividers, static chip outlines, subtle separators |
+| Strong Edge | `--color-border-strong` | `#7D7466` | `#807A70` | Interactive control edges, input rims, disabled dashed rims |
+| Primary Ink | `--color-text` | `#1A1918` | `#F2EFE8` | Body copy, headings, Kanji strokes |
+| Secondary / Muted Ink | `--color-text-secondary`, `--color-text-muted` | `#5A5349` | `#B5AFA4` | Captions, `<rt>` furigana, hints, interval labels |
+
+### Semantic Accent & Status Roles
+
+1. **Momiji Vermilion Primary (Forward Commits Only)**:
+   - Tokens: `--color-accent-fill` (`#C42824` Light / `#F06E65` Dark), `--color-accent-hover` (`#A9201C` / `#F58880`), `--color-accent` AA text (`#B3211D` / `#F06E65`), `--color-accent-on-fill` (`#FDFEFE` / `#141413`), `--color-accent-subtle` (`#FCECE9` / `#2D1B1A`).
+   - **Rule**: Reserve solid Momiji Vermilion strictly for primary forward commits (`Reveal Answer` before reveal, `Save`, `Back to Review`) and the Momiji leaf emblem. Post-reveal, `Hide Answer` demotes to `.btn-ghost` / `.btn--ghost` so the FSRS grading strip holds visual priority.
+
+2. **Hollow Oxblood Dashed Danger & `422` Validation**:
+   - Tokens: `--color-danger` (`#9E1D1A` Light / `#F58880` Dark), `--color-danger-bg` (`#FCECE9` Light / `#2D1B1A` Dark).
+   - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash` or `alert` SVG (`web/src/icons/trash.svg`, `alert.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
+   - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with `.field-error` containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
+
+3. **River Prussian Indigo Secondary**:
+   - Tokens: `--color-indigo` / `--color-indigo-border` (`#1B365D` Light / `#6E95CC` Dark), `--color-indigo-text` (`#1B365D` Light / `#89AFE0` Dark), `--color-indigo-soft` (`#E7ECEF` Light / `#252422` Dark — neutral charcoal in Dark so zero blue background slab), `--color-focus` (`var(--color-indigo-text)`).
+   - **Rule**: Used for active navigation/mode tab brush underlines, `2.5px` keyboard `:focus-visible` outlines (staying distinct even on Vermilion buttons and error inputs), `Phonetic` (`形声`) metadata chip accents, and active `Klee One` script toggle states.
+
+4. **Success Feedback**:
+   - Tokens: `--color-success` (`#2B633C` Light / `#82C98A` Dark), `--color-success-bg` (`#EAF3EC` Light / `#19291E` Dark). Used sparingly for non-intrusive status confirmation.
+
+### Contrast, Disabled & Forced-Colors Floors
+
+- **WCAG 2.1 AA Minimums**: `>= 4.5:1` for all body text, captions, placeholders, and error text; `>= 3.0:1` for large headings, UI borders, icons, and focus indicators.
+- **No Low-Opacity `:disabled` Washout**: `:disabled` controls MUST keep `opacity: 1`, using `--color-surface` background, `--color-text-muted` ink, `1.5px dashed var(--color-border-strong)` rim, `box-shadow: none`, `transform: none`, and `cursor: not-allowed`.
+- **High Contrast / Forced Colors**: Maintain full `@media (forced-colors: active)` token overrides in `tokens.css` (`Canvas`, `CanvasText`, `ButtonFace`, `ButtonText`, `ButtonBorder`, `Highlight`, `LinkText`), plus `2.5px solid Mark` on `[aria-invalid="true"]` and `2.5px solid Highlight` on `:focus-visible`.
+
+---
+
+## Typography & `<ruby>` Clearance Contract
+
+**Zero external CDNs.** All fonts are self-hosted via the **6 locked `@fontsource` packages** in `web/package.json`, imported in [`web/src/styles/fonts.css`](../../web/src/styles/fonts.css), and bundled locally by Vite into `web/dist/assets/`.
+
+| Font Package | Weights / Styles | Token | Locked Role |
+| --- | --- | --- | --- |
+| `@fontsource-variable/literata` | `opsz`, `opsz-italic` | `--font-display` | Page and band headings (`h1`, `h2`, `h3`) |
+| `@fontsource/atkinson-hyperlegible-next` | `400`, `500`, `600` | `--font-sans` | UI controls, labels, English/German prose (`Il1 0O` clarity) |
+| `@fontsource/zen-old-mincho` | `500`, `600` | `--font-ja-display` | Hero study Kanji (`clamp(4.25rem, 7.5vw, 6rem)` single, `clamp(3.25rem, 5.8vw, 4.75rem)` compound) |
+| `@fontsource/klee-one` | `400`, `600` | `--font-ja-write` | Tablet `Write` mode stroke frames & optional `手書き` script preview |
+| `@fontsource/biz-udpgothic` | `400`, `700` | `--font-ja` | `<ruby>` furigana, dense multi-stroke Kanji (`鬱`, `響`), readings, example sentences |
+| `@fontsource/jetbrains-mono` | `400`, `500` | `--font-mono` | FSRS intervals (`10m`, `1d`, `4d`, `7d`), hotkey pills, timestamps, code tokens (`tabular-nums`) |
+
+### `<ruby>` Clearance Rules (`web/src/styles/base.css`)
+
+- `ruby { ruby-position: over; line-height: 2.35; }` for standard Japanese text and readings.
+- `.ruby-dense { line-height: 2.75; }` for multi-line `<ruby>` example prose and high-stroke clusters (e.g., 29-stroke `鬱`).
+- `ruby rt { font-family: var(--font-ja); font-size: max(12px, 0.48em); line-height: 1.2; padding-block-end: 0.22em; color: var(--color-text-secondary); }`.
+- Voiced dakuten/handakuten (`゛`, `゜`) must never clip or touch Kanji top strokes or descending lines above.
+- Hidden furigana states (`[data-revealed="false"] rt`, `[data-furigana="false"] rt`) use `visibility: hidden` so revealing answers never shifts layout height.
+
+---
+
+## Shape, Control Physics & Calm Unified FSRS Strip
+
+1. **Organic Hand-Carved Squircles**:
+   - Primary controls, stroke frames, and toasts use `--radius-squircle: 18px 14px 20px 15px / 14px 18px 15px 19px`.
+   - Compact pills, chips, and icon buttons use `--radius-squircle-sm: 12px 9px 14px 10px / 10px 12px 9px 13px`.
+2. **Variable Woodblock Edge & Tactile Detent**:
+   - Standalone secondary buttons, form fields, stroke boxes, and toasts carry an asymmetric carved border `border-width: 1.2px 2.2px 2.2px 1.2px` and subtle bottom detent `box-shadow: 0 2px 0 var(--detent-neutral)` (`--detent-primary` on primary CTAs).
+   - Active press settles cleanly (`transform: scale(0.98) translateY(1px); box-shadow: none;`), suppressed under `@media (prefers-reduced-motion: reduce)`.
+3. **Corner-vs-Middle Grouped Strips (`.fsrs-strip`, `.btn-strip`, `.locale-switcher-group`)**:
+   - Outer ends carry `18px` outer squircle corners (`--radius-strip-outer`); inner seams carry `7px` corners (`--radius-strip-inner`) separated by `3px–4px` gaps—reading as one unified instrument rather than perforated tickets.
+   - Desktop FSRS strips lay out as `repeat(4, minmax(0, 1fr))`; mobile wraps to a `2×2` grid with outer corners adjusted per quadrant.
+4. **Calm Unified FSRS `1–4` Strip**:
+   - All four buttons (`1 Again`, `2 Hard`, `3 Good`, `4 Easy`) share the calm neutral `var(--color-surface-elevated)` ground, `1.2px 2px 2px 1.2px` carved edge, uniform `0 2px 0 var(--detent-neutral)` detent, and tabular monospace intervals. **Never** use a 4-color traffic-light / rainbow patchwork.
+5. **Flat Static Metadata Chips (`0px` Elevation)**:
+   - Informational badges (`Radical · 音`, `Phonetic · 郷`, `Course · ...`) sit flat on `var(--color-surface)` (or `--color-indigo-soft` for `Phonetic`) with `1px solid` borders, `box-shadow: none`, and `cursor: default`, making clickable vs. non-interactive unmistakable.
+6. **Touch & Pointer Hitboxes**:
+   - Every interactive control (buttons, tabs, checkboxes via `44×44px` input hit area, locale/theme buttons, toast close button) enforces `>= 44×44px` (`2.75rem`) minimum target size; FSRS buttons enforce `>= 56px` height.
+   - Popover toasts (`<momiji-toast popover="manual">`) dock clear of header navigation and bottom FSRS controls (moving to top-end on viewports `<= 54rem`).
+
+---
+
+## Unboxed Layout & Anti-Slop Rules
+
+- **Unboxed Page Rhythm**: Separate study and form bands with generous vertical spacing and `1px solid var(--color-border)` hairlines—never wrap everything in nested boxes-in-boxes or SaaS card grids.
+- **No Arbitrary 90° Right Angles**: Never ship raw `0–6px` rectangular boxes on buttons, inputs, or content panels; adhere to squircle tokens and `>= 7px` strip seams.
+- **No AI-UI Color Stripes**: Never use `border-inline-start: 4px solid ...` or top accent bars on toasts, alerts, or cards.
+- **No Emoji UI Icons**: Always author minimal standalone `.svg` files in `web/src/icons/*.svg`, registered and rendered via [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx).
+- **Transparent Raster Illustrations**: Vignettes such as [`guide/illustrations/tatsutagawa-example.png`](guide/illustrations/tatsutagawa-example.png) (`513×540` RGBA) must be cleanly matted on alpha so they sit directly on Warm Washi and Charcoal Dark without opaque sticker boxes (in Dark mode, use at most a wide, soft feathered mist behind dark brushwork).
+- **No Gamified Clutter**: Reject decorative sparklines, fake streak counters, glassmorphism, gradients, or neon glows.
+
+---
+
+## Specificity Boundary
+
+### Locked by `DESIGN.md` & `web/src/styles/`
+
+- All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), `forced-colors: active`, and `prefers-reduced-motion` rules in `tokens.css`.
+- The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
+- Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
+
+### Free for Feature Slices to Design
+
+Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before locking major new screen patterns):
+
+- Screen-level `Reveal Answer` progression, recall cues, and IME-safe (`isComposing` / `keyCode === 229`) shortcut orchestration.
+- Editorial course lists, radical lookup filters, and instructor authoring forms.
+- Custom Kanji writing practice (`<kanji-stroke-pad>` / `perfect-freehand` pointer/stylus stroke capture, guide crosshairs, undo/reset controls).

@@ -1,0 +1,51 @@
+---
+name: design-loop
+description: Persisted 5-step visual design workflow for creating static HTML/CSS mocks, inspecting light/dark screenshots, locking in visual direction, and promoting tokens and SVGs into Momiji. Use before designing new UI screens, components, or changing visual tokens.
+---
+
+# Momiji Design Loop
+
+Execute this 5-step loop whenever designing a new screen, major UI component, or visual token update so Momiji stays cohesive and free of generic AI-slop aesthetics.
+
+## Step 1: Load Context & Web Guidance
+
+1. Read [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md) (domain constraints and anti-slop guardrails).
+2. Read `web/src/styles/tokens.css` (current `--color-bg`, `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-accent`, `--font-sans`, `--font-ja`).
+3. Invoke the global `modern-web-guidance` skill before authoring mock HTML/CSS (`Baseline 2024 / Newly available` with `@supports` / `popover` fallbacks).
+
+## Step 2: Create 2–3 Distinct Static Mock Variants
+
+Create a sequential topic directory `docs/design/mocks/<nn-topic>/` (e.g., `01-study-shell/` or `02-kanji-card/`) with 2–3 standalone HTML/CSS files (`variant-a.html`, `variant-b.html`, `variant-c.html`).
+
+Requirements for every variant:
+- Explore genuinely different typographic, spatial, or layout compositions—not minor color tweaks.
+- Use realistic university Kanji & Radical SRS data (e.g., `桜`, `紅葉`, `鬱`, `森`, radical breakdowns like `木 + 炎`, kun/on readings with `<ruby>` furigana, and SRS interval labels)—never Lorem Ipsum.
+- Support both light ("washi paper") and dark ("sumi ink") `color-scheme` via `light-dark()` tokens.
+
+## Step 3: Visual Inspection & Anti-Slop Critique
+
+Preview the mock variants in a real browser via the `browser` subagent (serving `docs/design/mocks/` locally or opening the files):
+- Capture and inspect screenshots in **both light and dark mode**.
+- Capture and inspect **both desktop (~1280px+) and mobile (~390px) viewports**.
+- Critique each variant explicitly against `docs/design/DESIGN.md`:
+  - Are dense Kanji strokes and `<ruby>` furigana crisp without clipping or collision?
+  - Are surfaces calm for 30–60 minute study sessions?
+  - Zero purple/blue SaaS gradients, glassmorphism, neon glow, emoji icons, or fake stats cards?
+
+## Step 4: Iterate & Lock In with the User
+
+Present the variants, trade-offs, and screenshots to the user. Iterate on the preferred direction until the user explicitly approves and locks in the design.
+
+## Step 5: Promote & Verify
+
+1. Promote the locked tokens and rules into `web/src/styles/` (`tokens.css`, `app.css`, `components/*.css`, `utilities.css`).
+2. Save any new icons or illustrations as standalone `.svg` files in `web/src/icons/` and register them in `web/src/ui/Icon/Icon.tsx`.
+3. Wire React components and feature views under `web/src/` (preferring native HTML first, selective `react-aria-components` where warranted, and `<Trans>` components for inline styled copy).
+4. Update [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md): fill in the locked sections and update its status to `Locked` (for the covered surfaces).
+5. Run verification:
+
+```bash
+make generate
+make build
+make test
+```

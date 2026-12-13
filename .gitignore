@@ -1,0 +1,31 @@
+# Dependencies & build artifacts
+node_modules/
+packages/*/node_modules/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+bin/
+tmp/
+build-errors.log
+docs/design/mocks/*/fonts/
+
+# Local SQLite databases
+data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Environment, keys & OS
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+
+# Local third-party agent tools
+.agent/
+.agents/hooks.json

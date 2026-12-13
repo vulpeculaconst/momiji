@@ -1,0 +1,125 @@
+@layer base {
+  ::selection {
+    background-color: var(--color-accent-subtle);
+    color: var(--color-text);
+  }
+
+  html {
+    scrollbar-color: var(--color-border-strong) var(--color-bg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.65;
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    caret-color: var(--color-accent);
+    text-align: start;
+    min-block-size: 100dvb;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :lang(ja) {
+    font-family: var(--font-ja);
+    letter-spacing: 0;
+    line-height: 1.8;
+  }
+
+  ruby {
+    ruby-position: over;
+    line-height: 2.35;
+  }
+
+  .ruby-dense {
+    line-height: 2.75;
+  }
+
+  ruby rt {
+    font-family: var(--font-ja);
+    font-size: max(0.75rem, 0.48em);
+    line-height: 1.2;
+    padding-block-end: 0.22em;
+    color: var(--color-text-secondary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--color-text);
+    font-weight: 600;
+    line-height: 1.25;
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+  }
+
+  h3 {
+    font-size: var(--text-base);
+  }
+
+  p {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  .prose {
+    max-inline-size: var(--measure-prose);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    padding-inline: 0.35em;
+    padding-block: 0.1em;
+    border-radius: 7px 6px 8px 6px;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+  }
+
+  a {
+    color: var(--color-accent);
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+  }
+
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2.5px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .skip-link {
+    position: fixed;
+    inset-block-start: var(--space-3);
+    inset-inline-start: var(--space-3);
+    z-index: 100;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-squircle-sm);
+    border: 2px solid var(--color-focus);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--shadow-md);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}

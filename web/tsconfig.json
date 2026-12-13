@@ -1,0 +1,7 @@
+{
+  "extends": "@momiji/tsconfig/react.json",
+  "compilerOptions": {
+    "types": ["vite/client", "vite-plugin-pwa/client", "vite-plugin-svgr/client"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "vitest.config.ts"]
+}

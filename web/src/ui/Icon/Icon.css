@@ -1,0 +1,15 @@
+@layer components {
+  .icon {
+    flex: none;
+  }
+
+  .icon-sm {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .icon-md {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
+}

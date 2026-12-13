@@ -1,0 +1,52 @@
+---
+name: go-sqlite-sqlc
+description: Runbook for creating hardened SQLite migrations with goose, writing sqlc queries, generating Go code, and using Momiji's split reader/writer connection pools safely. Use when adding or modifying database tables, queries, or internal/db code.
+---
+
+# Go + Hardened SQLite (WAL) + sqlc + goose Runbook
+
+Follow this workflow for all database schema and query changes in Momiji.
+
+## 1. Create a SQL Migration
+
+Create a new timestamped migration in `internal/db/migrations/`:
+
+```bash
+make migrate-create NAME=describe_change
+```
+
+Edit the generated `.sql` file with both `-- +goose Up` and `-- +goose Down` sections:
+- **Always use `STRICT` tables**: `CREATE TABLE IF NOT EXISTS ... (...) STRICT;`.
+- **Store timestamps as Unix epoch `INTEGER`s**: `created_at INTEGER NOT NULL DEFAULT (unixepoch())` (never `DATETIME` / `TEXT` timestamps unless explicitly justified).
+- Enforce `CHECK`, `NOT NULL`, and `FOREIGN KEY ... ON DELETE CASCADE` constraints (`foreign_keys(1)` is enabled on all pools).
+
+## 2. Write `sqlc` Queries
+
+Add or update `.sql` files in `internal/db/queries/` using `sqlc` annotations:
+- Use `:one` / `:many` for reads.
+- Use **`:execrows`** on `UPDATE` and `DELETE` mutations (so callers fail closed when `rows == 0`, especially for `AND user_id = ?` multi-tenant checks).
+- Note `sqlc.yaml` sets `engine: "sqlite"`, `out: "internal/db/sqlcgen"`, `sql_package: "database/sql"`, and `emit_empty_slices: true`.
+
+## 3. Regenerate Go Code
+
+Never hand-edit files inside `internal/db/sqlcgen/`. Regenerate with:
+
+```bash
+make generate
+```
+
+## 4. Use Split Hardened Pools Correctly
+
+`internal/db` enforces separate hardened DSNs and pools:
+- **Writer Pool (`db.WriteQueries()`, `db.WriteTx(ctx, fn)`)**: `MaxOpenConns(1)` with `_txlock=immediate`, `journal_mode(WAL)`, `synchronous(NORMAL)`, `busy_timeout(5000)`, `foreign_keys(1)`, `trusted_schema(0)`, `cell_size_check(1)`, and `secure_delete(1)`. Use `WriteTx` for all multi-statement or read-then-write mutations.
+- **Reader Pool (`db.ReadQueries()`)**: `MaxOpenConns(max(4, NumCPU))` with `query_only(1)` enforced inside SQLite itself. Never run mutations on `ReadQueries()`.
+- **Migrations & File Hardening**: `internal/db` uses non-global `goose.NewProvider(...)`, rejects `file:` URI paths, and enforces `0o700` dir / `0o600` DB/WAL/SHM permissions.
+
+## 5. Verification
+
+Test against real SQLite files in `t.TempDir()` with embedded migrations applied:
+
+```bash
+go test -race ./internal/db/...
+make test
+```
