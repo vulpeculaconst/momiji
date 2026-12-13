@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 )
@@ -40,13 +42,28 @@ func (b *blockingSourceLoader) Load(ctx context.Context, _ SourceConfig, _ map[s
 	}, nil
 }
 
+type syncTestAuthenticator struct{}
+
+func (syncTestAuthenticator) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	uid, _ := db.NewUserID(1)
+	switch creds.Token {
+	case "curator-token":
+		return authz.Authenticated(uid, "usrSyncCur000001", 1, "ses001", "bearer", authz.RoleCurator, false)
+	case "admin-token":
+		return authz.Authenticated(uid, "usrSyncAdm000001", 2, "ses002", "bearer", authz.RoleAdmin, false)
+	default:
+		return authz.Anonymous(), nil
+	}
+}
+
 func newLexiconSyncTestServer(t *testing.T, svc *Service, enableJobsAPI bool) http.Handler {
 	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
 	h := NewHandler(svc, logger, enableJobsAPI)
 	srv, err := server.NewServer(server.Options{
-		Logger:      logger,
-		RegisterAPI: h.Register,
+		Logger:        logger,
+		Authenticator: syncTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -54,15 +71,37 @@ func newLexiconSyncTestServer(t *testing.T, svc *Service, enableJobsAPI bool) ht
 	return srv
 }
 
-func TestHandler_StartSyncDisabledReturns403(t *testing.T) {
+func TestHandler_StartSyncAuthzAndDisabledReturns403(t *testing.T) {
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
 	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{}, nil)
 	httpHandler := newLexiconSyncTestServer(t, svc, false)
 
+	// Unauthenticated -> 401 even when jobs API is disabled (do not leak server flag).
+	anonReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
+	anonReq.Header.Set("Content-Type", "application/json")
+	anonReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	anonRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(anonRec, anonReq)
+	if anonRec.Code != http.StatusUnauthorized {
+		t.Fatalf("anon POST /lexicon/sync = %d, want 401", anonRec.Code)
+	}
+
+	// Curator (non-admin) -> 403 auth.forbidden even when jobs API is disabled.
+	curReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
+	curReq.Header.Set("Content-Type", "application/json")
+	curReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	curReq.Header.Set("Authorization", "Bearer curator-token")
+	curRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(curRec, curReq)
+	if curRec.Code != http.StatusForbidden || !strings.Contains(curRec.Body.String(), `"auth.forbidden"`) {
+		t.Fatalf("curator POST /lexicon/sync = %d %s, want 403 auth.forbidden", curRec.Code, curRec.Body.String())
+	}
+
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Authorization", "Bearer admin-token")
 	rec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(rec, req)
 
@@ -102,6 +141,7 @@ func TestHandler_StartSyncValidationAndRejectsURLOverrides(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Sec-Fetch-Site", "same-origin")
+			req.Header.Set("Authorization", "Bearer admin-token")
 			rec := httptest.NewRecorder()
 			httpHandler.ServeHTTP(rec, req)
 
@@ -115,6 +155,7 @@ func TestHandler_StartSyncValidationAndRejectsURLOverrides(t *testing.T) {
 	badJSONReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{"scope":`))
 	badJSONReq.Header.Set("Content-Type", "application/json")
 	badJSONReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	badJSONReq.Header.Set("Authorization", "Bearer admin-token")
 	badJSONRec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(badJSONRec, badJSONReq)
 	if badJSONRec.Code != http.StatusBadRequest {
@@ -125,6 +166,7 @@ func TestHandler_StartSyncValidationAndRejectsURLOverrides(t *testing.T) {
 	ctReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`scope=joyo`))
 	ctReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	ctReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	ctReq.Header.Set("Authorization", "Bearer admin-token")
 	ctRec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(ctRec, ctReq)
 	if ctRec.Code != http.StatusUnsupportedMediaType {
@@ -180,6 +222,7 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	startReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{"scope":"joyo","mode":"overwrite","force":true}`))
 	startReq.Header.Set("Content-Type", "application/json")
 	startReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	startReq.Header.Set("Authorization", "Bearer admin-token")
 	startRec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(startRec, startReq)
 	if startRec.Code != http.StatusAccepted {
@@ -217,6 +260,7 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	dupReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
 	dupReq.Header.Set("Content-Type", "application/json")
 	dupReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	dupReq.Header.Set("Authorization", "Bearer admin-token")
 	dupRec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(dupRec, dupReq)
 	if dupRec.Code != http.StatusConflict {

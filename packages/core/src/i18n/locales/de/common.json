@@ -6,7 +6,14 @@
     "home": "Start",
     "lexicon": "Lexikon",
     "search": "Suche",
-    "search_aria": "Schnellsuche öffnen ({{shortcut}})"
+    "search_aria": "Schnellsuche öffnen ({{shortcut}})",
+    "sign_in": "Anmelden",
+    "account": "Konto",
+    "account_menu_label": "Kontomenü",
+    "account_settings": "Konto & Sitzungen",
+    "admin_users": "Admin: Benutzer",
+    "admin_invites": "Admin: Einladungen",
+    "sign_out": "Abmelden"
   },
   "theme": {
     "dark_label": "Dunkles Design"
@@ -140,8 +147,75 @@
       "invalid": "Ungültiger Wert.",
       "unknown_field": "Unerwartetes Feld in der Anfrage.",
       "too_short": "Eingabe ist zu kurz.",
-      "too_long": "Eingabe ist zu lang."
+      "too_long": "Eingabe ist zu lang.",
+      "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs."
     },
+    "auth": {
+      "unauthorized": "Bitte melde dich an, um fortzufahren.",
+      "forbidden": "Du hast keine Berechtigung für diese Aktion.",
+      "password_change_required": "Bitte aktualisiere zuerst dein Passwort.",
+      "invalid_current_password": "Das aktuelle Passwort ist falsch.",
+      "invalid_setup_token": "Ungültiges Setup-Token.",
+      "invalid_credentials": "Ungültiger Benutzername, ungültige E-Mail oder falsches Passwort.",
+      "account_disabled": "Dieses Konto wurde deaktiviert.",
+      "registration_closed": "Die Selbstregistrierung ist auf diesem Server geschlossen.",
+      "invite_invalid": "Einladungs-Token ist ungültig, abgelaufen oder aufgebraucht.",
+      "reset_token_invalid": "Zurücksetz-Token ist ungültig oder abgelaufen.",
+      "identifier": {
+        "required": "Gib deinen Benutzernamen oder deine E-Mail-Adresse ein."
+      },
+      "client_type": {
+        "invalid": "Nicht unterstützter Sitzungstyp."
+      },
+      "username": {
+        "required": "Benutzername ist erforderlich.",
+        "too_long": "Benutzername ist zu lang.",
+        "invalid": "Der Benutzername darf nur Kleinbuchstaben, Ziffern, Punkte, Unterstriche oder Bindestriche enthalten."
+      },
+      "email": {
+        "invalid": "Gib eine gültige E-Mail-Adresse ein."
+      },
+      "display_name": {
+        "too_long": "Anzeigename ist zu lang.",
+        "invalid": "Der Anzeigename enthält ungültige Zeichen."
+      },
+      "password": {
+        "required": "Passwort ist erforderlich.",
+        "too_short": "Das Passwort muss mindestens 12 Zeichen lang sein.",
+        "too_long": "Passwort ist zu lang."
+      }
+    },
+    "user": {
+      "not_found": "Benutzerkonto wurde nicht gefunden.",
+      "username_taken": "Dieser Benutzername ist bereits vergeben.",
+      "email_taken": "Diese E-Mail-Adresse wird bereits verwendet.",
+      "disabled": "Dieses Benutzerkonto ist deaktiviert."
+    },
+    "session": {
+      "not_found": "Sitzung wurde nicht gefunden."
+    },
+    "invite": {
+      "not_found": "Registrierungseinladung wurde nicht gefunden."
+    },
+    "admin": {
+      "self_modification_forbidden": "Du kannst dein eigenes Konto nicht herabstufen oder deaktivieren.",
+      "last_admin_protected": "Die letzte aktive Administration kann nicht herabgestuft oder deaktiviert werden.",
+      "user": {
+        "invalid_role": "Wähle Benutzer, Kurator oder Administrator.",
+        "invalid_status": "Wähle Aktiv oder Deaktiviert.",
+        "password_and_reset_conflict": "Wähle entweder ein Passwort oder einen Zurücksetz-Link, nicht beides.",
+        "credential_required": "Gib ein initiales Passwort an oder erzeuge einen Zurücksetz-Link."
+      },
+      "invite": {
+        "invalid_role": "Einladungen dürfen nur die Rolle Benutzer oder Kurator vergeben.",
+        "note_too_long": "Die Notiz ist zu lang."
+      },
+      "reset_link": {
+        "invalid_ttl": "Die Gültigkeitsdauer muss positiv sein."
+      }
+    },
+    "rate_limited": "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
+    "service_unavailable": "Der Anmeldedienst ist vorübergehend ausgelastet. Bitte versuche es erneut.",
     "internal_error": "Serverfehler. Bitte versuche es erneut.",
     "unexpected_response": "Unerwartete Serverantwort. Bitte versuche es erneut.",
     "not_found": "Der angeforderte Eintrag wurde nicht gefunden.",

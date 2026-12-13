@@ -39,7 +39,7 @@ describe("i18n catalog parity", () => {
   const namespaces = Object.keys(baseLocale) as (keyof typeof baseLocale)[];
 
   it("enforces 100% key, plural, placeholder, and rich-tag parity across locales", () => {
-    expect(namespaces.slice().sort()).toEqual(["common", "lexicon"]);
+    expect(namespaces.slice().sort()).toEqual(["auth", "common", "lexicon"]);
 
     for (const { code } of SUPPORTED_LOCALES) {
       if (code === DEFAULT_LOCALE) {

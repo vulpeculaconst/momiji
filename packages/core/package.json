@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api/client.ts",
+    "./auth": "./src/auth/index.ts",
     "./i18n": "./src/i18n/index.ts",
     "./lexicon": "./src/lexicon/index.ts",
     "./shortcuts": "./src/shortcuts/index.ts",

@@ -6,10 +6,21 @@ const defaultBaseUrl =
     ? window.location.origin
     : "";
 
+type AuthErrorListener = (error: ApiError) => void;
+
+let authErrorListener: AuthErrorListener | null = null;
+
+export function setAuthErrorListener(listener: AuthErrorListener | null): void {
+  authErrorListener = listener;
+}
+
 export const apiClient = createApiClient({
   baseUrl: defaultBaseUrl,
   Request: typeof Request === "function" ? Request : undefined,
   fetch: (request) => globalThis.fetch(request),
+  onAuthError: (error) => {
+    authErrorListener?.(error);
+  },
 });
 
 export const queryClient = new QueryClient({

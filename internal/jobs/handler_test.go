@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
@@ -47,6 +48,39 @@ type testEnv struct {
 	logBuf  *syncBuffer
 }
 
+type jobsTestAuthenticator struct{}
+
+func (jobsTestAuthenticator) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	switch creds.Token {
+	case "user-token":
+		uid, _ := db.NewUserID(101)
+		return authz.Authenticated(uid, "usrJobUser000001", 1, "ses001", "bearer", authz.RoleUser, false)
+	case "other-user-token":
+		uid, _ := db.NewUserID(102)
+		return authz.Authenticated(uid, "usrJobUser000002", 3, "ses003", "bearer", authz.RoleUser, false)
+	case "admin-token":
+		uid, _ := db.NewUserID(1)
+		return authz.Authenticated(uid, "usrJobAdmin00001", 2, "ses002", "bearer", authz.RoleAdmin, false)
+	default:
+		return authz.Anonymous(), nil
+	}
+}
+
+func newJobsReq(method, target string) *http.Request {
+	return newJobsReqWithToken(method, target, "admin-token")
+}
+
+func newJobsReqWithToken(method, target, token string) *http.Request {
+	req := httptest.NewRequest(method, target, nil)
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return req
+}
+
 func newJobsTestEnv(t *testing.T, enableJobsAPI bool) *testEnv {
 	t.Helper()
 	ctx := t.Context()
@@ -76,9 +110,10 @@ func newJobsTestEnv(t *testing.T, enableJobsAPI bool) *testEnv {
 
 	h := jobs.NewHandler(runner, logger, enableJobsAPI)
 	srv, err := server.NewServer(server.Options{
-		Health:      database,
-		Logger:      logger,
-		RegisterAPI: h.Register,
+		Health:        database,
+		Logger:        logger,
+		Authenticator: jobsTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -165,6 +200,8 @@ func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
 	startedA := make(chan struct{})
 	progressWritten := make(chan struct{})
 	releaseA := make(chan struct{})
+	var closeAOnce sync.Once
+	t.Cleanup(func() { closeAOnce.Do(func() { close(releaseA) }) })
 
 	runA, err := env.runner.StartAsync(ctx, "job.alpha", pkgjobs.TriggerAPI, `{"force":true}`, func(
 		wCtx context.Context,
@@ -199,6 +236,8 @@ func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
 	// Different jobType runs in parallel.
 	startedB := make(chan struct{})
 	releaseB := make(chan struct{})
+	var closeBOnce sync.Once
+	t.Cleanup(func() { closeBOnce.Do(func() { close(releaseB) }) })
 	runB, err := env.runner.StartAsync(ctx, "job.beta", pkgjobs.TriggerStartup, "", func(
 		_ context.Context,
 		_ pkgjobs.Run,
@@ -215,7 +254,7 @@ func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
 
 	// Live progress visible via HTTP GET /api/v1/jobs/{jobId} while running.
 	getRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/"+runA.ID, nil))
+	env.handler.ServeHTTP(getRec, newJobsReq(http.MethodGet, "/api/v1/jobs/"+runA.ID))
 	if getRec.Code != http.StatusOK {
 		t.Fatalf("GET live job status = %d, want 200; body=%s", getRec.Code, getRec.Body.String())
 	}
@@ -227,8 +266,8 @@ func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
 		t.Errorf("unexpected live DTO: %+v", liveDTO)
 	}
 
-	close(releaseA)
-	close(releaseB)
+	closeAOnce.Do(func() { close(releaseA) })
+	closeBOnce.Do(func() { close(releaseB) })
 	waitForJobStatus(t, env.runner, runA.ID, pkgjobs.StatusSucceeded)
 	waitForJobStatus(t, env.runner, runB.ID, pkgjobs.StatusSucceeded)
 
@@ -322,7 +361,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 
 	// 1. Empty GET /api/v1/jobs returns 200 with non-null empty items [].
 	emptyRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(emptyRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil))
+	env.handler.ServeHTTP(emptyRec, newJobsReq(http.MethodGet, "/api/v1/jobs"))
 	if emptyRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/jobs status = %d, want 200; body=%s", emptyRec.Code, emptyRec.Body.String())
 	}
@@ -369,7 +408,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 
 	// Filter by ?type=lexicon.sync&limit=1 -> 1 item returned, total=2.
 	listRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs?type=lexicon.sync&limit=1", nil))
+	env.handler.ServeHTTP(listRec, newJobsReq(http.MethodGet, "/api/v1/jobs?type=lexicon.sync&limit=1"))
 	if listRec.Code != http.StatusOK {
 		t.Fatalf("filtered list status = %d, want 200; body=%s", listRec.Code, listRec.Body.String())
 	}
@@ -386,7 +425,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 
 	// Filter by ?status=succeeded -> 2 items (r1 and r3).
 	statusRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(statusRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs?status=succeeded", nil))
+	env.handler.ServeHTTP(statusRec, newJobsReq(http.MethodGet, "/api/v1/jobs?status=succeeded"))
 	if statusRec.Code != http.StatusOK {
 		t.Fatalf("status filter status = %d, want 200; body=%s", statusRec.Code, statusRec.Body.String())
 	}
@@ -401,7 +440,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 	// Invalid query params -> 422.
 	for _, badQuery := range []string{"?status=paused", "?limit=0", "?limit=101"} {
 		badRec := httptest.NewRecorder()
-		env.handler.ServeHTTP(badRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs"+badQuery, nil))
+		env.handler.ServeHTTP(badRec, newJobsReq(http.MethodGet, "/api/v1/jobs"+badQuery))
 		if badRec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("GET /api/v1/jobs%s status = %d, want 422; body=%s", badQuery, badRec.Code, badRec.Body.String())
 		}
@@ -409,7 +448,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 
 	// 3. GET /api/v1/jobs/{jobId}: 200, non-object Params/Result safely default to {}.
 	getR3Rec := httptest.NewRecorder()
-	env.handler.ServeHTTP(getR3Rec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/"+r3.ID, nil))
+	env.handler.ServeHTTP(getR3Rec, newJobsReq(http.MethodGet, "/api/v1/jobs/"+r3.ID))
 	if getR3Rec.Code != http.StatusOK {
 		t.Fatalf("GET %s status = %d, want 200; body=%s", r3.ID, getR3Rec.Code, getR3Rec.Body.String())
 	}
@@ -418,7 +457,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 	}
 
 	getR1Rec := httptest.NewRecorder()
-	env.handler.ServeHTTP(getR1Rec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/"+r1.ID, nil))
+	env.handler.ServeHTTP(getR1Rec, newJobsReq(http.MethodGet, "/api/v1/jobs/"+r1.ID))
 	if getR1Rec.Code != http.StatusOK {
 		t.Fatalf("GET %s status = %d, want 200", r1.ID, getR1Rec.Code)
 	}
@@ -432,24 +471,45 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 
 	// 4. GET /api/v1/jobs/{jobId} -> 400 invalid_id and 404 not_found.
 	invalidIDRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(invalidIDRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/bad!id", nil))
+	env.handler.ServeHTTP(invalidIDRec, newJobsReq(http.MethodGet, "/api/v1/jobs/bad!id"))
 	if invalidIDRec.Code != http.StatusBadRequest || !strings.Contains(invalidIDRec.Body.String(), `"jobs.invalid_id"`) {
 		t.Errorf("GET invalid ID = (%d, %s), want 400 jobs.invalid_id", invalidIDRec.Code, invalidIDRec.Body.String())
 	}
 
 	notFoundRec := httptest.NewRecorder()
-	env.handler.ServeHTTP(notFoundRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/0000000000000000", nil))
+	env.handler.ServeHTTP(notFoundRec, newJobsReq(http.MethodGet, "/api/v1/jobs/0000000000000000"))
 	if notFoundRec.Code != http.StatusNotFound || !strings.Contains(notFoundRec.Body.String(), `"jobs.not_found"`) {
 		t.Errorf("GET missing ID = (%d, %s), want 404 jobs.not_found", notFoundRec.Code, notFoundRec.Body.String())
 	}
 
 	// 5. POST /api/v1/jobs/{jobId}/cancel when enableJobsAPI=false -> 403 jobs.api_disabled.
-	cancelDisabledReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/"+r1.ID+"/cancel", nil)
-	cancelDisabledReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	cancelDisabledReq := newJobsReq(http.MethodPost, "/api/v1/jobs/"+r1.ID+"/cancel")
 	cancelDisabledRec := httptest.NewRecorder()
 	env.handler.ServeHTTP(cancelDisabledRec, cancelDisabledReq)
 	if cancelDisabledRec.Code != http.StatusForbidden || !strings.Contains(cancelDisabledRec.Body.String(), `"jobs.api_disabled"`) {
 		t.Fatalf("POST cancel when disabled = (%d, %s), want 403 jobs.api_disabled", cancelDisabledRec.Code, cancelDisabledRec.Body.String())
+	}
+
+	// 6. Authz: anon -> 401; non-admin user sees empty list and gets 404 on system job ID.
+	anonRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(anonRec, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs", ""))
+	if anonRec.Code != http.StatusUnauthorized {
+		t.Fatalf("anon GET /jobs = %d, want 401", anonRec.Code)
+	}
+	userListRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(userListRec, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs", "user-token"))
+	if userListRec.Code != http.StatusOK || !strings.Contains(userListRec.Body.String(), `"total":0`) {
+		t.Fatalf("user GET /jobs = (%d, %s), want 200 total=0", userListRec.Code, userListRec.Body.String())
+	}
+	userGetSys := httptest.NewRecorder()
+	env.handler.ServeHTTP(userGetSys, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs/"+r1.ID, "user-token"))
+	if userGetSys.Code != http.StatusNotFound {
+		t.Fatalf("user GET system job = %d, want 404", userGetSys.Code)
+	}
+	userCancelSys := httptest.NewRecorder()
+	env.handler.ServeHTTP(userCancelSys, newJobsReqWithToken(http.MethodPost, "/api/v1/jobs/"+r1.ID+"/cancel", "user-token"))
+	if userCancelSys.Code != http.StatusNotFound {
+		t.Fatalf("user POST cancel system job = %d, want 404", userCancelSys.Code)
 	}
 }
 
@@ -473,8 +533,7 @@ func TestJobsHTTPCancelLifecycle(t *testing.T) {
 	<-started
 
 	// 1. POST /api/v1/jobs/{jobId}/cancel -> 200 OK.
-	cancelReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel", nil)
-	cancelReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	cancelReq := newJobsReq(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel")
 	cancelRec := httptest.NewRecorder()
 	env.handler.ServeHTTP(cancelRec, cancelReq)
 
@@ -499,8 +558,7 @@ func TestJobsHTTPCancelLifecycle(t *testing.T) {
 	}
 
 	// 2. POST cancel on completed/canceled job -> 409 jobs.not_running.
-	againReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel", nil)
-	againReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	againReq := newJobsReq(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel")
 	againRec := httptest.NewRecorder()
 	env.handler.ServeHTTP(againRec, againReq)
 	if againRec.Code != http.StatusConflict || !strings.Contains(againRec.Body.String(), `"jobs.not_running"`) {
@@ -508,8 +566,7 @@ func TestJobsHTTPCancelLifecycle(t *testing.T) {
 	}
 
 	// 3. POST cancel on missing job -> 404 jobs.not_found.
-	missingReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/0000000000000000/cancel", nil)
-	missingReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	missingReq := newJobsReq(http.MethodPost, "/api/v1/jobs/0000000000000000/cancel")
 	missingRec := httptest.NewRecorder()
 	env.handler.ServeHTTP(missingRec, missingReq)
 	if missingRec.Code != http.StatusNotFound || !strings.Contains(missingRec.Body.String(), `"jobs.not_found"`) {
@@ -517,8 +574,7 @@ func TestJobsHTTPCancelLifecycle(t *testing.T) {
 	}
 
 	// 4. POST cancel on invalid ID -> 400 jobs.invalid_id.
-	invalidReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/short/cancel", nil)
-	invalidReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	invalidReq := newJobsReq(http.MethodPost, "/api/v1/jobs/short/cancel")
 	invalidRec := httptest.NewRecorder()
 	env.handler.ServeHTTP(invalidRec, invalidReq)
 	if invalidRec.Code != http.StatusBadRequest || !strings.Contains(invalidRec.Body.String(), `"jobs.invalid_id"`) {
@@ -532,11 +588,11 @@ type stubRunner struct {
 	listErr   error
 }
 
-func (s *stubRunner) RunSync(context.Context, string, pkgjobs.Trigger, string, pkgjobs.WorkFunc) (pkgjobs.Run, error) {
+func (s *stubRunner) RunSync(context.Context, string, pkgjobs.Trigger, string, pkgjobs.WorkFunc, ...pkgjobs.RunOption) (pkgjobs.Run, error) {
 	return pkgjobs.Run{}, nil
 }
 
-func (s *stubRunner) StartAsync(context.Context, string, pkgjobs.Trigger, string, pkgjobs.WorkFunc) (pkgjobs.Run, error) {
+func (s *stubRunner) StartAsync(context.Context, string, pkgjobs.Trigger, string, pkgjobs.WorkFunc, ...pkgjobs.RunOption) (pkgjobs.Run, error) {
 	return pkgjobs.Run{}, nil
 }
 
@@ -566,37 +622,196 @@ func TestJobsHandlerRunnerClosedAndUnexpectedErrorMapping(t *testing.T) {
 		slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}),
 	))
 
-	stub := &stubRunner{
+	cancelStub := &stubRunner{
 		cancelErr: pkgjobs.ErrRunnerClosed,
-		getErr:    errors.New("boom"),
-		listErr:   context.Canceled,
+	}
+	cancelH := jobs.NewHandler(cancelStub, logger, true)
+	cancelSrv, err := server.NewServer(server.Options{
+		Logger:        logger,
+		Authenticator: jobsTestAuthenticator{},
+		RegisterAPI:   cancelH.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer(cancel): %v", err)
+	}
+
+	cancelReq := newJobsReq(http.MethodPost, "/api/v1/jobs/0000000000000000/cancel")
+	cancelRec := httptest.NewRecorder()
+	cancelSrv.ServeHTTP(cancelRec, cancelReq)
+	if cancelRec.Code != http.StatusConflict || !strings.Contains(cancelRec.Body.String(), `"jobs.runner_closed"`) {
+		t.Errorf("ErrRunnerClosed mapping = (%d, %s), want 409 jobs.runner_closed", cancelRec.Code, cancelRec.Body.String())
+	}
+
+	stub := &stubRunner{
+		getErr:  errors.New("boom"),
+		listErr: context.Canceled,
 	}
 	h := jobs.NewHandler(stub, logger, true)
 	srv, err := server.NewServer(server.Options{
-		Logger:      logger,
-		RegisterAPI: h.Register,
+		Logger:        logger,
+		Authenticator: jobsTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
 	}
 
-	cancelReq := httptest.NewRequest(http.MethodPost, "/api/v1/jobs/0000000000000000/cancel", nil)
-	cancelReq.Header.Set("Sec-Fetch-Site", "same-origin")
-	cancelRec := httptest.NewRecorder()
-	srv.ServeHTTP(cancelRec, cancelReq)
-	if cancelRec.Code != http.StatusConflict || !strings.Contains(cancelRec.Body.String(), `"jobs.runner_closed"`) {
-		t.Errorf("ErrRunnerClosed mapping = (%d, %s), want 409 jobs.runner_closed", cancelRec.Code, cancelRec.Body.String())
-	}
-
 	getRec := httptest.NewRecorder()
-	srv.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs/0000000000000000", nil))
+	srv.ServeHTTP(getRec, newJobsReq(http.MethodGet, "/api/v1/jobs/0000000000000000"))
 	if getRec.Code != http.StatusInternalServerError || !strings.Contains(getRec.Body.String(), `"internal_error"`) {
 		t.Errorf("unexpected error mapping = (%d, %s), want 500 internal_error", getRec.Code, getRec.Body.String())
 	}
 
 	listRec := httptest.NewRecorder()
-	srv.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil))
+	srv.ServeHTTP(listRec, newJobsReq(http.MethodGet, "/api/v1/jobs"))
 	if listRec.Code != http.StatusInternalServerError {
 		t.Errorf("canceled list status = %d, want 500", listRec.Code)
 	}
+}
+
+func TestJobsHandler_UserOwnedJobsIsolation(t *testing.T) {
+	env := newJobsTestEnv(t, true)
+	ctx := t.Context()
+
+	wq := env.db.WriteQueries()
+	u1, err := wq.CreateUser(ctx, sqlcgen.CreateUserParams{
+		PublicID:     "usrJobUser000001",
+		Username:     "jobuser1",
+		UsernameNorm: "jobuser1",
+		GlobalRole:   "user",
+	})
+	if err != nil {
+		t.Fatalf("CreateUser(u1): %v", err)
+	}
+	u2, err := wq.CreateUser(ctx, sqlcgen.CreateUserParams{
+		PublicID:     "usrJobUser000002",
+		Username:     "jobuser2",
+		UsernameNorm: "jobuser2",
+		GlobalRole:   "user",
+	})
+	if err != nil {
+		t.Fatalf("CreateUser(u2): %v", err)
+	}
+
+	logger := slog.New(server.NewContextLogHandler(
+		slog.NewJSONHandler(env.logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}),
+	))
+	h := jobs.NewHandler(env.runner, logger, true)
+	mapAuth := &dynamicJobsAuthenticator{
+		tokens: map[string]authz.Principal{},
+	}
+	uid1, _ := db.NewUserID(u1.ID)
+	uid2, _ := db.NewUserID(u2.ID)
+	mapAuth.tokens["owner-token"], _ = authz.Authenticated(uid1, u1.PublicID, 1, "ses101", "bearer", authz.RoleUser, false)
+	mapAuth.tokens["other-token"], _ = authz.Authenticated(uid2, u2.PublicID, 2, "ses102", "bearer", authz.RoleUser, false)
+
+	srv, err := server.NewServer(server.Options{
+		Health:        env.db,
+		Logger:        logger,
+		Authenticator: mapAuth,
+		RegisterAPI:   h.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+
+	run, err := env.runner.StartAsync(
+		ctx,
+		"deck.export",
+		pkgjobs.TriggerAPI,
+		`{}`,
+		func(wCtx context.Context, _ pkgjobs.Run, _ pkgjobs.ProgressFunc) (string, error) {
+			close(started)
+			select {
+			case <-wCtx.Done():
+				return "", wCtx.Err()
+			case <-release:
+				return `{"ok":true}`, nil
+			}
+		},
+		pkgjobs.WithOwnerUserID(u1.ID),
+	)
+	if err != nil {
+		t.Fatalf("StartAsync: %v", err)
+	}
+	<-started
+
+	// System-owned job should NOT appear in u1's list.
+	if _, err := env.runner.RunSync(ctx, "lexicon.sync", pkgjobs.TriggerCLI, `{}`, func(context.Context, pkgjobs.Run, pkgjobs.ProgressFunc) (string, error) {
+		return `{}`, nil
+	}); err != nil {
+		t.Fatalf("RunSync system job: %v", err)
+	}
+
+	// Owner can list their own job and does not see system jobs.
+	ownerList := httptest.NewRecorder()
+	srv.ServeHTTP(ownerList, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs", "owner-token"))
+	if ownerList.Code != http.StatusOK {
+		t.Fatalf("owner list = %d %s", ownerList.Code, ownerList.Body.String())
+	}
+	var listPayload struct {
+		Items []struct {
+			ID          string `json:"id"`
+			OwnerUserID string `json:"ownerUserId"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(ownerList.Body.Bytes(), &listPayload); err != nil {
+		t.Fatalf("unmarshal owner list: %v", err)
+	}
+	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != run.ID {
+		t.Fatalf("owner list items = %+v, want only [%s]", listPayload.Items, run.ID)
+	}
+
+	// Owner can GET their own job.
+	ownerGet := httptest.NewRecorder()
+	srv.ServeHTTP(ownerGet, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs/"+run.ID, "owner-token"))
+	if ownerGet.Code != http.StatusOK {
+		t.Fatalf("owner get = %d %s", ownerGet.Code, ownerGet.Body.String())
+	}
+
+	// Other non-owner user receives 404 on GET, POST cancel, and empty list.
+	otherList := httptest.NewRecorder()
+	srv.ServeHTTP(otherList, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs", "other-token"))
+	if otherList.Code != http.StatusOK || strings.Contains(otherList.Body.String(), run.ID) {
+		t.Fatalf("other user list leaked job: %d %s", otherList.Code, otherList.Body.String())
+	}
+	otherGet := httptest.NewRecorder()
+	srv.ServeHTTP(otherGet, newJobsReqWithToken(http.MethodGet, "/api/v1/jobs/"+run.ID, "other-token"))
+	if otherGet.Code != http.StatusNotFound {
+		t.Fatalf("other user get = %d, want 404", otherGet.Code)
+	}
+	otherCancel := httptest.NewRecorder()
+	srv.ServeHTTP(otherCancel, newJobsReqWithToken(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel", "other-token"))
+	if otherCancel.Code != http.StatusNotFound {
+		t.Fatalf("other user cancel = %d, want 404", otherCancel.Code)
+	}
+
+	// Owner can cancel their own job.
+	ownerCancel := httptest.NewRecorder()
+	srv.ServeHTTP(ownerCancel, newJobsReqWithToken(http.MethodPost, "/api/v1/jobs/"+run.ID+"/cancel", "owner-token"))
+	if ownerCancel.Code != http.StatusOK {
+		t.Fatalf("owner cancel = %d %s", ownerCancel.Code, ownerCancel.Body.String())
+	}
+	waitForJobStatus(t, env.runner, run.ID, pkgjobs.StatusCanceled)
+}
+
+type dynamicJobsAuthenticator struct {
+	tokens map[string]authz.Principal
+}
+
+func (a *dynamicJobsAuthenticator) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	if p, ok := a.tokens[creds.Token]; ok {
+		return p, nil
+	}
+	return authz.Anonymous(), nil
 }

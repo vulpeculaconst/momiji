@@ -6,7 +6,14 @@
     "home": "Home",
     "lexicon": "Lexicon",
     "search": "Search",
-    "search_aria": "Open quick search ({{shortcut}})"
+    "search_aria": "Open quick search ({{shortcut}})",
+    "sign_in": "Sign in",
+    "account": "Account",
+    "account_menu_label": "Account menu",
+    "account_settings": "Account & Sessions",
+    "admin_users": "Admin: Users",
+    "admin_invites": "Admin: Invites",
+    "sign_out": "Sign out"
   },
   "theme": {
     "dark_label": "Dark theme"
@@ -140,8 +147,75 @@
       "invalid": "Invalid value.",
       "unknown_field": "Unexpected field in request.",
       "too_short": "Value is too short.",
-      "too_long": "Value is too long."
+      "too_long": "Value is too long.",
+      "out_of_range": "Value is outside the allowed range."
     },
+    "auth": {
+      "unauthorized": "Please sign in to continue.",
+      "forbidden": "You do not have permission to perform this action.",
+      "password_change_required": "Please update your password before continuing.",
+      "invalid_current_password": "Current password is incorrect.",
+      "invalid_setup_token": "Invalid setup token.",
+      "invalid_credentials": "Invalid username, email, or password.",
+      "account_disabled": "This account has been disabled.",
+      "registration_closed": "Self-registration is closed on this server.",
+      "invite_invalid": "Registration invite is invalid, expired, or used up.",
+      "reset_token_invalid": "Password reset token is invalid or expired.",
+      "identifier": {
+        "required": "Enter your username or email address."
+      },
+      "client_type": {
+        "invalid": "Unsupported client session type."
+      },
+      "username": {
+        "required": "Username is required.",
+        "too_long": "Username is too long.",
+        "invalid": "Username may only use lowercase letters, digits, dots, underscores, or hyphens."
+      },
+      "email": {
+        "invalid": "Enter a valid email address."
+      },
+      "display_name": {
+        "too_long": "Display name is too long.",
+        "invalid": "Display name contains invalid characters."
+      },
+      "password": {
+        "required": "Password is required.",
+        "too_short": "Password must be at least 12 characters.",
+        "too_long": "Password is too long."
+      }
+    },
+    "user": {
+      "not_found": "User account was not found.",
+      "username_taken": "That username is already taken.",
+      "email_taken": "That email address is already in use.",
+      "disabled": "This user account is disabled."
+    },
+    "session": {
+      "not_found": "Session was not found."
+    },
+    "invite": {
+      "not_found": "Registration invite was not found."
+    },
+    "admin": {
+      "self_modification_forbidden": "You cannot demote or disable your own account.",
+      "last_admin_protected": "Cannot demote or disable the last active administrator.",
+      "user": {
+        "invalid_role": "Choose user, curator, or admin.",
+        "invalid_status": "Choose active or disabled.",
+        "password_and_reset_conflict": "Choose either an initial password or a reset link, not both.",
+        "credential_required": "Provide an initial password or choose to generate a reset link."
+      },
+      "invite": {
+        "invalid_role": "Invites can only grant user or curator.",
+        "note_too_long": "Invite note is too long."
+      },
+      "reset_link": {
+        "invalid_ttl": "Reset link lifetime must be a positive duration."
+      }
+    },
+    "rate_limited": "Too many attempts. Please wait a moment and try again.",
+    "service_unavailable": "Authentication service is temporarily busy. Please try again.",
     "internal_error": "Server error. Please try again.",
     "unexpected_response": "Unexpected server response. Please try again.",
     "not_found": "Requested resource was not found.",

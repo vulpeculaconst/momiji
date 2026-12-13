@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/text/encoding/japanese"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -120,14 +121,14 @@ func (s *sqliteTestJobStore) ListRuns(ctx context.Context, filter pkgjobs.ListFi
 	if filter.Status != "" {
 		status = sql.NullString{String: string(filter.Status), Valid: true}
 	}
-	total, err := rq.CountJobRuns(ctx, sqlcgen.CountJobRunsParams{
+	total, err := rq.CountAllJobRuns(ctx, sqlcgen.CountAllJobRunsParams{
 		JobType: jobType,
 		Status:  status,
 	})
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := rq.ListJobRuns(ctx, sqlcgen.ListJobRunsParams{
+	rows, err := rq.ListAllJobRuns(ctx, sqlcgen.ListAllJobRunsParams{
 		JobType: jobType,
 		Status:  status,
 		Limit:   int64(filter.Limit),
@@ -346,7 +347,7 @@ func TestService_InitialSyncAndCatalogLinks(t *testing.T) {
 	}
 	svc := NewService(database, runner, cfg, loader, nil)
 
-	run, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{
+	run, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
 		Scope:     ScopeStandard,
 		MergeMode: MergeModeMerge,
 	})
@@ -490,7 +491,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 		nil,
 	)
 
-	if _, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge}); err != nil {
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge}); err != nil {
 		t.Fatalf("initial RunSync: %v", err)
 	}
 
@@ -578,7 +579,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	currentXML.Store(updatedXML)
 
 	// 1) Re-sync in MERGE mode: preserves custom radical name, old meaning "rest", plus all curated fields.
-	if _, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
 		Scope:     ScopeStandard,
 		MergeMode: MergeModeMerge,
 		Force:     true,
@@ -603,7 +604,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 
 	// 2) Re-sync in OVERWRITE mode: updates EN kanji meaning to [repose], preserves DE meaning,
 	// preserves public_id, composition_type, mnemonics, etymology_note, phonetic component, and custom tags.
-	if _, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
 		Scope:     ScopeStandard,
 		MergeMode: MergeModeOverwrite,
 		Force:     true,
@@ -720,12 +721,12 @@ func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
 	)
 
 	// 1. Initial joyo sync.
-	if _, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge}); err != nil {
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge}); err != nil {
 		t.Fatalf("initial joyo sync: %v", err)
 	}
 
 	// 2. Repeat joyo sync -> both 304 -> SkippedUnchanged == true.
-	runSkip, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge})
+	runSkip, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge})
 	if err != nil {
 		t.Fatalf("second joyo sync: %v", err)
 	}
@@ -743,7 +744,7 @@ func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
 	krBody = gzipBytes(t, encodeEUCJP(t, syncSampleKRADFILE+"\n休 : 化 木 日\n"))
 	mu.Unlock()
 
-	runPartial, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge})
+	runPartial, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeJoyo, MergeMode: MergeModeMerge})
 	if err != nil {
 		t.Fatalf("partial 304 sync: %v", err)
 	}
@@ -776,7 +777,7 @@ func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
 	}
 
 	// 4. Scope widening (joyo -> all) without force must NOT skip even though both sources return 304.
-	runWiden, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeAll, MergeMode: MergeModeMerge})
+	runWiden, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeAll, MergeMode: MergeModeMerge})
 	if err != nil {
 		t.Fatalf("scope widening sync: %v", err)
 	}
@@ -789,7 +790,7 @@ func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
 	}
 
 	// 5. Force=true bypasses 304 even when unchanged under ScopeAll.
-	runForced, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeAll, MergeMode: MergeModeMerge, Force: true})
+	runForced, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeAll, MergeMode: MergeModeMerge, Force: true})
 	if err != nil {
 		t.Fatalf("forced sync: %v", err)
 	}
@@ -846,13 +847,13 @@ func TestService_KanjiBatchingOver250AndValidation(t *testing.T) {
 	)
 
 	// Invalid scope and mode produce ValidationError.
-	_, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{Scope: Scope("invalid"), MergeMode: MergeMode("bad")})
+	_, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: Scope("invalid"), MergeMode: MergeMode("bad")})
 	valErr, ok := errors.AsType[*ValidationError](err)
 	if !ok || len(valErr.Issues) != 2 {
 		t.Fatalf("expected ValidationError with 2 issues, got (%T, %v)", err, err)
 	}
 
-	run, err := svc.RunSync(ctx, pkgjobs.TriggerCLI, SyncOptions{})
+	run, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{})
 	if err != nil {
 		t.Fatalf("batch RunSync: %v", err)
 	}
@@ -899,7 +900,7 @@ func TestService_ContextCancellation(t *testing.T) {
 		nil,
 	)
 
-	run, err := svc.RunSync(syncCtx, pkgjobs.TriggerCLI, SyncOptions{})
+	run, err := svc.RunSync(syncCtx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RunSync canceled err = %v, want context.Canceled", err)
 	}

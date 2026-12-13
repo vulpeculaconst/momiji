@@ -26,6 +26,11 @@ func IsUniqueViolation(err error) bool {
 		code == sqlitelib.SQLITE_CONSTRAINT_PRIMARYKEY
 }
 
+// IsUniqueViolationOn reports whether err is a SQLite UNIQUE violation mentioning colName.
+func IsUniqueViolationOn(err error, colName string) bool {
+	return IsUniqueViolation(err) && strings.Contains(err.Error(), colName)
+}
+
 // IsForeignKeyViolation reports whether err is a SQLite FOREIGN KEY constraint error.
 // SQLite raises SQLITE_CONSTRAINT_FOREIGNKEY for invalid FK values and
 // SQLITE_CONSTRAINT_TRIGGER ("FOREIGN KEY constraint failed") for ON DELETE RESTRICT.

@@ -15,6 +15,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/auth"
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/buildinfo"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
@@ -23,6 +25,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/internal/users"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -37,8 +40,13 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) > 0 && args[0] == "sync" {
-		return runSync(ctx, args[1:])
+	if len(args) > 0 {
+		switch args[0] {
+		case "sync":
+			return runSync(ctx, args[1:])
+		case "user":
+			return runUserCLI(ctx, args[1:])
+		}
 	}
 
 	cfg, err := config.Load(args)
@@ -91,9 +99,7 @@ func runSync(ctx context.Context, args []string) error {
 		}
 	}()
 
-	if _, err := jobRunner.RecoverStale(ctx); err != nil {
-		return err
-	}
+	// Do not call jobRunner.RecoverStale from CLI sync so live server jobs are untouched.
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:   syncCfg.SourceDir,
@@ -108,7 +114,7 @@ func runSync(ctx context.Context, args []string) error {
 		MergeMode: lexiconsync.MergeMode(syncCfg.Mode),
 		Force:     syncCfg.Force,
 	}
-	if _, runErr := syncService.RunSync(ctx, pkgjobs.TriggerCLI, opts); runErr != nil {
+	if _, runErr := syncService.RunSync(ctx, authz.System("cli-sync"), pkgjobs.TriggerCLI, opts); runErr != nil {
 		return runErr
 	}
 	return nil
@@ -120,6 +126,10 @@ func runServer(ctx context.Context, cfg config.Config) error {
 
 	logger := newLogger(cfg.LogLevel, cfg.LogFormat)
 	slog.SetDefault(logger)
+
+	if cfg.Auth.AllowInsecureCookies {
+		logger.WarnContext(ctx, "insecure session cookies enabled (MOMIJI_ALLOW_INSECURE_COOKIES=true); use only behind local plain HTTP")
+	}
 
 	database, err := openAndMigrateDB(ctx, cfg.DBPath, logger)
 	if err != nil {
@@ -140,9 +150,26 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		}
 	}()
 
-	if _, err := jobRunner.RecoverStale(ctx); err != nil {
+	// Do not call jobRunner.RecoverStale from CLI sync so live server jobs are untouched.
+
+	hasher, err := auth.NewHasher(cfg.Auth.Argon2MaxConcurrent)
+	if err != nil {
 		return err
 	}
+	setupMgr, err := auth.NewSetupTokenManager(ctx, database, cfg.Auth.AllowInitialSetup, cfg.Auth.SetupToken, logger)
+	if err != nil {
+		return err
+	}
+	limiter, err := auth.NewRateLimiter(cfg.Auth.TrustedProxies)
+	if err != nil {
+		return err
+	}
+
+	authSvc := auth.NewService(database, hasher, setupMgr, limiter, cfg.Auth, cfg.Sync.EnableJobsAPI, logger)
+	waitAuthCleanup := authSvc.StartCleanupLoop(ctx)
+	defer waitAuthCleanup()
+
+	usersSvc := users.NewService(database, hasher, authSvc, limiter, cfg.Auth, cfg.Sync.EnableJobsAPI, logger)
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:   cfg.Sync.SourceDir,
@@ -162,19 +189,25 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		}
 	}
 
-	radicalsHandler := radicals.NewHandler(radicals.NewService(database), logger)
-	kanjiHandler := kanji.NewHandler(kanji.NewService(database), logger)
+	authHandler := auth.NewHandler(authSvc, cfg.Auth.AllowInsecureCookies, cfg.Auth.SessionTTL, logger)
+	usersHandler := users.NewHandler(usersSvc, cfg.Auth.AllowInsecureCookies, cfg.Auth.SessionTTL, logger)
+	radicalsHandler := radicals.NewHandler(radicals.NewService(database, cfg.Auth.PublicLexiconRead), logger)
+	kanjiHandler := kanji.NewHandler(kanji.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
 	syncHandler := lexiconsync.NewHandler(syncService, logger, cfg.Sync.EnableJobsAPI)
 
 	//nolint:contextcheck // NewServer wires request-time HTTP handlers rather than executing with startup ctx.
 	handler, err := server.NewServer(server.Options{
-		TrustedOrigins: cfg.TrustedOrigins,
-		Health:         database,
-		SPA:            spaHandler,
-		ExposeOpenAPI:  cfg.ExposeOpenAPI,
-		Logger:         logger,
+		TrustedOrigins:       cfg.TrustedOrigins,
+		Health:               database,
+		SPA:                  spaHandler,
+		ExposeOpenAPI:        cfg.ExposeOpenAPI,
+		AllowInsecureCookies: cfg.Auth.AllowInsecureCookies,
+		Authenticator:        auth.NewAuthenticatorAdapter(authSvc),
+		Logger:               logger,
 		RegisterAPI: func(api huma.API) {
+			authHandler.Register(api)
+			usersHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
 			jobsHandler.Register(api)
@@ -186,7 +219,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	}
 
 	if cfg.Sync.SyncOnStartup {
-		if _, startErr := syncService.StartAsync(ctx, pkgjobs.TriggerStartup, lexiconsync.SyncOptions{
+		if _, startErr := syncService.StartAsync(ctx, authz.System("startup-sync"), pkgjobs.TriggerStartup, lexiconsync.SyncOptions{
 			Scope:     lexiconsync.Scope(cfg.Sync.Scope),
 			MergeMode: lexiconsync.MergeMode(cfg.Sync.Mode),
 		}); startErr != nil {

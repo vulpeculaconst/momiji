@@ -79,8 +79,9 @@ func (r *Runner) RunSync(
 	trigger Trigger,
 	paramsJSON string,
 	fn WorkFunc,
+	opts ...RunOption,
 ) (Run, error) {
-	run, err := r.createRun(ctx, jobType, trigger, paramsJSON, fn)
+	run, err := r.createRun(ctx, jobType, trigger, paramsJSON, fn, opts...)
 	if err != nil {
 		return Run{}, err
 	}
@@ -105,8 +106,9 @@ func (r *Runner) StartAsync(
 	trigger Trigger,
 	paramsJSON string,
 	fn WorkFunc,
+	opts ...RunOption,
 ) (Run, error) {
-	run, err := r.createRun(ctx, jobType, trigger, paramsJSON, fn)
+	run, err := r.createRun(ctx, jobType, trigger, paramsJSON, fn, opts...)
 	if err != nil {
 		return Run{}, err
 	}
@@ -238,7 +240,18 @@ func (r *Runner) createRun(
 	trigger Trigger,
 	paramsJSON string,
 	fn WorkFunc,
+	opts ...RunOption,
 ) (Run, error) {
+	var cfg runConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+	if cfg.ownerUserID != nil && *cfg.ownerUserID <= 0 {
+		return Run{}, fmt.Errorf("%w: owner user id must be positive", ErrInvalidInput)
+	}
+
 	jobType = strings.TrimSpace(jobType)
 	if jobType == "" {
 		return Run{}, fmt.Errorf("%w: job type is required", ErrInvalidInput)
@@ -266,10 +279,11 @@ func (r *Runner) createRun(
 	}
 
 	run, err := r.store.CreateRun(ctx, CreateRunParams{
-		PublicID:   publicID,
-		Type:       jobType,
-		Trigger:    trigger,
-		ParamsJSON: paramsJSON,
+		PublicID:    publicID,
+		Type:        jobType,
+		Trigger:     trigger,
+		ParamsJSON:  paramsJSON,
+		OwnerUserID: cfg.ownerUserID,
 	})
 	if err != nil {
 		if errors.Is(err, ErrAlreadyRunning) {

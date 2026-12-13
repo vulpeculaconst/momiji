@@ -251,24 +251,24 @@ func TestJobRunsSingleFlightProgressCompletionAndStaleRecovery(t *testing.T) {
 		t.Fatalf("GetJobRunByPublicID(job3) = (%+v, %v), want canceled with finished_at", got3, err)
 	}
 
-	// ListJobRuns and CountJobRuns filtering with nullable parameters.
-	totalAll, err := rq.CountJobRuns(ctx, sqlcgen.CountJobRunsParams{})
+	// ListAllJobRuns and CountAllJobRuns filtering with nullable parameters.
+	totalAll, err := rq.CountAllJobRuns(ctx, sqlcgen.CountAllJobRunsParams{})
 	if err != nil || totalAll != 4 {
-		t.Fatalf("CountJobRuns(all) = (%d, %v), want 4", totalAll, err)
+		t.Fatalf("CountAllJobRuns(all) = (%d, %v), want 4", totalAll, err)
 	}
-	totalSyncRunning, err := rq.CountJobRuns(ctx, sqlcgen.CountJobRunsParams{
+	totalSyncRunning, err := rq.CountAllJobRuns(ctx, sqlcgen.CountAllJobRunsParams{
 		JobType: sql.NullString{String: "lexicon.sync", Valid: true},
 		Status:  sql.NullString{String: "running", Valid: true},
 	})
 	if err != nil || totalSyncRunning != 1 {
-		t.Fatalf("CountJobRuns(sync, running) = (%d, %v), want 1", totalSyncRunning, err)
+		t.Fatalf("CountAllJobRuns(sync, running) = (%d, %v), want 1", totalSyncRunning, err)
 	}
-	listedSync, err := rq.ListJobRuns(ctx, sqlcgen.ListJobRunsParams{
+	listedSync, err := rq.ListAllJobRuns(ctx, sqlcgen.ListAllJobRunsParams{
 		JobType: sql.NullString{String: "lexicon.sync", Valid: true},
 		Limit:   10,
 	})
 	if err != nil || len(listedSync) != 2 || listedSync[0].PublicID != "job_sync_02" || listedSync[1].PublicID != "job_sync_01" {
-		t.Fatalf("ListJobRuns(lexicon.sync) = (%+v, %v), want [job_sync_02, job_sync_01]", listedSync, err)
+		t.Fatalf("ListAllJobRuns(lexicon.sync) = (%+v, %v), want [job_sync_02, job_sync_01]", listedSync, err)
 	}
 
 	// Stale recovery fails both running jobs (jobOther and job2) and leaves job1 untouched.

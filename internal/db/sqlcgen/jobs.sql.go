@@ -88,7 +88,7 @@ func (q *Queries) CompleteJobRunByPublicID(ctx context.Context, arg CompleteJobR
 	return result.RowsAffected()
 }
 
-const countJobRuns = `-- name: CountJobRuns :one
+const countAllJobRuns = `-- name: CountAllJobRuns :one
 SELECT COUNT(*) AS total
 FROM job_runs
 WHERE
@@ -96,13 +96,35 @@ WHERE
     AND (CAST(?2 AS TEXT) IS NULL OR status = CAST(?2 AS TEXT))
 `
 
-type CountJobRunsParams struct {
+type CountAllJobRunsParams struct {
 	JobType sql.NullString
 	Status  sql.NullString
 }
 
-func (q *Queries) CountJobRuns(ctx context.Context, arg CountJobRunsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countJobRuns, arg.JobType, arg.Status)
+func (q *Queries) CountAllJobRuns(ctx context.Context, arg CountAllJobRunsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAllJobRuns, arg.JobType, arg.Status)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countJobRunsByOwner = `-- name: CountJobRunsByOwner :one
+SELECT COUNT(*) AS total
+FROM job_runs
+WHERE
+    owner_user_id = ?
+    AND (CAST(?2 AS TEXT) IS NULL OR job_type = CAST(?2 AS TEXT))
+    AND (CAST(?3 AS TEXT) IS NULL OR status = CAST(?3 AS TEXT))
+`
+
+type CountJobRunsByOwnerParams struct {
+	OwnerUserID sql.NullInt64
+	JobType     sql.NullString
+	Status      sql.NullString
+}
+
+func (q *Queries) CountJobRunsByOwner(ctx context.Context, arg CountJobRunsByOwnerParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countJobRunsByOwner, arg.OwnerUserID, arg.JobType, arg.Status)
 	var total int64
 	err := row.Scan(&total)
 	return total, err
@@ -117,10 +139,11 @@ INSERT INTO job_runs (
     progress_stage,
     progress_current,
     progress_total,
-    params_json
+    params_json,
+    owner_user_id
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at, owner_user_id
 `
 
 type CreateJobRunParams struct {
@@ -132,6 +155,7 @@ type CreateJobRunParams struct {
 	ProgressCurrent int64
 	ProgressTotal   int64
 	ParamsJson      string
+	OwnerUserID     sql.NullInt64
 }
 
 func (q *Queries) CreateJobRun(ctx context.Context, arg CreateJobRunParams) (JobRun, error) {
@@ -144,6 +168,7 @@ func (q *Queries) CreateJobRun(ctx context.Context, arg CreateJobRunParams) (Job
 		arg.ProgressCurrent,
 		arg.ProgressTotal,
 		arg.ParamsJson,
+		arg.OwnerUserID,
 	)
 	var i JobRun
 	err := row.Scan(
@@ -160,6 +185,7 @@ func (q *Queries) CreateJobRun(ctx context.Context, arg CreateJobRunParams) (Job
 		&i.ErrorMessage,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.OwnerUserID,
 	)
 	return i, err
 }
@@ -182,7 +208,7 @@ func (q *Queries) FailStaleRunningJobRuns(ctx context.Context, errorMessage stri
 }
 
 const getJobRunByPublicID = `-- name: GetJobRunByPublicID :one
-SELECT id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at
+SELECT id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at, owner_user_id
 FROM job_runs
 WHERE public_id = ?
 `
@@ -204,12 +230,13 @@ func (q *Queries) GetJobRunByPublicID(ctx context.Context, publicID string) (Job
 		&i.ErrorMessage,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.OwnerUserID,
 	)
 	return i, err
 }
 
-const listJobRuns = `-- name: ListJobRuns :many
-SELECT id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at
+const listAllJobRuns = `-- name: ListAllJobRuns :many
+SELECT id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at, owner_user_id
 FROM job_runs
 WHERE
     (CAST(?1 AS TEXT) IS NULL OR job_type = CAST(?1 AS TEXT))
@@ -218,14 +245,14 @@ ORDER BY started_at DESC, id DESC
 LIMIT CAST(?3 AS INTEGER)
 `
 
-type ListJobRunsParams struct {
+type ListAllJobRunsParams struct {
 	JobType sql.NullString
 	Status  sql.NullString
 	Limit   int64
 }
 
-func (q *Queries) ListJobRuns(ctx context.Context, arg ListJobRunsParams) ([]JobRun, error) {
-	rows, err := q.db.QueryContext(ctx, listJobRuns, arg.JobType, arg.Status, arg.Limit)
+func (q *Queries) ListAllJobRuns(ctx context.Context, arg ListAllJobRunsParams) ([]JobRun, error) {
+	rows, err := q.db.QueryContext(ctx, listAllJobRuns, arg.JobType, arg.Status, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +274,68 @@ func (q *Queries) ListJobRuns(ctx context.Context, arg ListJobRunsParams) ([]Job
 			&i.ErrorMessage,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.OwnerUserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobRunsByOwner = `-- name: ListJobRunsByOwner :many
+SELECT id, public_id, job_type, trigger, status, progress_stage, progress_current, progress_total, params_json, result_json, error_message, started_at, finished_at, owner_user_id
+FROM job_runs
+WHERE
+    owner_user_id = ?
+    AND (CAST(?2 AS TEXT) IS NULL OR job_type = CAST(?2 AS TEXT))
+    AND (CAST(?3 AS TEXT) IS NULL OR status = CAST(?3 AS TEXT))
+ORDER BY started_at DESC, id DESC
+LIMIT CAST(?4 AS INTEGER)
+`
+
+type ListJobRunsByOwnerParams struct {
+	OwnerUserID sql.NullInt64
+	JobType     sql.NullString
+	Status      sql.NullString
+	Limit       int64
+}
+
+func (q *Queries) ListJobRunsByOwner(ctx context.Context, arg ListJobRunsByOwnerParams) ([]JobRun, error) {
+	rows, err := q.db.QueryContext(ctx, listJobRunsByOwner,
+		arg.OwnerUserID,
+		arg.JobType,
+		arg.Status,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JobRun{}
+	for rows.Next() {
+		var i JobRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.JobType,
+			&i.Trigger,
+			&i.Status,
+			&i.ProgressStage,
+			&i.ProgressCurrent,
+			&i.ProgressTotal,
+			&i.ParamsJson,
+			&i.ResultJson,
+			&i.ErrorMessage,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.OwnerUserID,
 		); err != nil {
 			return nil, err
 		}

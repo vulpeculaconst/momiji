@@ -2,14 +2,18 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -201,11 +205,12 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 3 ||
+	if len(applied) != 4 ||
 		applied[0] != "00002_init_lexicon.sql" ||
 		applied[1] != "00003_init_jobs.sql" ||
-		applied[2] != "00004_lexicon_sync_sources.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql]", applied)
+		applied[2] != "00004_lexicon_sync_sources.sql" ||
+		applied[3] != "00005_init_users_auth.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql 00005_init_users_auth.sql]", applied)
 	}
 }
 
@@ -429,5 +434,150 @@ func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
 	wantTotal := writerCount * writesPerWriter
 	if len(radicals) != wantTotal {
 		t.Fatalf("len(radicals) = %d, want %d", len(radicals), wantTotal)
+	}
+}
+
+func TestUserIDValidation(t *testing.T) {
+	if _, err := NewUserID(0); !errors.Is(err, ErrInvalidUserID) {
+		t.Fatalf("NewUserID(0) err = %v, want ErrInvalidUserID", err)
+	}
+	if _, err := NewUserID(-5); !errors.Is(err, ErrInvalidUserID) {
+		t.Fatalf("NewUserID(-5) err = %v, want ErrInvalidUserID", err)
+	}
+	var zero UserID
+	if zero.Valid() || zero.Int64() != 0 {
+		t.Fatalf("zero UserID = (%v, %d), want (false, 0)", zero.Valid(), zero.Int64())
+	}
+	uid, err := NewUserID(42)
+	if err != nil || !uid.Valid() || uid.Int64() != 42 {
+		t.Fatalf("NewUserID(42) = (%+v, %v), want valid 42", uid, err)
+	}
+}
+
+func TestMigration00005UpDownRoundTripAndCascades(t *testing.T) {
+	ctx := t.Context()
+	database, _ := openTestDB(t)
+
+	// Verify cascades: creating user, session, reset token, invite, system job, user job.
+	userRow, err := database.WriteQueries().CreateUser(ctx, sqlcgen.CreateUserParams{
+		PublicID:           "usrTest000000001",
+		Username:           "alice",
+		UsernameNorm:       "alice",
+		DisplayName:        "Alice",
+		GlobalRole:         "admin",
+		PasswordHash:       sql.NullString{String: "$argon2id$v=19$m=65536,t=2,p=1$salt$hash", Valid: true},
+		PasswordUpdatedAt:  sql.NullInt64{Int64: 1000, Valid: true},
+		MustChangePassword: 0,
+	})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	sessDigest := sha256.Sum256([]byte("session-token-1"))
+	if _, err := database.WriteQueries().CreateSession(ctx, sqlcgen.CreateSessionParams{
+		PublicID:      "sesTest000000001",
+		UserID:        userRow.ID,
+		TokenHash:     sessDigest[:],
+		Kind:          "web",
+		AuthMethod:    "password",
+		CreatedAt:     1000,
+		LastSeenAt:    1000,
+		IdleExpiresAt: 2000,
+		ExpiresAt:     3000,
+	}); err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	resetDigest := sha256.Sum256([]byte("reset-token-1"))
+	if _, err := database.WriteQueries().CreatePasswordResetToken(ctx, sqlcgen.CreatePasswordResetTokenParams{
+		PublicID:        "rstTest000000001",
+		UserID:          userRow.ID,
+		TokenHash:       resetDigest[:],
+		Source:          "cli",
+		CreatedByUserID: sql.NullInt64{Int64: userRow.ID, Valid: true},
+		ExpiresAt:       2000,
+		CreatedAt:       1000,
+	}); err != nil {
+		t.Fatalf("CreatePasswordResetToken: %v", err)
+	}
+
+	inviteDigest := sha256.Sum256([]byte("invite-token-1"))
+	if _, err := database.WriteQueries().CreateRegistrationInvite(ctx, sqlcgen.CreateRegistrationInviteParams{
+		PublicID:        "invTest000000001",
+		TokenHash:       inviteDigest[:],
+		GrantedRole:     "user",
+		CreatedByUserID: sql.NullInt64{Int64: userRow.ID, Valid: true},
+		CreatedAt:       1000,
+	}); err != nil {
+		t.Fatalf("CreateRegistrationInvite: %v", err)
+	}
+
+	// System job + user-owned job.
+	if _, err := database.WriteQueries().CreateJobRun(ctx, sqlcgen.CreateJobRunParams{
+		PublicID:   "jobSystem0000001",
+		JobType:    "lexicon.sync",
+		Trigger:    "cli",
+		Status:     "succeeded",
+		ParamsJson: "{}",
+	}); err != nil {
+		t.Fatalf("CreateJobRun(system): %v", err)
+	}
+	if _, err := database.WriteQueries().CreateJobRun(ctx, sqlcgen.CreateJobRunParams{
+		PublicID:    "jobUser000000001",
+		JobType:     "user.export",
+		Trigger:     "api",
+		Status:      "succeeded",
+		ParamsJson:  "{}",
+		OwnerUserID: sql.NullInt64{Int64: userRow.ID, Valid: true},
+	}); err != nil {
+		t.Fatalf("CreateJobRun(user): %v", err)
+	}
+
+	// Deleting user cascades sessions, reset_tokens, and user-owned job_runs, while SET NULL on invites.
+	if _, err := database.writer.ExecContext(ctx, "DELETE FROM users WHERE id = ?", userRow.ID); err != nil {
+		t.Fatalf("DELETE FROM users: %v", err)
+	}
+
+	if _, err := database.ReadQueries().GetSessionWithUserByTokenHash(ctx, sessDigest[:]); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected session cascaded, got err = %v", err)
+	}
+	if _, err := database.ReadQueries().GetPasswordResetTokenByHash(ctx, resetDigest[:]); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected reset token cascaded, got err = %v", err)
+	}
+	if _, err := database.ReadQueries().GetJobRunByPublicID(ctx, "jobUser000000001"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected user job cascaded, got err = %v", err)
+	}
+	if _, err := database.ReadQueries().GetJobRunByPublicID(ctx, "jobSystem0000001"); err != nil {
+		t.Fatalf("expected system job preserved, got err = %v", err)
+	}
+	inv, err := database.ReadQueries().GetRegistrationInviteByPublicID(ctx, "invTest000000001")
+	if err != nil {
+		t.Fatalf("GetRegistrationInviteByPublicID: %v", err)
+	}
+	if inv.CreatedByUserID.Valid {
+		t.Fatalf("expected invite created_by_user_id SET NULL, got %+v", inv.CreatedByUserID)
+	}
+
+	// Verify Down -> Up round-trip of 00005 preserves system job_runs.
+	subFS, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatalf("fs.Sub: %v", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
+	if err != nil {
+		t.Fatalf("goose.NewProvider: %v", err)
+	}
+	if _, err := provider.DownTo(ctx, 4); err != nil {
+		t.Fatalf("goose DownTo(4): %v", err)
+	}
+	var sysJobCount int
+	if err := database.writer.QueryRowContext(ctx, "SELECT COUNT(*) FROM job_runs WHERE public_id = 'jobSystem0000001'").Scan(&sysJobCount); err != nil {
+		t.Fatalf("count system job after down: %v", err)
+	}
+	if sysJobCount != 1 {
+		t.Fatalf("sysJobCount after down = %d, want 1", sysJobCount)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("goose Up after DownTo(4): %v", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
@@ -31,6 +32,8 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(api huma.API) {
 	grp := huma.NewGroup(api, "/api/v1/kanji")
 
+	sec := []map[string][]string{{"sessionCookie": {}}, {"bearerAuth": {}}}
+
 	huma.Register(grp, huma.Operation{
 		OperationID:   "listKanji",
 		Method:        http.MethodGet,
@@ -41,6 +44,8 @@ func (h *Handler) Register(api huma.API) {
 		DefaultStatus: http.StatusOK,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusUnprocessableEntity,
 			http.StatusInternalServerError,
 		},
@@ -54,8 +59,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Validates and stores a new kanji with readings, components, localized meanings/mnemonics, and tags.",
 		Tags:          []string{"kanji"},
 		DefaultStatus: http.StatusCreated,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusConflict,
 			http.StatusRequestEntityTooLarge,
 			http.StatusUnsupportedMediaType,
@@ -74,6 +82,8 @@ func (h *Handler) Register(api huma.API) {
 		DefaultStatus: http.StatusOK,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusUnprocessableEntity,
 			http.StatusInternalServerError,
@@ -88,8 +98,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Partially updates a kanji's scalar fields and/or atomically replaces provided nested collections.",
 		Tags:          []string{"kanji"},
 		DefaultStatus: http.StatusOK,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusConflict,
 			http.StatusRequestEntityTooLarge,
@@ -107,8 +120,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Deletes a kanji by its public identifier if it is not referenced by another lexicon entry.",
 		Tags:          []string{"kanji"},
 		DefaultStatus: http.StatusNoContent,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusConflict,
 			http.StatusInternalServerError,
@@ -117,7 +133,7 @@ func (h *Handler) Register(api huma.API) {
 }
 
 func (h *Handler) listKanji(ctx context.Context, input *ListKanjiInput) (*ListKanjiOutput, error) {
-	res, err := h.service.List(ctx, toListFilter(input))
+	res, err := h.service.List(ctx, authz.PrincipalFromContext(ctx), toListFilter(input))
 	if err != nil {
 		return nil, h.mapError(ctx, "listKanji", err)
 	}
@@ -127,7 +143,7 @@ func (h *Handler) listKanji(ctx context.Context, input *ListKanjiInput) (*ListKa
 }
 
 func (h *Handler) createKanji(ctx context.Context, input *CreateKanjiInput) (*CreateKanjiOutput, error) {
-	created, err := h.service.Create(ctx, toCreateInput(input.Body))
+	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), toCreateInput(input.Body))
 	if err != nil {
 		return nil, h.mapError(ctx, "createKanji", err)
 	}
@@ -141,7 +157,7 @@ func (h *Handler) createKanji(ctx context.Context, input *CreateKanjiInput) (*Cr
 }
 
 func (h *Handler) getKanji(ctx context.Context, input *GetKanjiInput) (*GetKanjiOutput, error) {
-	k, err := h.service.Get(ctx, input.KanjiID, input.Locale)
+	k, err := h.service.Get(ctx, authz.PrincipalFromContext(ctx), input.KanjiID, input.Locale)
 	if err != nil {
 		return nil, h.mapError(ctx, "getKanji", err)
 	}
@@ -151,7 +167,7 @@ func (h *Handler) getKanji(ctx context.Context, input *GetKanjiInput) (*GetKanji
 }
 
 func (h *Handler) patchKanji(ctx context.Context, input *PatchKanjiInput) (*PatchKanjiOutput, error) {
-	updated, err := h.service.Patch(ctx, input.KanjiID, toPatchInput(input.Body))
+	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.KanjiID, toPatchInput(input.Body))
 	if err != nil {
 		return nil, h.mapError(ctx, "patchKanji", err)
 	}
@@ -164,7 +180,7 @@ func (h *Handler) patchKanji(ctx context.Context, input *PatchKanjiInput) (*Patc
 }
 
 func (h *Handler) deleteKanji(ctx context.Context, input *DeleteKanjiInput) (*DeleteKanjiOutput, error) {
-	if err := h.service.Delete(ctx, input.KanjiID); err != nil {
+	if err := h.service.Delete(ctx, authz.PrincipalFromContext(ctx), input.KanjiID); err != nil {
 		return nil, h.mapError(ctx, "deleteKanji", err)
 	}
 	h.logger.InfoContext(ctx, "kanji deleted",
@@ -189,6 +205,24 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.Validation(issues...).WithRequestID(reqID)
 	} else {
 		switch {
+		case errors.Is(err, authz.ErrUnauthenticated):
+			apiErr = apierr.New(
+				http.StatusUnauthorized,
+				"auth.unauthorized",
+				"Authentication required.",
+			).WithRequestID(reqID)
+		case errors.Is(err, authz.ErrPasswordChangeRequired):
+			apiErr = apierr.New(
+				http.StatusForbidden,
+				"auth.password_change_required",
+				"Password change required.",
+			).WithRequestID(reqID)
+		case errors.Is(err, authz.ErrForbidden):
+			apiErr = apierr.New(
+				http.StatusForbidden,
+				"auth.forbidden",
+				"Insufficient permissions.",
+			).WithRequestID(reqID)
 		case errors.Is(err, ErrInvalidID):
 			apiErr = apierr.New(
 				http.StatusBadRequest,

@@ -103,6 +103,18 @@ function mockLexiconFetch({
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     requestedUrls?.push(url);
 
+    if (url.includes("/api/v1/auth/status")) {
+      return jsonResponse({
+        setupRequired: false,
+        registrationMode: "invite",
+        publicLexiconRead: true,
+      });
+    }
+
+    if (url.includes("/api/v1/me")) {
+      return jsonResponse({ code: "auth.unauthorized", message: "Authentication required." }, 401);
+    }
+
     if (url.includes("/api/v1/lexicon/attributions")) {
       return jsonResponse({
         total: 2,
@@ -290,7 +302,7 @@ describe("Momiji React App", () => {
 
     await renderApp();
 
-    const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
+    const primaryNav = await screen.findByRole("navigation", { name: "Primary navigation" });
     const homeLink = within(primaryNav).getByRole("link", { name: "Home" });
     const lexiconLink = within(primaryNav).getByRole("link", { name: "Lexicon" });
     expect(homeLink).toHaveAttribute("aria-current", "page");
@@ -510,5 +522,48 @@ describe("Momiji React App", () => {
     window.dispatchEvent(new Event("online"));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("provides accessible account popover menu attributes and closes fallback menu on Escape and outside click", async () => {
+    const i18n = await createI18nInstance({
+      lng: "en",
+      plugins: [initReactI18next],
+    });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AppShell
+            account={{
+              username: "akari",
+              displayName: "Akari",
+              canManageUsers: true,
+              canManageInvites: false,
+            }}
+            onLogout={() => {}}
+          >
+            <button type="button">Outside target</button>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Akari — Account menu" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    // Trigger opens fallback menu in jsdom (where showPopover/togglePopover is absent).
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    const outside = screen.getByRole("button", { name: "Outside target" });
+    fireEvent.pointerDown(outside);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 });

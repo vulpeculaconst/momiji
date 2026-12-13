@@ -181,7 +181,7 @@ describe("ApiError and parseApiError", () => {
   it("falls back cleanly on malformed or missing payloads", () => {
     const err = parseApiError(403, null);
     expect(err.status).toBe(403);
-    expect(err.code).toBe("csrf.blocked");
+    expect(err.code).toBe("auth.forbidden");
     expect(err.issues).toEqual([]);
   });
 
@@ -315,6 +315,12 @@ describe("createApiClient", () => {
       if (req.url.includes("/api/v1/radicals/empty")) {
         return fakeResponse(200);
       }
+      if (req.url.includes("/api/v1/kanji/method_not_allowed")) {
+        return fakeResponse(405);
+      }
+      if (req.url.includes("/api/v1/kanji/service_unavailable")) {
+        return fakeResponse(503);
+      }
       return fakeResponse(502);
     });
 
@@ -338,5 +344,79 @@ describe("createApiClient", () => {
       status: 502,
       code: "internal_error",
     });
+
+    await expect(client.kanji.get("method_not_allowed")).rejects.toMatchObject({
+      status: 405,
+      code: "request.method_not_allowed",
+    });
+
+    await expect(client.kanji.get("service_unavailable")).rejects.toMatchObject({
+      status: 503,
+      code: "service_unavailable",
+    });
+  });
+
+  it("injects bearer token when configured, handles 204 void auth endpoints, and fires onAuthError on 401/403", async () => {
+    const authErrors: Array<{ status: number; code: string }> = [];
+    const seenHeaders: Array<{ auth: string | null; method: string; url: string }> = [];
+
+    const fetchMock = vi.fn(async (req: MockRequest) => {
+      seenHeaders.push({
+        auth: req.headers.get("Authorization"),
+        method: req.method,
+        url: req.url,
+      });
+      if (req.url.endsWith("/api/v1/auth/status")) {
+        return fakeResponse(200, {
+          setupRequired: false,
+          registrationMode: "invite",
+          publicLexiconRead: false,
+        });
+      }
+      if (req.url.endsWith("/api/v1/auth/logout")) {
+        return fakeResponse(204);
+      }
+      if (req.url.endsWith("/api/v1/me")) {
+        return fakeResponse(401, {
+          code: "auth.unauthorized",
+          message: "Authentication required.",
+        });
+      }
+      if (req.url.endsWith("/api/v1/me/password")) {
+        return fakeResponse(403, {
+          code: "auth.invalid_current_password",
+          message: "Current password incorrect.",
+        });
+      }
+      return fakeResponse(404);
+    });
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      getBearerToken: async () => "momiji_tok_secret",
+      onAuthError: (err) => authErrors.push({ status: err.status, code: err.code }),
+      fetch: fetchMock as never,
+    });
+
+    const status = await client.auth.status();
+    expect(status.registrationMode).toBe("invite");
+    await client.auth.logout();
+
+    await expect(client.me.get()).rejects.toMatchObject({
+      status: 401,
+      code: "auth.unauthorized",
+    });
+    await expect(
+      client.me.changePassword({ currentPassword: "wrong", newPassword: "new-password-123" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "auth.invalid_current_password",
+    });
+
+    expect(seenHeaders[0]?.auth).toBe("Bearer momiji_tok_secret");
+    expect(authErrors).toEqual([
+      { status: 401, code: "auth.unauthorized" },
+      { status: 403, code: "auth.invalid_current_password" },
+    ]);
   });
 });

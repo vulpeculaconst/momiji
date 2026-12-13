@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -33,6 +34,8 @@ func NewHandler(runner pkgjobs.JobRunner, logger *slog.Logger, enableJobsAPI boo
 func (h *Handler) Register(api huma.API) {
 	grp := huma.NewGroup(api, "/api/v1/jobs")
 
+	sec := []map[string][]string{{"sessionCookie": {}}, {"bearerAuth": {}}}
+
 	huma.Register(grp, huma.Operation{
 		OperationID:   "listJobs",
 		Method:        http.MethodGet,
@@ -41,8 +44,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Returns job runs matching optional type and status filters ordered newest-first.",
 		Tags:          []string{"jobs"},
 		DefaultStatus: http.StatusOK,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusUnprocessableEntity,
 			http.StatusInternalServerError,
 		},
@@ -56,8 +62,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Returns the current state, progress, parameters, and result of a single job run.",
 		Tags:          []string{"jobs"},
 		DefaultStatus: http.StatusOK,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusInternalServerError,
 		},
@@ -71,8 +80,10 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Requests cancellation of an actively running job when the jobs API is enabled.",
 		Tags:          []string{"jobs"},
 		DefaultStatus: http.StatusOK,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
 			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusConflict,
@@ -82,15 +93,25 @@ func (h *Handler) Register(api huma.API) {
 }
 
 func (h *Handler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJobsOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return nil, h.mapAuthzError(ctx, "listJobs", err)
+	}
 	if h.runner == nil {
 		return nil, h.internalError(ctx, "listJobs", errors.New("job runner is nil"))
 	}
 
-	runs, total, err := h.runner.List(ctx, pkgjobs.ListFilter{
+	filter := pkgjobs.ListFilter{
 		Type:   input.Type,
 		Status: pkgjobs.Status(input.Status),
 		Limit:  input.Limit,
-	})
+	}
+	if !actor.IsSystem && actor.GlobalRole != authz.RoleAdmin {
+		ownerID := actor.UserID.Int64()
+		filter.OwnerUserID = &ownerID
+	}
+
+	runs, total, err := h.runner.List(ctx, filter)
 	if err != nil {
 		return nil, h.mapError(ctx, "listJobs", err)
 	}
@@ -101,6 +122,10 @@ func (h *Handler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJobs
 }
 
 func (h *Handler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return nil, h.mapAuthzError(ctx, "getJob", err)
+	}
 	if h.runner == nil {
 		return nil, h.internalError(ctx, "getJob", errors.New("job runner is nil"))
 	}
@@ -109,6 +134,9 @@ func (h *Handler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOutput
 	if err != nil {
 		return nil, h.mapError(ctx, "getJob", err)
 	}
+	if err := authz.CanReadJob(actor, run.OwnerUserID); err != nil {
+		return nil, h.mapError(ctx, "getJob", pkgjobs.ErrNotFound)
+	}
 
 	return &GetJobOutput{
 		Body: toJobRunDTO(run),
@@ -116,7 +144,22 @@ func (h *Handler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOutput
 }
 
 func (h *Handler) cancelJob(ctx context.Context, input *CancelJobInput) (*CancelJobOutput, error) {
-	if !h.enableJobsAPI {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return nil, h.mapAuthzError(ctx, "cancelJob", err)
+	}
+	if h.runner == nil {
+		return nil, h.internalError(ctx, "cancelJob", errors.New("job runner is nil"))
+	}
+
+	existing, err := h.runner.Get(ctx, input.JobID)
+	if err != nil {
+		return nil, h.mapError(ctx, "cancelJob", err)
+	}
+	if err := authz.CanReadJob(actor, existing.OwnerUserID); err != nil {
+		return nil, h.mapError(ctx, "cancelJob", pkgjobs.ErrNotFound)
+	}
+	if !h.enableJobsAPI && !actor.IsSystem {
 		apiErr := apierr.New(
 			http.StatusForbidden,
 			"jobs.api_disabled",
@@ -128,9 +171,6 @@ func (h *Handler) cancelJob(ctx context.Context, input *CancelJobInput) (*Cancel
 			slog.Int("status", apiErr.GetStatus()),
 		)
 		return nil, apiErr
-	}
-	if h.runner == nil {
-		return nil, h.internalError(ctx, "cancelJob", errors.New("job runner is nil"))
 	}
 
 	run, err := h.runner.Cancel(ctx, input.JobID)
@@ -145,6 +185,25 @@ func (h *Handler) cancelJob(ctx context.Context, input *CancelJobInput) (*Cancel
 	return &CancelJobOutput{
 		Body: toJobRunDTO(run),
 	}, nil
+}
+
+func (h *Handler) mapAuthzError(ctx context.Context, op string, err error) error {
+	reqID := server.RequestIDFromContext(ctx)
+	var apiErr *apierr.APIError
+	switch {
+	case errors.Is(err, authz.ErrUnauthenticated):
+		apiErr = apierr.New(http.StatusUnauthorized, "auth.unauthorized", "Authentication required.").WithRequestID(reqID)
+	case errors.Is(err, authz.ErrPasswordChangeRequired):
+		apiErr = apierr.New(http.StatusForbidden, "auth.password_change_required", "Password change required.").WithRequestID(reqID)
+	default:
+		apiErr = apierr.New(http.StatusForbidden, "auth.forbidden", "Insufficient permissions.").WithRequestID(reqID)
+	}
+	h.logger.DebugContext(ctx, "job request rejected",
+		slog.String("operation", op),
+		slog.String("code", apiErr.Code),
+		slog.Int("status", apiErr.GetStatus()),
+	)
+	return apiErr
 }
 
 func (h *Handler) mapError(ctx context.Context, op string, err error) error {

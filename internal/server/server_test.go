@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
@@ -437,4 +439,208 @@ func TestAccessLogLevels(t *testing.T) {
 		t.Fatalf("database.Close: %v", err)
 	}
 	checkReq(httptest.NewRequest(http.MethodGet, "/healthz", nil), http.StatusServiceUnavailable, "ERROR")
+}
+
+type stubAuthenticator struct {
+	calls int
+	fn    func(ctx context.Context, creds server.AuthCredentials) (authz.Principal, error)
+}
+
+func (s *stubAuthenticator) Authenticate(ctx context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	s.calls++
+	return s.fn(ctx, creds)
+}
+
+func TestAuthenticatorMiddlewareAndLogUserID(t *testing.T) {
+	uid, err := db.NewUserID(7)
+	if err != nil {
+		t.Fatalf("NewUserID: %v", err)
+	}
+	principal, err := authz.Authenticated(uid, "usrTestAuth00001", 9, "sesTestAuth00001", "web", authz.RoleUser, false)
+	if err != nil {
+		t.Fatalf("authz.Authenticated: %v", err)
+	}
+
+	stub := &stubAuthenticator{
+		fn: func(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+			if creds.Kind == "bearer" && creds.Token == "good-bearer" {
+				p := principal
+				p.SessionKind = "bearer"
+				return p, nil
+			}
+			if creds.Kind == "web" && creds.Token == "good-cookie" {
+				return principal, nil
+			}
+			return authz.Anonymous(), nil
+		},
+	}
+
+	var logBuf bytes.Buffer
+	handler, _ := newServerTestEnv(t, server.Options{
+		Authenticator:        stub,
+		AllowInsecureCookies: false,
+		RegisterAPI: func(api huma.API) {
+			huma.Get(api, "/api/v1/whoami", func(ctx context.Context, _ *struct{}) (*struct {
+				Body struct {
+					UserID string `json:"userId"`
+					Kind   string `json:"kind"`
+				}
+			}, error,
+			) {
+				p := authz.PrincipalFromContext(ctx)
+				out := &struct {
+					Body struct {
+						UserID string `json:"userId"`
+						Kind   string `json:"kind"`
+					}
+				}{}
+				out.Body.UserID = p.PublicID
+				out.Body.Kind = p.SessionKind
+				return out, nil
+			})
+		},
+	}, server.SPAOptions{}, &logBuf)
+
+	// Static SPA and healthz must not invoke Authenticator.
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/assets/app-123.js", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if stub.calls != 0 {
+		t.Fatalf("static/healthz invoked Authenticator %d times, want 0", stub.calls)
+	}
+
+	// Insecure cookie name must be ignored when AllowInsecureCookies=false.
+	insecureReq := httptest.NewRequest(http.MethodGet, "/api/v1/whoami", nil)
+	insecureReq.AddCookie(&http.Cookie{Name: server.SessionCookieName(true), Value: "good-cookie"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, insecureReq)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"userId":""`) {
+		t.Fatalf("insecure cookie was accepted when AllowInsecureCookies=false: %s", rec.Body.String())
+	}
+
+	// Invalid Authorization header must NOT fall back to cookie.
+	mixedReq := httptest.NewRequest(http.MethodGet, "/api/v1/whoami", nil)
+	mixedReq.Header.Set("Authorization", "Bearer bad-token")
+	mixedReq.AddCookie(&http.Cookie{Name: server.SessionCookieName(false), Value: "good-cookie"})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, mixedReq)
+	if !strings.Contains(rec.Body.String(), `"userId":""`) {
+		t.Fatalf("invalid Authorization fell back to cookie: %s", rec.Body.String())
+	}
+
+	// Valid __Host- cookie populates principal, Vary header, and access-log user_id.
+	logBuf.Reset()
+	cookieReq := httptest.NewRequest(http.MethodGet, "/api/v1/whoami", nil)
+	cookieReq.AddCookie(&http.Cookie{Name: server.SessionCookieName(false), Value: "good-cookie"})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, cookieReq)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"userId":"usrTestAuth00001"`) {
+		t.Fatalf("valid cookie failed: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Vary"), "Cookie") {
+		t.Errorf("Vary header missing Cookie: %q", rec.Header().Get("Vary"))
+	}
+	var logEntry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logBuf.Bytes()), &logEntry); err != nil {
+		t.Fatalf("unmarshal access log: %v", err)
+	}
+	if logEntry["user_id"] != "usrTestAuth00001" {
+		t.Errorf("access log user_id = %v, want usrTestAuth00001", logEntry["user_id"])
+	}
+}
+
+func TestAuthenticatorFailClosedBlankAuthAndMultiXFF(t *testing.T) {
+	uid, err := db.NewUserID(7)
+	if err != nil {
+		t.Fatalf("NewUserID: %v", err)
+	}
+	principal, err := authz.Authenticated(uid, "usrTestAuth00001", 9, "sesTestAuth00001", "web", authz.RoleUser, false)
+	if err != nil {
+		t.Fatalf("authz.Authenticated: %v", err)
+	}
+
+	mode := "ok"
+	var sawXFF string
+	stub := &stubAuthenticator{
+		fn: func(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+			switch mode {
+			case "db_error":
+				return authz.Anonymous(), errors.New("sqlite busy")
+			case "deadline":
+				return authz.Anonymous(), context.DeadlineExceeded
+			default:
+				if creds.Kind == "web" && creds.Token == "good-cookie" {
+					return principal, nil
+				}
+				return authz.Anonymous(), nil
+			}
+		},
+	}
+
+	var logBuf bytes.Buffer
+	handler, _ := newServerTestEnv(t, server.Options{
+		Authenticator:        stub,
+		AllowInsecureCookies: false,
+		RegisterAPI: func(api huma.API) {
+			huma.Get(api, "/api/v1/inspect-ctx", func(ctx context.Context, _ *struct{}) (*struct {
+				Body struct {
+					UserID string `json:"userId"`
+					XFF    string `json:"xff"`
+				}
+			}, error,
+			) {
+				sawXFF = server.ForwardedForFromContext(ctx)
+				p := authz.PrincipalFromContext(ctx)
+				out := &struct {
+					Body struct {
+						UserID string `json:"userId"`
+						XFF    string `json:"xff"`
+					}
+				}{}
+				out.Body.UserID = p.PublicID
+				out.Body.XFF = sawXFF
+				return out, nil
+			})
+		},
+	}, server.SPAOptions{}, &logBuf)
+
+	// 1. Literal blank Authorization header must NOT fall back to session cookie.
+	reqBlankAuth := httptest.NewRequest(http.MethodGet, "/api/v1/inspect-ctx", nil)
+	reqBlankAuth.Header.Set("Authorization", "")
+	reqBlankAuth.AddCookie(&http.Cookie{Name: server.SessionCookieName(false), Value: "good-cookie"})
+	recBlankAuth := httptest.NewRecorder()
+	handler.ServeHTTP(recBlankAuth, reqBlankAuth)
+	if recBlankAuth.Code != http.StatusOK || !strings.Contains(recBlankAuth.Body.String(), `"userId":""`) {
+		t.Fatalf("blank Authorization fell back to cookie: %d %s", recBlankAuth.Code, recBlankAuth.Body.String())
+	}
+
+	// 2. Multi-header X-Forwarded-For values are joined cleanly into ForwardedForFromContext.
+	reqMultiXFF := httptest.NewRequest(http.MethodGet, "/api/v1/inspect-ctx", nil)
+	reqMultiXFF.Header.Add("X-Forwarded-For", "198.51.100.10")
+	reqMultiXFF.Header.Add("X-Forwarded-For", "203.0.113.5")
+	recMultiXFF := httptest.NewRecorder()
+	handler.ServeHTTP(recMultiXFF, reqMultiXFF)
+	if recMultiXFF.Code != http.StatusOK || sawXFF != "198.51.100.10, 203.0.113.5" {
+		t.Fatalf("multi XFF = %q (%d %s), want joined header list", sawXFF, recMultiXFF.Code, recMultiXFF.Body.String())
+	}
+
+	// 3. DB error fails closed with 500 internal_error rather than treating caller as anonymous.
+	mode = "db_error"
+	logBuf.Reset()
+	reqErr := httptest.NewRequest(http.MethodGet, "/api/v1/inspect-ctx", nil)
+	reqErr.AddCookie(&http.Cookie{Name: server.SessionCookieName(false), Value: "good-cookie"})
+	recErr := httptest.NewRecorder()
+	handler.ServeHTTP(recErr, reqErr)
+	if recErr.Code != http.StatusInternalServerError || !strings.Contains(recErr.Body.String(), `"internal_error"`) {
+		t.Fatalf("authenticator DB error = %d %s, want 500 internal_error", recErr.Code, recErr.Body.String())
+	}
+
+	// 4. context.DeadlineExceeded returns 503 service_unavailable.
+	mode = "deadline"
+	reqDeadline := httptest.NewRequest(http.MethodGet, "/api/v1/inspect-ctx", nil)
+	reqDeadline.AddCookie(&http.Cookie{Name: server.SessionCookieName(false), Value: "good-cookie"})
+	recDeadline := httptest.NewRecorder()
+	handler.ServeHTTP(recDeadline, reqDeadline)
+	if recDeadline.Code != http.StatusServiceUnavailable || !strings.Contains(recDeadline.Body.String(), `"service_unavailable"`) {
+		t.Fatalf("authenticator deadline = %d %s, want 503 service_unavailable", recDeadline.Code, recDeadline.Body.String())
+	}
 }

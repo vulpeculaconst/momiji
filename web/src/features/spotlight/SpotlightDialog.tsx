@@ -120,7 +120,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     binding: "Mod+K",
     scope: "global",
     allowInInputs: true,
-    allowInDialog: true,
+    allowInDialog: open,
     handler: () => {
       onOpenChange(!open);
     },

@@ -16,28 +16,32 @@ tools.mod             -> Isolated CLI dev tools (air, sqlc, goose)
 golangci-lint.mod     -> Isolated golangci-lint v2 tool module
 .golangci.yml         -> Linter, formatter (gofumpt/goimports), and depguard boundary config
 api/openapi.yaml      -> Committed OpenAPI 3.1 contract exported by cmd/openapi
-cmd/momiji/main.go    -> Composition root: --version flag, `sync` CLI subcommand, loads config, opens DB, mounts API + SPA, runs http.Server
+cmd/momiji/           -> Composition root: `--version`, `sync` and `user` CLI subcommands, loads config, opens DB, mounts API + SPA, runs http.Server
 cmd/openapi/main.go   -> Deterministic OpenAPI 3.1 exporter (registers Huma routes with nil services)
 pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero internal/* or Huma imports; adapter in pkg/apierr/humaerr)
 pkg/jobs/             -> App-agnostic, stdlib-only job runner, single-flight orchestration, and job_id context log propagation
 pkg/publicid/         -> Opaque URL-safe alphanumeric public ID generator and validator
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/
+  auth/               -> Argon2id hashing, setup token bootstrap, registration, login, logout, password reset, and rate limiting
+  authz/              -> Pure-Go Principal, GlobalRole (`user|curator|admin`), Capabilities, and authorization policy predicates
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
-  config/             -> Typed configuration from environment variables and CLI flags (including -version/--version and sync)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00001`..`00004`), sqlc queries & codegen
+  config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00001`..`00005`), sqlc queries, `UserID`, & `isolation_test.go`
+  identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
   radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   kanji/              -> Kanji vertical slice
   lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
-  server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF), Huma setup, /healthz, SPA/PWA handler
+  server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF/Authenticate), Huma setup, /healthz, SPA/PWA handler
+  users/              -> Self-service (`/api/v1/me/*`) and admin (`/api/v1/admin/{users,invites}/*`) user management slice
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)
 ```
 
 ### Dependency & Layer Boundaries
 - `cmd/momiji` and `cmd/openapi` may import `internal/*`, `pkg/*`, and `web`.
 - `pkg/*` must never import `internal/*`.
-- Feature slices (`internal/smoke/`, future `internal/kanji/`, `internal/study/`, `internal/auth/`) may import `internal/db`, `internal/server`, and `pkg/apierr`, **never each other directly**. Cross-slice collaboration uses small Go interfaces defined at the consumer and wired in `cmd/momiji/main.go`.
+- Feature slices (`internal/auth/`, `internal/users/`, `internal/kanji/`, `internal/radicals/`, future `internal/study/`) may import `internal/db`, `internal/authz`, `internal/identity`, `internal/server`, and `pkg/apierr`, **never each other directly** (`internal/authz` itself imports only stdlib and `internal/db`; `internal/identity` uses only stdlib and `golang.org/x/text`). Cross-slice collaboration uses small Go interfaces defined at the consumer and wired in `cmd/momiji/main.go`.
 - **Strict 3-Layer Isolation Inside Every Slice**:
   1. **Persistence (`internal/db/sqlcgen`)**: SQLite-shaped rows (`INTEGER` Unix epochs, `sql.Null*`, internal columns like `password_hash`). Never serialized directly to HTTP.
   2. **Domain / Service (`model.go`, `service.go`)**: Pure Go domain types (`time.Time`) and typed domain errors (`ErrEmptyBody`, `ErrNoteNotFound`). **Zero** `net/http`, `huma`, or JSON tags.
@@ -143,18 +147,19 @@ SQLite in WAL mode enables concurrent readers alongside a serialized writer whil
 
 ---
 
-## 6. Multi-User Cohort Auth & Security Checklist
+## 6. Multi-User Auth & Security Checklist
 
-Before enabling multi-user university cohorts (`internal/auth/`, `/api/v1/study/*`, `/api/v1/instructor/*`), verify every item below:
+Before enabling study/SRS feature slices (`/api/v1/study/*`), keep every Milestone 1 invariant enforced and complete remaining M2+ items:
 
-- [ ] **Authentication**: Support university **OIDC + PKCE** SSO, **WebAuthn Passkeys**, or **Argon2id** password hashing (`golang.org/x/crypto/argon2`)—never plaintext, bcrypt-truncated, or unsalted hashes.
-- [ ] **Web Sessions & Mobile Tokens**: Issue **`__Host-momiji_session`** cookies (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`; only opt out of `Secure` via an explicit cookie config flag if serving plain HTTP locally—never via `isDev`) for Web/PWA clients, and opaque CSPRNG Bearer tokens (for future native Expo clients) — storing only **SHA-256 hashes** of 256-bit tokens in SQLite.
-- [ ] **Logout**: Terminate sessions exclusively via **`POST /api/v1/auth/logout`** (`204 No Content`), deleting the DB session row (`:execrows`) and expiring the cookie.
-- [ ] **Unauthenticated API Responses**: Protected routes return JSON `401` (`code: "auth.unauthorized"`); TanStack Query / `openapi-fetch` middleware routes the SPA cleanly to `/login`.
-- [ ] **Reverse Proxy & Transport**: Enforce canonical `Host` validation and `Strict-Transport-Security` (HSTS) at the TLS-terminating reverse proxy.
-- [ ] **Tenant Isolation**: Every user-owned query and mutation **must** scope by `AND user_id = ?` (or verified course/cohort membership) and use `:execrows` to fail closed.
-- [ ] **Auth Rate Limiting**: Apply strict per-IP and per-account rate limiting on login, passkey assertion, and token exchange endpoints (`429` + `Retry-After`).
-- [ ] **FERPA / GDPR Log Hygiene**: Never log email addresses, student names, raw tokens, `Cookie`/`Authorization` headers, or OIDC tokens via `slog`. Log opaque internal `user_id` and `request_id` only.
+- [x] **Authentication & Break-Glass CLI**: Password authentication uses **Argon2id** (`golang.org/x/crypto/argon2`, m=64MiB, t=3, p=1) bounded by an explicit semaphore (`MOMIJI_ARGON2_MAX_CONCURRENT`); `momiji user create|list|set-password|set-role|disable|enable|reset-link|force-password-change|revoke-sessions|invite create` runs directly against SQLite for local break-glass administration (note `Containerfile` runs distroless nonroot `USER 65532:65532`, so run CLI maintenance on the container with matching UID/permissions against the same volume).
+- [ ] **Future Federated / Passwordless Auth**: Add optional **OIDC + PKCE** SSO and **WebAuthn Passkeys** (`user_identities` / `webauthn_credentials` tables are already in `00005_init_users_auth.sql`).
+- [x] **Web Sessions & Bearer Tokens**: Issues **`__Host-momiji_session`** cookies (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`; plain-HTTP local dev uses `momiji_session` only when explicit `MOMIJI_ALLOW_INSECURE_COOKIES=true`) and opaque CSPRNG Bearer tokens (`momiji_tok_...`), storing only **SHA-256 digests** of 256-bit tokens in SQLite.
+- [x] **Logout**: Terminates sessions via **`POST /api/v1/auth/logout`** (`204 No Content`), deleting the session row (`:execrows`) and expiring the cookie.
+- [x] **Unauthenticated & Rotation-Gated API Responses**: Protected routes return JSON `401` (`code: "auth.unauthorized"`) or `403` (`code: "auth.password_change_required"` / `"auth.forbidden"`); React `AuthProvider` routes `/setup`, `/login`, `/account/password-required` and wipes TanStack Query cache on logout or session expiry.
+- [ ] **Reverse Proxy & Transport**: Enforce canonical `Host` validation and `Strict-Transport-Security` (HSTS) at the TLS-terminating reverse proxy in deployment.
+- [x] **Tenant & Query Isolation**: Shared SQLite queries scope user-owned rows via nominal `db.UserID` / `user_id` filters, `:execrows` mutations, and static AST checks in `internal/db/isolation_test.go`.
+- [x] **Auth Rate Limiting**: Strict per-IP (trusted-proxy `X-Forwarded-For` right-to-left walk, IPv6 `/64`) and per-HMAC-account rate limiting on `/auth/{setup,login,register,password-reset/confirm}` and `/me/password` (`429` + `Retry-After`).
+- [x] **Log Hygiene**: Never logs email addresses, plaintext passwords, reset/invite/setup tokens, or `Cookie`/`Authorization` headers via `slog`. Emits opaque `user_id` and `request_id` only.
 
 ---
 

@@ -58,6 +58,7 @@ type Progress struct {
 // Run describes a single persisted execution of a background or synchronous job.
 type Run struct {
 	ID           string
+	OwnerUserID  *int64
 	Type         string
 	Trigger      Trigger
 	Status       Status
@@ -71,9 +72,10 @@ type Run struct {
 
 // ListFilter filters and bounds job run queries.
 type ListFilter struct {
-	Type   string
-	Status Status
-	Limit  int
+	OwnerUserID *int64
+	Type        string
+	Status      Status
+	Limit       int
 }
 
 // ProgressFunc reports incremental progress while a job is running.
@@ -85,10 +87,11 @@ type WorkFunc func(ctx context.Context, run Run, progress ProgressFunc) (resultJ
 
 // CreateRunParams carries the fields required to create a new running job record.
 type CreateRunParams struct {
-	PublicID   string
-	Type       string
-	Trigger    Trigger
-	ParamsJSON string
+	PublicID    string
+	OwnerUserID *int64
+	Type        string
+	Trigger     Trigger
+	ParamsJSON  string
 }
 
 // CompleteRunParams carries the fields required to finalize a running job record.
@@ -110,10 +113,25 @@ type Store interface {
 	ListRuns(ctx context.Context, filter ListFilter) ([]Run, int, error)
 }
 
+// RunOption configures optional properties on a created job run.
+type RunOption func(*runConfig)
+
+type runConfig struct {
+	ownerUserID *int64
+}
+
+// WithOwnerUserID associates a job run with a user's internal ID (> 0).
+func WithOwnerUserID(ownerUserID int64) RunOption {
+	return func(cfg *runConfig) {
+		v := ownerUserID
+		cfg.ownerUserID = &v
+	}
+}
+
 // JobRunner executes synchronous and asynchronous jobs and manages their lifecycle.
 type JobRunner interface {
-	RunSync(ctx context.Context, jobType string, trigger Trigger, paramsJSON string, fn WorkFunc) (Run, error)
-	StartAsync(ctx context.Context, jobType string, trigger Trigger, paramsJSON string, fn WorkFunc) (Run, error)
+	RunSync(ctx context.Context, jobType string, trigger Trigger, paramsJSON string, fn WorkFunc, opts ...RunOption) (Run, error)
+	StartAsync(ctx context.Context, jobType string, trigger Trigger, paramsJSON string, fn WorkFunc, opts ...RunOption) (Run, error)
 	Cancel(ctx context.Context, publicID string) (Run, error)
 	Get(ctx context.Context, publicID string) (Run, error)
 	List(ctx context.Context, filter ListFilter) ([]Run, int, error)

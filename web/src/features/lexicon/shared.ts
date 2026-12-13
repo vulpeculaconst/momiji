@@ -2,10 +2,12 @@ import { ApiError } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
 import { LEXICON_VIEW_MODES, type LexiconViewMode, type RikushoType } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import type { IconName } from "../../ui";
+
+export { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 
 const VIEW_MODE_STORAGE_KEY = "momiji_lexicon_view_mode";
 const DESKTOP_RAIL_MEDIA = "(min-width: 56rem)";
@@ -88,93 +90,6 @@ export function useRailDetailsState(): {
   }, []);
 
   return { isOpen, setOpen: setIsOpen };
-}
-
-export function useDebouncedSearch(
-  urlQuery: string | undefined,
-  onCommit: (nextQuery: string | undefined) => void,
-  delayMs = 200,
-) {
-  const [inputValue, setInputValue] = useState<string>(urlQuery ?? "");
-  const isComposingRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
-  const onCommitRef = useRef(onCommit);
-  onCommitRef.current = onCommit;
-
-  const cancelPending = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    cancelPending();
-    setInputValue(urlQuery ?? "");
-  }, [urlQuery, cancelPending]);
-
-  useEffect(() => cancelPending, [cancelPending]);
-
-  const scheduleCommit = useCallback(
-    (rawValue: string) => {
-      cancelPending();
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        const trimmed = rawValue.trim();
-        onCommitRef.current(trimmed.length > 0 ? trimmed : undefined);
-      }, delayMs);
-    },
-    [cancelPending, delayMs],
-  );
-
-  const handleChange = useCallback(
-    (rawValue: string) => {
-      setInputValue(rawValue);
-      if (!isComposingRef.current) {
-        scheduleCommit(rawValue);
-      }
-    },
-    [scheduleCommit],
-  );
-
-  const handleCompositionStart = useCallback(() => {
-    isComposingRef.current = true;
-    cancelPending();
-  }, [cancelPending]);
-
-  const handleCompositionEnd = useCallback(
-    (rawValue: string) => {
-      isComposingRef.current = false;
-      setInputValue(rawValue);
-      scheduleCommit(rawValue);
-    },
-    [scheduleCommit],
-  );
-
-  const commitNow = useCallback(
-    (rawValue: string) => {
-      cancelPending();
-      const trimmed = rawValue.trim();
-      onCommitRef.current(trimmed.length > 0 ? trimmed : undefined);
-    },
-    [cancelPending],
-  );
-
-  const clear = useCallback(() => {
-    cancelPending();
-    isComposingRef.current = false;
-    setInputValue("");
-    onCommitRef.current(undefined);
-  }, [cancelPending]);
-
-  return {
-    inputValue,
-    handleChange,
-    handleCompositionStart,
-    handleCompositionEnd,
-    commitNow,
-    clear,
-  };
 }
 
 export type CrossFilterKind = "radical" | "component" | "phonetic" | "canonicalRadical";

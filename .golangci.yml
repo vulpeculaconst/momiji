@@ -51,6 +51,20 @@ linters:
               desc: "Domain layer (model.go/service.go) must not import net/http."
             - pkg: github.com/danielgtaylor/huma
               desc: "Domain layer (model.go/service.go) must not import huma."
+        authz-purity:
+          files:
+            - "**/internal/authz/*.go"
+          deny:
+            - pkg: net/http
+              desc: "internal/authz must remain pure Go without net/http."
+            - pkg: github.com/danielgtaylor/huma
+              desc: "internal/authz must remain pure Go without huma."
+            - pkg: github.com/vulpeculaconst/momiji/internal/auth
+              desc: "internal/authz must not import feature slices."
+            - pkg: github.com/vulpeculaconst/momiji/internal/users
+              desc: "internal/authz must not import feature slices."
+            - pkg: github.com/vulpeculaconst/momiji/internal/server
+              desc: "internal/authz must not import internal/server."
         legacy-banned:
           files:
             - "$all"

@@ -7,13 +7,17 @@ import BookOpenIcon from "../../icons/book-open.svg?react";
 import CheckIcon from "../../icons/check.svg?react";
 import ChevronDownIcon from "../../icons/chevron-down.svg?react";
 import CloseIcon from "../../icons/close.svg?react";
+import CopyIcon from "../../icons/copy.svg?react";
 import DbIcon from "../../icons/db.svg?react";
 import ExternalLinkIcon from "../../icons/external-link.svg?react";
 import HomeIcon from "../../icons/home.svg?react";
+import KeyIcon from "../../icons/key.svg?react";
 import LayersIcon from "../../icons/layers.svg?react";
 import LayoutGridIcon from "../../icons/layout-grid.svg?react";
 import LeafIcon from "../../icons/leaf.svg?react";
+import LinkIcon from "../../icons/link.svg?react";
 import ListIcon from "../../icons/list.svg?react";
+import LogOutIcon from "../../icons/log-out.svg?react";
 import MomijiMarkIcon from "../../icons/momiji-mark.svg?react";
 import MoonIcon from "../../icons/moon.svg?react";
 import PositionAshiIcon from "../../icons/position-ashi.svg?react";
@@ -32,9 +36,11 @@ import RikushoIdeographIcon from "../../icons/rikusho-ideograph.svg?react";
 import RikushoPhoneticIcon from "../../icons/rikusho-phonetic.svg?react";
 import RikushoPictographIcon from "../../icons/rikusho-pictograph.svg?react";
 import SearchIcon from "../../icons/search.svg?react";
+import ShieldIcon from "../../icons/shield.svg?react";
 import SlidersIcon from "../../icons/sliders.svg?react";
 import SunIcon from "../../icons/sun.svg?react";
 import TrashIcon from "../../icons/trash.svg?react";
+import UserIcon from "../../icons/user.svg?react";
 
 const ICONS = {
   alert: AlertIcon,
@@ -44,13 +50,17 @@ const ICONS = {
   check: CheckIcon,
   "chevron-down": ChevronDownIcon,
   close: CloseIcon,
+  copy: CopyIcon,
   db: DbIcon,
   "external-link": ExternalLinkIcon,
   home: HomeIcon,
+  key: KeyIcon,
   layers: LayersIcon,
   "layout-grid": LayoutGridIcon,
   leaf: LeafIcon,
+  link: LinkIcon,
   list: ListIcon,
+  "log-out": LogOutIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
   "position-ashi": PositionAshiIcon,
@@ -69,9 +79,11 @@ const ICONS = {
   "rikusho-phonetic": RikushoPhoneticIcon,
   "rikusho-pictograph": RikushoPictographIcon,
   search: SearchIcon,
+  shield: ShieldIcon,
   sliders: SlidersIcon,
   sun: SunIcon,
   trash: TrashIcon,
+  user: UserIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

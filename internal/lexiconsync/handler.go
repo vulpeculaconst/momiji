@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -42,8 +43,13 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Starts an asynchronous lexicon synchronization job using server-configured sources.",
 		Tags:          []string{"lexicon-sync"},
 		DefaultStatus: http.StatusAccepted,
+		Security: []map[string][]string{
+			{"sessionCookie": {}},
+			{"bearerAuth": {}},
+		},
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
 			http.StatusForbidden,
 			http.StatusConflict,
 			http.StatusRequestEntityTooLarge,
@@ -67,7 +73,11 @@ func (h *Handler) Register(api huma.API) {
 
 func (h *Handler) startLexiconSync(ctx context.Context, input *StartSyncInput) (*StartSyncOutput, error) {
 	reqID := server.RequestIDFromContext(ctx)
-	if !h.enableJobsAPI {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.CanTriggerLexiconSync(actor, true); err != nil {
+		return nil, h.mapSyncError(ctx, err)
+	}
+	if !h.enableJobsAPI && !actor.IsSystem {
 		h.logger.WarnContext(ctx, "lexicon sync rejected: jobs api disabled")
 		return nil, apierr.New(
 			http.StatusForbidden,
@@ -76,7 +86,7 @@ func (h *Handler) startLexiconSync(ctx context.Context, input *StartSyncInput) (
 		).WithRequestID(reqID)
 	}
 
-	run, err := h.service.StartAsync(ctx, pkgjobs.TriggerAPI, toSyncOptions(input))
+	run, err := h.service.StartAsync(ctx, actor, pkgjobs.TriggerAPI, toSyncOptions(input))
 	if err != nil {
 		return nil, h.mapSyncError(ctx, err)
 	}
@@ -117,6 +127,12 @@ func (h *Handler) mapSyncError(ctx context.Context, err error) error {
 	}
 
 	switch {
+	case errors.Is(err, authz.ErrUnauthenticated):
+		return apierr.New(http.StatusUnauthorized, "auth.unauthorized", "Authentication required.").WithRequestID(reqID)
+	case errors.Is(err, authz.ErrPasswordChangeRequired):
+		return apierr.New(http.StatusForbidden, "auth.password_change_required", "Password change required.").WithRequestID(reqID)
+	case errors.Is(err, authz.ErrForbidden):
+		return apierr.New(http.StatusForbidden, "auth.forbidden", "Insufficient permissions.").WithRequestID(reqID)
 	case errors.Is(err, ErrJobsAPIDisabled):
 		return apierr.New(
 			http.StatusForbidden,

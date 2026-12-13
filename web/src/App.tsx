@@ -1,8 +1,24 @@
+import { hasCapability } from "@momiji/core/auth";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Route, Routes } from "react-router";
 import { AttributionsPage } from "./features/attributions/AttributionsPage";
+import {
+  AuthProvider,
+  LexiconAccessGate,
+  LoginPage,
+  PasswordRequiredPage,
+  RegisterPage,
+  RequireAuth,
+  RequireCapability,
+  RequirePasswordChangeRoute,
+  ResetPasswordPage,
+  SetupGate,
+  SetupOnlyRoute,
+  SetupPage,
+  useAuth,
+} from "./features/auth";
 import { HomePage } from "./features/home/HomePage";
 import {
   KanjiDetailPage,
@@ -11,6 +27,7 @@ import {
   RadicalDetailPage,
   RadicalsListPage,
 } from "./features/lexicon";
+import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
 import { appBuildInfo } from "./lib/buildInfo";
 import { ShortcutProvider, useShortcutPlatform } from "./lib/shortcuts";
@@ -33,30 +50,80 @@ function NotFoundPage() {
 
 function AppContent() {
   const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const { status, user, canBrowseLexicon, logout } = useAuth();
   const platform = useShortcutPlatform();
   const spotlightShortcutHint = formatShortcutHint("Mod+K", platform);
+
+  const accountSummary = user
+    ? {
+        username: user.username,
+        displayName: user.displayName,
+        canManageUsers: hasCapability(user, "admin.users"),
+        canManageInvites: hasCapability(user, "admin.invites"),
+      }
+    : null;
 
   return (
     <>
       <AppShell
         buildInfo={appBuildInfo}
-        onOpenSpotlight={() => setSpotlightOpen(true)}
+        showLexiconNav={canBrowseLexicon}
+        account={accountSummary}
+        showSignInLink={Boolean(status && !status.setupRequired && !user)}
+        onLogout={() => void logout()}
+        onOpenSpotlight={canBrowseLexicon ? () => setSpotlightOpen(true) : undefined}
         spotlightShortcutHint={spotlightShortcutHint}
       >
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/lexicon" element={<LexiconLayout />}>
-            <Route index element={<Navigate to="/lexicon/kanji" replace />} />
-            <Route path="kanji" element={<KanjiListPage />} />
-            <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
-            <Route path="radicals" element={<RadicalsListPage />} />
-            <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+          <Route path="/setup" element={<SetupOnlyRoute />}>
+            <Route index element={<SetupPage />} />
           </Route>
-          <Route path="/attributions" element={<AttributionsPage />} />
-          <Route path="*" element={<NotFoundPage />} />
+
+          <Route element={<SetupGate />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/attributions" element={<AttributionsPage />} />
+
+            <Route path="/account/password-required" element={<RequirePasswordChangeRoute />}>
+              <Route index element={<PasswordRequiredPage />} />
+            </Route>
+
+            <Route element={<LexiconAccessGate />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/lexicon" element={<LexiconLayout />}>
+                <Route index element={<Navigate to="/lexicon/kanji" replace />} />
+                <Route path="kanji" element={<KanjiListPage />} />
+                <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                <Route path="radicals" element={<RadicalsListPage />} />
+                <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+              </Route>
+            </Route>
+
+            <Route path="/settings" element={<RequireAuth />}>
+              <Route index element={<Navigate to="/settings/account" replace />} />
+              <Route path="account" element={<AccountSettingsPage />} />
+            </Route>
+
+            <Route
+              path="/settings/admin/users"
+              element={<RequireCapability capability="admin.users" />}
+            >
+              <Route index element={<AdminUsersPage />} />
+            </Route>
+
+            <Route
+              path="/settings/admin/invites"
+              element={<RequireCapability capability="admin.invites" />}
+            >
+              <Route index element={<AdminInvitesPage />} />
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Routes>
       </AppShell>
-      <SpotlightDialog open={spotlightOpen} onOpenChange={setSpotlightOpen} />
+      {canBrowseLexicon && <SpotlightDialog open={spotlightOpen} onOpenChange={setSpotlightOpen} />}
     </>
   );
 }
@@ -64,7 +131,9 @@ function AppContent() {
 export function App() {
   return (
     <ShortcutProvider>
-      <AppContent />
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
     </ShortcutProvider>
   );
 }

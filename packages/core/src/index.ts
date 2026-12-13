@@ -1,4 +1,5 @@
 export * from "./api/client.js";
+export * from "./auth/index.js";
 export * from "./i18n/index.js";
 export * from "./lexicon/index.js";
 export * from "./shortcuts/index.js";

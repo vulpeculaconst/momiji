@@ -32,12 +32,14 @@ type APIOptions struct {
 
 // Options configures NewServer with explicit capabilities and dependencies.
 type Options struct {
-	TrustedOrigins []string
-	Health         HealthChecker
-	SPA            http.Handler
-	ExposeOpenAPI  bool
-	Logger         *slog.Logger
-	RegisterAPI    func(api huma.API)
+	TrustedOrigins       []string
+	Health               HealthChecker
+	SPA                  http.Handler
+	ExposeOpenAPI        bool
+	AllowInsecureCookies bool
+	Authenticator        Authenticator
+	Logger               *slog.Logger
+	RegisterAPI          func(api huma.API)
 }
 
 // NewAPI constructs a JSON-only Huma v2 API bound to mux with CDN docs disabled
@@ -61,10 +63,27 @@ func NewAPI(mux *http.ServeMux, opts APIOptions) huma.API {
 	}
 	cfg.DefaultFormat = "application/json"
 	cfg.CreateHooks = nil
+	if cfg.Components == nil {
+		cfg.Components = &huma.Components{}
+	}
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"sessionCookie": {
+			Type:        "apiKey",
+			In:          "cookie",
+			Name:        SessionCookieName(false),
+			Description: "HttpOnly session cookie issued on login or initial setup.",
+		},
+		"bearerAuth": {
+			Type:        "http",
+			Scheme:      "bearer",
+			Description: "Opaque 256-bit bearer token issued on login for native/CLI clients.",
+		},
+	}
 
 	api := humago.New(mux, cfg)
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		ctx.SetHeader("Cache-Control", "private, no-store")
+		ctx.AppendHeader("Vary", "Cookie, Authorization")
 		next(ctx)
 	})
 	return api
@@ -118,6 +137,7 @@ func NewServer(opts Options) (http.Handler, error) {
 		SecurityHeaders(),
 		MaxBodyBytes(maxRequestBodyBytes),
 		csrfMiddleware,
+		Authenticate(opts.Authenticator, opts.AllowInsecureCookies, logger),
 	), nil
 }
 

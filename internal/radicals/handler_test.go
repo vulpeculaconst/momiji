@@ -2,6 +2,7 @@ package radicals_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
@@ -23,7 +25,27 @@ import (
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
+type radicalsTestAuthenticator struct{}
+
+func (radicalsTestAuthenticator) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	uid, _ := db.NewUserID(1)
+	switch creds.Token {
+	case "user-token":
+		return authz.Authenticated(uid, "usrRadUser000001", 1, "ses001", "bearer", authz.RoleUser, false)
+	case "curator-token":
+		return authz.Authenticated(uid, "usrRadCur0000001", 2, "ses002", "bearer", authz.RoleCurator, false)
+	case "admin-token":
+		return authz.Authenticated(uid, "usrRadAdm0000001", 3, "ses003", "bearer", authz.RoleAdmin, false)
+	default:
+		return authz.Anonymous(), nil
+	}
+}
+
 func newRadicalsTestServer(t *testing.T) (http.Handler, *db.DB) {
+	return newRadicalsTestServerWithPublicRead(t, false)
+}
+
+func newRadicalsTestServerWithPublicRead(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
 	ctx := t.Context()
 
@@ -40,11 +62,12 @@ func newRadicalsTestServer(t *testing.T) (http.Handler, *db.DB) {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	h := radicals.NewHandler(radicals.NewService(database), logger)
+	h := radicals.NewHandler(radicals.NewService(database, publicRead), logger)
 	srv, err := server.NewServer(server.Options{
-		Health:      database,
-		Logger:      logger,
-		RegisterAPI: h.Register,
+		Health:        database,
+		Logger:        logger,
+		Authenticator: radicalsTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -53,6 +76,10 @@ func newRadicalsTestServer(t *testing.T) (http.Handler, *db.DB) {
 }
 
 func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	return doJSONWithToken(t, h, method, target, body, "admin-token")
+}
+
+func doJSONWithToken(t *testing.T, h http.Handler, method, target, body, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	var req *http.Request
 	if body != "" {
@@ -63,6 +90,9 @@ func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest
 	}
 	if method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -977,11 +1007,12 @@ func TestRadicalsStructuredLogging(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	handlerLogger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := radicals.NewHandler(radicals.NewService(database), handlerLogger)
+	h := radicals.NewHandler(radicals.NewService(database, false), handlerLogger)
 	srv, err := server.NewServer(server.Options{
-		Health:      database,
-		Logger:      slog.New(slog.DiscardHandler),
-		RegisterAPI: h.Register,
+		Health:        database,
+		Logger:        slog.New(slog.DiscardHandler),
+		Authenticator: radicalsTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -1105,5 +1136,35 @@ func TestRadicalsUnicodeNFCNormalization(t *testing.T) {
 	}
 	if list.Total != 1 || len(list.Items) != 1 || list.Items[0].ID != created.ID {
 		t.Fatalf("unexpected NFC search list: %+v", list)
+	}
+}
+
+func TestRadicalsAuthzMatrix(t *testing.T) {
+	srvPrivate, _ := newRadicalsTestServerWithPublicRead(t, false)
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/radicals", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anon GET /radicals (public=false) = %d, want 401", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/radicals", "", "user-token"); rec.Code != http.StatusOK {
+		t.Fatalf("user GET /radicals = %d, want 200", rec.Code)
+	}
+
+	body := `{
+		"slug": "earth-authz",
+		"character": "土",
+		"strokeCount": 3,
+		"japaneseName": "つち",
+		"positions": ["hen"],
+		"translations": {"en": {"name": "Earth"}}
+	}`
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodPost, "/api/v1/radicals", body, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("user POST /radicals = %d, want 403", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodPost, "/api/v1/radicals", body, "curator-token"); rec.Code != http.StatusCreated {
+		t.Fatalf("curator POST /radicals = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+
+	srvPublic, _ := newRadicalsTestServerWithPublicRead(t, true)
+	if rec := doJSONWithToken(t, srvPublic, http.MethodGet, "/api/v1/radicals", "", ""); rec.Code != http.StatusOK {
+		t.Fatalf("anon GET /radicals (public=true) = %d, want 200", rec.Code)
 	}
 }

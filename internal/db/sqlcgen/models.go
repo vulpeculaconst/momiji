@@ -22,6 +22,7 @@ type JobRun struct {
 	ErrorMessage    string
 	StartedAt       int64
 	FinishedAt      sql.NullInt64
+	OwnerUserID     sql.NullInt64
 }
 
 type Kanji struct {
@@ -95,6 +96,19 @@ type LexiconSyncSource struct {
 	SyncedAt      int64
 }
 
+type PasswordResetToken struct {
+	ID              int64
+	PublicID        string
+	UserID          int64
+	TokenHash       []byte
+	Source          string
+	CreatedByUserID sql.NullInt64
+	ExpiresAt       int64
+	UsedAt          sql.NullInt64
+	RevokedAt       sql.NullInt64
+	CreatedAt       int64
+}
+
 type Radical struct {
 	ID                 int64
 	Kind               string
@@ -121,4 +135,80 @@ type RadicalTranslation struct {
 	Locale    string
 	Name      string
 	Mnemonic  string
+}
+
+type RegistrationInvite struct {
+	ID              int64
+	PublicID        string
+	TokenHash       []byte
+	GrantedRole     string
+	Note            string
+	MaxUses         sql.NullInt64
+	UseCount        int64
+	ExpiresAt       sql.NullInt64
+	CreatedByUserID sql.NullInt64
+	RevokedAt       sql.NullInt64
+	RevokedByUserID sql.NullInt64
+	CreatedAt       int64
+}
+
+type Session struct {
+	ID            int64
+	PublicID      string
+	UserID        int64
+	TokenHash     []byte
+	Kind          string
+	AuthMethod    string
+	Label         string
+	CreatedAt     int64
+	LastSeenAt    int64
+	IdleExpiresAt int64
+	ExpiresAt     int64
+}
+
+type User struct {
+	ID                 int64
+	PublicID           string
+	Username           string
+	UsernameNorm       string
+	Email              sql.NullString
+	EmailNorm          sql.NullString
+	EmailVerifiedAt    sql.NullInt64
+	DisplayName        string
+	GlobalRole         string
+	PasswordHash       sql.NullString
+	PasswordUpdatedAt  sql.NullInt64
+	MustChangePassword int64
+	DisabledAt         sql.NullInt64
+	LastLoginAt        sql.NullInt64
+	CreatedAt          int64
+	UpdatedAt          int64
+}
+
+type UserIdentity struct {
+	ID         int64
+	PublicID   string
+	UserID     int64
+	Provider   string
+	Issuer     string
+	Subject    string
+	CreatedAt  int64
+	LastUsedAt sql.NullInt64
+}
+
+type WebauthnCredential struct {
+	ID              int64
+	PublicID        string
+	UserID          int64
+	CredentialID    []byte
+	PublicKey       []byte
+	AttestationType string
+	Aaguid          []byte
+	SignCount       int64
+	BackupEligible  int64
+	BackupState     int64
+	TransportsJson  string
+	Label           string
+	CreatedAt       int64
+	LastUsedAt      sql.NullInt64
 }

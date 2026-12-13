@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -89,7 +90,10 @@ type syncResultWire struct {
 }
 
 // RunSync validates opts and runs a lexicon synchronization synchronously under runner.
-func (s *Service) RunSync(ctx context.Context, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+func (s *Service) RunSync(ctx context.Context, actor authz.Principal, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+	if err := authz.CanTriggerLexiconSync(actor, true); err != nil {
+		return SyncRun{}, err
+	}
 	params, paramsJSON, err := s.prepareSync(trigger, opts)
 	if err != nil {
 		return SyncRun{}, err
@@ -105,7 +109,10 @@ func (s *Service) RunSync(ctx context.Context, trigger pkgjobs.Trigger, opts Syn
 }
 
 // StartAsync validates opts and starts a lexicon synchronization asynchronously under runner.
-func (s *Service) StartAsync(ctx context.Context, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+func (s *Service) StartAsync(ctx context.Context, actor authz.Principal, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+	if err := authz.CanTriggerLexiconSync(actor, true); err != nil {
+		return SyncRun{}, err
+	}
 	params, paramsJSON, err := s.prepareSync(trigger, opts)
 	if err != nil {
 		return SyncRun{}, err

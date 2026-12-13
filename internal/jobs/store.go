@@ -39,6 +39,11 @@ func (s *SQLiteStore) CreateRun(ctx context.Context, params pkgjobs.CreateRunPar
 		paramsJSON = "{}"
 	}
 
+	var ownerUserID sql.NullInt64
+	if params.OwnerUserID != nil {
+		ownerUserID = sql.NullInt64{Int64: *params.OwnerUserID, Valid: true}
+	}
+
 	row, err := s.db.WriteQueries().CreateJobRun(ctx, sqlcgen.CreateJobRunParams{
 		PublicID:        params.PublicID,
 		JobType:         params.Type,
@@ -48,6 +53,7 @@ func (s *SQLiteStore) CreateRun(ctx context.Context, params pkgjobs.CreateRunPar
 		ProgressCurrent: 0,
 		ProgressTotal:   0,
 		ParamsJson:      paramsJSON,
+		OwnerUserID:     ownerUserID,
 	})
 	if err != nil {
 		if db.IsUniqueViolation(err) {
@@ -160,19 +166,40 @@ func (s *SQLiteStore) ListRuns(ctx context.Context, filter pkgjobs.ListFilter) (
 		limit = defaultListLimit
 	}
 
-	total, err := q.CountJobRuns(ctx, sqlcgen.CountJobRunsParams{
-		JobType: jobType,
-		Status:  status,
-	})
-	if err != nil {
-		return nil, 0, fmt.Errorf("count job runs: %w", err)
-	}
+	var total int64
+	var rows []sqlcgen.JobRun
+	var err error
 
-	rows, err := q.ListJobRuns(ctx, sqlcgen.ListJobRunsParams{
-		JobType: jobType,
-		Status:  status,
-		Limit:   int64(limit),
-	})
+	if filter.OwnerUserID != nil {
+		owner := sql.NullInt64{Int64: *filter.OwnerUserID, Valid: true}
+		total, err = q.CountJobRunsByOwner(ctx, sqlcgen.CountJobRunsByOwnerParams{
+			OwnerUserID: owner,
+			JobType:     jobType,
+			Status:      status,
+		})
+		if err != nil {
+			return nil, 0, fmt.Errorf("count job runs: %w", err)
+		}
+		rows, err = q.ListJobRunsByOwner(ctx, sqlcgen.ListJobRunsByOwnerParams{
+			OwnerUserID: owner,
+			JobType:     jobType,
+			Status:      status,
+			Limit:       int64(limit),
+		})
+	} else {
+		total, err = q.CountAllJobRuns(ctx, sqlcgen.CountAllJobRunsParams{
+			JobType: jobType,
+			Status:  status,
+		})
+		if err != nil {
+			return nil, 0, fmt.Errorf("count job runs: %w", err)
+		}
+		rows, err = q.ListAllJobRuns(ctx, sqlcgen.ListAllJobRunsParams{
+			JobType: jobType,
+			Status:  status,
+			Limit:   int64(limit),
+		})
+	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("list job runs: %w", err)
 	}
@@ -190,12 +217,18 @@ func runFromRow(row sqlcgen.JobRun) pkgjobs.Run {
 		ts := time.Unix(row.FinishedAt.Int64, 0).UTC()
 		finishedAt = &ts
 	}
+	var ownerUserID *int64
+	if row.OwnerUserID.Valid {
+		id := row.OwnerUserID.Int64
+		ownerUserID = &id
+	}
 
 	return pkgjobs.Run{
-		ID:      row.PublicID,
-		Type:    row.JobType,
-		Trigger: pkgjobs.Trigger(row.Trigger),
-		Status:  pkgjobs.Status(row.Status),
+		ID:          row.PublicID,
+		OwnerUserID: ownerUserID,
+		Type:        row.JobType,
+		Trigger:     pkgjobs.Trigger(row.Trigger),
+		Status:      pkgjobs.Status(row.Status),
 		Progress: pkgjobs.Progress{
 			Stage:   row.ProgressStage,
 			Current: int(row.ProgressCurrent),

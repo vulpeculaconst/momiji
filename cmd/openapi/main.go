@@ -10,11 +10,13 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/vulpeculaconst/momiji/internal/auth"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/internal/users"
 )
 
 func main() {
@@ -31,6 +33,8 @@ func export(outPath string) error {
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 
+	auth.NewHandler(nil, false, 0, nil).Register(api)
+	users.NewHandler(nil, false, 0, nil).Register(api)
 	radicals.NewHandler(nil, nil).Register(api)
 	kanji.NewHandler(nil, nil).Register(api)
 	jobs.NewHandler(nil, nil, false).Register(api)

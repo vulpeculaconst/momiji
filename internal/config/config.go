@@ -5,20 +5,35 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
-	defaultDBPath      = "./data/momiji.db"
-	defaultLogLevel    = "info"
-	defaultLogFormat   = "json"
-	defaultSyncScope   = "standard"
-	defaultSyncMode    = "merge"
-	defaultKanjidicURL = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
-	defaultKradfileURL = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
+	defaultDBPath           = "./data/momiji.db"
+	defaultLogLevel         = "info"
+	defaultLogFormat        = "json"
+	defaultSyncScope        = "standard"
+	defaultSyncMode         = "merge"
+	defaultKanjidicURL      = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
+	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
+	defaultRegistrationMode = "invite"
+	defaultSessionTTL       = 720 * time.Hour
+	defaultSessionIdleTTL   = 336 * time.Hour
+	defaultResetTokenTTL    = 30 * time.Minute
+	defaultResetTokenMaxTTL = 24 * time.Hour
+	minSessionTTL           = time.Hour
+	maxSessionTTL           = 8760 * time.Hour
+	minSessionIdleTTL       = 15 * time.Minute
+	minResetTokenTTL        = time.Minute
+	maxResetTokenTTL        = 168 * time.Hour
+	minSetupTokenLength     = 32
+	maxArgon2Concurrent     = 32
 )
 
 // SyncConfig holds lexicon synchronization settings for the server runtime.
@@ -32,6 +47,22 @@ type SyncConfig struct {
 	KradfileURL   string
 }
 
+// AuthConfig holds authentication, session, bootstrap, and rate-limiting settings.
+type AuthConfig struct {
+	RegistrationMode     string
+	AllowInitialSetup    bool
+	SetupToken           string
+	PublicLexiconRead    bool
+	AllowInsecureCookies bool
+	SessionTTL           time.Duration
+	SessionIdleTTL       time.Duration
+	ResetTokenTTL        time.Duration
+	ResetTokenMaxTTL     time.Duration
+	TrustedProxies       []netip.Prefix
+	Argon2MaxConcurrent  int
+	PublicBaseURL        string
+}
+
 // Config holds the server runtime configuration with secure-by-default values.
 type Config struct {
 	Addr           string
@@ -43,6 +74,7 @@ type Config struct {
 	TrustedOrigins []string
 	ShowVersion    bool
 	Sync           SyncConfig
+	Auth           AuthConfig
 }
 
 // SyncCLIConfig holds configuration for the standalone `momiji sync` CLI subcommand.
@@ -64,6 +96,216 @@ type syncSourceOptions struct {
 	SourceDir   string
 	KanjidicURL string
 	KradfileURL string
+}
+
+type authOptions struct {
+	RegistrationMode     string
+	AllowInitialSetup    bool
+	SetupToken           string
+	PublicLexiconRead    bool
+	AllowInsecureCookies bool
+	SessionTTL           time.Duration
+	SessionIdleTTL       time.Duration
+	ResetTokenTTL        time.Duration
+	ResetTokenMaxTTL     time.Duration
+	TrustedProxiesRaw    string
+	Argon2MaxConcurrent  int
+	PublicBaseURL        string
+
+	allowInitialSetupErr    error
+	publicLexiconReadErr    error
+	allowInsecureCookiesErr error
+	sessionTTLErr           error
+	sessionIdleTTLErr       error
+	resetTokenTTLErr        error
+	resetTokenMaxTTLErr     error
+	argon2ConcurrentErr     error
+}
+
+func defaultArgon2MaxConcurrent() int {
+	return max(2, min(runtime.NumCPU(), 4))
+}
+
+func loadAuthDefaults() authOptions {
+	allowInitialSetup, allowInitialSetupErr := envBoolOrDefault("MOMIJI_ALLOW_INITIAL_SETUP", true)
+	publicLexiconRead, publicLexiconReadErr := envBoolOrDefault("MOMIJI_PUBLIC_LEXICON_READ", false)
+	allowInsecureCookies, allowInsecureCookiesErr := envBoolOrDefault("MOMIJI_ALLOW_INSECURE_COOKIES", false)
+	sessionTTL, sessionTTLErr := envDurationOrDefault("MOMIJI_SESSION_TTL", defaultSessionTTL)
+	sessionIdleTTL, sessionIdleTTLErr := envDurationOrDefault("MOMIJI_SESSION_IDLE_TTL", defaultSessionIdleTTL)
+	resetTokenTTL, resetTokenTTLErr := envDurationOrDefault("MOMIJI_RESET_TOKEN_TTL", defaultResetTokenTTL)
+	resetTokenMaxTTL, resetTokenMaxTTLErr := envDurationOrDefault("MOMIJI_RESET_TOKEN_MAX_TTL", defaultResetTokenMaxTTL)
+	argon2Concurrent, argon2ConcurrentErr := envIntOrDefault("MOMIJI_ARGON2_MAX_CONCURRENT", defaultArgon2MaxConcurrent())
+
+	return authOptions{
+		RegistrationMode:        envOrDefault("MOMIJI_REGISTRATION_MODE", defaultRegistrationMode),
+		AllowInitialSetup:       allowInitialSetup,
+		SetupToken:              os.Getenv("MOMIJI_SETUP_TOKEN"),
+		PublicLexiconRead:       publicLexiconRead,
+		AllowInsecureCookies:    allowInsecureCookies,
+		SessionTTL:              sessionTTL,
+		SessionIdleTTL:          sessionIdleTTL,
+		ResetTokenTTL:           resetTokenTTL,
+		ResetTokenMaxTTL:        resetTokenMaxTTL,
+		TrustedProxiesRaw:       os.Getenv("MOMIJI_TRUSTED_PROXIES"),
+		Argon2MaxConcurrent:     argon2Concurrent,
+		PublicBaseURL:           strings.TrimSpace(os.Getenv("MOMIJI_PUBLIC_BASE_URL")),
+		allowInitialSetupErr:    allowInitialSetupErr,
+		publicLexiconReadErr:    publicLexiconReadErr,
+		allowInsecureCookiesErr: allowInsecureCookiesErr,
+		sessionTTLErr:           sessionTTLErr,
+		sessionIdleTTLErr:       sessionIdleTTLErr,
+		resetTokenTTLErr:        resetTokenTTLErr,
+		resetTokenMaxTTLErr:     resetTokenMaxTTLErr,
+		argon2ConcurrentErr:     argon2ConcurrentErr,
+	}
+}
+
+func (o *authOptions) registerFlags(fs *flag.FlagSet) {
+	fs.StringVar(&o.RegistrationMode, "registration-mode", o.RegistrationMode, "account registration mode (closed, invite, open)")
+	fs.BoolVar(&o.AllowInitialSetup, "allow-initial-setup", o.AllowInitialSetup, "allow first-run admin setup when no users exist")
+	fs.BoolVar(&o.PublicLexiconRead, "public-lexicon-read", o.PublicLexiconRead, "allow unauthenticated reads of canonical kanji and radicals")
+	fs.BoolVar(&o.AllowInsecureCookies, "allow-insecure-cookies", o.AllowInsecureCookies, "allow non-Secure session cookies for plain HTTP local development")
+	fs.DurationVar(&o.SessionTTL, "session-ttl", o.SessionTTL, "absolute session lifetime")
+	fs.DurationVar(&o.SessionIdleTTL, "session-idle-ttl", o.SessionIdleTTL, "sliding idle session lifetime")
+	fs.DurationVar(&o.ResetTokenTTL, "reset-token-ttl", o.ResetTokenTTL, "default password reset link TTL")
+	fs.DurationVar(&o.ResetTokenMaxTTL, "reset-token-max-ttl", o.ResetTokenMaxTTL, "maximum allowed password reset link TTL")
+	fs.StringVar(&o.TrustedProxiesRaw, "trusted-proxies", o.TrustedProxiesRaw, "comma-separated trusted reverse-proxy IPs or CIDRs for X-Forwarded-For")
+	fs.IntVar(&o.Argon2MaxConcurrent, "argon2-max-concurrent", o.Argon2MaxConcurrent, "maximum concurrent Argon2id password hashes/verifications")
+	fs.StringVar(&o.PublicBaseURL, "public-base-url", o.PublicBaseURL, "optional canonical public base URL for formatting reset and invite links")
+}
+
+func (o *authOptions) validate(setFlags map[string]bool) (AuthConfig, error) {
+	if !setFlags["allow-initial-setup"] && o.allowInitialSetupErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_ALLOW_INITIAL_SETUP: %w", o.allowInitialSetupErr)
+	}
+	if !setFlags["public-lexicon-read"] && o.publicLexiconReadErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_PUBLIC_LEXICON_READ: %w", o.publicLexiconReadErr)
+	}
+	if !setFlags["allow-insecure-cookies"] && o.allowInsecureCookiesErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_ALLOW_INSECURE_COOKIES: %w", o.allowInsecureCookiesErr)
+	}
+	if !setFlags["session-ttl"] && o.sessionTTLErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_SESSION_TTL: %w", o.sessionTTLErr)
+	}
+	if !setFlags["session-idle-ttl"] && o.sessionIdleTTLErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_SESSION_IDLE_TTL: %w", o.sessionIdleTTLErr)
+	}
+	if !setFlags["reset-token-ttl"] && o.resetTokenTTLErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_TTL: %w", o.resetTokenTTLErr)
+	}
+	if !setFlags["reset-token-max-ttl"] && o.resetTokenMaxTTLErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_MAX_TTL: %w", o.resetTokenMaxTTLErr)
+	}
+	if !setFlags["argon2-max-concurrent"] && o.argon2ConcurrentErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_ARGON2_MAX_CONCURRENT: %w", o.argon2ConcurrentErr)
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(o.RegistrationMode))
+	switch mode {
+	case "closed", "invite", "open":
+	default:
+		return AuthConfig{}, fmt.Errorf("config: invalid registration mode %q (must be closed, invite, or open)", mode)
+	}
+
+	if o.AllowInitialSetup && o.SetupToken != "" {
+		if strings.TrimSpace(o.SetupToken) != o.SetupToken || len(o.SetupToken) < minSetupTokenLength {
+			return AuthConfig{}, fmt.Errorf("config: MOMIJI_SETUP_TOKEN must have no leading/trailing whitespace and be at least %d characters", minSetupTokenLength)
+		}
+	}
+
+	if o.SessionTTL < minSessionTTL || o.SessionTTL > maxSessionTTL {
+		return AuthConfig{}, fmt.Errorf("config: session-ttl %s out of range [%s, %s]", o.SessionTTL, minSessionTTL, maxSessionTTL)
+	}
+	if o.SessionIdleTTL < minSessionIdleTTL || o.SessionIdleTTL > o.SessionTTL {
+		return AuthConfig{}, fmt.Errorf("config: session-idle-ttl %s out of range [%s, %s]", o.SessionIdleTTL, minSessionIdleTTL, o.SessionTTL)
+	}
+
+	if o.ResetTokenMaxTTL < minResetTokenTTL || o.ResetTokenMaxTTL > maxResetTokenTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [%s, %s]", o.ResetTokenMaxTTL, minResetTokenTTL, maxResetTokenTTL)
+	}
+	if o.ResetTokenTTL < minResetTokenTTL || o.ResetTokenTTL > o.ResetTokenMaxTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s out of range [%s, %s]", o.ResetTokenTTL, minResetTokenTTL, o.ResetTokenMaxTTL)
+	}
+
+	if o.Argon2MaxConcurrent < 1 || o.Argon2MaxConcurrent > maxArgon2Concurrent {
+		return AuthConfig{}, fmt.Errorf("config: argon2-max-concurrent %d out of range [1, %d]", o.Argon2MaxConcurrent, maxArgon2Concurrent)
+	}
+
+	trustedProxies, err := parseTrustedProxies(o.TrustedProxiesRaw)
+	if err != nil {
+		return AuthConfig{}, err
+	}
+
+	publicBaseURL, err := validatePublicBaseURL(o.PublicBaseURL)
+	if err != nil {
+		return AuthConfig{}, err
+	}
+	if o.AllowInsecureCookies && strings.HasPrefix(strings.ToLower(publicBaseURL), "https://") {
+		return AuthConfig{}, errors.New("config: allow-insecure-cookies cannot be true when public-base-url uses https")
+	}
+
+	return AuthConfig{
+		RegistrationMode:     mode,
+		AllowInitialSetup:    o.AllowInitialSetup,
+		SetupToken:           o.SetupToken,
+		PublicLexiconRead:    o.PublicLexiconRead,
+		AllowInsecureCookies: o.AllowInsecureCookies,
+		SessionTTL:           o.SessionTTL,
+		SessionIdleTTL:       o.SessionIdleTTL,
+		ResetTokenTTL:        o.ResetTokenTTL,
+		ResetTokenMaxTTL:     o.ResetTokenMaxTTL,
+		TrustedProxies:       trustedProxies,
+		Argon2MaxConcurrent:  o.Argon2MaxConcurrent,
+		PublicBaseURL:        publicBaseURL,
+	}, nil
+}
+
+// LoadUserCLIAuthConfigFromEnv loads only the user-management CLI relevant auth settings
+// (reset token TTL bounds, Argon2 concurrency, and public base URL), ignoring unrelated server settings.
+func LoadUserCLIAuthConfigFromEnv() (AuthConfig, error) {
+	resetTTL, err := envDurationOrDefault("MOMIJI_RESET_TOKEN_TTL", defaultResetTokenTTL)
+	if err != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_TTL: %w", err)
+	}
+	resetMaxTTL, err := envDurationOrDefault("MOMIJI_RESET_TOKEN_MAX_TTL", defaultResetTokenMaxTTL)
+	if err != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_MAX_TTL: %w", err)
+	}
+	if resetMaxTTL < time.Minute || resetMaxTTL > maxResetTokenTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [1m, %s]", resetMaxTTL, maxResetTokenTTL)
+	}
+	if resetTTL < time.Minute || resetTTL > resetMaxTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s must be in [1m, reset-token-max-ttl (%s)]", resetTTL, resetMaxTTL)
+	}
+	argon2Max, err := envIntOrDefault("MOMIJI_ARGON2_MAX_CONCURRENT", defaultArgon2MaxConcurrent())
+	if err != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_ARGON2_MAX_CONCURRENT: %w", err)
+	}
+	if argon2Max < 1 || argon2Max > maxArgon2Concurrent {
+		return AuthConfig{}, fmt.Errorf("config: argon2-max-concurrent %d out of range [1, %d]", argon2Max, maxArgon2Concurrent)
+	}
+	publicBaseURL, err := validatePublicBaseURL(os.Getenv("MOMIJI_PUBLIC_BASE_URL"))
+	if err != nil {
+		return AuthConfig{}, err
+	}
+	return AuthConfig{
+		ResetTokenTTL:       resetTTL,
+		ResetTokenMaxTTL:    resetMaxTTL,
+		Argon2MaxConcurrent: argon2Max,
+		PublicBaseURL:       publicBaseURL,
+	}, nil
+}
+
+// DefaultCommonCLIFlags returns environment defaults for db path, log level, and log format.
+func DefaultCommonCLIFlags() (dbPath, logLevel, logFormat string) {
+	return envOrDefault("MOMIJI_DB_PATH", defaultDBPath),
+		envOrDefault("MOMIJI_LOG_LEVEL", defaultLogLevel),
+		envOrDefault("MOMIJI_LOG_FORMAT", defaultLogFormat)
+}
+
+// ValidateCommonDBAndLog validates and normalizes shared CLI database path and logging flags.
+func ValidateCommonDBAndLog(dbPath, logLevel, logFormat *string) error {
+	return validateCommonDBAndLog(dbPath, logLevel, logFormat)
 }
 
 func loadSyncSourceDefaults() syncSourceOptions {
@@ -134,6 +376,48 @@ func validateHTTPSURL(raw, fieldName string) error {
 	return nil
 }
 
+func validatePublicBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("config: invalid public-base-url %q: %w", raw, err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "http" && scheme != "https") || u.Host == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("config: invalid public-base-url %q (must use http or https with non-empty host)", raw)
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("config: invalid public-base-url %q (must not contain userinfo, query, or fragment)", raw)
+	}
+	u.Scheme = scheme
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
+}
+
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	parts := parseCommaList(raw)
+	out := make([]netip.Prefix, 0, len(parts))
+	for _, part := range parts {
+		if strings.Contains(part, "/") {
+			pfx, err := netip.ParsePrefix(part)
+			if err != nil {
+				return nil, fmt.Errorf("config: invalid trusted proxy CIDR %q: %w", part, err)
+			}
+			out = append(out, pfx.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("config: invalid trusted proxy IP %q: %w", part, err)
+		}
+		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return out, nil
+}
+
 func validateCommonDBAndLog(dbPath, logLevel, logFormat *string) error {
 	*dbPath = strings.TrimSpace(*dbPath)
 	if *dbPath == "" {
@@ -176,6 +460,7 @@ func Load(args []string) (Config, error) {
 		},
 	}
 	syncOpts := loadSyncSourceDefaults()
+	authOpts := loadAuthDefaults()
 	trustedOriginsRaw := os.Getenv("MOMIJI_TRUSTED_ORIGINS")
 
 	fs := flag.NewFlagSet("momiji", flag.ContinueOnError)
@@ -190,6 +475,7 @@ func Load(args []string) (Config, error) {
 	fs.BoolVar(&cfg.Sync.EnableJobsAPI, "enable-jobs-api", cfg.Sync.EnableJobsAPI, "enable background jobs HTTP API")
 	fs.BoolVar(&cfg.Sync.SyncOnStartup, "sync-on-startup", cfg.Sync.SyncOnStartup, "run lexicon sync automatically on server startup")
 	syncOpts.registerFlags(fs, "sync-")
+	authOpts.registerFlags(fs)
 
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -226,6 +512,12 @@ func Load(args []string) (Config, error) {
 		return Config{}, err
 	}
 	syncOpts.applyToSyncConfig(&cfg.Sync)
+
+	authCfg, err := authOpts.validate(setFlags)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Auth = authCfg
 
 	cfg.StaticDir = strings.TrimSpace(cfg.StaticDir)
 	cfg.TrustedOrigins = parseCommaList(trustedOriginsRaw)
@@ -283,6 +575,22 @@ func envBoolOrDefault(key string, fallback bool) (bool, error) {
 		return fallback, nil
 	}
 	return strconv.ParseBool(v)
+}
+
+func envDurationOrDefault(key string, fallback time.Duration) (time.Duration, error) {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback, nil
+	}
+	return time.ParseDuration(v)
+}
+
+func envIntOrDefault(key string, fallback int) (int, error) {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback, nil
+	}
+	return strconv.Atoi(v)
 }
 
 func parseCommaList(raw string) []string {

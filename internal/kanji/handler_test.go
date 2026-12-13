@@ -2,6 +2,7 @@ package kanji_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
@@ -34,7 +36,27 @@ type apiErrorResp struct {
 	} `json:"issues"`
 }
 
+type kanjiTestAuthenticator struct{}
+
+func (kanjiTestAuthenticator) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	uid, _ := db.NewUserID(1)
+	switch creds.Token {
+	case "user-token":
+		return authz.Authenticated(uid, "usrKanjiUser0001", 1, "ses001", "bearer", authz.RoleUser, false)
+	case "curator-token":
+		return authz.Authenticated(uid, "usrKanjiCur00001", 2, "ses002", "bearer", authz.RoleCurator, false)
+	case "admin-token":
+		return authz.Authenticated(uid, "usrKanjiAdm00001", 3, "ses003", "bearer", authz.RoleAdmin, false)
+	default:
+		return authz.Anonymous(), nil
+	}
+}
+
 func newKanjiTestServer(t *testing.T) (http.Handler, *db.DB) {
+	return newKanjiTestServerWithPublicRead(t, false)
+}
+
+func newKanjiTestServerWithPublicRead(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
 	ctx := t.Context()
 
@@ -51,11 +73,12 @@ func newKanjiTestServer(t *testing.T) (http.Handler, *db.DB) {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	h := kanji.NewHandler(kanji.NewService(database), logger)
+	h := kanji.NewHandler(kanji.NewService(database, publicRead), logger)
 	srv, err := server.NewServer(server.Options{
-		Health:      database,
-		Logger:      logger,
-		RegisterAPI: h.Register,
+		Health:        database,
+		Logger:        logger,
+		Authenticator: kanjiTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -64,6 +87,10 @@ func newKanjiTestServer(t *testing.T) (http.Handler, *db.DB) {
 }
 
 func doJSON(t *testing.T, handler http.Handler, method, target string, payload any) *httptest.ResponseRecorder {
+	return doJSONWithToken(t, handler, method, target, payload, "admin-token")
+}
+
+func doJSONWithToken(t *testing.T, handler http.Handler, method, target string, payload any, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	var bodyReader *bytes.Reader
 	if payload != nil {
@@ -83,6 +110,9 @@ func doJSON(t *testing.T, handler http.Handler, method, target string, payload a
 	if method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -95,6 +125,7 @@ func doRawJSON(t *testing.T, handler http.Handler, method, target, rawJSON strin
 	if method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 	}
+	req.Header.Set("Authorization", "Bearer admin-token")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -1132,11 +1163,12 @@ func TestKanjiHandlerStructuredLogging(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	handlerLogger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := kanji.NewHandler(kanji.NewService(database), handlerLogger)
+	h := kanji.NewHandler(kanji.NewService(database, false), handlerLogger)
 	srv, err := server.NewServer(server.Options{
-		Health:      database,
-		Logger:      slog.New(slog.DiscardHandler),
-		RegisterAPI: h.Register,
+		Health:        database,
+		Logger:        slog.New(slog.DiscardHandler),
+		Authenticator: kanjiTestAuthenticator{},
+		RegisterAPI:   h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)
@@ -1291,5 +1323,38 @@ func TestKanjiUnicodeNFCNormalization(t *testing.T) {
 		if list.Total != 1 || len(list.Items) != 1 || list.Items[0].ID != created.ID {
 			t.Fatalf("GET %s unexpected result: %+v", target, list)
 		}
+	}
+}
+
+func TestKanjiAuthzMatrix(t *testing.T) {
+	srvPrivate, _ := newKanjiTestServerWithPublicRead(t, false)
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/kanji", nil, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anon GET /kanji (public=false) = %d, want 401", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/kanji", nil, "user-token"); rec.Code != http.StatusOK {
+		t.Fatalf("user GET /kanji = %d, want 200", rec.Code)
+	}
+
+	payload := map[string]any{
+		"character":   "山",
+		"strokeCount": 3,
+		"readings":    []map[string]any{{"type": "kun", "reading": "やま", "isPrimary": true}},
+		"translations": map[string]any{
+			"en": map[string]any{"meanings": []map[string]any{{"text": "mountain", "isPrimary": true}}},
+		},
+	}
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodPost, "/api/v1/kanji", payload, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("user POST /kanji = %d, want 403", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPrivate, http.MethodPost, "/api/v1/kanji", payload, "curator-token"); rec.Code != http.StatusCreated {
+		t.Fatalf("curator POST /kanji = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+
+	srvPublic, _ := newKanjiTestServerWithPublicRead(t, true)
+	if rec := doJSONWithToken(t, srvPublic, http.MethodGet, "/api/v1/kanji", nil, ""); rec.Code != http.StatusOK {
+		t.Fatalf("anon GET /kanji (public=true) = %d, want 200", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPublic, http.MethodPost, "/api/v1/kanji", payload, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anon POST /kanji (public=true) = %d, want 401", rec.Code)
 	}
 }

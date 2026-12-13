@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
@@ -23,17 +24,24 @@ const cursorVersion = "v1"
 // Service encapsulates kanji domain validation, DAG cycle checks, locale fallback,
 // and SQLite persistence without leaking persistence rows or HTTP transport concerns.
 type Service struct {
-	db *db.DB
+	db                *db.DB
+	publicLexiconRead bool
 }
 
 // NewService constructs a kanji Service backed by database.
-func NewService(database *db.DB) *Service {
-	return &Service{db: database}
+func NewService(database *db.DB, publicLexiconRead bool) *Service {
+	return &Service{
+		db:                database,
+		publicLexiconRead: publicLexiconRead,
+	}
 }
 
 // List returns a filtered, sorted, cursor-paginated list of kanji using the read pool
 // and batched child loaders (zero N+1 queries).
-func (s *Service) List(ctx context.Context, filter ListFilter) (ListResult, error) {
+func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFilter) (ListResult, error) {
+	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
+		return ListResult{}, err
+	}
 	norm, issues := validateListFilter(filter)
 	if len(issues) > 0 {
 		return ListResult{}, &ValidationError{Issues: issues}
@@ -230,7 +238,10 @@ func (s *Service) List(ctx context.Context, filter ListFilter) (ListResult, erro
 }
 
 // Get returns full kanji detail for publicID with locale-resolved fields and full translations map.
-func (s *Service) Get(ctx context.Context, publicID, locale string) (Kanji, error) {
+func (s *Service) Get(ctx context.Context, actor authz.Principal, publicID, locale string) (Kanji, error) {
+	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
+		return Kanji{}, err
+	}
 	if !publicid.IsValid(publicID) {
 		return Kanji{}, ErrInvalidID
 	}
@@ -242,7 +253,10 @@ func (s *Service) Get(ctx context.Context, publicID, locale string) (Kanji, erro
 }
 
 // Create validates and inserts a kanji and all child records atomically in a write transaction.
-func (s *Service) Create(ctx context.Context, input CreateInput) (Kanji, error) {
+func (s *Service) Create(ctx context.Context, actor authz.Principal, input CreateInput) (Kanji, error) {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return Kanji{}, err
+	}
 	norm, issues := validateCreateInput(input)
 	if len(issues) > 0 {
 		return Kanji{}, &ValidationError{Issues: issues}
@@ -329,7 +343,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Kanji, error) 
 
 // Patch applies a partial update to an existing kanji atomically inside a write transaction,
 // guarding against self-references and multi-hop component DAG cycles.
-func (s *Service) Patch(ctx context.Context, publicID string, input PatchInput) (Kanji, error) {
+func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID string, input PatchInput) (Kanji, error) {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return Kanji{}, err
+	}
 	if !publicid.IsValid(publicID) {
 		return Kanji{}, ErrInvalidID
 	}
@@ -502,7 +519,10 @@ func (s *Service) Patch(ctx context.Context, publicID string, input PatchInput) 
 
 // Delete removes a kanji by publicID inside a write transaction.
 // Returns ErrNotFound if no kanji matches or ErrInUse if referenced by another lexicon entry.
-func (s *Service) Delete(ctx context.Context, publicID string) error {
+func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID string) error {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return err
+	}
 	if !publicid.IsValid(publicID) {
 		return ErrInvalidID
 	}

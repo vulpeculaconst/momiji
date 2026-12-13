@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
@@ -31,6 +32,8 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(api huma.API) {
 	grp := huma.NewGroup(api, "/api/v1/radicals")
 
+	sec := []map[string][]string{{"sessionCookie": {}}, {"bearerAuth": {}}}
+
 	huma.Register(grp, huma.Operation{
 		OperationID:   "listRadicals",
 		Method:        http.MethodGet,
@@ -41,6 +44,8 @@ func (h *Handler) Register(api huma.API) {
 		DefaultStatus: http.StatusOK,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusUnprocessableEntity,
 			http.StatusInternalServerError,
 		},
@@ -54,8 +59,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Validates and creates a new radical along with its positions, translations, tags, and optional origin kanji link.",
 		Tags:          []string{"radicals"},
 		DefaultStatus: http.StatusCreated,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusConflict,
 			http.StatusRequestEntityTooLarge,
 			http.StatusUnsupportedMediaType,
@@ -74,6 +82,8 @@ func (h *Handler) Register(api huma.API) {
 		DefaultStatus: http.StatusOK,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusUnprocessableEntity,
 			http.StatusInternalServerError,
@@ -88,8 +98,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Partially updates a radical. Omitted fields remain unchanged; explicit null clears nullable scalar fields.",
 		Tags:          []string{"radicals"},
 		DefaultStatus: http.StatusOK,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusConflict,
 			http.StatusRequestEntityTooLarge,
@@ -107,8 +120,11 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Deletes a radical if no variants or kanji entries reference it.",
 		Tags:          []string{"radicals"},
 		DefaultStatus: http.StatusNoContent,
+		Security:      sec,
 		Errors: []int{
 			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusForbidden,
 			http.StatusNotFound,
 			http.StatusConflict,
 			http.StatusInternalServerError,
@@ -117,7 +133,7 @@ func (h *Handler) Register(api huma.API) {
 }
 
 func (h *Handler) listRadicals(ctx context.Context, input *ListRadicalsInput) (*ListRadicalsOutput, error) {
-	res, err := h.service.List(ctx, toListFilter(input))
+	res, err := h.service.List(ctx, authz.PrincipalFromContext(ctx), toListFilter(input))
 	if err != nil {
 		return nil, h.mapError(ctx, "listRadicals", err)
 	}
@@ -127,7 +143,7 @@ func (h *Handler) listRadicals(ctx context.Context, input *ListRadicalsInput) (*
 }
 
 func (h *Handler) createRadical(ctx context.Context, input *CreateRadicalInput) (*CreateRadicalOutput, error) {
-	created, err := h.service.Create(ctx, toCreateInput(input.Body))
+	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), toCreateInput(input.Body))
 	if err != nil {
 		return nil, h.mapError(ctx, "createRadical", err)
 	}
@@ -142,7 +158,7 @@ func (h *Handler) createRadical(ctx context.Context, input *CreateRadicalInput) 
 }
 
 func (h *Handler) getRadical(ctx context.Context, input *GetRadicalInput) (*GetRadicalOutput, error) {
-	rad, err := h.service.Get(ctx, input.RadicalID, input.Locale)
+	rad, err := h.service.Get(ctx, authz.PrincipalFromContext(ctx), input.RadicalID, input.Locale)
 	if err != nil {
 		return nil, h.mapError(ctx, "getRadical", err)
 	}
@@ -152,7 +168,7 @@ func (h *Handler) getRadical(ctx context.Context, input *GetRadicalInput) (*GetR
 }
 
 func (h *Handler) patchRadical(ctx context.Context, input *PatchRadicalInput) (*PatchRadicalOutput, error) {
-	updated, err := h.service.Patch(ctx, input.RadicalID, toPatchInput(input.Body))
+	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.RadicalID, toPatchInput(input.Body))
 	if err != nil {
 		return nil, h.mapError(ctx, "patchRadical", err)
 	}
@@ -165,7 +181,7 @@ func (h *Handler) patchRadical(ctx context.Context, input *PatchRadicalInput) (*
 }
 
 func (h *Handler) deleteRadical(ctx context.Context, input *DeleteRadicalInput) (*DeleteRadicalOutput, error) {
-	if err := h.service.Delete(ctx, input.RadicalID); err != nil {
+	if err := h.service.Delete(ctx, authz.PrincipalFromContext(ctx), input.RadicalID); err != nil {
 		return nil, h.mapError(ctx, "deleteRadical", err)
 	}
 	h.logger.InfoContext(ctx, "radical deleted",
@@ -190,6 +206,24 @@ func (h *Handler) mapError(ctx context.Context, operation string, err error) err
 	}
 
 	switch {
+	case errors.Is(err, authz.ErrUnauthenticated):
+		return h.logRejection(ctx, operation, apierr.New(
+			http.StatusUnauthorized,
+			"auth.unauthorized",
+			"Authentication required.",
+		).WithRequestID(reqID))
+	case errors.Is(err, authz.ErrPasswordChangeRequired):
+		return h.logRejection(ctx, operation, apierr.New(
+			http.StatusForbidden,
+			"auth.password_change_required",
+			"Password change required.",
+		).WithRequestID(reqID))
+	case errors.Is(err, authz.ErrForbidden):
+		return h.logRejection(ctx, operation, apierr.New(
+			http.StatusForbidden,
+			"auth.forbidden",
+			"Insufficient permissions.",
+		).WithRequestID(reqID))
 	case errors.Is(err, ErrInvalidID):
 		return h.logRejection(ctx, operation, apierr.New(
 			http.StatusBadRequest,

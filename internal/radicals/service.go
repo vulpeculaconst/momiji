@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
@@ -29,12 +30,16 @@ const (
 // Service encapsulates radical domain validation, locale resolution, cursor
 // pagination, and atomic SQLite persistence.
 type Service struct {
-	db *db.DB
+	db                *db.DB
+	publicLexiconRead bool
 }
 
 // NewService constructs a radicals Service backed by database.
-func NewService(database *db.DB) *Service {
-	return &Service{db: database}
+func NewService(database *db.DB, publicLexiconRead bool) *Service {
+	return &Service{
+		db:                database,
+		publicLexiconRead: publicLexiconRead,
+	}
 }
 
 type radicalRow struct {
@@ -53,7 +58,10 @@ type radicalRow struct {
 
 // List returns a cursor-paginated list of radicals matching filter, batch-loading
 // positions, translations, and tags without N+1 queries.
-func (s *Service) List(ctx context.Context, filter ListFilter) (ListResult, error) {
+func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFilter) (ListResult, error) {
+	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
+		return ListResult{}, err
+	}
 	locale, limit, cursorPublicID, err := validateListFilter(filter)
 	if err != nil {
 		return ListResult{}, err
@@ -228,7 +236,10 @@ func (s *Service) List(ctx context.Context, filter ListFilter) (ListResult, erro
 }
 
 // Get returns the full detail view for a single radical identified by publicID.
-func (s *Service) Get(ctx context.Context, publicID, locale string) (Radical, error) {
+func (s *Service) Get(ctx context.Context, actor authz.Principal, publicID, locale string) (Radical, error) {
+	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
+		return Radical{}, err
+	}
 	if !publicid.IsValid(publicID) {
 		return Radical{}, ErrInvalidID
 	}
@@ -251,7 +262,10 @@ func (s *Service) Get(ctx context.Context, publicID, locale string) (Radical, er
 
 // Create validates input and atomically inserts a radical with its positions,
 // translations, tags, and optional origin kanji link.
-func (s *Service) Create(ctx context.Context, input CreateInput) (Radical, error) {
+func (s *Service) Create(ctx context.Context, actor authz.Principal, input CreateInput) (Radical, error) {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return Radical{}, err
+	}
 	norm, err := validateCreateInput(input)
 	if err != nil {
 		return Radical{}, err
@@ -365,7 +379,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Radical, error
 
 // Patch validates provided fields/sections and atomically updates the radical.
 // Omitted sections remain untouched; explicit nulls clear nullable scalar fields.
-func (s *Service) Patch(ctx context.Context, publicID string, input PatchInput) (Radical, error) {
+func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID string, input PatchInput) (Radical, error) {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return Radical{}, err
+	}
 	if !publicid.IsValid(publicID) {
 		return Radical{}, ErrInvalidID
 	}
@@ -537,7 +554,10 @@ func (s *Service) Patch(ctx context.Context, publicID string, input PatchInput) 
 
 // Delete removes a radical by publicID. Returns ErrNotFound if no matching radical
 // exists, or ErrInUse if other radicals or kanji still reference it.
-func (s *Service) Delete(ctx context.Context, publicID string) error {
+func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID string) error {
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return err
+	}
 	if !publicid.IsValid(publicID) {
 		return ErrInvalidID
 	}

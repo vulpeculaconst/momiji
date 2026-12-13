@@ -134,6 +134,8 @@ func DefaultCodeForStatus(status int) string {
 		return "validation.failed"
 	case http.StatusTooManyRequests:
 		return "rate_limited"
+	case http.StatusServiceUnavailable:
+		return "service_unavailable"
 	default:
 		if status >= http.StatusInternalServerError {
 			return "internal_error"

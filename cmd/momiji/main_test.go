@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/db"
@@ -73,8 +75,85 @@ func TestRunSyncSubcommand(t *testing.T) {
 	if err != nil || radTotal < 214 {
 		t.Fatalf("CountRadicalsTotal = (%d, %v), want >= 214", radTotal, err)
 	}
-	runs, err := rq.ListJobRuns(ctx, sqlcgen.ListJobRunsParams{Limit: 10})
+	runs, err := rq.ListAllJobRuns(ctx, sqlcgen.ListAllJobRunsParams{Limit: 10})
 	if err != nil || len(runs) != 1 || runs[0].Status != "succeeded" || runs[0].Trigger != "cli" {
-		t.Fatalf("ListJobRuns = (%+v, %v), want 1 succeeded cli run", runs, err)
+		t.Fatalf("ListAllJobRuns = (%+v, %v), want 1 succeeded cli run", runs, err)
+	}
+}
+
+func TestRunUserCLISubcommands(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "cli_users.db")
+
+	var out, errBuf bytes.Buffer
+	// Create admin via --password-stdin (preserves space, trims single trailing newline).
+	err := runUserCLIWithIO(ctx, []string{
+		"create",
+		"--db", dbPath,
+		"--username", "cliadmin",
+		"--email", "cliadmin@example.org",
+		"--role", "admin",
+		"--password-stdin",
+	}, strings.NewReader("very-strong-cli-password\n"), &out, &errBuf)
+	if err != nil {
+		t.Fatalf("user create: %v (stderr=%s)", err, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "Created user cliadmin") {
+		t.Fatalf("unexpected create output: %s", out.String())
+	}
+
+	// Create user with generated reset link + custom TTL.
+	out.Reset()
+	err = runUserCLIWithIO(ctx, []string{
+		"create",
+		"--db", dbPath,
+		"--username", "clilearner",
+		"--role", "user",
+		"--generate-reset-link",
+		"--ttl", "15m",
+		"--public-base-url", "https://momiji.example.org",
+	}, strings.NewReader(""), &out, &errBuf)
+	if err != nil {
+		t.Fatalf("user create reset-link: %v", err)
+	}
+	if !strings.Contains(out.String(), "https://momiji.example.org/reset-password#") {
+		t.Fatalf("expected formatted reset URL, got: %s", out.String())
+	}
+
+	// List JSON format uses camelCase {items, total}.
+	out.Reset()
+	if err := runUserCLIWithIO(ctx, []string{"list", "--db", dbPath, "--format", "json"}, strings.NewReader(""), &out, &errBuf); err != nil {
+		t.Fatalf("user list: %v", err)
+	}
+	if !strings.Contains(out.String(), `"cliadmin"`) || !strings.Contains(out.String(), `"clilearner"`) ||
+		!strings.Contains(out.String(), `"items"`) || !strings.Contains(out.String(), `"total"`) {
+		t.Fatalf("user list json missing expected fields/users: %s", out.String())
+	}
+
+	// set-role, disable, enable, force-password-change, revoke-sessions, reset-link, invite create.
+	for _, args := range [][]string{
+		{"set-role", "clilearner", "--db", dbPath, "--role", "curator"},
+		{"disable", "clilearner", "--db", dbPath},
+		{"enable", "clilearner", "--db", dbPath},
+		{"force-password-change", "clilearner", "--db", dbPath},
+		{"revoke-sessions", "clilearner", "--db", dbPath},
+		{"reset-link", "clilearner", "--db", dbPath, "--ttl", "10m"},
+		{"invite", "create", "--db", dbPath, "--role", "curator", "--max-uses", "2", "--note", "cli invite"},
+	} {
+		out.Reset()
+		if err := runUserCLIWithIO(ctx, args, strings.NewReader(""), &out, &errBuf); err != nil {
+			t.Fatalf("user %v failed: %v (stderr=%s)", args, err, errBuf.String())
+		}
+	}
+
+	// set-password with --password-stdin updates password and revokes active sessions.
+	out.Reset()
+	if err := runUserCLIWithIO(ctx, []string{
+		"set-password", "clilearner", "--db", dbPath, "--password-stdin", "--must-change-password",
+	}, strings.NewReader("new-cli-strong-password-789\n"), &out, &errBuf); err != nil {
+		t.Fatalf("user set-password: %v (stderr=%s)", err, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "Updated password for clilearner") {
+		t.Fatalf("unexpected set-password output: %s", out.String())
 	}
 }

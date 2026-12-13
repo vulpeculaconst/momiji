@@ -31,6 +31,18 @@ func clearBaseEnv(t *testing.T) {
 		"MOMIJI_STATIC_DIR",
 		"MOMIJI_EXPOSE_OPENAPI",
 		"MOMIJI_TRUSTED_ORIGINS",
+		"MOMIJI_REGISTRATION_MODE",
+		"MOMIJI_ALLOW_INITIAL_SETUP",
+		"MOMIJI_SETUP_TOKEN",
+		"MOMIJI_PUBLIC_LEXICON_READ",
+		"MOMIJI_ALLOW_INSECURE_COOKIES",
+		"MOMIJI_SESSION_TTL",
+		"MOMIJI_SESSION_IDLE_TTL",
+		"MOMIJI_RESET_TOKEN_TTL",
+		"MOMIJI_RESET_TOKEN_MAX_TTL",
+		"MOMIJI_TRUSTED_PROXIES",
+		"MOMIJI_ARGON2_MAX_CONCURRENT",
+		"MOMIJI_PUBLIC_BASE_URL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -404,6 +416,114 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		}
 		if localCfg.SourceDir != "/opt/lexicon" {
 			t.Errorf("SourceDir = %q, want /opt/lexicon", localCfg.SourceDir)
+		}
+	})
+}
+
+func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		cfg, err := config.Load(nil)
+		if err != nil {
+			t.Fatalf("config.Load(defaults): %v", err)
+		}
+		if cfg.Auth.RegistrationMode != "invite" {
+			t.Errorf("RegistrationMode = %q, want invite", cfg.Auth.RegistrationMode)
+		}
+		if !cfg.Auth.AllowInitialSetup {
+			t.Error("AllowInitialSetup = false, want true")
+		}
+		if cfg.Auth.PublicLexiconRead {
+			t.Error("PublicLexiconRead = true, want false")
+		}
+		if cfg.Auth.AllowInsecureCookies {
+			t.Error("AllowInsecureCookies = true, want false")
+		}
+		if cfg.Auth.SessionTTL.Hours() != 720 || cfg.Auth.SessionIdleTTL.Hours() != 336 {
+			t.Errorf("SessionTTL/Idle = %s/%s, want 720h/336h", cfg.Auth.SessionTTL, cfg.Auth.SessionIdleTTL)
+		}
+		if cfg.Auth.ResetTokenTTL.Minutes() != 30 || cfg.Auth.ResetTokenMaxTTL.Hours() != 24 {
+			t.Errorf("ResetTokenTTL/Max = %s/%s, want 30m/24h", cfg.Auth.ResetTokenTTL, cfg.Auth.ResetTokenMaxTTL)
+		}
+		if cfg.Auth.Argon2MaxConcurrent < 1 {
+			t.Errorf("Argon2MaxConcurrent = %d, want >= 1", cfg.Auth.Argon2MaxConcurrent)
+		}
+		if cfg.Auth.PublicBaseURL != "" || len(cfg.Auth.TrustedProxies) != 0 {
+			t.Errorf("unexpected PublicBaseURL/TrustedProxies: %+v", cfg.Auth)
+		}
+	})
+
+	t.Run("env and flags", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		t.Setenv("MOMIJI_REGISTRATION_MODE", "OPEN")
+		t.Setenv("MOMIJI_ALLOW_INITIAL_SETUP", "false")
+		t.Setenv("MOMIJI_PUBLIC_LEXICON_READ", "true")
+		t.Setenv("MOMIJI_SESSION_TTL", "48h")
+		t.Setenv("MOMIJI_SESSION_IDLE_TTL", "12h")
+		t.Setenv("MOMIJI_RESET_TOKEN_TTL", "15m")
+		t.Setenv("MOMIJI_RESET_TOKEN_MAX_TTL", "4h")
+		t.Setenv("MOMIJI_TRUSTED_PROXIES", "127.0.0.1, 10.0.0.0/8")
+		t.Setenv("MOMIJI_ARGON2_MAX_CONCURRENT", "3")
+		t.Setenv("MOMIJI_PUBLIC_BASE_URL", "https://momiji.example.org/")
+
+		cfg, err := config.Load(nil)
+		if err != nil {
+			t.Fatalf("config.Load(auth env): %v", err)
+		}
+		if cfg.Auth.RegistrationMode != "open" || cfg.Auth.AllowInitialSetup || !cfg.Auth.PublicLexiconRead {
+			t.Errorf("unexpected auth flags: %+v", cfg.Auth)
+		}
+		if len(cfg.Auth.TrustedProxies) != 2 {
+			t.Errorf("TrustedProxies = %v, want 2 prefixes", cfg.Auth.TrustedProxies)
+		}
+		if cfg.Auth.PublicBaseURL != "https://momiji.example.org" {
+			t.Errorf("PublicBaseURL = %q, want trimmed URL", cfg.Auth.PublicBaseURL)
+		}
+		if cfg.Auth.Argon2MaxConcurrent != 3 {
+			t.Errorf("Argon2MaxConcurrent = %d, want 3", cfg.Auth.Argon2MaxConcurrent)
+		}
+	})
+
+	t.Run("validation errors", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		badCases := [][]string{
+			{"--registration-mode", "invalid"},
+			{"--session-ttl", "30m"},
+			{"--session-idle-ttl", "5m"},
+			{"--session-ttl", "2h", "--session-idle-ttl", "3h"},
+			{"--reset-token-ttl", "10s"},
+			{"--reset-token-max-ttl", "200h"},
+			{"--reset-token-ttl", "2h", "--reset-token-max-ttl", "1h"},
+			{"--trusted-proxies", "not-an-ip"},
+			{"--argon2-max-concurrent", "0"},
+			{"--public-base-url", "ftp://example.com"},
+			{"--public-base-url", "https://user:pass@example.com"},
+			{"--public-base-url", "https://example.com/?a=1"},
+			{"--public-base-url", "https://example.com", "--allow-insecure-cookies"},
+		}
+		for _, args := range badCases {
+			if _, err := config.Load(args); err == nil {
+				t.Errorf("config.Load(%v) succeeded, want error", args)
+			}
+		}
+
+		t.Setenv("MOMIJI_SETUP_TOKEN", "too-short")
+		if _, err := config.Load(nil); err == nil {
+			t.Error("expected error for short MOMIJI_SETUP_TOKEN")
+		}
+		t.Setenv("MOMIJI_SETUP_TOKEN", "  0123456789abcdef0123456789abcdef  ")
+		if _, err := config.Load(nil); err == nil {
+			t.Error("expected error for setup token with whitespace")
+		}
+		t.Setenv("MOMIJI_SETUP_TOKEN", "0123456789abcdef0123456789abcdef")
+		if _, err := config.Load(nil); err != nil {
+			t.Errorf("valid 32-char setup token failed: %v", err)
 		}
 	})
 }

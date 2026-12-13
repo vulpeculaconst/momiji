@@ -31,7 +31,7 @@ help: ## Show available targets
 dev: ## Start hot-reload dev environment (air Go API + Vite React SPA)
 	@trap 'kill 0' EXIT INT TERM; \
 	npm run dev:web & \
-	MOMIJI_LOG_FORMAT=text MOMIJI_EXPOSE_OPENAPI=true $(GO_TOOL) air
+	MOMIJI_LOG_FORMAT=text MOMIJI_EXPOSE_OPENAPI=true MOMIJI_ALLOW_INSECURE_COOKIES=true $(GO_TOOL) air
 
 generate: ## Run sqlc, export api/openapi.yaml, and generate TypeScript API types
 	$(GO_TOOL) sqlc generate
