@@ -1043,8 +1043,17 @@ describe("Collections Feature UI", () => {
     const tabpanel = screen.getByRole("tabpanel");
     const mineTab = within(tablist).getByRole("tab", { name: /Mine/ });
     const sharedTab = within(tablist).getByRole("tab", { name: /Shared/ });
+    expect(tablist).toHaveClass("mode-tabs");
+    expect(mineTab).toHaveClass("mode-tab", "tabs-tab");
+    expect(mineTab).not.toHaveClass("collection-tab-btn");
     expect(mineTab).toHaveAttribute("aria-controls", tabpanel.id);
     expect(tabpanel).toHaveAttribute("aria-labelledby", mineTab.id);
+
+    // Kind filter SegmentedControl is mounted in the Tabs endSlot outside role="tablist"
+    const kindFilterGroup = screen.getByRole("group", { name: "Type" });
+    expect(tablist.contains(kindFilterGroup)).toBe(false);
+    expect(tablist.closest(".tabs-bar")).toHaveAttribute("data-bordered", "true");
+    expect(tablist.closest(".tabs-bar")?.contains(kindFilterGroup)).toBe(true);
 
     mineTab.focus();
     fireEvent.keyDown(mineTab, { key: "ArrowRight" });

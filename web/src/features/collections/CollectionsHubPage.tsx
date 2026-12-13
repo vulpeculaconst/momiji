@@ -12,25 +12,20 @@ import {
   toCollectionListParams,
 } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useCallback,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   FormattedTime,
+  getTabId,
   Icon,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
+  type TabItem,
+  Tabs,
   UserAvatar,
   useToast,
 } from "../../ui";
@@ -66,7 +61,6 @@ export function CollectionsHubPage() {
   const createDescErrId = useId();
   const createVisLabelId = useId();
   const createVisErrId = useId();
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useDocumentTitle(t("collections:meta.hub_title"));
 
@@ -209,31 +203,18 @@ export function CollectionsHubPage() {
     updateFilters({ scope: activeScope });
   };
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.defaultPrevented) {
-      return;
-    }
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      nextIndex = (index + 1) % HUB_TABS.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + HUB_TABS.length) % HUB_TABS.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = HUB_TABS.length - 1;
-    }
-    if (nextIndex === null) {
-      return;
-    }
-    event.preventDefault();
-    const nextScope = HUB_TABS[nextIndex];
-    if (!nextScope) {
-      return;
-    }
-    updateFilters({ ...effectiveFilters, scope: nextScope });
-    tabRefs.current[nextScope]?.focus();
-  };
+  const tabItems = useMemo<readonly TabItem<Exclude<CollectionScope, "accessible">>[]>(
+    () =>
+      HUB_TABS.map((scope) => ({
+        id: scope,
+        label: t(`collections:hub.tabs.${scope}`),
+        count:
+          activeScope === scope && !collectionsQuery.isPending && !collectionsQuery.isError
+            ? total
+            : undefined,
+      })),
+    [t, activeScope, collectionsQuery.isPending, collectionsQuery.isError, total],
+  );
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -251,42 +232,29 @@ export function CollectionsHubPage() {
         </div>
       </header>
 
-      <div
-        className="collection-tabs-row"
-        role="tablist"
-        aria-label={t("collections:hub.tabs.label")}
-      >
-        {HUB_TABS.map((scope, index) => {
-          const isSelected = activeScope === scope;
-          return (
-            <button
-              key={scope}
-              id={`${tabBaseId}-${scope}`}
-              ref={(el) => {
-                tabRefs.current[scope] = el;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={tabPanelId}
-              tabIndex={isSelected ? 0 : -1}
-              className="collection-tab-btn"
-              onClick={() => updateFilters({ ...effectiveFilters, scope })}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-            >
-              <span>{t(`collections:hub.tabs.${scope}`)}</span>
-              {isSelected && !collectionsQuery.isPending && !collectionsQuery.isError && (
-                <span className="collection-tab-count">{total}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        idBase={tabBaseId}
+        panelId={tabPanelId}
+        ariaLabel={t("collections:hub.tabs.label")}
+        bordered
+        items={tabItems}
+        value={activeScope}
+        onChange={(scope) => updateFilters({ ...effectiveFilters, scope })}
+        endSlot={
+          <SegmentedControl
+            mode="toggle"
+            ariaLabel={t("collections:hub.filters.kind_label")}
+            value={effectiveFilters.kind ?? ""}
+            options={kindFilterOptions}
+            onChange={(val) => updateFilters({ ...effectiveFilters, kind: val || undefined })}
+          />
+        }
+      />
 
       <div
         id={tabPanelId}
         role="tabpanel"
-        aria-labelledby={`${tabBaseId}-${activeScope}`}
+        aria-labelledby={getTabId(tabBaseId, activeScope)}
         className="collections-tabpanel"
       >
         <div className="collections-toolbar">
@@ -318,14 +286,6 @@ export function CollectionsHubPage() {
               )}
             </div>
           </search>
-
-          <SegmentedControl
-            mode="toggle"
-            ariaLabel={t("collections:hub.filters.kind_label")}
-            value={effectiveFilters.kind ?? ""}
-            options={kindFilterOptions}
-            onChange={(val) => updateFilters({ ...effectiveFilters, kind: val || undefined })}
-          />
 
           <button
             type="button"

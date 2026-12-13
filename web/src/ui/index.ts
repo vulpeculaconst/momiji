@@ -51,6 +51,13 @@ export {
   type StrokeRangeSliderProps,
 } from "./StrokeRangeSlider/StrokeRangeSlider";
 export {
+  getPanelId,
+  getTabId,
+  type TabItem,
+  Tabs,
+  type TabsProps,
+} from "./Tabs/Tabs";
+export {
   ThemedSelect,
   type ThemedSelectOption,
   type ThemedSelectProps,
