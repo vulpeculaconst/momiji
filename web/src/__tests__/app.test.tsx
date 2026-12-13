@@ -309,7 +309,7 @@ describe("Momiji React App", () => {
     expect(screen.queryByRole("heading", { name: "KRADFILE" })).not.toBeInTheDocument();
     expect(screen.queryByText("KRADFILE")).not.toBeInTheDocument();
     expect(screen.queryByText("Unused decomposition source.")).not.toBeInTheDocument();
-    expect(screen.getByText("CC BY-SA 4.0")).toBeInTheDocument();
+    expect(screen.getAllByText("CC BY-SA 4.0")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Source documentation" })).toHaveAttribute(
       "href",
       "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
