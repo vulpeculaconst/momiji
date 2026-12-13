@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/admin/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get admin configuration
+         * @description Returns read-only administrative TTL bounds and registration policy defaults.
+         */
+        get: operations["getAdminConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/invites": {
         parameters: {
             query?: never;
@@ -984,6 +1004,28 @@ export interface components {
             /** @description Radical slug if radical */
             slug?: string | null;
         };
+        AdminConfigDTO: {
+            /**
+             * Format: int64
+             * @description Default registration invite lifetime in seconds
+             */
+            inviteDefaultTtlSeconds: number;
+            /**
+             * @description Current self-registration policy
+             * @enum {string}
+             */
+            registrationMode: "closed" | "invite" | "open";
+            /**
+             * Format: int64
+             * @description Default password reset link lifetime in seconds
+             */
+            resetLinkDefaultTtlSeconds: number;
+            /**
+             * Format: int64
+             * @description Maximum allowed password reset link lifetime in seconds
+             */
+            resetLinkMaxTtlSeconds: number;
+        };
         AdminCreateUserInputDTOBody: {
             /** @description Optional display name */
             displayName?: string;
@@ -1549,7 +1591,7 @@ export interface components {
         CreateInviteInputDTOBody: {
             /**
              * Format: int64
-             * @description Lifetime in seconds (default 7 days)
+             * @description Lifetime in seconds (defaults to configured invite TTL)
              */
             expiresInSeconds?: number;
             /**
@@ -2802,6 +2844,53 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAdminConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConfigDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listInvites: {
         parameters: {
             query?: {

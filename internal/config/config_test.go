@@ -1,7 +1,9 @@
 package config_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/config"
 )
@@ -40,6 +42,7 @@ func clearBaseEnv(t *testing.T) {
 		"MOMIJI_SESSION_IDLE_TTL",
 		"MOMIJI_RESET_TOKEN_TTL",
 		"MOMIJI_RESET_TOKEN_MAX_TTL",
+		"MOMIJI_INVITE_TTL",
 		"MOMIJI_TRUSTED_PROXIES",
 		"MOMIJI_ARGON2_MAX_CONCURRENT",
 		"MOMIJI_PUBLIC_BASE_URL",
@@ -447,6 +450,9 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 		if cfg.Auth.ResetTokenTTL.Minutes() != 30 || cfg.Auth.ResetTokenMaxTTL.Hours() != 24 {
 			t.Errorf("ResetTokenTTL/Max = %s/%s, want 30m/24h", cfg.Auth.ResetTokenTTL, cfg.Auth.ResetTokenMaxTTL)
 		}
+		if cfg.Auth.InviteTTL != 7*24*time.Hour {
+			t.Errorf("InviteTTL = %s, want 7d", cfg.Auth.InviteTTL)
+		}
 		if cfg.Auth.Argon2MaxConcurrent < 1 {
 			t.Errorf("Argon2MaxConcurrent = %d, want >= 1", cfg.Auth.Argon2MaxConcurrent)
 		}
@@ -462,10 +468,11 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 		t.Setenv("MOMIJI_REGISTRATION_MODE", "OPEN")
 		t.Setenv("MOMIJI_ALLOW_INITIAL_SETUP", "false")
 		t.Setenv("MOMIJI_PUBLIC_LEXICON_READ", "true")
-		t.Setenv("MOMIJI_SESSION_TTL", "48h")
-		t.Setenv("MOMIJI_SESSION_IDLE_TTL", "12h")
+		t.Setenv("MOMIJI_SESSION_TTL", "30d")
+		t.Setenv("MOMIJI_SESSION_IDLE_TTL", "1w")
 		t.Setenv("MOMIJI_RESET_TOKEN_TTL", "15m")
-		t.Setenv("MOMIJI_RESET_TOKEN_MAX_TTL", "4h")
+		t.Setenv("MOMIJI_RESET_TOKEN_MAX_TTL", "2d12h")
+		t.Setenv("MOMIJI_INVITE_TTL", "2w")
 		t.Setenv("MOMIJI_TRUSTED_PROXIES", "127.0.0.1, 10.0.0.0/8")
 		t.Setenv("MOMIJI_ARGON2_MAX_CONCURRENT", "3")
 		t.Setenv("MOMIJI_PUBLIC_BASE_URL", "https://momiji.example.org/")
@@ -477,6 +484,15 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 		if cfg.Auth.RegistrationMode != "open" || cfg.Auth.AllowInitialSetup || !cfg.Auth.PublicLexiconRead {
 			t.Errorf("unexpected auth flags: %+v", cfg.Auth)
 		}
+		if cfg.Auth.SessionTTL != 30*24*time.Hour || cfg.Auth.SessionIdleTTL != 7*24*time.Hour {
+			t.Errorf("SessionTTL/Idle = %s/%s, want 30d/7d", cfg.Auth.SessionTTL, cfg.Auth.SessionIdleTTL)
+		}
+		if cfg.Auth.ResetTokenTTL != 15*time.Minute || cfg.Auth.ResetTokenMaxTTL != 60*time.Hour {
+			t.Errorf("ResetTokenTTL/Max = %s/%s, want 15m/2d12h", cfg.Auth.ResetTokenTTL, cfg.Auth.ResetTokenMaxTTL)
+		}
+		if cfg.Auth.InviteTTL != 14*24*time.Hour {
+			t.Errorf("InviteTTL = %s, want 14d", cfg.Auth.InviteTTL)
+		}
 		if len(cfg.Auth.TrustedProxies) != 2 {
 			t.Errorf("TrustedProxies = %v, want 2 prefixes", cfg.Auth.TrustedProxies)
 		}
@@ -485,6 +501,14 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 		}
 		if cfg.Auth.Argon2MaxConcurrent != 3 {
 			t.Errorf("Argon2MaxConcurrent = %d, want 3", cfg.Auth.Argon2MaxConcurrent)
+		}
+
+		flagCfg, err := config.Load([]string{"--invite-ttl", "5d", "--reset-token-max-ttl", "3d"})
+		if err != nil {
+			t.Fatalf("config.Load(duration flags): %v", err)
+		}
+		if flagCfg.Auth.InviteTTL != 5*24*time.Hour || flagCfg.Auth.ResetTokenMaxTTL != 3*24*time.Hour {
+			t.Errorf("InviteTTL/ResetTokenMaxTTL = %s/%s, want 5d/3d", flagCfg.Auth.InviteTTL, flagCfg.Auth.ResetTokenMaxTTL)
 		}
 	})
 
@@ -500,6 +524,10 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 			{"--reset-token-ttl", "10s"},
 			{"--reset-token-max-ttl", "200h"},
 			{"--reset-token-ttl", "2h", "--reset-token-max-ttl", "1h"},
+			{"--invite-ttl", "30s"},
+			{"--invite-ttl", "366d"},
+			{"--invite-ttl", "1mo"},
+			{"--session-ttl", "1y"},
 			{"--trusted-proxies", "not-an-ip"},
 			{"--argon2-max-concurrent", "0"},
 			{"--public-base-url", "ftp://example.com"},
@@ -524,6 +552,40 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 		t.Setenv("MOMIJI_SETUP_TOKEN", "0123456789abcdef0123456789abcdef")
 		if _, err := config.Load(nil); err != nil {
 			t.Errorf("valid 32-char setup token failed: %v", err)
+		}
+
+		// Range validation messages use clean duration formatting (e.g. 365d, 7d) rather than 8760h0m0s.
+		if _, err := config.Load([]string{"--invite-ttl", "400d"}); err == nil || !strings.Contains(err.Error(), "365d") {
+			t.Errorf("invite-ttl range error = %v, want formatted 365d bound", err)
+		}
+		if _, err := config.Load([]string{"--reset-token-max-ttl", "8d"}); err == nil || !strings.Contains(err.Error(), "7d") {
+			t.Errorf("reset-token-max-ttl range error = %v, want formatted 7d bound", err)
+		}
+	})
+
+	t.Run("user CLI env config", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		t.Setenv("MOMIJI_RESET_TOKEN_TTL", "45m")
+		t.Setenv("MOMIJI_RESET_TOKEN_MAX_TTL", "3d")
+		t.Setenv("MOMIJI_INVITE_TTL", "14d")
+
+		cliCfg, err := config.LoadUserCLIAuthConfigFromEnv()
+		if err != nil {
+			t.Fatalf("LoadUserCLIAuthConfigFromEnv: %v", err)
+		}
+		if cliCfg.ResetTokenTTL != 45*time.Minute || cliCfg.ResetTokenMaxTTL != 3*24*time.Hour || cliCfg.InviteTTL != 14*24*time.Hour {
+			t.Errorf("unexpected CLI auth config: %+v", cliCfg)
+		}
+
+		t.Setenv("MOMIJI_INVITE_TTL", "1mo")
+		if _, err := config.LoadUserCLIAuthConfigFromEnv(); err == nil {
+			t.Fatal("expected error for invalid MOMIJI_INVITE_TTL=1mo")
+		}
+		t.Setenv("MOMIJI_INVITE_TTL", "400d")
+		if _, err := config.LoadUserCLIAuthConfigFromEnv(); err == nil || !strings.Contains(err.Error(), "365d") {
+			t.Errorf("expected formatted 365d range error, got %v", err)
 		}
 	})
 }

@@ -218,6 +218,18 @@ func (h *Handler) Register(api huma.API) {
 		Security:      sec,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError},
 	}, h.revokeInvite)
+
+	huma.Register(adminGrp, huma.Operation{
+		OperationID:   "getAdminConfig",
+		Method:        http.MethodGet,
+		Path:          "/config",
+		Summary:       "Get admin configuration",
+		Description:   "Returns read-only administrative TTL bounds and registration policy defaults.",
+		Tags:          []string{"admin"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError},
+	}, h.getAdminConfig)
 }
 
 func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*MeProfileOutput, error) {
@@ -469,6 +481,21 @@ func (h *Handler) revokeInvite(ctx context.Context, input *InvitePathInput) (*st
 		return nil, h.mapError(ctx, err)
 	}
 	return &struct{}{}, nil
+}
+
+func (h *Handler) getAdminConfig(ctx context.Context, _ *struct{}) (*AdminConfigOutput, error) {
+	cfg, err := h.service.GetAdminConfig(ctx, authz.PrincipalFromContext(ctx))
+	if err != nil {
+		return nil, h.mapError(ctx, err)
+	}
+	return &AdminConfigOutput{
+		Body: AdminConfigDTO{
+			ResetLinkDefaultTTLSeconds: int64(cfg.ResetLinkDefaultTTL.Seconds()),
+			ResetLinkMaxTTLSeconds:     int64(cfg.ResetLinkMaxTTL.Seconds()),
+			InviteDefaultTTLSeconds:    int64(cfg.InviteDefaultTTL.Seconds()),
+			RegistrationMode:           cfg.RegistrationMode,
+		},
+	}, nil
 }
 
 func (h *Handler) mapError(ctx context.Context, err error) error {

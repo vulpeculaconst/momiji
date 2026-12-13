@@ -44,7 +44,7 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 2. **Hollow Oxblood Dashed Danger & `422` Validation**:
    - Tokens: `--color-danger` (`#9E1D1A` Light / `#F58880` Dark), `--color-danger-bg` (`#FCECE9` Light / `#2D1B1A` Dark).
-   - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash` or `alert` SVG (`web/src/icons/trash.svg`, `alert.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
+   - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash`, `alert`, or `log-out` SVG (`web/src/icons/trash.svg`, `alert.svg`, `log-out.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
    - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with feature-level `.field-error` styling (e.g., `SmokeNotesPage.css`) containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
 
 3. **River Prussian Indigo Secondary (Focus & Phonetic Metadata)**:
@@ -106,6 +106,32 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 ---
 
+## Interactive Control Grammar & Surface Boundaries
+
+### Button Taxonomy & Icon/Text Economy
+
+| Variant | Role & Constraint | Icon / Text Rule |
+| --- | --- | --- |
+| `.btn-primary` | Max **1 per visible band, form, or dialog**. Primary forward commit or creation (`Reveal Answer`, `Save`, `Create`, `New Collection`, `Sign In`). | **Text-only** inside form/dialog submits; **leading `.icon-sm` (`plus`) + Text** on page-header creation CTAs. |
+| `.btn-secondary` | Peer view/toolbar actions (`Edit`, `Share`, `Clone`, `Copy`, `Load more`, `Bookmark`, utility `Done`) and stateful toggles (`aria-pressed`). | **Leading `.icon-sm` + Text** in header/row action bars, copy (`copy` → `check`), and directional links (`arrow-left` leading / `arrow-right` trailing); **text-only** for `Load more`, `Done`, and inline `Add`. |
+| `.btn-ghost` | Low-priority cancel, dismiss, or reset (`Cancel`, `Clear filters`, post-reveal `Hide Answer`, inline reveal). Never the sole submit CTA. | **Text-only** by default; optional leading `.icon-sm` only for state toggles (`eye` / `eye-off`). |
+| `.btn-danger` / `.btn-danger-ghost` | Destructive or access-revoking actions (`Delete`, `Remove`, `Revoke`, `Clear notes`). `.btn-danger` in headers/`ConfirmDialog`; `.btn-danger-ghost` in dense rows. | **Mandatory inline `trash`, `alert`, or `log-out` `.icon-sm` + Text** (enforced in `ConfirmDialog` and admin screens). Exception: dense item rows paired with `ReorderControls` may use icon-only `trash` (`>= 44×44px` + `aria-label`). |
+| `.token-suggest-btn` | Dashed additive chip strictly scoped to **inline optional-add / suggestion pills** (`+ tag`, `+ Add synonym`). Never used for standard buttons (avoids colliding with the `1.5px dashed` `:disabled` floor). | **Mandatory leading `plus` `.icon-sm` + Text.** |
+| Icon-only (strict exception list) | **Only** universal chrome (`close` on dialogs/toasts/chips/search clear, `ReorderControls` grip/up/down, `ThemeToggle`, inline synonym `pencil`, reading `eye`/`eye-off`, dense row `trash` next to `ReorderControls`). Requires `>= 44×44px` hitbox + `aria-label`. Never for primary CTAs or domain verbs (`Share`, `Clone`, `Revoke`). | — |
+
+### Selection Controls
+
+- **`SegmentedControl` (`.btn-strip`)**: Use for **2–3 static, mutually exclusive choices** (e.g., `Deck | Course`, `Private | Published`, `User | Curator | Admin`, `1d | 7d | 30d`, `Set password | Generate reset link`). Replaces native `<input type="radio">` groups with roving-tabindex `radiogroup`/`radio` semantics for form fields or `group`/`aria-pressed` for filters.
+- **Top-Layer `ThemedSelect`**: Use for **4+ choices**, dynamic/filterable lists, or option rows carrying icons/descriptions. Renders via native `popover="auto"` Top Layer + CSS Anchor Positioning (with viewport-clamped fallback) so menus never clip inside scrolling dialogs, and exposes `invalid` / `describedBy` for `422` field validation. Never ship raw OS-styled `<select>` elements.
+- **`.check-row`**: Use for **independent booleans** (`>= 44×44px` hitbox), preserving the `opacity: 1` + `1.5px dashed` `:disabled` border floor and `@media (forced-colors: active)` `Highlight` checked state.
+
+### Dialog vs. Separate Page Matrix
+
+- **Use `ModalDialog` / `ConfirmDialog`** when: (1) preserving parent scroll, filter, or study context matters, (2) the form stays compact (`<= 6` scalar fields) or outputs an **ephemeral copy-once secret** (e.g., reset or invite links) that must never live on a bookmarkable URL, and (3) no nested modal is opened (**zero modal stacking**). Use `ModalDialog.Body` + `ModalDialog.Footer` inside `<form>` so submit/cancel controls stay sticky without scrolling below the fold.
+- **Use a Dedicated Page** when: (1) the task requires multi-section authoring, embedded live search/pickers, or reorderable lists, (2) the workflow benefits from deep-linking and browser history, or (3) the form exceeds a single calm viewport.
+
+---
+
 ## Unboxed Layout & Anti-Slop Rules
 
 - **Unboxed Page Rhythm**: Separate study and form bands with generous vertical spacing and `1px solid var(--color-border)` hairlines—never wrap everything in nested boxes-in-boxes or SaaS card grids.
@@ -124,13 +150,14 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 - All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), and `forced-colors: active` in `tokens.css`, plus `prefers-reduced-motion` rules in `web/src/styles/base.css` and `web/src/ui/Toast/Toast.css`.
 - The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
 - Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
-- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` Momiji Vermilion underline navigation + compact `Mod+K` Spotlight trigger.
-- **Themed Pickers & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/StrokeRangeSlider/`)**: Accessible ARIA combobox/listbox (`ThemedSelect`) with viewport-aware `top`/`bottom` flip, `>= 44px` option rows, optional SVG icons, and Momiji Vermilion checked state; dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress, Vermilion track/thumb accents, Indigo `:focus-visible`, and separate WebKit/Firefox pseudo-element blocks.
+- **Button Taxonomy, Selection Controls & Dialog Boundaries**: Role-strict button variants (`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`/`.btn-danger-ghost`, `.token-suggest-btn`, strict icon-only exceptions), `SegmentedControl` vs. Top-Layer `ThemedSelect` vs. `.check-row` selection hierarchy, and the `<= 6`-field / copy-once secret `ModalDialog` vs. dedicated-page boundary with zero modal stacking.
+- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` Momiji Vermilion underline navigation + compact `Mod+K` Spotlight trigger, backed by compound `Popover` (`popover="auto"`).
+- **Themed Pickers, Segmented Strips & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/SegmentedControl/`, `web/src/ui/StrokeRangeSlider/`)**: Top-Layer ARIA combobox/listbox (`ThemedSelect`) with `popover="auto"`, CSS Anchor Positioning flip fallbacks, `>= 44px` option rows, `invalid`/`describedBy`, optional SVG icons, and Momiji Vermilion checked state; `.btn-strip` `SegmentedControl` (`>= 44×44px`); dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress, Vermilion track/thumb accents, Indigo `:focus-visible`, and separate WebKit/Firefox pseudo-element blocks.
 - **Interactive Reference Tiles (`web/src/features/lexicon/shared.css`)**: Scholar Index grid tiles and monograph preview tiles share the asymmetric carved border (`1.2px 2.2px 2.2px 1.2px`) and `0 2px 0 var(--detent-neutral)` detent physics.
 
 ### Free for Feature Slices to Design
 
-Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before designing new UI screens, components, or visual tokens):
+Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before designing new UI screens, components, or visual tokens, and pairing `.agent/skills/impeccable` `craft-floor`, `critique`, `audit`, and `polish` hooks for frontend mocks and UI reviews):
 
 - Screen-level `Reveal Answer` progression, recall cues, and IME-safe (`isComposing` / `keyCode === 229`) shortcut orchestration.
 - Editorial course lists, radical lookup filters, and instructor authoring forms.

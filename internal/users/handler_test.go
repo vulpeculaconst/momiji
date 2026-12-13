@@ -50,6 +50,7 @@ func newUsersTestEnv(t *testing.T) *usersTestEnv {
 		SessionIdleTTL:       12 * time.Hour,
 		ResetTokenTTL:        30 * time.Minute,
 		ResetTokenMaxTTL:     2 * time.Hour,
+		InviteTTL:            14 * 24 * time.Hour,
 		Argon2MaxConcurrent:  2,
 		PublicBaseURL:        "https://momiji.example.org",
 	}
@@ -536,5 +537,145 @@ func TestLastAdminMeEndpointsAndAdminQueries(t *testing.T) {
 	}
 	if rec := doReq(t, env.handler, http.MethodGet, "/api/v1/me", "", nil, pwBody.AccessToken); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("charlie bearer after admin revoke-sessions = %d, want 401", rec.Code)
+	}
+}
+
+func TestAdminConfigAndConfiguredInviteTTL(t *testing.T) {
+	env := newUsersTestEnv(t)
+	ctx := t.Context()
+
+	uid, err := db.NewUserID(1)
+	if err != nil {
+		t.Fatalf("NewUserID: %v", err)
+	}
+	userPrincipal, err := authz.Authenticated(uid, "u1", 1, "s1", "web", authz.RoleUser, false)
+	if err != nil {
+		t.Fatalf("Authenticated(user): %v", err)
+	}
+	curatorPrincipal, err := authz.Authenticated(uid, "u2", 2, "s2", "web", authz.RoleCurator, false)
+	if err != nil {
+		t.Fatalf("Authenticated(curator): %v", err)
+	}
+	adminRotPrincipal, err := authz.Authenticated(uid, "u3", 3, "s3", "web", authz.RoleAdmin, true)
+	if err != nil {
+		t.Fatalf("Authenticated(admin mustChange): %v", err)
+	}
+
+	// Service authorization checks.
+	if _, err := env.svc.GetAdminConfig(ctx, authz.Anonymous()); !errors.Is(err, authz.ErrUnauthenticated) {
+		t.Fatalf("GetAdminConfig(anonymous) = %v, want ErrUnauthenticated", err)
+	}
+	if _, err := env.svc.GetAdminConfig(ctx, userPrincipal); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("GetAdminConfig(user) = %v, want ErrForbidden", err)
+	}
+	if _, err := env.svc.GetAdminConfig(ctx, curatorPrincipal); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("GetAdminConfig(curator) = %v, want ErrForbidden", err)
+	}
+	if _, err := env.svc.GetAdminConfig(ctx, adminRotPrincipal); !errors.Is(err, authz.ErrPasswordChangeRequired) {
+		t.Fatalf("GetAdminConfig(admin mustChange) = %v, want ErrPasswordChangeRequired", err)
+	}
+
+	svcCfg, err := env.svc.GetAdminConfig(ctx, authz.System("test"))
+	if err != nil {
+		t.Fatalf("GetAdminConfig(system): %v", err)
+	}
+	if svcCfg.ResetLinkDefaultTTL != 30*time.Minute ||
+		svcCfg.ResetLinkMaxTTL != 2*time.Hour ||
+		svcCfg.InviteDefaultTTL != 14*24*time.Hour ||
+		svcCfg.RegistrationMode != "invite" {
+		t.Fatalf("unexpected service AdminConfig: %+v", svcCfg)
+	}
+
+	// CreateInvite with nil TTL uses configured InviteTTL (14d).
+	createdInv, err := env.svc.CreateInvite(ctx, authz.System("test"), users.CreateInviteInput{
+		GrantedRole: authz.RoleUser,
+		Note:        "configured-ttl",
+	})
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	if createdInv.Invite.ExpiresAt == nil {
+		t.Fatal("expected non-nil Invite.ExpiresAt")
+	}
+	gotTTL := createdInv.Invite.ExpiresAt.Sub(createdInv.Invite.CreatedAt)
+	if gotTTL != 14*24*time.Hour {
+		t.Fatalf("CreateInvite default TTL = %s, want 14d", gotTTL)
+	}
+
+	// HTTP 401 unauthenticated.
+	if rec := doReq(t, env.handler, http.MethodGet, "/api/v1/admin/config", "", nil, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /api/v1/admin/config = %d, want 401", rec.Code)
+	}
+
+	// Setup admin and create regular + curator users.
+	setupRec := doReq(t, env.handler, http.MethodPost, "/api/v1/auth/setup", `{
+		"setupToken":"0123456789abcdef0123456789abcdef",
+		"username":"admin1",
+		"password":"admin-password-very-strong"
+	}`, nil, "")
+	if setupRec.Code != http.StatusCreated {
+		t.Fatalf("setup = %d %s", setupRec.Code, setupRec.Body.String())
+	}
+	adminCookies := setupRec.Result().Cookies()
+
+	for _, u := range []struct {
+		name string
+		role string
+	}{
+		{"regular1", "user"},
+		{"curator1", "curator"},
+	} {
+		createRec := doReq(t, env.handler, http.MethodPost, "/api/v1/admin/users", `{
+			"username":"`+u.name+`",
+			"password":"very-strong-password-123",
+			"globalRole":"`+u.role+`"
+		}`, adminCookies, "")
+		if createRec.Code != http.StatusCreated {
+			t.Fatalf("create %s = %d %s", u.name, createRec.Code, createRec.Body.String())
+		}
+		loginRec := doReq(t, env.handler, http.MethodPost, "/api/v1/auth/login", `{
+			"identifier":"`+u.name+`",
+			"password":"very-strong-password-123"
+		}`, nil, "")
+		if loginRec.Code != http.StatusOK {
+			t.Fatalf("login %s = %d %s", u.name, loginRec.Code, loginRec.Body.String())
+		}
+		forbiddenRec := doReq(t, env.handler, http.MethodGet, "/api/v1/admin/config", "", loginRec.Result().Cookies(), "")
+		if forbiddenRec.Code != http.StatusForbidden {
+			t.Fatalf("%s GET /api/v1/admin/config = %d, want 403; body=%s", u.name, forbiddenRec.Code, forbiddenRec.Body.String())
+		}
+	}
+
+	// Admin 200 OK returns exact JSON fields.
+	adminRec := doReq(t, env.handler, http.MethodGet, "/api/v1/admin/config", "", adminCookies, "")
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("admin GET /api/v1/admin/config = %d %s", adminRec.Code, adminRec.Body.String())
+	}
+	var payload struct {
+		ResetLinkDefaultTTLSeconds int64  `json:"resetLinkDefaultTtlSeconds"`
+		ResetLinkMaxTTLSeconds     int64  `json:"resetLinkMaxTtlSeconds"`
+		InviteDefaultTTLSeconds    int64  `json:"inviteDefaultTtlSeconds"`
+		RegistrationMode           string `json:"registrationMode"`
+	}
+	if err := json.Unmarshal(adminRec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode admin config JSON: %v", err)
+	}
+	if payload.ResetLinkDefaultTTLSeconds != 1800 ||
+		payload.ResetLinkMaxTTLSeconds != 7200 ||
+		payload.InviteDefaultTTLSeconds != 1209600 ||
+		payload.RegistrationMode != "invite" {
+		t.Fatalf("unexpected admin config payload: %+v", payload)
+	}
+
+	// Public /api/v1/auth/status must NEVER expose admin TTL bounds.
+	statusRec := doReq(t, env.handler, http.MethodGet, "/api/v1/auth/status", "", nil, "")
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/auth/status = %d %s", statusRec.Code, statusRec.Body.String())
+	}
+	statusBody := statusRec.Body.String()
+	for _, forbiddenField := range []string{"resetLinkDefaultTtlSeconds", "resetLinkMaxTtlSeconds", "inviteDefaultTtlSeconds"} {
+		if strings.Contains(statusBody, forbiddenField) {
+			t.Fatalf("public /api/v1/auth/status unexpectedly exposed %q: %s", forbiddenField, statusBody)
+		}
 	}
 }

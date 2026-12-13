@@ -137,8 +137,8 @@ func TestRunUserCLISubcommands(t *testing.T) {
 		{"enable", "clilearner", "--db", dbPath},
 		{"force-password-change", "clilearner", "--db", dbPath},
 		{"revoke-sessions", "clilearner", "--db", dbPath},
-		{"reset-link", "clilearner", "--db", dbPath, "--ttl", "10m"},
-		{"invite", "create", "--db", dbPath, "--role", "curator", "--max-uses", "2", "--note", "cli invite"},
+		{"reset-link", "clilearner", "--db", dbPath, "--ttl", "1d"},
+		{"invite", "create", "--db", dbPath, "--role", "curator", "--max-uses", "2", "--ttl", "2w", "--note", "cli invite"},
 	} {
 		out.Reset()
 		if err := runUserCLIWithIO(ctx, args, strings.NewReader(""), &out, &errBuf); err != nil {
@@ -155,5 +155,15 @@ func TestRunUserCLISubcommands(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Updated password for clilearner") {
 		t.Fatalf("unexpected set-password output: %s", out.String())
+	}
+
+	// invite create --help formats default TTL cleanly as 7d instead of 168h0m0s.
+	out.Reset()
+	errBuf.Reset()
+	if err := runUserCLIWithIO(ctx, []string{"invite", "create", "--help"}, strings.NewReader(""), &out, &errBuf); err != nil {
+		t.Fatalf("invite create --help: %v", err)
+	}
+	if !strings.Contains(errBuf.String(), "(default 7d)") {
+		t.Fatalf("invite create --help stderr = %q, want (default 7d)", errBuf.String())
 	}
 }

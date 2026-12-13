@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/vulpeculaconst/momiji/pkg/duration"
 )
 
 const (
@@ -23,15 +25,18 @@ const (
 	defaultKanjidicURL      = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
 	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
 	defaultRegistrationMode = "invite"
-	defaultSessionTTL       = 720 * time.Hour
-	defaultSessionIdleTTL   = 336 * time.Hour
+	defaultSessionTTL       = 30 * 24 * time.Hour
+	defaultSessionIdleTTL   = 14 * 24 * time.Hour
 	defaultResetTokenTTL    = 30 * time.Minute
 	defaultResetTokenMaxTTL = 24 * time.Hour
+	defaultInviteTTL        = 7 * 24 * time.Hour
 	minSessionTTL           = time.Hour
-	maxSessionTTL           = 8760 * time.Hour
+	maxSessionTTL           = 365 * 24 * time.Hour
 	minSessionIdleTTL       = 15 * time.Minute
 	minResetTokenTTL        = time.Minute
-	maxResetTokenTTL        = 168 * time.Hour
+	maxResetTokenTTL        = 7 * 24 * time.Hour
+	minInviteTTL            = time.Minute
+	maxInviteTTL            = 365 * 24 * time.Hour
 	minSetupTokenLength     = 32
 	maxArgon2Concurrent     = 32
 )
@@ -58,6 +63,7 @@ type AuthConfig struct {
 	SessionIdleTTL       time.Duration
 	ResetTokenTTL        time.Duration
 	ResetTokenMaxTTL     time.Duration
+	InviteTTL            time.Duration
 	TrustedProxies       []netip.Prefix
 	Argon2MaxConcurrent  int
 	PublicBaseURL        string
@@ -108,6 +114,7 @@ type authOptions struct {
 	SessionIdleTTL       time.Duration
 	ResetTokenTTL        time.Duration
 	ResetTokenMaxTTL     time.Duration
+	InviteTTL            time.Duration
 	TrustedProxiesRaw    string
 	Argon2MaxConcurrent  int
 	PublicBaseURL        string
@@ -119,6 +126,7 @@ type authOptions struct {
 	sessionIdleTTLErr       error
 	resetTokenTTLErr        error
 	resetTokenMaxTTLErr     error
+	inviteTTLErr            error
 	argon2ConcurrentErr     error
 }
 
@@ -134,6 +142,7 @@ func loadAuthDefaults() authOptions {
 	sessionIdleTTL, sessionIdleTTLErr := envDurationOrDefault("MOMIJI_SESSION_IDLE_TTL", defaultSessionIdleTTL)
 	resetTokenTTL, resetTokenTTLErr := envDurationOrDefault("MOMIJI_RESET_TOKEN_TTL", defaultResetTokenTTL)
 	resetTokenMaxTTL, resetTokenMaxTTLErr := envDurationOrDefault("MOMIJI_RESET_TOKEN_MAX_TTL", defaultResetTokenMaxTTL)
+	inviteTTL, inviteTTLErr := envDurationOrDefault("MOMIJI_INVITE_TTL", defaultInviteTTL)
 	argon2Concurrent, argon2ConcurrentErr := envIntOrDefault("MOMIJI_ARGON2_MAX_CONCURRENT", defaultArgon2MaxConcurrent())
 
 	return authOptions{
@@ -146,6 +155,7 @@ func loadAuthDefaults() authOptions {
 		SessionIdleTTL:          sessionIdleTTL,
 		ResetTokenTTL:           resetTokenTTL,
 		ResetTokenMaxTTL:        resetTokenMaxTTL,
+		InviteTTL:               inviteTTL,
 		TrustedProxiesRaw:       os.Getenv("MOMIJI_TRUSTED_PROXIES"),
 		Argon2MaxConcurrent:     argon2Concurrent,
 		PublicBaseURL:           strings.TrimSpace(os.Getenv("MOMIJI_PUBLIC_BASE_URL")),
@@ -156,6 +166,7 @@ func loadAuthDefaults() authOptions {
 		sessionIdleTTLErr:       sessionIdleTTLErr,
 		resetTokenTTLErr:        resetTokenTTLErr,
 		resetTokenMaxTTLErr:     resetTokenMaxTTLErr,
+		inviteTTLErr:            inviteTTLErr,
 		argon2ConcurrentErr:     argon2ConcurrentErr,
 	}
 }
@@ -165,10 +176,11 @@ func (o *authOptions) registerFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&o.AllowInitialSetup, "allow-initial-setup", o.AllowInitialSetup, "allow first-run admin setup when no users exist")
 	fs.BoolVar(&o.PublicLexiconRead, "public-lexicon-read", o.PublicLexiconRead, "allow unauthenticated reads of canonical kanji and radicals")
 	fs.BoolVar(&o.AllowInsecureCookies, "allow-insecure-cookies", o.AllowInsecureCookies, "allow non-Secure session cookies for plain HTTP local development")
-	fs.DurationVar(&o.SessionTTL, "session-ttl", o.SessionTTL, "absolute session lifetime")
-	fs.DurationVar(&o.SessionIdleTTL, "session-idle-ttl", o.SessionIdleTTL, "sliding idle session lifetime")
-	fs.DurationVar(&o.ResetTokenTTL, "reset-token-ttl", o.ResetTokenTTL, "default password reset link TTL")
-	fs.DurationVar(&o.ResetTokenMaxTTL, "reset-token-max-ttl", o.ResetTokenMaxTTL, "maximum allowed password reset link TTL")
+	fs.Var(duration.Flag(&o.SessionTTL), "session-ttl", "absolute session lifetime")
+	fs.Var(duration.Flag(&o.SessionIdleTTL), "session-idle-ttl", "sliding idle session lifetime")
+	fs.Var(duration.Flag(&o.ResetTokenTTL), "reset-token-ttl", "default password reset link TTL")
+	fs.Var(duration.Flag(&o.ResetTokenMaxTTL), "reset-token-max-ttl", "maximum allowed password reset link TTL")
+	fs.Var(duration.Flag(&o.InviteTTL), "invite-ttl", "default registration invite TTL")
 	fs.StringVar(&o.TrustedProxiesRaw, "trusted-proxies", o.TrustedProxiesRaw, "comma-separated trusted reverse-proxy IPs or CIDRs for X-Forwarded-For")
 	fs.IntVar(&o.Argon2MaxConcurrent, "argon2-max-concurrent", o.Argon2MaxConcurrent, "maximum concurrent Argon2id password hashes/verifications")
 	fs.StringVar(&o.PublicBaseURL, "public-base-url", o.PublicBaseURL, "optional canonical public base URL for formatting reset and invite links")
@@ -196,6 +208,9 @@ func (o *authOptions) validate(setFlags map[string]bool) (AuthConfig, error) {
 	if !setFlags["reset-token-max-ttl"] && o.resetTokenMaxTTLErr != nil {
 		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_MAX_TTL: %w", o.resetTokenMaxTTLErr)
 	}
+	if !setFlags["invite-ttl"] && o.inviteTTLErr != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_INVITE_TTL: %w", o.inviteTTLErr)
+	}
 	if !setFlags["argon2-max-concurrent"] && o.argon2ConcurrentErr != nil {
 		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_ARGON2_MAX_CONCURRENT: %w", o.argon2ConcurrentErr)
 	}
@@ -214,17 +229,20 @@ func (o *authOptions) validate(setFlags map[string]bool) (AuthConfig, error) {
 	}
 
 	if o.SessionTTL < minSessionTTL || o.SessionTTL > maxSessionTTL {
-		return AuthConfig{}, fmt.Errorf("config: session-ttl %s out of range [%s, %s]", o.SessionTTL, minSessionTTL, maxSessionTTL)
+		return AuthConfig{}, fmt.Errorf("config: session-ttl %s out of range [%s, %s]", duration.Format(o.SessionTTL), duration.Format(minSessionTTL), duration.Format(maxSessionTTL))
 	}
 	if o.SessionIdleTTL < minSessionIdleTTL || o.SessionIdleTTL > o.SessionTTL {
-		return AuthConfig{}, fmt.Errorf("config: session-idle-ttl %s out of range [%s, %s]", o.SessionIdleTTL, minSessionIdleTTL, o.SessionTTL)
+		return AuthConfig{}, fmt.Errorf("config: session-idle-ttl %s out of range [%s, %s]", duration.Format(o.SessionIdleTTL), duration.Format(minSessionIdleTTL), duration.Format(o.SessionTTL))
 	}
 
 	if o.ResetTokenMaxTTL < minResetTokenTTL || o.ResetTokenMaxTTL > maxResetTokenTTL {
-		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [%s, %s]", o.ResetTokenMaxTTL, minResetTokenTTL, maxResetTokenTTL)
+		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [%s, %s]", duration.Format(o.ResetTokenMaxTTL), duration.Format(minResetTokenTTL), duration.Format(maxResetTokenTTL))
 	}
 	if o.ResetTokenTTL < minResetTokenTTL || o.ResetTokenTTL > o.ResetTokenMaxTTL {
-		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s out of range [%s, %s]", o.ResetTokenTTL, minResetTokenTTL, o.ResetTokenMaxTTL)
+		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s out of range [%s, %s]", duration.Format(o.ResetTokenTTL), duration.Format(minResetTokenTTL), duration.Format(o.ResetTokenMaxTTL))
+	}
+	if o.InviteTTL < minInviteTTL || o.InviteTTL > maxInviteTTL {
+		return AuthConfig{}, fmt.Errorf("config: invite-ttl %s out of range [%s, %s]", duration.Format(o.InviteTTL), duration.Format(minInviteTTL), duration.Format(maxInviteTTL))
 	}
 
 	if o.Argon2MaxConcurrent < 1 || o.Argon2MaxConcurrent > maxArgon2Concurrent {
@@ -254,6 +272,7 @@ func (o *authOptions) validate(setFlags map[string]bool) (AuthConfig, error) {
 		SessionIdleTTL:       o.SessionIdleTTL,
 		ResetTokenTTL:        o.ResetTokenTTL,
 		ResetTokenMaxTTL:     o.ResetTokenMaxTTL,
+		InviteTTL:            o.InviteTTL,
 		TrustedProxies:       trustedProxies,
 		Argon2MaxConcurrent:  o.Argon2MaxConcurrent,
 		PublicBaseURL:        publicBaseURL,
@@ -271,11 +290,18 @@ func LoadUserCLIAuthConfigFromEnv() (AuthConfig, error) {
 	if err != nil {
 		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_RESET_TOKEN_MAX_TTL: %w", err)
 	}
-	if resetMaxTTL < time.Minute || resetMaxTTL > maxResetTokenTTL {
-		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [1m, %s]", resetMaxTTL, maxResetTokenTTL)
+	if resetMaxTTL < minResetTokenTTL || resetMaxTTL > maxResetTokenTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-max-ttl %s out of range [%s, %s]", duration.Format(resetMaxTTL), duration.Format(minResetTokenTTL), duration.Format(maxResetTokenTTL))
 	}
-	if resetTTL < time.Minute || resetTTL > resetMaxTTL {
-		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s must be in [1m, reset-token-max-ttl (%s)]", resetTTL, resetMaxTTL)
+	if resetTTL < minResetTokenTTL || resetTTL > resetMaxTTL {
+		return AuthConfig{}, fmt.Errorf("config: reset-token-ttl %s must be in [%s, reset-token-max-ttl (%s)]", duration.Format(resetTTL), duration.Format(minResetTokenTTL), duration.Format(resetMaxTTL))
+	}
+	inviteTTL, err := envDurationOrDefault("MOMIJI_INVITE_TTL", defaultInviteTTL)
+	if err != nil {
+		return AuthConfig{}, fmt.Errorf("config: invalid MOMIJI_INVITE_TTL: %w", err)
+	}
+	if inviteTTL < minInviteTTL || inviteTTL > maxInviteTTL {
+		return AuthConfig{}, fmt.Errorf("config: invite-ttl %s out of range [%s, %s]", duration.Format(inviteTTL), duration.Format(minInviteTTL), duration.Format(maxInviteTTL))
 	}
 	argon2Max, err := envIntOrDefault("MOMIJI_ARGON2_MAX_CONCURRENT", defaultArgon2MaxConcurrent())
 	if err != nil {
@@ -291,6 +317,7 @@ func LoadUserCLIAuthConfigFromEnv() (AuthConfig, error) {
 	return AuthConfig{
 		ResetTokenTTL:       resetTTL,
 		ResetTokenMaxTTL:    resetMaxTTL,
+		InviteTTL:           inviteTTL,
 		Argon2MaxConcurrent: argon2Max,
 		PublicBaseURL:       publicBaseURL,
 	}, nil
@@ -582,7 +609,7 @@ func envDurationOrDefault(key string, fallback time.Duration) (time.Duration, er
 	if v == "" {
 		return fallback, nil
 	}
-	return time.ParseDuration(v)
+	return duration.Parse(v)
 }
 
 func envIntOrDefault(key string, fallback int) (int, error) {

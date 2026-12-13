@@ -736,7 +736,7 @@ func (s *Service) CreateInvite(ctx context.Context, actor authz.Principal, input
 	var expiresAt sql.NullInt64
 	var expiresAtPtr *int64
 	if !input.NoExpiry {
-		ttl := defaultInviteTTL
+		ttl := s.defaultInviteTTL()
 		if input.TTL != nil {
 			ttl = *input.TTL
 		}
@@ -823,15 +823,47 @@ func (s *Service) RevokeInvite(ctx context.Context, actor authz.Principal, invit
 	return nil
 }
 
-func (s *Service) resolveResetTTL(override *time.Duration, field string) (time.Duration, *ValidationIssue) {
-	ttl := s.cfg.ResetTokenTTL
-	if ttl <= 0 {
-		ttl = 30 * time.Minute
+// GetAdminConfig returns read-only administrative TTL bounds and registration policy defaults.
+func (s *Service) GetAdminConfig(_ context.Context, actor authz.Principal) (AdminConfig, error) {
+	if err := authz.CanManageUsers(actor); err != nil {
+		if authz.CanManageInvites(actor) != nil {
+			return AdminConfig{}, err
+		}
 	}
-	maxTTL := s.cfg.ResetTokenMaxTTL
+	resetTTL, resetMaxTTL := s.resetTTLBounds()
+	regMode := s.cfg.RegistrationMode
+	if regMode == "" {
+		regMode = "invite"
+	}
+	return AdminConfig{
+		ResetLinkDefaultTTL: resetTTL,
+		ResetLinkMaxTTL:     resetMaxTTL,
+		InviteDefaultTTL:    s.defaultInviteTTL(),
+		RegistrationMode:    regMode,
+	}, nil
+}
+
+func (s *Service) resetTTLBounds() (defaultTTL, maxTTL time.Duration) {
+	defaultTTL = s.cfg.ResetTokenTTL
+	if defaultTTL <= 0 {
+		defaultTTL = 30 * time.Minute
+	}
+	maxTTL = s.cfg.ResetTokenMaxTTL
 	if maxTTL <= 0 {
 		maxTTL = 24 * time.Hour
 	}
+	return defaultTTL, maxTTL
+}
+
+func (s *Service) defaultInviteTTL() time.Duration {
+	if s.cfg.InviteTTL > 0 {
+		return s.cfg.InviteTTL
+	}
+	return defaultInviteTTL
+}
+
+func (s *Service) resolveResetTTL(override *time.Duration, field string) (time.Duration, *ValidationIssue) {
+	ttl, maxTTL := s.resetTTLBounds()
 	if override != nil {
 		ttl = *override
 	}

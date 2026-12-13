@@ -20,6 +20,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/users"
+	"github.com/vulpeculaconst/momiji/pkg/duration"
 )
 
 type cliCommonFlags struct {
@@ -158,7 +159,7 @@ func runUserCreateCLI(ctx context.Context, args []string, stdin io.Reader, stdou
 	fs.BoolVar(&mustChangePassword, "must-change-password", false, "require password change on next login")
 	fs.BoolVar(&passwordStdin, "password-stdin", false, "read password from stdin (strips a single trailing newline)")
 	fs.BoolVar(&generateResetLink, "generate-reset-link", false, "generate a one-time reset link instead of setting a password")
-	fs.DurationVar(&ttlFlag, "ttl", 0, "optional reset link lifetime (e.g. 30m)")
+	fs.Var(duration.Flag(&ttlFlag), "ttl", "optional reset link lifetime (e.g. 30m, 24h, 5d)")
 	fs.StringVar(&publicBaseURL, "public-base-url", "", "optional public base URL for formatting reset link")
 
 	if err := fs.Parse(args); err != nil {
@@ -167,6 +168,12 @@ func runUserCreateCLI(ctx context.Context, args []string, stdin io.Reader, stdou
 		}
 		return err
 	}
+	ttlSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "ttl" {
+			ttlSet = true
+		}
+	})
 
 	role, err := authz.ParseGlobalRole(strings.TrimSpace(roleStr))
 	if err != nil {
@@ -194,7 +201,7 @@ func runUserCreateCLI(ctx context.Context, args []string, stdin io.Reader, stdou
 	}()
 
 	var ttlPtr *time.Duration
-	if ttlFlag > 0 {
+	if ttlSet {
 		ttlPtr = &ttlFlag
 	}
 
@@ -514,7 +521,7 @@ func runUserResetLinkCLI(ctx context.Context, args []string, stdout, stderr io.W
 	fs := flag.NewFlagSet("momiji user reset-link", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	registerCommonCLIFlags(fs, &common)
-	fs.DurationVar(&ttlFlag, "ttl", 0, "optional reset link lifetime (e.g. 30m)")
+	fs.Var(duration.Flag(&ttlFlag), "ttl", "optional reset link lifetime (e.g. 30m, 24h, 5d)")
 	fs.StringVar(&publicBaseURL, "public-base-url", "", "optional public base URL for formatting link")
 
 	target, err := parseTargetWithFlags(fs, args)
@@ -524,6 +531,12 @@ func runUserResetLinkCLI(ctx context.Context, args []string, stdout, stderr io.W
 		}
 		return err
 	}
+	ttlSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "ttl" {
+			ttlSet = true
+		}
+	})
 
 	database, svc, logger, err := openUserCLIService(ctx, common, true, false)
 	if err != nil {
@@ -540,7 +553,7 @@ func runUserResetLinkCLI(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	var ttlPtr *time.Duration
-	if ttlFlag > 0 {
+	if ttlSet {
 		ttlPtr = &ttlFlag
 	}
 	link, err := svc.CreateResetLink(ctx, authz.System("cli"), uid, ttlPtr, "cli", publicBaseURL)
@@ -555,7 +568,7 @@ func runUserInviteCreateCLI(ctx context.Context, args []string, stdout, stderr i
 	var common cliCommonFlags
 	roleStr := "user"
 	maxUses := 1
-	ttl := 168 * time.Hour
+	ttl := 7 * 24 * time.Hour
 	var noExpiry bool
 	var note string
 
@@ -564,7 +577,7 @@ func runUserInviteCreateCLI(ctx context.Context, args []string, stdout, stderr i
 	registerCommonCLIFlags(fs, &common)
 	fs.StringVar(&roleStr, "role", roleStr, "granted role (user, curator)")
 	fs.IntVar(&maxUses, "max-uses", maxUses, "maximum registrations allowed")
-	fs.DurationVar(&ttl, "ttl", ttl, "invite lifetime")
+	fs.Var(duration.Flag(&ttl), "ttl", "invite lifetime (e.g. 24h, 7d, 2w)")
 	fs.BoolVar(&noExpiry, "no-expiry", false, "do not expire invite")
 	fs.StringVar(&note, "note", "", "optional invite note")
 
@@ -574,13 +587,19 @@ func runUserInviteCreateCLI(ctx context.Context, args []string, stdout, stderr i
 		}
 		return err
 	}
+	ttlSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "ttl" {
+			ttlSet = true
+		}
+	})
 
 	role, err := authz.ParseGlobalRole(strings.TrimSpace(roleStr))
 	if err != nil {
 		return err
 	}
 
-	database, svc, logger, err := openUserCLIService(ctx, common, false, false)
+	database, svc, logger, err := openUserCLIService(ctx, common, true, false)
 	if err != nil {
 		return err
 	}
@@ -590,11 +609,16 @@ func runUserInviteCreateCLI(ctx context.Context, args []string, stdout, stderr i
 		}
 	}()
 
+	var ttlPtr *time.Duration
+	if ttlSet {
+		ttlPtr = &ttl
+	}
+
 	res, err := svc.CreateInvite(ctx, authz.System("cli"), users.CreateInviteInput{
 		GrantedRole: role,
 		Note:        note,
 		MaxUses:     &maxUses,
-		TTL:         &ttl,
+		TTL:         ttlPtr,
 		NoExpiry:    noExpiry,
 	})
 	if err != nil {

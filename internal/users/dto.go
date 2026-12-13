@@ -212,7 +212,7 @@ type CreateInviteInputDTO struct {
 	Body struct {
 		Role             string `json:"role,omitempty" enum:"user,curator" doc:"Role granted to registered user (default user)"`
 		MaxUses          *int   `json:"maxUses,omitempty" minimum:"1" maximum:"1000" doc:"Maximum uses (default 1)"`
-		ExpiresInSeconds *int64 `json:"expiresInSeconds,omitempty" minimum:"60" doc:"Lifetime in seconds (default 7 days)"`
+		ExpiresInSeconds *int64 `json:"expiresInSeconds,omitempty" minimum:"60" doc:"Lifetime in seconds (defaults to configured invite TTL)"`
 		NoExpiry         bool   `json:"noExpiry,omitempty" doc:"If true, invite does not expire"`
 		Note             string `json:"note,omitempty" maxLength:"500" doc:"Optional admin note"`
 	}
@@ -230,6 +230,19 @@ type CreateInviteOutput struct {
 // InvitePathInput identifies an invite by public ID.
 type InvitePathInput struct {
 	InviteID string `path:"inviteId" doc:"Opaque invite public ID"`
+}
+
+// AdminConfigDTO describes read-only administrative TTL bounds and registration policy defaults.
+type AdminConfigDTO struct {
+	ResetLinkDefaultTTLSeconds int64  `json:"resetLinkDefaultTtlSeconds" doc:"Default password reset link lifetime in seconds"`
+	ResetLinkMaxTTLSeconds     int64  `json:"resetLinkMaxTtlSeconds" doc:"Maximum allowed password reset link lifetime in seconds"`
+	InviteDefaultTTLSeconds    int64  `json:"inviteDefaultTtlSeconds" doc:"Default registration invite lifetime in seconds"`
+	RegistrationMode           string `json:"registrationMode" enum:"closed,invite,open" doc:"Current self-registration policy"`
+}
+
+// AdminConfigOutput wraps GET /api/v1/admin/config.
+type AdminConfigOutput struct {
+	Body AdminConfigDTO
 }
 
 func toMeProfileDTO(p Profile) MeProfileDTO {

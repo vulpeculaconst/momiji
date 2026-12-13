@@ -226,3 +226,11 @@ type CreateInviteResult struct {
 	Invite Invite
 	Link   GeneratedTokenLink
 }
+
+// AdminConfig exposes read-only administrative TTL bounds and registration policy defaults.
+type AdminConfig struct {
+	ResetLinkDefaultTTL time.Duration
+	ResetLinkMaxTTL     time.Duration
+	InviteDefaultTTL    time.Duration
+	RegistrationMode    string
+}
