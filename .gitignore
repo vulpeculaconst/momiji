@@ -10,7 +10,7 @@ build-errors.log
 docs/design/mocks/*/fonts/
 
 # Local SQLite databases
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm

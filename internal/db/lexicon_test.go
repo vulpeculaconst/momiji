@@ -141,12 +141,12 @@ func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
 		t.Fatalf("goose.NewProvider: %v", err)
 	}
 
-	// Roll back migration 00002 with foreign_keys(1) enabled.
-	if _, err := provider.DownTo(ctx, 1); err != nil {
-		t.Fatalf("provider.DownTo(1) failed under foreign_keys(1): %v", err)
+	// Roll back all migrations (00004..00002) with foreign_keys(1) enabled.
+	if _, err := provider.DownTo(ctx, 0); err != nil {
+		t.Fatalf("provider.DownTo(0) failed under foreign_keys(1): %v", err)
 	}
 
-	// smoke_notes (00001) must remain intact; lexicon tables must be gone.
+	// All lexicon tables must be gone after rolling back to version 0.
 	for _, table := range []string{
 		"lexicon_entries", "radicals", "radical_positions", "radical_translations",
 		"kanji", "radical_origin_kanji", "kanji_readings", "kanji_translations",
@@ -159,13 +159,13 @@ func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
 			t.Fatalf("check table %s: %v", table, err)
 		}
 		if count != 0 {
-			t.Fatalf("table %s still exists after DownTo(1)", table)
+			t.Fatalf("table %s still exists after DownTo(0)", table)
 		}
 	}
 
-	// Re-apply migration 00002 cleanly.
+	// Re-apply all migrations cleanly.
 	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up() after DownTo(1): %v", err)
+		t.Fatalf("provider.Up() after DownTo(0): %v", err)
 	}
 }
 

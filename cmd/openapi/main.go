@@ -15,7 +15,6 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
-	"github.com/vulpeculaconst/momiji/internal/smoke"
 )
 
 func main() {
@@ -32,7 +31,6 @@ func export(outPath string) error {
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 
-	smoke.NewHandler(nil, nil).Register(api)
 	radicals.NewHandler(nil, nil).Register(api)
 	kanji.NewHandler(nil, nil).Register(api)
 	jobs.NewHandler(nil, nil, false).Register(api)

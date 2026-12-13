@@ -122,9 +122,3 @@ type RadicalTranslation struct {
 	Name      string
 	Mnemonic  string
 }
-
-type SmokeNote struct {
-	ID        int64
-	Body      string
-	CreatedAt int64
-}

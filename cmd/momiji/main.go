@@ -23,7 +23,6 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
-	"github.com/vulpeculaconst/momiji/internal/smoke"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -163,7 +162,6 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		}
 	}
 
-	smokeHandler := smoke.NewHandler(smoke.NewService(database), logger)
 	radicalsHandler := radicals.NewHandler(radicals.NewService(database), logger)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database), logger)
 	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
@@ -177,7 +175,6 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		ExposeOpenAPI:  cfg.ExposeOpenAPI,
 		Logger:         logger,
 		RegisterAPI: func(api huma.API) {
-			smokeHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
 			jobsHandler.Register(api)

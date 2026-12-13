@@ -1,6 +1,8 @@
 package db
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -167,8 +169,11 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 	}
 
 	// Verify reader pool enforces query_only(1) and rejects writes.
-	if _, err := database.ReadQueries().CreateSmokeNote(ctx, "must fail on reader"); err == nil {
-		t.Fatal("ReadQueries().CreateSmokeNote unexpectedly succeeded on query_only reader pool")
+	if _, err := database.ReadQueries().CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+		PublicID: "reader-write-must-fail",
+		Kind:     "radical",
+	}); err == nil {
+		t.Fatal("ReadQueries().CreateLexiconEntry unexpectedly succeeded on query_only reader pool")
 	}
 
 	// Verify idempotent re-migration succeeds cleanly and reports 0 newly applied migrations.
@@ -196,13 +201,36 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 4 ||
-		applied[0] != "00001_init_smoke_notes.sql" ||
-		applied[1] != "00002_init_lexicon.sql" ||
-		applied[2] != "00003_init_jobs.sql" ||
-		applied[3] != "00004_lexicon_sync_sources.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00001_init_smoke_notes.sql 00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql]", applied)
+	if len(applied) != 3 ||
+		applied[0] != "00002_init_lexicon.sql" ||
+		applied[1] != "00003_init_jobs.sql" ||
+		applied[2] != "00004_lexicon_sync_sources.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql]", applied)
 	}
+}
+
+func insertTestRadical(ctx context.Context, q *sqlcgen.Queries, publicID, slug, char string, strokes int64) (sqlcgen.LexiconEntry, error) {
+	entry, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+		PublicID: publicID,
+		Kind:     "radical",
+	})
+	if err != nil {
+		return sqlcgen.LexiconEntry{}, err
+	}
+	var charNull sql.NullString
+	if char != "" {
+		charNull = sql.NullString{String: char, Valid: true}
+	}
+	if _, err := q.CreateRadical(ctx, sqlcgen.CreateRadicalParams{
+		ID:           entry.ID,
+		Slug:         slug,
+		Character:    charNull,
+		StrokeCount:  strokes,
+		JapaneseName: slug,
+	}); err != nil {
+		return sqlcgen.LexiconEntry{}, err
+	}
+	return entry, nil
 }
 
 func TestOpenMemorySinglePool(t *testing.T) {
@@ -219,19 +247,19 @@ func TestOpenMemorySinglePool(t *testing.T) {
 		_ = database.Close()
 		t.Fatalf("Migrate(): %v", err)
 	}
-	created, err := database.WriteQueries().CreateSmokeNote(ctx, "in-memory note")
+	created, err := insertTestRadical(ctx, database.WriteQueries(), "rad-mem-01", "fire", "火", 4)
 	if err != nil {
 		_ = database.Close()
-		t.Fatalf("CreateSmokeNote(): %v", err)
+		t.Fatalf("insertTestRadical(): %v", err)
 	}
-	notes, err := database.ReadQueries().ListSmokeNotes(ctx)
+	radicals, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 10})
 	if err != nil {
 		_ = database.Close()
-		t.Fatalf("ListSmokeNotes(): %v", err)
+		t.Fatalf("ListRadicals(): %v", err)
 	}
-	if len(notes) != 1 || notes[0].ID != created.ID || notes[0].Body != "in-memory note" {
+	if len(radicals) != 1 || radicals[0].ID != created.ID || radicals[0].PublicID != "rad-mem-01" || radicals[0].Slug != "fire" {
 		_ = database.Close()
-		t.Fatalf("unexpected notes from :memory: reader: %+v", notes)
+		t.Fatalf("unexpected radicals from :memory: reader: %+v", radicals)
 	}
 	if err := database.PingReader(ctx); err != nil {
 		_ = database.Close()
@@ -246,38 +274,38 @@ func TestOpenMemorySinglePool(t *testing.T) {
 	}
 }
 
-func TestSmokeNoteCRUDAndWriteTx(t *testing.T) {
+func TestLexiconEntryCRUDAndWriteTx(t *testing.T) {
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 
-	note1, err := database.WriteQueries().CreateSmokeNote(ctx, "漢字テスト")
+	entry1, err := insertTestRadical(ctx, database.WriteQueries(), "rad-01", "kanji-test", "漢", 13)
 	if err != nil {
-		t.Fatalf("CreateSmokeNote(1): %v", err)
+		t.Fatalf("insertTestRadical(1): %v", err)
 	}
-	if note1.ID <= 0 || note1.Body != "漢字テスト" || note1.CreatedAt <= 0 {
-		t.Fatalf("unexpected created note: %+v", note1)
+	if entry1.ID <= 0 || entry1.PublicID != "rad-01" || entry1.Kind != "radical" || entry1.CreatedAt <= 0 {
+		t.Fatalf("unexpected created lexicon entry: %+v", entry1)
 	}
 
-	note2, err := database.WriteQueries().CreateSmokeNote(ctx, "second note")
+	entry2, err := insertTestRadical(ctx, database.WriteQueries(), "rad-02", "water", "水", 4)
 	if err != nil {
-		t.Fatalf("CreateSmokeNote(2): %v", err)
+		t.Fatalf("insertTestRadical(2): %v", err)
 	}
 
-	notes, err := database.ReadQueries().ListSmokeNotes(ctx)
+	radicals, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 10})
 	if err != nil {
-		t.Fatalf("ListSmokeNotes(): %v", err)
+		t.Fatalf("ListRadicals(): %v", err)
 	}
-	if len(notes) != 2 {
-		t.Fatalf("len(notes) = %d, want 2", len(notes))
+	if len(radicals) != 2 {
+		t.Fatalf("len(radicals) = %d, want 2", len(radicals))
 	}
-	if notes[0].ID != note2.ID || notes[1].ID != note1.ID {
-		t.Fatalf("unexpected ordering (want DESC by id): %+v", notes)
+	if radicals[0].ID != entry1.ID || radicals[1].ID != entry2.ID {
+		t.Fatalf("unexpected ordering (want ASC by public_id): %+v", radicals)
 	}
 
 	// Test WriteTx rollback on error.
 	sentinel := errors.New("abort tx")
 	err = database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		if _, err := q.CreateSmokeNote(ctx, "should rollback"); err != nil {
+		if _, err := insertTestRadical(ctx, q, "rad-rollback", "rollback", "土", 3); err != nil {
 			return err
 		}
 		return sentinel
@@ -286,49 +314,59 @@ func TestSmokeNoteCRUDAndWriteTx(t *testing.T) {
 		t.Fatalf("WriteTx error = %v, want %v", err, sentinel)
 	}
 
-	notesAfterRollback, err := database.ReadQueries().ListSmokeNotes(ctx)
+	radicalsAfterRollback, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 10})
 	if err != nil {
-		t.Fatalf("ListSmokeNotes() after rollback: %v", err)
+		t.Fatalf("ListRadicals() after rollback: %v", err)
 	}
-	if len(notesAfterRollback) != 2 {
-		t.Fatalf("len(notes) after rollback = %d, want 2", len(notesAfterRollback))
+	if len(radicalsAfterRollback) != 2 {
+		t.Fatalf("len(radicals) after rollback = %d, want 2", len(radicalsAfterRollback))
 	}
 
 	// Test WriteTx commit.
 	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		_, err := q.CreateSmokeNote(ctx, "committed in tx")
+		_, err := insertTestRadical(ctx, q, "rad-03", "tree", "木", 4)
 		return err
 	}); err != nil {
 		t.Fatalf("WriteTx commit failed: %v", err)
 	}
 
-	rows, err := database.WriteQueries().DeleteSmokeNote(ctx, note1.ID)
+	rows, err := database.WriteQueries().DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
+		PublicID: entry1.PublicID,
+		Kind:     "radical",
+	})
 	if err != nil {
-		t.Fatalf("DeleteSmokeNote(existing): %v", err)
+		t.Fatalf("DeleteLexiconEntryByPublicID(existing): %v", err)
 	}
 	if rows != 1 {
-		t.Fatalf("DeleteSmokeNote(existing) rows = %d, want 1", rows)
+		t.Fatalf("DeleteLexiconEntryByPublicID(existing) rows = %d, want 1", rows)
 	}
 
-	// Deleting a missing ID returns 0 affected rows.
-	missingRows, err := database.WriteQueries().DeleteSmokeNote(ctx, 999999)
+	// Deleting a missing public_id returns 0 affected rows.
+	missingRows, err := database.WriteQueries().DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
+		PublicID: "rad-missing",
+		Kind:     "radical",
+	})
 	if err != nil {
-		t.Fatalf("DeleteSmokeNote(missing): %v", err)
+		t.Fatalf("DeleteLexiconEntryByPublicID(missing): %v", err)
 	}
 	if missingRows != 0 {
-		t.Fatalf("DeleteSmokeNote(missing) rows = %d, want 0", missingRows)
+		t.Fatalf("DeleteLexiconEntryByPublicID(missing) rows = %d, want 0", missingRows)
 	}
 
-	finalNotes, err := database.ReadQueries().ListSmokeNotes(ctx)
+	if _, err := database.ReadQueries().GetRadicalByPublicID(ctx, entry1.PublicID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("GetRadicalByPublicID(%q) after delete = %v, want sql.ErrNoRows", entry1.PublicID, err)
+	}
+
+	finalRadicals, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 10})
 	if err != nil {
-		t.Fatalf("ListSmokeNotes() final: %v", err)
+		t.Fatalf("ListRadicals() final: %v", err)
 	}
-	if len(finalNotes) != 2 {
-		t.Fatalf("len(finalNotes) = %d, want 2", len(finalNotes))
+	if len(finalRadicals) != 2 {
+		t.Fatalf("len(finalRadicals) = %d, want 2", len(finalRadicals))
 	}
-	for _, n := range finalNotes {
-		if n.ID == note1.ID {
-			t.Fatalf("deleted note %d still present", note1.ID)
+	for _, r := range finalRadicals {
+		if r.ID == entry1.ID {
+			t.Fatalf("deleted radical %d still present", entry1.ID)
 		}
 	}
 }
@@ -350,9 +388,11 @@ func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
 		go func(workerID int) {
 			defer wg.Done()
 			for i := range writesPerWriter {
-				body := fmt.Sprintf("worker-%d-note-%d", workerID, i)
+				publicID := fmt.Sprintf("w%02d-r%02d", workerID, i)
+				slug := fmt.Sprintf("slug-%02d-%02d", workerID, i)
+				strokes := int64((i % 10) + 1)
 				if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-					_, err := q.CreateSmokeNote(ctx, body)
+					_, err := insertTestRadical(ctx, q, publicID, slug, "", strokes)
 					return err
 				}); err != nil {
 					errCh <- fmt.Errorf("writer %d iter %d: %w", workerID, i, err)
@@ -367,7 +407,7 @@ func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
 		go func(readerID int) {
 			defer wg.Done()
 			for i := range readsPerReader {
-				if _, err := database.ReadQueries().ListSmokeNotes(ctx); err != nil {
+				if _, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 50}); err != nil {
 					errCh <- fmt.Errorf("reader %d iter %d: %w", readerID, i, err)
 					return
 				}
@@ -382,12 +422,12 @@ func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	notes, err := database.ReadQueries().ListSmokeNotes(ctx)
+	radicals, err := database.ReadQueries().ListRadicals(ctx, sqlcgen.ListRadicalsParams{Limit: 100})
 	if err != nil {
-		t.Fatalf("ListSmokeNotes(): %v", err)
+		t.Fatalf("ListRadicals(): %v", err)
 	}
 	wantTotal := writerCount * writesPerWriter
-	if len(notes) != wantTotal {
-		t.Fatalf("len(notes) = %d, want %d", len(notes), wantTotal)
+	if len(radicals) != wantTotal {
+		t.Fatalf("len(radicals) = %d, want %d", len(radicals), wantTotal)
 	}
 }
