@@ -6,13 +6,39 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/config"
 )
 
+func clearSyncEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"MOMIJI_ENABLE_JOBS_API",
+		"MOMIJI_SYNC_ON_STARTUP",
+		"MOMIJI_SYNC_SCOPE",
+		"MOMIJI_SYNC_MODE",
+		"MOMIJI_SYNC_SOURCE_DIR",
+		"MOMIJI_SYNC_KANJIDIC_URL",
+		"MOMIJI_SYNC_KRADFILE_URL",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
+func clearBaseEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"MOMIJI_ADDR",
+		"MOMIJI_DB_PATH",
+		"MOMIJI_LOG_LEVEL",
+		"MOMIJI_LOG_FORMAT",
+		"MOMIJI_STATIC_DIR",
+		"MOMIJI_EXPOSE_OPENAPI",
+		"MOMIJI_TRUSTED_ORIGINS",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
 func TestConfigLoadDefaultsAndValidation(t *testing.T) {
-	t.Setenv("MOMIJI_ADDR", "")
-	t.Setenv("MOMIJI_DB_PATH", "")
-	t.Setenv("MOMIJI_LOG_LEVEL", "")
-	t.Setenv("MOMIJI_LOG_FORMAT", "")
-	t.Setenv("MOMIJI_STATIC_DIR", "")
-	t.Setenv("MOMIJI_EXPOSE_OPENAPI", "")
+	clearBaseEnv(t)
+	clearSyncEnv(t)
 	t.Setenv("MOMIJI_TRUSTED_ORIGINS", " https://a.example , https://b.example ")
 
 	cfg, err := config.Load(nil)
@@ -33,6 +59,27 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	}
 	if len(cfg.TrustedOrigins) != 2 || cfg.TrustedOrigins[0] != "https://a.example" || cfg.TrustedOrigins[1] != "https://b.example" {
 		t.Errorf("TrustedOrigins = %v, want [https://a.example https://b.example]", cfg.TrustedOrigins)
+	}
+	if cfg.Sync.EnableJobsAPI {
+		t.Error("default Sync.EnableJobsAPI = true, want false")
+	}
+	if cfg.Sync.SyncOnStartup {
+		t.Error("default Sync.SyncOnStartup = true, want false")
+	}
+	if cfg.Sync.Scope != "standard" {
+		t.Errorf("default Sync.Scope = %q, want standard", cfg.Sync.Scope)
+	}
+	if cfg.Sync.Mode != "merge" {
+		t.Errorf("default Sync.Mode = %q, want merge", cfg.Sync.Mode)
+	}
+	if cfg.Sync.SourceDir != "" {
+		t.Errorf("default Sync.SourceDir = %q, want empty", cfg.Sync.SourceDir)
+	}
+	if cfg.Sync.KanjidicURL != "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz" {
+		t.Errorf("default Sync.KanjidicURL = %q", cfg.Sync.KanjidicURL)
+	}
+	if cfg.Sync.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
+		t.Errorf("default Sync.KradfileURL = %q", cfg.Sync.KradfileURL)
 	}
 
 	custom, err := config.Load([]string{"-log-format", "text", "-static-dir", "/tmp/dist", "-expose-openapi"})
@@ -67,8 +114,173 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	}
 }
 
+func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
+	clearBaseEnv(t)
+	clearSyncEnv(t)
+
+	t.Setenv("MOMIJI_ENABLE_JOBS_API", "true")
+	t.Setenv("MOMIJI_SYNC_ON_STARTUP", "true")
+	t.Setenv("MOMIJI_SYNC_SCOPE", " JOYO ")
+	t.Setenv("MOMIJI_SYNC_MODE", " Overwrite ")
+	t.Setenv("MOMIJI_SYNC_SOURCE_DIR", " /var/lib/momiji/lexicon ")
+	t.Setenv("MOMIJI_SYNC_KANJIDIC_URL", " https://mirror.example/kanjidic2.xml.gz ")
+	t.Setenv("MOMIJI_SYNC_KRADFILE_URL", " https://mirror.example/kradfile.gz ")
+
+	cfg, err := config.Load(nil)
+	if err != nil {
+		t.Fatalf("config.Load(sync env): %v", err)
+	}
+	if !cfg.Sync.EnableJobsAPI || !cfg.Sync.SyncOnStartup {
+		t.Errorf("expected EnableJobsAPI and SyncOnStartup true, got %+v", cfg.Sync)
+	}
+	if cfg.Sync.Scope != "joyo" || cfg.Sync.Mode != "overwrite" {
+		t.Errorf("unexpected Scope/Mode: %+v", cfg.Sync)
+	}
+	if cfg.Sync.SourceDir != "/var/lib/momiji/lexicon" {
+		t.Errorf("SourceDir = %q, want /var/lib/momiji/lexicon", cfg.Sync.SourceDir)
+	}
+	if cfg.Sync.KanjidicURL != "https://mirror.example/kanjidic2.xml.gz" {
+		t.Errorf("KanjidicURL = %q", cfg.Sync.KanjidicURL)
+	}
+	if cfg.Sync.KradfileURL != "https://mirror.example/kradfile.gz" {
+		t.Errorf("KradfileURL = %q", cfg.Sync.KradfileURL)
+	}
+
+	flagCfg, err := config.Load([]string{
+		"--enable-jobs-api=false",
+		"--sync-on-startup=false",
+		"--sync-scope", "all",
+		"--sync-mode", "merge",
+		"--sync-source-dir", "",
+		"--sync-kanjidic-url", " https://cdn.example/k.xml.gz ",
+		"--sync-kradfile-url", " https://cdn.example/krad.gz ",
+	})
+	if err != nil {
+		t.Fatalf("config.Load(sync flags): %v", err)
+	}
+	if flagCfg.Sync.EnableJobsAPI || flagCfg.Sync.SyncOnStartup {
+		t.Errorf("expected EnableJobsAPI and SyncOnStartup false, got %+v", flagCfg.Sync)
+	}
+	if flagCfg.Sync.Scope != "all" || flagCfg.Sync.Mode != "merge" || flagCfg.Sync.SourceDir != "" {
+		t.Errorf("unexpected sync flag overrides: %+v", flagCfg.Sync)
+	}
+	if flagCfg.Sync.KanjidicURL != "https://cdn.example/k.xml.gz" || flagCfg.Sync.KradfileURL != "https://cdn.example/krad.gz" {
+		t.Errorf("unexpected sync URL overrides: %+v", flagCfg.Sync)
+	}
+}
+
+func TestConfigLoadSyncValidation(t *testing.T) {
+	t.Run("invalid bool env and CLI override", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		t.Setenv("MOMIJI_ENABLE_JOBS_API", "notabool")
+		if _, err := config.Load(nil); err == nil {
+			t.Fatal("expected error for invalid MOMIJI_ENABLE_JOBS_API")
+		}
+		cfg, err := config.Load([]string{"--enable-jobs-api"})
+		if err != nil {
+			t.Fatalf("config.Load(--enable-jobs-api override): %v", err)
+		}
+		if !cfg.Sync.EnableJobsAPI {
+			t.Error("expected EnableJobsAPI=true when flag overrides invalid env")
+		}
+
+		clearSyncEnv(t)
+		t.Setenv("MOMIJI_SYNC_ON_STARTUP", "notabool")
+		if _, err := config.Load(nil); err == nil {
+			t.Fatal("expected error for invalid MOMIJI_SYNC_ON_STARTUP")
+		}
+		cfg, err = config.Load([]string{"--sync-on-startup=false"})
+		if err != nil {
+			t.Fatalf("config.Load(--sync-on-startup=false override): %v", err)
+		}
+		if cfg.Sync.SyncOnStartup {
+			t.Error("expected SyncOnStartup=false when flag overrides invalid env")
+		}
+	})
+
+	t.Run("invalid scope and mode", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		for _, scope := range []string{"n5", "invalid", "jinmeiyo"} {
+			if _, err := config.Load([]string{"--sync-scope", scope}); err == nil {
+				t.Errorf("expected error for invalid sync-scope %q", scope)
+			}
+		}
+		for _, mode := range []string{"replace", "upsert", "invalid"} {
+			if _, err := config.Load([]string{"--sync-mode", mode}); err == nil {
+				t.Errorf("expected error for invalid sync-mode %q", mode)
+			}
+		}
+		for _, scope := range []string{"joyo", "standard", "all"} {
+			cfg, err := config.Load([]string{"--sync-scope", scope})
+			if err != nil {
+				t.Fatalf("expected valid scope %q, got error: %v", scope, err)
+			}
+			if cfg.Sync.Scope != scope {
+				t.Errorf("Scope = %q, want %q", cfg.Sync.Scope, scope)
+			}
+		}
+		for _, mode := range []string{"merge", "overwrite"} {
+			cfg, err := config.Load([]string{"--sync-mode", mode})
+			if err != nil {
+				t.Fatalf("expected valid mode %q, got error: %v", mode, err)
+			}
+			if cfg.Sync.Mode != mode {
+				t.Errorf("Mode = %q, want %q", cfg.Sync.Mode, mode)
+			}
+		}
+	})
+
+	t.Run("URL SSRF validation and local SourceDir bypass", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		badURLs := []string{
+			"http://www.edrdg.org/kanjidic/kanjidic2.xml.gz",
+			"file:///etc/passwd",
+			"ftp://ftp.edrdg.org/pub/Nihongo/kradfile.gz",
+			"https:///kanjidic2.xml.gz",
+			"https://:8443/kanjidic2.xml.gz",
+			"",
+			"://malformed",
+		}
+		for _, u := range badURLs {
+			if _, err := config.Load([]string{"--sync-kanjidic-url", u}); err == nil {
+				t.Errorf("expected error for kanjidic URL %q when SourceDir is empty", u)
+			}
+			if _, err := config.Load([]string{"--sync-kradfile-url", u}); err == nil {
+				t.Errorf("expected error for kradfile URL %q when SourceDir is empty", u)
+			}
+		}
+
+		// Local SourceDir bypasses HTTPS URL requirement.
+		cfg, err := config.Load([]string{
+			"--sync-source-dir", " ./testdata/lexicon ",
+			"--sync-kanjidic-url", "http://insecure.local/kanjidic2.xml.gz",
+			"--sync-kradfile-url", "file:///tmp/kradfile.gz",
+		})
+		if err != nil {
+			t.Fatalf("expected local SourceDir bypass to succeed, got: %v", err)
+		}
+		if cfg.Sync.SourceDir != "./testdata/lexicon" {
+			t.Errorf("SourceDir = %q, want ./testdata/lexicon", cfg.Sync.SourceDir)
+		}
+		if cfg.Sync.KanjidicURL != "http://insecure.local/kanjidic2.xml.gz" {
+			t.Errorf("KanjidicURL = %q", cfg.Sync.KanjidicURL)
+		}
+		if cfg.Sync.KradfileURL != "file:///tmp/kradfile.gz" {
+			t.Errorf("KradfileURL = %q", cfg.Sync.KradfileURL)
+		}
+	})
+}
+
 func TestConfigLoadShowVersionSkipsValidation(t *testing.T) {
 	t.Setenv("MOMIJI_EXPOSE_OPENAPI", "invalid")
+	t.Setenv("MOMIJI_ENABLE_JOBS_API", "invalid")
+	t.Setenv("MOMIJI_SYNC_ON_STARTUP", "invalid")
 	t.Setenv("MOMIJI_LOG_FORMAT", "invalid")
 	t.Setenv("MOMIJI_LOG_LEVEL", "invalid")
 
@@ -81,4 +293,117 @@ func TestConfigLoadShowVersionSkipsValidation(t *testing.T) {
 			t.Errorf("config.Load(%v).ShowVersion = false, want true", args)
 		}
 	}
+}
+
+func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		cfg, err := config.LoadSync(nil)
+		if err != nil {
+			t.Fatalf("config.LoadSync(defaults): %v", err)
+		}
+		if cfg.DBPath != "./data/momiji.db" {
+			t.Errorf("DBPath = %q, want ./data/momiji.db", cfg.DBPath)
+		}
+		if cfg.LogLevel != "info" || cfg.LogFormat != "json" {
+			t.Errorf("LogLevel/Format = %q/%q, want info/json", cfg.LogLevel, cfg.LogFormat)
+		}
+		if cfg.Scope != "standard" || cfg.Mode != "merge" || cfg.SourceDir != "" {
+			t.Errorf("unexpected sync defaults: %+v", cfg)
+		}
+		if cfg.KanjidicURL != "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz" {
+			t.Errorf("KanjidicURL = %q", cfg.KanjidicURL)
+		}
+		if cfg.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
+			t.Errorf("KradfileURL = %q", cfg.KradfileURL)
+		}
+		if cfg.Force {
+			t.Error("default Force = true, want false")
+		}
+	})
+
+	t.Run("env and flag overrides", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		t.Setenv("MOMIJI_DB_PATH", "/tmp/env.db")
+		t.Setenv("MOMIJI_LOG_LEVEL", "debug")
+		t.Setenv("MOMIJI_LOG_FORMAT", "text")
+		t.Setenv("MOMIJI_SYNC_SCOPE", "joyo")
+		t.Setenv("MOMIJI_SYNC_MODE", "overwrite")
+		t.Setenv("MOMIJI_SYNC_SOURCE_DIR", "/tmp/src")
+		t.Setenv("MOMIJI_SYNC_KANJIDIC_URL", "https://env.example/k.xml.gz")
+		t.Setenv("MOMIJI_SYNC_KRADFILE_URL", "https://env.example/krad.gz")
+
+		envCfg, err := config.LoadSync(nil)
+		if err != nil {
+			t.Fatalf("config.LoadSync(env): %v", err)
+		}
+		if envCfg.DBPath != "/tmp/env.db" || envCfg.LogLevel != "debug" || envCfg.LogFormat != "text" {
+			t.Errorf("unexpected env DB/Log config: %+v", envCfg)
+		}
+		if envCfg.Scope != "joyo" || envCfg.Mode != "overwrite" || envCfg.SourceDir != "/tmp/src" {
+			t.Errorf("unexpected env sync config: %+v", envCfg)
+		}
+
+		flagCfg, err := config.LoadSync([]string{
+			"--db", "/tmp/flag.db",
+			"--log-level", "warn",
+			"--log-format", "json",
+			"--scope", "all",
+			"--mode", "merge",
+			"--source-dir", "",
+			"--kanjidic-url", "https://flag.example/k.xml.gz",
+			"--kradfile-url", "https://flag.example/krad.gz",
+			"--force",
+		})
+		if err != nil {
+			t.Fatalf("config.LoadSync(flags): %v", err)
+		}
+		if flagCfg.DBPath != "/tmp/flag.db" || flagCfg.LogLevel != "warn" || flagCfg.LogFormat != "json" {
+			t.Errorf("unexpected flag DB/Log config: %+v", flagCfg)
+		}
+		if flagCfg.Scope != "all" || flagCfg.Mode != "merge" || flagCfg.SourceDir != "" || !flagCfg.Force {
+			t.Errorf("unexpected flag sync config: %+v", flagCfg)
+		}
+		if flagCfg.KanjidicURL != "https://flag.example/k.xml.gz" || flagCfg.KradfileURL != "https://flag.example/krad.gz" {
+			t.Errorf("unexpected flag URLs: %+v", flagCfg)
+		}
+	})
+
+	t.Run("validation and SourceDir bypass", func(t *testing.T) {
+		clearBaseEnv(t)
+		clearSyncEnv(t)
+
+		invalidArgs := [][]string{
+			{"--db", " "},
+			{"--log-level", "trace"},
+			{"--log-format", "yaml"},
+			{"--scope", "invalid"},
+			{"--mode", "invalid"},
+			{"--kanjidic-url", "http://example.com/k.xml.gz"},
+			{"--kanjidic-url", "file:///etc/passwd"},
+			{"--kradfile-url", "http://example.com/krad.gz"},
+			{"--kradfile-url", "file:///etc/passwd"},
+		}
+		for _, args := range invalidArgs {
+			if _, err := config.LoadSync(args); err == nil {
+				t.Errorf("config.LoadSync(%v) succeeded, want error", args)
+			}
+		}
+
+		localCfg, err := config.LoadSync([]string{
+			"--source-dir", " /opt/lexicon ",
+			"--kanjidic-url", "file:///ignored/when/local",
+			"--kradfile-url", "http://ignored.local/krad",
+		})
+		if err != nil {
+			t.Fatalf("config.LoadSync(local SourceDir): %v", err)
+		}
+		if localCfg.SourceDir != "/opt/lexicon" {
+			t.Errorf("SourceDir = %q, want /opt/lexicon", localCfg.SourceDir)
+		}
+	})
 }

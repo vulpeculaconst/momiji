@@ -8,6 +8,22 @@ import (
 	"database/sql"
 )
 
+type JobRun struct {
+	ID              int64
+	PublicID        string
+	JobType         string
+	Trigger         string
+	Status          string
+	ProgressStage   string
+	ProgressCurrent int64
+	ProgressTotal   int64
+	ParamsJson      string
+	ResultJson      string
+	ErrorMessage    string
+	StartedAt       int64
+	FinishedAt      sql.NullInt64
+}
+
 type Kanji struct {
 	ID              int64
 	Kind            string
@@ -68,6 +84,15 @@ type LexiconEntryTag struct {
 	EntryID int64
 	Key     string
 	Value   string
+}
+
+type LexiconSyncSource struct {
+	SourceKey     string
+	SourceUrl     string
+	Etag          string
+	LastModified  string
+	ContentSha256 string
+	SyncedAt      int64
 }
 
 type Radical struct {

@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List job runs
+         * @description Returns job runs matching optional type and status filters ordered newest-first.
+         */
+        get: operations["listJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get job run
+         * @description Returns the current state, progress, parameters, and result of a single job run.
+         */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{jobId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel job run
+         * @description Requests cancellation of an actively running job when the jobs API is enabled.
+         */
+        post: operations["cancelJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kanji": {
         parameters: {
             query?: never;
@@ -54,6 +114,46 @@ export interface paths {
          * @description Partially updates a kanji's scalar fields and/or atomically replaces provided nested collections.
          */
         patch: operations["patchKanji"];
+        trace?: never;
+    };
+    "/api/v1/lexicon/attributions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List lexicon attributions
+         * @description Returns licensing, provenance, adaptation, and sync-status metadata for Momiji lexicon sources.
+         */
+        get: operations["listLexiconAttributions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lexicon/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start lexicon sync
+         * @description Starts an asynchronous lexicon synchronization job using server-configured sources.
+         */
+        post: operations["startLexiconSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/radicals": {
@@ -166,6 +266,40 @@ export interface components {
             /** @description Server request ID for log correlation */
             requestId?: string;
         };
+        AttributionDTO: {
+            /** @description Whether this source is active in the database */
+            active: boolean;
+            /** @description Adaptations performed by Momiji on the source dataset */
+            adaptations: string[];
+            /** @description Copyright holder or authoring project */
+            holder: string;
+            /** @description Unique source identifier */
+            key: string;
+            /** @description SPDX or short license name */
+            license: string;
+            /** @description Canonical license URL */
+            licenseUrl: string;
+            /** @description Dataset or catalog display name */
+            name: string;
+            /** @description Required attribution and copyright notice */
+            notice: string;
+            /** @description Upstream source or licence documentation URL */
+            sourceUrl: string;
+            /**
+             * Format: date-time
+             * @description Last successful sync timestamp in UTC ISO-8601 format
+             */
+            syncedAt?: string | null;
+        };
+        AttributionListDTO: {
+            /** @description Lexicon source attributions */
+            items: components["schemas"]["AttributionDTO"][];
+            /**
+             * Format: int64
+             * @description Total number of attribution entries
+             */
+            total: number;
+        };
         CreateKanjiBody: {
             /** @description Single UTF-8 kanji character */
             character: string;
@@ -250,6 +384,67 @@ export interface components {
             name: string;
             /** @description Radical ASCII slug */
             slug: string;
+        };
+        JobListDTO: {
+            /** @description Job runs ordered newest-first */
+            items: components["schemas"]["JobRunDTO"][];
+            /**
+             * Format: int64
+             * @description Total number of matching job runs
+             */
+            total: number;
+        };
+        JobProgressDTO: {
+            /**
+             * Format: int64
+             * @description Processed item count
+             */
+            current: number;
+            /** @description Current execution stage */
+            stage: string;
+            /**
+             * Format: int64
+             * @description Total item count (0 when indeterminate)
+             */
+            total: number;
+        };
+        JobRunDTO: {
+            /** @description Failure or cancellation message, if any */
+            errorMessage?: string;
+            /**
+             * Format: date-time
+             * @description Completion timestamp in UTC ISO-8601 format
+             */
+            finishedAt?: string | null;
+            /** @description Public job run identifier */
+            id: string;
+            /** @description Job parameters */
+            params: {
+                [key: string]: unknown;
+            };
+            /** @description Latest progress snapshot */
+            progress: components["schemas"]["JobProgressDTO"];
+            /** @description Job result payload */
+            result: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: date-time
+             * @description Start timestamp in UTC ISO-8601 format
+             */
+            startedAt: string;
+            /**
+             * @description Current lifecycle status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed" | "canceled";
+            /**
+             * @description How the job run was initiated
+             * @enum {string}
+             */
+            trigger: "cli" | "api" | "startup" | "schedule";
+            /** @description Job type identifier */
+            type: string;
         };
         KangxiRadicalRefDTO: {
             /** @description Optional Unicode character */
@@ -802,6 +997,62 @@ export interface components {
              */
             strokeCount: number;
         };
+        StartSyncBody: {
+            /** @description Bypass conditional HTTP caching and force re-sync */
+            force?: boolean;
+            /**
+             * @description How synced data interacts with existing entries (defaults to merge)
+             * @enum {string}
+             */
+            mode?: "merge" | "overwrite";
+            /**
+             * @description Subset of kanji to import (defaults to standard)
+             * @enum {string}
+             */
+            scope?: "joyo" | "standard" | "all";
+        };
+        SyncJobDTO: {
+            /** @description Job run public identifier */
+            id: string;
+            /** @description Normalized sync parameters */
+            params: components["schemas"]["SyncParamsDTO"];
+            /**
+             * Format: date-time
+             * @description Job start timestamp in UTC ISO-8601 format
+             */
+            startedAt: string;
+            /**
+             * @description Current job execution status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed" | "canceled";
+            /**
+             * @description Initiating trigger
+             * @enum {string}
+             */
+            trigger: "cli" | "api" | "startup" | "schedule";
+            /** @description Job type identifier */
+            type: string;
+        };
+        SyncParamsDTO: {
+            /** @description Whether conditional caching was bypassed */
+            force: boolean;
+            /**
+             * @description Merge strategy applied to existing entries
+             * @enum {string}
+             */
+            mergeMode: "merge" | "overwrite";
+            /**
+             * @description Subset of kanji targeted by this sync
+             * @enum {string}
+             */
+            scope: "joyo" | "standard" | "all";
+            /**
+             * @description Source loading mode (remote or local)
+             * @enum {string}
+             */
+            sourceMode: "remote" | "local";
+        };
         ValidationIssue: {
             /** @description Machine-readable issue code for client localization */
             code: string;
@@ -821,6 +1072,196 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listJobs: {
+        parameters: {
+            query?: {
+                /** @description Filter by exact job type */
+                type?: string;
+                /** @description Filter by job run status */
+                status?: "running" | "succeeded" | "failed" | "canceled";
+                /** @description Maximum number of job runs to return (1-100) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public job run identifier */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRunDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    cancelJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public job run identifier */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRunDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listKanji: {
         parameters: {
             query?: {
@@ -1144,6 +1585,123 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listLexiconAttributions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributionListDTO"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    startLexiconSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartSyncBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncJobDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

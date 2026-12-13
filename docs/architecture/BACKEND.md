@@ -16,14 +16,20 @@ tools.mod             -> Isolated CLI dev tools (air, sqlc, goose)
 golangci-lint.mod     -> Isolated golangci-lint v2 tool module
 .golangci.yml         -> Linter, formatter (gofumpt/goimports), and depguard boundary config
 api/openapi.yaml      -> Committed OpenAPI 3.1 contract exported by cmd/openapi
-cmd/momiji/main.go    -> Composition root: --version flag, loads config, opens DB, mounts API + SPA, runs http.Server
+cmd/momiji/main.go    -> Composition root: --version flag, `sync` CLI subcommand, loads config, opens DB, mounts API + SPA, runs http.Server
 cmd/openapi/main.go   -> Deterministic OpenAPI 3.1 exporter (registers Huma routes with nil services)
 pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero internal/* or Huma imports; adapter in pkg/apierr/humaerr)
+pkg/jobs/             -> App-agnostic, stdlib-only job runner, single-flight orchestration, and job_id context log propagation
+pkg/publicid/         -> Opaque URL-safe alphanumeric public ID generator and validator
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
-  config/             -> Typed configuration from environment variables and CLI flags (including -version/--version)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations, sqlc queries & codegen
+  config/             -> Typed configuration from environment variables and CLI flags (including -version/--version and sync)
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00001`..`00004`), sqlc queries & codegen
+  jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
+  radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
+  kanji/              -> Kanji vertical slice
+  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
   server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF), Huma setup, /healthz, SPA/PWA handler
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)
 ```

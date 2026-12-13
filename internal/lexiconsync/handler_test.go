@@ -1,0 +1,266 @@
+package lexiconsync
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vulpeculaconst/momiji/internal/server"
+	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
+)
+
+type blockingSourceLoader struct {
+	t       *testing.T
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSourceLoader) Load(ctx context.Context, _ SourceConfig, _ map[string]CachedSource, _ bool) (map[string]FetchedSource, error) {
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+
+	select {
+	case <-b.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+
+	kd := []byte(syncSampleKANJIDIC2XML)
+	kr := encodeEUCJP(b.t, syncSampleKRADFILE)
+	return map[string]FetchedSource{
+		SourceKeyKanjidic2: {Key: SourceKeyKanjidic2, URL: "https://example.test/kanjidic2.xml.gz", SHA256: sha256Hex(kd), Data: kd},
+		SourceKeyKradfile:  {Key: SourceKeyKradfile, URL: "https://example.test/kradfile.gz", SHA256: sha256Hex(kr), Data: kr},
+	}, nil
+}
+
+func newLexiconSyncTestServer(t *testing.T, svc *Service, enableJobsAPI bool) http.Handler {
+	t.Helper()
+	logger := slog.New(slog.DiscardHandler)
+	h := NewHandler(svc, logger, enableJobsAPI)
+	srv, err := server.NewServer(server.Options{
+		Logger:      logger,
+		RegisterAPI: h.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+	return srv
+}
+
+func TestHandler_StartSyncDisabledReturns403(t *testing.T) {
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{}, nil)
+	httpHandler := newLexiconSyncTestServer(t, svc, false)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST /api/v1/lexicon/sync when disabled = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	var errResp struct {
+		Code      string `json:"code"`
+		RequestID string `json:"requestId"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("unmarshal 403: %v", err)
+	}
+	if errResp.Code != "jobs.api_disabled" || len(errResp.RequestID) != 32 {
+		t.Fatalf("unexpected 403 payload: %+v", errResp)
+	}
+}
+
+func TestHandler_StartSyncValidationAndRejectsURLOverrides(t *testing.T) {
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{}, nil)
+	httpHandler := newLexiconSyncTestServer(t, svc, true)
+
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "invalid scope", body: `{"scope":"invalid"}`},
+		{name: "invalid mode", body: `{"mode":"replace"}`},
+		{name: "unknown kanjidicUrl field", body: `{"kanjidicUrl":"https://evil.example/k.xml"}`},
+		{name: "unknown kradfileUrl field", body: `{"kradfileUrl":"https://evil.example/r.gz"}`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+			rec := httptest.NewRecorder()
+			httpHandler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s status = %d, want 422; body=%s", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	// Malformed JSON -> 400.
+	badJSONReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{"scope":`))
+	badJSONReq.Header.Set("Content-Type", "application/json")
+	badJSONReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	badJSONRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(badJSONRec, badJSONReq)
+	if badJSONRec.Code != http.StatusBadRequest {
+		t.Fatalf("malformed JSON status = %d, want 400; body=%s", badJSONRec.Code, badJSONRec.Body.String())
+	}
+
+	// Non-JSON Content-Type -> 415.
+	ctReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`scope=joyo`))
+	ctReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ctReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	ctRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(ctRec, ctReq)
+	if ctRec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("non-JSON Content-Type status = %d, want 415; body=%s", ctRec.Code, ctRec.Body.String())
+	}
+}
+
+func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	blocker := &blockingSourceLoader{
+		t:       t,
+		started: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
+	svc := NewService(database, runner, SourceConfig{
+		KanjidicURL: "https://example.test/kanjidic2.xml.gz",
+		KradfileURL: "https://example.test/kradfile.gz",
+	}, blocker, nil)
+	httpHandler := newLexiconSyncTestServer(t, svc, true)
+
+	// 1. GET /api/v1/lexicon/attributions before sync: builtin active=true, EDRDG active=false.
+	attrReq := httptest.NewRequest(http.MethodGet, "/api/v1/lexicon/attributions", nil)
+	attrRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(attrRec, attrReq)
+	if attrRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/lexicon/attributions = %d, want 200; body=%s", attrRec.Code, attrRec.Body.String())
+	}
+	var beforeAttr AttributionListDTO
+	if err := json.Unmarshal(attrRec.Body.Bytes(), &beforeAttr); err != nil {
+		t.Fatalf("unmarshal attributions before sync: %v", err)
+	}
+	if beforeAttr.Total != 3 || len(beforeAttr.Items) != 3 {
+		t.Fatalf("expected 3 attributions, got %+v", beforeAttr)
+	}
+	byKey := make(map[string]AttributionDTO, 3)
+	for _, item := range beforeAttr.Items {
+		byKey[item.Key] = item
+	}
+	if !byKey[SourceKeyRadicalsBuiltin].Active || byKey[SourceKeyRadicalsBuiltin].SyncedAt != nil {
+		t.Fatalf("unexpected builtin attribution before sync: %+v", byKey[SourceKeyRadicalsBuiltin])
+	}
+	if byKey[SourceKeyKanjidic2].Active || byKey[SourceKeyKanjidic2].SyncedAt != nil || byKey[SourceKeyKanjidic2].License != "CC BY-SA 4.0" {
+		t.Fatalf("unexpected kanjidic2 attribution before sync: %+v", byKey[SourceKeyKanjidic2])
+	}
+	if byKey[SourceKeyKradfile].Active || byKey[SourceKeyKradfile].SyncedAt != nil {
+		t.Fatalf("unexpected kradfile attribution before sync: %+v", byKey[SourceKeyKradfile])
+	}
+
+	// 2. POST /api/v1/lexicon/sync -> 202 Accepted + Location: /api/v1/jobs/{jobId}.
+	startReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{"scope":"joyo","mode":"overwrite","force":true}`))
+	startReq.Header.Set("Content-Type", "application/json")
+	startReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	startRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(startRec, startReq)
+	if startRec.Code != http.StatusAccepted {
+		t.Fatalf("POST /api/v1/lexicon/sync = %d, want 202; body=%s", startRec.Code, startRec.Body.String())
+	}
+
+	var startedDTO SyncJobDTO
+	if err := json.Unmarshal(startRec.Body.Bytes(), &startedDTO); err != nil {
+		t.Fatalf("unmarshal 202 body: %v", err)
+	}
+	wantLoc := "/api/v1/jobs/" + startedDTO.ID
+	if loc := startRec.Header().Get("Location"); loc != wantLoc {
+		t.Fatalf("Location = %q, want %q", loc, wantLoc)
+	}
+	if startedDTO.ID == "" ||
+		startedDTO.Type != JobTypeLexiconSync ||
+		startedDTO.Trigger != string(pkgjobs.TriggerAPI) ||
+		startedDTO.Status != string(pkgjobs.StatusRunning) ||
+		startedDTO.Params.Scope != "joyo" ||
+		startedDTO.Params.MergeMode != "overwrite" ||
+		!startedDTO.Params.Force ||
+		startedDTO.Params.SourceMode != "remote" ||
+		startedDTO.StartedAt.IsZero() {
+		t.Fatalf("unexpected started job DTO: %+v", startedDTO)
+	}
+
+	// Wait until background worker enters Load so we deterministically exercise concurrent conflict.
+	select {
+	case <-blocker.started:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for async sync worker to start")
+	}
+
+	// 3. Concurrent POST /api/v1/lexicon/sync -> 409 jobs.already_running.
+	dupReq := httptest.NewRequest(http.MethodPost, "/api/v1/lexicon/sync", strings.NewReader(`{}`))
+	dupReq.Header.Set("Content-Type", "application/json")
+	dupReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	dupRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(dupRec, dupReq)
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("concurrent POST /api/v1/lexicon/sync = %d, want 409; body=%s", dupRec.Code, dupRec.Body.String())
+	}
+	var conflictErr struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(dupRec.Body.Bytes(), &conflictErr); err != nil || conflictErr.Code != "jobs.already_running" {
+		t.Fatalf("unexpected 409 payload: %s", dupRec.Body.String())
+	}
+
+	// Release worker and wait for job completion.
+	close(blocker.release)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		run, getErr := runner.Get(ctx, startedDTO.ID)
+		if getErr == nil && run.Status == pkgjobs.StatusSucceeded {
+			break
+		}
+		if getErr == nil && run.Status == pkgjobs.StatusFailed {
+			t.Fatalf("sync job failed: %s", run.ErrorMessage)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	finalRun, err := runner.Get(ctx, startedDTO.ID)
+	if err != nil || finalRun.Status != pkgjobs.StatusSucceeded {
+		t.Fatalf("final job state = (%+v, %v), want succeeded", finalRun, err)
+	}
+
+	// 4. GET /api/v1/lexicon/attributions after sync: all 3 Active=true with SyncedAt populated.
+	afterReq := httptest.NewRequest(http.MethodGet, "/api/v1/lexicon/attributions", nil)
+	afterRec := httptest.NewRecorder()
+	httpHandler.ServeHTTP(afterRec, afterReq)
+	if afterRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/lexicon/attributions after sync = %d, want 200", afterRec.Code)
+	}
+	var afterAttr AttributionListDTO
+	if err := json.Unmarshal(afterRec.Body.Bytes(), &afterAttr); err != nil {
+		t.Fatalf("unmarshal attributions after sync: %v", err)
+	}
+	for _, item := range afterAttr.Items {
+		if !item.Active || item.SyncedAt == nil || item.SyncedAt.IsZero() {
+			t.Fatalf("expected active attribution with SyncedAt after sync: %+v", item)
+		}
+	}
+}

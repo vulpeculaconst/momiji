@@ -3,18 +3,24 @@ package server
 import (
 	"context"
 	"log/slog"
+
+	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 )
 
-const requestIDAttrKey = "request_id"
+const (
+	requestIDAttrKey = "request_id"
+	jobIDAttrKey     = "job_id"
+)
 
 type contextLogHandler struct {
 	next     slog.Handler
 	hasReqID bool
+	hasJobID bool
 }
 
 // NewContextLogHandler wraps next so every *Context log record emitted while a
-// request ID is present in ctx automatically carries a "request_id" attribute
-// without duplicating one when already set.
+// request ID or job ID is present in ctx automatically carries "request_id"
+// and/or "job_id" attributes without duplicating keys when already set.
 func NewContextLogHandler(next slog.Handler) slog.Handler {
 	if next == nil {
 		next = slog.Default().Handler()
@@ -26,7 +32,7 @@ func NewContextLogHandler(next slog.Handler) slog.Handler {
 }
 
 // EnsureContextLogger guarantees logger automatically propagates request_id
-// from context.Context. If logger is nil, slog.Default() is wrapped.
+// and job_id from context.Context. If logger is nil, slog.Default() is wrapped.
 func EnsureContextLogger(logger *slog.Logger) *slog.Logger {
 	if logger == nil {
 		logger = slog.Default()
@@ -42,20 +48,34 @@ func (h *contextLogHandler) Enabled(ctx context.Context, level slog.Level) bool 
 }
 
 func (h *contextLogHandler) Handle(ctx context.Context, r slog.Record) error {
+	var extra [2]slog.Attr
+	n := 0
+
 	if !h.hasReqID {
 		if reqID := RequestIDFromContext(ctx); reqID != "" && !recordHasAttr(r, requestIDAttrKey) {
-			r = r.Clone()
-			r.AddAttrs(slog.String(requestIDAttrKey, reqID))
+			extra[n] = slog.String(requestIDAttrKey, reqID)
+			n++
 		}
+	}
+	if !h.hasJobID {
+		if jobID := pkgjobs.JobIDFromContext(ctx); jobID != "" && !recordHasAttr(r, jobIDAttrKey) {
+			extra[n] = slog.String(jobIDAttrKey, jobID)
+			n++
+		}
+	}
+
+	if n > 0 {
+		r = r.Clone()
+		r.AddAttrs(extra[:n]...)
 	}
 	return h.next.Handle(ctx, r)
 }
 
 func (h *contextLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	hasReqID := h.hasReqID || attrsHaveKey(attrs, requestIDAttrKey)
 	return &contextLogHandler{
 		next:     h.next.WithAttrs(attrs),
-		hasReqID: hasReqID,
+		hasReqID: h.hasReqID || attrsHaveKey(attrs, requestIDAttrKey),
+		hasJobID: h.hasJobID || attrsHaveKey(attrs, jobIDAttrKey),
 	}
 }
 
@@ -66,6 +86,7 @@ func (h *contextLogHandler) WithGroup(name string) slog.Handler {
 	return &contextLogHandler{
 		next:     h.next.WithGroup(name),
 		hasReqID: h.hasReqID,
+		hasJobID: h.hasJobID,
 	}
 }
 

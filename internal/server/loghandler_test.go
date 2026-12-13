@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/vulpeculaconst/momiji/internal/server"
+	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 )
 
 func TestContextLogHandlerPropagatesRequestIDAcrossChain(t *testing.T) {
@@ -114,5 +115,120 @@ func TestContextLogHandlerDeduplicationAndIdempotency(t *testing.T) {
 	}
 	if sub, ok := e3["sub"].(map[string]any); !ok || sub["request_id"] == "" {
 		t.Errorf("grouped log should include request_id inside group or top-level: %v", e3)
+	}
+}
+
+type noopJobStore struct{}
+
+func (noopJobStore) CreateRun(_ context.Context, p pkgjobs.CreateRunParams) (pkgjobs.Run, error) {
+	return pkgjobs.Run{ID: p.PublicID, Type: p.Type, Trigger: p.Trigger, Status: pkgjobs.StatusRunning}, nil
+}
+
+func (noopJobStore) UpdateProgress(context.Context, string, pkgjobs.Progress) error { return nil }
+
+func (noopJobStore) CompleteRun(_ context.Context, p pkgjobs.CompleteRunParams) (pkgjobs.Run, error) {
+	return pkgjobs.Run{ID: p.PublicID, Status: p.Status, ResultJSON: p.ResultJSON}, nil
+}
+
+func (noopJobStore) FailStaleRunning(context.Context, string) (int64, error) { return 0, nil }
+func (noopJobStore) GetRun(context.Context, string) (pkgjobs.Run, error)     { return pkgjobs.Run{}, nil }
+
+func (noopJobStore) ListRuns(context.Context, pkgjobs.ListFilter) ([]pkgjobs.Run, int, error) {
+	return nil, 0, nil
+}
+
+func TestContextLogHandlerPropagatesBothRequestIDAndJobID(t *testing.T) {
+	var logBuf bytes.Buffer
+	base := slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})
+	logger := server.EnsureContextLogger(slog.New(base))
+
+	runner := pkgjobs.NewRunner(noopJobStore{}, func() (string, error) {
+		return "job-run-0001", nil
+	}, logger)
+	t.Cleanup(func() {
+		_ = runner.Shutdown(context.Background())
+	})
+
+	deepWorker := func(ctx context.Context, log *slog.Logger) {
+		log.InfoContext(ctx, "worker step", slog.String("phase", "upsert"))
+		log.With(slog.String("job_id", "explicit-job")).InfoContext(ctx, "explicit with job_id")
+		log.InfoContext(ctx, "explicit inline job_id", slog.String("job_id", "inline-job"))
+	}
+
+	handler, err := server.NewServer(server.Options{
+		Logger: logger,
+		RegisterAPI: func(api huma.API) {
+			huma.Post(api, "/api/v1/trigger", func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+				_, runErr := runner.RunSync(ctx, "test.job", pkgjobs.TriggerAPI, `{}`, func(
+					jobCtx context.Context,
+					_ pkgjobs.Run,
+					_ pkgjobs.ProgressFunc,
+				) (string, error) {
+					deepWorker(jobCtx, logger)
+					return `{}`, nil
+				})
+				return &struct{}{}, runErr
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/trigger", nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/v1/trigger status = %d, want 204; body=%s", rec.Code, rec.Body.String())
+	}
+
+	reqID := rec.Header().Get("X-Request-ID")
+	if len(reqID) != 32 {
+		t.Fatalf("X-Request-ID = %q, want 32-char hex", reqID)
+	}
+
+	lines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
+	// Expect: job started, worker step, explicit with job_id, explicit inline job_id, job completed, http request
+	if len(lines) != 6 {
+		t.Fatalf("got %d log lines, want 6:\n%s", len(lines), logBuf.String())
+	}
+
+	for i, line := range lines {
+		if count := strings.Count(line, `"request_id"`); count != 1 {
+			t.Errorf("line %d expected 1 request_id, got %d: %s", i, count, line)
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("line %d unmarshal: %v", i, err)
+		}
+		if entry["request_id"] != reqID {
+			t.Errorf("line %d request_id = %v, want %q", i, entry["request_id"], reqID)
+		}
+
+		msg, _ := entry["msg"].(string)
+		if msg == "http request" {
+			if _, hasJobID := entry["job_id"]; hasJobID {
+				t.Errorf("http request line should not carry job_id: %s", line)
+			}
+			continue
+		}
+		if count := strings.Count(line, `"job_id"`); count != 1 {
+			t.Errorf("line %d expected 1 job_id, got %d: %s", i, count, line)
+		}
+		switch msg {
+		case "explicit with job_id":
+			if entry["job_id"] != "explicit-job" {
+				t.Errorf("line %d job_id = %v, want explicit-job", i, entry["job_id"])
+			}
+		case "explicit inline job_id":
+			if entry["job_id"] != "inline-job" {
+				t.Errorf("line %d job_id = %v, want inline-job", i, entry["job_id"])
+			}
+		default:
+			if entry["job_id"] != "job-run-0001" {
+				t.Errorf("line %d (%s) job_id = %v, want job-run-0001", i, msg, entry["job_id"])
+			}
+		}
 	}
 }

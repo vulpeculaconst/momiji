@@ -1,0 +1,1142 @@
+package lexiconsync
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
+)
+
+const (
+	kanjiSyncBatchSize      = 250
+	builtinCatalogSourceURL = "embedded://radicals_catalog.json"
+	builtinScopeTagPrefix   = "scope:"
+	edrdgLicenseName        = "CC BY-SA 4.0"
+	edrdgLicenseURL         = "https://creativecommons.org/licenses/by-sa/4.0/"
+	edrdgSourceURL          = "https://www.edrdg.org/edrdg/licence.html"
+	edrdgHolderName         = "Electronic Dictionary Research and Development Group (EDRDG)"
+	lexiconKindRadical      = "radical"
+	lexiconKindKanji        = "kanji"
+	componentRoleDefault    = "component"
+	tagKeyCategory          = "category"
+	tagValJinmeiyo          = "jinmeiyo"
+	stageFetching           = "fetching"
+	stageParsing            = "parsing"
+	stageRadicals           = "radicals"
+	stageKanji              = "kanji"
+	stageLinks              = "links"
+)
+
+// Service orchestrates lexicon source loading, parsing, attribution reporting,
+// and atomic SQLite synchronization under single-flight job control.
+type Service struct {
+	db     *db.DB
+	runner pkgjobs.JobRunner
+	cfg    SourceConfig
+	loader SourceLoader
+	logger *slog.Logger
+}
+
+// NewService constructs a lexicon sync Service. If loader is nil, a default
+// HTTPSourceLoader is used; if logger is nil, slog.Default() is used.
+func NewService(
+	database *db.DB,
+	runner pkgjobs.JobRunner,
+	cfg SourceConfig,
+	loader SourceLoader,
+	logger *slog.Logger,
+) *Service {
+	if loader == nil {
+		loader = NewHTTPSourceLoader(nil)
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{
+		db:     database,
+		runner: runner,
+		cfg:    cfg,
+		loader: loader,
+		logger: logger,
+	}
+}
+
+type syncParamsWire struct {
+	SourceMode string `json:"sourceMode"`
+	Scope      string `json:"scope"`
+	MergeMode  string `json:"mergeMode"`
+	Force      bool   `json:"force"`
+}
+
+type syncResultWire struct {
+	RadicalsCreated  int  `json:"radicalsCreated"`
+	RadicalsUpdated  int  `json:"radicalsUpdated"`
+	KanjiCreated     int  `json:"kanjiCreated"`
+	KanjiUpdated     int  `json:"kanjiUpdated"`
+	ComponentsLinked int  `json:"componentsLinked"`
+	SkippedUnchanged bool `json:"skippedUnchanged"`
+}
+
+// RunSync validates opts and runs a lexicon synchronization synchronously under runner.
+func (s *Service) RunSync(ctx context.Context, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+	params, paramsJSON, err := s.prepareSync(trigger, opts)
+	if err != nil {
+		return SyncRun{}, err
+	}
+
+	run, err := s.runner.RunSync(ctx, JobTypeLexiconSync, trigger, paramsJSON, func(jobCtx context.Context, _ pkgjobs.Run, progress pkgjobs.ProgressFunc) (string, error) {
+		return s.executeSync(jobCtx, params, progress)
+	})
+	if err != nil {
+		return run, mapRunnerError(err)
+	}
+	return run, nil
+}
+
+// StartAsync validates opts and starts a lexicon synchronization asynchronously under runner.
+func (s *Service) StartAsync(ctx context.Context, trigger pkgjobs.Trigger, opts SyncOptions) (SyncRun, error) {
+	params, paramsJSON, err := s.prepareSync(trigger, opts)
+	if err != nil {
+		return SyncRun{}, err
+	}
+
+	run, err := s.runner.StartAsync(ctx, JobTypeLexiconSync, trigger, paramsJSON, func(jobCtx context.Context, _ pkgjobs.Run, progress pkgjobs.ProgressFunc) (string, error) {
+		return s.executeSync(jobCtx, params, progress)
+	})
+	if err != nil {
+		return run, mapRunnerError(err)
+	}
+	return run, nil
+}
+
+// ListAttributions returns licensing, provenance, and sync-status metadata for
+// the built-in radical catalog and external EDRDG sources.
+func (s *Service) ListAttributions(ctx context.Context) ([]Attribution, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("lexiconsync: database is required")
+	}
+
+	rows, err := s.db.ReadQueries().ListSyncSources(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list sync sources: %w", err)
+	}
+
+	byKey := make(map[string]sqlcgen.LexiconSyncSource, len(rows))
+	for _, row := range rows {
+		byKey[row.SourceKey] = row
+	}
+
+	items := []Attribution{
+		buildBuiltinAttribution(byKey[SourceKeyRadicalsBuiltin]),
+		buildKanjidicAttribution(byKey[SourceKeyKanjidic2]),
+		buildKradfileAttribution(byKey[SourceKeyKradfile]),
+	}
+	return items, nil
+}
+
+func buildBuiltinAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	return Attribution{
+		Key:         SourceKeyRadicalsBuiltin,
+		Name:        "Built-in Kangxi Radical & Variant Catalog",
+		Holder:      "Momiji",
+		License:     "CC0 1.0",
+		LicenseURL:  "https://creativecommons.org/publicdomain/zero/1.0/",
+		SourceURL:   builtinCatalogSourceURL,
+		Notice:      "Curated Kangxi radical and positional-variant catalog authored for Momiji and dedicated to the public domain under CC0 1.0.",
+		Adaptations: []string{},
+		Active:      true,
+		SyncedAt:    syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildKanjidicAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyKanjidic2
+	return Attribution{
+		Key:        SourceKeyKanjidic2,
+		Name:       "KANJIDIC2",
+		Holder:     edrdgHolderName,
+		License:    edrdgLicenseName,
+		LicenseURL: edrdgLicenseURL,
+		SourceURL:  edrdgSourceURL,
+		Notice:     "Uses the KANJIDIC2 dictionary file (compiled by James William Breen and the Electronic Dictionary Research and Development Group). This file is the property of the Electronic Dictionary Research and Development Group, and is used in conformance with the Group's licence (CC BY-SA 4.0).",
+		Adaptations: []string{
+			"Unicode NFC normalization of characters, readings, and meanings",
+			"Okurigana dot splitting into reading stem and okurigana suffix",
+			"Joyo grade and Jinmeiyo (grades 9-10) category tag mapping",
+			"Scope filtering (joyo, standard, or all)",
+			"Subsetting into Momiji SQLite tables",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildKradfileAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyKradfile
+	return Attribution{
+		Key:        SourceKeyKradfile,
+		Name:       "KRADFILE / RADKFILE",
+		Holder:     edrdgHolderName,
+		License:    edrdgLicenseName,
+		LicenseURL: edrdgLicenseURL,
+		SourceURL:  edrdgSourceURL,
+		Notice:     "Uses the KRADFILE / RADKFILE kanji-radical decomposition file (compiled by James William Breen and the Electronic Dictionary Research and Development Group). This file is the property of the Electronic Dictionary Research and Development Group, and is used in conformance with the Group's licence (CC BY-SA 4.0).",
+		Adaptations: []string{
+			"EUC-JP to UTF-8 Unicode NFC transcoding",
+			"KRADFILE stand-in glyph aliasing to canonical and positional radical slugs",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func syncedAtPtr(epoch int64) *time.Time {
+	if epoch <= 0 {
+		return nil
+	}
+	t := time.Unix(epoch, 0).UTC()
+	return &t
+}
+
+func (s *Service) prepareSync(trigger pkgjobs.Trigger, opts SyncOptions) (SyncParams, string, error) {
+	if s == nil || s.db == nil || s.runner == nil {
+		return SyncParams{}, "", errors.New("lexiconsync: service is not initialized")
+	}
+	if !trigger.IsValid() {
+		return SyncParams{}, "", fmt.Errorf("%w: invalid trigger %q", pkgjobs.ErrInvalidInput, trigger)
+	}
+
+	var issues []ValidationIssue
+
+	scope := Scope(strings.ToLower(strings.TrimSpace(string(opts.Scope))))
+	if scope == "" {
+		scope = ScopeStandard
+	} else if !scope.IsValid() {
+		issues = append(issues, ValidationIssue{
+			Field: "scope",
+			Code:  "lexicon.sync.invalid_scope",
+		})
+	}
+
+	mergeMode := MergeMode(strings.ToLower(strings.TrimSpace(string(opts.MergeMode))))
+	if mergeMode == "" {
+		mergeMode = MergeModeMerge
+	} else if !mergeMode.IsValid() {
+		issues = append(issues, ValidationIssue{
+			Field: "mode",
+			Code:  "lexicon.sync.invalid_mode",
+		})
+	}
+
+	if len(issues) > 0 {
+		return SyncParams{}, "", &ValidationError{Issues: issues}
+	}
+
+	sourceMode := SourceModeRemote
+	if strings.TrimSpace(s.cfg.SourceDir) != "" {
+		sourceMode = SourceModeLocal
+	}
+
+	params := SyncParams{
+		SourceMode: sourceMode,
+		Scope:      scope,
+		MergeMode:  mergeMode,
+		Force:      opts.Force,
+	}
+
+	raw, err := json.Marshal(syncParamsWire{
+		SourceMode: string(params.SourceMode),
+		Scope:      string(params.Scope),
+		MergeMode:  string(params.MergeMode),
+		Force:      params.Force,
+	})
+	if err != nil {
+		return SyncParams{}, "", fmt.Errorf("marshal sync params: %w", err)
+	}
+
+	return params, string(raw), nil
+}
+
+func mapRunnerError(err error) error {
+	if errors.Is(err, pkgjobs.ErrAlreadyRunning) {
+		return ErrAlreadyRunning
+	}
+	return err
+}
+
+func decodeSyncParams(raw string) SyncParams {
+	var wire syncParamsWire
+	if strings.TrimSpace(raw) == "" {
+		return SyncParams{}
+	}
+	if err := json.Unmarshal([]byte(raw), &wire); err != nil {
+		return SyncParams{}
+	}
+	return SyncParams{
+		SourceMode: SourceMode(wire.SourceMode),
+		Scope:      Scope(wire.Scope),
+		MergeMode:  MergeMode(wire.MergeMode),
+		Force:      wire.Force,
+	}
+}
+
+func marshalSyncResult(res SyncResult) (string, error) {
+	raw, err := json.Marshal(syncResultWire(res))
+	if err != nil {
+		return "", fmt.Errorf("marshal sync result: %w", err)
+	}
+	return string(raw), nil
+}
+
+func (s *Service) executeSync(ctx context.Context, params SyncParams, progress pkgjobs.ProgressFunc) (string, error) {
+	if err := reportProgress(ctx, progress, stageFetching, 0, 0); err != nil {
+		return "", err
+	}
+
+	rq := s.db.ReadQueries()
+	prevRows, err := rq.ListSyncSources(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read sync sources: %w", err)
+	}
+	prevSources := buildCachedSources(prevRows)
+	builtinSHA := BuiltinAssetsSHA256()
+
+	fetched, err := s.loader.Load(ctx, s.cfg, prevSources, params.Force)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "lexicon source load failed",
+			slog.String("source_mode", string(params.SourceMode)),
+			slog.Any("error", err),
+		)
+		return "", fmt.Errorf("load lexicon sources: %w", err)
+	}
+
+	if _, ok := fetched[SourceKeyKanjidic2]; !ok {
+		return "", errors.New("lexiconsync: loader did not return kanjidic2 source")
+	}
+	if _, ok := fetched[SourceKeyKradfile]; !ok {
+		return "", errors.New("lexiconsync: loader did not return kradfile source")
+	}
+
+	radCount, err := rq.CountRadicalsTotal(ctx)
+	if err != nil {
+		return "", fmt.Errorf("count radicals: %w", err)
+	}
+	kanjiCount, err := rq.CountKanjiTotal(ctx)
+	if err != nil {
+		return "", fmt.Errorf("count kanji: %w", err)
+	}
+
+	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, radCount, kanjiCount) {
+		s.logger.InfoContext(ctx, "lexicon sync skipped unchanged sources",
+			slog.String("scope", string(params.Scope)),
+			slog.String("merge_mode", string(params.MergeMode)),
+		)
+		return marshalSyncResult(SyncResult{SkippedUnchanged: true})
+	}
+
+	if err := s.ensurePayloadsPresent(ctx, fetched); err != nil {
+		return "", err
+	}
+
+	if err := reportProgress(ctx, progress, stageParsing, 0, 0); err != nil {
+		return "", err
+	}
+
+	catalog, err := LoadRadicalCatalog()
+	if err != nil {
+		return "", fmt.Errorf("load embedded radical catalog: %w", err)
+	}
+
+	kradAliases, err := LoadKRADFILEAliases(catalog)
+	if err != nil {
+		return "", fmt.Errorf("load embedded kradfile aliases: %w", err)
+	}
+
+	parsedKanji, err := ParseKANJIDIC2(fetched[SourceKeyKanjidic2].Data, params.Scope)
+	if err != nil {
+		return "", fmt.Errorf("parse kanjidic2: %w", err)
+	}
+
+	kradMap, err := ParseKRADFILE(fetched[SourceKeyKradfile].Data, catalog, kradAliases)
+	if err != nil {
+		return "", fmt.Errorf("parse kradfile: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	allRadicals := catalog.Radicals()
+	canonicalRadicals, variantRadicals := splitRadicals(allRadicals)
+	totalRadicals := len(canonicalRadicals) + len(variantRadicals)
+
+	if err := reportProgress(ctx, progress, stageRadicals, 0, totalRadicals); err != nil {
+		return "", err
+	}
+
+	var stats SyncResult
+	radicalIDBySlug, err := s.syncCanonicalRadicals(ctx, canonicalRadicals, params.MergeMode, &stats)
+	if err != nil {
+		return "", err
+	}
+	if err := reportProgress(ctx, progress, stageRadicals, len(canonicalRadicals), totalRadicals); err != nil {
+		return "", err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	if err := s.syncVariantRadicals(ctx, variantRadicals, radicalIDBySlug, params.MergeMode, &stats); err != nil {
+		return "", err
+	}
+	if err := reportProgress(ctx, progress, stageRadicals, totalRadicals, totalRadicals); err != nil {
+		return "", err
+	}
+
+	radicalIDByKangxi := make(map[int]int64, maxKangxiNumber)
+	for _, rad := range canonicalRadicals {
+		if rad.KangxiNumber != nil {
+			if id, ok := radicalIDBySlug[rad.Slug]; ok {
+				radicalIDByKangxi[*rad.KangxiNumber] = id
+			}
+		}
+	}
+
+	kanjiIDByChar, err := s.syncKanjiBatches(ctx, parsedKanji, kradMap, radicalIDBySlug, radicalIDByKangxi, params.MergeMode, progress, &stats)
+	if err != nil {
+		return "", err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := reportProgress(ctx, progress, stageLinks, 0, 0); err != nil {
+		return "", err
+	}
+
+	if err := s.syncOriginLinksAndSources(ctx, allRadicals, radicalIDBySlug, kanjiIDByChar, builtinSHA, params.Scope, fetched); err != nil {
+		return "", err
+	}
+
+	s.logger.InfoContext(ctx, "lexicon sync completed",
+		slog.String("scope", string(params.Scope)),
+		slog.String("merge_mode", string(params.MergeMode)),
+		slog.Int("radicals_created", stats.RadicalsCreated),
+		slog.Int("radicals_updated", stats.RadicalsUpdated),
+		slog.Int("kanji_created", stats.KanjiCreated),
+		slog.Int("kanji_updated", stats.KanjiUpdated),
+		slog.Int("components_linked", stats.ComponentsLinked),
+	)
+
+	return marshalSyncResult(stats)
+}
+
+func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]FetchedSource) error {
+	kd := fetched[SourceKeyKanjidic2]
+	kr := fetched[SourceKeyKradfile]
+	if !kd.NotModified && len(kd.Data) > 0 && !kr.NotModified && len(kr.Data) > 0 {
+		return nil
+	}
+
+	// Only pass cached validators for sources that already gave us fresh Data,
+	// so any source that returned 304 is fetched unconditionally.
+	retryPrev := make(map[string]CachedSource, 2)
+	for _, key := range []string{SourceKeyKanjidic2, SourceKeyKradfile} {
+		src := fetched[key]
+		if !src.NotModified && len(src.Data) > 0 {
+			retryPrev[key] = CachedSource{
+				Key:          key,
+				SourceURL:    src.URL,
+				ETag:         src.ETag,
+				LastModified: src.LastModified,
+				SHA256:       src.SHA256,
+			}
+		}
+	}
+
+	retryFetched, err := s.loader.Load(ctx, s.cfg, retryPrev, false)
+	if err != nil {
+		return fmt.Errorf("reload uncached lexicon sources: %w", err)
+	}
+
+	for _, key := range []string{SourceKeyKanjidic2, SourceKeyKradfile} {
+		if fetched[key].NotModified || len(fetched[key].Data) == 0 {
+			rf, ok := retryFetched[key]
+			if !ok || rf.NotModified || len(rf.Data) == 0 {
+				return fmt.Errorf("lexiconsync: source %s returned empty payload on unconditional fetch", key)
+			}
+			fetched[key] = rf
+		}
+	}
+	return nil
+}
+
+func (s *Service) syncCanonicalRadicals(
+	ctx context.Context,
+	canonicals []ParsedRadical,
+	mergeMode MergeMode,
+	stats *SyncResult,
+) (map[string]int64, error) {
+	var slugMap map[string]int64
+	var created, updated int
+
+	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		var err error
+		slugMap, err = loadRadicalSlugMap(ctx, q)
+		if err != nil {
+			return err
+		}
+		created = 0
+		updated = 0
+
+		for _, rad := range canonicals {
+			wasCreated, err := upsertRadical(ctx, q, rad, sql.NullInt64{}, slugMap, mergeMode)
+			if err != nil {
+				return err
+			}
+			if wasCreated {
+				created++
+			} else {
+				updated++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sync canonical radicals: %w", err)
+	}
+
+	stats.RadicalsCreated += created
+	stats.RadicalsUpdated += updated
+	return slugMap, nil
+}
+
+func (s *Service) syncVariantRadicals(
+	ctx context.Context,
+	variants []ParsedRadical,
+	slugMap map[string]int64,
+	mergeMode MergeMode,
+	stats *SyncResult,
+) error {
+	var created, updated int
+
+	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		txSlugMap, err := loadRadicalSlugMap(ctx, q)
+		if err != nil {
+			return err
+		}
+		created = 0
+		updated = 0
+
+		for _, rad := range variants {
+			canonID, ok := txSlugMap[rad.CanonicalSlug]
+			if !ok {
+				return fmt.Errorf("variant radical %q references missing canonical slug %q", rad.Slug, rad.CanonicalSlug)
+			}
+			wasCreated, err := upsertRadical(ctx, q, rad, sql.NullInt64{Int64: canonID, Valid: true}, txSlugMap, mergeMode)
+			if err != nil {
+				return err
+			}
+			if wasCreated {
+				created++
+			} else {
+				updated++
+			}
+		}
+		maps.Copy(slugMap, txSlugMap)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("sync variant radicals: %w", err)
+	}
+
+	stats.RadicalsCreated += created
+	stats.RadicalsUpdated += updated
+	return nil
+}
+
+func loadRadicalSlugMap(ctx context.Context, q *sqlcgen.Queries) (map[string]int64, error) {
+	rows, err := q.ListAllRadicalSlugIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list radical slug ids: %w", err)
+	}
+	out := make(map[string]int64, len(rows))
+	for _, r := range rows {
+		out[r.Slug] = r.ID
+	}
+	return out, nil
+}
+
+func upsertRadical(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	rad ParsedRadical,
+	canonicalID sql.NullInt64,
+	slugMap map[string]int64,
+	mergeMode MergeMode,
+) (bool, error) {
+	charParam := sql.NullString{String: rad.Character, Valid: rad.Character != ""}
+	kangxiParam := nullIntPtr64(rad.KangxiNumber)
+
+	radID, exists := slugMap[rad.Slug]
+	if !exists {
+		pubID, err := publicid.New()
+		if err != nil {
+			return false, fmt.Errorf("generate radical public id (%s): %w", rad.Slug, err)
+		}
+		entry, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+			PublicID: pubID,
+			Kind:     lexiconKindRadical,
+		})
+		if err != nil {
+			return false, fmt.Errorf("create radical lexicon entry (%s): %w", rad.Slug, err)
+		}
+		if _, err := q.CreateRadical(ctx, sqlcgen.CreateRadicalParams{
+			ID:                 entry.ID,
+			Slug:               rad.Slug,
+			Character:          charParam,
+			KangxiNumber:       kangxiParam,
+			CanonicalRadicalID: canonicalID,
+			StrokeCount:        int64(rad.StrokeCount),
+			JapaneseName:       rad.Names["ja"],
+		}); err != nil {
+			return false, fmt.Errorf("create radical (%s): %w", rad.Slug, err)
+		}
+		radID = entry.ID
+		slugMap[rad.Slug] = radID
+	} else {
+		if _, err := q.UpdateSyncedRadical(ctx, sqlcgen.UpdateSyncedRadicalParams{
+			Character:          charParam,
+			KangxiNumber:       kangxiParam,
+			CanonicalRadicalID: canonicalID,
+			StrokeCount:        int64(rad.StrokeCount),
+			JapaneseName:       rad.Names["ja"],
+			ID:                 radID,
+		}); err != nil {
+			return false, fmt.Errorf("update radical (%s): %w", rad.Slug, err)
+		}
+		if _, err := q.TouchLexiconEntry(ctx, radID); err != nil {
+			return false, fmt.Errorf("touch radical entry (%s): %w", rad.Slug, err)
+		}
+	}
+
+	if err := syncRadicalPositions(ctx, q, radID, rad.Slug, rad.Positions, mergeMode); err != nil {
+		return false, err
+	}
+	if err := syncRadicalTranslations(ctx, q, radID, rad.Slug, rad.Names, mergeMode); err != nil {
+		return false, err
+	}
+
+	return !exists, nil
+}
+
+func syncRadicalPositions(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	radID int64,
+	slug string,
+	positions []string,
+	mergeMode MergeMode,
+) error {
+	if mergeMode == MergeModeOverwrite {
+		if _, err := q.DeleteRadicalPositionsForSync(ctx, radID); err != nil {
+			return fmt.Errorf("delete radical positions (%s): %w", slug, err)
+		}
+	}
+	for _, pos := range positions {
+		if err := q.InsertRadicalPositionIgnore(ctx, sqlcgen.InsertRadicalPositionIgnoreParams{
+			RadicalID: radID,
+			Position:  pos,
+		}); err != nil {
+			return fmt.Errorf("insert radical position (%s, %s): %w", slug, pos, err)
+		}
+	}
+	return nil
+}
+
+func syncRadicalTranslations(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	radID int64,
+	slug string,
+	names map[string]string,
+	mergeMode MergeMode,
+) error {
+	for _, locale := range slices.Sorted(maps.Keys(names)) {
+		if locale != "en" && locale != "de" {
+			continue
+		}
+		name := names[locale]
+		if mergeMode == MergeModeOverwrite {
+			if err := q.UpsertRadicalTranslationName(ctx, sqlcgen.UpsertRadicalTranslationNameParams{
+				RadicalID: radID,
+				Locale:    locale,
+				Name:      name,
+			}); err != nil {
+				return fmt.Errorf("upsert radical translation (%s, %s): %w", slug, locale, err)
+			}
+			continue
+		}
+		if err := q.InsertRadicalTranslationIgnore(ctx, sqlcgen.InsertRadicalTranslationIgnoreParams{
+			RadicalID: radID,
+			Locale:    locale,
+			Name:      name,
+		}); err != nil {
+			return fmt.Errorf("insert radical translation (%s, %s): %w", slug, locale, err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) syncKanjiBatches(
+	ctx context.Context,
+	parsedKanji []ParsedKanji,
+	kradMap map[string][]string,
+	radicalIDBySlug map[string]int64,
+	radicalIDByKangxi map[int]int64,
+	mergeMode MergeMode,
+	progress pkgjobs.ProgressFunc,
+	stats *SyncResult,
+) (map[string]int64, error) {
+	existingRows, err := s.db.ReadQueries().ListAllKanjiCharIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list kanji character ids: %w", err)
+	}
+	kanjiIDByChar := make(map[string]int64, len(existingRows)+len(parsedKanji))
+	for _, row := range existingRows {
+		kanjiIDByChar[row.Character] = row.ID
+	}
+
+	totalKanji := len(parsedKanji)
+	if err := reportProgress(ctx, progress, stageKanji, 0, totalKanji); err != nil {
+		return nil, err
+	}
+
+	for start := 0; start < totalKanji; start += kanjiSyncBatchSize {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		end := min(start+kanjiSyncBatchSize, totalKanji)
+		batch := parsedKanji[start:end]
+
+		var batchCreated, batchUpdated, batchLinked int
+		batchNewIDs := make(map[string]int64, len(batch))
+
+		err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			batchCreated = 0
+			batchUpdated = 0
+			batchLinked = 0
+			clear(batchNewIDs)
+
+			for _, pk := range batch {
+				wasCreated, linked, err := upsertKanji(
+					ctx,
+					q,
+					pk,
+					kradMap[pk.Character],
+					radicalIDBySlug,
+					radicalIDByKangxi,
+					kanjiIDByChar,
+					batchNewIDs,
+					mergeMode,
+				)
+				if err != nil {
+					return err
+				}
+				if wasCreated {
+					batchCreated++
+				} else {
+					batchUpdated++
+				}
+				batchLinked += linked
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("sync kanji batch [%d:%d]: %w", start, end, err)
+		}
+
+		maps.Copy(kanjiIDByChar, batchNewIDs)
+		stats.KanjiCreated += batchCreated
+		stats.KanjiUpdated += batchUpdated
+		stats.ComponentsLinked += batchLinked
+
+		if err := reportProgress(ctx, progress, stageKanji, end, totalKanji); err != nil {
+			return nil, err
+		}
+	}
+
+	return kanjiIDByChar, nil
+}
+
+func upsertKanji(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	pk ParsedKanji,
+	componentSlugs []string,
+	radicalIDBySlug map[string]int64,
+	radicalIDByKangxi map[int]int64,
+	kanjiIDByChar map[string]int64,
+	batchNewIDs map[string]int64,
+	mergeMode MergeMode,
+) (created bool, linked int, err error) {
+	var kangxiRadID sql.NullInt64
+	if pk.KangxiNumber != nil {
+		if rid, ok := radicalIDByKangxi[*pk.KangxiNumber]; ok {
+			kangxiRadID = sql.NullInt64{Int64: rid, Valid: true}
+		}
+	}
+
+	jlptParam := nullIntPtr64(pk.JLPTLevel)
+	joyoParam := nullIntPtr64(pk.JoyoGrade)
+	freqParam := nullIntPtr64(pk.FrequencyRank)
+
+	kanjiID, exists := batchNewIDs[pk.Character]
+	if !exists {
+		kanjiID, exists = kanjiIDByChar[pk.Character]
+	}
+
+	if !exists {
+		pubID, idErr := publicid.New()
+		if idErr != nil {
+			return false, 0, fmt.Errorf("generate kanji public id (%s): %w", pk.Character, idErr)
+		}
+		entry, entryErr := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+			PublicID: pubID,
+			Kind:     lexiconKindKanji,
+		})
+		if entryErr != nil {
+			return false, 0, fmt.Errorf("create kanji lexicon entry (%s): %w", pk.Character, entryErr)
+		}
+		if _, createErr := q.CreateKanji(ctx, sqlcgen.CreateKanjiParams{
+			ID:              entry.ID,
+			Character:       pk.Character,
+			StrokeCount:     int64(pk.StrokeCount),
+			KangxiRadicalID: kangxiRadID,
+			JlptLevel:       jlptParam,
+			JoyoGrade:       joyoParam,
+			FrequencyRank:   freqParam,
+		}); createErr != nil {
+			return false, 0, fmt.Errorf("create kanji (%s): %w", pk.Character, createErr)
+		}
+		kanjiID = entry.ID
+		batchNewIDs[pk.Character] = kanjiID
+	} else {
+		if _, updErr := q.UpdateSyncedKanji(ctx, sqlcgen.UpdateSyncedKanjiParams{
+			StrokeCount:     int64(pk.StrokeCount),
+			KangxiRadicalID: kangxiRadID,
+			JlptLevel:       jlptParam,
+			JoyoGrade:       joyoParam,
+			FrequencyRank:   freqParam,
+			ID:              kanjiID,
+		}); updErr != nil {
+			return false, 0, fmt.Errorf("update kanji (%s): %w", pk.Character, updErr)
+		}
+		if _, touchErr := q.TouchLexiconEntry(ctx, kanjiID); touchErr != nil {
+			return false, 0, fmt.Errorf("touch kanji entry (%s): %w", pk.Character, touchErr)
+		}
+	}
+
+	if err := syncKanjiReadings(ctx, q, kanjiID, pk.Character, pk.Readings, mergeMode); err != nil {
+		return false, 0, err
+	}
+	if err := syncKanjiMeanings(ctx, q, kanjiID, pk.Character, pk.Meanings, mergeMode); err != nil {
+		return false, 0, err
+	}
+	if pk.IsJinmeiyo {
+		if err := q.InsertEntryTagIgnore(ctx, sqlcgen.InsertEntryTagIgnoreParams{
+			EntryID: kanjiID,
+			Key:     tagKeyCategory,
+			Value:   tagValJinmeiyo,
+		}); err != nil {
+			return false, 0, fmt.Errorf("insert jinmeiyo tag (%s): %w", pk.Character, err)
+		}
+	}
+
+	linked, err = syncKanjiComponents(ctx, q, kanjiID, pk.Character, componentSlugs, radicalIDBySlug, mergeMode)
+	if err != nil {
+		return false, 0, err
+	}
+
+	return !exists, linked, nil
+}
+
+func syncKanjiReadings(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	kanjiID int64,
+	character string,
+	readings []ParsedReading,
+	mergeMode MergeMode,
+) error {
+	if mergeMode == MergeModeOverwrite {
+		if _, err := q.DeleteKanjiReadingsForSync(ctx, kanjiID); err != nil {
+			return fmt.Errorf("delete kanji readings (%s): %w", character, err)
+		}
+	}
+	for _, r := range readings {
+		if err := q.InsertKanjiReadingIgnore(ctx, sqlcgen.InsertKanjiReadingIgnoreParams{
+			KanjiID:     kanjiID,
+			ReadingType: r.Type,
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   boolToInt64(r.IsPrimary),
+			IsJoyo:      boolToInt64(r.IsJoyo),
+			SortOrder:   int64(r.SortOrder),
+		}); err != nil {
+			return fmt.Errorf("insert kanji reading (%s): %w", character, err)
+		}
+	}
+	return nil
+}
+
+func syncKanjiMeanings(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	kanjiID int64,
+	character string,
+	meanings []ParsedMeaning,
+	mergeMode MergeMode,
+) error {
+	if mergeMode == MergeModeOverwrite {
+		seenLocale := make(map[string]struct{}, 2)
+		locales := make([]string, 0, 2)
+		for _, m := range meanings {
+			if _, ok := seenLocale[m.Locale]; !ok {
+				seenLocale[m.Locale] = struct{}{}
+				locales = append(locales, m.Locale)
+			}
+		}
+		slices.Sort(locales)
+		for _, loc := range locales {
+			if _, err := q.DeleteKanjiMeaningsByLocaleForSync(ctx, sqlcgen.DeleteKanjiMeaningsByLocaleForSyncParams{
+				KanjiID: kanjiID,
+				Locale:  loc,
+			}); err != nil {
+				return fmt.Errorf("delete kanji meanings (%s, %s): %w", character, loc, err)
+			}
+		}
+	}
+	for _, m := range meanings {
+		if err := q.InsertKanjiMeaningIgnore(ctx, sqlcgen.InsertKanjiMeaningIgnoreParams{
+			KanjiID:   kanjiID,
+			Locale:    m.Locale,
+			Meaning:   m.Text,
+			IsPrimary: boolToInt64(m.IsPrimary),
+			SortOrder: int64(m.SortOrder),
+		}); err != nil {
+			return fmt.Errorf("insert kanji meaning (%s, %s): %w", character, m.Locale, err)
+		}
+	}
+	return nil
+}
+
+func syncKanjiComponents(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	kanjiID int64,
+	character string,
+	componentSlugs []string,
+	radicalIDBySlug map[string]int64,
+	mergeMode MergeMode,
+) (int, error) {
+	if mergeMode == MergeModeOverwrite {
+		if _, err := q.DeleteKanjiComponentsByRole(ctx, sqlcgen.DeleteKanjiComponentsByRoleParams{
+			KanjiID: kanjiID,
+			Role:    componentRoleDefault,
+		}); err != nil {
+			return 0, fmt.Errorf("delete kanji components (%s): %w", character, err)
+		}
+	}
+
+	linked := 0
+	for _, slug := range componentSlugs {
+		compID, ok := radicalIDBySlug[slug]
+		if !ok {
+			continue
+		}
+		if err := q.InsertKanjiComponentIgnore(ctx, sqlcgen.InsertKanjiComponentIgnoreParams{
+			KanjiID:     kanjiID,
+			ComponentID: compID,
+			Role:        componentRoleDefault,
+			SortOrder:   int64(linked),
+		}); err != nil {
+			return 0, fmt.Errorf("insert kanji component (%s, %s): %w", character, slug, err)
+		}
+		linked++
+	}
+	return linked, nil
+}
+
+func (s *Service) syncOriginLinksAndSources(
+	ctx context.Context,
+	radicals []ParsedRadical,
+	radicalIDBySlug map[string]int64,
+	kanjiIDByChar map[string]int64,
+	builtinSHA string,
+	scope Scope,
+	fetched map[string]FetchedSource,
+) error {
+	return s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		for _, rad := range radicals {
+			if rad.OriginKanji == "" {
+				continue
+			}
+			radID, okRad := radicalIDBySlug[rad.Slug]
+			kanjiID, okKanji := kanjiIDByChar[rad.OriginKanji]
+			if !okRad || !okKanji {
+				continue
+			}
+			if err := q.InsertRadicalOriginKanjiIgnore(ctx, sqlcgen.InsertRadicalOriginKanjiIgnoreParams{
+				RadicalID: radID,
+				KanjiID:   kanjiID,
+			}); err != nil {
+				return fmt.Errorf("insert radical origin kanji (%s -> %s): %w", rad.Slug, rad.OriginKanji, err)
+			}
+		}
+
+		if err := q.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+			SourceKey:     SourceKeyRadicalsBuiltin,
+			SourceUrl:     builtinCatalogSourceURL,
+			Etag:          builtinScopeTagPrefix + string(scope),
+			LastModified:  "",
+			ContentSha256: builtinSHA,
+		}); err != nil {
+			return fmt.Errorf("upsert radicals_builtin sync source: %w", err)
+		}
+
+		for _, key := range []string{SourceKeyKanjidic2, SourceKeyKradfile} {
+			src := fetched[key]
+			if err := q.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+				SourceKey:     key,
+				SourceUrl:     src.URL,
+				Etag:          src.ETag,
+				LastModified:  src.LastModified,
+				ContentSha256: src.SHA256,
+			}); err != nil {
+				return fmt.Errorf("upsert %s sync source: %w", key, err)
+			}
+		}
+
+		return nil
+	})
+}
+
+func buildCachedSources(rows []sqlcgen.LexiconSyncSource) map[string]CachedSource {
+	out := make(map[string]CachedSource, len(rows))
+	for _, r := range rows {
+		out[r.SourceKey] = CachedSource{
+			Key:          r.SourceKey,
+			SourceURL:    r.SourceUrl,
+			ETag:         r.Etag,
+			LastModified: r.LastModified,
+			SHA256:       r.ContentSha256,
+			SyncedAt:     time.Unix(r.SyncedAt, 0).UTC(),
+		}
+	}
+	return out
+}
+
+func canShortCircuitSync(
+	params SyncParams,
+	fetched map[string]FetchedSource,
+	prev map[string]CachedSource,
+	builtinSHA string,
+	radCount int64,
+	kanjiCount int64,
+) bool {
+	if params.Force || params.MergeMode != MergeModeMerge {
+		return false
+	}
+	if radCount <= 0 || kanjiCount <= 0 {
+		return false
+	}
+	prevBuiltin, ok := prev[SourceKeyRadicalsBuiltin]
+	if !ok || prevBuiltin.SHA256 != builtinSHA {
+		return false
+	}
+	if !scopeCovers(parseScopeTag(prevBuiltin.ETag), params.Scope) {
+		return false
+	}
+	return isSourceUnchanged(fetched[SourceKeyKanjidic2], prev[SourceKeyKanjidic2]) &&
+		isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile])
+}
+
+func isSourceUnchanged(src FetchedSource, prev CachedSource) bool {
+	if src.NotModified {
+		return true
+	}
+	return prev.SHA256 != "" && src.SHA256 != "" && src.SHA256 == prev.SHA256
+}
+
+func parseScopeTag(etag string) Scope {
+	raw, ok := strings.CutPrefix(etag, builtinScopeTagPrefix)
+	if !ok {
+		return ""
+	}
+	s := Scope(raw)
+	if !s.IsValid() {
+		return ""
+	}
+	return s
+}
+
+func scopeCovers(prev, req Scope) bool {
+	switch prev {
+	case ScopeAll:
+		return req == ScopeJoyo || req == ScopeStandard || req == ScopeAll
+	case ScopeStandard:
+		return req == ScopeJoyo || req == ScopeStandard
+	case ScopeJoyo:
+		return req == ScopeJoyo
+	default:
+		return false
+	}
+}
+
+func splitRadicals(all []ParsedRadical) (canonicals, variants []ParsedRadical) {
+	canonicals = make([]ParsedRadical, 0, maxKangxiNumber)
+	variants = make([]ParsedRadical, 0, len(all))
+	for _, r := range all {
+		if r.CanonicalSlug == "" {
+			canonicals = append(canonicals, r)
+		} else {
+			variants = append(variants, r)
+		}
+	}
+	return canonicals, variants
+}
+
+func reportProgress(ctx context.Context, progress pkgjobs.ProgressFunc, stage string, current, total int) error {
+	if progress == nil {
+		return nil
+	}
+	return progress(ctx, stage, current, total)
+}
+
+func nullIntPtr64(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func boolToInt64(v bool) int64 {
+	if v {
+		return 1
+	}
+	return 0
+}

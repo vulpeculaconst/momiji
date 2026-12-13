@@ -77,9 +77,15 @@ Run `make help` to list all available targets (including `fmt`, `lint`, `test`, 
 | `cmd/momiji/main.go` | Application entrypoint, `--version` flag, dependency wiring, hardened `http.Server` lifecycle |
 | `cmd/openapi/main.go` | Deterministic OpenAPI YAML exporter (no database required) |
 | `pkg/apierr/` | App-agnostic, stdlib-only unified JSON `APIError` envelope (plus `humaerr/` Huma v2 adapter) |
+| `pkg/jobs/` | App-agnostic, stdlib-only job runner (`JobRunner`, `Store`, single-flight locking, `job_id` context logging) |
+| `pkg/publicid/` | CSPRNG NanoID generator and validator for opaque URL-safe public identifiers |
 | `internal/buildinfo/` | Compile-time (`-ldflags`) and `runtime/debug.ReadBuildInfo()` metadata (`Version`, `Commit`, `BuildDate`, `Dirty`, `GoVersion`) |
 | `internal/config/` | Environment & flag configuration loading |
 | `internal/db/` | Hardened split SQLite WAL pools, `goose.NewProvider` migrations, `sqlcgen` |
+| `internal/jobs/` | SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport |
+| `internal/radicals/` | Kangxi radical & positional-variant domain slice and `/api/v1/radicals` API |
+| `internal/kanji/` | Kanji domain slice and `/api/v1/kanji` API |
+| `internal/lexiconsync/` | EDRDG KANJIDIC2/KRADFILE fetcher, parsers, built-in radical catalog, sync orchestrator, and `/api/v1/lexicon` API |
 | `internal/server/` | Security/CSP/CSRF/observability middleware, Huma v2 setup, `/healthz`, SPA/PWA static serving |
 | `internal/smoke/` | End-to-end 3-layer vertical slice template (`model`, `service`, `dto`, `handler`) |
 | `packages/tsconfig/` | Shared layered TypeScript presets (`@momiji/tsconfig`: `base.json` → `core.json` / `react.json`) |
@@ -108,3 +114,4 @@ Once you are ready to replace the smoke demo with real SRS domain slices (e.g., 
 - [Backend Architecture](docs/architecture/BACKEND.md)
 - [Frontend Architecture](docs/architecture/FRONTEND.md)
 - [Visual Design Specification](docs/design/DESIGN.md)
+- [Third-Party Notices & Lexicon Attribution](THIRD_PARTY_NOTICES.md)

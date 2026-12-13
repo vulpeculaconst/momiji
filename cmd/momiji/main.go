@@ -1,4 +1,4 @@
-// Command momiji runs the Momiji HTTP application server.
+// Command momiji runs the Momiji HTTP application server and CLI subcommands.
 package main
 
 import (
@@ -18,10 +18,14 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/buildinfo"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/jobs"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/smoke"
+	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
 var _ server.HealthChecker = (*db.DB)(nil)
@@ -34,6 +38,10 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "sync" {
+		return runSync(ctx, args[1:])
+	}
+
 	cfg, err := config.Load(args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -47,13 +55,25 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}
 
+	return runServer(ctx, cfg)
+}
+
+func runSync(ctx context.Context, args []string) error {
+	syncCfg, err := config.LoadSync(args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	logger := newLogger(cfg)
+	logger := newLogger(syncCfg.LogLevel, syncCfg.LogFormat)
 	slog.SetDefault(logger)
 
-	database, err := db.Open(ctx, cfg.DBPath)
+	database, err := openAndMigrateDB(ctx, syncCfg.DBPath, logger)
 	if err != nil {
 		return err
 	}
@@ -63,19 +83,75 @@ func run(ctx context.Context, args []string) error {
 		}
 	}()
 
-	applied, err := database.MigrateApplied(ctx)
+	jobRunner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, logger)
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if shutErr := jobRunner.Shutdown(shutdownCtx); shutErr != nil {
+			logger.ErrorContext(shutdownCtx, "shutdown job runner", slog.Any("error", shutErr))
+		}
+	}()
+
+	if _, err := jobRunner.RecoverStale(ctx); err != nil {
+		return err
+	}
+
+	sourceCfg := lexiconsync.SourceConfig{
+		SourceDir:   syncCfg.SourceDir,
+		KanjidicURL: syncCfg.KanjidicURL,
+		KradfileURL: syncCfg.KradfileURL,
+		UserAgent:   "Momiji/" + buildinfo.Current().Version,
+	}
+	syncService := lexiconsync.NewService(database, jobRunner, sourceCfg, &lexiconsync.HTTPSourceLoader{}, logger)
+
+	opts := lexiconsync.SyncOptions{
+		Scope:     lexiconsync.Scope(syncCfg.Scope),
+		MergeMode: lexiconsync.MergeMode(syncCfg.Mode),
+		Force:     syncCfg.Force,
+	}
+	if _, runErr := syncService.RunSync(ctx, pkgjobs.TriggerCLI, opts); runErr != nil {
+		return runErr
+	}
+	return nil
+}
+
+func runServer(ctx context.Context, cfg config.Config) error {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	logger := newLogger(cfg.LogLevel, cfg.LogFormat)
+	slog.SetDefault(logger)
+
+	database, err := openAndMigrateDB(ctx, cfg.DBPath, logger)
 	if err != nil {
 		return err
 	}
-	dbAttrs := []slog.Attr{
-		slog.Int("migrations_applied", len(applied)),
-		slog.Bool("in_memory", cfg.DBPath == ":memory:"),
-		slog.String("db_path", cfg.DBPath),
+	defer func() { //nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on shutdown after ctx is cancelled.
+		if closeErr := database.Close(); closeErr != nil {
+			logger.Error("close database", slog.Any("error", closeErr))
+		}
+	}()
+
+	jobRunner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, logger)
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if shutErr := jobRunner.Shutdown(shutdownCtx); shutErr != nil {
+			logger.ErrorContext(shutdownCtx, "shutdown job runner", slog.Any("error", shutErr))
+		}
+	}()
+
+	if _, err := jobRunner.RecoverStale(ctx); err != nil {
+		return err
 	}
-	if len(applied) > 0 {
-		dbAttrs = append(dbAttrs, slog.Any("applied_migrations", applied))
+
+	sourceCfg := lexiconsync.SourceConfig{
+		SourceDir:   cfg.Sync.SourceDir,
+		KanjidicURL: cfg.Sync.KanjidicURL,
+		KradfileURL: cfg.Sync.KradfileURL,
+		UserAgent:   "Momiji/" + buildinfo.Current().Version,
 	}
-	logger.LogAttrs(ctx, slog.LevelInfo, "database ready", dbAttrs...)
+	syncService := lexiconsync.NewService(database, jobRunner, sourceCfg, &lexiconsync.HTTPSourceLoader{}, logger)
 
 	var spaHandler http.Handler
 	if cfg.StaticDir != "" {
@@ -90,6 +166,9 @@ func run(ctx context.Context, args []string) error {
 	smokeHandler := smoke.NewHandler(smoke.NewService(database), logger)
 	radicalsHandler := radicals.NewHandler(radicals.NewService(database), logger)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database), logger)
+	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
+	syncHandler := lexiconsync.NewHandler(syncService, logger, cfg.Sync.EnableJobsAPI)
+
 	//nolint:contextcheck // NewServer wires request-time HTTP handlers rather than executing with startup ctx.
 	handler, err := server.NewServer(server.Options{
 		TrustedOrigins: cfg.TrustedOrigins,
@@ -101,10 +180,25 @@ func run(ctx context.Context, args []string) error {
 			smokeHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
+			jobsHandler.Register(api)
+			syncHandler.Register(api)
 		},
 	})
 	if err != nil {
 		return err
+	}
+
+	if cfg.Sync.SyncOnStartup {
+		if _, startErr := syncService.StartAsync(ctx, pkgjobs.TriggerStartup, lexiconsync.SyncOptions{
+			Scope:     lexiconsync.Scope(cfg.Sync.Scope),
+			MergeMode: lexiconsync.MergeMode(cfg.Sync.Mode),
+		}); startErr != nil {
+			if errors.Is(startErr, lexiconsync.ErrAlreadyRunning) || errors.Is(startErr, pkgjobs.ErrAlreadyRunning) {
+				logger.WarnContext(ctx, "startup lexicon sync skipped: already running")
+			} else {
+				return fmt.Errorf("start startup lexicon sync: %w", startErr)
+			}
+		}
 	}
 
 	srv := &http.Server{
@@ -150,6 +244,9 @@ func run(ctx context.Context, args []string) error {
 			_ = srv.Close()
 			return fmt.Errorf("shutdown http server: %w", shutdownErr)
 		}
+		if err := jobRunner.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("shutdown job runner: %w", err)
+		}
 		if serveErr, ok := <-errCh; ok && serveErr != nil {
 			return fmt.Errorf("http server: %w", serveErr)
 		}
@@ -157,9 +254,34 @@ func run(ctx context.Context, args []string) error {
 	}
 }
 
-func newLogger(cfg config.Config) *slog.Logger {
+func openAndMigrateDB(ctx context.Context, dbPath string, logger *slog.Logger) (*db.DB, error) {
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		return nil, err
+	}
+
+	applied, err := database.MigrateApplied(ctx)
+	if err != nil {
+		//nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on open/migrate failure cleanup.
+		_ = database.Close()
+		return nil, err
+	}
+
+	dbAttrs := []slog.Attr{
+		slog.Int("migrations_applied", len(applied)),
+		slog.Bool("in_memory", dbPath == ":memory:"),
+		slog.String("db_path", dbPath),
+	}
+	if len(applied) > 0 {
+		dbAttrs = append(dbAttrs, slog.Any("applied_migrations", applied))
+	}
+	logger.LogAttrs(ctx, slog.LevelInfo, "database ready", dbAttrs...)
+	return database, nil
+}
+
+func newLogger(logLevel, logFormat string) *slog.Logger {
 	var level slog.Level
-	switch cfg.LogLevel {
+	switch logLevel {
 	case "debug":
 		level = slog.LevelDebug
 	case "warn":
@@ -172,7 +294,7 @@ func newLogger(cfg config.Config) *slog.Logger {
 
 	opts := &slog.HandlerOptions{Level: level}
 	var handler slog.Handler
-	if cfg.LogFormat == "text" {
+	if logFormat == "text" {
 		handler = slog.NewTextHandler(os.Stdout, opts)
 	} else {
 		handler = slog.NewJSONHandler(os.Stdout, opts)

@@ -21,6 +21,71 @@ components:
         - code
         - message
       type: object
+    AttributionDTO:
+      additionalProperties: false
+      properties:
+        active:
+          description: Whether this source is active in the database
+          type: boolean
+        adaptations:
+          description: Adaptations performed by Momiji on the source dataset
+          items:
+            type: string
+          type: array
+        holder:
+          description: Copyright holder or authoring project
+          type: string
+        key:
+          description: Unique source identifier
+          type: string
+        license:
+          description: SPDX or short license name
+          type: string
+        licenseUrl:
+          description: Canonical license URL
+          type: string
+        name:
+          description: Dataset or catalog display name
+          type: string
+        notice:
+          description: Required attribution and copyright notice
+          type: string
+        sourceUrl:
+          description: Upstream source or licence documentation URL
+          type: string
+        syncedAt:
+          description: Last successful sync timestamp in UTC ISO-8601 format
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - key
+        - name
+        - holder
+        - license
+        - licenseUrl
+        - sourceUrl
+        - notice
+        - adaptations
+        - active
+      type: object
+    AttributionListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Lexicon source attributions
+          items:
+            $ref: "#/components/schemas/AttributionDTO"
+          type: array
+        total:
+          description: Total number of attribution entries
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     CreateKanjiBody:
       additionalProperties: false
       properties:
@@ -183,6 +248,100 @@ components:
         - id
         - slug
         - name
+      type: object
+    JobListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Job runs ordered newest-first
+          items:
+            $ref: "#/components/schemas/JobRunDTO"
+          type: array
+        total:
+          description: Total number of matching job runs
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    JobProgressDTO:
+      additionalProperties: false
+      properties:
+        current:
+          description: Processed item count
+          format: int64
+          type: integer
+        stage:
+          description: Current execution stage
+          type: string
+        total:
+          description: Total item count (0 when indeterminate)
+          format: int64
+          type: integer
+      required:
+        - stage
+        - current
+        - total
+      type: object
+    JobRunDTO:
+      additionalProperties: false
+      properties:
+        errorMessage:
+          description: Failure or cancellation message, if any
+          type: string
+        finishedAt:
+          description: Completion timestamp in UTC ISO-8601 format
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          description: Public job run identifier
+          type: string
+        params:
+          additionalProperties: {}
+          description: Job parameters
+          type: object
+        progress:
+          $ref: "#/components/schemas/JobProgressDTO"
+          description: Latest progress snapshot
+        result:
+          additionalProperties: {}
+          description: Job result payload
+          type: object
+        startedAt:
+          description: Start timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        status:
+          description: Current lifecycle status
+          enum:
+            - running
+            - succeeded
+            - failed
+            - canceled
+          type: string
+        trigger:
+          description: How the job run was initiated
+          enum:
+            - cli
+            - api
+            - startup
+            - schedule
+          type: string
+        type:
+          description: Job type identifier
+          type: string
+      required:
+        - id
+        - type
+        - trigger
+        - status
+        - progress
+        - params
+        - result
+        - startedAt
       type: object
     KangxiRadicalRefDTO:
       additionalProperties: false
@@ -1155,6 +1314,97 @@ components:
         - name
         - positions
       type: object
+    StartSyncBody:
+      additionalProperties: false
+      properties:
+        force:
+          description: Bypass conditional HTTP caching and force re-sync
+          type: boolean
+        mode:
+          description: How synced data interacts with existing entries (defaults to merge)
+          enum:
+            - merge
+            - overwrite
+          type: string
+        scope:
+          description: Subset of kanji to import (defaults to standard)
+          enum:
+            - joyo
+            - standard
+            - all
+          type: string
+      type: object
+    SyncJobDTO:
+      additionalProperties: false
+      properties:
+        id:
+          description: Job run public identifier
+          type: string
+        params:
+          $ref: "#/components/schemas/SyncParamsDTO"
+          description: Normalized sync parameters
+        startedAt:
+          description: Job start timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        status:
+          description: Current job execution status
+          enum:
+            - running
+            - succeeded
+            - failed
+            - canceled
+          type: string
+        trigger:
+          description: Initiating trigger
+          enum:
+            - cli
+            - api
+            - startup
+            - schedule
+          type: string
+        type:
+          description: Job type identifier
+          type: string
+      required:
+        - id
+        - type
+        - trigger
+        - status
+        - params
+        - startedAt
+      type: object
+    SyncParamsDTO:
+      additionalProperties: false
+      properties:
+        force:
+          description: Whether conditional caching was bypassed
+          type: boolean
+        mergeMode:
+          description: Merge strategy applied to existing entries
+          enum:
+            - merge
+            - overwrite
+          type: string
+        scope:
+          description: Subset of kanji targeted by this sync
+          enum:
+            - joyo
+            - standard
+            - all
+          type: string
+        sourceMode:
+          description: Source loading mode (remote or local)
+          enum:
+            - remote
+            - local
+          type: string
+      required:
+        - sourceMode
+        - scope
+        - mergeMode
+        - force
+      type: object
     ValidationIssue:
       additionalProperties: false
       properties:
@@ -1176,6 +1426,173 @@ info:
   version: 1.0.0
 openapi: 3.1.0
 paths:
+  /api/v1/jobs:
+    get:
+      description: Returns job runs matching optional type and status filters ordered newest-first.
+      operationId: listJobs
+      parameters:
+        - description: Filter by exact job type
+          explode: false
+          in: query
+          name: type
+          schema:
+            description: Filter by exact job type
+            type: string
+        - description: Filter by job run status
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: Filter by job run status
+            enum:
+              - running
+              - succeeded
+              - failed
+              - canceled
+            type: string
+        - description: Maximum number of job runs to return (1-100)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Maximum number of job runs to return (1-100)
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: List job runs
+      tags:
+        - jobs
+  /api/v1/jobs/{jobId}:
+    get:
+      description: Returns the current state, progress, parameters, and result of a single job run.
+      operationId: getJob
+      parameters:
+        - description: Public job run identifier
+          in: path
+          name: jobId
+          required: true
+          schema:
+            description: Public job run identifier
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRunDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Get job run
+      tags:
+        - jobs
+  /api/v1/jobs/{jobId}/cancel:
+    post:
+      description: Requests cancellation of an actively running job when the jobs API is enabled.
+      operationId: cancelJob
+      parameters:
+        - description: Public job run identifier
+          in: path
+          name: jobId
+          required: true
+          schema:
+            description: Public job run identifier
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRunDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Cancel job run
+      tags:
+        - jobs
   /api/v1/kanji:
     get:
       description: Returns a filtered, sorted, cursor-paginated list of kanji.
@@ -1587,6 +2004,92 @@ paths:
       summary: Update kanji
       tags:
         - kanji
+  /api/v1/lexicon/attributions:
+    get:
+      description: Returns licensing, provenance, adaptation, and sync-status metadata for Momiji lexicon sources.
+      operationId: listLexiconAttributions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttributionListDTO"
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: List lexicon attributions
+      tags:
+        - lexicon-sync
+  /api/v1/lexicon/sync:
+    post:
+      description: Starts an asynchronous lexicon synchronization job using server-configured sources.
+      operationId: startLexiconSync
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSyncBody"
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncJobDTO"
+          description: Accepted
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the started job run
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: Start lexicon sync
+      tags:
+        - lexicon-sync
   /api/v1/radicals:
     get:
       description: Returns a cursor-paginated list of radicals matching optional filters with locale fallback.
