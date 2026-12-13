@@ -1,0 +1,36 @@
+# Git & VCS
+.git
+.gitignore
+
+# Dependencies & build outputs
+node_modules
+**/node_modules
+web/dist
+bin
+tmp
+build-errors.log
+
+# Local databases & secrets
+data
+*.db
+*.db-*
+*.sqlite*
+.env*
+
+# Documentation, editor & agent tooling
+docs
+*.md
+.agent
+.agents
+.githooks
+.impeccable
+.editorconfig
+
+# Dev/lint configs & tool module files (not needed for production image)
+tools.mod
+tools.sum
+golangci-lint.mod
+golangci-lint.sum
+.golangci.yml
+.air.toml
+biome.json
