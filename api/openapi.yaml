@@ -21,6 +21,128 @@ components:
         - code
         - message
       type: object
+    AddCollectionItemEntryDTO:
+      additionalProperties: false
+      properties:
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        note:
+          description: Optional shared note (0-2000 characters)
+          maxLength: 2000
+          type: string
+      required:
+        - entryId
+      type: object
+    AddCollectionItemsBody:
+      additionalProperties: false
+      properties:
+        entries:
+          description: Target entries to add
+          items:
+            $ref: "#/components/schemas/AddCollectionItemEntryDTO"
+          maxItems: 100
+          minItems: 1
+          type: array
+        includeComponents:
+          default: none
+          description: Component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+        skipEarlierUnits:
+          description: Skip entries already covered by earlier units in the same course (defaults to true)
+          type: boolean
+      required:
+        - entries
+      type: object
+    AddCollectionItemsResultDTO:
+      additionalProperties: false
+      properties:
+        added:
+          description: Newly inserted items
+          items:
+            $ref: "#/components/schemas/AddedCollectionItemDTO"
+          type: array
+        skippedAlreadyPresent:
+          description: Items already present in this deck/unit
+          items:
+            $ref: "#/components/schemas/SkippedCollectionItemDTO"
+          type: array
+        skippedCoveredByEarlierUnits:
+          description: Items skipped because an earlier unit in the course covers them
+          items:
+            $ref: "#/components/schemas/CoveredCollectionItemDTO"
+          type: array
+        totalItems:
+          description: Total items in the deck/unit after insertion
+          format: int64
+          type: integer
+      required:
+        - added
+        - skippedAlreadyPresent
+        - skippedCoveredByEarlierUnits
+        - totalItems
+      type: object
+    AddCollectionMemberBody:
+      additionalProperties: false
+      properties:
+        role:
+          description: Role to grant
+          enum:
+            - viewer
+            - editor
+          type: string
+        username:
+          description: Exact target username
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - username
+        - role
+      type: object
+    AddedCollectionItemDTO:
+      additionalProperties: false
+      properties:
+        addedAsComponent:
+          description: True when auto-added as a component dependency
+          type: boolean
+        character:
+          description: Unicode character if present
+          type:
+            - string
+            - "null"
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        kind:
+          description: Entry kind
+          enum:
+            - radical
+            - kanji
+          type: string
+        position:
+          description: Assigned zero-based position
+          format: int64
+          type: integer
+        slug:
+          description: Radical slug if radical
+          type:
+            - string
+            - "null"
+      required:
+        - entryId
+        - kind
+        - displayName
+        - position
+        - addedAsComponent
+      type: object
     AdminCreateUserInputDTOBody:
       additionalProperties: false
       properties:
@@ -330,6 +452,470 @@ components:
         - currentPassword
         - newPassword
       type: object
+    CloneCollectionBody:
+      additionalProperties: false
+      properties:
+        description:
+          description: Optional replacement description
+          maxLength: 2000
+          type: string
+        includeNotes:
+          description: Copy shared item notes (defaults to true)
+          type: boolean
+        title:
+          description: Optional replacement title
+          maxLength: 120
+          type: string
+      type: object
+    CollectionDetailDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        description:
+          description: Description
+          type: string
+        earlierUnitCount:
+          description: Number of earlier units in parent course
+          format: int64
+          type: integer
+        id:
+          description: Opaque collection or unit public ID
+          type: string
+        isSubscribed:
+          description: Whether the caller is subscribed to effective root
+          type: boolean
+        itemCount:
+          description: Number of items (across all units for a course)
+          format: int64
+          type: integer
+        kind:
+          description: Collection kind
+          enum:
+            - deck
+            - course
+          type: string
+        myRole:
+          description: Caller's explicit role on effective root
+          enum:
+            - ""
+            - viewer
+            - editor
+          type: string
+        nextUnit:
+          $ref: "#/components/schemas/CourseUnitNavRefDTO"
+          description: Next unit in parent course
+        owner:
+          $ref: "#/components/schemas/CollectionOwnerDTO"
+          description: Owner of effective root
+        parent:
+          $ref: "#/components/schemas/CollectionParentRefDTO"
+          description: Parent course summary (present for child units)
+        permissions:
+          $ref: "#/components/schemas/CollectionPermissionsDTO"
+          description: Effective ReBAC permissions for the caller
+        position:
+          description: Zero-based unit slot inside parent course
+          format: int64
+          type:
+            - integer
+            - "null"
+        prevUnit:
+          $ref: "#/components/schemas/CourseUnitNavRefDTO"
+          description: Previous unit in parent course
+        publishedAt:
+          description: Publish timestamp of effective root
+          format: date-time
+          type:
+            - string
+            - "null"
+        subscriberCount:
+          description: Subscriber count (for root collections)
+          format: int64
+          type: integer
+        title:
+          description: Title
+          type: string
+        unitCount:
+          description: Number of units (for a root course)
+          format: int64
+          type: integer
+        units:
+          description: Ordered course units (for root courses)
+          items:
+            $ref: "#/components/schemas/CourseUnitSummaryDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        visibility:
+          description: Effective visibility (inherited from parent course for units)
+          enum:
+            - private
+            - published
+          type: string
+      required:
+        - id
+        - kind
+        - title
+        - description
+        - visibility
+        - owner
+        - myRole
+        - isSubscribed
+        - itemCount
+        - unitCount
+        - subscriberCount
+        - units
+        - earlierUnitCount
+        - permissions
+        - createdAt
+        - updatedAt
+      type: object
+    CollectionEntrySummaryDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character if present
+          type:
+            - string
+            - "null"
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        id:
+          description: Opaque lexicon entry public ID
+          type: string
+        jlptLevel:
+          description: Optional JLPT level (1-5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Optional Joyo grade (1-8)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kind:
+          description: Entry kind
+          enum:
+            - radical
+            - kanji
+          type: string
+        slug:
+          description: Radical ASCII slug if radical
+          type:
+            - string
+            - "null"
+        strokeCount:
+          description: Stroke count
+          format: int64
+          type: integer
+      required:
+        - id
+        - kind
+        - displayName
+        - strokeCount
+      type: object
+    CollectionItemDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        entry:
+          $ref: "#/components/schemas/CollectionEntrySummaryDTO"
+          description: Resolved canonical lexicon entry summary
+        note:
+          description: Shared collection-specific study note
+          type: string
+        position:
+          description: Zero-based position in the deck or unit
+          format: int64
+          type: integer
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - entry
+        - note
+        - position
+        - createdAt
+        - updatedAt
+      type: object
+    CollectionItemListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching collection items
+          items:
+            $ref: "#/components/schemas/CollectionItemDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        total:
+          description: Total matching items
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    CollectionListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching collections
+          items:
+            $ref: "#/components/schemas/CollectionSummaryDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        total:
+          description: Total matching collections across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    CollectionMemberDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        displayName:
+          description: Display name
+          type: string
+        role:
+          description: Membership role
+          enum:
+            - viewer
+            - editor
+          type: string
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        userId:
+          description: Opaque user public ID
+          type: string
+        username:
+          description: Username
+          type: string
+      required:
+        - userId
+        - username
+        - displayName
+        - role
+        - createdAt
+        - updatedAt
+      type: object
+    CollectionMemberListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Collection members
+          items:
+            $ref: "#/components/schemas/CollectionMemberDTO"
+          type: array
+        total:
+          description: Total number of members
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    CollectionOwnerDTO:
+      additionalProperties: false
+      properties:
+        displayName:
+          description: Owner display name
+          type: string
+        id:
+          description: Opaque owner user public ID
+          type: string
+        username:
+          description: Owner username
+          type: string
+      required:
+        - id
+        - username
+        - displayName
+      type: object
+    CollectionParentRefDTO:
+      additionalProperties: false
+      properties:
+        id:
+          description: Opaque parent course public ID
+          type: string
+        title:
+          description: Parent course title
+          type: string
+        unitCount:
+          description: Total number of units in the parent course
+          format: int64
+          type: integer
+        visibility:
+          description: Effective parent course visibility
+          enum:
+            - private
+            - published
+          type: string
+      required:
+        - id
+        - title
+        - visibility
+        - unitCount
+      type: object
+    CollectionPermissionsDTO:
+      additionalProperties: false
+      properties:
+        canChangeVisibility:
+          description: Caller can toggle collection visibility
+          type: boolean
+        canClone:
+          description: Caller can clone this collection or unit
+          type: boolean
+        canDelete:
+          description: Caller can delete this collection or unit
+          type: boolean
+        canEdit:
+          description: Caller can edit metadata, units, or items
+          type: boolean
+        canManageMembers:
+          description: Caller can view and manage sharing members
+          type: boolean
+        canSubscribe:
+          description: Caller can subscribe to this root collection
+          type: boolean
+      required:
+        - canEdit
+        - canDelete
+        - canManageMembers
+        - canChangeVisibility
+        - canSubscribe
+        - canClone
+      type: object
+    CollectionSubscriptionDTO:
+      additionalProperties: false
+      properties:
+        collectionId:
+          description: Opaque collection public ID
+          type: string
+        subscribedAt:
+          description: Subscription timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - collectionId
+        - subscribedAt
+      type: object
+    CollectionSummaryDTO:
+      additionalProperties: false
+      properties:
+        containsEntry:
+          description: Whether this collection contains the queried entry
+          type:
+            - boolean
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        description:
+          description: Collection description
+          type: string
+        id:
+          description: Opaque collection public ID
+          type: string
+        isSubscribed:
+          description: Whether the caller is subscribed
+          type: boolean
+        itemCount:
+          description: Total items (across all units for courses)
+          format: int64
+          type: integer
+        kind:
+          description: Collection kind (deck or course)
+          enum:
+            - deck
+            - course
+          type: string
+        myRole:
+          description: Caller's explicit membership role if any
+          enum:
+            - ""
+            - viewer
+            - editor
+          type: string
+        owner:
+          $ref: "#/components/schemas/CollectionOwnerDTO"
+          description: Collection owner
+        permissions:
+          $ref: "#/components/schemas/CollectionPermissionsDTO"
+          description: Effective ReBAC permissions for the caller
+        publishedAt:
+          description: Timestamp when first/last published
+          format: date-time
+          type:
+            - string
+            - "null"
+        subscriberCount:
+          description: Total subscribers
+          format: int64
+          type: integer
+        title:
+          description: Collection title
+          type: string
+        unitCount:
+          description: Number of ordered units (0 for standalone decks)
+          format: int64
+          type: integer
+        units:
+          description: Ordered course units when includeUnits=true
+          items:
+            $ref: "#/components/schemas/CourseUnitSummaryDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        visibility:
+          description: Collection visibility
+          enum:
+            - private
+            - published
+          type: string
+      required:
+        - id
+        - kind
+        - title
+        - description
+        - visibility
+        - owner
+        - myRole
+        - isSubscribed
+        - itemCount
+        - unitCount
+        - subscriberCount
+        - units
+        - permissions
+        - createdAt
+        - updatedAt
+      type: object
     ConfirmPasswordResetInputDTOBody:
       additionalProperties: false
       properties:
@@ -346,6 +932,136 @@ components:
       required:
         - token
         - newPassword
+      type: object
+    CourseUnitNavRefDTO:
+      additionalProperties: false
+      properties:
+        id:
+          description: Opaque unit public ID
+          type: string
+        position:
+          description: Zero-based unit position inside the course
+          format: int64
+          type: integer
+        title:
+          description: Unit title
+          type: string
+      required:
+        - id
+        - title
+        - position
+      type: object
+    CourseUnitSummaryDTO:
+      additionalProperties: false
+      properties:
+        containsEntry:
+          description: Whether this unit contains the queried entry
+          type: boolean
+        description:
+          description: Unit description (omitted in collection list)
+          type: string
+        id:
+          description: Opaque unit public ID
+          type: string
+        itemCount:
+          description: Number of items in this unit
+          format: int64
+          type: integer
+        position:
+          description: Zero-based unit position inside the course
+          format: int64
+          type: integer
+        title:
+          description: Unit title
+          type: string
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - id
+        - title
+        - position
+        - itemCount
+        - updatedAt
+      type: object
+    CoveredCollectionItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character if present
+          type:
+            - string
+            - "null"
+        coveredByUnit:
+          $ref: "#/components/schemas/CourseUnitNavRefDTO"
+          description: Earliest covering sibling unit
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        kind:
+          description: Entry kind
+          enum:
+            - radical
+            - kanji
+          type: string
+        slug:
+          description: Radical slug if radical
+          type:
+            - string
+            - "null"
+      required:
+        - entryId
+        - kind
+        - displayName
+        - coveredByUnit
+      type: object
+    CreateCollectionBody:
+      additionalProperties: false
+      properties:
+        description:
+          description: Optional description (0-2000 characters)
+          maxLength: 2000
+          type: string
+        kind:
+          default: deck
+          description: Collection kind (deck or course, immutable)
+          enum:
+            - deck
+            - course
+          type: string
+        title:
+          description: Collection title (1-120 characters)
+          maxLength: 120
+          minLength: 1
+          type: string
+        visibility:
+          default: private
+          description: Initial visibility (publishing requires curator/admin)
+          enum:
+            - private
+            - published
+          type: string
+      required:
+        - title
+      type: object
+    CreateCourseUnitBody:
+      additionalProperties: false
+      properties:
+        description:
+          description: Optional unit description (0-2000 characters)
+          maxLength: 2000
+          type: string
+        title:
+          description: Unit title (1-120 characters)
+          maxLength: 120
+          minLength: 1
+          type: string
+      required:
+        - title
       type: object
     CreateInviteInputDTOBody:
       additionalProperties: false
@@ -1305,6 +2021,17 @@ components:
         - identifier
         - password
       type: object
+    LookupOverlayBadgesBody:
+      additionalProperties: false
+      properties:
+        entryIds:
+          description: Canonical lexicon entry public identifiers (1-100)
+          items:
+            type: string
+          type: array
+      required:
+        - entryIds
+      type: object
     MeProfileDTO:
       additionalProperties: false
       properties:
@@ -1360,6 +2087,361 @@ components:
         - capabilities
         - createdAt
         - updatedAt
+      type: object
+    OverlayBadgeDTO:
+      additionalProperties: false
+      properties:
+        bookmarked:
+          description: Whether the entry is bookmarked
+          type: boolean
+        entryId:
+          description: Canonical lexicon entry public identifier
+          type: string
+        hasMnemonic:
+          description: Whether the entry has a personal meaning or reading mnemonic
+          type: boolean
+        hasNote:
+          description: Whether the entry has a personal note
+          type: boolean
+        hiddenReadingCount:
+          description: Number of hidden canonical readings
+          format: int64
+          type: integer
+        synonymCount:
+          description: Number of custom synonyms
+          format: int64
+          type: integer
+        tags:
+          description: Personal tags attached to this entry
+          items:
+            type: string
+          type: array
+      required:
+        - entryId
+        - bookmarked
+        - hasNote
+        - hasMnemonic
+        - synonymCount
+        - hiddenReadingCount
+        - tags
+      type: object
+    OverlayBadgeListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Badges for requested entries that have an overlay
+          items:
+            $ref: "#/components/schemas/OverlayBadgeDTO"
+          type: array
+        total:
+          description: Number of returned badge records
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    OverlayDTO:
+      additionalProperties: false
+      properties:
+        bookmarked:
+          description: Whether the entry is bookmarked
+          type: boolean
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format (null when not saved)
+          format: date-time
+          type:
+            - string
+            - "null"
+        entryId:
+          description: Canonical lexicon entry public identifier
+          type: string
+        entryKind:
+          description: Kind of canonical lexicon entry
+          enum:
+            - kanji
+            - radical
+          type: string
+        exists:
+          description: Whether a persisted overlay currently exists for this entry
+          type: boolean
+        hiddenReadings:
+          description: Hidden canonical readings (kanji only)
+          items:
+            $ref: "#/components/schemas/OverlayReadingRefDTO"
+          type: array
+        meaningMnemonic:
+          description: Personal meaning mnemonic
+          type: string
+        personalNote:
+          description: Personal study note
+          type: string
+        readingMnemonic:
+          description: Personal reading mnemonic (kanji only)
+          type: string
+        synonyms:
+          description: Personal custom synonyms
+          items:
+            type: string
+          type: array
+        tags:
+          description: Personal organizational tags
+          items:
+            type: string
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format (null when not saved)
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - entryId
+        - entryKind
+        - exists
+        - meaningMnemonic
+        - readingMnemonic
+        - personalNote
+        - bookmarked
+        - synonyms
+        - tags
+        - hiddenReadings
+        - createdAt
+        - updatedAt
+      type: object
+    OverlayEntrySummaryDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Optional Unicode character
+          type:
+            - string
+            - "null"
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        entryId:
+          description: Canonical lexicon entry public identifier
+          type: string
+        japaneseName:
+          description: Japanese radical name (radicals only)
+          type:
+            - string
+            - "null"
+        jlptLevel:
+          description: JLPT level (1=N1 to 5=N5, kanji only)
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo school grade (1-8, kanji only)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kangxiNumber:
+          description: Kangxi radical number (1-214, radicals only)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kind:
+          description: Kind of canonical lexicon entry
+          enum:
+            - kanji
+            - radical
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning or radical name
+          type: string
+        slug:
+          description: Optional ASCII slug (radicals only)
+          type:
+            - string
+            - "null"
+        strokeCount:
+          description: Stroke count
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - entryId
+        - kind
+        - displayName
+        - primaryMeaning
+      type: object
+    OverlayListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching overlays
+          items:
+            $ref: "#/components/schemas/OverlayListItemDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        total:
+          description: Total matching overlays across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    OverlayListItemDTO:
+      additionalProperties: false
+      properties:
+        bookmarked:
+          description: Whether the entry is bookmarked
+          type: boolean
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        entry:
+          $ref: "#/components/schemas/OverlayEntrySummaryDTO"
+          description: Canonical lexicon entry preview
+        hiddenReadings:
+          description: Hidden canonical readings
+          items:
+            $ref: "#/components/schemas/OverlayReadingRefDTO"
+          type: array
+        meaningMnemonic:
+          description: Personal meaning mnemonic
+          type: string
+        personalNote:
+          description: Personal study note
+          type: string
+        readingMnemonic:
+          description: Personal reading mnemonic
+          type: string
+        synonyms:
+          description: Personal custom synonyms
+          items:
+            type: string
+          type: array
+        tags:
+          description: Personal organizational tags
+          items:
+            type: string
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - entry
+        - meaningMnemonic
+        - readingMnemonic
+        - personalNote
+        - bookmarked
+        - synonyms
+        - tags
+        - hiddenReadings
+        - createdAt
+        - updatedAt
+      type: object
+    OverlayReadingRefDTO:
+      additionalProperties: false
+      properties:
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        type:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - type
+        - reading
+        - okurigana
+      type: object
+    OverlayTagCountDTO:
+      additionalProperties: false
+      properties:
+        count:
+          description: Number of entries carrying this tag
+          format: int64
+          type: integer
+        tag:
+          description: Personal tag display form
+          type: string
+      required:
+        - tag
+        - count
+      type: object
+    OverlayTagListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Distinct personal tags ordered by count descending
+          items:
+            $ref: "#/components/schemas/OverlayTagCountDTO"
+          type: array
+        total:
+          description: Total number of distinct personal tags
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PatchCollectionBody:
+      additionalProperties: false
+      properties:
+        description:
+          description: Updated description (0-2000 characters)
+          maxLength: 2000
+          type: string
+        position:
+          description: Updated zero-based unit position (child units only)
+          format: int64
+          minimum: 0
+          type: integer
+        title:
+          description: Updated title (1-120 characters)
+          maxLength: 120
+          type: string
+        visibility:
+          description: Updated visibility (root collections only)
+          enum:
+            - private
+            - published
+          type: string
+      type: object
+    PatchCollectionItemBody:
+      additionalProperties: false
+      properties:
+        note:
+          description: Updated shared note
+          maxLength: 2000
+          type: string
+        position:
+          description: Updated zero-based position
+          format: int64
+          minimum: 0
+          type: integer
+      type: object
+    PatchCollectionMemberBody:
+      additionalProperties: false
+      properties:
+        role:
+          description: Updated role
+          enum:
+            - viewer
+            - editor
+          type: string
+      required:
+        - role
       type: object
     PatchKanjiBody:
       additionalProperties: false
@@ -1448,6 +2530,37 @@ components:
             - string
             - "null"
       type: object
+    PatchOverlayBody:
+      additionalProperties: false
+      properties:
+        bookmarked:
+          description: Whether the entry is bookmarked
+          type: boolean
+        hiddenReadings:
+          description: Atomic replacement list of hidden canonical readings (kanji only, max 50)
+          items:
+            $ref: "#/components/schemas/OverlayReadingRefDTO"
+          type: array
+        meaningMnemonic:
+          description: Personal meaning mnemonic (max 4000 characters)
+          type: string
+        personalNote:
+          description: Personal study note (max 8000 characters)
+          type: string
+        readingMnemonic:
+          description: Personal reading mnemonic (kanji only, max 4000 characters)
+          type: string
+        synonyms:
+          description: Atomic replacement list of custom synonyms (max 20)
+          items:
+            type: string
+          type: array
+        tags:
+          description: Atomic replacement list of personal tags (max 20)
+          items:
+            type: string
+          type: array
+      type: object
     PatchRadicalBody:
       additionalProperties: false
       properties:
@@ -1497,6 +2610,37 @@ components:
             $ref: "#/components/schemas/RadicalTranslationInputDTO"
           description: Replaces all localized translations when provided
           type: object
+      type: object
+    PutOverlayBody:
+      additionalProperties: false
+      properties:
+        bookmarked:
+          description: Whether the entry is bookmarked
+          type: boolean
+        hiddenReadings:
+          description: Hidden canonical readings (kanji only, max 50)
+          items:
+            $ref: "#/components/schemas/OverlayReadingRefDTO"
+          type: array
+        meaningMnemonic:
+          description: Personal meaning mnemonic (max 4000 characters)
+          type: string
+        personalNote:
+          description: Personal study note (max 8000 characters)
+          type: string
+        readingMnemonic:
+          description: Personal reading mnemonic (kanji only, max 4000 characters)
+          type: string
+        synonyms:
+          description: Personal custom synonyms (max 20)
+          items:
+            type: string
+          type: array
+        tags:
+          description: Personal organizational tags (max 20)
+          items:
+            type: string
+          type: array
       type: object
     RadicalDetailDTO:
       additionalProperties: false
@@ -1836,6 +2980,40 @@ components:
         - username
         - password
       type: object
+    ReorderCollectionItemsBody:
+      additionalProperties: false
+      properties:
+        entryIds:
+          description: Exact permutation of all entry public IDs in the deck or unit
+          items:
+            type: string
+          maxItems: 2500
+          type: array
+      required:
+        - entryIds
+      type: object
+    ReorderCourseUnitsBody:
+      additionalProperties: false
+      properties:
+        unitIds:
+          description: Exact permutation of all unit public IDs in the course
+          items:
+            type: string
+          maxItems: 50
+          type: array
+      required:
+        - unitIds
+      type: object
+    ReorderResultDTO:
+      additionalProperties: false
+      properties:
+        total:
+          description: Total reordered items or units
+          format: int64
+          type: integer
+      required:
+        - total
+      type: object
     SessionDTO:
       additionalProperties: false
       properties:
@@ -1914,6 +3092,36 @@ components:
         - setupToken
         - username
         - password
+      type: object
+    SkippedCollectionItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character if present
+          type:
+            - string
+            - "null"
+        displayName:
+          description: Locale-resolved display name or primary meaning
+          type: string
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        kind:
+          description: Entry kind
+          enum:
+            - radical
+            - kanji
+          type: string
+        slug:
+          description: Radical slug if radical
+          type:
+            - string
+            - "null"
+      required:
+        - entryId
+        - kind
+        - displayName
       type: object
     StartSyncBody:
       additionalProperties: false
@@ -3013,6 +4221,1743 @@ paths:
       summary: Get auth status
       tags:
         - auth
+  /api/v1/collections:
+    get:
+      description: Returns a filtered, cursor-paginated list of root collections visible to the authenticated user.
+      operationId: listCollections
+      parameters:
+        - description: Listing scope
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: accessible
+            description: Listing scope
+            enum:
+              - mine
+              - shared
+              - subscribed
+              - published
+              - accessible
+            type: string
+        - description: Optional root collection kind filter
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: Optional root collection kind filter
+            enum:
+              - deck
+              - course
+              - ""
+            type: string
+        - description: Search across title and description
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Search across title and description
+            maxLength: 128
+            type: string
+        - description: Optional lexicon entry public ID to annotate containsEntry
+          explode: false
+          in: query
+          name: containsEntryId
+          schema:
+            description: Optional lexicon entry public ID to annotate containsEntry
+            type: string
+        - description: Restrict to collections the caller can edit
+          explode: false
+          in: query
+          name: editableOnly
+          schema:
+            default: false
+            description: Restrict to collections the caller can edit
+            type: boolean
+        - description: Include ordered units for courses (caps limit at 50)
+          explode: false
+          in: query
+          name: includeUnits
+          schema:
+            default: false
+            description: Include ordered units for courses (caps limit at 50)
+            type: boolean
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            type: string
+        - description: Page size (1-100, capped at 50 when includeUnits=true)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 24
+            description: Page size (1-100, capped at 50 when includeUnits=true)
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List collections
+      tags:
+        - collections
+    post:
+      description: Creates a new root deck or course owned by the authenticated user.
+      operationId: createCollection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCollectionBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created collection
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Create collection
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}:
+    delete:
+      description: Deletes a root collection (cascading units/items/members/subscriptions) or a child unit.
+      operationId: deleteCollection
+      parameters:
+        - description: Opaque collection or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection or unit public ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Delete collection or unit
+      tags:
+        - collections
+    get:
+      description: Returns details for a deck, course, or child course unit.
+      operationId: getCollection
+      parameters:
+        - description: Opaque collection or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection or unit public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get collection detail
+      tags:
+        - collections
+    patch:
+      description: Partially updates metadata, visibility (root only), or position (child unit only).
+      operationId: patchCollection
+      parameters:
+        - description: Opaque collection or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection or unit public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCollectionBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update collection or unit
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/clone:
+    post:
+      description: Deep-clones a deck, course, or single child unit into a new private root collection.
+      operationId: cloneCollection
+      parameters:
+        - description: Opaque collection or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection or unit public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloneCollectionBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the cloned root collection
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Clone collection or unit
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items:
+    get:
+      description: Returns a filtered, cursor-paginated page of items inside a deck or course unit.
+      operationId: listCollectionItems
+      parameters:
+        - description: Opaque deck or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque deck or unit public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+        - description: Optional lexicon entry kind filter
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: Optional lexicon entry kind filter
+            enum:
+              - kanji
+              - radical
+              - ""
+            type: string
+        - description: Search across notes, characters, slugs, and meanings
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Search across notes, characters, slugs, and meanings
+            maxLength: 128
+            type: string
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            type: string
+        - description: Page size (1-200)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Page size (1-200)
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionItemListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List collection items
+      tags:
+        - collections
+    post:
+      description: Batch-adds entries with optional direct or recursive component pre-insertion and earlier-unit deduplication.
+      operationId: addCollectionItems
+      parameters:
+        - description: Opaque deck or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque deck or unit public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCollectionItemsBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddCollectionItemsResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Add items to deck or unit
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/order:
+    put:
+      description: Atomically reorders all items in a deck or course unit to match the supplied permutation.
+      operationId: reorderCollectionItems
+      parameters:
+        - description: Opaque deck or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque deck or unit public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderCollectionItemsBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReorderResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Reorder collection items
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/{entryId}:
+    delete:
+      description: Removes an entry from a deck or course unit and compacts item positions.
+      operationId: removeCollectionItem
+      parameters:
+        - description: Opaque deck or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque deck or unit public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Remove collection item
+      tags:
+        - collections
+    patch:
+      description: Updates the shared note and/or position of an item in a deck or course unit.
+      operationId: patchCollectionItem
+      parameters:
+        - description: Opaque deck or unit public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque deck or unit public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCollectionItemBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionItemDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update collection item
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/members:
+    get:
+      description: Lists explicit viewer and editor members on a root collection (manager-only).
+      operationId: listCollectionMembers
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionMemberListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List collection members
+      tags:
+        - collections
+    post:
+      description: Grants viewer or editor access on a root collection by exact username.
+      operationId: addCollectionMember
+      parameters:
+        - description: Opaque root collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCollectionMemberBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionMemberDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created member
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Add collection member
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/members/{userId}:
+    delete:
+      description: Removes a member from a root collection (manager action or self-leave).
+      operationId: removeCollectionMember
+      parameters:
+        - description: Opaque root collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID
+            type: string
+        - description: Opaque member user public ID
+          in: path
+          name: userId
+          required: true
+          schema:
+            description: Opaque member user public ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Remove or leave collection
+      tags:
+        - collections
+    patch:
+      description: Updates an existing member's role on a root collection.
+      operationId: patchCollectionMember
+      parameters:
+        - description: Opaque root collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID
+            type: string
+        - description: Opaque member user public ID
+          in: path
+          name: userId
+          required: true
+          schema:
+            description: Opaque member user public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCollectionMemberBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionMemberDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update member role
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/subscription:
+    delete:
+      description: Removes the caller's subscription from a root collection.
+      operationId: unsubscribeCollection
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Unsubscribe from collection
+      tags:
+        - collections
+    put:
+      description: Idempotently subscribes the caller to a visible root collection.
+      operationId: subscribeCollection
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionSubscriptionDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Subscribe to collection
+      tags:
+        - collections
+  /api/v1/collections/{courseId}/units:
+    post:
+      description: Appends a new ordered unit deck inside a root course.
+      operationId: createCourseUnit
+      parameters:
+        - description: Opaque parent course public ID
+          in: path
+          name: courseId
+          required: true
+          schema:
+            description: Opaque parent course public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCourseUnitBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created unit
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Create course unit
+      tags:
+        - collections
+  /api/v1/collections/{courseId}/units/order:
+    put:
+      description: Atomically reorders all units of a course to match the supplied permutation.
+      operationId: reorderCourseUnits
+      parameters:
+        - description: Opaque parent course public ID
+          in: path
+          name: courseId
+          required: true
+          schema:
+            description: Opaque parent course public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderCourseUnitsBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReorderResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Reorder course units
+      tags:
+        - collections
   /api/v1/jobs:
     get:
       description: Returns job runs matching optional type and status filters ordered newest-first.
@@ -3893,6 +6838,516 @@ paths:
       summary: Update current user profile
       tags:
         - me
+  /api/v1/me/overlay-tags:
+    get:
+      description: Returns the caller's distinct personal overlay tags and entry counts ordered by count descending.
+      operationId: listMyOverlayTags
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayTagListDTO"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List personal overlay tags
+      tags:
+        - overlays
+  /api/v1/me/overlays:
+    get:
+      description: Returns a filtered, cursor-paginated list of the caller's private lexicon overlays paired with canonical entry previews.
+      operationId: listMyOverlays
+      parameters:
+        - description: Display locale for canonical entry preview (de falls back to en)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale for canonical entry preview (de falls back to en)
+            enum:
+              - en
+              - de
+            type: string
+        - description: Optional lexicon entry kind filter
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: Optional lexicon entry kind filter
+            enum:
+              - kanji
+              - radical
+            type: string
+        - description: Optional bookmark status filter
+          explode: false
+          in: query
+          name: bookmarked
+          schema:
+            description: Optional bookmark status filter
+            type: boolean
+        - description: Optional personal tag filter (case-insensitive)
+          explode: false
+          in: query
+          name: tag
+          schema:
+            description: Optional personal tag filter (case-insensitive)
+            type: string
+        - description: Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings
+            type: string
+        - description: Sort order
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: updated_desc
+            description: Sort order
+            enum:
+              - updated_desc
+              - updated_asc
+            type: string
+        - description: Maximum items per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 24
+            description: Maximum items per page
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List personal lexicon overlays
+      tags:
+        - overlays
+  /api/v1/me/overlays/lookup:
+    post:
+      description: Returns lightweight overlay status badges for up to 100 canonical lexicon entry IDs that currently have an overlay for the caller.
+      operationId: lookupMyOverlayBadges
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LookupOverlayBadgesBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayBadgeListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Lookup overlay badges
+      tags:
+        - overlays
+  /api/v1/me/overlays/{entryId}:
+    delete:
+      description: Idempotently deletes the caller's private overlay for a canonical lexicon entry.
+      operationId: deleteMyOverlay
+      parameters:
+        - description: Canonical lexicon entry public identifier
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Canonical lexicon entry public identifier
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Delete personal lexicon overlay
+      tags:
+        - overlays
+    get:
+      description: Returns the caller's private overlay for the specified canonical lexicon entry, or an empty zero-state overlay if none has been saved yet.
+      operationId: getMyOverlay
+      parameters:
+        - description: Canonical lexicon entry public identifier
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Canonical lexicon entry public identifier
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get personal lexicon overlay
+      tags:
+        - overlays
+    patch:
+      description: Partially updates the caller's private overlay for a canonical lexicon entry, auto-pruning the row if the resulting state is completely empty.
+      operationId: patchMyOverlay
+      parameters:
+        - description: Canonical lexicon entry public identifier
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Canonical lexicon entry public identifier
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchOverlayBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Partially update personal lexicon overlay
+      tags:
+        - overlays
+    put:
+      description: Idempotently replaces the caller's private overlay for a canonical lexicon entry, auto-pruning the row if all fields become empty.
+      operationId: putMyOverlay
+      parameters:
+        - description: Canonical lexicon entry public identifier
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Canonical lexicon entry public identifier
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutOverlayBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverlayDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Replace personal lexicon overlay
+      tags:
+        - overlays
   /api/v1/me/password:
     post:
       description: Verifies the current password, updates the password, rotates the active session, and revokes all other sessions.

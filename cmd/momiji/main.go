@@ -18,11 +18,13 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/auth"
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/buildinfo"
+	"github.com/vulpeculaconst/momiji/internal/collections"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
+	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/users"
@@ -170,6 +172,8 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	defer waitAuthCleanup()
 
 	usersSvc := users.NewService(database, hasher, authSvc, limiter, cfg.Auth, cfg.Sync.EnableJobsAPI, logger)
+	overlaySvc := overlays.NewService(database, logger)
+	collectionSvc := collections.NewService(database, logger)
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:   cfg.Sync.SourceDir,
@@ -193,6 +197,8 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	usersHandler := users.NewHandler(usersSvc, cfg.Auth.AllowInsecureCookies, cfg.Auth.SessionTTL, logger)
 	radicalsHandler := radicals.NewHandler(radicals.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database, cfg.Auth.PublicLexiconRead), logger)
+	overlaysHandler := overlays.NewHandler(overlaySvc, limiter, logger)
+	collectionsHandler := collections.NewHandler(collectionSvc, limiter, logger)
 	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
 	syncHandler := lexiconsync.NewHandler(syncService, logger, cfg.Sync.EnableJobsAPI)
 
@@ -210,6 +216,8 @@ func runServer(ctx context.Context, cfg config.Config) error {
 			usersHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
+			overlaysHandler.Register(api)
+			collectionsHandler.Register(api)
 			jobsHandler.Register(api)
 			syncHandler.Register(api)
 		},

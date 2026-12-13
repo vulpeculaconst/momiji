@@ -29,8 +29,8 @@ type OverlayDTO struct {
 	UpdatedAt       *time.Time             `json:"updatedAt" nullable:"true" doc:"Last update timestamp in UTC ISO-8601 format (null when not saved)"`
 }
 
-// LexiconEntrySummaryDTO is a concise canonical entry preview attached to overlay list items.
-type LexiconEntrySummaryDTO struct {
+// OverlayEntrySummaryDTO is a concise canonical entry preview attached to overlay list items.
+type OverlayEntrySummaryDTO struct {
 	EntryID        string  `json:"entryId" doc:"Canonical lexicon entry public identifier"`
 	Kind           string  `json:"kind" enum:"kanji,radical" doc:"Kind of canonical lexicon entry"`
 	Character      *string `json:"character,omitempty" nullable:"true" doc:"Optional Unicode character"`
@@ -46,7 +46,7 @@ type LexiconEntrySummaryDTO struct {
 
 // OverlayListItemDTO pairs a user's overlay with its canonical lexicon entry summary.
 type OverlayListItemDTO struct {
-	Entry           LexiconEntrySummaryDTO `json:"entry" doc:"Canonical lexicon entry preview"`
+	Entry           OverlayEntrySummaryDTO `json:"entry" doc:"Canonical lexicon entry preview"`
 	MeaningMnemonic string                 `json:"meaningMnemonic" doc:"Personal meaning mnemonic"`
 	ReadingMnemonic string                 `json:"readingMnemonic" doc:"Personal reading mnemonic"`
 	PersonalNote    string                 `json:"personalNote" doc:"Personal study note"`
@@ -288,8 +288,8 @@ func toHiddenReadingDTOs(hrs []HiddenReading) []OverlayReadingRefDTO {
 	return out
 }
 
-func toEntrySummaryDTO(s EntrySummary) LexiconEntrySummaryDTO {
-	return LexiconEntrySummaryDTO{
+func toEntrySummaryDTO(s EntrySummary) OverlayEntrySummaryDTO {
+	return OverlayEntrySummaryDTO{
 		EntryID:        s.EntryID,
 		Kind:           string(s.Kind),
 		Character:      s.Character,

@@ -216,8 +216,8 @@ type ReorderOutput struct {
 	Body ReorderResultDTO
 }
 
-// LexiconEntrySummaryDTO summarizes a radical or kanji inside collection items.
-type LexiconEntrySummaryDTO struct {
+// CollectionEntrySummaryDTO summarizes a radical or kanji inside collection items.
+type CollectionEntrySummaryDTO struct {
 	ID          string  `json:"id" doc:"Opaque lexicon entry public ID"`
 	Kind        string  `json:"kind" enum:"radical,kanji" doc:"Entry kind"`
 	Character   *string `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
@@ -230,11 +230,11 @@ type LexiconEntrySummaryDTO struct {
 
 // CollectionItemDTO represents a single ordered entry inside a deck or course unit.
 type CollectionItemDTO struct {
-	Entry     LexiconEntrySummaryDTO `json:"entry" doc:"Resolved canonical lexicon entry summary"`
-	Note      string                 `json:"note" doc:"Shared collection-specific study note"`
-	Position  int                    `json:"position" doc:"Zero-based position in the deck or unit"`
-	CreatedAt time.Time              `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt time.Time              `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	Entry     CollectionEntrySummaryDTO `json:"entry" doc:"Resolved canonical lexicon entry summary"`
+	Note      string                    `json:"note" doc:"Shared collection-specific study note"`
+	Position  int                       `json:"position" doc:"Zero-based position in the deck or unit"`
+	CreatedAt time.Time                 `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt time.Time                 `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // CollectionItemListDTO wraps a cursor-paginated page of collection items.
@@ -544,8 +544,8 @@ func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
 	}
 }
 
-func toLexiconEntrySummaryDTO(e LexiconEntrySummary) LexiconEntrySummaryDTO {
-	return LexiconEntrySummaryDTO{
+func toCollectionEntrySummaryDTO(e LexiconEntrySummary) CollectionEntrySummaryDTO {
+	return CollectionEntrySummaryDTO{
 		ID:          e.ID,
 		Kind:        string(e.Kind),
 		Character:   e.Character,
@@ -559,7 +559,7 @@ func toLexiconEntrySummaryDTO(e LexiconEntrySummary) LexiconEntrySummaryDTO {
 
 func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	return CollectionItemDTO{
-		Entry:     toLexiconEntrySummaryDTO(it.Entry),
+		Entry:     toCollectionEntrySummaryDTO(it.Entry),
 		Note:      it.Note,
 		Position:  it.Position,
 		CreatedAt: it.CreatedAt.UTC(),

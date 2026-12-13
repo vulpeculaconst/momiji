@@ -256,6 +256,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List collections
+         * @description Returns a filtered, cursor-paginated list of root collections visible to the authenticated user.
+         */
+        get: operations["listCollections"];
+        put?: never;
+        /**
+         * Create collection
+         * @description Creates a new root deck or course owned by the authenticated user.
+         */
+        post: operations["createCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get collection detail
+         * @description Returns details for a deck, course, or child course unit.
+         */
+        get: operations["getCollection"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete collection or unit
+         * @description Deletes a root collection (cascading units/items/members/subscriptions) or a child unit.
+         */
+        delete: operations["deleteCollection"];
+        options?: never;
+        head?: never;
+        /**
+         * Update collection or unit
+         * @description Partially updates metadata, visibility (root only), or position (child unit only).
+         */
+        patch: operations["patchCollection"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clone collection or unit
+         * @description Deep-clones a deck, course, or single child unit into a new private root collection.
+         */
+        post: operations["cloneCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List collection items
+         * @description Returns a filtered, cursor-paginated page of items inside a deck or course unit.
+         */
+        get: operations["listCollectionItems"];
+        put?: never;
+        /**
+         * Add items to deck or unit
+         * @description Batch-adds entries with optional direct or recursive component pre-insertion and earlier-unit deduplication.
+         */
+        post: operations["addCollectionItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder collection items
+         * @description Atomically reorders all items in a deck or course unit to match the supplied permutation.
+         */
+        put: operations["reorderCollectionItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove collection item
+         * @description Removes an entry from a deck or course unit and compacts item positions.
+         */
+        delete: operations["removeCollectionItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Update collection item
+         * @description Updates the shared note and/or position of an item in a deck or course unit.
+         */
+        patch: operations["patchCollectionItem"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List collection members
+         * @description Lists explicit viewer and editor members on a root collection (manager-only).
+         */
+        get: operations["listCollectionMembers"];
+        put?: never;
+        /**
+         * Add collection member
+         * @description Grants viewer or editor access on a root collection by exact username.
+         */
+        post: operations["addCollectionMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove or leave collection
+         * @description Removes a member from a root collection (manager action or self-leave).
+         */
+        delete: operations["removeCollectionMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Update member role
+         * @description Updates an existing member's role on a root collection.
+         */
+        patch: operations["patchCollectionMember"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Subscribe to collection
+         * @description Idempotently subscribes the caller to a visible root collection.
+         */
+        put: operations["subscribeCollection"];
+        post?: never;
+        /**
+         * Unsubscribe from collection
+         * @description Removes the caller's subscription from a root collection.
+         */
+        delete: operations["unsubscribeCollection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{courseId}/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create course unit
+         * @description Appends a new ordered unit deck inside a root course.
+         */
+        post: operations["createCourseUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{courseId}/units/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder course units
+         * @description Atomically reorders all units of a course to match the supplied permutation.
+         */
+        put: operations["reorderCourseUnits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -432,6 +684,98 @@ export interface paths {
         patch: operations["patchMe"];
         trace?: never;
     };
+    "/api/v1/me/overlay-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List personal overlay tags
+         * @description Returns the caller's distinct personal overlay tags and entry counts ordered by count descending.
+         */
+        get: operations["listMyOverlayTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/overlays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List personal lexicon overlays
+         * @description Returns a filtered, cursor-paginated list of the caller's private lexicon overlays paired with canonical entry previews.
+         */
+        get: operations["listMyOverlays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/overlays/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lookup overlay badges
+         * @description Returns lightweight overlay status badges for up to 100 canonical lexicon entry IDs that currently have an overlay for the caller.
+         */
+        post: operations["lookupMyOverlayBadges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/overlays/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get personal lexicon overlay
+         * @description Returns the caller's private overlay for the specified canonical lexicon entry, or an empty zero-state overlay if none has been saved yet.
+         */
+        get: operations["getMyOverlay"];
+        /**
+         * Replace personal lexicon overlay
+         * @description Idempotently replaces the caller's private overlay for a canonical lexicon entry, auto-pruning the row if all fields become empty.
+         */
+        put: operations["putMyOverlay"];
+        post?: never;
+        /**
+         * Delete personal lexicon overlay
+         * @description Idempotently deletes the caller's private overlay for a canonical lexicon entry.
+         */
+        delete: operations["deleteMyOverlay"];
+        options?: never;
+        head?: never;
+        /**
+         * Partially update personal lexicon overlay
+         * @description Partially updates the caller's private overlay for a canonical lexicon entry, auto-pruning the row if the resulting state is completely empty.
+         */
+        patch: operations["patchMyOverlay"];
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -577,6 +921,68 @@ export interface components {
             message: string;
             /** @description Server request ID for log correlation */
             requestId?: string;
+        };
+        AddCollectionItemEntryDTO: {
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /** @description Optional shared note (0-2000 characters) */
+            note?: string;
+        };
+        AddCollectionItemsBody: {
+            /** @description Target entries to add */
+            entries: components["schemas"]["AddCollectionItemEntryDTO"][];
+            /**
+             * @description Component expansion mode
+             * @default none
+             * @enum {string}
+             */
+            includeComponents: "none" | "direct" | "recursive";
+            /** @description Skip entries already covered by earlier units in the same course (defaults to true) */
+            skipEarlierUnits?: boolean;
+        };
+        AddCollectionItemsResultDTO: {
+            /** @description Newly inserted items */
+            added: components["schemas"]["AddedCollectionItemDTO"][];
+            /** @description Items already present in this deck/unit */
+            skippedAlreadyPresent: components["schemas"]["SkippedCollectionItemDTO"][];
+            /** @description Items skipped because an earlier unit in the course covers them */
+            skippedCoveredByEarlierUnits: components["schemas"]["CoveredCollectionItemDTO"][];
+            /**
+             * Format: int64
+             * @description Total items in the deck/unit after insertion
+             */
+            totalItems: number;
+        };
+        AddCollectionMemberBody: {
+            /**
+             * @description Role to grant
+             * @enum {string}
+             */
+            role: "viewer" | "editor";
+            /** @description Exact target username */
+            username: string;
+        };
+        AddedCollectionItemDTO: {
+            /** @description True when auto-added as a component dependency */
+            addedAsComponent: boolean;
+            /** @description Unicode character if present */
+            character?: string | null;
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /**
+             * @description Entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /**
+             * Format: int64
+             * @description Assigned zero-based position
+             */
+            position: number;
+            /** @description Radical slug if radical */
+            slug?: string | null;
         };
         AdminCreateUserInputDTOBody: {
             /** @description Optional display name */
@@ -757,11 +1163,388 @@ export interface components {
             /** @description New account password */
             newPassword: string;
         };
+        CloneCollectionBody: {
+            /** @description Optional replacement description */
+            description?: string;
+            /** @description Copy shared item notes (defaults to true) */
+            includeNotes?: boolean;
+            /** @description Optional replacement title */
+            title?: string;
+        };
+        CollectionDetailDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Description */
+            description: string;
+            /**
+             * Format: int64
+             * @description Number of earlier units in parent course
+             */
+            earlierUnitCount: number;
+            /** @description Opaque collection or unit public ID */
+            id: string;
+            /** @description Whether the caller is subscribed to effective root */
+            isSubscribed: boolean;
+            /**
+             * Format: int64
+             * @description Number of items (across all units for a course)
+             */
+            itemCount: number;
+            /**
+             * @description Collection kind
+             * @enum {string}
+             */
+            kind: "deck" | "course";
+            /**
+             * @description Caller's explicit role on effective root
+             * @enum {string}
+             */
+            myRole: "" | "viewer" | "editor";
+            /** @description Next unit in parent course */
+            nextUnit?: components["schemas"]["CourseUnitNavRefDTO"];
+            /** @description Owner of effective root */
+            owner: components["schemas"]["CollectionOwnerDTO"];
+            /** @description Parent course summary (present for child units) */
+            parent?: components["schemas"]["CollectionParentRefDTO"];
+            /** @description Effective ReBAC permissions for the caller */
+            permissions: components["schemas"]["CollectionPermissionsDTO"];
+            /**
+             * Format: int64
+             * @description Zero-based unit slot inside parent course
+             */
+            position?: number | null;
+            /** @description Previous unit in parent course */
+            prevUnit?: components["schemas"]["CourseUnitNavRefDTO"];
+            /**
+             * Format: date-time
+             * @description Publish timestamp of effective root
+             */
+            publishedAt?: string | null;
+            /**
+             * Format: int64
+             * @description Subscriber count (for root collections)
+             */
+            subscriberCount: number;
+            /** @description Title */
+            title: string;
+            /**
+             * Format: int64
+             * @description Number of units (for a root course)
+             */
+            unitCount: number;
+            /** @description Ordered course units (for root courses) */
+            units: components["schemas"]["CourseUnitSummaryDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /**
+             * @description Effective visibility (inherited from parent course for units)
+             * @enum {string}
+             */
+            visibility: "private" | "published";
+        };
+        CollectionEntrySummaryDTO: {
+            /** @description Unicode character if present */
+            character?: string | null;
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /** @description Opaque lexicon entry public ID */
+            id: string;
+            /**
+             * Format: int64
+             * @description Optional JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Optional Joyo grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /**
+             * @description Entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /** @description Radical ASCII slug if radical */
+            slug?: string | null;
+            /**
+             * Format: int64
+             * @description Stroke count
+             */
+            strokeCount: number;
+        };
+        CollectionItemDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Resolved canonical lexicon entry summary */
+            entry: components["schemas"]["CollectionEntrySummaryDTO"];
+            /** @description Shared collection-specific study note */
+            note: string;
+            /**
+             * Format: int64
+             * @description Zero-based position in the deck or unit
+             */
+            position: number;
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        CollectionItemListDTO: {
+            /** @description Matching collection items */
+            items: components["schemas"]["CollectionItemDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching items
+             */
+            total: number;
+        };
+        CollectionListDTO: {
+            /** @description Matching collections */
+            items: components["schemas"]["CollectionSummaryDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching collections across all pages
+             */
+            total: number;
+        };
+        CollectionMemberDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Display name */
+            displayName: string;
+            /**
+             * @description Membership role
+             * @enum {string}
+             */
+            role: "viewer" | "editor";
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /** @description Opaque user public ID */
+            userId: string;
+            /** @description Username */
+            username: string;
+        };
+        CollectionMemberListDTO: {
+            /** @description Collection members */
+            items: components["schemas"]["CollectionMemberDTO"][];
+            /**
+             * Format: int64
+             * @description Total number of members
+             */
+            total: number;
+        };
+        CollectionOwnerDTO: {
+            /** @description Owner display name */
+            displayName: string;
+            /** @description Opaque owner user public ID */
+            id: string;
+            /** @description Owner username */
+            username: string;
+        };
+        CollectionParentRefDTO: {
+            /** @description Opaque parent course public ID */
+            id: string;
+            /** @description Parent course title */
+            title: string;
+            /**
+             * Format: int64
+             * @description Total number of units in the parent course
+             */
+            unitCount: number;
+            /**
+             * @description Effective parent course visibility
+             * @enum {string}
+             */
+            visibility: "private" | "published";
+        };
+        CollectionPermissionsDTO: {
+            /** @description Caller can toggle collection visibility */
+            canChangeVisibility: boolean;
+            /** @description Caller can clone this collection or unit */
+            canClone: boolean;
+            /** @description Caller can delete this collection or unit */
+            canDelete: boolean;
+            /** @description Caller can edit metadata, units, or items */
+            canEdit: boolean;
+            /** @description Caller can view and manage sharing members */
+            canManageMembers: boolean;
+            /** @description Caller can subscribe to this root collection */
+            canSubscribe: boolean;
+        };
+        CollectionSubscriptionDTO: {
+            /** @description Opaque collection public ID */
+            collectionId: string;
+            /**
+             * Format: date-time
+             * @description Subscription timestamp in UTC ISO-8601 format
+             */
+            subscribedAt: string;
+        };
+        CollectionSummaryDTO: {
+            /** @description Whether this collection contains the queried entry */
+            containsEntry?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Collection description */
+            description: string;
+            /** @description Opaque collection public ID */
+            id: string;
+            /** @description Whether the caller is subscribed */
+            isSubscribed: boolean;
+            /**
+             * Format: int64
+             * @description Total items (across all units for courses)
+             */
+            itemCount: number;
+            /**
+             * @description Collection kind (deck or course)
+             * @enum {string}
+             */
+            kind: "deck" | "course";
+            /**
+             * @description Caller's explicit membership role if any
+             * @enum {string}
+             */
+            myRole: "" | "viewer" | "editor";
+            /** @description Collection owner */
+            owner: components["schemas"]["CollectionOwnerDTO"];
+            /** @description Effective ReBAC permissions for the caller */
+            permissions: components["schemas"]["CollectionPermissionsDTO"];
+            /**
+             * Format: date-time
+             * @description Timestamp when first/last published
+             */
+            publishedAt?: string | null;
+            /**
+             * Format: int64
+             * @description Total subscribers
+             */
+            subscriberCount: number;
+            /** @description Collection title */
+            title: string;
+            /**
+             * Format: int64
+             * @description Number of ordered units (0 for standalone decks)
+             */
+            unitCount: number;
+            /** @description Ordered course units when includeUnits=true */
+            units: components["schemas"]["CourseUnitSummaryDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /**
+             * @description Collection visibility
+             * @enum {string}
+             */
+            visibility: "private" | "published";
+        };
         ConfirmPasswordResetInputDTOBody: {
             /** @description New account password */
             newPassword: string;
             /** @description Single-use password reset token */
             token: string;
+        };
+        CourseUnitNavRefDTO: {
+            /** @description Opaque unit public ID */
+            id: string;
+            /**
+             * Format: int64
+             * @description Zero-based unit position inside the course
+             */
+            position: number;
+            /** @description Unit title */
+            title: string;
+        };
+        CourseUnitSummaryDTO: {
+            /** @description Whether this unit contains the queried entry */
+            containsEntry?: boolean;
+            /** @description Unit description (omitted in collection list) */
+            description?: string;
+            /** @description Opaque unit public ID */
+            id: string;
+            /**
+             * Format: int64
+             * @description Number of items in this unit
+             */
+            itemCount: number;
+            /**
+             * Format: int64
+             * @description Zero-based unit position inside the course
+             */
+            position: number;
+            /** @description Unit title */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        CoveredCollectionItemDTO: {
+            /** @description Unicode character if present */
+            character?: string | null;
+            /** @description Earliest covering sibling unit */
+            coveredByUnit: components["schemas"]["CourseUnitNavRefDTO"];
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /**
+             * @description Entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /** @description Radical slug if radical */
+            slug?: string | null;
+        };
+        CreateCollectionBody: {
+            /** @description Optional description (0-2000 characters) */
+            description?: string;
+            /**
+             * @description Collection kind (deck or course, immutable)
+             * @default deck
+             * @enum {string}
+             */
+            kind: "deck" | "course";
+            /** @description Collection title (1-120 characters) */
+            title: string;
+            /**
+             * @description Initial visibility (publishing requires curator/admin)
+             * @default private
+             * @enum {string}
+             */
+            visibility: "private" | "published";
+        };
+        CreateCourseUnitBody: {
+            /** @description Optional unit description (0-2000 characters) */
+            description?: string;
+            /** @description Unit title (1-120 characters) */
+            title: string;
         };
         CreateInviteInputDTOBody: {
             /**
@@ -1327,6 +2110,10 @@ export interface components {
             /** @description Account password */
             password: string;
         };
+        LookupOverlayBadgesBody: {
+            /** @description Canonical lexicon entry public identifiers (1-100) */
+            entryIds: string[];
+        };
         MeProfileDTO: {
             /** @description Effective UI capabilities */
             capabilities: string[];
@@ -1365,6 +2152,211 @@ export interface components {
             updatedAt: string;
             /** @description Display username */
             username: string;
+        };
+        OverlayBadgeDTO: {
+            /** @description Whether the entry is bookmarked */
+            bookmarked: boolean;
+            /** @description Canonical lexicon entry public identifier */
+            entryId: string;
+            /** @description Whether the entry has a personal meaning or reading mnemonic */
+            hasMnemonic: boolean;
+            /** @description Whether the entry has a personal note */
+            hasNote: boolean;
+            /**
+             * Format: int64
+             * @description Number of hidden canonical readings
+             */
+            hiddenReadingCount: number;
+            /**
+             * Format: int64
+             * @description Number of custom synonyms
+             */
+            synonymCount: number;
+            /** @description Personal tags attached to this entry */
+            tags: string[];
+        };
+        OverlayBadgeListDTO: {
+            /** @description Badges for requested entries that have an overlay */
+            items: components["schemas"]["OverlayBadgeDTO"][];
+            /**
+             * Format: int64
+             * @description Number of returned badge records
+             */
+            total: number;
+        };
+        OverlayDTO: {
+            /** @description Whether the entry is bookmarked */
+            bookmarked: boolean;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format (null when not saved)
+             */
+            createdAt: string | null;
+            /** @description Canonical lexicon entry public identifier */
+            entryId: string;
+            /**
+             * @description Kind of canonical lexicon entry
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical";
+            /** @description Whether a persisted overlay currently exists for this entry */
+            exists: boolean;
+            /** @description Hidden canonical readings (kanji only) */
+            hiddenReadings: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Personal meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Personal study note */
+            personalNote: string;
+            /** @description Personal reading mnemonic (kanji only) */
+            readingMnemonic: string;
+            /** @description Personal custom synonyms */
+            synonyms: string[];
+            /** @description Personal organizational tags */
+            tags: string[];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format (null when not saved)
+             */
+            updatedAt: string | null;
+        };
+        OverlayEntrySummaryDTO: {
+            /** @description Optional Unicode character */
+            character?: string | null;
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /** @description Canonical lexicon entry public identifier */
+            entryId: string;
+            /** @description Japanese radical name (radicals only) */
+            japaneseName?: string | null;
+            /**
+             * Format: int64
+             * @description JLPT level (1=N1 to 5=N5, kanji only)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade (1-8, kanji only)
+             */
+            joyoGrade?: number | null;
+            /**
+             * Format: int64
+             * @description Kangxi radical number (1-214, radicals only)
+             */
+            kangxiNumber?: number | null;
+            /**
+             * @description Kind of canonical lexicon entry
+             * @enum {string}
+             */
+            kind: "kanji" | "radical";
+            /** @description Locale-resolved primary meaning or radical name */
+            primaryMeaning: string;
+            /** @description Optional ASCII slug (radicals only) */
+            slug?: string | null;
+            /**
+             * Format: int64
+             * @description Stroke count
+             */
+            strokeCount?: number | null;
+        };
+        OverlayListDTO: {
+            /** @description Matching overlays */
+            items: components["schemas"]["OverlayListItemDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching overlays across all pages
+             */
+            total: number;
+        };
+        OverlayListItemDTO: {
+            /** @description Whether the entry is bookmarked */
+            bookmarked: boolean;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Canonical lexicon entry preview */
+            entry: components["schemas"]["OverlayEntrySummaryDTO"];
+            /** @description Hidden canonical readings */
+            hiddenReadings: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Personal meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Personal study note */
+            personalNote: string;
+            /** @description Personal reading mnemonic */
+            readingMnemonic: string;
+            /** @description Personal custom synonyms */
+            synonyms: string[];
+            /** @description Personal organizational tags */
+            tags: string[];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        OverlayReadingRefDTO: {
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            type: "on" | "kun" | "nanori";
+        };
+        OverlayTagCountDTO: {
+            /**
+             * Format: int64
+             * @description Number of entries carrying this tag
+             */
+            count: number;
+            /** @description Personal tag display form */
+            tag: string;
+        };
+        OverlayTagListDTO: {
+            /** @description Distinct personal tags ordered by count descending */
+            items: components["schemas"]["OverlayTagCountDTO"][];
+            /**
+             * Format: int64
+             * @description Total number of distinct personal tags
+             */
+            total: number;
+        };
+        PatchCollectionBody: {
+            /** @description Updated description (0-2000 characters) */
+            description?: string;
+            /**
+             * Format: int64
+             * @description Updated zero-based unit position (child units only)
+             */
+            position?: number;
+            /** @description Updated title (1-120 characters) */
+            title?: string;
+            /**
+             * @description Updated visibility (root collections only)
+             * @enum {string}
+             */
+            visibility?: "private" | "published";
+        };
+        PatchCollectionItemBody: {
+            /** @description Updated shared note */
+            note?: string;
+            /**
+             * Format: int64
+             * @description Updated zero-based position
+             */
+            position?: number;
+        };
+        PatchCollectionMemberBody: {
+            /**
+             * @description Updated role
+             * @enum {string}
+             */
+            role: "viewer" | "editor";
         };
         PatchKanjiBody: {
             /** @description Single UTF-8 kanji character */
@@ -1413,6 +2405,22 @@ export interface components {
             /** @description Optional email address (null clears) */
             email?: string | null;
         };
+        PatchOverlayBody: {
+            /** @description Whether the entry is bookmarked */
+            bookmarked?: boolean;
+            /** @description Atomic replacement list of hidden canonical readings (kanji only, max 50) */
+            hiddenReadings?: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Personal meaning mnemonic (max 4000 characters) */
+            meaningMnemonic?: string;
+            /** @description Personal study note (max 8000 characters) */
+            personalNote?: string;
+            /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
+            readingMnemonic?: string;
+            /** @description Atomic replacement list of custom synonyms (max 20) */
+            synonyms?: string[];
+            /** @description Atomic replacement list of personal tags (max 20) */
+            tags?: string[];
+        };
         PatchRadicalBody: {
             /** @description Canonical radical public identifier, or null to clear */
             canonicalRadicalId?: string | null;
@@ -1442,6 +2450,22 @@ export interface components {
             translations?: {
                 [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
             };
+        };
+        PutOverlayBody: {
+            /** @description Whether the entry is bookmarked */
+            bookmarked?: boolean;
+            /** @description Hidden canonical readings (kanji only, max 50) */
+            hiddenReadings?: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Personal meaning mnemonic (max 4000 characters) */
+            meaningMnemonic?: string;
+            /** @description Personal study note (max 8000 characters) */
+            personalNote?: string;
+            /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
+            readingMnemonic?: string;
+            /** @description Personal custom synonyms (max 20) */
+            synonyms?: string[];
+            /** @description Personal organizational tags (max 20) */
+            tags?: string[];
         };
         RadicalDetailDTO: {
             /** @description Canonical radical public identifier for variants */
@@ -1626,6 +2650,21 @@ export interface components {
             /** @description Desired username */
             username: string;
         };
+        ReorderCollectionItemsBody: {
+            /** @description Exact permutation of all entry public IDs in the deck or unit */
+            entryIds: string[];
+        };
+        ReorderCourseUnitsBody: {
+            /** @description Exact permutation of all unit public IDs in the course */
+            unitIds: string[];
+        };
+        ReorderResultDTO: {
+            /**
+             * Format: int64
+             * @description Total reordered items or units
+             */
+            total: number;
+        };
         SessionDTO: {
             /** @description Authentication method used to create the session */
             authMethod: string;
@@ -1672,6 +2711,21 @@ export interface components {
             setupToken: string;
             /** @description Initial admin username */
             username: string;
+        };
+        SkippedCollectionItemDTO: {
+            /** @description Unicode character if present */
+            character?: string | null;
+            /** @description Locale-resolved display name or primary meaning */
+            displayName: string;
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /**
+             * @description Entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /** @description Radical slug if radical */
+            slug?: string | null;
         };
         StartSyncBody: {
             /** @description Bypass conditional HTTP caching and force re-sync */
@@ -2972,6 +4026,2075 @@ export interface operations {
             };
         };
     };
+    listCollections: {
+        parameters: {
+            query?: {
+                /** @description Listing scope */
+                scope?: "mine" | "shared" | "subscribed" | "published" | "accessible";
+                /** @description Optional root collection kind filter */
+                kind?: "deck" | "course" | "";
+                /** @description Search across title and description */
+                q?: string;
+                /** @description Optional lexicon entry public ID to annotate containsEntry */
+                containsEntryId?: string;
+                /** @description Restrict to collections the caller can edit */
+                editableOnly?: boolean;
+                /** @description Include ordered units for courses (caps limit at 50) */
+                includeUnits?: boolean;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+                /** @description Page size (1-100, capped at 50 when includeUnits=true) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCollection: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    cloneCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listCollectionItems: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+                /** @description Optional lexicon entry kind filter */
+                kind?: "kanji" | "radical" | "";
+                /** @description Search across notes, characters, slugs, and meanings */
+                q?: string;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+                /** @description Page size (1-200) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque deck or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    addCollectionItems: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Opaque deck or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCollectionItemsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddCollectionItemsResultDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    reorderCollectionItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque deck or unit public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCollectionItemsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderResultDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    removeCollectionItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque deck or unit public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchCollectionItem: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Opaque deck or unit public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCollectionItemBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listCollectionMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionMemberListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    addCollectionMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCollectionMemberBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionMemberDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    removeCollectionMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID */
+                collectionId: string;
+                /** @description Opaque member user public ID */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchCollectionMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID */
+                collectionId: string;
+                /** @description Opaque member user public ID */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCollectionMemberBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionMemberDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    subscribeCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSubscriptionDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    unsubscribeCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createCourseUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque parent course public ID */
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCourseUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    reorderCourseUnits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque parent course public ID */
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCourseUnitsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderResultDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listJobs: {
         parameters: {
             query?: {
@@ -3916,6 +7039,599 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listMyOverlayTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayTagListDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listMyOverlays: {
+        parameters: {
+            query?: {
+                /** @description Display locale for canonical entry preview (de falls back to en) */
+                locale?: "en" | "de";
+                /** @description Optional lexicon entry kind filter */
+                kind?: "kanji" | "radical";
+                /** @description Optional bookmark status filter */
+                bookmarked?: boolean;
+                /** @description Optional personal tag filter (case-insensitive) */
+                tag?: string;
+                /** @description Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings */
+                q?: string;
+                /** @description Sort order */
+                sort?: "updated_desc" | "updated_asc";
+                /** @description Maximum items per page */
+                limit?: number;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    lookupMyOverlayBadges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupOverlayBadgesBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayBadgeListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getMyOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lexicon entry public identifier */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    putMyOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lexicon entry public identifier */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutOverlayBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteMyOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lexicon entry public identifier */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchMyOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lexicon entry public identifier */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchOverlayBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
