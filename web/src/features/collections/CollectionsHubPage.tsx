@@ -1,0 +1,495 @@
+import "./collections.css";
+import type { CollectionKind, CollectionVisibility } from "@momiji/core/api";
+import {
+  COLLECTION_KINDS,
+  COLLECTION_LIMITS,
+  type CollectionFilterState,
+  type CollectionScope,
+  collectionKeys,
+  countActiveCollectionFilters,
+  parseCollectionFilters,
+  serializeCollectionFilters,
+  toCollectionListParams,
+} from "@momiji/core/collections";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { apiClient } from "../../lib/api";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
+import {
+  FormattedTime,
+  Icon,
+  ModalDialog,
+  ThemedSelect,
+  type ThemedSelectOption,
+  UserAvatar,
+  useToast,
+} from "../../ui";
+import { useAuth } from "../auth";
+import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { canPublishCollections, useDocumentTitle } from "./shared";
+
+const COLLECTIONS_PAGE_SIZE = 24;
+const HUB_TABS: readonly Exclude<CollectionScope, "accessible">[] = [
+  "mine",
+  "shared",
+  "subscribed",
+  "published",
+];
+
+export function CollectionsHubPage() {
+  const { t } = useTranslation(["collections", "common"]);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const headingId = useId();
+  const searchId = useId();
+  const createTitleId = useId();
+  const createDescId = useId();
+  const createVisId = useId();
+  const createVisLabelId = useId();
+
+  useDocumentTitle(t("collections:meta.hub_title"));
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsedFilters = useMemo(() => parseCollectionFilters(searchParams), [searchParams]);
+  const activeScope: Exclude<CollectionScope, "accessible"> =
+    parsedFilters.scope && parsedFilters.scope !== "accessible" ? parsedFilters.scope : "mine";
+
+  const effectiveFilters: CollectionFilterState = useMemo(
+    () => ({
+      scope: activeScope,
+      kind: parsedFilters.kind,
+      q: parsedFilters.q,
+    }),
+    [activeScope, parsedFilters.kind, parsedFilters.q],
+  );
+
+  const updateFilters = useCallback(
+    (next: CollectionFilterState, replace = false) => {
+      setSearchParams(serializeCollectionFilters(next), { replace });
+    },
+    [setSearchParams],
+  );
+
+  const search = useDebouncedSearch(
+    parsedFilters.q,
+    useCallback(
+      (nextQ) => {
+        updateFilters({ ...effectiveFilters, q: nextQ }, true);
+      },
+      [effectiveFilters, updateFilters],
+    ),
+  );
+
+  const listParams = useMemo(
+    () => toCollectionListParams(effectiveFilters, { limit: COLLECTIONS_PAGE_SIZE }),
+    [effectiveFilters],
+  );
+
+  const collectionsQuery = useInfiniteQuery({
+    queryKey: collectionKeys.list(listParams),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient.collections.list(
+        toCollectionListParams(effectiveFilters, {
+          cursor: pageParam,
+          limit: COLLECTIONS_PAGE_SIZE,
+        }),
+        { signal },
+      ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  });
+
+  const items = useMemo(
+    () => collectionsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [collectionsQuery.data],
+  );
+  const total = collectionsQuery.data?.pages[0]?.total ?? 0;
+  const activeFilterCount = countActiveCollectionFilters(effectiveFilters);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newKind, setNewKind] = useState<CollectionKind>("deck");
+  const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
+
+  const allowPublish = canPublishCollections(user);
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiClient.collections.create({
+        kind: newKind,
+        title: newTitle.trim(),
+        description: newDescription.trim() || undefined,
+        visibility: allowPublish ? newVisibility : "private",
+      }),
+    onSuccess: async (created) => {
+      setCreateOpen(false);
+      setNewTitle("");
+      setNewDescription("");
+      setNewKind("deck");
+      setNewVisibility("private");
+      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
+      toast.show(created.title, "success");
+      void navigate(`/collections/${encodeURIComponent(created.id)}/edit`);
+    },
+  });
+
+  const visibilityOptions = useMemo<readonly ThemedSelectOption<CollectionVisibility>[]>(
+    () => [
+      { value: "private", label: t("collections:visibility.private") },
+      { value: "published", label: t("collections:visibility.published") },
+    ],
+    [t],
+  );
+
+  const handleOpenCreate = () => {
+    createMutation.reset();
+    setNewKind("deck");
+    setNewTitle("");
+    setNewDescription("");
+    setNewVisibility("private");
+    setCreateOpen(true);
+  };
+
+  const handleCreateSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newTitle.trim()) {
+      return;
+    }
+    createMutation.mutate();
+  };
+
+  const clearFilters = () => {
+    updateFilters({ scope: activeScope });
+  };
+
+  return (
+    <section className="collections-page" aria-labelledby={headingId}>
+      <header className="collections-head">
+        <div className="collections-head-copy">
+          <span className="eyebrow">{t("collections:hub.eyebrow")}</span>
+          <h1 id={headingId}>{t("collections:hub.title")}</h1>
+          <p className="hero-lead prose">{t("collections:hub.lead")}</p>
+        </div>
+        <div className="collections-head-actions">
+          <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+            <Icon name="plus" className="icon-sm" />
+            <span>{t("collections:hub.new_collection")}</span>
+          </button>
+        </div>
+      </header>
+
+      <div
+        className="collection-tabs-row"
+        role="tablist"
+        aria-label={t("collections:hub.tabs.label")}
+      >
+        {HUB_TABS.map((scope) => {
+          const isSelected = activeScope === scope;
+          return (
+            <button
+              key={scope}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              className="collection-tab-btn"
+              onClick={() => updateFilters({ ...effectiveFilters, scope })}
+            >
+              <span>{t(`collections:hub.tabs.${scope}`)}</span>
+              {isSelected && !collectionsQuery.isPending && !collectionsQuery.isError && (
+                <span className="collection-tab-count">{total}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="collections-toolbar">
+        <search className="collections-search-field">
+          <label className="collection-field-label" htmlFor={searchId}>
+            {t("collections:hub.filters.search_label")}
+          </label>
+          <div className="collections-search-wrap">
+            <input
+              id={searchId}
+              type="search"
+              className="field-control collections-search-input"
+              placeholder={t("collections:hub.filters.search_placeholder")}
+              autoComplete="off"
+              value={search.inputValue}
+              onChange={(event) => search.handleChange(event.target.value)}
+              onCompositionStart={search.handleCompositionStart}
+              onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
+            />
+            {search.inputValue.length > 0 && (
+              <button
+                type="button"
+                className="collections-search-clear"
+                aria-label={t("collections:hub.empty.clear_filters")}
+                onClick={search.clear}
+              >
+                <Icon name="close" className="icon-sm" />
+              </button>
+            )}
+          </div>
+        </search>
+
+        {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
+        <div
+          className="btn-strip"
+          role="group"
+          aria-label={t("collections:hub.filters.kind_label")}
+        >
+          <button
+            type="button"
+            aria-pressed={effectiveFilters.kind === undefined}
+            onClick={() => updateFilters({ ...effectiveFilters, kind: undefined })}
+          >
+            {t("collections:hub.filters.kind_all")}
+          </button>
+          {COLLECTION_KINDS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={effectiveFilters.kind === kind}
+              onClick={() => updateFilters({ ...effectiveFilters, kind })}
+            >
+              {t(`collections:hub.filters.kind_${kind}`)}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={activeFilterCount === 0}
+          onClick={clearFilters}
+        >
+          {t("collections:hub.empty.clear_filters")}
+        </button>
+      </div>
+
+      {collectionsQuery.isError && (
+        <OverlayErrorBanner error={collectionsQuery.error} namespace="collections" />
+      )}
+
+      {collectionsQuery.isPending && (
+        <p className="loading-indicator" role="status">
+          {t("collections:hub.loading")}
+        </p>
+      )}
+
+      {!collectionsQuery.isPending && !collectionsQuery.isError && items.length === 0 && (
+        <section className="collections-empty" aria-live="polite">
+          <h2>
+            {activeFilterCount > 0
+              ? t("collections:hub.empty.filtered_title")
+              : t(`collections:hub.empty.${activeScope}_title`)}
+          </h2>
+          <p className="prose">
+            {activeFilterCount > 0
+              ? t("collections:hub.empty.filtered_body")
+              : t(`collections:hub.empty.${activeScope}_body`)}
+          </p>
+          {activeFilterCount > 0 ? (
+            <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+              {t("collections:hub.empty.clear_filters")}
+            </button>
+          ) : (
+            activeScope === "mine" && (
+              <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+                <Icon name="plus" className="icon-sm" />
+                <span>{t("collections:hub.new_collection")}</span>
+              </button>
+            )
+          )}
+        </section>
+      )}
+
+      {items.length > 0 && (
+        <ul className="collections-list">
+          {items.map((col) => {
+            const ownerName = col.owner.displayName.trim() || `@${col.owner.username}`;
+            return (
+              <li key={col.id} className="collection-card-row">
+                <Link
+                  className="collection-card-link"
+                  to={`/collections/${encodeURIComponent(col.id)}`}
+                >
+                  <div className="collection-card-top">
+                    <span className="collection-card-title">{col.title}</span>
+                    <span className="collection-card-badges">
+                      <span className="chip">{t(`collections:kind.${col.kind}`)}</span>
+                      <span className="badge">{t(`collections:visibility.${col.visibility}`)}</span>
+                      {col.isSubscribed && (
+                        <span className="chip chip-phonetic">
+                          {t("collections:actions.subscribed")}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  {col.description.trim() && (
+                    <p className="collection-card-desc prose">{col.description}</p>
+                  )}
+
+                  <div className="collection-card-meta">
+                    <span className="collection-owner-inline">
+                      <UserAvatar
+                        username={col.owner.username}
+                        displayName={col.owner.displayName}
+                        size="xs"
+                      />
+                      <span>{ownerName}</span>
+                    </span>
+
+                    <span className="collection-tabular-meta">
+                      {col.kind === "course"
+                        ? `${t("collections:counts.units", { count: col.unitCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
+                        : t("collections:counts.items", { count: col.itemCount })}
+                    </span>
+
+                    <FormattedTime
+                      value={col.updatedAt}
+                      mode="auto"
+                      className="collection-tabular-meta"
+                    />
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {items.length > 0 && (
+        <div className="bookmarks-pagination">
+          <p className="collection-tabular-meta">
+            {t("collections:hub.showing", { shown: items.length, total })}
+          </p>
+          {collectionsQuery.hasNextPage && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={collectionsQuery.isFetchingNextPage}
+              onClick={() => void collectionsQuery.fetchNextPage()}
+            >
+              {t("collections:hub.load_more")}
+            </button>
+          )}
+        </div>
+      )}
+
+      <ModalDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        busy={createMutation.isPending}
+        size="md"
+        title={t("collections:form.create_title")}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={createMutation.isPending}
+              onClick={() => setCreateOpen(false)}
+            >
+              {t("collections:actions.cancel")}
+            </button>
+            <button
+              type="submit"
+              form="create-collection-form"
+              className="btn btn-primary"
+              disabled={createMutation.isPending || !newTitle.trim()}
+              aria-busy={createMutation.isPending || undefined}
+            >
+              {t("collections:form.create_submit")}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="create-collection-form"
+          className="collection-dialog-form"
+          onSubmit={handleCreateSubmit}
+        >
+          <fieldset className="collection-field">
+            <legend className="collection-field-label">{t("collections:form.kind_label")}</legend>
+            {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
+            <div className="btn-strip" role="group" aria-label={t("collections:form.kind_label")}>
+              {COLLECTION_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={newKind === kind}
+                  disabled={createMutation.isPending}
+                  onClick={() => setNewKind(kind)}
+                >
+                  {t(`collections:kind.${kind}`)}
+                </button>
+              ))}
+            </div>
+            <p className="loading-indicator">{t(`collections:form.kind_${newKind}_help`)}</p>
+          </fieldset>
+
+          <div className="collection-field">
+            <label className="collection-field-label" htmlFor={createTitleId}>
+              {t("collections:form.title_label")}
+            </label>
+            <input
+              id={createTitleId}
+              type="text"
+              className="field-control"
+              maxLength={COLLECTION_LIMITS.maxTitle}
+              placeholder={t("collections:form.title_placeholder")}
+              required
+              disabled={createMutation.isPending}
+              value={newTitle}
+              onChange={(event) => setNewTitle(event.target.value)}
+            />
+          </div>
+
+          <div className="collection-field">
+            <label className="collection-field-label" htmlFor={createDescId}>
+              {t("collections:form.description_label")}
+            </label>
+            <textarea
+              id={createDescId}
+              className="field-control collection-textarea"
+              maxLength={COLLECTION_LIMITS.maxDescription}
+              placeholder={t("collections:form.description_placeholder")}
+              disabled={createMutation.isPending}
+              value={newDescription}
+              onChange={(event) => setNewDescription(event.target.value)}
+            />
+          </div>
+
+          {allowPublish && (
+            <div className="collection-field">
+              <label id={createVisLabelId} className="collection-field-label" htmlFor={createVisId}>
+                {t("collections:form.visibility_label")}
+              </label>
+              <ThemedSelect
+                id={createVisId}
+                labelId={createVisLabelId}
+                value={newVisibility}
+                options={visibilityOptions}
+                disabled={createMutation.isPending}
+                onChange={setNewVisibility}
+              />
+            </div>
+          )}
+
+          {createMutation.isError && (
+            <OverlayErrorBanner error={createMutation.error} namespace="collections" />
+          )}
+        </form>
+      </ModalDialog>
+    </section>
+  );
+}

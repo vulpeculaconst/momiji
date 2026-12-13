@@ -1,0 +1,167 @@
+@layer components {
+  .monograph-shell .field-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .overlay-alert-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-danger);
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+
+  .overlay-alert-body {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .overlay-issue-list {
+    margin-inline-start: var(--space-4);
+    display: grid;
+    gap: 2px;
+  }
+
+  .monograph-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .monograph-header-title-wrap {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    flex: 1 1 16rem;
+  }
+
+  .monograph-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .overlay-synonyms-region {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-1);
+  }
+
+  .overlay-synonyms-view {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+  }
+
+  .overlay-synonyms-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+  }
+
+  .overlay-synonyms-values {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .overlay-inline-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+      border-color: var(--color-border);
+      color: var(--color-text);
+    }
+  }
+
+  .overlay-add-synonym-btn {
+    justify-self: start;
+    font-size: var(--text-xs);
+    padding-inline: var(--space-3);
+    text-decoration: none;
+  }
+
+  .overlay-synonyms-editor {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+  }
+
+  .overlay-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  .overlay-notes-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .overlay-notes-form {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .overlay-notes-field {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .overlay-notes-textarea {
+    min-block-size: 5.5rem;
+    resize: vertical;
+  }
+
+  .overlay-notes-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .overlay-notes-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .overlay-tag-chip {
+    font-family: var(--font-mono);
+  }
+}

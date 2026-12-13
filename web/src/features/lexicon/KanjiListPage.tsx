@@ -22,7 +22,15 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import {
+  BookmarkShubunBadge,
+  Icon,
+  StrokeRangeSlider,
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../ui";
+import { useOptionalAuth } from "../auth";
+import { useOverlayBadgesLookup } from "../overlays";
 import {
   LexiconNoMatchesEmpty,
   LexiconPagination,
@@ -54,6 +62,8 @@ export function KanjiListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useLexiconViewMode();
   const railState = useRailDetailsState();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user);
 
   useDocumentTitle(t("meta.title_kanji"));
 
@@ -106,6 +116,8 @@ export function KanjiListPage() {
     [kanjiQuery.data],
   );
   const total = kanjiQuery.data?.pages[0]?.total ?? 0;
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
 
   const clearAllFilters = useCallback(() => {
     setSearchParams([], { replace: false });
@@ -470,6 +482,7 @@ export function KanjiListPage() {
                           )}
                         </span>
                         <span className="index-row-meta">
+                          {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
                           {item.jlptLevel !== null && item.jlptLevel !== undefined && (
                             <span className="badge">
                               {t("jlpt.short", { level: item.jlptLevel })}
@@ -497,6 +510,7 @@ export function KanjiListPage() {
                             {item.character}
                           </span>
                           <span className="scholar-tile-meta">
+                            {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
                             {item.jlptLevel !== null && item.jlptLevel !== undefined && (
                               <span className="badge">
                                 {t("jlpt.short", { level: item.jlptLevel })}

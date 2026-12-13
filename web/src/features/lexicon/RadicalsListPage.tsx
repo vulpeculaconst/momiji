@@ -16,7 +16,9 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import { BookmarkShubunBadge, Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import { useOptionalAuth } from "../auth";
+import { useOverlayBadgesLookup } from "../overlays";
 import {
   LexiconNoMatchesEmpty,
   LexiconPagination,
@@ -58,6 +60,8 @@ export function RadicalsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useLexiconViewMode();
   const railState = useRailDetailsState();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user);
 
   useDocumentTitle(t("meta.title_radicals"));
 
@@ -127,6 +131,8 @@ export function RadicalsListPage() {
     [radicalsQuery.data],
   );
   const total = radicalsQuery.data?.pages[0]?.total ?? 0;
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
 
   const clearAllFilters = useCallback(() => {
     setStrokesDraft("");
@@ -430,6 +436,7 @@ export function RadicalsListPage() {
                           )}
                         </span>
                         <span className="index-row-meta">
+                          {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
                           {item.kangxiNumber !== null && (
                             <span className="badge">
                               {t("radical_detail.kangxi_number", { number: item.kangxiNumber })}
@@ -455,6 +462,7 @@ export function RadicalsListPage() {
                             slugClassName="radical-slug-emblem"
                           />
                           <span className="scholar-tile-meta">
+                            {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
                             {item.kangxiNumber !== null && (
                               <span className="badge">#{item.kangxiNumber}</span>
                             )}

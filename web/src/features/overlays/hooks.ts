@@ -1,0 +1,114 @@
+import {
+  ApiError,
+  type OverlayBadgeDTO,
+  type OverlayDTO,
+  type PatchOverlayInput,
+} from "@momiji/core/api";
+import { OVERLAY_LIMITS, overlayKeys } from "@momiji/core/overlays";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { apiClient } from "../../lib/api";
+import { useToast } from "../../ui";
+
+export function useEntryOverlay(entryId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: overlayKeys.detail(entryId ?? ""),
+    enabled: Boolean(enabled && entryId),
+    queryFn: ({ signal }) => apiClient.overlays.get(entryId ?? "", { signal }),
+  });
+}
+
+export function useOverlayBadgesLookup(entryIds: readonly string[], enabled: boolean) {
+  const normalizedIds = useMemo(() => {
+    const unique = Array.from(new Set(entryIds.filter(Boolean)));
+    unique.sort();
+    return unique.slice(0, OVERLAY_LIMITS.maxLookupEntryIds);
+  }, [entryIds]);
+
+  const query = useQuery({
+    queryKey: overlayKeys.badgeBatch(normalizedIds),
+    enabled: Boolean(enabled && normalizedIds.length > 0),
+    queryFn: ({ signal }) => apiClient.overlays.lookup({ entryIds: normalizedIds }, { signal }),
+  });
+
+  const badgeMap = useMemo(() => {
+    const map = new Map<string, OverlayBadgeDTO>();
+    for (const item of query.data?.items ?? []) {
+      map.set(item.entryId, item);
+    }
+    return map;
+  }, [query.data]);
+
+  return {
+    ...query,
+    badgeMap,
+  };
+}
+
+export function useOverlayTags(enabled: boolean) {
+  return useQuery({
+    queryKey: overlayKeys.tags(),
+    enabled,
+    queryFn: ({ signal }) => apiClient.overlays.listTags({ signal }),
+  });
+}
+
+export function usePatchOverlayMutation(entryId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: PatchOverlayInput) => apiClient.overlays.patch(entryId, body),
+    onMutate: async (body) => {
+      if (body.hiddenReadings === undefined && body.bookmarked === undefined) {
+        return undefined;
+      }
+      const key = overlayKeys.detail(entryId);
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<OverlayDTO>(key);
+      if (previous) {
+        queryClient.setQueryData<OverlayDTO>(key, {
+          ...previous,
+          ...(body.hiddenReadings !== undefined ? { hiddenReadings: body.hiddenReadings } : {}),
+          ...(body.bookmarked !== undefined ? { bookmarked: body.bookmarked } : {}),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(overlayKeys.detail(entryId), context.previous);
+      }
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(overlayKeys.detail(entryId), updated);
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.tags() });
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.badges() });
+    },
+  });
+}
+
+export function useToggleBookmarkMutation() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { t } = useTranslation("overlays");
+
+  return useMutation({
+    mutationFn: ({ entryId, nextBookmarked }: { entryId: string; nextBookmarked: boolean }) =>
+      apiClient.overlays.patch(entryId, { bookmarked: nextBookmarked }),
+    onSuccess: (updated, vars) => {
+      queryClient.setQueryData(overlayKeys.detail(vars.entryId), updated);
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.badges() });
+      toast.show(
+        vars.nextBookmarked ? t("bookmark.saved_toast") : t("bookmark.removed_toast"),
+        "success",
+      );
+    },
+  });
+}
+
+export function isNotFoundError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}

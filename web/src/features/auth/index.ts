@@ -4,6 +4,7 @@ export {
   clearUserQueries,
   ME_QUERY_KEY,
   useAuth,
+  useOptionalAuth,
 } from "./AuthProvider";
 export { FieldErrorText, FormErrorBanner, hasFieldError } from "./FormFeedback";
 export { LoginPage } from "./LoginPage";

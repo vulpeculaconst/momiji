@@ -1,0 +1,663 @@
+import "@testing-library/jest-dom/vitest";
+import type { CollectionDetailDTO, CollectionSummaryDTO } from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../../ui";
+import { AuthProvider, RequireAuth } from "../../auth";
+import {
+  AddToCollectionDialog,
+  CollectionEditPage,
+  CollectionsHubPage,
+  CollectionViewPage,
+  ShareCollectionDialog,
+} from "../index";
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): CollectionSummaryDTO {
+  return {
+    id: "col_course",
+    kind: "course",
+    title: "JLPT N5 Foundation",
+    description: "Core beginner path",
+    visibility: "published",
+    publishedAt: "2026-12-13T00:00:00Z",
+    owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
+    myRole: "",
+    isSubscribed: false,
+    itemCount: 48,
+    unitCount: 4,
+    subscriberCount: 3,
+    units: [],
+    permissions: {
+      canEdit: true,
+      canDelete: true,
+      canManageMembers: true,
+      canChangeVisibility: true,
+      canSubscribe: false,
+      canClone: true,
+    },
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T09:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): CollectionDetailDTO {
+  return {
+    id: "col_course",
+    kind: "course",
+    title: "JLPT N5 Foundation",
+    description: "Core beginner path",
+    visibility: "private",
+    publishedAt: null,
+    owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
+    myRole: "",
+    isSubscribed: false,
+    itemCount: 2,
+    unitCount: 2,
+    subscriberCount: 0,
+    earlierUnitCount: 0,
+    units: [
+      {
+        id: "unit_1",
+        title: "Nature Radicals",
+        description: "Elements",
+        position: 0,
+        itemCount: 1,
+        updatedAt: "2026-12-13T09:00:00Z",
+      },
+      {
+        id: "unit_2",
+        title: "Motion Kanji",
+        description: "",
+        position: 1,
+        itemCount: 1,
+        updatedAt: "2026-12-13T09:00:00Z",
+      },
+    ],
+    permissions: {
+      canEdit: true,
+      canDelete: true,
+      canManageMembers: true,
+      canChangeVisibility: true,
+      canSubscribe: false,
+      canClone: true,
+    },
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T09:00:00Z",
+    ...overrides,
+  };
+}
+
+async function renderCollectionsRoutes(initialEntry: string) {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <ToastProvider>
+            <AuthProvider>
+              <Routes>
+                <Route element={<RequireAuth />}>
+                  <Route path="/collections" element={<CollectionsHubPage />} />
+                  <Route path="/collections/:collectionId" element={<CollectionViewPage />} />
+                  <Route path="/collections/:collectionId/edit" element={<CollectionEditPage />} />
+                </Route>
+              </Routes>
+            </AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+describe("Collections Feature UI", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders CollectionsHubPage tabs, tabular metadata, avatar attribution, and gates publish visibility on capability", async () => {
+    let role: "user" | "curator" = "user";
+    const createPayloads: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana Sato",
+            globalRole: role,
+            mustChangePassword: false,
+            capabilities:
+              role === "curator" ? ["lexicon.read", "collections.publish"] : ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?") && method === "GET") {
+          return jsonResponse({
+            total: 1,
+            items: [makeSummary()],
+          });
+        }
+        if (url.endsWith("/api/v1/collections") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          createPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(
+            makeDetail({ id: "col_new", kind: "deck", title: "Spring Deck" }),
+            201,
+          );
+        }
+        if (url.includes("/api/v1/collections/col_new")) {
+          return jsonResponse(makeDetail({ id: "col_new", kind: "deck", title: "Spring Deck" }));
+        }
+        if (url.includes("/api/v1/collections/col_new/items")) {
+          return jsonResponse({ total: 0, items: [] });
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse({ total: 0, items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const { container } = await renderCollectionsRoutes("/collections");
+
+    expect(await screen.findByRole("heading", { name: "Collections" })).toBeInTheDocument();
+    expect(await screen.findByText("JLPT N5 Foundation")).toBeInTheDocument();
+    expect(screen.getByText("4 units · 48 items")).toBeInTheDocument();
+    expect(container.querySelector(".collection-owner-inline .user-avatar")).toHaveAttribute(
+      "data-size",
+      "xs",
+    );
+    // Zero lonely icon-only Clone button on Hub rows
+    expect(screen.queryByRole("button", { name: "Clone" })).not.toBeInTheDocument();
+
+    // Regular user: visibility selector hidden in New collection dialog
+    fireEvent.click(screen.getByRole("button", { name: "New collection" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create collection" });
+    expect(within(dialog).queryByRole("combobox", { name: "Visibility" })).not.toBeInTheDocument();
+
+    // Switch to curator with collections.publish capability -> visibility selector appears
+    cleanup();
+    role = "curator";
+    await renderCollectionsRoutes("/collections");
+    fireEvent.click(await screen.findByRole("button", { name: "New collection" }));
+    const curatorDialog = await screen.findByRole("dialog", { name: "Create collection" });
+    expect(within(curatorDialog).getByRole("combobox", { name: "Visibility" })).toBeInTheDocument();
+
+    fireEvent.change(within(curatorDialog).getByLabelText("Title"), {
+      target: { value: "Spring Deck" },
+    });
+    fireEvent.click(within(curatorDialog).getByRole("button", { name: "Create collection" }));
+
+    await waitFor(() => {
+      expect(createPayloads[0]).toEqual({
+        kind: "deck",
+        title: "Spring Deck",
+        visibility: "private",
+      });
+    });
+  });
+
+  it("enforces 404 parity and canEdit=false read-only guardrail on CollectionEditPage", async () => {
+    const mutationCalls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method !== "GET") {
+          mutationCalls.push(`${method} ${url}`);
+        }
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections/col_readonly")) {
+          return jsonResponse(
+            makeDetail({
+              id: "col_readonly",
+              permissions: {
+                canEdit: false,
+                canDelete: false,
+                canManageMembers: false,
+                canChangeVisibility: false,
+                canSubscribe: true,
+                canClone: true,
+              },
+            }),
+          );
+        }
+        return jsonResponse({ code: "collection.not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    // 404 View vs Edit parity
+    await renderCollectionsRoutes("/collections/missing_id");
+    expect(
+      await screen.findByRole("heading", { name: "Collection was not found." }),
+    ).toBeInTheDocument();
+
+    cleanup();
+    await renderCollectionsRoutes("/collections/missing_id/edit");
+    expect(
+      await screen.findByRole("heading", { name: "Collection was not found." }),
+    ).toBeInTheDocument();
+
+    // canEdit=false guardrail: shows read-only notice & never renders form or fires edit mutations
+    cleanup();
+    await renderCollectionsRoutes("/collections/col_readonly/edit");
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have permission to perform this action.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(mutationCalls).toEqual([]);
+  });
+
+  it("handles CollectionViewPage, dirty-tracked Edit Workbench Save, ReorderControls for units & items, and quiet second-line notes", async () => {
+    let courseState = makeDetail();
+    const unit1Items = [
+      {
+        entry: {
+          id: "k_umi",
+          kind: "kanji" as const,
+          character: "海",
+          slug: "",
+          displayName: "sea",
+          strokeCount: 9,
+          jlptLevel: 4,
+          joyoGrade: 2,
+        },
+        note: "Ocean radical + every",
+        position: 0,
+        addedAt: "2026-12-13T08:00:00Z",
+      },
+      {
+        entry: {
+          id: "k_kawa",
+          kind: "kanji" as const,
+          character: "川",
+          slug: "",
+          displayName: "river",
+          strokeCount: 3,
+          jlptLevel: 5,
+          joyoGrade: 1,
+        },
+        note: "",
+        position: 1,
+        addedAt: "2026-12-13T08:00:00Z",
+      },
+    ];
+    const unitReorderBodies: string[][] = [];
+    const itemReorderBodies: string[][] = [];
+    const patchBodies: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections/col_course/units/order") && method === "PUT") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as { unitIds: string[] };
+          unitReorderBodies.push(body.unitIds);
+          return jsonResponse({ total: body.unitIds.length });
+        }
+        if (url.includes("/api/v1/collections/col_course") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as Record<string, unknown>;
+          patchBodies.push(body);
+          courseState = { ...courseState, ...(body as Partial<CollectionDetailDTO>) };
+          return jsonResponse(courseState);
+        }
+        if (url.includes("/api/v1/collections/col_course") && method === "GET") {
+          return jsonResponse(courseState);
+        }
+        if (url.includes("/api/v1/collections/unit_1/items/order") && method === "PUT") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as { entryIds: string[] };
+          itemReorderBodies.push(body.entryIds);
+          return jsonResponse({ total: body.entryIds.length });
+        }
+        if (url.includes("/api/v1/collections/unit_1/items") && method === "GET") {
+          return jsonResponse({ total: unit1Items.length, items: unit1Items });
+        }
+        if (url.includes("/api/v1/collections/unit_1") && method === "GET") {
+          return jsonResponse(
+            makeDetail({
+              id: "unit_1",
+              kind: "deck",
+              title: "Nature Radicals",
+              parent: {
+                id: "col_course",
+                title: "JLPT N5 Foundation",
+                visibility: "private",
+                unitCount: 2,
+              },
+              position: 0,
+              units: [],
+              nextUnit: { id: "unit_2", title: "Motion Kanji", position: 1 },
+            }),
+          );
+        }
+        if (url.endsWith("/api/v1/me/overlays/lookup")) {
+          return jsonResponse({
+            items: [{ entryId: "k_umi", bookmarked: true, hasNotes: false, hiddenReadingCount: 0 }],
+          });
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse({ total: 0, items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    // Calm View on unit_1 shows note on its own quiet second line + Shubun badge
+    await renderCollectionsRoutes("/collections/unit_1");
+    expect(await screen.findByRole("heading", { name: "Nature Radicals" })).toBeInTheDocument();
+    expect(await screen.findByText("Ocean radical + every")).toHaveClass("collection-item-note");
+    expect(await screen.findByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/collections/unit_1/edit",
+    );
+
+    // Edit Workbench on Course: dirty-tracked Save + ReorderControls on units
+    cleanup();
+    await renderCollectionsRoutes("/collections/col_course/edit");
+    expect(await screen.findByRole("heading", { name: "JLPT N5 Foundation" })).toBeInTheDocument();
+
+    const saveBtn = screen.getByRole("button", { name: "Save" });
+    expect(saveBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "JLPT N5 Updated" },
+    });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(patchBodies[0]).toEqual({ title: "JLPT N5 Updated" });
+    });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Move down: Nature Radicals" }));
+    await waitFor(() => {
+      expect(unitReorderBodies[0]).toEqual(["unit_2", "unit_1"]);
+    });
+
+    // Edit Workbench on Unit: ReorderControls on items
+    cleanup();
+    await renderCollectionsRoutes("/collections/unit_1/edit");
+    expect(await screen.findByText("sea")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move down: sea" }));
+    await waitFor(() => {
+      expect(itemReorderBodies[0]).toEqual(["k_kawa", "k_umi"]);
+    });
+  });
+
+  it("renders AddToCollectionDialog with Course -> Units, skipEarlierUnits default checked, and formatAddItemsOutcome feedback", async () => {
+    const addItemBodies: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.includes("/api/v1/collections?") && method === "GET") {
+          return jsonResponse({
+            total: 1,
+            items: [
+              makeSummary({
+                id: "col_course",
+                kind: "course",
+                title: "Kanji Course",
+                units: [
+                  {
+                    id: "unit_1",
+                    title: "Unit A",
+                    position: 0,
+                    itemCount: 3,
+                    containsEntry: false,
+                    updatedAt: "2026-12-13T00:00:00Z",
+                  },
+                  {
+                    id: "unit_2",
+                    title: "Unit B",
+                    position: 1,
+                    itemCount: 1,
+                    containsEntry: false,
+                    updatedAt: "2026-12-13T00:00:00Z",
+                  },
+                ],
+              }),
+            ],
+          });
+        }
+        if (url.includes("/api/v1/collections/unit_2/items") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          addItemBodies.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse({
+            added: [
+              {
+                entryId: "k_umi",
+                kind: "kanji",
+                character: "海",
+                slug: "",
+                displayName: "sea",
+                addedAsComponent: false,
+                position: 1,
+              },
+            ],
+            skippedAlreadyPresent: [],
+            skippedCoveredByEarlierUnits: [
+              {
+                entryId: "rad_sanzui",
+                kind: "radical",
+                character: "氵",
+                slug: "three-drop-water",
+                displayName: "Three-drop Water",
+                coveredByUnit: { id: "unit_1", title: "Unit A", position: 0 },
+              },
+            ],
+            totalItems: 2,
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <AddToCollectionDialog
+                open={true}
+                onClose={() => {}}
+                entryId="k_umi"
+                entryKind="kanji"
+                entryLabel="海 sea"
+              />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    const unit2Btn = await screen.findByRole("button", { name: /Unit 2: Unit B/ });
+    fireEvent.click(unit2Btn);
+
+    const skipCheckbox = screen.getByRole("checkbox", {
+      name: "Skip entries already covered in earlier units",
+    });
+    expect(skipCheckbox).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => {
+      expect(addItemBodies[0]).toEqual({
+        entries: [{ entryId: "k_umi" }],
+        includeComponents: "none",
+        skipEarlierUnits: true,
+      });
+    });
+
+    expect(await screen.findByText(/1 skipped \(covered in earlier units\)/)).toBeInTheDocument();
+    expect(screen.getByText(/In Unit 1: Unit A/)).toBeInTheDocument();
+  });
+
+  it("renders ShareCollectionDialog with UserAvatar members and surfaces rate-limit / validation errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/collections/col_1/members") && method === "GET") {
+          return jsonResponse({
+            total: 1,
+            items: [
+              {
+                userId: "usr_ren",
+                username: "ren",
+                displayName: "Ren Takahashi",
+                role: "editor",
+                createdAt: "2026-12-13T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/api/v1/collections/col_1/members") && method === "POST") {
+          return jsonResponse(
+            {
+              code: "collection.member.user_unavailable",
+              message: "User unavailable",
+            },
+            422,
+          );
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <ShareCollectionDialog
+                open={true}
+                onClose={() => {}}
+                collectionId="col_1"
+                collectionTitle="Shared Deck"
+              />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    expect(await screen.findByText("Ren Takahashi")).toBeInTheDocument();
+    const avatar = container.querySelector(".collection-member-identity .user-avatar");
+    expect(avatar).toHaveAttribute("data-size", "sm");
+    expect(avatar).toHaveTextContent("RT");
+
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ghost" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+    expect(
+      await screen.findByText("No active user was found with that username."),
+    ).toBeInTheDocument();
+  });
+});

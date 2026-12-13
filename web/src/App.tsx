@@ -19,6 +19,7 @@ import {
   SetupPage,
   useAuth,
 } from "./features/auth";
+import { CollectionEditPage, CollectionsHubPage, CollectionViewPage } from "./features/collections";
 import { HomePage } from "./features/home/HomePage";
 import {
   KanjiDetailPage,
@@ -27,6 +28,7 @@ import {
   RadicalDetailPage,
   RadicalsListPage,
 } from "./features/lexicon";
+import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
 import { appBuildInfo } from "./lib/buildInfo";
@@ -68,6 +70,7 @@ function AppContent() {
       <AppShell
         buildInfo={appBuildInfo}
         showLexiconNav={canBrowseLexicon}
+        showCollectionsNav={Boolean(user && !user.mustChangePassword)}
         account={accountSummary}
         showSignInLink={Boolean(status && !status.setupRequired && !user)}
         onLogout={() => void logout()}
@@ -98,6 +101,13 @@ function AppContent() {
                 <Route path="radicals" element={<RadicalsListPage />} />
                 <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
               </Route>
+            </Route>
+
+            <Route element={<RequireAuth />}>
+              <Route path="/bookmarks" element={<BookmarksPage />} />
+              <Route path="/collections" element={<CollectionsHubPage />} />
+              <Route path="/collections/:collectionId" element={<CollectionViewPage />} />
+              <Route path="/collections/:collectionId/edit" element={<CollectionEditPage />} />
             </Route>
 
             <Route path="/settings" element={<RequireAuth />}>

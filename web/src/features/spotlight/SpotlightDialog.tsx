@@ -19,6 +19,7 @@ import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
 import { Icon } from "../../ui";
+import { useOptionalAuth } from "../auth";
 
 export interface SpotlightDialogProps {
   open: boolean;
@@ -88,6 +89,8 @@ function isOutsideDialog(
 export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   const { t, i18n } = useTranslation(["common", "lexicon"]);
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const canAccessPersonal = Boolean(auth?.user && !auth.user.mustChangePassword);
 
   const titleId = useId();
   const inputId = useId();
@@ -275,8 +278,38 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       });
     }
 
+    if (canAccessPersonal) {
+      const normalizedQuery = trimmedQuery.toLowerCase();
+      const collectionsLabel = t("nav.collections");
+      const bookmarksLabel = t("nav.bookmarks");
+      if (!normalizedQuery || collectionsLabel.toLowerCase().includes(normalizedQuery)) {
+        list.push({
+          id: "spotlight-go-collections",
+          kind: "action",
+          to: "/collections",
+          label: collectionsLabel,
+        });
+      }
+      if (!normalizedQuery || bookmarksLabel.toLowerCase().includes(normalizedQuery)) {
+        list.push({
+          id: "spotlight-go-bookmarks",
+          kind: "action",
+          to: "/bookmarks",
+          label: bookmarksLabel,
+        });
+      }
+    }
+
     return list;
-  }, [kanjiItems, radicalItems, trimmedQuery, kanjiQuery.isPending, radicalsQuery.isPending, t]);
+  }, [
+    canAccessPersonal,
+    kanjiItems,
+    radicalItems,
+    trimmedQuery,
+    kanjiQuery.isPending,
+    radicalsQuery.isPending,
+    t,
+  ]);
 
   const optionIndexById = useMemo(() => {
     const map = new Map<string, number>();

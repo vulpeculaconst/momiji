@@ -1,6 +1,6 @@
 import "./shared.css";
 import "./KanjiDetailPage.css";
-import { ApiError } from "@momiji/core/api";
+import { ApiError, type KanjiReading } from "@momiji/core/api";
 import {
   formatReadingDisplay,
   groupKanjiReadings,
@@ -8,12 +8,28 @@ import {
   JOYO_GRADES,
   splitKanjiMeanings,
 } from "@momiji/core/lexicon";
+import {
+  filterValidHiddenReadings,
+  partitionKanjiReadings,
+  readingNaturalKey,
+  toggleHiddenReading,
+} from "@momiji/core/overlays";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { BookmarkShubunBadge, Icon } from "../../ui";
+import { useOptionalAuth } from "../auth";
+import {
+  EntryOverlayHeaderActions,
+  EntrySynonymsSection,
+  OverlayErrorBanner,
+  PersonalStudyNotesSection,
+  useEntryOverlay,
+  useOverlayBadgesLookup,
+  usePatchOverlayMutation,
+} from "../overlays";
 import { RadicalEmblem } from "./components";
 import {
   getPositionIconName,
@@ -26,9 +42,20 @@ import {
 
 export function KanjiDetailPage() {
   const { kanjiId } = useParams<{ kanjiId: string }>();
-  const { t } = useTranslation("lexicon");
+  const { t } = useTranslation(["lexicon", "overlays"]);
   const locale = useCurrentLocale();
   const formatPosition = usePositionLabel();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user);
+  const [showHiddenReadings, setShowHiddenReadings] = useState(false);
+  const [managingReadings, setManagingReadings] = useState(false);
+  const [trackedKanjiId, setTrackedKanjiId] = useState(kanjiId);
+
+  if (trackedKanjiId !== kanjiId) {
+    setTrackedKanjiId(kanjiId);
+    setShowHiddenReadings(false);
+    setManagingReadings(false);
+  }
 
   const detailQuery = useQuery({
     queryKey: ["kanji", "detail", kanjiId, locale],
@@ -38,12 +65,21 @@ export function KanjiDetailPage() {
 
   const kanji = detailQuery.data;
 
+  const overlayQuery = useEntryOverlay(kanji?.id, isAuthenticated);
+  const patchOverlay = usePatchOverlayMutation(kanji?.id ?? "");
+
   const usedInQuery = useQuery({
     queryKey: ["kanji", "usedInPreview", kanji?.id, locale],
     enabled: Boolean(kanji && kanji.usedInKanjiCount > 0),
     queryFn: ({ signal }) =>
       apiClient.kanji.list({ componentId: kanji?.id, locale, limit: 12 }, { signal }),
   });
+
+  const usedInIds = useMemo(
+    () => (usedInQuery.data?.items ?? []).map((item) => item.id),
+    [usedInQuery.data],
+  );
+  const { badgeMap: usedInBadges } = useOverlayBadgesLookup(usedInIds, isAuthenticated);
 
   useDocumentTitle(
     kanji ? t("meta.title_kanji_detail", { character: kanji.character }) : t("meta.title_kanji"),
@@ -59,6 +95,18 @@ export function KanjiDetailPage() {
   const groupedReadings = useMemo(
     () => (kanji ? groupKanjiReadings(kanji.readings) : { on: [], kun: [], nanori: [] }),
     [kanji],
+  );
+
+  const validHiddenReadings = useMemo(() => {
+    if (!kanji || !isAuthenticated) {
+      return [];
+    }
+    return partitionKanjiReadings(kanji.readings, overlayQuery.data?.hiddenReadings ?? []).hidden;
+  }, [isAuthenticated, kanji, overlayQuery.data?.hiddenReadings]);
+
+  const hiddenKeysSet = useMemo(
+    () => new Set(validHiddenReadings.map((reading) => readingNaturalKey(reading))),
+    [validHiddenReadings],
   );
 
   const sortedComponents = useMemo(
@@ -128,6 +176,108 @@ export function KanjiDetailPage() {
     Boolean(kanji.readingMnemonic.trim()) ||
     Boolean(kanji.etymologyNote.trim());
 
+  const handleToggleReading = (reading: KanjiReading) => {
+    if (!kanji || !isAuthenticated) {
+      return;
+    }
+    const validCurrent = filterValidHiddenReadings(
+      overlayQuery.data?.hiddenReadings ?? [],
+      kanji.readings,
+    );
+    const nextHidden = filterValidHiddenReadings(
+      toggleHiddenReading(validCurrent, reading),
+      kanji.readings,
+    );
+    patchOverlay.mutate({ hiddenReadings: nextHidden });
+  };
+
+  const renderReadingGroup = (
+    groupKey: "on" | "kun" | "nanori",
+    readings: readonly KanjiReading[],
+    showJoyoBadge: boolean,
+  ) => {
+    if (readings.length === 0) {
+      return null;
+    }
+    const displayReadings =
+      !isAuthenticated || managingReadings || showHiddenReadings
+        ? readings
+        : readings.filter((r) => !hiddenKeysSet.has(readingNaturalKey(r)));
+
+    const dtLabel =
+      groupKey === "on"
+        ? t("kanji_detail.readings_on")
+        : groupKey === "kun"
+          ? t("kanji_detail.readings_kun")
+          : t("kanji_detail.readings_nanori");
+
+    return (
+      <div className="reading-group-row">
+        <dt>{dtLabel}</dt>
+        <dd>
+          {displayReadings.length === 0 ? (
+            <p className="loading-indicator">{t("overlays:readings.all_hidden_hint")}</p>
+          ) : (
+            <ul className="kanji-reading-list">
+              {displayReadings.map((reading) => {
+                const display = formatReadingDisplay(reading);
+                const isHidden = isAuthenticated && hiddenKeysSet.has(readingNaturalKey(reading));
+                return (
+                  <li
+                    key={`${groupKey}:${reading.reading}:${reading.okurigana}:${reading.sortOrder}`}
+                    className={
+                      isHidden
+                        ? "kanji-reading-pill kanji-reading-pill-hidden"
+                        : "kanji-reading-pill"
+                    }
+                  >
+                    <span className="kanji-reading-kana" lang="ja">
+                      {display}
+                    </span>
+                    {reading.isPrimary && (
+                      <span className="reading-primary-indicator">
+                        <span
+                          className="reading-primary-dot"
+                          aria-hidden="true"
+                          title={t("kanji_detail.reading_primary")}
+                        />
+                        <span className="visually-hidden">{t("overlays:readings.primary_sr")}</span>
+                      </span>
+                    )}
+                    {showJoyoBadge && (
+                      <span className="badge">
+                        {reading.isJoyo
+                          ? t("kanji_detail.reading_joyo")
+                          : t("kanji_detail.reading_non_joyo")}
+                      </span>
+                    )}
+                    {isAuthenticated && managingReadings && (
+                      <button
+                        type="button"
+                        className="reading-toggle-btn"
+                        aria-pressed={isHidden}
+                        aria-label={t(
+                          isHidden
+                            ? "overlays:readings.unhide_aria"
+                            : "overlays:readings.hide_aria",
+                          { reading: display },
+                        )}
+                        disabled={patchOverlay.isPending}
+                        onClick={() => handleToggleReading(reading)}
+                      >
+                        <Icon name={isHidden ? "eye" : "eye-off"} className="icon-sm" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </dd>
+      </div>
+    );
+  };
+
   return (
     <div className="kanji-detail-wrap">
       {backLink}
@@ -149,9 +299,26 @@ export function KanjiDetailPage() {
               </p>
             )}
 
-            <div>
-              <h1>{primaryTitle || kanji.character}</h1>
-              {secondaryText && <p className="kanji-secondary-meanings">{secondaryText}</p>}
+            <div className="monograph-header-row">
+              <div className="monograph-header-title-wrap">
+                <h1>{primaryTitle || kanji.character}</h1>
+                {secondaryText && <p className="kanji-secondary-meanings">{secondaryText}</p>}
+                {isAuthenticated && (
+                  <EntrySynonymsSection
+                    key={kanji.id}
+                    entryId={kanji.id}
+                    overlay={overlayQuery.data}
+                  />
+                )}
+              </div>
+              {isAuthenticated && (
+                <EntryOverlayHeaderActions
+                  entryId={kanji.id}
+                  entryKind="kanji"
+                  entryLabel={primaryTitle || kanji.character}
+                  overlay={overlayQuery.data}
+                />
+              )}
             </div>
 
             <div className="monograph-chips-row">
@@ -186,7 +353,7 @@ export function KanjiDetailPage() {
               </span>
             </div>
 
-            <section aria-labelledby="kanji-readings-heading">
+            <section className="primary-readings-panel" aria-labelledby="kanji-readings-heading">
               <h2 id="kanji-readings-heading" className="visually-hidden">
                 {t("kanji_detail.readings_heading")}
               </h2>
@@ -194,86 +361,59 @@ export function KanjiDetailPage() {
               {!hasAnyReadings ? (
                 <p className="loading-indicator">{t("kanji_detail.readings_empty")}</p>
               ) : (
-                <dl className="monograph-readings-dl">
-                  {groupedReadings.on.length > 0 && (
-                    <div className="reading-group-row">
-                      <dt>{t("kanji_detail.readings_on")}</dt>
-                      <dd>
-                        <ul className="kanji-reading-list">
-                          {groupedReadings.on.map((reading) => (
-                            <li
-                              key={`on:${reading.reading}:${reading.sortOrder}`}
-                              className="kanji-reading-pill"
+                <>
+                  <dl className="monograph-readings-dl">
+                    {renderReadingGroup("on", groupedReadings.on, true)}
+                    {renderReadingGroup("kun", groupedReadings.kun, true)}
+                    {renderReadingGroup("nanori", groupedReadings.nanori, false)}
+                  </dl>
+                  {isAuthenticated && (
+                    <div className="hidden-readings-bar">
+                      {!managingReadings ? (
+                        <>
+                          {validHiddenReadings.length > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost reveal-hidden-btn"
+                              onClick={() => setShowHiddenReadings((prev) => !prev)}
                             >
-                              <span className="kanji-reading-kana" lang="ja">
-                                {formatReadingDisplay(reading)}
+                              <Icon
+                                name={showHiddenReadings ? "eye-off" : "eye"}
+                                className="icon-sm"
+                              />
+                              <span>
+                                {showHiddenReadings
+                                  ? t("overlays:readings.hide_hidden")
+                                  : t("overlays:readings.show_hidden", {
+                                      count: validHiddenReadings.length,
+                                    })}
                               </span>
-                              {reading.isPrimary && (
-                                <span className="badge">{t("kanji_detail.reading_primary")}</span>
-                              )}
-                              <span className="badge">
-                                {reading.isJoyo
-                                  ? t("kanji_detail.reading_joyo")
-                                  : t("kanji_detail.reading_non_joyo")}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-ghost manage-readings-btn"
+                            onClick={() => {
+                              patchOverlay.reset();
+                              setManagingReadings(true);
+                            }}
+                          >
+                            <span>{t("overlays:readings.manage")}</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-secondary manage-readings-done-btn"
+                          onClick={() => setManagingReadings(false)}
+                        >
+                          <span>{t("overlays:readings.done")}</span>
+                        </button>
+                      )}
                     </div>
                   )}
-
-                  {groupedReadings.kun.length > 0 && (
-                    <div className="reading-group-row">
-                      <dt>{t("kanji_detail.readings_kun")}</dt>
-                      <dd>
-                        <ul className="kanji-reading-list">
-                          {groupedReadings.kun.map((reading) => (
-                            <li
-                              key={`kun:${reading.reading}:${reading.okurigana}:${reading.sortOrder}`}
-                              className="kanji-reading-pill"
-                            >
-                              <span className="kanji-reading-kana" lang="ja">
-                                {formatReadingDisplay(reading)}
-                              </span>
-                              {reading.isPrimary && (
-                                <span className="badge">{t("kanji_detail.reading_primary")}</span>
-                              )}
-                              <span className="badge">
-                                {reading.isJoyo
-                                  ? t("kanji_detail.reading_joyo")
-                                  : t("kanji_detail.reading_non_joyo")}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </div>
-                  )}
-
-                  {groupedReadings.nanori.length > 0 && (
-                    <div className="reading-group-row">
-                      <dt>{t("kanji_detail.readings_nanori")}</dt>
-                      <dd>
-                        <ul className="kanji-reading-list">
-                          {groupedReadings.nanori.map((reading) => (
-                            <li
-                              key={`nanori:${reading.reading}:${reading.sortOrder}`}
-                              className="kanji-reading-pill"
-                            >
-                              <span className="kanji-reading-kana" lang="ja">
-                                {formatReadingDisplay(reading)}
-                              </span>
-                              {reading.isPrimary && (
-                                <span className="badge">{t("kanji_detail.reading_primary")}</span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </div>
-                  )}
-                </dl>
+                  {patchOverlay.isError && <OverlayErrorBanner error={patchOverlay.error} />}
+                </>
               )}
             </section>
           </div>
@@ -418,6 +558,15 @@ export function KanjiDetailPage() {
           </section>
         )}
 
+        {isAuthenticated && (
+          <PersonalStudyNotesSection
+            key={kanji.id}
+            entryId={kanji.id}
+            entryKind="kanji"
+            overlay={overlayQuery.data}
+          />
+        )}
+
         {kanji.tags.length > 0 && (
           <section className="monograph-section" aria-labelledby="kanji-tags-heading">
             <h2 id="kanji-tags-heading">{t("kanji_detail.tags_heading")}</h2>
@@ -468,9 +617,14 @@ export function KanjiDetailPage() {
                   return (
                     <li key={item.id}>
                       <Link className="monograph-kanji-card" to={`/lexicon/kanji/${item.id}`}>
-                        <span className="monograph-kanji-card-char" lang="ja">
-                          {item.character}
-                        </span>
+                        <div className="monograph-kanji-card-head">
+                          <span className="monograph-kanji-card-char" lang="ja">
+                            {item.character}
+                          </span>
+                          {usedInBadges.get(item.id)?.bookmarked && (
+                            <BookmarkShubunBadge size="xs" />
+                          )}
+                        </div>
                         <span className="monograph-kanji-card-gloss">{gloss}</span>
                         <span className="badge">
                           {item.jlptLevel

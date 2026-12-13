@@ -1,0 +1,593 @@
+import "@testing-library/jest-dom/vitest";
+import type { KanjiDetail, KanjiList, OverlayDTO, RadicalDetail } from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../../ui";
+import { AuthProvider, LexiconAccessGate, RequireAuth } from "../../auth";
+import { KanjiDetailPage, KanjiListPage, LexiconLayout, RadicalDetailPage } from "../../lexicon";
+import { BookmarksPage } from "../index";
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+const SAMPLE_KANJI_SAKURA: KanjiDetail = {
+  id: "k_sakura",
+  character: "桜",
+  codepoint: "U+685C",
+  strokeCount: 10,
+  jlptLevel: 2,
+  joyoGrade: 5,
+  frequencyRank: 900,
+  compositionType: "phono_semantic",
+  resolvedLocale: "en",
+  meaningMnemonic: "Canonical meaning mnemonic.",
+  readingMnemonic: "Canonical reading mnemonic.",
+  etymologyNote: "",
+  usedInKanjiCount: 0,
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+  meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
+  readings: [
+    { type: "on", reading: "オウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+    { type: "kun", reading: "さくら", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+    { type: "nanori", reading: "さ", okurigana: "", isPrimary: false, isJoyo: false, sortOrder: 0 },
+  ],
+  components: [],
+  derivedRadicals: [],
+  tags: [],
+  translations: {},
+};
+
+const SAMPLE_RADICAL_KI: RadicalDetail = {
+  id: "rad_ki",
+  slug: "tree",
+  character: "木",
+  japaneseName: "き",
+  kangxiNumber: 75,
+  strokeCount: 4,
+  canonicalRadicalId: null,
+  positions: ["hen"],
+  resolvedLocale: "en",
+  name: "Tree",
+  mnemonic: "Four branches of a tree.",
+  tags: [],
+  variants: [],
+  usedInKanjiCount: 0,
+  translations: {},
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+};
+
+const SAMPLE_KANJI_LIST: KanjiList = {
+  total: 2,
+  items: [
+    {
+      id: "k_sakura",
+      character: "桜",
+      codepoint: "U+685C",
+      strokeCount: 10,
+      jlptLevel: 2,
+      joyoGrade: 5,
+      frequencyRank: 900,
+      compositionType: "phono_semantic",
+      kangxiRadicalId: "rad_ki",
+      resolvedLocale: "en",
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+      meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
+      readings: [
+        { type: "on", reading: "オウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+      ],
+      tags: [],
+    },
+    {
+      id: "k_mizu",
+      character: "水",
+      codepoint: "U+6C34",
+      strokeCount: 4,
+      jlptLevel: 5,
+      joyoGrade: 1,
+      frequencyRank: 120,
+      compositionType: "pictograph",
+      kangxiRadicalId: "rad_mizu",
+      resolvedLocale: "en",
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+      meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
+      readings: [
+        { type: "on", reading: "スイ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+      ],
+      tags: [],
+    },
+  ],
+};
+
+async function renderWithAuth(initialEntry: string) {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <ToastProvider>
+            <AuthProvider>
+              <Routes>
+                <Route element={<LexiconAccessGate />}>
+                  <Route path="/lexicon" element={<LexiconLayout />}>
+                    <Route path="kanji" element={<KanjiListPage />} />
+                    <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                    <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+                  </Route>
+                </Route>
+                <Route element={<RequireAuth />}>
+                  <Route path="/bookmarks" element={<BookmarksPage />} />
+                </Route>
+              </Routes>
+            </AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+describe("Overlays & Bookmarks UI", () => {
+  beforeEach(() => {
+    const storage = createMemoryStorage();
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders BookmarksPage with non-nested row Link + BookmarkButton, separate .quiet-tag items, filters, and empty hanko state", async () => {
+    const requestedUrls: string[] = [];
+    let emptyMode = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({
+            items: [{ tag: "spring-vocab", count: 1 }],
+          });
+        }
+        if (url.includes("/api/v1/me/overlays?")) {
+          if (emptyMode) {
+            return jsonResponse({ total: 0, items: [] });
+          }
+          return jsonResponse({
+            total: 1,
+            items: [
+              {
+                entry: {
+                  entryId: "k_sakura",
+                  kind: "kanji",
+                  character: "桜",
+                  slug: "",
+                  displayName: "cherry blossom",
+                  strokeCount: 10,
+                  jlptLevel: 2,
+                },
+                bookmarked: true,
+                meaningMnemonic: "Tree with blossoms",
+                readingMnemonic: "",
+                personalNote: "",
+                synonyms: ["sakura"],
+                tags: ["seminar-week-4", "spring-vocab"],
+                hiddenReadings: [],
+                createdAt: "2026-12-13T08:00:00Z",
+                updatedAt: "2026-12-13T09:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const { container } = await renderWithAuth("/bookmarks");
+
+    expect(await screen.findByRole("heading", { name: "Bookmarks" })).toBeInTheDocument();
+    expect(await screen.findByText("cherry blossom")).toBeInTheDocument();
+
+    // Non-nested Link + BookmarkButton siblings inside li.bookmark-row
+    const row = container.querySelector("li.bookmark-row") as HTMLElement;
+    expect(row).toBeInTheDocument();
+    const rowLink = row.querySelector(":scope > a.bookmark-row-link") as HTMLAnchorElement;
+    const rowBtn = row.querySelector(":scope > button.bookmark-button") as HTMLButtonElement;
+    expect(rowLink).toBeInTheDocument();
+    expect(rowBtn).toBeInTheDocument();
+    expect(rowLink.contains(rowBtn)).toBe(false);
+    expect(rowBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Separate .quiet-tag items
+    const quietTags = row.querySelectorAll(".quiet-tag");
+    expect(quietTags).toHaveLength(2);
+    expect(quietTags[0]).toHaveTextContent("#seminar-week-4");
+    expect(quietTags[1]).toHaveTextContent("#spring-vocab");
+
+    // Filters update API query
+    fireEvent.click(screen.getByRole("button", { name: "Bookmarked only" }));
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("bookmarked=true"))).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Tag" }));
+    fireEvent.click(screen.getByRole("option", { name: "spring-vocab (1)" }));
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("tag=spring-vocab"))).toBe(true);
+    });
+
+    // Empty state renders 48px bookmark-hanko illustration and Browse lexicon CTA
+    cleanup();
+    emptyMode = true;
+    const emptyRender = await renderWithAuth("/bookmarks");
+    expect(
+      await screen.findByRole("heading", { name: "No bookmarks or notes yet" }),
+    ).toBeInTheDocument();
+    expect(emptyRender.container.querySelector("svg.bookmark-empty-hanko")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse lexicon" })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji",
+    );
+  });
+
+  it("supports local per-section editing on KanjiDetailPage (synonyms under h1, decoupled Manage readings, scoped Clear notes)", async () => {
+    let overlayState: OverlayDTO = {
+      exists: true,
+      entryId: "k_sakura",
+      entryKind: "kanji",
+      bookmarked: true,
+      meaningMnemonic: "My tree memory",
+      readingMnemonic: "Oh sakura",
+      personalNote: "Spring study",
+      synonyms: ["sakura"],
+      tags: ["spring"],
+      hiddenReadings: [{ type: "nanori", reading: "さ", okurigana: "" }],
+      createdAt: "2026-12-13T08:00:00Z",
+      updatedAt: "2026-12-13T09:00:00Z",
+    };
+    const patchCalls: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji/k_sakura")) {
+          return jsonResponse(SAMPLE_KANJI_SAKURA);
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [{ tag: "spring", count: 1 }] });
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "GET") {
+          return jsonResponse(overlayState);
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as Record<string, unknown>;
+          patchCalls.push(body);
+          overlayState = {
+            ...overlayState,
+            ...(body as Partial<OverlayDTO>),
+          };
+          return jsonResponse(overlayState);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const { container } = await renderWithAuth("/lexicon/kanji/k_sakura");
+
+    expect(await screen.findByRole("heading", { name: "cherry blossom" })).toBeInTheDocument();
+
+    // compositionType sits with canonical chips, NOT inside .hidden-readings-bar
+    const hiddenBar = container.querySelector(".hidden-readings-bar") as HTMLElement;
+    expect(hiddenBar).toBeInTheDocument();
+    expect(within(hiddenBar).queryByText("Phono-Semantic")).not.toBeInTheDocument();
+    expect(container.querySelector(".monograph-chips-row")).toHaveTextContent("Phono-Semantic");
+
+    // Primary indicator includes visually-hidden (primary) label
+    expect(screen.getAllByText("(primary)")[0]).toHaveClass("visually-hidden");
+
+    // 1. In-place Custom Synonyms edit right under h1
+    expect(screen.getByText("sakura")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit custom synonyms" }));
+    const synInput = screen.getByLabelText("Custom synonyms");
+    fireEvent.change(synInput, { target: { value: "hanami" } });
+    fireEvent.keyDown(synInput, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(patchCalls[0]).toEqual({ synonyms: ["sakura", "hanami"] });
+    });
+
+    // 2. Decoupled Manage readings toggling hiddenReadings without opening Personal study notes
+    expect(screen.queryByText("さ")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show 1 hidden" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Manage readings" }));
+    expect(screen.queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();
+
+    const unhideBtn = screen.getByRole("button", { name: "Show reading さ" });
+    fireEvent.click(unhideBtn);
+    await waitFor(() => {
+      expect(patchCalls[1]).toEqual({ hiddenReadings: [] });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    // 3. Scoped Personal study notes Edit + Clear notes preserves bookmark, synonyms, hiddenReadings
+    const notesHeading = screen.getByRole("heading", { name: "Personal study notes" });
+    const notesSection = notesHeading.closest("section") as HTMLElement;
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reading mnemonic")).toBeInTheDocument();
+
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear notes" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear notes" }));
+
+    await waitFor(() => {
+      expect(patchCalls[2]).toEqual({
+        meaningMnemonic: "",
+        personalNote: "",
+        tags: [],
+        readingMnemonic: "",
+      });
+    });
+    expect(overlayState.bookmarked).toBe(true);
+    expect(overlayState.synonyms).toEqual(["sakura", "hanami"]);
+  });
+
+  it("omits Reading mnemonic and Hidden readings on RadicalDetailPage", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/radicals/rad_ki")) {
+          return jsonResponse(SAMPLE_RADICAL_KI);
+        }
+        if (url.endsWith("/api/v1/me/overlays/rad_ki")) {
+          return jsonResponse({
+            exists: false,
+            entryId: "rad_ki",
+            entryKind: "radical",
+            bookmarked: false,
+            meaningMnemonic: "",
+            readingMnemonic: "",
+            personalNote: "",
+            synonyms: [],
+            tags: [],
+            hiddenReadings: [],
+            createdAt: null,
+            updatedAt: null,
+          });
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderWithAuth("/lexicon/radicals/rad_ki");
+    expect(await screen.findByRole("heading", { name: "Tree" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bookmark Tree" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to collection" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Manage readings" })).not.toBeInTheDocument();
+
+    const notesSection = screen
+      .getByRole("heading", { name: "Personal study notes" })
+      .closest("section") as HTMLElement;
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
+  });
+
+  it("fires zero overlay requests when anonymous and renders BookmarkShubunBadge only on bookmarked Kanji grid tiles when authenticated", async () => {
+    const requestedUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({ code: "auth.unauthorized", message: "Unauthorized" }, 401);
+        }
+        if (url.includes("/api/v1/kanji/k_sakura")) {
+          return jsonResponse(SAMPLE_KANJI_SAKURA);
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse(SAMPLE_KANJI_LIST);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderWithAuth("/lexicon/kanji/k_sakura");
+    expect(await screen.findByRole("heading", { name: "cherry blossom" })).toBeInTheDocument();
+    expect(requestedUrls.some((u) => u.includes("/api/v1/me/overlays"))).toBe(false);
+    expect(screen.queryByRole("button", { name: "Add to collection" })).not.toBeInTheDocument();
+
+    cleanup();
+    requestedUrls.length = 0;
+    localStorage.setItem("momiji_lexicon_view_mode", "grid");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse(SAMPLE_KANJI_LIST);
+        }
+        if (url.endsWith("/api/v1/me/overlays/lookup")) {
+          return jsonResponse({
+            items: [
+              { entryId: "k_sakura", bookmarked: true, hasNotes: false, hiddenReadingCount: 0 },
+              { entryId: "k_mizu", bookmarked: false, hasNotes: true, hiddenReadingCount: 0 },
+            ],
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderWithAuth("/lexicon/kanji");
+    expect(await screen.findByText("cherry blossom")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByRole("img", { name: "Bookmarked" })).toHaveLength(1);
+    });
+    const sakuraLink = screen.getByRole("link", { name: /桜.*cherry blossom/ });
+    const mizuLink = screen.getByRole("link", { name: /水.*water/ });
+    expect(within(sakuraLink).getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(within(mizuLink).queryByRole("img", { name: "Bookmarked" })).not.toBeInTheDocument();
+  });
+});

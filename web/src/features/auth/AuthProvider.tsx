@@ -217,3 +217,8 @@ export function useAuth(): AuthContextValue {
   }
   return ctx;
 }
+
+/** Returns the active auth context when mounted inside `AuthProvider`, or `null` otherwise. */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
+}

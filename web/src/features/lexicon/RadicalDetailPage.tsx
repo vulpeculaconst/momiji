@@ -3,10 +3,19 @@ import "./RadicalDetailPage.css";
 import { ApiError } from "@momiji/core/api";
 import { isLocaleFallback, splitKanjiMeanings } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { BookmarkShubunBadge, Icon } from "../../ui";
+import { useOptionalAuth } from "../auth";
+import {
+  EntryOverlayHeaderActions,
+  EntrySynonymsSection,
+  PersonalStudyNotesSection,
+  useEntryOverlay,
+  useOverlayBadgesLookup,
+} from "../overlays";
 import { RadicalEmblem } from "./components";
 import {
   getPositionIconName,
@@ -21,6 +30,8 @@ export function RadicalDetailPage() {
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const formatPosition = usePositionLabel();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user);
 
   const detailQuery = useQuery({
     queryKey: ["radicals", "detail", radicalId, locale],
@@ -29,6 +40,8 @@ export function RadicalDetailPage() {
   });
 
   const radical = detailQuery.data;
+
+  const overlayQuery = useEntryOverlay(radical?.id, isAuthenticated);
 
   const canonicalQuery = useQuery({
     queryKey: ["radicals", "canonicalDetail", radical?.canonicalRadicalId, locale],
@@ -43,6 +56,12 @@ export function RadicalDetailPage() {
     queryFn: ({ signal }) =>
       apiClient.kanji.list({ radicalId: radical?.id, locale, limit: 16 }, { signal }),
   });
+
+  const usedInIds = useMemo(
+    () => (usedInQuery.data?.items ?? []).map((item) => item.id),
+    [usedInQuery.data],
+  );
+  const { badgeMap: usedInBadges } = useOverlayBadgesLookup(usedInIds, isAuthenticated);
 
   useDocumentTitle(
     radical ? t("meta.title_radical_detail", { name: radical.name }) : t("meta.title_radicals"),
@@ -121,13 +140,30 @@ export function RadicalDetailPage() {
               </p>
             )}
 
-            <div>
-              <h1>{radical.name}</h1>
-              {radical.japaneseName.trim() && (
-                <p className="radical-japanese-name" lang="ja">
-                  <span className="visually-hidden">{t("radical_detail.japanese_name")}: </span>
-                  {radical.japaneseName}
-                </p>
+            <div className="monograph-header-row">
+              <div className="monograph-header-title-wrap">
+                <h1>{radical.name}</h1>
+                {radical.japaneseName.trim() && (
+                  <p className="radical-japanese-name" lang="ja">
+                    <span className="visually-hidden">{t("radical_detail.japanese_name")}: </span>
+                    {radical.japaneseName}
+                  </p>
+                )}
+                {isAuthenticated && (
+                  <EntrySynonymsSection
+                    key={radical.id}
+                    entryId={radical.id}
+                    overlay={overlayQuery.data}
+                  />
+                )}
+              </div>
+              {isAuthenticated && (
+                <EntryOverlayHeaderActions
+                  entryId={radical.id}
+                  entryKind="radical"
+                  entryLabel={radical.name}
+                  overlay={overlayQuery.data}
+                />
               )}
             </div>
 
@@ -254,6 +290,15 @@ export function RadicalDetailPage() {
           </section>
         )}
 
+        {isAuthenticated && (
+          <PersonalStudyNotesSection
+            key={radical.id}
+            entryId={radical.id}
+            entryKind="radical"
+            overlay={overlayQuery.data}
+          />
+        )}
+
         {radical.tags.length > 0 && (
           <section className="monograph-section" aria-labelledby="radical-tags-heading">
             <h2 id="radical-tags-heading">{t("radical_detail.tags_heading")}</h2>
@@ -304,9 +349,14 @@ export function RadicalDetailPage() {
                   return (
                     <li key={item.id}>
                       <Link className="monograph-kanji-card" to={`/lexicon/kanji/${item.id}`}>
-                        <span className="monograph-kanji-card-char" lang="ja">
-                          {item.character}
-                        </span>
+                        <div className="monograph-kanji-card-head">
+                          <span className="monograph-kanji-card-char" lang="ja">
+                            {item.character}
+                          </span>
+                          {usedInBadges.get(item.id)?.bookmarked && (
+                            <BookmarkShubunBadge size="xs" />
+                          )}
+                        </div>
                         <span className="monograph-kanji-card-gloss">{gloss}</span>
                         <span className="badge">
                           {item.jlptLevel
