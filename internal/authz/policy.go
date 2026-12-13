@@ -131,7 +131,7 @@ func EffectiveCapabilities(p Principal, enableJobsAPI bool) []Capability {
 
 	caps := []Capability{CapLexiconRead}
 	if p.IsSystem || p.GlobalRole == RoleCurator || p.GlobalRole == RoleAdmin {
-		caps = append(caps, CapLexiconWrite)
+		caps = append(caps, CapLexiconWrite, CapCollectionsPublish)
 	}
 	if p.IsSystem || p.GlobalRole == RoleAdmin {
 		caps = append(caps, CapJobsRead, CapAdminUsers, CapAdminInvites)

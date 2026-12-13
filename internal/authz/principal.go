@@ -41,13 +41,14 @@ func (r GlobalRole) Valid() bool {
 type Capability string
 
 const (
-	CapLexiconRead  Capability = "lexicon.read"
-	CapLexiconWrite Capability = "lexicon.write"
-	CapLexiconSync  Capability = "lexicon.sync"
-	CapJobsRead     Capability = "jobs.read"
-	CapJobsCancel   Capability = "jobs.cancel"
-	CapAdminUsers   Capability = "admin.users"
-	CapAdminInvites Capability = "admin.invites"
+	CapLexiconRead        Capability = "lexicon.read"
+	CapLexiconWrite       Capability = "lexicon.write"
+	CapLexiconSync        Capability = "lexicon.sync"
+	CapCollectionsPublish Capability = "collections.publish"
+	CapJobsRead           Capability = "jobs.read"
+	CapJobsCancel         Capability = "jobs.cancel"
+	CapAdminUsers         Capability = "admin.users"
+	CapAdminInvites       Capability = "admin.invites"
 )
 
 var (
@@ -57,6 +58,10 @@ var (
 	ErrForbidden = errors.New("authz: forbidden")
 	// ErrPasswordChangeRequired indicates the user must rotate their password before accessing the API.
 	ErrPasswordChangeRequired = errors.New("authz: password change required")
+	// ErrNotFound indicates the resource does not exist or is concealed from the caller (404 concealment).
+	ErrNotFound = errors.New("authz: not found")
+	// ErrNotRootCollection indicates the requested operation is valid only on a root collection, not a child unit.
+	ErrNotRootCollection = errors.New("authz: operation requires root collection")
 )
 
 // Principal represents the caller identity for HTTP requests, CLI operations, and background jobs.

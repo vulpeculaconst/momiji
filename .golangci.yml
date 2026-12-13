@@ -46,11 +46,12 @@ linters:
           files:
             - "**/internal/**/model.go"
             - "**/internal/**/service.go"
+            - "**/internal/**/components.go"
           deny:
             - pkg: net/http
-              desc: "Domain layer (model.go/service.go) must not import net/http."
+              desc: "Domain layer (model.go/service.go/components.go) must not import net/http."
             - pkg: github.com/danielgtaylor/huma
-              desc: "Domain layer (model.go/service.go) must not import huma."
+              desc: "Domain layer (model.go/service.go/components.go) must not import huma."
         authz-purity:
           files:
             - "**/internal/authz/*.go"
@@ -62,6 +63,10 @@ linters:
             - pkg: github.com/vulpeculaconst/momiji/internal/auth
               desc: "internal/authz must not import feature slices."
             - pkg: github.com/vulpeculaconst/momiji/internal/users
+              desc: "internal/authz must not import feature slices."
+            - pkg: github.com/vulpeculaconst/momiji/internal/overlays
+              desc: "internal/authz must not import feature slices."
+            - pkg: github.com/vulpeculaconst/momiji/internal/collections
               desc: "internal/authz must not import feature slices."
             - pkg: github.com/vulpeculaconst/momiji/internal/server
               desc: "internal/authz must not import internal/server."

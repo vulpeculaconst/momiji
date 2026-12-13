@@ -25,8 +25,8 @@ var (
 	blockCommentRe  = regexp.MustCompile(`(?s)/\*.*?\*/`)
 )
 
-// systemUserTableAllowlist lists queries on user-owned tables that legitimately operate
-// by token_hash, primary id, admin listing, or global expiry rather than user_id.
+// systemUserTableAllowlist lists auth/session/job queries on user-owned tables that legitimately
+// operate by token_hash, primary id, admin listing, or global expiry rather than user_id.
 // Note: jobs handler / runner still enforce owner authorization before returning rows.
 var systemUserTableAllowlist = map[string]bool{
 	"GetSessionWithUserByTokenHash":    true,
@@ -44,6 +44,44 @@ var systemUserTableAllowlist = map[string]bool{
 	"GetJobRunByPublicID":              true,
 	"ListAllJobRuns":                   true,
 	"CountAllJobRuns":                  true,
+}
+
+// collectionReBACAllowlist lists collection queries on user-owned tables whose tenant/access
+// boundaries are enforced via effective-root ReBAC predicates in internal/authz inside
+// internal/collections (always inside WriteTx for mutations).
+// Zero overlays.sql queries may ever appear in any allowlist.
+var collectionReBACAllowlist = map[string]bool{
+	// Root metadata & published catalog reads (service enforces CanViewCollection / 404 concealment).
+	"GetCollectionByPublicID":   true,
+	"GetCollectionByID":         true,
+	"ListPublishedCollections":  true,
+	"CountPublishedCollections": true,
+	// Root ReBAC writes (service enforces CanEditCollection / CanDeleteCollection inside WriteTx).
+	"UpdateCollection":         true,
+	"TouchCollectionUpdatedAt": true,
+	"DeleteCollectionByID":     true,
+	// Course unit reads & batched rollups scoped to parent_collection_id (effective root checked by service).
+	"ListCourseUnits":                       true,
+	"ListCourseUnitsByParentIDs":            true,
+	"CountCourseUnits":                      true,
+	"CountCourseUnitsByParentIDs":           true,
+	"GetMaxCourseUnitSortOrder":             true,
+	"ListEarlierCourseUnits":                true,
+	"CountCourseTotalItems":                 true,
+	"CountCourseTotalItemsByParentIDs":      true,
+	"CountUnitItemsByParentIDs":             true,
+	"ListCourseIDsContainingEntry":          true,
+	"ListUnitIDsContainingEntryByParentIDs": true,
+	// Course unit 2-phase reorder/compaction mutations (:execrows, parent_collection_id scoped, WriteTx authorized).
+	"ShiftAllCourseUnitSortOrders":  true,
+	"ShiftCourseUnitSortOrderRange": true,
+	"UpdateCourseUnitSortOrder":     true,
+	// Member/subscription manager & lifecycle cleanup queries (authorized in WriteTx / CanManageCollectionMembers).
+	"ListCollectionMembers":                     true,
+	"CountCollectionMembers":                    true,
+	"CountCollectionSubscribers":                true,
+	"CountCollectionSubscribersByCollectionIDs": true,
+	"PruneInaccessibleSubscriptionsOnUnpublish": true,
 }
 
 type parsedSQLQuery struct {
@@ -93,10 +131,27 @@ func discoverUserOwnedTables(t *testing.T) []string {
 		}
 	}
 
-	for _, required := range []string{"sessions", "password_reset_tokens", "user_identities", "webauthn_credentials", "job_runs"} {
+	requiredOwned := []string{
+		"sessions",
+		"password_reset_tokens",
+		"user_identities",
+		"webauthn_credentials",
+		"job_runs",
+		"user_overlays",
+		"user_overlay_synonyms",
+		"user_overlay_tags",
+		"user_overlay_hidden_readings",
+		"collections",
+		"collection_members",
+		"collection_subscriptions",
+	}
+	for _, required := range requiredOwned {
 		if !slices.Contains(owned, required) {
 			t.Fatalf("expected user-owned table %q to be discovered (got %v)", required, owned)
 		}
+	}
+	if slices.Contains(owned, "collection_items") {
+		t.Fatalf("expected parent-authorized table collection_items not to be in owned tables (got %v)", owned)
 	}
 	return owned
 }
@@ -185,9 +240,15 @@ func TestSQLIsolationInvariants(t *testing.T) {
 		t.Fatal("expected parsed SQL queries")
 	}
 
+	seenQueries := make(map[string]string, len(queries))
 	for _, q := range queries {
+		seenQueries[q.name] = q.file
 		mainStmt := stripCommentsAndCTEPreamble(q.body)
 		whereClause := extractWhereClause(mainStmt)
+
+		if q.file == "overlays.sql" && (systemUserTableAllowlist[q.name] || collectionReBACAllowlist[q.name]) {
+			t.Errorf("%s (%s): overlays.sql queries must never be allowlisted", q.name, q.file)
+		}
 
 		if sensitiveStarRe.MatchString(q.body) {
 			t.Errorf("%s (%s): must not use SELECT * or alias.* on sensitive auth tables", q.name, q.file)
@@ -200,7 +261,8 @@ func TestSQLIsolationInvariants(t *testing.T) {
 			}
 		}
 
-		if userOwnedRe.MatchString(q.body) && !systemUserTableAllowlist[q.name] {
+		isAllowlisted := systemUserTableAllowlist[q.name] || collectionReBACAllowlist[q.name]
+		if userOwnedRe.MatchString(q.body) && !isAllowlisted {
 			if insertRe.MatchString(mainStmt) {
 				if !userIDInsertRe.MatchString(mainStmt) {
 					t.Errorf("%s (%s): INSERT into user-owned table must specify user_id / owner_user_id", q.name, q.file)
@@ -216,15 +278,43 @@ func TestSQLIsolationInvariants(t *testing.T) {
 		}
 
 		if strings.Contains(q.name, "Own") {
-			targetsUsersOnly := usersTableRe.MatchString(mainStmt) && !userOwnedRe.MatchString(mainStmt)
-			hasUserScope := userIDWhereRe.MatchString(whereClause)
-			hasUsersIDScope := targetsUsersOnly && idWhereRe.MatchString(whereClause)
-			if !hasUserScope && !hasUsersIDScope {
-				t.Errorf("%s (%s): Own* query must scope WHERE clause by (owner_)user_id = ? (or users.id = ? on users table)", q.name, q.file)
+			if insertRe.MatchString(mainStmt) {
+				if !userIDInsertRe.MatchString(mainStmt) {
+					t.Errorf("%s (%s): Own* INSERT must specify user_id / owner_user_id", q.name, q.file)
+				}
+			} else {
+				targetsUsersOnly := usersTableRe.MatchString(mainStmt) && !userOwnedRe.MatchString(mainStmt)
+				hasUserScope := userIDWhereRe.MatchString(whereClause)
+				hasUsersIDScope := targetsUsersOnly && idWhereRe.MatchString(whereClause)
+				if !hasUserScope && !hasUsersIDScope {
+					t.Errorf("%s (%s): Own* query must scope WHERE clause by (owner_)user_id = ? (or users.id = ? on users table)", q.name, q.file)
+				}
+				if hasTopLevelORInWhere(mainStmt) {
+					t.Errorf("%s (%s): Own* query must not contain top-level OR in WHERE", q.name, q.file)
+				}
 			}
-			if hasTopLevelORInWhere(mainStmt) {
-				t.Errorf("%s (%s): Own* query must not contain top-level OR in WHERE", q.name, q.file)
-			}
+		}
+	}
+
+	for name := range systemUserTableAllowlist {
+		file, ok := seenQueries[name]
+		if !ok {
+			t.Errorf("systemUserTableAllowlist entry %q does not match any query in queries/*.sql", name)
+		}
+		if file == "overlays.sql" {
+			t.Errorf("systemUserTableAllowlist must not contain overlays.sql query %q", name)
+		}
+		if collectionReBACAllowlist[name] {
+			t.Errorf("query %q must not appear in both systemUserTableAllowlist and collectionReBACAllowlist", name)
+		}
+	}
+	for name := range collectionReBACAllowlist {
+		file, ok := seenQueries[name]
+		if !ok {
+			t.Errorf("collectionReBACAllowlist entry %q does not match any query in queries/*.sql", name)
+		}
+		if file != "collections.sql" {
+			t.Errorf("collectionReBACAllowlist entry %q belongs to %q, want collections.sql", name, file)
 		}
 	}
 }

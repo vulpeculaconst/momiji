@@ -205,12 +205,13 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 4 ||
+	if len(applied) != 5 ||
 		applied[0] != "00002_init_lexicon.sql" ||
 		applied[1] != "00003_init_jobs.sql" ||
 		applied[2] != "00004_lexicon_sync_sources.sql" ||
-		applied[3] != "00005_init_users_auth.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql 00005_init_users_auth.sql]", applied)
+		applied[3] != "00005_init_users_auth.sql" ||
+		applied[4] != "00006_init_overlays_collections.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql 00005_init_users_auth.sql 00006_init_overlays_collections.sql]", applied)
 	}
 }
 

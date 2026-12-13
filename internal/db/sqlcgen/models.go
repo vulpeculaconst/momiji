@@ -8,6 +8,47 @@ import (
 	"database/sql"
 )
 
+type Collection struct {
+	ID                 int64
+	PublicID           string
+	OwnerUserID        int64
+	Kind               string
+	ParentCollectionID sql.NullInt64
+	SortOrder          sql.NullInt64
+	Title              string
+	Description        string
+	Visibility         sql.NullString
+	PublishedAt        sql.NullInt64
+	CreatedAt          int64
+	UpdatedAt          int64
+}
+
+type CollectionItem struct {
+	CollectionID   int64
+	CollectionKind string
+	EntryID        int64
+	SortOrder      int64
+	Note           string
+	AddedByUserID  sql.NullInt64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
+type CollectionMember struct {
+	CollectionID  int64
+	UserID        int64
+	Role          string
+	AddedByUserID sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
+type CollectionSubscription struct {
+	UserID       int64
+	CollectionID int64
+	CreatedAt    int64
+}
+
 type JobRun struct {
 	ID              int64
 	PublicID        string
@@ -194,6 +235,43 @@ type UserIdentity struct {
 	Subject    string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type UserOverlay struct {
+	UserID          int64
+	EntryID         int64
+	MeaningMnemonic string
+	ReadingMnemonic string
+	PersonalNote    string
+	Bookmarked      int64
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+type UserOverlayHiddenReading struct {
+	UserID      int64
+	EntryID     int64
+	ReadingType string
+	Reading     string
+	Okurigana   string
+	CreatedAt   int64
+}
+
+type UserOverlaySynonym struct {
+	UserID      int64
+	EntryID     int64
+	Synonym     string
+	SynonymNorm string
+	SortOrder   int64
+	CreatedAt   int64
+}
+
+type UserOverlayTag struct {
+	UserID    int64
+	EntryID   int64
+	Tag       string
+	TagNorm   string
+	CreatedAt int64
 }
 
 type WebauthnCredential struct {

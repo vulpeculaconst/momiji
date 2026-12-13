@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 )
 
@@ -157,6 +158,259 @@ func (q *Queries) ListEntryTagsByEntryIDs(ctx context.Context, entryIds []int64)
 	for rows.Next() {
 		var i LexiconEntryTag
 		if err := rows.Scan(&i.EntryID, &i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKanjiComponentsByKanjiIDs = `-- name: ListKanjiComponentsByKanjiIDs :many
+SELECT kc.kanji_id, kc.component_id, cle.kind AS component_kind, kc.sort_order
+FROM kanji_components kc
+JOIN lexicon_entries cle ON cle.id = kc.component_id
+WHERE kc.kanji_id IN (/*SLICE:kanji_ids*/?)
+ORDER BY kc.kanji_id ASC, kc.sort_order ASC, kc.component_id ASC
+`
+
+type ListKanjiComponentsByKanjiIDsRow struct {
+	KanjiID       int64
+	ComponentID   int64
+	ComponentKind string
+	SortOrder     int64
+}
+
+func (q *Queries) ListKanjiComponentsByKanjiIDs(ctx context.Context, kanjiIds []int64) ([]ListKanjiComponentsByKanjiIDsRow, error) {
+	query := listKanjiComponentsByKanjiIDs
+	var queryParams []interface{}
+	if len(kanjiIds) > 0 {
+		for _, v := range kanjiIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", strings.Repeat(",?", len(kanjiIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiComponentsByKanjiIDsRow{}
+	for rows.Next() {
+		var i ListKanjiComponentsByKanjiIDsRow
+		if err := rows.Scan(
+			&i.KanjiID,
+			&i.ComponentID,
+			&i.ComponentKind,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKanjiKangxiRadicalsByIDs = `-- name: ListKanjiKangxiRadicalsByIDs :many
+SELECT k.id AS kanji_id, k.kangxi_radical_id
+FROM kanji k
+WHERE k.id IN (/*SLICE:kanji_ids*/?)
+  AND k.kangxi_radical_id IS NOT NULL
+ORDER BY k.id ASC
+`
+
+type ListKanjiKangxiRadicalsByIDsRow struct {
+	KanjiID         int64
+	KangxiRadicalID sql.NullInt64
+}
+
+func (q *Queries) ListKanjiKangxiRadicalsByIDs(ctx context.Context, kanjiIds []int64) ([]ListKanjiKangxiRadicalsByIDsRow, error) {
+	query := listKanjiKangxiRadicalsByIDs
+	var queryParams []interface{}
+	if len(kanjiIds) > 0 {
+		for _, v := range kanjiIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", strings.Repeat(",?", len(kanjiIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiKangxiRadicalsByIDsRow{}
+	for rows.Next() {
+		var i ListKanjiKangxiRadicalsByIDsRow
+		if err := rows.Scan(&i.KanjiID, &i.KangxiRadicalID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLexiconEntriesByPublicIDs = `-- name: ListLexiconEntriesByPublicIDs :many
+SELECT id, public_id, kind, created_at, updated_at
+FROM lexicon_entries
+WHERE public_id IN (/*SLICE:public_ids*/?)
+ORDER BY id ASC
+`
+
+func (q *Queries) ListLexiconEntriesByPublicIDs(ctx context.Context, publicIds []string) ([]LexiconEntry, error) {
+	query := listLexiconEntriesByPublicIDs
+	var queryParams []interface{}
+	if len(publicIds) > 0 {
+		for _, v := range publicIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:public_ids*/?", strings.Repeat(",?", len(publicIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:public_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LexiconEntry{}
+	for rows.Next() {
+		var i LexiconEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLexiconEntrySummariesByIDs = `-- name: ListLexiconEntrySummariesByIDs :many
+SELECT
+    le.id,
+    le.public_id,
+    le.kind,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.kangxi_number AS radical_kangxi_number,
+    r.stroke_count AS radical_stroke_count,
+    r.japanese_name AS radical_japanese_name,
+    rt_en.name AS radical_name_en,
+    rt_de.name AS radical_name_de,
+    k.character AS kanji_character,
+    k.stroke_count AS kanji_stroke_count,
+    k.jlpt_level AS kanji_jlpt_level,
+    k.joyo_grade AS kanji_joyo_grade,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = k.id AND km.locale = 'en'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_en,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = k.id AND km.locale = 'de'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_de
+FROM lexicon_entries le
+LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
+LEFT JOIN radical_translations rt_de ON rt_de.radical_id = r.id AND rt_de.locale = 'de'
+LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
+WHERE le.id IN (/*SLICE:entry_ids*/?)
+ORDER BY le.id ASC
+`
+
+type ListLexiconEntrySummariesByIDsRow struct {
+	ID                    int64
+	PublicID              string
+	Kind                  string
+	RadicalSlug           sql.NullString
+	RadicalCharacter      sql.NullString
+	RadicalKangxiNumber   sql.NullInt64
+	RadicalStrokeCount    sql.NullInt64
+	RadicalJapaneseName   sql.NullString
+	RadicalNameEn         sql.NullString
+	RadicalNameDe         sql.NullString
+	KanjiCharacter        sql.NullString
+	KanjiStrokeCount      sql.NullInt64
+	KanjiJlptLevel        sql.NullInt64
+	KanjiJoyoGrade        sql.NullInt64
+	KanjiPrimaryMeaningEn string
+	KanjiPrimaryMeaningDe string
+}
+
+func (q *Queries) ListLexiconEntrySummariesByIDs(ctx context.Context, entryIds []int64) ([]ListLexiconEntrySummariesByIDsRow, error) {
+	query := listLexiconEntrySummariesByIDs
+	var queryParams []interface{}
+	if len(entryIds) > 0 {
+		for _, v := range entryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(entryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLexiconEntrySummariesByIDsRow{}
+	for rows.Next() {
+		var i ListLexiconEntrySummariesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.Kind,
+			&i.RadicalSlug,
+			&i.RadicalCharacter,
+			&i.RadicalKangxiNumber,
+			&i.RadicalStrokeCount,
+			&i.RadicalJapaneseName,
+			&i.RadicalNameEn,
+			&i.RadicalNameDe,
+			&i.KanjiCharacter,
+			&i.KanjiStrokeCount,
+			&i.KanjiJlptLevel,
+			&i.KanjiJoyoGrade,
+			&i.KanjiPrimaryMeaningEn,
+			&i.KanjiPrimaryMeaningDe,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

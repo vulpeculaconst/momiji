@@ -36,3 +36,61 @@ VALUES (?, ?, ?);
 -- name: DeleteEntryTags :execrows
 DELETE FROM lexicon_entry_tags
 WHERE entry_id = ?;
+
+-- name: ListLexiconEntriesByPublicIDs :many
+SELECT id, public_id, kind, created_at, updated_at
+FROM lexicon_entries
+WHERE public_id IN (sqlc.slice('public_ids'))
+ORDER BY id ASC;
+
+-- name: ListLexiconEntrySummariesByIDs :many
+SELECT
+    le.id,
+    le.public_id,
+    le.kind,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.kangxi_number AS radical_kangxi_number,
+    r.stroke_count AS radical_stroke_count,
+    r.japanese_name AS radical_japanese_name,
+    rt_en.name AS radical_name_en,
+    rt_de.name AS radical_name_de,
+    k.character AS kanji_character,
+    k.stroke_count AS kanji_stroke_count,
+    k.jlpt_level AS kanji_jlpt_level,
+    k.joyo_grade AS kanji_joyo_grade,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = k.id AND km.locale = 'en'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_en,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = k.id AND km.locale = 'de'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_de
+FROM lexicon_entries le
+LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
+LEFT JOIN radical_translations rt_de ON rt_de.radical_id = r.id AND rt_de.locale = 'de'
+LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
+WHERE le.id IN (sqlc.slice('entry_ids'))
+ORDER BY le.id ASC;
+
+-- name: ListKanjiKangxiRadicalsByIDs :many
+SELECT k.id AS kanji_id, k.kangxi_radical_id
+FROM kanji k
+WHERE k.id IN (sqlc.slice('kanji_ids'))
+  AND k.kangxi_radical_id IS NOT NULL
+ORDER BY k.id ASC;
+
+-- name: ListKanjiComponentsByKanjiIDs :many
+SELECT kc.kanji_id, kc.component_id, cle.kind AS component_kind, kc.sort_order
+FROM kanji_components kc
+JOIN lexicon_entries cle ON cle.id = kc.component_id
+WHERE kc.kanji_id IN (sqlc.slice('kanji_ids'))
+ORDER BY kc.kanji_id ASC, kc.sort_order ASC, kc.component_id ASC;

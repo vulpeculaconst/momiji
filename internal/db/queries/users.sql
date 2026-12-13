@@ -39,6 +39,18 @@ SELECT
 FROM users
 WHERE email_norm = ?;
 
+-- name: GetUserSummaryByUsernameNorm :one
+SELECT
+    id, public_id, username, display_name, disabled_at
+FROM users
+WHERE username_norm = ?;
+
+-- name: GetUserSummaryByPublicID :one
+SELECT
+    id, public_id, username, display_name, disabled_at
+FROM users
+WHERE public_id = ?;
+
 -- name: ListUsers :many
 SELECT
     id, public_id, username, email, email_verified_at, display_name,

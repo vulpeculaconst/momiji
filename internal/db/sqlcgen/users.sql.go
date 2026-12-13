@@ -461,6 +461,62 @@ func (q *Queries) GetUserForLoginByUsernameNorm(ctx context.Context, usernameNor
 	return i, err
 }
 
+const getUserSummaryByPublicID = `-- name: GetUserSummaryByPublicID :one
+SELECT
+    id, public_id, username, display_name, disabled_at
+FROM users
+WHERE public_id = ?
+`
+
+type GetUserSummaryByPublicIDRow struct {
+	ID          int64
+	PublicID    string
+	Username    string
+	DisplayName string
+	DisabledAt  sql.NullInt64
+}
+
+func (q *Queries) GetUserSummaryByPublicID(ctx context.Context, publicID string) (GetUserSummaryByPublicIDRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserSummaryByPublicID, publicID)
+	var i GetUserSummaryByPublicIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Username,
+		&i.DisplayName,
+		&i.DisabledAt,
+	)
+	return i, err
+}
+
+const getUserSummaryByUsernameNorm = `-- name: GetUserSummaryByUsernameNorm :one
+SELECT
+    id, public_id, username, display_name, disabled_at
+FROM users
+WHERE username_norm = ?
+`
+
+type GetUserSummaryByUsernameNormRow struct {
+	ID          int64
+	PublicID    string
+	Username    string
+	DisplayName string
+	DisabledAt  sql.NullInt64
+}
+
+func (q *Queries) GetUserSummaryByUsernameNorm(ctx context.Context, usernameNorm string) (GetUserSummaryByUsernameNormRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserSummaryByUsernameNorm, usernameNorm)
+	var i GetUserSummaryByUsernameNormRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Username,
+		&i.DisplayName,
+		&i.DisabledAt,
+	)
+	return i, err
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT
     id, public_id, username, email, email_verified_at, display_name,

@@ -19,7 +19,47 @@ import (
 const (
 	rateLimiterMaxEntries = 10_000
 	rateLimiterEntryTTL   = 30 * time.Minute
+
+	writeRateLimiterInterval           = 2 * time.Second // 30 req/min sustained
+	writeRateLimiterBurst              = 10
+	collectionShareRateLimiterInterval = 20 * time.Second // 3 req/min sustained per bucket
+	collectionShareRateLimiterBurst    = 10
 )
+
+// KeyedLimiter enforces a bounded-memory per-key token bucket rate limit.
+// Keys are HMAC-hashed with an ephemeral boot key so raw identifiers are not retained in memory.
+type KeyedLimiter struct {
+	hmacKey [32]byte
+	limiter *lruLimiter
+}
+
+// NewKeyedLimiter constructs a bounded-memory keyed token-bucket rate limiter.
+func NewKeyedLimiter(limit rate.Limit, burst int) (*KeyedLimiter, error) {
+	var key [32]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return nil, err
+	}
+	return &KeyedLimiter{
+		hmacKey: key,
+		limiter: newLRULimiter(limit, burst, time.Now),
+	}, nil
+}
+
+// NewWriteRateLimiter constructs a per-user mutation rate limiter (30 req/min sustained, burst 10).
+func NewWriteRateLimiter() (*KeyedLimiter, error) {
+	return NewKeyedLimiter(rate.Every(writeRateLimiterInterval), writeRateLimiterBurst)
+}
+
+// AllowKey consumes one token for key, returning *RateLimitError when the bucket is exhausted.
+func (k *KeyedLimiter) AllowKey(key string) error {
+	if k == nil || key == "" {
+		return nil
+	}
+	if ok, retry := k.limiter.allow(hmacKeyedDigest(k.hmacKey, key)); !ok {
+		return &RateLimitError{RetryAfterSeconds: retry}
+	}
+	return nil
+}
 
 // RateLimiter enforces per-IP, per-account, and per-user token buckets with bounded memory.
 type RateLimiter struct {
@@ -27,12 +67,15 @@ type RateLimiter struct {
 	hmacKey        [32]byte
 	nowFn          func() time.Time
 
-	loginIP    *lruLimiter
-	loginAcct  *lruLimiter
-	registerIP *lruLimiter
-	resetIP    *lruLimiter
-	setupIP    *lruLimiter
-	pwChange   *lruLimiter
+	loginIP             *lruLimiter
+	loginAcct           *lruLimiter
+	registerIP          *lruLimiter
+	resetIP             *lruLimiter
+	setupIP             *lruLimiter
+	pwChange            *lruLimiter
+	userWrite           *lruLimiter
+	collectionShareIP   *lruLimiter
+	collectionShareUser *lruLimiter
 }
 
 // NewRateLimiter constructs a RateLimiter with an ephemeral boot HMAC key for account keys.
@@ -43,15 +86,18 @@ func NewRateLimiter(trustedProxies []netip.Prefix) (*RateLimiter, error) {
 	}
 	nowFn := time.Now
 	return &RateLimiter{
-		trustedProxies: trustedProxies,
-		hmacKey:        key,
-		nowFn:          nowFn,
-		loginIP:        newLRULimiter(rate.Every(6*time.Second), 10, nowFn),
-		loginAcct:      newLRULimiter(rate.Every(12*time.Second), 5, nowFn),
-		registerIP:     newLRULimiter(rate.Every(60*time.Second), 5, nowFn),
-		resetIP:        newLRULimiter(rate.Every(30*time.Second), 5, nowFn),
-		setupIP:        newLRULimiter(rate.Every(60*time.Second), 5, nowFn),
-		pwChange:       newLRULimiter(rate.Every(30*time.Second), 5, nowFn),
+		trustedProxies:      trustedProxies,
+		hmacKey:             key,
+		nowFn:               nowFn,
+		loginIP:             newLRULimiter(rate.Every(6*time.Second), 10, nowFn),
+		loginAcct:           newLRULimiter(rate.Every(12*time.Second), 5, nowFn),
+		registerIP:          newLRULimiter(rate.Every(60*time.Second), 5, nowFn),
+		resetIP:             newLRULimiter(rate.Every(30*time.Second), 5, nowFn),
+		setupIP:             newLRULimiter(rate.Every(60*time.Second), 5, nowFn),
+		pwChange:            newLRULimiter(rate.Every(30*time.Second), 5, nowFn),
+		userWrite:           newLRULimiter(rate.Every(writeRateLimiterInterval), writeRateLimiterBurst, nowFn),
+		collectionShareIP:   newLRULimiter(rate.Every(collectionShareRateLimiterInterval), collectionShareRateLimiterBurst, nowFn),
+		collectionShareUser: newLRULimiter(rate.Every(collectionShareRateLimiterInterval), collectionShareRateLimiterBurst, nowFn),
 	}, nil
 }
 
@@ -71,10 +117,14 @@ func (rl *RateLimiter) ClientIP(remoteAddr, xForwardedFor string) string {
 	return normalizeRateLimitIP(clientIP)
 }
 
-func (rl *RateLimiter) accountKey(normIdentifier string) string {
-	mac := hmac.New(sha256.New, rl.hmacKey[:])
-	mac.Write([]byte(normIdentifier))
+func hmacKeyedDigest(key [32]byte, value string) string {
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte(value))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (rl *RateLimiter) accountKey(normIdentifier string) string {
+	return hmacKeyedDigest(rl.hmacKey, normIdentifier)
 }
 
 // AllowLogin checks both per-IP and per-account login rate limits.
@@ -133,6 +183,36 @@ func (rl *RateLimiter) AllowPasswordChange(userPublicID string) error {
 	}
 	if ok, retry := rl.pwChange.allow(rl.accountKey(userPublicID)); !ok {
 		return &RateLimitError{RetryAfterSeconds: retry}
+	}
+	return nil
+}
+
+// AllowUserWrite checks the per-user mutation rate limit (30 req/min sustained, burst 10).
+func (rl *RateLimiter) AllowUserWrite(userPublicID string) error {
+	if rl == nil || userPublicID == "" {
+		return nil
+	}
+	if ok, retry := rl.userWrite.allow(rl.accountKey(userPublicID)); !ok {
+		return &RateLimitError{RetryAfterSeconds: retry}
+	}
+	return nil
+}
+
+// AllowCollectionShare enforces dual per-IP and per-user rate limits on collection member sharing
+// (burst 10, 1 token per 20s per bucket) to prevent username enumeration.
+func (rl *RateLimiter) AllowCollectionShare(clientIP, userPublicID string) error {
+	if rl == nil {
+		return nil
+	}
+	if clientIP != "" {
+		if ok, retry := rl.collectionShareIP.allow(clientIP); !ok {
+			return &RateLimitError{RetryAfterSeconds: retry}
+		}
+	}
+	if userPublicID != "" {
+		if ok, retry := rl.collectionShareUser.allow(rl.accountKey(userPublicID)); !ok {
+			return &RateLimitError{RetryAfterSeconds: retry}
+		}
 	}
 	return nil
 }

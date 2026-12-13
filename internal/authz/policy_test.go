@@ -135,12 +135,16 @@ func TestPolicyMatrix(t *testing.T) {
 	if got := EffectiveCapabilities(userMustChange, true); len(got) != 0 {
 		t.Fatalf("mustChange capabilities = %v, want empty", got)
 	}
-	if got := EffectiveCapabilities(curator, true); !slices.Equal(got, []Capability{CapLexiconRead, CapLexiconWrite}) {
+	if got := EffectiveCapabilities(curator, true); !slices.Equal(got, []Capability{CapLexiconRead, CapLexiconWrite, CapCollectionsPublish}) {
 		t.Fatalf("curator capabilities = %v", got)
 	}
 	adminCaps := EffectiveCapabilities(admin, false)
-	if slices.Contains(adminCaps, CapLexiconSync) || !slices.Contains(adminCaps, CapAdminUsers) {
+	if slices.Contains(adminCaps, CapLexiconSync) || !slices.Contains(adminCaps, CapAdminUsers) || !slices.Contains(adminCaps, CapCollectionsPublish) {
 		t.Fatalf("admin (jobs=false) capabilities = %v", adminCaps)
+	}
+	userCaps := EffectiveCapabilities(user, true)
+	if slices.Contains(userCaps, CapCollectionsPublish) {
+		t.Fatalf("user capabilities unexpectedly contains collections.publish: %v", userCaps)
 	}
 }
 

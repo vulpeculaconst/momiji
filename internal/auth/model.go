@@ -52,6 +52,11 @@ func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("auth: rate limit exceeded (retry after %ds)", e.RetryAfterSeconds)
 }
 
+// RetryAfter returns the minimum number of seconds the caller should wait before retrying.
+func (e *RateLimitError) RetryAfter() int {
+	return e.RetryAfterSeconds
+}
+
 // ValidationIssue describes a single domain field validation error.
 type ValidationIssue = identity.ValidationIssue
 
