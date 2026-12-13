@@ -415,16 +415,49 @@ describe("Lexicon Browser", () => {
       ).not.toBeInTheDocument();
     });
 
-    // JLPT N1 filter & Sort select.
+    // JLPT N1 filter & Sort ThemedSelect.
     fireEvent.click(screen.getByRole("button", { name: "JLPT N1" }));
-    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "frequency" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Frequency" }));
 
-    // Open secondary <details> filters and pick Joyo Grade & Rikusho.
+    // Open secondary <details> filters and pick Joyo Grade & Rikusho with icons.
     fireEvent.click(screen.getByText("More filters"));
-    fireEvent.change(screen.getByLabelText("Joyo Grade"), { target: { value: "8" } });
-    fireEvent.change(screen.getByLabelText("Composition (Rikusho)"), {
-      target: { value: "phono_semantic" },
-    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Joyo Grade" }));
+    fireEvent.click(screen.getByRole("option", { name: "Secondary (Joyo)" }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Composition (Rikusho)" }));
+    const compListbox = screen.getByRole("listbox", { name: "Composition (Rikusho)" });
+    for (const label of [
+      "Pictograph (Shokei)",
+      "Simple Ideograph (Shiji)",
+      "Compound Ideograph (Kaii)",
+      "Phono-Semantic (Keisei)",
+      "Derivative (Tenchu)",
+      "Phonetic Loan (Kasha)",
+    ]) {
+      const opt = within(compListbox).getByRole("option", { name: label });
+      expect(opt.querySelector("svg.themed-select-option-icon")).toBeInTheDocument();
+    }
+    expect(
+      within(compListbox)
+        .getByRole("option", { name: "Any" })
+        .querySelector("svg.themed-select-option-icon"),
+    ).toBeNull();
+    fireEvent.click(within(compListbox).getByRole("option", { name: "Phono-Semantic (Keisei)" }));
+    expect(
+      screen
+        .getByRole("combobox", { name: "Composition (Rikusho)" })
+        .querySelector("svg.themed-select-leading-icon"),
+    ).toBeInTheDocument();
+
+    // Adjust Stroke Count dual-thumb sliders.
+    const strokeGroup = screen.getByRole("group", { name: "Stroke Count" });
+    const minSlider = within(strokeGroup).getByRole("slider", { name: "Min strokes" });
+    const maxSlider = within(strokeGroup).getByRole("slider", { name: "Max strokes" });
+    expect(within(strokeGroup).getByText("Any")).toBeInTheDocument();
+    fireEvent.change(minSlider, { target: { value: "4" } });
+    fireEvent.change(maxSlider, { target: { value: "12" } });
+    expect(within(strokeGroup).getByText("4 – 12 strokes")).toBeInTheDocument();
 
     await waitFor(() => {
       expect(
@@ -433,6 +466,8 @@ describe("Lexicon Browser", () => {
             u.includes("jlpt=1") &&
             u.includes("sort=frequency") &&
             u.includes("grade=8") &&
+            u.includes("minStrokes=4") &&
+            u.includes("maxStrokes=12") &&
             u.includes("compositionType=phono_semantic"),
         ),
       ).toBe(true);
@@ -564,6 +599,11 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("ひび.く")).toBeInTheDocument();
     expect(screen.getByText("おと")).toBeInTheDocument();
 
+    // Rikusho composition metadata chip renders matching Rikusho icon.
+    const compositionChip = screen.getByText("Phono-Semantic (Keisei)").closest(".chip");
+    expect(compositionChip).not.toBeNull();
+    expect(compositionChip?.querySelector("svg.icon")).toBeInTheDocument();
+
     // Phonetic 形声 chip & quick filter link.
     expect(screen.getByText("Phonetic (形声)")).toBeInTheDocument();
     const phoneticFilterLink = screen.getByRole("link", { name: "Kanji with this phonetic" });
@@ -655,8 +695,14 @@ describe("Lexicon Browser", () => {
     const kangxiCheck = screen.getByRole("checkbox", { name: "Kangxi 214 only" });
     fireEvent.click(kangxiCheck);
 
+    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.click(screen.getByRole("combobox", { name: "Structural Position" }));
+    fireEvent.click(screen.getByRole("option", { name: "Left (Hen)" }));
+
     await waitFor(() => {
-      expect(requestedUrls.some((u) => u.includes("kangxiOnly=true"))).toBe(true);
+      expect(
+        requestedUrls.some((u) => u.includes("kangxiOnly=true") && u.includes("position=hen")),
+      ).toBe(true);
     });
   });
 

@@ -12,11 +12,11 @@ import {
   toRadicalListParams,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
 import {
   LexiconNoMatchesEmpty,
   LexiconPagination,
@@ -50,6 +50,9 @@ function parseIntInBounds(raw: string, min: number, max: number): number | undef
 export function RadicalsListPage() {
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
+  const baseId = useId();
+  const posId = `${baseId}-position`;
+  const posLabelId = `${baseId}-position-label`;
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useLexiconViewMode();
@@ -129,6 +132,17 @@ export function RadicalsListPage() {
     setKangxiNumDraft("");
     setSearchParams([], { replace: false });
   }, [setSearchParams]);
+
+  const positionOptions = useMemo<readonly ThemedSelectOption<"" | RadicalPosition>[]>(
+    () => [
+      { value: "", label: t("filters.any") },
+      ...RADICAL_POSITIONS.map((pos) => ({
+        value: pos,
+        label: t(`positions.${pos}`),
+      })),
+    ],
+    [t],
+  );
 
   const handleStrokesChange = (raw: string) => {
     setStrokesDraft(raw);
@@ -266,31 +280,21 @@ export function RadicalsListPage() {
 
                 <div className="lexicon-more-body">
                   <div className="lexicon-rail-group">
-                    <label className="lexicon-field-label" htmlFor="radical-filter-position">
+                    <label id={posLabelId} className="lexicon-field-label" htmlFor={posId}>
                       {t("filters.position_label")}
                     </label>
-                    <div className="lexicon-select-wrap">
-                      <select
-                        id="radical-filter-position"
-                        className="field-select"
-                        value={filters.position ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value;
-                          updateFilters({
-                            ...filters,
-                            position: raw ? (raw as RadicalPosition) : undefined,
-                          });
-                        }}
-                      >
-                        <option value="">{t("filters.any")}</option>
-                        {RADICAL_POSITIONS.map((pos) => (
-                          <option key={pos} value={pos}>
-                            {t(`positions.${pos}`)}
-                          </option>
-                        ))}
-                      </select>
-                      <Icon name="chevron-down" className="icon-sm lexicon-select-chevron" />
-                    </div>
+                    <ThemedSelect
+                      id={posId}
+                      labelId={posLabelId}
+                      value={filters.position ?? ""}
+                      options={positionOptions}
+                      onChange={(val) =>
+                        updateFilters({
+                          ...filters,
+                          position: val === "" ? undefined : val,
+                        })
+                      }
+                    />
                   </div>
 
                   <div className="lexicon-rail-group">

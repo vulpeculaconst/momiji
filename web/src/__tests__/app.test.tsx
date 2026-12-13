@@ -105,7 +105,7 @@ function mockLexiconFetch({
 
     if (url.includes("/api/v1/lexicon/attributions")) {
       return jsonResponse({
-        total: 1,
+        total: 2,
         items: [
           {
             key: "kanjidic2",
@@ -118,6 +118,18 @@ function mockLexiconFetch({
             adaptations: ["Normalized JLPT and Joyo metadata"],
             active: true,
             syncedAt: "2026-12-13T00:00:00Z",
+          },
+          {
+            key: "kradfile",
+            name: "KRADFILE",
+            holder: "Electronic Dictionary Research and Development Group",
+            license: "CC BY-SA 4.0",
+            licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+            sourceUrl: "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
+            notice: "Unused decomposition source.",
+            adaptations: [],
+            active: false,
+            syncedAt: null,
           },
         ],
       });
@@ -282,6 +294,9 @@ describe("Momiji React App", () => {
 
     expect(await screen.findByRole("heading", { name: "Sources & Licenses" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "KANJIDIC2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "KRADFILE" })).not.toBeInTheDocument();
+    expect(screen.queryByText("KRADFILE")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unused decomposition source.")).not.toBeInTheDocument();
     expect(screen.getByText("CC BY-SA 4.0")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Source documentation" })).toHaveAttribute(
       "href",

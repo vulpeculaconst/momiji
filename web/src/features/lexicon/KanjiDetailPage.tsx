@@ -16,6 +16,7 @@ import { apiClient } from "../../lib/api";
 import { Icon } from "../../ui";
 import { RadicalEmblem } from "./components";
 import {
+  getRikushoIconName,
   useCurrentLocale,
   useDocumentTitle,
   useLexiconErrorMessage,
@@ -175,7 +176,8 @@ export function KanjiDetailPage() {
                     kanji.compositionType === "phono_semantic" ? "chip chip-phonetic" : "chip"
                   }
                 >
-                  {t(`composition.${kanji.compositionType}`)}
+                  <Icon name={getRikushoIconName(kanji.compositionType)} className="icon-sm" />
+                  <span>{t(`composition.${kanji.compositionType}`)}</span>
                 </span>
               )}
               <span className="chip chip-mono">

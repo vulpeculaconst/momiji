@@ -108,12 +108,6 @@
     color: var(--color-text-muted);
   }
 
-  .lexicon-sub-label {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--color-text-secondary);
-  }
-
   .lexicon-search-wrap {
     position: relative;
     display: flex;
@@ -146,21 +140,6 @@
       background-color: var(--color-wash-hover);
       color: var(--color-text);
     }
-  }
-
-  .lexicon-select-wrap {
-    position: relative;
-    display: grid;
-    align-items: center;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .lexicon-select-chevron {
-    position: absolute;
-    inset-inline-end: var(--space-3);
-    pointer-events: none;
-    color: var(--color-text-secondary);
   }
 
   .lexicon-pill-grid {
@@ -229,15 +208,6 @@
     gap: var(--space-4);
     padding-block: var(--space-3) var(--space-4);
     border-block-start: 1px solid var(--color-border);
-  }
-
-  .lexicon-field-error {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--color-danger);
   }
 
   .lexicon-main-col {
@@ -372,7 +342,7 @@
   .scholar-tile-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
+    gap: var(--space-4);
     list-style: none;
   }
 
@@ -382,34 +352,56 @@
     }
   }
 
+  .scholar-tile-grid > li {
+    min-inline-size: 0;
+    display: flex;
+  }
+
   .scholar-tile-link {
+    box-sizing: border-box;
     inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
     min-block-size: 8.5rem;
     padding: var(--space-3);
     border-radius: var(--radius-squircle);
-    border: 1px solid var(--color-border-strong);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
     background-color: var(--color-surface-elevated);
+    box-shadow: 0 2px 0 var(--detent-neutral);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     align-content: space-between;
     text-align: start;
     text-decoration: none;
     color: inherit;
+    overflow-wrap: anywhere;
     transition:
+      transform 110ms var(--ease-out),
       background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out);
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
       background-color: var(--color-surface);
       border-color: var(--color-text);
     }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: 0 0 0 var(--detent-neutral);
+    }
   }
 
   .scholar-tile-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-2);
+    min-inline-size: 0;
   }
 
   .scholar-tile-meta {
@@ -417,6 +409,7 @@
     flex-wrap: wrap;
     gap: var(--space-1);
     justify-content: flex-end;
+    min-inline-size: 0;
   }
 
   .radical-slug-emblem {
@@ -609,31 +602,58 @@
   .monograph-kanji-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
-    gap: var(--space-3);
+    gap: var(--space-4);
     list-style: none;
   }
 
+  .monograph-kanji-grid > li {
+    min-inline-size: 0;
+    display: flex;
+  }
+
   .monograph-kanji-card {
+    box-sizing: border-box;
     inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
     min-block-size: 6.25rem;
     padding: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
     background-color: var(--color-surface);
+    box-shadow: 0 2px 0 var(--detent-neutral);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     justify-items: start;
     align-content: space-between;
     text-align: start;
     text-decoration: none;
     color: inherit;
+    overflow-wrap: anywhere;
     transition:
+      transform 110ms var(--ease-out),
       background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out);
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
       background-color: var(--color-indigo-soft);
       border-color: var(--color-indigo-border);
+    }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: 0 0 0 var(--detent-neutral);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scholar-tile-link:active,
+    .monograph-kanji-card:active {
+      transform: none;
     }
   }
 

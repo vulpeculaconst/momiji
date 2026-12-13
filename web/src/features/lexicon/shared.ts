@@ -1,10 +1,11 @@
 import { ApiError } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
-import { LEXICON_VIEW_MODES, type LexiconViewMode } from "@momiji/core/lexicon";
+import { LEXICON_VIEW_MODES, type LexiconViewMode, type RikushoType } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
+import type { IconName } from "../../ui";
 
 const VIEW_MODE_STORAGE_KEY = "momiji_lexicon_view_mode";
 const DESKTOP_RAIL_MEDIA = "(min-width: 56rem)";
@@ -258,4 +259,17 @@ export function usePositionLabel(): (position: string) => string {
     (position: string) => (KNOWN_POSITIONS.has(position) ? t(`positions.${position}`) : position),
     [t],
   );
+}
+
+const RIKUSHO_ICON_MAP: Record<RikushoType, IconName> = {
+  pictograph: "rikusho-pictograph",
+  ideograph: "rikusho-ideograph",
+  compound_ideograph: "rikusho-compound",
+  phono_semantic: "rikusho-phonetic",
+  derivative: "rikusho-derivative",
+  borrowing: "rikusho-borrowing",
+};
+
+export function getRikushoIconName(type: RikushoType): IconName {
+  return RIKUSHO_ICON_MAP[type];
 }

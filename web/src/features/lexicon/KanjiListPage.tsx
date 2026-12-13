@@ -1,5 +1,4 @@
 import "./shared.css";
-import "./KanjiListPage.css";
 import {
   countActiveKanjiFilters,
   countSecondaryKanjiFilters,
@@ -19,11 +18,11 @@ import {
   toKanjiListParams,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { Icon, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
 import {
   LexiconNoMatchesEmpty,
   LexiconPagination,
@@ -31,6 +30,7 @@ import {
   ViewModeToggle,
 } from "./components";
 import {
+  getRikushoIconName,
   LEXICON_PAGE_SIZE,
   useCurrentLocale,
   useDebouncedSearch,
@@ -41,20 +41,16 @@ import {
   useResolvedCrossFilterLabel,
 } from "./shared";
 
-const STROKE_INPUT_RE = /^\d+$/;
-
-function parseStrokeBound(raw: string): number | undefined {
-  const trimmed = raw.trim();
-  if (!STROKE_INPUT_RE.test(trimmed)) {
-    return undefined;
-  }
-  const value = Number.parseInt(trimmed, 10);
-  return value >= 1 && value <= 64 ? value : undefined;
-}
-
 export function KanjiListPage() {
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
+  const baseId = useId();
+  const sortId = `${baseId}-sort`;
+  const sortLabelId = `${baseId}-sort-label`;
+  const gradeId = `${baseId}-grade`;
+  const gradeLabelId = `${baseId}-grade-label`;
+  const compId = `${baseId}-composition`;
+  const compLabelId = `${baseId}-composition-label`;
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useLexiconViewMode();
   const railState = useRailDetailsState();
@@ -89,26 +85,6 @@ export function KanjiListPage() {
     ),
   );
 
-  const [minStrokesDraft, setMinStrokesDraft] = useState<string>(
-    filters.minStrokes !== undefined ? String(filters.minStrokes) : "",
-  );
-  const [maxStrokesDraft, setMaxStrokesDraft] = useState<string>(
-    filters.maxStrokes !== undefined ? String(filters.maxStrokes) : "",
-  );
-
-  useEffect(() => {
-    setMinStrokesDraft(filters.minStrokes !== undefined ? String(filters.minStrokes) : "");
-  }, [filters.minStrokes]);
-
-  useEffect(() => {
-    setMaxStrokesDraft(filters.maxStrokes !== undefined ? String(filters.maxStrokes) : "");
-  }, [filters.maxStrokes]);
-
-  const hasInvalidStrokeRange =
-    filters.minStrokes !== undefined &&
-    filters.maxStrokes !== undefined &&
-    filters.minStrokes > filters.maxStrokes;
-
   const radicalLabel = useResolvedCrossFilterLabel("radical", filters.radicalId, locale);
   const componentLabel = useResolvedCrossFilterLabel("component", filters.componentId, locale);
   const phoneticLabel = useResolvedCrossFilterLabel("phonetic", filters.phoneticId, locale);
@@ -116,7 +92,6 @@ export function KanjiListPage() {
   const kanjiQuery = useInfiniteQuery({
     queryKey: ["kanji", "list", locale, filters],
     initialPageParam: undefined as string | undefined,
-    enabled: !hasInvalidStrokeRange,
     queryFn: ({ pageParam, signal }) =>
       apiClient.kanji.list(toKanjiListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE), {
         signal,
@@ -133,34 +108,52 @@ export function KanjiListPage() {
   const total = kanjiQuery.data?.pages[0]?.total ?? 0;
 
   const clearAllFilters = useCallback(() => {
-    setMinStrokesDraft("");
-    setMaxStrokesDraft("");
     setSearchParams([], { replace: false });
   }, [setSearchParams]);
 
-  const handleMinStrokesChange = (raw: string) => {
-    setMinStrokesDraft(raw);
-    if (raw.trim() === "") {
-      updateFilters({ ...filters, minStrokes: undefined });
-      return;
-    }
-    const parsed = parseStrokeBound(raw);
-    if (parsed !== undefined) {
-      updateFilters({ ...filters, minStrokes: parsed });
-    }
-  };
+  const sortOptions = useMemo<readonly ThemedSelectOption<KanjiSortOption>[]>(
+    () =>
+      KANJI_SORT_OPTIONS.map((option) => ({
+        value: option,
+        label: t(`sort.${option}`),
+      })),
+    [t],
+  );
 
-  const handleMaxStrokesChange = (raw: string) => {
-    setMaxStrokesDraft(raw);
-    if (raw.trim() === "") {
-      updateFilters({ ...filters, maxStrokes: undefined });
-      return;
+  const gradeOptions = useMemo<readonly ThemedSelectOption<string>[]>(
+    () => [
+      { value: "all", label: t("grade.all") },
+      ...JOYO_GRADES.map((grade) => ({
+        value: String(grade),
+        label: t(`grade.g${grade}`),
+      })),
+    ],
+    [t],
+  );
+
+  const compositionOptions = useMemo<readonly ThemedSelectOption<"" | RikushoType>[]>(
+    () => [
+      { value: "", label: t("filters.any") },
+      ...RIKU_SHO_TYPES.map((type) => ({
+        value: type,
+        label: t(`composition.${type}`),
+        icon: getRikushoIconName(type),
+      })),
+    ],
+    [t],
+  );
+
+  const strokeRangeSummary = useMemo(() => {
+    if (filters.minStrokes === undefined && filters.maxStrokes === undefined) {
+      return t("filters.any");
     }
-    const parsed = parseStrokeBound(raw);
-    if (parsed !== undefined) {
-      updateFilters({ ...filters, maxStrokes: parsed });
+    const minVal = filters.minStrokes ?? 1;
+    const maxVal = filters.maxStrokes ?? 30;
+    if (minVal === maxVal) {
+      return t("counts.strokes", { count: minVal });
     }
-  };
+    return `${minVal} – ${t("counts.strokes", { count: maxVal })}`;
+  }, [filters.maxStrokes, filters.minStrokes, t]);
 
   const crossFilterPills: Array<{ key: string; label: string; onClear: () => void }> = [];
   if (filters.radicalId && radicalLabel) {
@@ -283,27 +276,18 @@ export function KanjiListPage() {
               </fieldset>
 
               <div className="lexicon-rail-group">
-                <label className="lexicon-field-label" htmlFor="kanji-filter-sort">
+                <label id={sortLabelId} className="lexicon-field-label" htmlFor={sortId}>
                   {t("filters.sort_label")}
                 </label>
-                <div className="lexicon-select-wrap">
-                  <select
-                    id="kanji-filter-sort"
-                    className="field-select"
-                    value={filters.sort ?? "id"}
-                    onChange={(event) => {
-                      const val = event.target.value as KanjiSortOption;
-                      updateFilters({ ...filters, sort: val === "id" ? undefined : val });
-                    }}
-                  >
-                    {KANJI_SORT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {t(`sort.${option}`)}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon name="chevron-down" className="icon-sm lexicon-select-chevron" />
-                </div>
+                <ThemedSelect
+                  id={sortId}
+                  labelId={sortLabelId}
+                  value={filters.sort ?? "id"}
+                  options={sortOptions}
+                  onChange={(val) =>
+                    updateFilters({ ...filters, sort: val === "id" ? undefined : val })
+                  }
+                />
               </div>
 
               <details
@@ -322,103 +306,59 @@ export function KanjiListPage() {
 
                 <div className="lexicon-more-body">
                   <div className="lexicon-rail-group">
-                    <label className="lexicon-field-label" htmlFor="kanji-filter-grade">
+                    <label id={gradeLabelId} className="lexicon-field-label" htmlFor={gradeId}>
                       {t("filters.grade_label")}
                     </label>
-                    <div className="lexicon-select-wrap">
-                      <select
-                        id="kanji-filter-grade"
-                        className="field-select"
-                        value={filters.grade !== undefined ? String(filters.grade) : ""}
-                        onChange={(event) => {
-                          const raw = event.target.value;
-                          updateFilters({
-                            ...filters,
-                            grade: raw ? Number.parseInt(raw, 10) : undefined,
-                          });
-                        }}
-                      >
-                        <option value="">{t("grade.all")}</option>
-                        {JOYO_GRADES.map((grade) => (
-                          <option key={grade} value={String(grade)}>
-                            {t(`grade.g${grade}`)}
-                          </option>
-                        ))}
-                      </select>
-                      <Icon name="chevron-down" className="icon-sm lexicon-select-chevron" />
-                    </div>
+                    <ThemedSelect
+                      id={gradeId}
+                      labelId={gradeLabelId}
+                      value={filters.grade !== undefined ? String(filters.grade) : "all"}
+                      options={gradeOptions}
+                      onChange={(val) =>
+                        updateFilters({
+                          ...filters,
+                          grade: val === "all" ? undefined : Number.parseInt(val, 10),
+                        })
+                      }
+                    />
                   </div>
 
                   <fieldset className="lexicon-fieldset">
                     <legend className="lexicon-field-label">{t("filters.strokes_label")}</legend>
-                    <div className="kanji-stroke-pair">
-                      <div className="kanji-stroke-field">
-                        <label className="lexicon-sub-label" htmlFor="kanji-min-strokes">
-                          {t("filters.min_strokes_label")}
-                        </label>
-                        <input
-                          id="kanji-min-strokes"
-                          className="field-control"
-                          type="number"
-                          min={1}
-                          max={64}
-                          inputMode="numeric"
-                          aria-invalid={hasInvalidStrokeRange ? "true" : undefined}
-                          value={minStrokesDraft}
-                          onChange={(event) => handleMinStrokesChange(event.target.value)}
-                        />
-                      </div>
-                      <div className="kanji-stroke-field">
-                        <label className="lexicon-sub-label" htmlFor="kanji-max-strokes">
-                          {t("filters.max_strokes_label")}
-                        </label>
-                        <input
-                          id="kanji-max-strokes"
-                          className="field-control"
-                          type="number"
-                          min={1}
-                          max={64}
-                          inputMode="numeric"
-                          aria-invalid={hasInvalidStrokeRange ? "true" : undefined}
-                          value={maxStrokesDraft}
-                          onChange={(event) => handleMaxStrokesChange(event.target.value)}
-                        />
-                      </div>
-                    </div>
-                    {hasInvalidStrokeRange && (
-                      <p className="lexicon-field-error" role="alert">
-                        <Icon name="alert" className="icon-sm" />
-                        <span>{t("err.kanji.stroke_range.invalid")}</span>
-                      </p>
-                    )}
+                    <StrokeRangeSlider
+                      minBound={1}
+                      maxBound={30}
+                      minValue={filters.minStrokes}
+                      maxValue={filters.maxStrokes}
+                      minAriaLabel={t("filters.min_strokes_label")}
+                      maxAriaLabel={t("filters.max_strokes_label")}
+                      rangeSummary={strokeRangeSummary}
+                      onChange={(nextMin, nextMax) =>
+                        updateFilters({
+                          ...filters,
+                          minStrokes: nextMin,
+                          maxStrokes: nextMax,
+                        })
+                      }
+                    />
                   </fieldset>
 
                   <div className="lexicon-rail-group">
-                    <label className="lexicon-field-label" htmlFor="kanji-filter-composition">
+                    <label id={compLabelId} className="lexicon-field-label" htmlFor={compId}>
                       {t("filters.composition_label")}
                     </label>
-                    <div className="lexicon-select-wrap">
-                      <select
-                        id="kanji-filter-composition"
-                        className="field-select"
-                        value={filters.compositionType ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value;
-                          updateFilters({
-                            ...filters,
-                            compositionType: raw ? (raw as RikushoType) : undefined,
-                          });
-                        }}
-                      >
-                        <option value="">{t("filters.any")}</option>
-                        {RIKU_SHO_TYPES.map((type) => (
-                          <option key={type} value={type}>
-                            {t(`composition.${type}`)}
-                          </option>
-                        ))}
-                      </select>
-                      <Icon name="chevron-down" className="icon-sm lexicon-select-chevron" />
-                    </div>
+                    <ThemedSelect
+                      id={compId}
+                      labelId={compLabelId}
+                      value={filters.compositionType ?? ""}
+                      options={compositionOptions}
+                      onChange={(val) =>
+                        updateFilters({
+                          ...filters,
+                          compositionType: val === "" ? undefined : val,
+                        })
+                      }
+                    />
                   </div>
                 </div>
               </details>
