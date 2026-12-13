@@ -283,10 +283,9 @@ export function createApiClient(baseUrlOrOptions: string | ClientOptions = ""): 
 
     lexicon: {
       async listAttributions(opts?: RequestOptions): Promise<AttributionList> {
-        const res = await (
-          opts?.signal !== undefined
-            ? raw.GET("/api/v1/lexicon/attributions", { signal: opts.signal })
-            : raw.GET("/api/v1/lexicon/attributions")
+        const res = await (opts?.signal !== undefined
+          ? raw.GET("/api/v1/lexicon/attributions", { signal: opts.signal })
+          : raw.GET("/api/v1/lexicon/attributions")
         ).catch((err: unknown) => {
           throw toNetworkApiError(err);
         });
