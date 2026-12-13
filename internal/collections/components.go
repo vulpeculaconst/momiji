@@ -21,7 +21,8 @@ type expandedCandidate struct {
 
 // expandComponentClosure resolves direct or recursive component dependencies for submitted
 // targets with immediate per-frontier node capping and deterministic post-order DFS emission
-// (components always precede their parent kanji; cycle-safe via inStack).
+// (components always precede their parent kanji; cycle-safe via inStack). Self-radical edges
+// (linked via radical_origin_kanji or matching character) are excluded by the component queries.
 func expandComponentClosure(
 	ctx context.Context,
 	q *sqlcgen.Queries,

@@ -551,6 +551,166 @@ func TestComponentExpansionCycleSafetyAndEarlierUnits(t *testing.T) {
 	}
 }
 
+func TestSelfRadicalExclusionInComponentExpansion(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	// Case A: self-radical linked via radical_origin_kanji (both same-character 木 and NULL-character variant).
+	radTreeID, radTreePub := seedRadical(t, f.database, "tree", "木", "tree")
+	kanjiTreeID, kanjiTreePub := seedKanji(t, f.database, "木", "tree", &radTreeID)
+	linkKanjiComponent(t, f.database, kanjiTreeID, radTreeID, 0)
+	if _, err := f.database.WriteQueries().UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radTreeID,
+		KanjiID:   kanjiTreeID,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji(tree): %v", err)
+	}
+
+	radWaterVarID, _ := seedRadical(t, f.database, "water-var", "", "water-variant")
+	kanjiWaterID, kanjiWaterPub := seedKanji(t, f.database, "水", "water", &radWaterVarID)
+	linkKanjiComponent(t, f.database, kanjiWaterID, radWaterVarID, 0)
+	if _, err := f.database.WriteQueries().UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radWaterVarID,
+		KanjiID:   kanjiWaterID,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji(water-var): %v", err)
+	}
+
+	// Case B: self-radical with matching character (火 == 火) and NO radical_origin_kanji row.
+	radFireID, radFirePub := seedRadical(t, f.database, "fire", "火", "fire")
+	kanjiFireID, kanjiFirePub := seedKanji(t, f.database, "火", "fire", &radFireID)
+	linkKanjiComponent(t, f.database, kanjiFireID, radFireID, 0)
+
+	// Composite kanji: 桜 uses radical 木 as kangxi radical; 炎 uses radical 火 as component.
+	_, kanjiSakuraPub := seedKanji(t, f.database, "桜", "cherry blossom", &radTreeID)
+	kanjiFlameID, kanjiFlamePub := seedKanji(t, f.database, "炎", "flame", nil)
+	linkKanjiComponent(t, f.database, kanjiFlameID, radFireID, 0)
+
+	// Composite kanji 林 uses sub-kanji 木 only; recursive expansion must add 木 without self-radical 木.
+	kanjiForestID, kanjiForestPub := seedKanji(t, f.database, "林", "grove", nil)
+	linkKanjiComponent(t, f.database, kanjiForestID, kanjiTreeID, 0)
+
+	// Test 1: Adding standalone self-radical kanji (木, 水, 火) with direct & recursive adds ONLY the kanji.
+	for _, mode := range []collections.IncludeComponentsMode{
+		collections.IncludeComponentsDirect,
+		collections.IncludeComponentsRecursive,
+	} {
+		deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+			Title: fmt.Sprintf("Self-Rad-%s", mode),
+		})
+		if err != nil {
+			t.Fatalf("Create deck (%s): %v", mode, err)
+		}
+		res, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+			Entries: []collections.AddItemEntryInput{
+				{EntryID: kanjiTreePub},
+				{EntryID: kanjiWaterPub},
+				{EntryID: kanjiFirePub},
+			},
+			IncludeComponents: mode,
+		})
+		if err != nil {
+			t.Fatalf("AddItems self-rad (%s): %v", mode, err)
+		}
+		want := []string{kanjiTreePub, kanjiWaterPub, kanjiFirePub}
+		if len(res.Added) != len(want) {
+			t.Fatalf("mode %s added len = %d, want %d; got %+v", mode, len(res.Added), len(want), res.Added)
+		}
+		for i, wantID := range want {
+			if res.Added[i].EntryID != wantID || res.Added[i].AddedAsComponent {
+				t.Fatalf("mode %s added[%d] = %+v, want EntryID=%s AddedAsComponent=false", mode, i, res.Added[i], wantID)
+			}
+		}
+	}
+
+	// Test 2: Composite kanji 桜 (kangxi 木) and 炎 (component 火) still expand their proper radicals before the kanji,
+	// while 林 (sub-kanji 木) expands sub-kanji 木 without self-expanding radical 木.
+	for _, mode := range []collections.IncludeComponentsMode{
+		collections.IncludeComponentsDirect,
+		collections.IncludeComponentsRecursive,
+	} {
+		deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+			Title: fmt.Sprintf("Composite-%s", mode),
+		})
+		if err != nil {
+			t.Fatalf("Create composite deck (%s): %v", mode, err)
+		}
+		res, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+			Entries: []collections.AddItemEntryInput{
+				{EntryID: kanjiSakuraPub},
+				{EntryID: kanjiFlamePub},
+			},
+			IncludeComponents: mode,
+		})
+		if err != nil {
+			t.Fatalf("AddItems composite (%s): %v", mode, err)
+		}
+		want := []struct {
+			id   string
+			comp bool
+		}{
+			{radTreePub, true},
+			{kanjiSakuraPub, false},
+			{radFirePub, true},
+			{kanjiFlamePub, false},
+		}
+		if len(res.Added) != len(want) {
+			t.Fatalf("composite %s added len = %d, want %d; got %+v", mode, len(res.Added), len(want), res.Added)
+		}
+		for i, w := range want {
+			if res.Added[i].EntryID != w.id || res.Added[i].AddedAsComponent != w.comp {
+				t.Fatalf("composite %s added[%d] = %+v, want EntryID=%s AddedAsComponent=%v",
+					mode, i, res.Added[i], w.id, w.comp)
+			}
+		}
+	}
+
+	forestDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Forest-Recursive"})
+	if err != nil {
+		t.Fatalf("Create forest deck: %v", err)
+	}
+	resForest, err := f.svc.AddItems(ctx, f.owner.principal, forestDeck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiForestPub}},
+		IncludeComponents: collections.IncludeComponentsRecursive,
+	})
+	if err != nil {
+		t.Fatalf("AddItems forest recursive: %v", err)
+	}
+	if len(resForest.Added) != 2 ||
+		resForest.Added[0].EntryID != kanjiTreePub || !resForest.Added[0].AddedAsComponent ||
+		resForest.Added[1].EntryID != kanjiForestPub || resForest.Added[1].AddedAsComponent {
+		t.Fatalf("forest recursive added = %+v, want [kanjiTree(comp), kanjiForest(explicit)]", resForest.Added)
+	}
+
+	// Test 3: Explicitly submitting radical 木 directly in entries still adds radical 木.
+	for _, mode := range []collections.IncludeComponentsMode{
+		collections.IncludeComponentsDirect,
+		collections.IncludeComponentsRecursive,
+	} {
+		deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+			Title: fmt.Sprintf("Explicit-Rad-%s", mode),
+		})
+		if err != nil {
+			t.Fatalf("Create explicit-rad deck (%s): %v", mode, err)
+		}
+		res, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+			Entries: []collections.AddItemEntryInput{
+				{EntryID: radTreePub, Note: "explicit radical"},
+				{EntryID: kanjiTreePub, Note: "explicit kanji"},
+			},
+			IncludeComponents: mode,
+		})
+		if err != nil {
+			t.Fatalf("AddItems explicit rad (%s): %v", mode, err)
+		}
+		if len(res.Added) != 2 ||
+			res.Added[0].EntryID != radTreePub || res.Added[0].AddedAsComponent ||
+			res.Added[1].EntryID != kanjiTreePub || res.Added[1].AddedAsComponent {
+			t.Fatalf("explicit rad %s added = %+v, want [radTree(explicit), kanjiTree(explicit)]", mode, res.Added)
+		}
+	}
+}
+
 func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 	ctx := t.Context()
 	f := setupFixture(t)

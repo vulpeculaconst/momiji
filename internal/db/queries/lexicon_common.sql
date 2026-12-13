@@ -84,13 +84,31 @@ ORDER BY le.id ASC;
 -- name: ListKanjiKangxiRadicalsByIDs :many
 SELECT k.id AS kanji_id, k.kangxi_radical_id
 FROM kanji k
+JOIN radicals r ON r.id = k.kangxi_radical_id
 WHERE k.id IN (sqlc.slice('kanji_ids'))
   AND k.kangxi_radical_id IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM radical_origin_kanji rok
+      WHERE rok.radical_id = r.id AND rok.kanji_id = k.id
+  )
+  AND (r.character IS NULL OR r.character != k.character)
 ORDER BY k.id ASC;
 
 -- name: ListKanjiComponentsByKanjiIDs :many
 SELECT kc.kanji_id, kc.component_id, cle.kind AS component_kind, kc.sort_order
 FROM kanji_components kc
+JOIN kanji k ON k.id = kc.kanji_id
 JOIN lexicon_entries cle ON cle.id = kc.component_id
+LEFT JOIN radicals r ON r.id = kc.component_id AND cle.kind = 'radical'
 WHERE kc.kanji_id IN (sqlc.slice('kanji_ids'))
+  AND (
+      cle.kind != 'radical'
+      OR (
+          NOT EXISTS (
+              SELECT 1 FROM radical_origin_kanji rok
+              WHERE rok.radical_id = kc.component_id AND rok.kanji_id = k.id
+          )
+          AND (r.character IS NULL OR r.character != k.character)
+      )
+  )
 ORDER BY kc.kanji_id ASC, kc.sort_order ASC, kc.component_id ASC;
