@@ -829,7 +829,10 @@ func (q *Queries) ListOwnOverlays(ctx context.Context, arg ListOwnOverlaysParams
 }
 
 const lookupOwnOverlayBadgesByEntryIDs = `-- name: LookupOwnOverlayBadgesByEntryIDs :many
-WITH target_entries AS (
+WITH target_user AS (
+    SELECT CAST(?1 AS INTEGER) AS user_id
+),
+target_entries AS (
     SELECT id, public_id
     FROM lexicon_entries
     WHERE id IN (/*SLICE:entry_ids*/?)
@@ -838,14 +841,16 @@ syn_counts AS (
     SELECT uos.entry_id, COUNT(*) AS synonym_count
     FROM user_overlay_synonyms uos
     JOIN target_entries te ON te.id = uos.entry_id
-    WHERE uos.user_id = ?1
+    CROSS JOIN target_user tu
+    WHERE uos.user_id = tu.user_id
     GROUP BY uos.entry_id
 ),
 hidden_counts AS (
     SELECT uohr.entry_id, COUNT(*) AS hidden_reading_count
     FROM user_overlay_hidden_readings uohr
     JOIN target_entries te ON te.id = uohr.entry_id
-    WHERE uohr.user_id = ?1
+    CROSS JOIN target_user tu
+    WHERE uohr.user_id = tu.user_id
     GROUP BY uohr.entry_id
 )
 SELECT
@@ -858,9 +863,10 @@ SELECT
     CAST(COALESCE(hc.hidden_reading_count, 0) AS INTEGER) AS hidden_reading_count
 FROM user_overlays uo
 JOIN target_entries te ON te.id = uo.entry_id
+CROSS JOIN target_user tu
 LEFT JOIN syn_counts sc ON sc.entry_id = uo.entry_id
 LEFT JOIN hidden_counts hc ON hc.entry_id = uo.entry_id
-WHERE uo.user_id = ?1
+WHERE uo.user_id = tu.user_id
 ORDER BY uo.entry_id ASC
 `
 

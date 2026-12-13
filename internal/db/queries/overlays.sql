@@ -165,7 +165,10 @@ GROUP BY tag_norm
 ORDER BY entry_count DESC, tag_norm ASC;
 
 -- name: LookupOwnOverlayBadgesByEntryIDs :many
-WITH target_entries AS (
+WITH target_user AS (
+    SELECT CAST(sqlc.arg('user_id') AS INTEGER) AS user_id
+),
+target_entries AS (
     SELECT id, public_id
     FROM lexicon_entries
     WHERE id IN (sqlc.slice('entry_ids'))
@@ -174,14 +177,16 @@ syn_counts AS (
     SELECT uos.entry_id, COUNT(*) AS synonym_count
     FROM user_overlay_synonyms uos
     JOIN target_entries te ON te.id = uos.entry_id
-    WHERE uos.user_id = sqlc.arg('user_id')
+    CROSS JOIN target_user tu
+    WHERE uos.user_id = tu.user_id
     GROUP BY uos.entry_id
 ),
 hidden_counts AS (
     SELECT uohr.entry_id, COUNT(*) AS hidden_reading_count
     FROM user_overlay_hidden_readings uohr
     JOIN target_entries te ON te.id = uohr.entry_id
-    WHERE uohr.user_id = sqlc.arg('user_id')
+    CROSS JOIN target_user tu
+    WHERE uohr.user_id = tu.user_id
     GROUP BY uohr.entry_id
 )
 SELECT
@@ -194,9 +199,10 @@ SELECT
     CAST(COALESCE(hc.hidden_reading_count, 0) AS INTEGER) AS hidden_reading_count
 FROM user_overlays uo
 JOIN target_entries te ON te.id = uo.entry_id
+CROSS JOIN target_user tu
 LEFT JOIN syn_counts sc ON sc.entry_id = uo.entry_id
 LEFT JOIN hidden_counts hc ON hc.entry_id = uo.entry_id
-WHERE uo.user_id = sqlc.arg('user_id')
+WHERE uo.user_id = tu.user_id
 ORDER BY uo.entry_id ASC;
 
 -- ListOwnOverlays supports sort_by IN ('updated_desc', 'updated_asc').
