@@ -2,14 +2,18 @@ import type { components } from "../api/schema.js";
 
 export type GlobalRole = "user" | "curator" | "admin";
 
-export type Capability =
-  | "lexicon.read"
-  | "lexicon.write"
-  | "lexicon.sync"
-  | "jobs.read"
-  | "jobs.cancel"
-  | "admin.users"
-  | "admin.invites";
+export const CAPABILITIES = [
+  "lexicon.read",
+  "lexicon.write",
+  "lexicon.sync",
+  "collections.publish",
+  "jobs.read",
+  "jobs.cancel",
+  "admin.users",
+  "admin.invites",
+] as const;
+
+export type Capability = (typeof CAPABILITIES)[number];
 
 export type RegistrationMode = components["schemas"]["AuthStatusDTO"]["registrationMode"];
 export type AuthStatus = components["schemas"]["AuthStatusDTO"];

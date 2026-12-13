@@ -39,7 +39,7 @@ export function ReorderControls({
 
   const baseUpLabel = moveUpLabel ?? t("actions.move_up", "Move up");
   const baseDownLabel = moveDownLabel ?? t("actions.move_down", "Move down");
-  const resolvedDragLabel = dragHandleLabel ?? `Reorder ${itemLabel}`;
+  const resolvedDragLabel = dragHandleLabel ?? t("actions.reorder_item", { item: itemLabel });
 
   const {
     className: handleClassName,

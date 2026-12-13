@@ -82,6 +82,7 @@
     "remove": "Entfernen",
     "move_up": "Nach oben",
     "move_down": "Nach unten",
+    "reorder_item": "{{item}} neu ordnen",
     "publish": "Veröffentlichen",
     "make_private": "Auf privat setzen",
     "back_to_collections": "Zurück zu Sammlungen",

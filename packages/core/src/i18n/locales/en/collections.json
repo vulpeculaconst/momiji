@@ -82,6 +82,7 @@
     "remove": "Remove",
     "move_up": "Move up",
     "move_down": "Move down",
+    "reorder_item": "Reorder {{item}}",
     "publish": "Publish",
     "make_private": "Make private",
     "back_to_collections": "Back to Collections",

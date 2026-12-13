@@ -15,6 +15,7 @@ import {
   UserAvatar,
   useToast,
 } from "../../ui";
+import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
@@ -25,8 +26,10 @@ const VIEW_ITEMS_PAGE_SIZE = 50;
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
-  const { t } = useTranslation(["collections", "overlays", "common"]);
+  const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
   const locale = useCollectionsLocale();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -92,7 +95,7 @@ export function CollectionViewPage() {
   const itemTotal = itemsQuery.data?.pages[0]?.total ?? 0;
 
   const entryIds = useMemo(() => items.map((item) => item.entry.id), [items]);
-  const { badgeMap } = useOverlayBadgesLookup(entryIds, isDeckOrUnit);
+  const { badgeMap } = useOverlayBadgesLookup(entryIds, isAuthenticated && isDeckOrUnit);
 
   const subscribeMutation = useMutation({
     mutationFn: async (nextSubscribed: boolean): Promise<void> => {
@@ -273,7 +276,14 @@ export function CollectionViewPage() {
             </button>
           )}
           {collection.permissions.canDelete && (
-            <button type="button" className="btn btn-danger" onClick={() => setDeleteOpen(true)}>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                deleteMutation.reset();
+                setDeleteOpen(true);
+              }}
+            >
               <Icon name="trash" className="icon-sm" />
               <span>{t("collections:actions.delete")}</span>
             </button>
@@ -283,9 +293,6 @@ export function CollectionViewPage() {
 
       {subscribeMutation.isError && (
         <OverlayErrorBanner error={subscribeMutation.error} namespace="collections" />
-      )}
-      {deleteMutation.isError && (
-        <OverlayErrorBanner error={deleteMutation.error} namespace="collections" />
       )}
 
       {collection.kind === "course" ? (
@@ -443,10 +450,12 @@ export function CollectionViewPage() {
 
                     <div className="collection-item-actions">
                       {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
-                        <span className="badge">N{item.entry.jlptLevel}</span>
+                        <span className="badge">
+                          {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
+                        </span>
                       )}
                       <span className="badge collection-tabular-meta">
-                        {item.entry.strokeCount}
+                        {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
                       </span>
                     </div>
                   </li>
@@ -519,8 +528,15 @@ export function CollectionViewPage() {
         variant="danger"
         busy={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
-        onCancel={() => setDeleteOpen(false)}
-      />
+        onCancel={() => {
+          deleteMutation.reset();
+          setDeleteOpen(false);
+        }}
+      >
+        {deleteMutation.isError && (
+          <OverlayErrorBanner error={deleteMutation.error} namespace="collections" />
+        )}
+      </ConfirmDialog>
     </section>
   );
 }

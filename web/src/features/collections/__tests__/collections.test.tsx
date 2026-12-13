@@ -660,4 +660,275 @@ describe("Collections Feature UI", () => {
       await screen.findByText("No active user was found with that username."),
     ).toBeInTheDocument();
   });
+
+  it("does not infinite-loop fetchNextPage on >200-item CollectionEditPage when page 2 fails", async () => {
+    let page2Attempts = 0;
+    const page1Items = Array.from({ length: 200 }, (_, i) => ({
+      entry: {
+        id: `k_${String(i).padStart(3, "0")}`,
+        kind: "kanji" as const,
+        character: "日",
+        slug: "",
+        displayName: `Item ${i}`,
+        strokeCount: 4,
+        jlptLevel: 5,
+        joyoGrade: 1,
+      },
+      note: "",
+      position: i,
+      addedAt: "2026-12-13T08:00:00Z",
+    }));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections/col_big/items")) {
+          if (url.includes("cursor=page_2")) {
+            page2Attempts += 1;
+            return jsonResponse({ code: "internal_error", message: "Page 2 failed" }, 500);
+          }
+          return jsonResponse({
+            total: 220,
+            items: page1Items,
+            nextCursor: "page_2",
+          });
+        }
+        if (url.includes("/api/v1/collections/col_big")) {
+          return jsonResponse(
+            makeDetail({
+              id: "col_big",
+              kind: "deck",
+              title: "Big Deck",
+              itemCount: 220,
+              unitCount: 0,
+              units: [],
+            }),
+          );
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse({ total: 0, items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderCollectionsRoutes("/collections/col_big/edit");
+    expect(await screen.findByText("Item 0")).toBeInTheDocument();
+    expect(await screen.findByText("Server error. Please try again.")).toBeInTheDocument();
+
+    // Give React effect cycle extra ticks to ensure no continuous retry loop occurs.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page2Attempts).toBe(1);
+  });
+
+  it("renders confirm-dialog errors inside open ConfirmDialog, localizes view badges, supports tablist keyboard navigation, and resets AddToCollectionDialog selection", async () => {
+    let availableCollections = [
+      makeSummary({ id: "col_a", kind: "deck", title: "Deck A", itemCount: 2, unitCount: 0 }),
+      makeSummary({ id: "col_b", kind: "deck", title: "Deck B", itemCount: 1, unitCount: 0 }),
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?") && method === "GET") {
+          return jsonResponse({
+            total: availableCollections.length,
+            items: availableCollections,
+          });
+        }
+        if (url.includes("/api/v1/collections/col_course") && method === "GET") {
+          return jsonResponse(makeDetail());
+        }
+        if (url.includes("/api/v1/collections/unit_1") && method === "DELETE") {
+          return jsonResponse({ code: "rate_limited", message: "Too many requests" }, 429);
+        }
+        if (url.includes("/api/v1/collections/col_a/items") && method === "GET") {
+          return jsonResponse({
+            total: 1,
+            items: [
+              {
+                entry: {
+                  id: "k_mizu",
+                  kind: "kanji",
+                  character: "水",
+                  slug: "",
+                  displayName: "water",
+                  strokeCount: 4,
+                  jlptLevel: 5,
+                  joyoGrade: 1,
+                },
+                note: "",
+                position: 0,
+                addedAt: "2026-12-13T08:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/collections/col_a") && method === "GET") {
+          return jsonResponse(
+            makeDetail({ id: "col_a", kind: "deck", title: "Deck A", units: [], unitCount: 0 }),
+          );
+        }
+        if (url.includes("/api/v1/collections/col_a") && method === "DELETE") {
+          return jsonResponse({ code: "rate_limited", message: "Too many requests" }, 429);
+        }
+        if (url.endsWith("/api/v1/me/overlays/lookup")) {
+          return jsonResponse({ items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    // 1. CollectionsHubPage tablist/tabpanel ARIA + ArrowLeft/ArrowRight
+    await renderCollectionsRoutes("/collections");
+    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
+    const tabpanel = screen.getByRole("tabpanel");
+    const mineTab = within(tablist).getByRole("tab", { name: /Mine/ });
+    const sharedTab = within(tablist).getByRole("tab", { name: /Shared/ });
+    expect(mineTab).toHaveAttribute("aria-controls", tabpanel.id);
+    expect(tabpanel).toHaveAttribute("aria-labelledby", mineTab.id);
+
+    mineTab.focus();
+    fireEvent.keyDown(mineTab, { key: "ArrowRight" });
+    expect(sharedTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(sharedTab);
+
+    fireEvent.keyDown(sharedTab, { key: "ArrowLeft" });
+    expect(mineTab).toHaveAttribute("aria-selected", "true");
+
+    // 2. CollectionViewPage localized badges & error inside open ConfirmDialog
+    cleanup();
+    await renderCollectionsRoutes("/collections/col_a");
+    expect(await screen.findByText("N5")).toBeInTheDocument();
+    expect(screen.getByText("4 strokes")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const deleteDialog = await screen.findByRole("dialog", { name: "Delete collection?" });
+    fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+    expect(await within(deleteDialog).findByRole("alert")).toBeInTheDocument();
+
+    // 3. CollectionEditPage unit delete error inside open ConfirmDialog
+    cleanup();
+    await renderCollectionsRoutes("/collections/col_course/edit");
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Nature Radicals" }));
+    const unitDialog = await screen.findByRole("dialog", { name: "Delete unit?" });
+    fireEvent.click(within(unitDialog).getByRole("button", { name: "Delete" }));
+    expect(await within(unitDialog).findByRole("alert")).toBeInTheDocument();
+
+    // 4. AddToCollectionDialog resets selectedTargetId on close or when collection disappears
+    cleanup();
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <AddToCollectionDialog
+                open={true}
+                onClose={() => {}}
+                entryId="k_mizu"
+                entryKind="kanji"
+                entryLabel="水 water"
+              />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    const deckBBtn = await screen.findByRole("button", { name: /Deck B/ });
+    fireEvent.click(deckBBtn);
+    expect(deckBBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Close dialog -> resets selection back to first available (Deck A) when reopened
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <AddToCollectionDialog
+                open={false}
+                onClose={() => {}}
+                entryId="k_mizu"
+                entryKind="kanji"
+                entryLabel="水 water"
+              />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    availableCollections = [
+      makeSummary({ id: "col_a", kind: "deck", title: "Deck A", itemCount: 2, unitCount: 0 }),
+    ];
+    await qc.invalidateQueries();
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <AddToCollectionDialog
+                open={true}
+                onClose={() => {}}
+                entryId="k_mizu"
+                entryKind="kanji"
+                entryLabel="水 water"
+              />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Deck A/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+  });
 });

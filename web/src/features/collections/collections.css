@@ -1,5 +1,6 @@
 @layer components {
-  .collections-page {
+  .collections-page,
+  .collections-tabpanel {
     display: grid;
     gap: var(--space-6);
   }

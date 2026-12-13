@@ -3,6 +3,7 @@ import {
   AVATAR_TONES,
   buildInvitePath,
   buildResetPath,
+  CAPABILITIES,
   canEditLexicon,
   extractAvatarInitials,
   hasCapability,
@@ -29,7 +30,7 @@ describe("@momiji/core/auth", () => {
       displayName: "Curator",
       globalRole: "curator" as const,
       mustChangePassword: false,
-      capabilities: ["lexicon.read", "lexicon.write"],
+      capabilities: ["lexicon.read", "lexicon.write", "collections.publish"],
     };
     const basicUser = {
       id: "usr_basic",
@@ -40,7 +41,10 @@ describe("@momiji/core/auth", () => {
       capabilities: ["lexicon.read"],
     };
 
+    expect(CAPABILITIES).toContain("collections.publish");
     expect(hasCapability(adminUser, "admin.users")).toBe(true);
+    expect(hasCapability(curatorUser, "collections.publish")).toBe(true);
+    expect(hasCapability(basicUser, "collections.publish")).toBe(false);
     expect(hasCapability(basicUser, "lexicon.write")).toBe(false);
     expect(hasCapability(null, "lexicon.read")).toBe(false);
 

@@ -74,6 +74,8 @@ export function AddToCollectionDialog({
 
   useEffect(() => {
     if (!open) {
+      setSelectedTargetId("");
+      setSelectedIsUnit(false);
       setOutcome(null);
       setNote("");
       setIncludeComponents("none");
@@ -82,26 +84,44 @@ export function AddToCollectionDialog({
       setNewDeckTitle("");
       return;
     }
-    if (selectedTargetId) {
+    const isSelectedAvailable =
+      selectedTargetId.length > 0 &&
+      collections.some(
+        (col) =>
+          (col.kind === "deck" && col.id === selectedTargetId) ||
+          (col.kind === "course" && col.units.some((unit) => unit.id === selectedTargetId)),
+      );
+    if (isSelectedAvailable) {
       return;
     }
+    if (selectedTargetId.length > 0 && (editableQuery.isPending || editableQuery.isFetching)) {
+      return;
+    }
+    let nextTargetId = "";
+    let nextIsUnit = false;
     for (const col of collections) {
       if (col.kind === "deck") {
-        setSelectedTargetId(col.id);
-        setSelectedIsUnit(false);
-        return;
+        nextTargetId = col.id;
+        nextIsUnit = false;
+        break;
       }
       if (col.kind === "course" && col.units.length > 0) {
         const firstUnit = col.units[0];
         if (firstUnit) {
-          setSelectedTargetId(firstUnit.id);
-          setSelectedIsUnit(true);
-          setSkipEarlierUnits(true);
-          return;
+          nextTargetId = firstUnit.id;
+          nextIsUnit = true;
+          break;
         }
       }
     }
-  }, [collections, open, selectedTargetId]);
+    if (nextTargetId !== selectedTargetId) {
+      setSelectedTargetId(nextTargetId);
+      setSelectedIsUnit(nextIsUnit);
+      if (nextIsUnit) {
+        setSkipEarlierUnits(true);
+      }
+    }
+  }, [collections, editableQuery.isFetching, editableQuery.isPending, open, selectedTargetId]);
 
   const createDeckMutation = useMutation({
     mutationFn: (title: string) =>

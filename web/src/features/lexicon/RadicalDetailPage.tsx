@@ -31,7 +31,7 @@ export function RadicalDetailPage() {
   const locale = useCurrentLocale();
   const formatPosition = usePositionLabel();
   const auth = useOptionalAuth();
-  const isAuthenticated = Boolean(auth?.user);
+  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
   const detailQuery = useQuery({
     queryKey: ["radicals", "detail", radicalId, locale],

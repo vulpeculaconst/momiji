@@ -590,4 +590,108 @@ describe("Overlays & Bookmarks UI", () => {
     expect(within(sakuraLink).getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
     expect(within(mizuLink).queryByRole("img", { name: "Bookmarked" })).not.toBeInTheDocument();
   });
+
+  it("chunks >100 entry IDs in useOverlayBadgesLookup and renders Clear notes error inside ConfirmDialog", async () => {
+    const lookupBatches: string[][] = [];
+    const manyItems = Array.from({ length: 125 }, (_, i) => ({
+      ...SAMPLE_KANJI_LIST.items[0],
+      id: `k_${String(i).padStart(3, "0")}`,
+      character: "日",
+      meanings: [{ text: `meaning ${i}`, isPrimary: true, sortOrder: 0 }],
+    }));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji/k_sakura")) {
+          return jsonResponse(SAMPLE_KANJI_SAKURA);
+        }
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse({ total: manyItems.length, items: manyItems });
+        }
+        if (url.endsWith("/api/v1/me/overlays/lookup") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as { entryIds: string[] };
+          lookupBatches.push(body.entryIds);
+          return jsonResponse({
+            items: body.entryIds.map((entryId) => ({
+              entryId,
+              bookmarked: entryId === "k_120",
+              hasNotes: false,
+              hiddenReadingCount: 0,
+            })),
+          });
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [] });
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "GET") {
+          return jsonResponse({
+            exists: true,
+            entryId: "k_sakura",
+            entryKind: "kanji",
+            bookmarked: false,
+            meaningMnemonic: "Saved mnemonic",
+            readingMnemonic: "",
+            personalNote: "",
+            synonyms: [],
+            tags: [],
+            hiddenReadings: [],
+            createdAt: "2026-12-13T08:00:00Z",
+            updatedAt: "2026-12-13T09:00:00Z",
+          });
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "PATCH") {
+          return jsonResponse({ code: "rate_limited", message: "Too many requests" }, 429);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    localStorage.setItem("momiji_lexicon_view_mode", "grid");
+    await renderWithAuth("/lexicon/kanji");
+    expect(await screen.findByText("meaning 120")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(lookupBatches).toHaveLength(2);
+    });
+    expect(lookupBatches[0]).toHaveLength(100);
+    expect(lookupBatches[1]).toHaveLength(25);
+    const item120Link = screen.getByRole("link", { name: /meaning 120/ });
+    expect(await within(item120Link).findByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+
+    // Failing Clear notes renders error inside open ConfirmDialog
+    cleanup();
+    await renderWithAuth("/lexicon/kanji/k_sakura");
+    const notesHeading = await screen.findByRole("heading", { name: "Personal study notes" });
+    const notesSection = notesHeading.closest("section") as HTMLElement;
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear notes" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear notes" }));
+    expect(await within(confirmDialog).findByRole("alert")).toBeInTheDocument();
+  });
 });

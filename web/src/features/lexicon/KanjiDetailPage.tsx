@@ -46,7 +46,7 @@ export function KanjiDetailPage() {
   const locale = useCurrentLocale();
   const formatPosition = usePositionLabel();
   const auth = useOptionalAuth();
-  const isAuthenticated = Boolean(auth?.user);
+  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const [showHiddenReadings, setShowHiddenReadings] = useState(false);
   const [managingReadings, setManagingReadings] = useState(false);
   const [trackedKanjiId, setTrackedKanjiId] = useState(kanjiId);

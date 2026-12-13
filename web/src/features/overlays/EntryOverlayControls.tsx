@@ -341,7 +341,7 @@ export function PersonalStudyNotesSection({
             disabled={patchMutation.isPending}
           />
 
-          <OverlayErrorBanner error={patchMutation.error} />
+          {!confirmClearOpen && <OverlayErrorBanner error={patchMutation.error} />}
 
           <div className="overlay-notes-footer">
             {hasSavedNotes ? (
@@ -349,7 +349,10 @@ export function PersonalStudyNotesSection({
                 type="button"
                 className="btn btn-danger-ghost"
                 disabled={patchMutation.isPending}
-                onClick={() => setConfirmClearOpen(true)}
+                onClick={() => {
+                  patchMutation.reset();
+                  setConfirmClearOpen(true);
+                }}
               >
                 <Icon name="trash" className="icon-sm" />
                 <span>{t("overlays:notes.clear")}</span>
@@ -427,8 +430,13 @@ export function PersonalStudyNotesSection({
         variant="danger"
         busy={patchMutation.isPending}
         onConfirm={() => void handleConfirmClear()}
-        onCancel={() => setConfirmClearOpen(false)}
-      />
+        onCancel={() => {
+          patchMutation.reset();
+          setConfirmClearOpen(false);
+        }}
+      >
+        <OverlayErrorBanner error={patchMutation.error} />
+      </ConfirmDialog>
     </section>
   );
 }

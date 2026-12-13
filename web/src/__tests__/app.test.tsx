@@ -549,7 +549,7 @@ describe("Momiji React App", () => {
     );
 
     const trigger = screen.getByRole("button", { name: "Akari — Account menu" });
-    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).not.toHaveAttribute("aria-haspopup");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
     // Trigger opens fallback menu in jsdom (where showPopover/togglePopover is absent).

@@ -61,7 +61,7 @@ export function RadicalsListPage() {
   const [viewMode, setViewMode] = useLexiconViewMode();
   const railState = useRailDetailsState();
   const auth = useOptionalAuth();
-  const isAuthenticated = Boolean(auth?.user);
+  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
   useDocumentTitle(t("meta.title_radicals"));
 

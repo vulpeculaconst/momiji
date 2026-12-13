@@ -12,7 +12,15 @@ import {
   toCollectionListParams,
 } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
@@ -46,11 +54,14 @@ export function CollectionsHubPage() {
   const toast = useToast();
 
   const headingId = useId();
+  const tabBaseId = useId();
+  const tabPanelId = useId();
   const searchId = useId();
   const createTitleId = useId();
   const createDescId = useId();
   const createVisId = useId();
   const createVisLabelId = useId();
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useDocumentTitle(t("collections:meta.hub_title"));
 
@@ -168,6 +179,32 @@ export function CollectionsHubPage() {
     updateFilters({ scope: activeScope });
   };
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.defaultPrevented) {
+      return;
+    }
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % HUB_TABS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + HUB_TABS.length) % HUB_TABS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = HUB_TABS.length - 1;
+    }
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const nextScope = HUB_TABS[nextIndex];
+    if (!nextScope) {
+      return;
+    }
+    updateFilters({ ...effectiveFilters, scope: nextScope });
+    tabRefs.current[nextScope]?.focus();
+  };
+
   return (
     <section className="collections-page" aria-labelledby={headingId}>
       <header className="collections-head">
@@ -189,16 +226,23 @@ export function CollectionsHubPage() {
         role="tablist"
         aria-label={t("collections:hub.tabs.label")}
       >
-        {HUB_TABS.map((scope) => {
+        {HUB_TABS.map((scope, index) => {
           const isSelected = activeScope === scope;
           return (
             <button
               key={scope}
+              id={`${tabBaseId}-${scope}`}
+              ref={(el) => {
+                tabRefs.current[scope] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={isSelected}
+              aria-controls={tabPanelId}
+              tabIndex={isSelected ? 0 : -1}
               className="collection-tab-btn"
               onClick={() => updateFilters({ ...effectiveFilters, scope })}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
             >
               <span>{t(`collections:hub.tabs.${scope}`)}</span>
               {isSelected && !collectionsQuery.isPending && !collectionsQuery.isError && (
@@ -209,181 +253,190 @@ export function CollectionsHubPage() {
         })}
       </div>
 
-      <div className="collections-toolbar">
-        <search className="collections-search-field">
-          <label className="collection-field-label" htmlFor={searchId}>
-            {t("collections:hub.filters.search_label")}
-          </label>
-          <div className="collections-search-wrap">
-            <input
-              id={searchId}
-              type="search"
-              className="field-control collections-search-input"
-              placeholder={t("collections:hub.filters.search_placeholder")}
-              autoComplete="off"
-              value={search.inputValue}
-              onChange={(event) => search.handleChange(event.target.value)}
-              onCompositionStart={search.handleCompositionStart}
-              onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
-            />
-            {search.inputValue.length > 0 && (
+      <div
+        id={tabPanelId}
+        role="tabpanel"
+        aria-labelledby={`${tabBaseId}-${activeScope}`}
+        className="collections-tabpanel"
+      >
+        <div className="collections-toolbar">
+          <search className="collections-search-field">
+            <label className="collection-field-label" htmlFor={searchId}>
+              {t("collections:hub.filters.search_label")}
+            </label>
+            <div className="collections-search-wrap">
+              <input
+                id={searchId}
+                type="search"
+                className="field-control collections-search-input"
+                placeholder={t("collections:hub.filters.search_placeholder")}
+                autoComplete="off"
+                value={search.inputValue}
+                onChange={(event) => search.handleChange(event.target.value)}
+                onCompositionStart={search.handleCompositionStart}
+                onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
+              />
+              {search.inputValue.length > 0 && (
+                <button
+                  type="button"
+                  className="collections-search-clear"
+                  aria-label={t("collections:hub.empty.clear_filters")}
+                  onClick={search.clear}
+                >
+                  <Icon name="close" className="icon-sm" />
+                </button>
+              )}
+            </div>
+          </search>
+
+          {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
+          <div
+            className="btn-strip"
+            role="group"
+            aria-label={t("collections:hub.filters.kind_label")}
+          >
+            <button
+              type="button"
+              aria-pressed={effectiveFilters.kind === undefined}
+              onClick={() => updateFilters({ ...effectiveFilters, kind: undefined })}
+            >
+              {t("collections:hub.filters.kind_all")}
+            </button>
+            {COLLECTION_KINDS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={effectiveFilters.kind === kind}
+                onClick={() => updateFilters({ ...effectiveFilters, kind })}
+              >
+                {t(`collections:hub.filters.kind_${kind}`)}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={activeFilterCount === 0}
+            onClick={clearFilters}
+          >
+            {t("collections:hub.empty.clear_filters")}
+          </button>
+        </div>
+
+        {collectionsQuery.isError && (
+          <OverlayErrorBanner error={collectionsQuery.error} namespace="collections" />
+        )}
+
+        {collectionsQuery.isPending && (
+          <p className="loading-indicator" role="status">
+            {t("collections:hub.loading")}
+          </p>
+        )}
+
+        {!collectionsQuery.isPending && !collectionsQuery.isError && items.length === 0 && (
+          <section className="collections-empty" aria-live="polite">
+            <h2>
+              {activeFilterCount > 0
+                ? t("collections:hub.empty.filtered_title")
+                : t(`collections:hub.empty.${activeScope}_title`)}
+            </h2>
+            <p className="prose">
+              {activeFilterCount > 0
+                ? t("collections:hub.empty.filtered_body")
+                : t(`collections:hub.empty.${activeScope}_body`)}
+            </p>
+            {activeFilterCount > 0 ? (
+              <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+                {t("collections:hub.empty.clear_filters")}
+              </button>
+            ) : (
+              activeScope === "mine" && (
+                <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+                  <Icon name="plus" className="icon-sm" />
+                  <span>{t("collections:hub.new_collection")}</span>
+                </button>
+              )
+            )}
+          </section>
+        )}
+
+        {items.length > 0 && (
+          <ul className="collections-list">
+            {items.map((col) => {
+              const ownerName = col.owner.displayName.trim() || `@${col.owner.username}`;
+              return (
+                <li key={col.id} className="collection-card-row">
+                  <Link
+                    className="collection-card-link"
+                    to={`/collections/${encodeURIComponent(col.id)}`}
+                  >
+                    <div className="collection-card-top">
+                      <span className="collection-card-title">{col.title}</span>
+                      <span className="collection-card-badges">
+                        <span className="chip">{t(`collections:kind.${col.kind}`)}</span>
+                        <span className="badge">
+                          {t(`collections:visibility.${col.visibility}`)}
+                        </span>
+                        {col.isSubscribed && (
+                          <span className="chip chip-phonetic">
+                            {t("collections:actions.subscribed")}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+
+                    {col.description.trim() && (
+                      <p className="collection-card-desc prose">{col.description}</p>
+                    )}
+
+                    <div className="collection-card-meta">
+                      <span className="collection-owner-inline">
+                        <UserAvatar
+                          username={col.owner.username}
+                          displayName={col.owner.displayName}
+                          size="xs"
+                        />
+                        <span>{ownerName}</span>
+                      </span>
+
+                      <span className="collection-tabular-meta">
+                        {col.kind === "course"
+                          ? `${t("collections:counts.units", { count: col.unitCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
+                          : t("collections:counts.items", { count: col.itemCount })}
+                      </span>
+
+                      <FormattedTime
+                        value={col.updatedAt}
+                        mode="auto"
+                        className="collection-tabular-meta"
+                      />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {items.length > 0 && (
+          <div className="bookmarks-pagination">
+            <p className="collection-tabular-meta">
+              {t("collections:hub.showing", { shown: items.length, total })}
+            </p>
+            {collectionsQuery.hasNextPage && (
               <button
                 type="button"
-                className="collections-search-clear"
-                aria-label={t("collections:hub.empty.clear_filters")}
-                onClick={search.clear}
+                className="btn btn-secondary"
+                disabled={collectionsQuery.isFetchingNextPage}
+                onClick={() => void collectionsQuery.fetchNextPage()}
               >
-                <Icon name="close" className="icon-sm" />
+                {t("collections:hub.load_more")}
               </button>
             )}
           </div>
-        </search>
-
-        {/* biome-ignore lint/a11y/useSemanticElements: segmented button strip uses CSS grid children */}
-        <div
-          className="btn-strip"
-          role="group"
-          aria-label={t("collections:hub.filters.kind_label")}
-        >
-          <button
-            type="button"
-            aria-pressed={effectiveFilters.kind === undefined}
-            onClick={() => updateFilters({ ...effectiveFilters, kind: undefined })}
-          >
-            {t("collections:hub.filters.kind_all")}
-          </button>
-          {COLLECTION_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={effectiveFilters.kind === kind}
-              onClick={() => updateFilters({ ...effectiveFilters, kind })}
-            >
-              {t(`collections:hub.filters.kind_${kind}`)}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={activeFilterCount === 0}
-          onClick={clearFilters}
-        >
-          {t("collections:hub.empty.clear_filters")}
-        </button>
+        )}
       </div>
-
-      {collectionsQuery.isError && (
-        <OverlayErrorBanner error={collectionsQuery.error} namespace="collections" />
-      )}
-
-      {collectionsQuery.isPending && (
-        <p className="loading-indicator" role="status">
-          {t("collections:hub.loading")}
-        </p>
-      )}
-
-      {!collectionsQuery.isPending && !collectionsQuery.isError && items.length === 0 && (
-        <section className="collections-empty" aria-live="polite">
-          <h2>
-            {activeFilterCount > 0
-              ? t("collections:hub.empty.filtered_title")
-              : t(`collections:hub.empty.${activeScope}_title`)}
-          </h2>
-          <p className="prose">
-            {activeFilterCount > 0
-              ? t("collections:hub.empty.filtered_body")
-              : t(`collections:hub.empty.${activeScope}_body`)}
-          </p>
-          {activeFilterCount > 0 ? (
-            <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-              {t("collections:hub.empty.clear_filters")}
-            </button>
-          ) : (
-            activeScope === "mine" && (
-              <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
-                <Icon name="plus" className="icon-sm" />
-                <span>{t("collections:hub.new_collection")}</span>
-              </button>
-            )
-          )}
-        </section>
-      )}
-
-      {items.length > 0 && (
-        <ul className="collections-list">
-          {items.map((col) => {
-            const ownerName = col.owner.displayName.trim() || `@${col.owner.username}`;
-            return (
-              <li key={col.id} className="collection-card-row">
-                <Link
-                  className="collection-card-link"
-                  to={`/collections/${encodeURIComponent(col.id)}`}
-                >
-                  <div className="collection-card-top">
-                    <span className="collection-card-title">{col.title}</span>
-                    <span className="collection-card-badges">
-                      <span className="chip">{t(`collections:kind.${col.kind}`)}</span>
-                      <span className="badge">{t(`collections:visibility.${col.visibility}`)}</span>
-                      {col.isSubscribed && (
-                        <span className="chip chip-phonetic">
-                          {t("collections:actions.subscribed")}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-
-                  {col.description.trim() && (
-                    <p className="collection-card-desc prose">{col.description}</p>
-                  )}
-
-                  <div className="collection-card-meta">
-                    <span className="collection-owner-inline">
-                      <UserAvatar
-                        username={col.owner.username}
-                        displayName={col.owner.displayName}
-                        size="xs"
-                      />
-                      <span>{ownerName}</span>
-                    </span>
-
-                    <span className="collection-tabular-meta">
-                      {col.kind === "course"
-                        ? `${t("collections:counts.units", { count: col.unitCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
-                        : t("collections:counts.items", { count: col.itemCount })}
-                    </span>
-
-                    <FormattedTime
-                      value={col.updatedAt}
-                      mode="auto"
-                      className="collection-tabular-meta"
-                    />
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {items.length > 0 && (
-        <div className="bookmarks-pagination">
-          <p className="collection-tabular-meta">
-            {t("collections:hub.showing", { shown: items.length, total })}
-          </p>
-          {collectionsQuery.hasNextPage && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={collectionsQuery.isFetchingNextPage}
-              onClick={() => void collectionsQuery.fetchNextPage()}
-            >
-              {t("collections:hub.load_more")}
-            </button>
-          )}
-        </div>
-      )}
 
       <ModalDialog
         open={createOpen}

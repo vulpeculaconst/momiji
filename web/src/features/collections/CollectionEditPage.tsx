@@ -301,10 +301,23 @@ function CollectionEditWorkbench({
   });
 
   useEffect(() => {
-    if (isDeck && itemsQuery.hasNextPage && !itemsQuery.isFetchingNextPage) {
+    if (
+      isDeck &&
+      itemsQuery.hasNextPage &&
+      !itemsQuery.isFetchingNextPage &&
+      !itemsQuery.isFetchNextPageError &&
+      !itemsQuery.isError
+    ) {
       void itemsQuery.fetchNextPage();
     }
-  }, [isDeck, itemsQuery]);
+  }, [
+    isDeck,
+    itemsQuery.hasNextPage,
+    itemsQuery.isFetchingNextPage,
+    itemsQuery.isFetchNextPageError,
+    itemsQuery.isError,
+    itemsQuery.fetchNextPage,
+  ]);
 
   const serverItems = useMemo(
     () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -573,9 +586,6 @@ function CollectionEditWorkbench({
           {reorderUnitsMutation.isError && (
             <OverlayErrorBanner error={reorderUnitsMutation.error} namespace="collections" />
           )}
-          {deleteUnitMutation.isError && (
-            <OverlayErrorBanner error={deleteUnitMutation.error} namespace="collections" />
-          )}
 
           {unitsDraft.length === 0 ? (
             <div className="collections-empty">
@@ -638,6 +648,9 @@ function CollectionEditWorkbench({
                         index={idx}
                         total={unitsDraft.length}
                         itemLabel={unit.title}
+                        dragHandleLabel={t("collections:actions.reorder_item", {
+                          item: unit.title,
+                        })}
                         disabled={reorderUnitsMutation.isPending}
                         onMoveUp={() => commitUnitOrder(moveIdByOffset(unitIds, unit.id, -1))}
                         onMoveDown={() => commitUnitOrder(moveIdByOffset(unitIds, unit.id, 1))}
@@ -653,7 +666,10 @@ function CollectionEditWorkbench({
                         type="button"
                         className="btn btn-danger-ghost"
                         aria-label={`${t("collections:actions.delete")} ${unit.title}`}
-                        onClick={() => setUnitToDelete(unit)}
+                        onClick={() => {
+                          deleteUnitMutation.reset();
+                          setUnitToDelete(unit);
+                        }}
                       >
                         <Icon name="trash" className="icon-sm" />
                         <span>{t("collections:actions.delete")}</span>
@@ -737,8 +753,15 @@ function CollectionEditWorkbench({
                 deleteUnitMutation.mutate(unitToDelete.id);
               }
             }}
-            onCancel={() => setUnitToDelete(null)}
-          />
+            onCancel={() => {
+              deleteUnitMutation.reset();
+              setUnitToDelete(null);
+            }}
+          >
+            {deleteUnitMutation.isError && (
+              <OverlayErrorBanner error={deleteUnitMutation.error} namespace="collections" />
+            )}
+          </ConfirmDialog>
         </section>
       ) : (
         <section className="collection-section">
@@ -917,6 +940,9 @@ function CollectionEditWorkbench({
             )}
           </div>
 
+          {itemsQuery.isError && (
+            <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
+          )}
           {reorderItemsMutation.isError && (
             <OverlayErrorBanner error={reorderItemsMutation.error} namespace="collections" />
           )}
@@ -1037,6 +1063,9 @@ function CollectionEditWorkbench({
                         index={idx}
                         total={itemsDraft.length}
                         itemLabel={item.entry.displayName}
+                        dragHandleLabel={t("collections:actions.reorder_item", {
+                          item: item.entry.displayName,
+                        })}
                         disabled={!allItemsLoaded || reorderItemsMutation.isPending}
                         onMoveUp={() =>
                           commitItemOrder(moveIdByOffset(entryIds, item.entry.id, -1))

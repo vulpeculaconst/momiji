@@ -195,7 +195,6 @@ export function AppShell({
                   type="button"
                   className="account-avatar-trigger"
                   popoverTarget={accountMenuId}
-                  aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   aria-controls={accountMenuId}
                   aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}

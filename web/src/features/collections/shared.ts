@@ -1,4 +1,4 @@
-import type { MeProfile } from "@momiji/core/auth";
+import { hasCapability, type MeProfile } from "@momiji/core/auth";
 import { isSupportedLocale, type LocaleCode } from "@momiji/core/i18n";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 export function canPublishCollections(
   user: Pick<MeProfile, "capabilities"> | null | undefined,
 ): boolean {
-  return Boolean(user?.capabilities.some((cap) => (cap as string) === "collections.publish"));
+  return hasCapability(user, "collections.publish");
 }
 
 export function useCollectionsLocale(): LocaleCode {
