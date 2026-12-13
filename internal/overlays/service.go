@@ -1188,10 +1188,10 @@ func validateMultilineText(raw, field, tooLongCode string, maxRunes int) (string
 		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
 	}
 	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
-	clean := norm.NFC.String(strings.TrimSpace(normalized))
-	if hasUnsafeTextRunes(clean, true) {
+	if hasUnsafeTextRunes(normalized, true) {
 		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
 	}
+	clean := norm.NFC.String(strings.TrimSpace(normalized))
 	if utf8.RuneCountInString(clean) > maxRunes {
 		return "", &ValidationIssue{
 			Field:  field,
@@ -1206,10 +1206,10 @@ func validateSingleLineText(raw, field string) (string, *ValidationIssue) {
 	if !utf8.ValidString(raw) {
 		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
 	}
-	clean := norm.NFC.String(strings.TrimSpace(raw))
-	if hasUnsafeTextRunes(clean, false) {
+	if hasUnsafeTextRunes(raw, false) {
 		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
 	}
+	clean := norm.NFC.String(strings.TrimSpace(raw))
 	return clean, nil
 }
 
@@ -1326,6 +1326,9 @@ func entrySummaryFromRow(row sqlcgen.ListLexiconEntrySummariesByIDsRow, locale s
 		fallback := row.RadicalSlug.String
 		if fallback == "" {
 			fallback = row.RadicalCharacter.String
+		}
+		if fallback == "" {
+			fallback = row.RadicalJapaneseName.String
 		}
 		primary := resolvePairName(locale, row.RadicalNameDe, row.RadicalNameEn, "")
 		displayName := resolvePairName(locale, row.RadicalNameDe, row.RadicalNameEn, fallback)

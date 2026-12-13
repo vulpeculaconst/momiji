@@ -465,6 +465,12 @@ func TestServiceValidationCapsAndUnicodeExpansion(t *testing.T) {
 			code:  "overlay.text.invalid",
 		},
 		{
+			name:  "leading tab in synonym rejected",
+			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{"\tflow"}},
+			field: "synonyms[0]",
+			code:  "overlay.text.invalid",
+		},
+		{
 			name:  "empty synonym rejected",
 			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{"   "}},
 			field: "synonyms[0]",

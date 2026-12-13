@@ -106,7 +106,7 @@ type CollectionListDTO struct {
 // ListCollectionsInput is the Huma request wrapper for GET /api/v1/collections.
 type ListCollectionsInput struct {
 	Scope           string `query:"scope" default:"accessible" enum:"mine,shared,subscribed,published,accessible" doc:"Listing scope"`
-	Kind            string `query:"kind" enum:"deck,course," doc:"Optional root collection kind filter"`
+	Kind            string `query:"kind" enum:"deck,course" doc:"Optional root collection kind filter"`
 	Query           string `query:"q" maxLength:"128" doc:"Search across title and description"`
 	ContainsEntryID string `query:"containsEntryId" doc:"Optional lexicon entry public ID to annotate containsEntry"`
 	EditableOnly    bool   `query:"editableOnly" default:"false" doc:"Restrict to collections the caller can edit"`
@@ -248,7 +248,7 @@ type CollectionItemListDTO struct {
 type ListCollectionItemsInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
-	Kind         string `query:"kind" enum:"kanji,radical," doc:"Optional lexicon entry kind filter"`
+	Kind         string `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
 	Query        string `query:"q" maxLength:"128" doc:"Search across notes, characters, slugs, and meanings"`
 	Cursor       string `query:"cursor" doc:"Opaque keyset pagination cursor"`
 	Limit        int    `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Page size (1-200)"`

@@ -467,6 +467,31 @@ func TestComponentExpansionCycleSafetyAndEarlierUnits(t *testing.T) {
 		t.Fatalf("direct added len = %d, want 3 (rad2, subK, topK); got %+v", len(resDirect.Added), resDirect.Added)
 	}
 
+	// 2b. Regression: direct expansion with [topK, subK] where topK -> subK -> rad3 must emit rad3 before subK.
+	deckDirectPair, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Direct Pair Deck"})
+	resDirectPair, err := f.svc.AddItems(ctx, f.owner.principal, deckDirectPair.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: topKPub, Note: "outer"},
+			{EntryID: subKPub, Note: "inner"},
+		},
+		IncludeComponents: collections.IncludeComponentsDirect,
+	})
+	if err != nil {
+		t.Fatalf("AddItems direct pair: %v", err)
+	}
+	wantDirectPair := []string{rad2Pub, rad3Pub, subKPub, topKPub}
+	if len(resDirectPair.Added) != len(wantDirectPair) {
+		t.Fatalf("direct pair added len = %d, want %d; got %+v", len(resDirectPair.Added), len(wantDirectPair), resDirectPair.Added)
+	}
+	for i, wantID := range wantDirectPair {
+		if resDirectPair.Added[i].EntryID != wantID {
+			t.Fatalf("direct pair order[%d] = %s, want %s (full=%+v)", i, resDirectPair.Added[i].EntryID, wantID, resDirectPair.Added)
+		}
+	}
+	if !resDirectPair.Added[1].AddedAsComponent || resDirectPair.Added[2].AddedAsComponent || resDirectPair.Added[3].AddedAsComponent {
+		t.Fatalf("direct pair AddedAsComponent flags unexpected: %+v", resDirectPair.Added)
+	}
+
 	// 3. skipEarlierUnits across 3 course units (skips earlier units, does NOT skip later units).
 	course, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Kind: authz.CollectionKindCourse, Title: "Course"})
 	u1, _ := f.svc.CreateUnit(ctx, f.owner.principal, course.ID, collections.CreateUnitInput{Title: "Unit 1"})

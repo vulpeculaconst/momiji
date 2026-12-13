@@ -73,13 +73,13 @@ func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter b
 		logger = slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
 
-	var limiter *auth.RateLimiter
+	var limiter collections.RateLimiter
 	if withLimiter {
-		var err error
-		limiter, err = auth.NewRateLimiter(nil)
+		rl, err := auth.NewRateLimiter(nil)
 		if err != nil {
 			t.Fatalf("auth.NewRateLimiter: %v", err)
 		}
+		limiter = rl
 	}
 
 	svc := collections.NewService(database, logger)
@@ -275,7 +275,8 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 }
 
 func TestHTTPWriteAndShareRateLimiting(t *testing.T) {
-	srv, fx := newHTTPTestEnv(t, nil)
+	var logBuf bytes.Buffer
+	srv, fx := newHTTPTestEnv(t, &logBuf)
 
 	// 1. Create a deck as owner, share with viewer so we can test unauthorized viewer on POST /members.
 	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"RL Course"}`, "owner-tok", "198.51.100.10:1111")
@@ -333,6 +334,10 @@ func TestHTTPWriteAndShareRateLimiting(t *testing.T) {
 	ipLimited := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+edDTO.ID+"/members", `{"username":"nobody_x","role":"viewer"}`, "editor-tok", "198.51.100.40:5555")
 	if ipLimited.Code != http.StatusTooManyRequests || ipLimited.Header().Get("Retry-After") == "" {
 		t.Fatalf("cross-user same-IP share = (%d, Retry-After=%q), want 429 + Retry-After", ipLimited.Code, ipLimited.Header().Get("Retry-After"))
+	}
+	logs := logBuf.String()
+	if !strings.Contains(logs, `"level":"WARN"`) || !strings.Contains(logs, "collections request rate limited") {
+		t.Fatalf("expected WarnContext rate limit log, got:\n%s", logs)
 	}
 }
 

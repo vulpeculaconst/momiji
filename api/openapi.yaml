@@ -4249,7 +4249,6 @@ paths:
             enum:
               - deck
               - course
-              - ""
             type: string
         - description: Search across title and description
           explode: false
@@ -4800,7 +4799,6 @@ paths:
             enum:
               - kanji
               - radical
-              - ""
             type: string
         - description: Search across notes, characters, slugs, and meanings
           explode: false

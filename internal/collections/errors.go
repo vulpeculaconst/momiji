@@ -55,15 +55,6 @@ var (
 	ErrMemberUserUnavailable = errors.New("collections: member user unavailable")
 )
 
-// RateLimitError indicates a per-user or per-IP rate limit was exceeded.
-type RateLimitError struct {
-	RetryAfterSeconds int
-}
-
-func (e *RateLimitError) Error() string {
-	return fmt.Sprintf("collections: rate limit exceeded (retry after %ds)", max(1, e.RetryAfterSeconds))
-}
-
 // ValidationIssue describes a single domain validation failure.
 type ValidationIssue struct {
 	Field  string

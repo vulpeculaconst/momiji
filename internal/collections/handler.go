@@ -5,26 +5,37 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/vulpeculaconst/momiji/internal/auth"
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
 
+// RateLimiter enforces per-user write and collection-share rate limits and resolves normalized client IPs.
+// Check methods return (0, true) when allowed or (retryAfter, false) when throttled.
+type RateLimiter interface {
+	ClientIP(remoteAddr, xForwardedFor string) string
+	CheckUserWrite(userPublicID string) (retryAfter time.Duration, allowed bool)
+	CheckCollectionShare(clientIP, userPublicID string) (retryAfter time.Duration, allowed bool)
+}
+
+var errHandlerRateLimited = errors.New("collections: rate limited")
+
 // Handler exposes HTTP JSON endpoints for /api/v1/collections*.
 type Handler struct {
 	service *Service
-	limiter *auth.RateLimiter
+	limiter RateLimiter
 	logger  *slog.Logger
 }
 
 // NewHandler constructs a collections Handler (nil-service and nil-limiter safe for OpenAPI export).
-func NewHandler(service *Service, limiter *auth.RateLimiter, logger *slog.Logger) *Handler {
+func NewHandler(service *Service, limiter RateLimiter, logger *slog.Logger) *Handler {
 	return &Handler{
 		service: service,
 		limiter: limiter,
@@ -327,8 +338,8 @@ func (h *Handler) listCollections(ctx context.Context, input *ListCollectionsInp
 
 func (h *Handler) createCollection(ctx context.Context, input *CreateCollectionInput) (*CreateCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "createCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "createCollection", actor); err != nil {
+		return nil, err
 	}
 	created, err := h.service.Create(ctx, actor, CreateInput{
 		Kind:        authz.CollectionKind(input.Body.Kind),
@@ -357,8 +368,8 @@ func (h *Handler) getCollection(ctx context.Context, input *GetCollectionInput) 
 
 func (h *Handler) patchCollection(ctx context.Context, input *PatchCollectionInput) (*PatchCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "patchCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollection", actor); err != nil {
+		return nil, err
 	}
 	updated, err := h.service.Patch(ctx, actor, input.CollectionID, PatchInput{
 		HasTitle:        input.Body.Title.Set,
@@ -384,8 +395,8 @@ func (h *Handler) patchCollection(ctx context.Context, input *PatchCollectionInp
 
 func (h *Handler) deleteCollection(ctx context.Context, input *DeleteCollectionInput) (*DeleteCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "deleteCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "deleteCollection", actor); err != nil {
+		return nil, err
 	}
 	if err := h.service.Delete(ctx, actor, input.CollectionID); err != nil {
 		return nil, h.mapError(ctx, "deleteCollection", err)
@@ -395,8 +406,8 @@ func (h *Handler) deleteCollection(ctx context.Context, input *DeleteCollectionI
 
 func (h *Handler) createCourseUnit(ctx context.Context, input *CreateCourseUnitInput) (*CreateCourseUnitOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "createCourseUnit", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "createCourseUnit", actor); err != nil {
+		return nil, err
 	}
 	created, err := h.service.CreateUnit(ctx, actor, input.CourseID, CreateUnitInput{
 		Title:       input.Body.Title,
@@ -413,8 +424,8 @@ func (h *Handler) createCourseUnit(ctx context.Context, input *CreateCourseUnitI
 
 func (h *Handler) reorderCourseUnits(ctx context.Context, input *ReorderCourseUnitsInput) (*ReorderOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "reorderCourseUnits", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "reorderCourseUnits", actor); err != nil {
+		return nil, err
 	}
 	total, err := h.service.ReorderUnits(ctx, actor, input.CourseID, input.Body.UnitIDs)
 	if err != nil {
@@ -456,8 +467,8 @@ func (h *Handler) listCollectionItems(ctx context.Context, input *ListCollection
 
 func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionItemsInput) (*AddCollectionItemsOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "addCollectionItems", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "addCollectionItems", actor); err != nil {
+		return nil, err
 	}
 	skipEarlier := true
 	if input.Body.SkipEarlierUnits != nil {
@@ -483,8 +494,8 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 
 func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectionItemInput) (*PatchCollectionItemOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "patchCollectionItem", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionItem", actor); err != nil {
+		return nil, err
 	}
 	updated, err := h.service.PatchItem(ctx, actor, input.CollectionID, input.EntryID, PatchItemInput{
 		Locale:       input.Locale,
@@ -505,8 +516,8 @@ func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectio
 
 func (h *Handler) removeCollectionItem(ctx context.Context, input *RemoveCollectionItemInput) (*struct{}, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "removeCollectionItem", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "removeCollectionItem", actor); err != nil {
+		return nil, err
 	}
 	if err := h.service.RemoveItem(ctx, actor, input.CollectionID, input.EntryID); err != nil {
 		return nil, h.mapError(ctx, "removeCollectionItem", err)
@@ -516,8 +527,8 @@ func (h *Handler) removeCollectionItem(ctx context.Context, input *RemoveCollect
 
 func (h *Handler) reorderCollectionItems(ctx context.Context, input *ReorderCollectionItemsInput) (*ReorderOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "reorderCollectionItems", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "reorderCollectionItems", actor); err != nil {
+		return nil, err
 	}
 	total, err := h.service.ReorderItems(ctx, actor, input.CollectionID, input.Body.EntryIDs)
 	if err != nil {
@@ -530,8 +541,8 @@ func (h *Handler) reorderCollectionItems(ctx context.Context, input *ReorderColl
 
 func (h *Handler) cloneCollection(ctx context.Context, input *CloneCollectionInput) (*CloneCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "cloneCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "cloneCollection", actor); err != nil {
+		return nil, err
 	}
 	includeNotes := true
 	if input.Body.IncludeNotes != nil {
@@ -553,8 +564,8 @@ func (h *Handler) cloneCollection(ctx context.Context, input *CloneCollectionInp
 
 func (h *Handler) subscribeCollection(ctx context.Context, input *CollectionPathInput) (*SubscribeCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "subscribeCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "subscribeCollection", actor); err != nil {
+		return nil, err
 	}
 	sub, err := h.service.Subscribe(ctx, actor, input.CollectionID)
 	if err != nil {
@@ -570,8 +581,8 @@ func (h *Handler) subscribeCollection(ctx context.Context, input *CollectionPath
 
 func (h *Handler) unsubscribeCollection(ctx context.Context, input *CollectionPathInput) (*struct{}, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "unsubscribeCollection", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "unsubscribeCollection", actor); err != nil {
+		return nil, err
 	}
 	if err := h.service.Unsubscribe(ctx, actor, input.CollectionID); err != nil {
 		return nil, h.mapError(ctx, "unsubscribeCollection", err)
@@ -603,13 +614,23 @@ func (h *Handler) addCollectionMember(ctx context.Context, input *AddCollectionM
 	}
 
 	clientIP := h.clientIP(ctx)
+	var rateLimited bool
+	var retryAfter time.Duration
 	added, err := h.service.AddMember(ctx, actor, input.CollectionID, AddMemberInput{
 		Username: input.Body.Username,
 		Role:     input.Body.Role,
 		ShareRateLimitFn: func() error {
-			return h.checkShareAndWriteLimit(clientIP, actor.PublicID)
+			if d, ok := h.checkShareAndWriteLimit(clientIP, actor.PublicID); !ok {
+				rateLimited = true
+				retryAfter = d
+				return errHandlerRateLimited
+			}
+			return nil
 		},
 	})
+	if rateLimited {
+		return nil, h.rateLimitedError(ctx, "addCollectionMember", retryAfter)
+	}
 	if err != nil {
 		return nil, h.mapError(ctx, "addCollectionMember", err)
 	}
@@ -621,8 +642,8 @@ func (h *Handler) addCollectionMember(ctx context.Context, input *AddCollectionM
 
 func (h *Handler) patchCollectionMember(ctx context.Context, input *PatchCollectionMemberInput) (*PatchCollectionMemberOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "patchCollectionMember", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionMember", actor); err != nil {
+		return nil, err
 	}
 	updated, err := h.service.PatchMemberRole(ctx, actor, input.CollectionID, input.UserID, input.Body.Role)
 	if err != nil {
@@ -635,8 +656,8 @@ func (h *Handler) patchCollectionMember(ctx context.Context, input *PatchCollect
 
 func (h *Handler) removeCollectionMember(ctx context.Context, input *RemoveCollectionMemberInput) (*struct{}, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.checkAuthAndWriteLimit(actor); err != nil {
-		return nil, h.mapError(ctx, "removeCollectionMember", err)
+	if err := h.authorizeAndRateLimitWrite(ctx, "removeCollectionMember", actor); err != nil {
+		return nil, err
 	}
 	if err := h.service.RemoveMember(ctx, actor, input.CollectionID, input.UserID); err != nil {
 		return nil, h.mapError(ctx, "removeCollectionMember", err)
@@ -651,49 +672,47 @@ func (h *Handler) clientIP(ctx context.Context) string {
 	return h.limiter.ClientIP(server.RemoteAddrFromContext(ctx), server.ForwardedForFromContext(ctx))
 }
 
-func (h *Handler) checkAuthAndWriteLimit(actor authz.Principal) error {
+func (h *Handler) authorizeAndRateLimitWrite(ctx context.Context, op string, actor authz.Principal) error {
 	if err := authz.RequireAuthenticated(actor); err != nil {
-		return err
+		return h.mapError(ctx, op, err)
 	}
 	if h.limiter != nil {
-		return h.limiter.AllowUserWrite(actor.PublicID)
+		if retryAfter, ok := h.limiter.CheckUserWrite(actor.PublicID); !ok {
+			return h.rateLimitedError(ctx, op, retryAfter)
+		}
 	}
 	return nil
 }
 
-func (h *Handler) checkShareAndWriteLimit(clientIP, userPublicID string) error {
+func (h *Handler) checkShareAndWriteLimit(clientIP, userPublicID string) (time.Duration, bool) {
 	if h.limiter == nil {
-		return nil
+		return 0, true
 	}
-	if err := h.limiter.AllowUserWrite(userPublicID); err != nil {
-		return err
+	if retryAfter, ok := h.limiter.CheckUserWrite(userPublicID); !ok {
+		return retryAfter, false
 	}
-	return h.limiter.AllowCollectionShare(clientIP, userPublicID)
+	return h.limiter.CheckCollectionShare(clientIP, userPublicID)
+}
+
+func (h *Handler) rateLimitedError(ctx context.Context, op string, retryAfter time.Duration) error {
+	retrySec := max(1, int(math.Ceil(retryAfter.Seconds())))
+	h.logger.WarnContext(ctx, "collections request rate limited",
+		slog.String("operation", op),
+		slog.Int("retry_after_seconds", retrySec),
+	)
+	apiErr := apierr.New(
+		http.StatusTooManyRequests,
+		"rate_limited",
+		"Too many requests. Please try again later.",
+	).WithRequestID(server.RequestIDFromContext(ctx))
+	return huma.ErrorWithHeaders(apiErr, http.Header{
+		"Retry-After": {strconv.Itoa(retrySec)},
+	})
 }
 
 func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 	reqID := server.RequestIDFromContext(ctx)
 
-	if authRL, ok := errors.AsType[*auth.RateLimitError](err); ok {
-		apiErr := apierr.New(
-			http.StatusTooManyRequests,
-			"rate_limited",
-			"Too many requests. Please try again later.",
-		).WithRequestID(reqID)
-		return huma.ErrorWithHeaders(apiErr, http.Header{
-			"Retry-After": {strconv.Itoa(max(1, authRL.RetryAfterSeconds))},
-		})
-	}
-	if rlErr, ok := errors.AsType[*RateLimitError](err); ok {
-		apiErr := apierr.New(
-			http.StatusTooManyRequests,
-			"rate_limited",
-			"Too many requests. Please try again later.",
-		).WithRequestID(reqID)
-		return huma.ErrorWithHeaders(apiErr, http.Header{
-			"Retry-After": {strconv.Itoa(max(1, rlErr.RetryAfterSeconds))},
-		})
-	}
 	if valErr, ok := errors.AsType[*ValidationError](err); ok {
 		issues := make([]apierr.ValidationIssue, 0, len(valErr.Issues))
 		for _, iss := range valErr.Issues {
@@ -787,20 +806,15 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 }
 
 func (h *Handler) logRejection(ctx context.Context, op string, apiErr *apierr.APIError) *apierr.APIError {
-	if len(apiErr.Issues) > 0 {
-		h.logger.DebugContext(ctx, "collections request rejected",
-			slog.String("operation", op),
-			slog.String("code", apiErr.Code),
-			slog.Int("status", apiErr.GetStatus()),
-			slog.Int("issue_count", len(apiErr.Issues)),
-		)
-	} else {
-		h.logger.DebugContext(ctx, "collections request rejected",
-			slog.String("operation", op),
-			slog.String("code", apiErr.Code),
-			slog.Int("status", apiErr.GetStatus()),
-		)
+	attrs := []slog.Attr{
+		slog.String("operation", op),
+		slog.String("code", apiErr.Code),
+		slog.Int("status", apiErr.GetStatus()),
 	}
+	if len(apiErr.Issues) > 0 {
+		attrs = append(attrs, slog.Int("issue_count", len(apiErr.Issues)))
+	}
+	h.logger.LogAttrs(ctx, slog.LevelDebug, "collections request rejected", attrs...)
 	return apiErr
 }
 

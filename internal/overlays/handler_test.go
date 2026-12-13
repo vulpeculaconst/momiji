@@ -67,12 +67,13 @@ func newOverlayTestServer(t *testing.T, withLimiter bool) (http.Handler, *db.DB,
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	var limiter *auth.RateLimiter
+	var limiter overlays.WriteRateLimiter
 	if withLimiter {
-		limiter, err = auth.NewRateLimiter(nil)
+		rl, err := auth.NewRateLimiter(nil)
 		if err != nil {
 			t.Fatalf("auth.NewRateLimiter: %v", err)
 		}
+		limiter = rl
 	}
 
 	h := overlays.NewHandler(overlays.NewService(database, logger), limiter, logger)
@@ -267,7 +268,7 @@ func TestHandlerValidationNullRejectionAndRateLimit(t *testing.T) {
 		t.Fatalf("radical PATCH = %d, want 422; body=%s", radErrRec.Code, radErrRec.Body.String())
 	}
 
-	// Write rate limit: AllowUserWrite allows burst 10, rejects 11th with 429 rate_limit_exceeded + Retry-After.
+	// Write rate limit: CheckUserWrite allows burst 10, rejects 11th with 429 rate_limited + Retry-After.
 	for i := range 10 {
 		rec := doReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k.publicID, map[string]any{
 			"bookmarked":   i%2 == 0,
@@ -283,8 +284,8 @@ func TestHandlerValidationNullRejectionAndRateLimit(t *testing.T) {
 		t.Fatalf("11th write = %d, want 429; body=%s", rlRec.Code, rlRec.Body.String())
 	}
 	var rlErrResp apiErrorResp
-	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErrResp); err != nil || rlErrResp.Code != "rate_limit_exceeded" {
-		t.Fatalf("rate limit error = (%+v, %v), want code=rate_limit_exceeded", rlErrResp, err)
+	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErrResp); err != nil || rlErrResp.Code != "rate_limited" {
+		t.Fatalf("rate limit error = (%+v, %v), want code=rate_limited", rlErrResp, err)
 	}
 	retryAfter, err := strconv.Atoi(rlRec.Header().Get("Retry-After"))
 	if err != nil || retryAfter < 1 {

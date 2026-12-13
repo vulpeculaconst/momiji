@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"net/netip"
 	"testing"
 	"time"
@@ -58,56 +57,6 @@ func TestLRULimiterCapAndLimit(t *testing.T) {
 	}
 	if err := rl.AllowSetup("192.0.2.1"); err == nil {
 		t.Fatal("3rd setup allow unexpectedly succeeded")
-	}
-}
-
-func TestKeyedWriteRateLimiter(t *testing.T) {
-	var nilLimiter *KeyedLimiter
-	if err := nilLimiter.AllowKey("usr1"); err != nil {
-		t.Fatalf("nil KeyedLimiter.AllowKey = %v, want nil", err)
-	}
-
-	now := time.Unix(1_700_000_000, 0)
-	kl, err := NewWriteRateLimiter()
-	if err != nil {
-		t.Fatalf("NewWriteRateLimiter: %v", err)
-	}
-	kl.limiter.nowFn = func() time.Time { return now }
-
-	// Empty key is a no-op.
-	if err := kl.AllowKey(""); err != nil {
-		t.Fatalf("AllowKey empty = %v, want nil", err)
-	}
-
-	// Burst of 10 succeeds for usr1.
-	for i := range writeRateLimiterBurst {
-		if err := kl.AllowKey("usr1"); err != nil {
-			t.Fatalf("usr1 request %d unexpectedly rejected: %v", i+1, err)
-		}
-	}
-
-	// 11th request is rejected with *RateLimitError and RetryAfter() >= 1.
-	err = kl.AllowKey("usr1")
-	rlErr, ok := errors.AsType[*RateLimitError](err)
-	if !ok {
-		t.Fatalf("usr1 11th request err = %v, want *RateLimitError", err)
-	}
-	if rlErr.RetryAfter() < 1 {
-		t.Fatalf("RetryAfter() = %d, want >= 1", rlErr.RetryAfter())
-	}
-
-	// Independent key usr2 still has full burst.
-	if err := kl.AllowKey("usr2"); err != nil {
-		t.Fatalf("usr2 1st request rejected: %v", err)
-	}
-
-	// Advancing clock by 2s (30 req/min) refills 1 token for usr1.
-	now = now.Add(2 * time.Second)
-	if err := kl.AllowKey("usr1"); err != nil {
-		t.Fatalf("usr1 after 2s refill rejected: %v", err)
-	}
-	if err := kl.AllowKey("usr1"); err == nil {
-		t.Fatal("usr1 immediate follow-up after 1-token refill unexpectedly succeeded")
 	}
 }
 

@@ -4,26 +4,33 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/vulpeculaconst/momiji/internal/auth"
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
 
+// WriteRateLimiter enforces per-user mutation rate limits.
+// It returns (0, true) when allowed or (retryAfter, false) when throttled.
+type WriteRateLimiter interface {
+	CheckUserWrite(userPublicID string) (retryAfter time.Duration, allowed bool)
+}
+
 // Handler exposes HTTP JSON endpoints for the private per-user overlays vertical slice.
 type Handler struct {
 	service *Service
-	limiter *auth.RateLimiter
+	limiter WriteRateLimiter
 	logger  *slog.Logger
 }
 
 // NewHandler constructs an overlays Handler (nil-service and nil-limiter safe for OpenAPI export).
-func NewHandler(service *Service, limiter *auth.RateLimiter, logger *slog.Logger) *Handler {
+func NewHandler(service *Service, limiter WriteRateLimiter, logger *slog.Logger) *Handler {
 	return &Handler{
 		service: service,
 		limiter: limiter,
@@ -269,11 +276,27 @@ func (h *Handler) authorizeAndRateLimitWrite(ctx context.Context, op string, act
 		return h.mapError(ctx, op, err)
 	}
 	if h.limiter != nil {
-		if err := h.limiter.AllowUserWrite(actor.PublicID); err != nil {
-			return h.mapError(ctx, op, err)
+		if retryAfter, ok := h.limiter.CheckUserWrite(actor.PublicID); !ok {
+			return h.rateLimitedError(ctx, op, retryAfter)
 		}
 	}
 	return nil
+}
+
+func (h *Handler) rateLimitedError(ctx context.Context, op string, retryAfter time.Duration) error {
+	retrySec := max(1, int(math.Ceil(retryAfter.Seconds())))
+	h.logger.WarnContext(ctx, "overlay write rate limited",
+		slog.String("operation", op),
+		slog.Int("retry_after_seconds", retrySec),
+	)
+	apiErr := apierr.New(
+		http.StatusTooManyRequests,
+		"rate_limited",
+		"Too many requests. Please try again later.",
+	).WithRequestID(server.RequestIDFromContext(ctx))
+	return huma.ErrorWithHeaders(apiErr, http.Header{
+		"Retry-After": {strconv.Itoa(retrySec)},
+	})
 }
 
 func (h *Handler) logOverlayWrite(ctx context.Context, op string, updated Overlay) {
@@ -316,22 +339,6 @@ func validatePatchNonNullFields(b PatchOverlayBody) []apierr.ValidationIssue {
 
 func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 	reqID := server.RequestIDFromContext(ctx)
-
-	if rlErr, ok := errors.AsType[*auth.RateLimitError](err); ok {
-		retryAfter := max(1, rlErr.RetryAfter())
-		h.logger.WarnContext(ctx, "overlay write rate limited",
-			slog.String("operation", op),
-			slog.Int("retry_after_seconds", retryAfter),
-		)
-		apiErr := apierr.New(
-			http.StatusTooManyRequests,
-			"rate_limit_exceeded",
-			"Too many requests. Please try again later.",
-		).WithRequestID(reqID)
-		return huma.ErrorWithHeaders(apiErr, http.Header{
-			"Retry-After": {strconv.Itoa(retryAfter)},
-		})
-	}
 
 	var apiErr *apierr.APIError
 	if valErr, ok := errors.AsType[*ValidationError](err); ok {
@@ -392,20 +399,15 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 }
 
 func (h *Handler) logRejection(ctx context.Context, op string, apiErr *apierr.APIError) {
-	if len(apiErr.Issues) > 0 {
-		h.logger.DebugContext(ctx, "overlay request rejected",
-			slog.String("operation", op),
-			slog.String("code", apiErr.Code),
-			slog.Int("status", apiErr.GetStatus()),
-			slog.Int("issue_count", len(apiErr.Issues)),
-		)
-		return
-	}
-	h.logger.DebugContext(ctx, "overlay request rejected",
+	attrs := []slog.Attr{
 		slog.String("operation", op),
 		slog.String("code", apiErr.Code),
 		slog.Int("status", apiErr.GetStatus()),
-	)
+	}
+	if len(apiErr.Issues) > 0 {
+		attrs = append(attrs, slog.Int("issue_count", len(apiErr.Issues)))
+	}
+	h.logger.LogAttrs(ctx, slog.LevelDebug, "overlay request rejected", attrs...)
 }
 
 func (h *Handler) internalError(ctx context.Context, op string, err error) error {

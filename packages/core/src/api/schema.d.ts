@@ -4032,7 +4032,7 @@ export interface operations {
                 /** @description Listing scope */
                 scope?: "mine" | "shared" | "subscribed" | "published" | "accessible";
                 /** @description Optional root collection kind filter */
-                kind?: "deck" | "course" | "";
+                kind?: "deck" | "course";
                 /** @description Search across title and description */
                 q?: string;
                 /** @description Optional lexicon entry public ID to annotate containsEntry */
@@ -4655,7 +4655,7 @@ export interface operations {
                 /** @description Display locale */
                 locale?: "en" | "de";
                 /** @description Optional lexicon entry kind filter */
-                kind?: "kanji" | "radical" | "";
+                kind?: "kanji" | "radical";
                 /** @description Search across notes, characters, slugs, and meanings */
                 q?: string;
                 /** @description Opaque keyset pagination cursor */

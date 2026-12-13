@@ -142,8 +142,8 @@ func expandComponentClosure(
 	emittedIdx := make(map[int64]int, len(discovered))
 	ordered := make([]expandedCandidate, 0, len(discovered))
 
-	var visit func(id int64, depth int)
-	visit = func(id int64, depth int) {
+	var visit func(id int64)
+	visit = func(id int64) {
 		if _, ok := emittedIdx[id]; ok {
 			return
 		}
@@ -151,10 +151,8 @@ func expandComponentClosure(
 			return
 		}
 		inStack[id] = true
-		if depth < maxDepth {
-			for _, childID := range childrenOf[id] {
-				visit(childID, depth+1)
-			}
+		for _, childID := range childrenOf[id] {
+			visit(childID)
 		}
 		delete(inStack, id)
 		emittedIdx[id] = len(ordered)
@@ -165,7 +163,7 @@ func expandComponentClosure(
 	}
 
 	for _, t := range submitted {
-		visit(t.EntryID, 0)
+		visit(t.EntryID)
 		idx := emittedIdx[t.EntryID]
 		ordered[idx].AddedAsComponent = false
 		ordered[idx].Note = t.Note
