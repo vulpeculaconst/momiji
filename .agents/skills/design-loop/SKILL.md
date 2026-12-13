@@ -33,7 +33,9 @@ Preview the mock variants in a real browser via the `browser` subagent (serving 
   - Zero purple/blue SaaS gradients, glassmorphism, neon glow, emoji icons, or fake stats cards?
 - **Mandatory SVG & Icon Verification** (never promote blind one-shot SVGs):
   - Inspect every new or modified SVG rendered in real Chromium (`browser` subagent) at **actual UI sizes (`16px`, `18px`)** and **magnified (`48px`)** in both Light and Dark mode before promoting.
+  - For carved/stamped marks (e.g., hanko seals), render binary `100%` ink vs `0%` paper void using compound `fill-rule="evenodd"` cutouts (never darker secondary vein fills), keeping non-cutout stems in a separate `<path>` if boundaries sit near each other.
   - Follow [`docs/design/SVG_WORKFLOW_EVAL.md`](../../docs/design/SVG_WORKFLOW_EVAL.md) to pick the right pipeline per graphic type (`lucide-react` behind `Icon.tsx` for standard single-tone UI glyphs, parametric Node.js script + render loop for geometric diagram families, alpha-matted rasters for painterly vignettes).
+- **Pair `impeccable` Reference Checks**: Run `.agent/skills/impeccable/scripts/impeccable detect --json web/src/features web/src/ui web/src/styles` and critique against `.agent/skills/impeccable/reference/{craft-floor,critique,audit}.md` before locking UI specs or signing off visual polish.
 
 ## Step 4: Iterate & Lock In with the User
 
@@ -52,3 +54,4 @@ make generate
 make build
 make check
 ```
+6. Verify live built assets under strict CSP (`style-src 'self'; worker-src 'self'`) in headless Chromium: confirm zero console errors, zero CSP violations, unclipped Top-Layer `popover="auto"` menus inside `<dialog>`, `0px` vertical input reflow, and `prefers-reduced-motion` safety on animations.

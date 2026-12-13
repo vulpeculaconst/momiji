@@ -18,17 +18,26 @@ Read [`docs/architecture/FRONTEND.md`](../../docs/architecture/FRONTEND.md) and 
 
 - Target **`Baseline 2024 / Newly available`** with graceful progressive enhancement (`@supports` fallbacks, `popover` fallback), and comply with `biome.json` (`make check`) import-boundary rules.
 - Reach for native HTML first (`<dialog>`, `popover="manual"`, `<details>`, `<ruby>`, `<time>`).
+- **Reuse `web/src/ui/` Idiomatic React 19 Primitives First**: Build and reuse compound primitives (`FormField`, `Popover`, `ModalDialog.Body`/`Footer`, `ConfirmDialog`, `Tabs`, `ThemedSelect`, `SegmentedControl`, `TokenChipInput`, `UserAvatar`, `BookmarkButton`) via React Context + subcomponents + direct React 19 `ref` forwarding (zero `cloneElement` magic). Never ship raw OS `<select>`, native radio groups, or unrounded hand-rolled tab buttons.
 - Add `react-aria-components` only when native HTML falls short (searchable comboboxes, roving-focus filter strips, complex IME-safe listboxes). Never add opinionated styled UI libraries that fight Tatsutagawa Folio tokens.
 - Prefer bespoke editorial lists and Kanji/radical tile grids with filter chips over spreadsheet data tables.
 - Guard all global study keyboard shortcuts against Japanese IME composition (`event.isComposing || event.keyCode === 229 || event.defaultPrevented`).
 
-## 3. Strict CSP, Assets & Offline PWA Rules
+## 3. State, Validation, Focus & Testing Guardrails
+
+- **TanStack Query `useEffect` + `mutation.reset()` Loop Guard**: Never pass an unstable inline fallback (`query.data?.items ?? []`) into a `useEffect` that calls `mutation.reset()` (v5 notifies observers and triggers `Maximum update depth exceeded` render loops and test hangs). Use module-level `EMPTY_*` constants and gate dialog resets on `open: true -> false` transition refs (`wasOpenRef`).
+- **Inline Validation & Banner Suppression**: Wire field errors with `role="alert"` (`FormField.Error`, `FieldErrorText`, `CollectionFieldError`) and omit/return `null` from top-level `"Please check the highlighted fields."` banners when every `422 validation.failed` issue is already highlighted inline.
+- **Zero-Reflow Clear & Focus Handoff**: Pin per-field clear controls inside fields without shifting layout (`FormField.Input`/`Textarea` inset `×`; trailing `Clear` text inside `TokenChipInput` to avoid duplicate-`×` ambiguity). When a mode toggle unmounts its trigger (`Edit` ↔ `Save`/`Cancel`, `Manage readings` ↔ `Done`), restore focus explicitly via a user-triggered ref guard.
+- **Colocated Tests**: Co-locate `*.test.tsx` beside every `web/src/ui/<Component>/` primitive and `web/src/features/<feature>/` slice; keep `web/src/__tests__/` strictly for test setup and stubs (`setup.ts`, `pwa-register-stub.ts`).
+
+## 4. Strict CSP, Assets & Offline PWA Rules
 
 - **Zero inline scripts**: Pre-paint FOUC theme initialization lives in external `web/public/theme-init.js`.
+- **Zero inline `style=` props (`style-src 'self'`)**: Never pass JSX `style={...}` or assign `cssText`; compute dynamic coordinates (Top-Layer fallback positioning, range slider track progress) strictly via individual CSSOM `el.style.setProperty(...)` calls or Canvas 2D, and guard animations (`momijiBurst`) with user-intent checks + `prefers-reduced-motion`.
 - **Icons & Colocated CSS**: Import standalone `.svg` files from `web/src/icons/*.svg` via `Icon` (`web/src/ui/Icon/Icon.tsx`)—zero emoji UI icons. Global cascade order/tokens live in `web/src/styles/`; colocate component & feature `.css` files next to their TSX files wrapped in `@layer components { ... }`.
 - **Fonts & Service Worker**: Never add `.woff`/`.woff2` font chunks to Workbox `globPatterns` precache (which would cache 200+ CJK subsets on install). Rely on `vite.config.ts`'s `CacheFirst` `runtimeCaching` rule and keep `navigateFallbackDenylist` excluding `/^\/api(?:\/|$)/` and `/^\/healthz$/`.
 
-## 4. Verification
+## 5. Verification
 
 ```bash
 make check
