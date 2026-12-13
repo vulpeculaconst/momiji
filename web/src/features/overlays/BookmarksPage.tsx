@@ -135,6 +135,14 @@ export function BookmarksPage() {
     [t],
   );
 
+  const isEmpty = !overlaysQuery.isPending && !overlaysQuery.isError && items.length === 0;
+  const emptyTitle = hasActiveFilters
+    ? t("bookmarks_page.empty_filtered_title")
+    : t("bookmarks_page.empty_title");
+  const emptyBody = hasActiveFilters
+    ? t("bookmarks_page.empty_filtered_body")
+    : t("bookmarks_page.empty_body");
+
   return (
     <section className="bookmarks-page" aria-labelledby={headingId}>
       <header className="bookmarks-head">
@@ -263,20 +271,16 @@ export function BookmarksPage() {
         </p>
       )}
 
-      {!overlaysQuery.isPending && !overlaysQuery.isError && items.length === 0 && (
-        <section className="bookmarks-empty" aria-live="polite">
-          <Icon name="bookmark-hanko-empty" className="bookmarks-empty-hanko" />
-          <div className="bookmarks-empty-copy">
-            <h2>
-              {hasActiveFilters
-                ? t("bookmarks_page.empty_filtered_title")
-                : t("bookmarks_page.empty_title")}
-            </h2>
-            <p className="prose">
-              {hasActiveFilters
-                ? t("bookmarks_page.empty_filtered_body")
-                : t("bookmarks_page.empty_body")}
-            </p>
+      {isEmpty && (
+        <section className="bookmarks-empty-state" aria-label={emptyTitle} aria-live="polite">
+          <div className="bookmarks-empty-top">
+            <Icon name="bookmark-hanko-empty" className="bookmarks-empty-hanko" />
+            <div className="bookmarks-empty-copy">
+              <h2>{emptyTitle}</h2>
+              <p className="prose">{emptyBody}</p>
+            </div>
+          </div>
+          <div className="bookmarks-empty-actions">
             {hasActiveFilters ? (
               <button type="button" className="btn btn-secondary" onClick={clearFilters}>
                 {t("bookmarks_page.clear_filters")}

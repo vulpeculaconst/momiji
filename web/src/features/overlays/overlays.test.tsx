@@ -300,18 +300,24 @@ describe("Overlays & Bookmarks UI", () => {
     const clearFilterBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(clearFilterBtn).toHaveTextContent("Clear");
 
-    // Empty state renders 72px bookmark-hanko-empty illustration to the left of copy and Browse lexicon CTA
+    // Empty state renders 76px bookmark-hanko-empty illustration in .bookmarks-empty-top left of copy and actions underneath
     cleanup();
     emptyMode = true;
     const emptyRender = await renderWithAuth("/bookmarks");
     expect(
       await screen.findByRole("heading", { name: "No bookmarks or notes yet" }),
     ).toBeInTheDocument();
-    const emptySection = emptyRender.container.querySelector("section.bookmarks-empty");
-    const emptyIcon = emptySection?.querySelector("svg.bookmarks-empty-hanko");
-    const emptyCopy = emptySection?.querySelector(".bookmarks-empty-copy");
+    const emptySection = emptyRender.container.querySelector("section.bookmarks-empty-state");
+    const emptyTop = emptySection?.querySelector(".bookmarks-empty-top");
+    const emptyIcon = emptyTop?.querySelector("svg.bookmarks-empty-hanko");
+    const emptyCopy = emptyTop?.querySelector(".bookmarks-empty-copy");
+    const emptyActions = emptySection?.querySelector(".bookmarks-empty-actions");
+    expect(emptySection).toBeInTheDocument();
+    expect(emptyTop).toBeInTheDocument();
     expect(emptyIcon).toBeInTheDocument();
+    expect(emptyIcon).toHaveAttribute("viewBox", "0 0 80 80");
     expect(emptyCopy).toBeInTheDocument();
+    expect(emptyActions).toBeInTheDocument();
     expect(
       Boolean(
         emptyIcon &&
@@ -319,10 +325,16 @@ describe("Overlays & Bookmarks UI", () => {
           emptyIcon.compareDocumentPosition(emptyCopy) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(screen.getByRole("link", { name: "Browse lexicon" })).toHaveAttribute(
-      "href",
-      "/lexicon/kanji",
-    );
+    expect(
+      Boolean(
+        emptyTop &&
+          emptyActions &&
+          emptyTop.compareDocumentPosition(emptyActions) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    const browseLink = screen.getByRole("link", { name: "Browse lexicon" });
+    expect(browseLink).toHaveAttribute("href", "/lexicon/kanji");
+    expect(emptyActions?.contains(browseLink)).toBe(true);
   });
 
   it("supports local per-section editing on KanjiDetailPage (synonyms under h1, decoupled Manage readings, scoped Clear notes)", async () => {

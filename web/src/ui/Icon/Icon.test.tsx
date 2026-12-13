@@ -23,7 +23,7 @@ describe("Icon", () => {
     expect(svgs[0]).toHaveClass("icon-sm");
 
     const labeled = screen.getByRole("img", { name: "No bookmarks" });
-    expect(labeled).toHaveAttribute("viewBox", "0 0 72 72");
+    expect(labeled).toHaveAttribute("viewBox", "0 0 80 80");
     expect(labeled).not.toHaveAttribute("aria-hidden");
   });
 });
