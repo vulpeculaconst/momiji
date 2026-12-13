@@ -9,6 +9,7 @@ import { apiClient } from "../../lib/api";
 import { Icon } from "../../ui";
 import { RadicalEmblem } from "./components";
 import {
+  getPositionIconName,
   useCurrentLocale,
   useDocumentTitle,
   useLexiconErrorMessage,
@@ -149,11 +150,15 @@ export function RadicalDetailPage() {
                   {radical.positions.length === 0 ? (
                     <span className="loading-indicator">{t("radical_detail.positions_empty")}</span>
                   ) : (
-                    radical.positions.map((pos) => (
-                      <span key={pos} className="badge">
-                        {formatPosition(pos)}
-                      </span>
-                    ))
+                    radical.positions.map((pos) => {
+                      const posIcon = getPositionIconName(pos);
+                      return (
+                        <span key={pos} className="badge">
+                          {posIcon && <Icon name={posIcon} className="icon-sm" />}
+                          <span>{formatPosition(pos)}</span>
+                        </span>
+                      );
+                    })
                   )}
                 </dd>
               </div>

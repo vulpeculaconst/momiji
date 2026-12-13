@@ -34,7 +34,7 @@
     "min_strokes_label": "Min. Striche",
     "max_strokes_label": "Max. Striche",
     "exact_strokes_label": "Exakte Strichzahl",
-    "composition_label": "Bildungstyp (Rikusho)",
+    "composition_label": "Bildungstyp",
     "position_label": "Strukturposition",
     "kangxi_only_label": "Nur 214 Kangxi-Radikale",
     "kangxi_number_label": "Kangxi-Nummer",
@@ -72,12 +72,12 @@
     "short_secondary": "Sek."
   },
   "composition": {
-    "pictograph": "Piktogramm (Shōkei)",
-    "ideograph": "Einfaches Ideogramm (Shiji)",
-    "compound_ideograph": "Zusammengesetztes Ideogramm (Kaii)",
-    "phono_semantic": "Phonosemantisch (Keisei)",
-    "derivative": "Abgeleitet (Tenchū)",
-    "borrowing": "Entlehnung (Kasha)"
+    "pictograph": "Piktogramm",
+    "ideograph": "Einfaches Ideogramm",
+    "compound_ideograph": "Zusammengesetztes Ideogramm",
+    "phono_semantic": "Phonosemantisch",
+    "derivative": "Abgeleitet",
+    "borrowing": "Entlehnung"
   },
   "sort": {
     "id": "Indexreihenfolge",
@@ -86,19 +86,19 @@
     "frequency": "Häufigkeit"
   },
   "positions": {
-    "hen": "Links (Hen)",
-    "tsukuri": "Rechts (Tsukuri)",
-    "kanmuri": "Oben (Kanmuri)",
-    "ashi": "Unten (Ashi)",
-    "tare": "Oben-links (Tare)",
-    "nyou": "Unten-links (Nyō)",
-    "kamae": "Umrahmung (Kamae)",
+    "hen": "Links",
+    "tsukuri": "Rechts",
+    "kanmuri": "Oben",
+    "ashi": "Unten",
+    "tare": "Oben-links",
+    "nyou": "Unten-links",
+    "kamae": "Umrahmung",
     "inside": "Innen",
     "standalone": "Eigenständig"
   },
   "roles": {
     "semantic": "Semantisch",
-    "phonetic": "Phonetisch (形声)",
+    "phonetic": "Phonetisch",
     "component": "Bestandteil"
   },
   "kanji_detail": {

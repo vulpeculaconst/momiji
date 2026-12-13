@@ -425,16 +425,16 @@ describe("Lexicon Browser", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Joyo Grade" }));
     fireEvent.click(screen.getByRole("option", { name: "Secondary (Joyo)" }));
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Composition (Rikusho)" }));
-    const compListbox = screen.getByRole("listbox", { name: "Composition (Rikusho)" });
+    fireEvent.click(screen.getByRole("combobox", { name: "Composition" }));
+    const compListbox = screen.getByRole("listbox", { name: "Composition" });
     expect(compListbox).toHaveAttribute("data-placement", "bottom");
     for (const label of [
-      "Pictograph (Shokei)",
-      "Simple Ideograph (Shiji)",
-      "Compound Ideograph (Kaii)",
-      "Phono-Semantic (Keisei)",
-      "Derivative (Tenchu)",
-      "Phonetic Loan (Kasha)",
+      "Pictograph",
+      "Simple Ideograph",
+      "Compound Ideograph",
+      "Phono-Semantic",
+      "Derivative",
+      "Phonetic Loan",
     ]) {
       const opt = within(compListbox).getByRole("option", { name: label });
       expect(opt.querySelector("svg.themed-select-option-icon")).toBeInTheDocument();
@@ -444,10 +444,10 @@ describe("Lexicon Browser", () => {
         .getByRole("option", { name: "Any" })
         .querySelector("svg.themed-select-option-icon"),
     ).toBeNull();
-    fireEvent.click(within(compListbox).getByRole("option", { name: "Phono-Semantic (Keisei)" }));
+    fireEvent.click(within(compListbox).getByRole("option", { name: "Phono-Semantic" }));
     expect(
       screen
-        .getByRole("combobox", { name: "Composition (Rikusho)" })
+        .getByRole("combobox", { name: "Composition" })
         .querySelector("svg.themed-select-leading-icon"),
     ).toBeInTheDocument();
 
@@ -552,7 +552,7 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
   });
 
-  it("renders KanjiDetailPage with readings, 形声 phonetic link, used-in preview, and no font toggle", async () => {
+  it("renders KanjiDetailPage with readings, phonetic link, used-in preview, and no font toggle", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -601,14 +601,20 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("おと")).toBeInTheDocument();
 
     // Rikusho composition metadata chip renders matching Rikusho icon.
-    const compositionChip = screen.getByText("Phono-Semantic (Keisei)").closest(".chip");
+    const compositionChip = screen.getByText("Phono-Semantic").closest(".chip");
     expect(compositionChip).not.toBeNull();
     expect(compositionChip?.querySelector("svg.icon")).toBeInTheDocument();
 
-    // Phonetic 形声 chip & quick filter link.
-    expect(screen.getByText("Phonetic (形声)")).toBeInTheDocument();
+    // Phonetic chip & quick filter link.
+    expect(screen.getByText("Phonetic")).toBeInTheDocument();
     const phoneticFilterLink = screen.getByRole("link", { name: "Kanji with this phonetic" });
     expect(phoneticFilterLink).toHaveAttribute("href", "/lexicon/kanji?phoneticId=k_kyo");
+
+    // Component position badges include position diagram SVGs.
+    const kanmuriBadge = screen.getByText("Top").closest(".badge");
+    expect(kanmuriBadge?.querySelector("svg.icon")).toBeInTheDocument();
+    const ashiBadge = screen.getByText("Bottom").closest(".badge");
+    expect(ashiBadge?.querySelector("svg.icon")).toBeInTheDocument();
 
     // Used-in preview.
     expect(await screen.findByText("banquet")).toBeInTheDocument();
@@ -693,12 +699,26 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
 
+    // Radical rows render position icons next to position labels.
+    const henRowItem = within(screen.getByRole("list"))
+      .getByText("Left")
+      .closest(".radical-row-position-item");
+    expect(henRowItem?.querySelector("svg.icon")).toBeInTheDocument();
+
     const kangxiCheck = screen.getByRole("checkbox", { name: "Kangxi 214 only" });
     fireEvent.click(kangxiCheck);
 
     fireEvent.click(screen.getByText("More filters"));
     fireEvent.click(screen.getByRole("combobox", { name: "Structural Position" }));
-    fireEvent.click(screen.getByRole("option", { name: "Left (Hen)" }));
+    const henOption = screen.getByRole("option", { name: "Left" });
+    expect(henOption.querySelector("svg.themed-select-option-icon")).toBeInTheDocument();
+
+    const anyOption = screen.getByRole("option", { name: "Any" });
+    const checkSvg = anyOption.querySelector("svg.themed-select-check");
+    expect(checkSvg).toBeInTheDocument();
+    expect(checkSvg?.querySelectorAll("path").length).toBe(1);
+
+    fireEvent.click(henOption);
 
     await waitFor(() => {
       expect(
@@ -752,6 +772,8 @@ describe("Lexicon Browser", () => {
 
     expect(await screen.findByRole("heading", { name: "Water" })).toBeInTheDocument();
     expect(screen.getByText("Kangxi #85")).toBeInTheDocument();
+    const detailPosBadge = screen.getByText("Left").closest(".badge");
+    expect(detailPosBadge?.querySelector("svg.icon")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /水.*Water/ })).toHaveAttribute(
       "href",
       "/lexicon/radicals/rad_mizu",
@@ -789,7 +811,7 @@ describe("Lexicon Browser", () => {
     await screen.findByText("Lexicon not synced yet");
 
     fireEvent.click(screen.getByText("More filters"));
-    const combobox = screen.getByRole("combobox", { name: "Composition (Rikusho)" });
+    const combobox = screen.getByRole("combobox", { name: "Composition" });
     vi.spyOn(combobox, "getBoundingClientRect").mockReturnValue({
       top: 600,
       bottom: 644,
@@ -803,7 +825,7 @@ describe("Lexicon Browser", () => {
     });
 
     fireEvent.click(combobox);
-    expect(screen.getByRole("listbox", { name: "Composition (Rikusho)" })).toHaveAttribute(
+    expect(screen.getByRole("listbox", { name: "Composition" })).toHaveAttribute(
       "data-placement",
       "top",
     );

@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3.5" y="3.5" width="17" height="17" rx="2.25" fill="var(--icon-accent, var(--color-accent))" fill-opacity="0.24" stroke="var(--icon-accent, var(--color-accent))" stroke-width="1.75" />
+</svg>

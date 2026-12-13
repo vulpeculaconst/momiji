@@ -137,8 +137,8 @@
       }
 
       &[aria-current="page"] {
-        color: var(--color-indigo-text);
-        background-color: var(--color-indigo-soft);
+        color: var(--color-accent);
+        background-color: var(--color-accent-subtle);
       }
     }
   }

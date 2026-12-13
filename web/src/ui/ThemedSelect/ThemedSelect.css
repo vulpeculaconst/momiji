@@ -36,7 +36,7 @@
     }
 
     &[aria-expanded="true"] {
-      border-color: var(--color-indigo-border);
+      border-color: var(--color-accent-fill);
     }
 
     &:disabled {
@@ -128,14 +128,17 @@
     }
 
     &[aria-selected="true"] {
-      background-color: var(--color-indigo-soft);
-      border-color: var(--color-indigo-border);
-      color: var(--color-indigo-text);
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
+      color: var(--color-accent);
       font-weight: 600;
 
-      & .themed-select-option-icon,
+      & .themed-select-option-icon {
+        color: var(--color-text);
+      }
+
       & .themed-select-check {
-        color: var(--color-indigo-text);
+        color: var(--color-accent);
       }
 
       & .themed-select-option-desc {
@@ -171,7 +174,7 @@
 
   .themed-select-check {
     flex: none;
-    color: var(--color-indigo-text);
+    color: var(--color-accent);
   }
 
   @media (forced-colors: active) {
@@ -186,6 +189,7 @@
 
     .themed-select-option[aria-selected="true"] {
       forced-color-adjust: none;
+      --icon-accent: HighlightText;
       background-color: Highlight;
       color: HighlightText;
 

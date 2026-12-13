@@ -42,6 +42,7 @@
     --color-accent-hover: light-dark(#a9201c, #f58880);
     --color-accent-on-fill: light-dark(#fdfefe, #141413);
     --color-accent-subtle: light-dark(#fcece9, #2d1b1a);
+    --icon-accent: var(--color-accent);
 
     /* Secondary: River Prussian Indigo */
     --color-indigo: light-dark(#1b365d, #6e95cc);
@@ -139,6 +140,7 @@
       --color-success: Highlight;
       --color-success-bg: Canvas;
       --color-focus: Highlight;
+      --icon-accent: Highlight;
       --detent-neutral: ButtonBorder;
       --detent-primary: Highlight;
     }

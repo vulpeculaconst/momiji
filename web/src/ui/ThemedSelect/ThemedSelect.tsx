@@ -211,7 +211,7 @@ export function ThemedSelect<T extends string = string>({
         onKeyDown={handleKeyDown}
       >
         {selectedOption?.icon && (
-          <Icon name={selectedOption.icon} className="icon-sm themed-select-leading-icon" />
+          <Icon name={selectedOption.icon} className="icon-md themed-select-leading-icon" />
         )}
         <span className="themed-select-value">{selectedOption?.label ?? ""}</span>
         <Icon name="chevron-down" className="icon-sm themed-select-chevron" />
@@ -252,7 +252,7 @@ export function ThemedSelect<T extends string = string>({
               onClick={() => selectIndex(index)}
             >
               <span className="themed-select-option-main">
-                {opt.icon && <Icon name={opt.icon} className="icon-sm themed-select-option-icon" />}
+                {opt.icon && <Icon name={opt.icon} className="icon-md themed-select-option-icon" />}
                 <span className="themed-select-option-copy">
                   <span className="themed-select-option-label">{opt.label}</span>
                   {opt.description && (

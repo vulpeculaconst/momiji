@@ -31,6 +31,9 @@ Preview the mock variants in a real browser via the `browser` subagent (serving 
   - Are dense Kanji strokes and `<ruby>` furigana crisp without clipping or collision?
   - Are surfaces calm for 30–60 minute study sessions?
   - Zero purple/blue SaaS gradients, glassmorphism, neon glow, emoji icons, or fake stats cards?
+- **Mandatory SVG & Icon Verification** (never promote blind one-shot SVGs):
+  - Inspect every new or modified SVG rendered in real Chromium (`browser` subagent) at **actual UI sizes (`16px`, `18px`)** and **magnified (`48px`)** in both Light and Dark mode before promoting.
+  - Follow [`docs/design/SVG_WORKFLOW_EVAL.md`](../../docs/design/SVG_WORKFLOW_EVAL.md) to pick the right pipeline per graphic type (`lucide-react` behind `Icon.tsx` for standard single-tone UI glyphs, parametric Node.js script + render loop for geometric diagram families, alpha-matted rasters for painterly vignettes).
 
 ## Step 4: Iterate & Lock In with the User
 
@@ -39,7 +42,7 @@ Present the variants, trade-offs, and screenshots to the user. Iterate on the pr
 ## Step 5: Promote & Verify
 
 1. Promote locked tokens and rules into `web/src/styles/` (`tokens.css`, `app.css`, `base.css`, `fonts.css`, `layout.css`, `components/*.css`, `utilities.css`) and colocated `web/src/ui/*/*.css` / `web/src/features/*/*.css`.
-2. Save any new icons or illustrations as standalone `.svg` files in `web/src/icons/` and register them in `web/src/ui/Icon/Icon.tsx`.
+2. Register standard single-tone UI glyphs (`lucide-react`, `strokeWidth={1.75}`) or standalone custom/duotone `.svg` files (`web/src/icons/*.svg`) in [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx) (preserving `viewBox`, `var(--icon-accent)` / `currentColor`, semantic `<g id="...">` groups where multi-part, and `fill-rule="evenodd"`).
 3. Wire React components and feature views under `web/src/` (preferring native HTML first, selective `react-aria-components` where warranted, and `<Trans>` components for inline styled copy).
 4. Update [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md) and [`docs/design/guide/index.html`](../../docs/design/guide/index.html) for any newly locked surface patterns, and prune temporary `docs/design/mocks/` folders once promoted.
 5. Run verification:

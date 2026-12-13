@@ -45,7 +45,7 @@
     inset-inline-start: var(--range-start, 0%);
     inline-size: max(0%, calc(var(--range-end, 100%) - var(--range-start, 0%)));
     border-radius: var(--radius-full);
-    background-color: var(--color-indigo-border);
+    background-color: var(--color-accent-fill);
   }
 
   .stroke-range-input {
@@ -103,7 +103,7 @@
     border: 10px solid transparent;
     background-color: var(--color-surface-elevated);
     background-clip: padding-box;
-    box-shadow: inset 0 0 0 2px var(--color-indigo-border);
+    box-shadow: inset 0 0 0 2px var(--color-accent-fill);
     cursor: grab;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -120,7 +120,7 @@
     border: 10px solid transparent;
     background-color: var(--color-surface-elevated);
     background-clip: padding-box;
-    box-shadow: inset 0 0 0 2px var(--color-indigo-border);
+    box-shadow: inset 0 0 0 2px var(--color-accent-fill);
     cursor: grab;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -128,22 +128,22 @@
   }
 
   .stroke-range-input:hover::-webkit-slider-thumb {
-    background-color: var(--color-indigo-soft);
-    box-shadow: inset 0 0 0 2.5px var(--color-indigo-border);
+    background-color: var(--color-accent-subtle);
+    box-shadow: inset 0 0 0 2.5px var(--color-accent-fill);
   }
 
   .stroke-range-input:hover::-moz-range-thumb {
-    background-color: var(--color-indigo-soft);
-    box-shadow: inset 0 0 0 2.5px var(--color-indigo-border);
+    background-color: var(--color-accent-subtle);
+    box-shadow: inset 0 0 0 2.5px var(--color-accent-fill);
   }
 
   .stroke-range-input:active::-webkit-slider-thumb {
-    background-color: var(--color-indigo-soft);
+    background-color: var(--color-accent-subtle);
     cursor: grabbing;
   }
 
   .stroke-range-input:active::-moz-range-thumb {
-    background-color: var(--color-indigo-soft);
+    background-color: var(--color-accent-subtle);
     cursor: grabbing;
   }
 

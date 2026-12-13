@@ -479,8 +479,8 @@ export function KanjiListPage() {
                             {t("counts.strokes", { count: item.strokeCount })}
                           </span>
                           {item.compositionType === "phono_semantic" && (
-                            <span className="chip chip-phonetic" lang="ja">
-                              形声
+                            <span className="chip chip-phonetic">
+                              {t("composition.phono_semantic")}
                             </span>
                           )}
                           {fallback && (

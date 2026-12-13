@@ -16,6 +16,7 @@ import { apiClient } from "../../lib/api";
 import { Icon } from "../../ui";
 import { RadicalEmblem } from "./components";
 import {
+  getPositionIconName,
   getRikushoIconName,
   useCurrentLocale,
   useDocumentTitle,
@@ -340,9 +341,16 @@ export function KanjiDetailPage() {
                         <span className={isPhonetic ? "chip chip-phonetic" : "chip"}>
                           {t(`roles.${comp.role}`)}
                         </span>
-                        {comp.position && (
-                          <span className="badge">{formatPosition(comp.position)}</span>
-                        )}
+                        {comp.position &&
+                          (() => {
+                            const posIcon = getPositionIconName(comp.position);
+                            return (
+                              <span className="badge">
+                                {posIcon && <Icon name={posIcon} className="icon-sm" />}
+                                <span>{formatPosition(comp.position)}</span>
+                              </span>
+                            );
+                          })()}
                         {isPhonetic && (
                           <Link
                             className="kanji-phonetic-filter-link"

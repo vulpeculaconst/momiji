@@ -38,18 +38,18 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 ### Semantic Accent & Status Roles
 
-1. **Momiji Vermilion Primary (Forward Commits Only)**:
-   - Tokens: `--color-accent-fill` (`#C42824` Light / `#F06E65` Dark), `--color-accent-hover` (`#A9201C` / `#F58880`), `--color-accent` AA text (`#B3211D` / `#F06E65`), `--color-accent-on-fill` (`#FDFEFE` / `#141413`), `--color-accent-subtle` (`#FCECE9` / `#2D1B1A`).
-   - **Rule**: Reserve solid Momiji Vermilion strictly for primary forward commits (`Reveal Answer` before reveal, `Save`, `Back to Review`) and the Momiji leaf emblem. Post-reveal, `Hide Answer` demotes to `.btn-ghost` (`primitives.css`) so the FSRS grading strip holds visual priority.
+1. **Momiji Vermilion Primary (Direction A — Active Controls, Forward Commits & Selective Duotone)**:
+   - Tokens: `--color-accent-fill` (`#C42824` Light / `#F06E65` Dark), `--color-accent-hover` (`#A9201C` / `#F58880`), `--color-accent` AA text (`#B3211D` / `#F06E65`), `--color-accent-on-fill` (`#FDFEFE` / `#141413`), `--color-accent-subtle` (`#FCECE9` / `#2D1B1A`), and `--icon-accent: var(--color-accent)` (`Highlight` in `@media (forced-colors: active)`).
+   - **Rule**: Used for primary forward commits (`Reveal Answer` before reveal, `Save`, `Back to Review`), the Momiji leaf emblem, active navigation underlines, active filter pills, view-mode switches, stroke slider track/thumbs, selected dropdown rows, and focal accents inside selective duotone SVGs. (On solid `.btn-primary` and `.chip-phonetic`, `--icon-accent: currentColor` keeps icons monochrome.) Post-reveal, `Hide Answer` demotes to `.btn-ghost` (`primitives.css`) so the FSRS grading strip holds visual priority.
 
 2. **Hollow Oxblood Dashed Danger & `422` Validation**:
    - Tokens: `--color-danger` (`#9E1D1A` Light / `#F58880` Dark), `--color-danger-bg` (`#FCECE9` Light / `#2D1B1A` Dark).
    - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash` or `alert` SVG (`web/src/icons/trash.svg`, `alert.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
    - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with feature-level `.field-error` styling (e.g., `SmokeNotesPage.css`) containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
 
-3. **River Prussian Indigo Secondary**:
+3. **River Prussian Indigo Secondary (Focus & Phonetic Metadata)**:
    - Tokens: `--color-indigo` / `--color-indigo-border` (`#1B365D` Light / `#6E95CC` Dark), `--color-indigo-text` (`#1B365D` Light / `#89AFE0` Dark), `--color-indigo-soft` (`#E7ECEF` Light / `#252422` Dark — neutral charcoal in Dark so zero blue background slab), `--color-focus` (`var(--color-indigo-text)`).
-   - **Rule**: Used for active navigation/mode tab brush underlines, `2.5px` keyboard `:focus-visible` outlines (staying distinct even on Vermilion buttons and error inputs), `Phonetic` (`形声`) metadata chip accents, and active `Klee One` script toggle states.
+   - **Rule**: Reserved strictly for `2.5px` keyboard `:focus-visible` outlines (staying unmistakable even on Vermilion buttons, active controls, and error inputs) and **`Phonetic`** (`phono_semantic` / phonetic component) metadata chips & cross-filter links.
 
 4. **Success Feedback**:
    - Tokens: `--color-success` (`#2B633C` Light / `#82C98A` Dark), `--color-success-bg` (`#EAF3EC` Light / `#19291E` Dark). Used sparingly for non-intrusive status confirmation.
@@ -111,7 +111,7 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 - **Unboxed Page Rhythm**: Separate study and form bands with generous vertical spacing and `1px solid var(--color-border)` hairlines—never wrap everything in nested boxes-in-boxes or SaaS card grids.
 - **No Arbitrary 90° Right Angles**: Never ship raw `0–6px` rectangular boxes on buttons, inputs, or content panels; adhere to squircle tokens and `>= 7px` strip seams.
 - **No AI-UI Color Stripes**: Never use `border-inline-start: 4px solid ...` or top accent bars on toasts, alerts, or cards.
-- **No Emoji UI Icons**: Always author minimal standalone `.svg` files in `web/src/icons/*.svg`, registered and rendered via [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx).
+- **No Emoji UI Icons & Clean Geometric Duotone SVG Contract**: Always author minimal standalone `.svg` files in `web/src/icons/*.svg` (with Clean Geometric corners `rx="1.75"`–`"2.25"` so `16px`/`18px` kanji diagrams stay square), registered via [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx). Use selective Sumi (`currentColor`) + Momiji Vermilion (`var(--icon-accent, var(--color-accent))`) duotone where two semantic layers exist (9 structural positions, 6 Rikusho compositions, and focal UI glyphs `sliders`, `sun`, `moon`, overriding `--icon-accent: HighlightText` on active forced-color rows), keeping utility glyphs single-tone. See [`SVG_WORKFLOW_EVAL.md`](SVG_WORKFLOW_EVAL.md) for the asset workflow and scheduled evaluation spike.
 - **Transparent Raster Illustrations**: Vignettes such as [`guide/illustrations/tatsutagawa-example.png`](guide/illustrations/tatsutagawa-example.png) (`513×540` RGBA) must be cleanly matted on alpha so they sit directly on Warm Washi and Charcoal Dark without opaque sticker boxes (in Dark mode, use at most a wide, soft feathered mist behind dark brushwork).
 - **No Gamified Clutter**: Reject decorative sparklines, fake streak counters, glassmorphism, gradients, or neon glows.
 
@@ -124,8 +124,8 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 - All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), and `forced-colors: active` in `tokens.css`, plus `prefers-reduced-motion` rules in `web/src/styles/base.css` and `web/src/ui/Toast/Toast.css`.
 - The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
 - Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
-- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` River Indigo underline navigation + compact `Mod+K` Spotlight trigger.
-- **Themed Pickers & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/StrokeRangeSlider/`)**: Accessible ARIA combobox/listbox (`ThemedSelect`) with viewport-aware `top`/`bottom` flip, `>= 44px` option rows, optional SVG icons, and River Indigo checked state; dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress and separate WebKit/Firefox pseudo-element blocks.
+- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` Momiji Vermilion underline navigation + compact `Mod+K` Spotlight trigger.
+- **Themed Pickers & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/StrokeRangeSlider/`)**: Accessible ARIA combobox/listbox (`ThemedSelect`) with viewport-aware `top`/`bottom` flip, `>= 44px` option rows, optional SVG icons, and Momiji Vermilion checked state; dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress, Vermilion track/thumb accents, Indigo `:focus-visible`, and separate WebKit/Firefox pseudo-element blocks.
 - **Interactive Reference Tiles (`web/src/features/lexicon/shared.css`)**: Scholar Index grid tiles and monograph preview tiles share the asymmetric carved border (`1.2px 2.2px 2.2px 1.2px`) and `0 2px 0 var(--detent-neutral)` detent physics.
 
 ### Free for Feature Slices to Design

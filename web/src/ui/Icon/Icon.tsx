@@ -16,6 +16,15 @@ import LeafIcon from "../../icons/leaf.svg?react";
 import ListIcon from "../../icons/list.svg?react";
 import MomijiMarkIcon from "../../icons/momiji-mark.svg?react";
 import MoonIcon from "../../icons/moon.svg?react";
+import PositionAshiIcon from "../../icons/position-ashi.svg?react";
+import PositionHenIcon from "../../icons/position-hen.svg?react";
+import PositionInsideIcon from "../../icons/position-inside.svg?react";
+import PositionKamaeIcon from "../../icons/position-kamae.svg?react";
+import PositionKanmuriIcon from "../../icons/position-kanmuri.svg?react";
+import PositionNyouIcon from "../../icons/position-nyou.svg?react";
+import PositionStandaloneIcon from "../../icons/position-standalone.svg?react";
+import PositionTareIcon from "../../icons/position-tare.svg?react";
+import PositionTsukuriIcon from "../../icons/position-tsukuri.svg?react";
 import RikushoBorrowingIcon from "../../icons/rikusho-borrowing.svg?react";
 import RikushoCompoundIcon from "../../icons/rikusho-compound.svg?react";
 import RikushoDerivativeIcon from "../../icons/rikusho-derivative.svg?react";
@@ -44,6 +53,15 @@ const ICONS = {
   list: ListIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
+  "position-ashi": PositionAshiIcon,
+  "position-hen": PositionHenIcon,
+  "position-inside": PositionInsideIcon,
+  "position-kamae": PositionKamaeIcon,
+  "position-kanmuri": PositionKanmuriIcon,
+  "position-nyou": PositionNyouIcon,
+  "position-standalone": PositionStandaloneIcon,
+  "position-tare": PositionTareIcon,
+  "position-tsukuri": PositionTsukuriIcon,
   "rikusho-borrowing": RikushoBorrowingIcon,
   "rikusho-compound": RikushoCompoundIcon,
   "rikusho-derivative": RikushoDerivativeIcon,

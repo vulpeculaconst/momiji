@@ -75,6 +75,7 @@
   }
 
   .chip-phonetic {
+    --icon-accent: currentColor;
     background-color: var(--color-indigo-soft);
     border-color: var(--color-indigo-border);
     color: var(--color-indigo-text);
@@ -132,6 +133,7 @@
   }
 
   .btn-primary {
+    --icon-accent: currentColor;
     background-color: var(--color-accent-fill);
     border: 2px solid var(--color-accent-fill);
     color: var(--color-accent-on-fill);
@@ -162,9 +164,9 @@
     }
 
     &[aria-pressed="true"] {
-      background-color: var(--color-indigo-soft);
-      border-color: var(--color-indigo-border);
-      color: var(--color-indigo-text);
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
+      color: var(--color-accent);
     }
 
     &:active:not(:disabled) {
@@ -302,9 +304,9 @@
       }
 
       &:is([aria-pressed="true"], [aria-current="true"]) {
-        background-color: var(--color-indigo-soft);
-        border-color: var(--color-indigo-border);
-        color: var(--color-indigo-text);
+        background-color: var(--color-accent-subtle);
+        border-color: var(--color-accent-fill);
+        color: var(--color-accent);
       }
 
       &:disabled {
@@ -473,7 +475,7 @@
     }
 
     &:is([aria-selected="true"], [aria-current="page"]) {
-      color: var(--color-indigo-text);
+      color: var(--color-accent);
 
       & .brush-underline {
         opacity: 1;
@@ -486,7 +488,7 @@
         block-size: 2.5px;
         margin-block-start: 2px;
         border-radius: var(--radius-full);
-        background-color: var(--color-indigo-border);
+        background-color: var(--color-accent-fill);
       }
     }
   }
@@ -495,7 +497,7 @@
     inline-size: 100%;
     block-size: 4px;
     margin-block-start: 2px;
-    color: var(--color-indigo-text);
+    color: var(--color-accent);
     opacity: 0;
     transform: scaleX(0.4);
     transform-origin: center;

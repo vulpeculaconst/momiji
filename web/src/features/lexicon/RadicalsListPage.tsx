@@ -25,6 +25,7 @@ import {
   ViewModeToggle,
 } from "./components";
 import {
+  getPositionIconName,
   LEXICON_PAGE_SIZE,
   useCurrentLocale,
   useDebouncedSearch,
@@ -139,6 +140,7 @@ export function RadicalsListPage() {
       ...RADICAL_POSITIONS.map((pos) => ({
         value: pos,
         label: t(`positions.${pos}`),
+        icon: getPositionIconName(pos),
       })),
     ],
     [t],
@@ -388,7 +390,6 @@ export function RadicalsListPage() {
         {items.length > 0 && (
           <ul className={viewMode === "rows" ? "index-row-list" : "scholar-tile-grid"}>
             {items.map((item) => {
-              const positionsText = item.positions.map((pos) => formatPosition(pos)).join(" · ");
               const fallback = isLocaleFallback(locale, item.resolvedLocale);
 
               return (
@@ -414,8 +415,18 @@ export function RadicalsListPage() {
                               </span>
                             )}
                           </span>
-                          {positionsText && (
-                            <span className="radical-row-positions">{positionsText}</span>
+                          {item.positions.length > 0 && (
+                            <span className="radical-row-positions">
+                              {item.positions.map((pos) => {
+                                const posIcon = getPositionIconName(pos);
+                                return (
+                                  <span key={pos} className="radical-row-position-item">
+                                    {posIcon && <Icon name={posIcon} className="icon-sm" />}
+                                    <span>{formatPosition(pos)}</span>
+                                  </span>
+                                );
+                              })}
+                            </span>
                           )}
                         </span>
                         <span className="index-row-meta">

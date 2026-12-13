@@ -45,9 +45,9 @@
     font-weight: 600;
 
     &:hover {
-      background-color: var(--color-indigo-soft);
-      border-color: var(--color-indigo-border);
-      color: var(--color-indigo-text);
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
+      color: var(--color-accent);
     }
   }
 

@@ -171,9 +171,9 @@
     }
 
     &[aria-pressed="true"] {
-      background-color: var(--color-indigo-soft);
-      border-color: var(--color-indigo-border);
-      color: var(--color-indigo-text);
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
+      color: var(--color-accent);
     }
   }
 
@@ -243,9 +243,9 @@
     min-inline-size: 2.75rem;
     padding-inline: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1.5px solid var(--color-indigo-border);
-    background-color: var(--color-indigo-soft);
-    color: var(--color-indigo-text);
+    border: 1.5px solid var(--color-accent-fill);
+    background-color: var(--color-accent-subtle);
+    color: var(--color-accent);
     font-size: var(--text-sm);
     font-weight: 600;
     cursor: pointer;
@@ -638,8 +638,8 @@
       box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
-      background-color: var(--color-indigo-soft);
-      border-color: var(--color-indigo-border);
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
     }
 
     &:active {

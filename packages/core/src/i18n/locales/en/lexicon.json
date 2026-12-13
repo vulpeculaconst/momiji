@@ -34,7 +34,7 @@
     "min_strokes_label": "Min strokes",
     "max_strokes_label": "Max strokes",
     "exact_strokes_label": "Exact strokes",
-    "composition_label": "Composition (Rikusho)",
+    "composition_label": "Composition",
     "position_label": "Structural Position",
     "kangxi_only_label": "Kangxi 214 only",
     "kangxi_number_label": "Kangxi Number",
@@ -72,12 +72,12 @@
     "short_secondary": "Secondary"
   },
   "composition": {
-    "pictograph": "Pictograph (Shokei)",
-    "ideograph": "Simple Ideograph (Shiji)",
-    "compound_ideograph": "Compound Ideograph (Kaii)",
-    "phono_semantic": "Phono-Semantic (Keisei)",
-    "derivative": "Derivative (Tenchu)",
-    "borrowing": "Phonetic Loan (Kasha)"
+    "pictograph": "Pictograph",
+    "ideograph": "Simple Ideograph",
+    "compound_ideograph": "Compound Ideograph",
+    "phono_semantic": "Phono-Semantic",
+    "derivative": "Derivative",
+    "borrowing": "Phonetic Loan"
   },
   "sort": {
     "id": "Index order",
@@ -86,19 +86,19 @@
     "frequency": "Frequency"
   },
   "positions": {
-    "hen": "Left (Hen)",
-    "tsukuri": "Right (Tsukuri)",
-    "kanmuri": "Top (Kanmuri)",
-    "ashi": "Bottom (Ashi)",
-    "tare": "Top-left wrap (Tare)",
-    "nyou": "Bottom-left wrap (Nyou)",
-    "kamae": "Enclosure (Kamae)",
+    "hen": "Left",
+    "tsukuri": "Right",
+    "kanmuri": "Top",
+    "ashi": "Bottom",
+    "tare": "Top-left wrap",
+    "nyou": "Bottom-left wrap",
+    "kamae": "Enclosure",
     "inside": "Inside",
     "standalone": "Standalone"
   },
   "roles": {
     "semantic": "Semantic",
-    "phonetic": "Phonetic (形声)",
+    "phonetic": "Phonetic",
     "component": "Component"
   },
   "kanji_detail": {
