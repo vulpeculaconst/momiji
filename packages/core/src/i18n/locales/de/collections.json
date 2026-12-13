@@ -22,7 +22,8 @@
       "kind_label": "Typ",
       "kind_all": "Alle",
       "kind_deck": "Stapel",
-      "kind_course": "Kurse"
+      "kind_course": "Kurse",
+      "clear": "Zurücksetzen"
     },
     "empty": {
       "mine_title": "Noch keine eigenen Sammlungen",
@@ -71,6 +72,7 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "cancel": "Abbrechen",
+    "clear": "Zurücksetzen",
     "share": "Teilen",
     "clone": "Klonen",
     "delete": "Löschen",

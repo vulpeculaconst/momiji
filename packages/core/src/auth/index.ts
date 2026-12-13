@@ -24,6 +24,7 @@ export type SessionItem = components["schemas"]["SessionDTO"];
 export type SessionList = components["schemas"]["ListSessionsOutputBody"];
 export type ChangePasswordResult = components["schemas"]["ChangePasswordDTO"];
 export type AdminUser = components["schemas"]["AdminUserDTO"];
+export type AdminConfig = components["schemas"]["AdminConfigDTO"];
 export type AdminUserList = components["schemas"]["ListAdminUsersOutputBody"];
 export type AdminCreateUserResult = components["schemas"]["AdminCreateUserOutputBody"];
 export type InviteItem = components["schemas"]["InviteDTO"];
@@ -260,4 +261,37 @@ export function extractAvatarInitials(displayName?: string | null, username?: st
   const singleWord = words[0] ?? source;
   const twoChars = toGraphemes(singleWord).slice(0, 2).join("").toUpperCase();
   return twoChars || "?";
+}
+
+const DURATION_UNITS = [
+  [86_400, "d"],
+  [3_600, "h"],
+  [60, "m"],
+  [1, "s"],
+] as const;
+
+/**
+ * Formats a duration in seconds into a compact string without trailing zero
+ * components (e.g. `"30m"`, `"1d"`, `"7d"`, `"30d"`, `"1d12h"`), matching
+ * Go `pkg/duration.Format`.
+ */
+export function formatTtlDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) {
+    return "0s";
+  }
+  const whole = Math.trunc(seconds);
+  if (whole === 0) {
+    return "0s";
+  }
+  const prefix = whole < 0 ? "-" : "";
+  let remaining = Math.abs(whole);
+  let out = "";
+  for (const [size, suffix] of DURATION_UNITS) {
+    if (remaining >= size) {
+      const count = Math.floor(remaining / size);
+      remaining %= size;
+      out += `${count}${suffix}`;
+    }
+  }
+  return out ? `${prefix}${out}` : "0s";
 }

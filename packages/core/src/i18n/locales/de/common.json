@@ -1,5 +1,8 @@
 {
   "skip_to_content": "Zum Inhalt springen",
+  "actions": {
+    "clear": "Zurücksetzen"
+  },
   "nav": {
     "primary_label": "Hauptnavigation",
     "mobile_label": "Mobile Navigation",
@@ -214,7 +217,8 @@
         "note_too_long": "Die Notiz ist zu lang."
       },
       "reset_link": {
-        "invalid_ttl": "Die Gültigkeitsdauer muss positiv sein."
+        "invalid_ttl": "Die Gültigkeitsdauer muss positiv sein.",
+        "invalid_ttl_with_max": "Die Gültigkeitsdauer muss zwischen 1s und {{maxDuration}} liegen."
       }
     },
     "pagination": {

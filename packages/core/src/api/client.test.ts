@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   type AddCollectionItemsResultDTO,
+  type AdminConfigDTO,
   ApiError,
   type AttributionList,
   type CollectionDetailDTO,
@@ -738,6 +739,44 @@ describe("createApiClient", () => {
       { method: "PATCH", url: "http://localhost/api/v1/collections/col_1/members/usr_2" },
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/members/usr_2" },
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1" },
+    ]);
+  });
+
+  it("fetches admin config via GET /api/v1/admin/config", async () => {
+    const sampleConfig: AdminConfigDTO = {
+      registrationMode: "invite",
+      resetLinkDefaultTtlSeconds: 1800,
+      resetLinkMaxTtlSeconds: 86400,
+      inviteDefaultTtlSeconds: 604800,
+    };
+    const calls: Array<{ method: string; url: string; aborted: boolean }> = [];
+    const controller = createRuntimeAbortController();
+
+    const fetchMock = vi.fn(async (req: MockRequest) => {
+      calls.push({
+        method: req.method,
+        url: req.url,
+        aborted: Boolean(req.signal?.aborted),
+      });
+      if (req.method === "GET" && req.url.endsWith("/api/v1/admin/config")) {
+        return fakeResponse(200, sampleConfig);
+      }
+      return fakeResponse(404);
+    });
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    const config = await client.admin.getConfig({ signal: controller.signal });
+    expect(config).toEqual(sampleConfig);
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/admin/config",
+        aborted: false,
+      },
     ]);
   });
 });

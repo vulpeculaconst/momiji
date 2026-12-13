@@ -1,5 +1,8 @@
 {
   "skip_to_content": "Skip to content",
+  "actions": {
+    "clear": "Clear"
+  },
   "nav": {
     "primary_label": "Primary navigation",
     "mobile_label": "Mobile navigation",
@@ -214,7 +217,8 @@
         "note_too_long": "Invite note is too long."
       },
       "reset_link": {
-        "invalid_ttl": "Reset link lifetime must be a positive duration."
+        "invalid_ttl": "Reset link lifetime must be a positive duration.",
+        "invalid_ttl_with_max": "Reset link lifetime must be between 1s and {{maxDuration}}."
       }
     },
     "pagination": {

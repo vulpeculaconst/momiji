@@ -21,6 +21,7 @@
     "open_drawer_count": "Filter ({{count}})",
     "close_drawer": "Filter schließen",
     "apply": "Fertig",
+    "clear": "Zurücksetzen",
     "clear_all": "Filter zurücksetzen",
     "more_filters": "Weitere Filter",
     "more_filters_count": "Weitere Filter ({{count}})",
@@ -104,6 +105,7 @@
   "kanji_detail": {
     "back_to_index": "Zurück zu Kanji",
     "codepoint": "Codepunkt",
+    "unicode_colophon": "Unicode {{codepoint}}",
     "frequency": "Häufigkeit #{{rank}}",
     "meanings_heading": "Bedeutungen",
     "primary_meaning": "Hauptbedeutung",
@@ -139,6 +141,7 @@
     "non_kangxi": "Bestandteil-Radikal",
     "japanese_name": "Japanischer Name",
     "slug": "Kürzel",
+    "slug_colophon": "Kürzel {{slug}}",
     "positions_heading": "Strukturpositionen",
     "positions_empty": "Keine feste Strukturposition hinterlegt.",
     "canonical_heading": "Kanonisches Radikal",

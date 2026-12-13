@@ -162,5 +162,44 @@ describe("i18n catalog parity", () => {
     expect(i18nDe.t(collectionErr.keys, collectionErr.params)).toBe(
       "Dieser Kurs hat die maximale Gesamtanzahl an Einträgen erreicht.",
     );
+
+    const ttlMaxIssue = resolveValidationIssueTranslation(
+      {
+        field: "resetLinkTtlSeconds",
+        code: "admin.reset_link.invalid_ttl",
+        params: { maxSeconds: 86400 },
+      },
+      "auth",
+    );
+    expect(i18nEn.t(ttlMaxIssue.keys, ttlMaxIssue.params)).toBe(
+      "Reset link lifetime must be between 1s and 1d.",
+    );
+    expect(i18nDe.t(ttlMaxIssue.keys, ttlMaxIssue.params)).toBe(
+      "Die Gültigkeitsdauer muss zwischen 1s und 1d liegen.",
+    );
+
+    const ttlFallbackIssue = resolveValidationIssueTranslation(
+      { field: "resetLinkTtlSeconds", code: "admin.reset_link.invalid_ttl" },
+      "auth",
+    );
+    expect(i18nEn.t(ttlFallbackIssue.keys, ttlFallbackIssue.params)).toBe(
+      "Reset link lifetime must be a positive duration.",
+    );
+    expect(i18nDe.t(ttlFallbackIssue.keys, ttlFallbackIssue.params)).toBe(
+      "Die Gültigkeitsdauer muss positiv sein.",
+    );
+
+    expect(i18nEn.t("auth:admin_users.ttl_default_value", { duration: "30m" })).toBe(
+      "30m (default)",
+    );
+    expect(i18nDe.t("auth:admin_users.ttl_default_value", { duration: "30m" })).toBe(
+      "30m (Standard)",
+    );
+    expect(i18nEn.t("lexicon:kanji_detail.unicode_colophon", { codepoint: "U+6D77" })).toBe(
+      "Unicode U+6D77",
+    );
+    expect(i18nDe.t("lexicon:radical_detail.slug_colophon", { slug: "water-left" })).toBe(
+      "Kürzel water-left",
+    );
   });
 });

@@ -121,6 +121,7 @@ export type AuthSessionResponse = components["schemas"]["AuthSessionDTO"];
 export type MeProfileResponse = components["schemas"]["MeProfileDTO"];
 export type SessionListResponse = components["schemas"]["ListSessionsOutputBody"];
 export type ChangePasswordResponse = components["schemas"]["ChangePasswordDTO"];
+export type AdminConfigDTO = components["schemas"]["AdminConfigDTO"];
 export type AdminUserResponse = components["schemas"]["AdminUserDTO"];
 export type AdminUserListResponse = components["schemas"]["ListAdminUsersOutputBody"];
 export type AdminCreateUserResponse = components["schemas"]["AdminCreateUserOutputBody"];
@@ -328,6 +329,7 @@ export interface MomijiApiClient {
     revokeOtherSessions: (opts?: RequestOptions) => Promise<void>;
   };
   admin: {
+    getConfig: (opts?: RequestOptions) => Promise<AdminConfigDTO>;
     listUsers: (
       params?: AdminUserListParams,
       opts?: RequestOptions,
@@ -544,6 +546,7 @@ export function createApiClient(
     },
 
     admin: {
+      getConfig: (opts) => execJson(raw.GET("/api/v1/admin/config", signalOpt(opts))),
       listUsers: (params, opts) => {
         const query = compactQuery(params);
         return execJson(

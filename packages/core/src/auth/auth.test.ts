@@ -6,6 +6,7 @@ import {
   CAPABILITIES,
   canEditLexicon,
   extractAvatarInitials,
+  formatTtlDuration,
   hasCapability,
   isAdmin,
   parseFragmentToken,
@@ -197,5 +198,25 @@ describe("@momiji/core/auth", () => {
     expect(extractAvatarInitials("𠮟る", "shikaru")).toBe("𠮟");
     expect(extractAvatarInitials(null, "")).toBe("?");
     expect(extractAvatarInitials("   ", "   ")).toBe("?");
+  });
+
+  it("formats TTL durations concisely to match Go pkg/duration.Format", () => {
+    expect(formatTtlDuration(0)).toBe("0s");
+    expect(formatTtlDuration(-0)).toBe("0s");
+    expect(formatTtlDuration(Number.NaN)).toBe("0s");
+    expect(formatTtlDuration(Number.POSITIVE_INFINITY)).toBe("0s");
+    expect(formatTtlDuration(45)).toBe("45s");
+    expect(formatTtlDuration(60)).toBe("1m");
+    expect(formatTtlDuration(900)).toBe("15m");
+    expect(formatTtlDuration(1800)).toBe("30m");
+    expect(formatTtlDuration(3600)).toBe("1h");
+    expect(formatTtlDuration(7205)).toBe("2h5s");
+    expect(formatTtlDuration(86400)).toBe("1d");
+    expect(formatTtlDuration(129600)).toBe("1d12h");
+    expect(formatTtlDuration(604800)).toBe("7d");
+    expect(formatTtlDuration(2592000)).toBe("30d");
+    expect(formatTtlDuration(31536000)).toBe("365d");
+    expect(formatTtlDuration(90061)).toBe("1d1h1m1s");
+    expect(formatTtlDuration(-432000)).toBe("-5d");
   });
 });

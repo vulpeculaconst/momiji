@@ -22,7 +22,8 @@
       "kind_label": "Type",
       "kind_all": "All",
       "kind_deck": "Decks",
-      "kind_course": "Courses"
+      "kind_course": "Courses",
+      "clear": "Clear"
     },
     "empty": {
       "mine_title": "No personal collections yet",
@@ -71,6 +72,7 @@
     "save": "Save",
     "saved": "Saved",
     "cancel": "Cancel",
+    "clear": "Clear",
     "share": "Share",
     "clone": "Clone",
     "delete": "Delete",
