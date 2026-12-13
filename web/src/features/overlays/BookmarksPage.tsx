@@ -240,7 +240,7 @@ export function BookmarksPage() {
                   <button
                     type="button"
                     className="bookmarks-search-clear"
-                    aria-label={t("bookmarks_page.clear_filters")}
+                    aria-label={t("common:spotlight.clear_search")}
                     onClick={search.clear}
                   >
                     <Icon name="close" className="icon-sm" />

@@ -484,9 +484,10 @@
 
       &:not(:has(.brush-underline))::after {
         content: "";
-        inline-size: 100%;
+        position: absolute;
+        inset-block-end: 0;
+        inset-inline: var(--space-3);
         block-size: 2.5px;
-        margin-block-start: 2px;
         border-radius: var(--radius-full);
         background-color: var(--color-accent-fill);
       }
@@ -665,6 +666,10 @@
 
     .field-control[aria-invalid="true"] {
       border: 2.5px solid Mark;
+    }
+
+    .mode-tab:is([aria-selected="true"], [aria-current="page"]):not(:has(.brush-underline))::after {
+      background-color: Highlight;
     }
 
     .check-row input[type="checkbox"]::before {

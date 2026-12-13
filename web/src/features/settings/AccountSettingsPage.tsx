@@ -234,7 +234,6 @@ export function AccountSettingsPage() {
 
         <FormErrorBanner
           error={changePasswordMutation.error}
-          inlineMessage={mismatchError ? t("common:err.validation.failed") : null}
           highlightedFields={["currentPassword", "newPassword"]}
         />
 
@@ -313,7 +312,7 @@ export function AccountSettingsPage() {
               }}
             />
             {mismatchError && (
-              <p id={confirmPwErrId} className="field-error">
+              <p id={confirmPwErrId} className="field-error" role="alert">
                 <Icon name="alert" className="icon-sm" />
                 <span>{mismatchError}</span>
               </p>

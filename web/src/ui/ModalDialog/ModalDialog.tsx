@@ -46,6 +46,24 @@ interface ModalDialogContextValue {
 
 const ModalDialogContext = createContext<ModalDialogContextValue | null>(null);
 
+function hasOpenPopoverDescendant(dialog: HTMLDialogElement | null): boolean {
+  if (!dialog) {
+    return false;
+  }
+  try {
+    if (dialog.querySelector("[popover]:popover-open")) {
+      return true;
+    }
+  } catch {
+    // Ignore unsupported :popover-open selector in legacy or test DOM engines.
+  }
+  return Boolean(
+    dialog.querySelector(
+      '.themed-select-listbox[data-open="true"], .momiji-popover-panel[data-open="true"]',
+    ),
+  );
+}
+
 function isOutsideDialog(
   event: ReactPointerEvent<HTMLDialogElement>,
   dialog: HTMLDialogElement | null,
@@ -209,6 +227,10 @@ function ModalDialogRoot({
           }
         }}
         onPointerDown={(e) => {
+          if (hasOpenPopoverDescendant(dialogRef.current)) {
+            pointerDownOutsideRef.current = false;
+            return;
+          }
           pointerDownOutsideRef.current = isOutsideDialog(e, dialogRef.current);
         }}
         onPointerUp={(e) => {

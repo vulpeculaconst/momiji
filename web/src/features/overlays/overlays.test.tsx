@@ -391,6 +391,14 @@ describe("Overlays & Bookmarks UI", () => {
       expect(screen.queryByText("Tree")).not.toBeInTheDocument();
     });
 
+    // Search-clear button uses distinct "Clear search" accessible name alongside "Clear filters"
+    const searchInput = screen.getByRole("searchbox", { name: "Search bookmarks and notes" });
+    fireEvent.change(searchInput, { target: { value: "sakura" } });
+    const clearSearchBtn = screen.getByRole("button", { name: "Clear search" });
+    expect(clearSearchBtn).toBeInTheDocument();
+    fireEvent.click(clearSearchBtn);
+    expect(searchInput).toHaveValue("");
+
     // Concise "Clear" filter reset button preserves "Clear filters" aria-label and active view=all tab
     const clearFilterBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(clearFilterBtn).toHaveTextContent("Clear");
@@ -573,6 +581,17 @@ describe("Overlays & Bookmarks UI", () => {
     expect(screen.queryByRole("textbox", { name: "Add custom synonym" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();
 
+    // Explicit Cancel button closes non-empty draft without PATCHing and restores focus to Add synonym.
+    fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
+    const cancelDraftInput = screen.getByRole("textbox", { name: "Add custom synonym" });
+    fireEvent.change(cancelDraftInput, { target: { value: "blossom" } });
+    const cancelSynBtn = within(synonymsRegion).getByRole("button", { name: "Cancel" });
+    expect(cancelSynBtn).toHaveClass("overlay-synonym-cancel-btn");
+    fireEvent.click(cancelSynBtn);
+    expect(screen.queryByRole("textbox", { name: "Add custom synonym" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();
+    expect(patchCalls).toHaveLength(0);
+
     // Empty blur reverts cleanly without PATCHing; re-opening allows Enter commit.
     fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
     fireEvent.blur(screen.getByRole("textbox", { name: "Add custom synonym" }));
@@ -609,6 +628,8 @@ describe("Overlays & Bookmarks UI", () => {
     const manageBtn = within(readingsHeader).getByRole("button", { name: "Manage readings" });
     expect(manageBtn.querySelector("svg.icon")).toBeInTheDocument();
     fireEvent.click(manageBtn);
+    const doneManagingBtn = within(readingsHeader).getByRole("button", { name: "Done" });
+    expect(doneManagingBtn).toHaveFocus();
     expect(screen.queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();
     expect(container.querySelector(".kanji-reading-pill-managing")).toBeInTheDocument();
     expect(container.querySelector(".hidden-readings-bar")).toBeNull();
@@ -618,27 +639,54 @@ describe("Overlays & Bookmarks UI", () => {
     await waitFor(() => {
       expect(patchCalls[2]).toEqual({ hiddenReadings: [] });
     });
-    fireEvent.click(within(readingsHeader).getByRole("button", { name: "Done" }));
+    fireEvent.click(doneManagingBtn);
+    expect(within(readingsHeader).getByRole("button", { name: "Manage readings" })).toHaveFocus();
 
-    // 3. Per-field Clear (restoring focus) + Clear all notes confirmation preserves bookmark & synonyms
+    // 3. Per-field Clear (restoring focus) + mode-toggle focus handoff (Edit -> Meaning -> Cancel/Save/Clear -> Edit)
     const notesHeading = screen.getByRole("heading", { name: "Personal study notes" });
     const notesSection = notesHeading.closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
     const meaningTextarea = screen.getByLabelText("Meaning mnemonic");
+    expect(meaningTextarea).toHaveFocus();
     const readingTextarea = screen.getByLabelText("Reading mnemonic");
-    const tagsInput = screen.getByLabelText("Tags");
     expect(meaningTextarea).toBeInTheDocument();
     expect(readingTextarea).toBeInTheDocument();
+    expect(screen.getByLabelText("Tags")).toBeInTheDocument();
 
+    // Cancel exits edit mode and restores focus to Edit trigger.
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Cancel" }));
+    expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
+
+    // Save exits edit mode and restores focus to Edit trigger.
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Meaning mnemonic")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Meaning mnemonic"), {
+      target: { value: "Updated tree memory" },
+    });
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(patchCalls[3]).toEqual({
+        meaningMnemonic: "Updated tree memory",
+        personalNote: "Spring study",
+        tags: ["spring"],
+        readingMnemonic: "Oh sakura",
+      });
+    });
+    expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
+
+    // Re-enter edit mode to test per-field Clear and Clear all notes focus restoration.
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    const reopenedMeaning = screen.getByLabelText("Meaning mnemonic");
+    expect(reopenedMeaning).toHaveFocus();
     fireEvent.click(within(notesSection).getByRole("button", { name: "Clear meaning mnemonic" }));
-    expect(meaningTextarea).toHaveValue("");
-    expect(meaningTextarea).toHaveFocus();
+    expect(reopenedMeaning).toHaveValue("");
+    expect(reopenedMeaning).toHaveFocus();
     expect(
       within(notesSection).queryByRole("button", { name: "Clear meaning mnemonic" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(within(notesSection).getByRole("button", { name: "Clear tags" }));
-    expect(tagsInput).toHaveFocus();
+    expect(screen.getByLabelText("Tags")).toHaveFocus();
     expect(
       within(notesSection).queryByRole("button", { name: "Clear tags" }),
     ).not.toBeInTheDocument();
@@ -648,13 +696,14 @@ describe("Overlays & Bookmarks UI", () => {
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear all notes" }));
 
     await waitFor(() => {
-      expect(patchCalls[3]).toEqual({
+      expect(patchCalls[4]).toEqual({
         meaningMnemonic: "",
         personalNote: "",
         tags: [],
         readingMnemonic: "",
       });
     });
+    expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
     expect(overlayState.bookmarked).toBe(true);
     expect(overlayState.synonyms).toEqual(["hanami"]);
   });

@@ -259,7 +259,11 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
 
     expect(confirmInput).toHaveAttribute("aria-invalid", "true");
     expect(confirmInput).toHaveAttribute("aria-describedby");
-    expect(screen.getByText("Passwords do not match.")).toBeInTheDocument();
+    const passwordSection = screen
+      .getByRole("heading", { name: "Password" })
+      .closest("section") as HTMLElement;
+    expect(within(passwordSection).getByRole("alert")).toHaveTextContent("Passwords do not match.");
+    expect(screen.queryByText("Please check the highlighted fields.")).not.toBeInTheDocument();
 
     // Sessions and button taxonomy
     expect(await screen.findByText("Firefox on Linux")).toBeInTheDocument();

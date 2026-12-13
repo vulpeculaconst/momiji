@@ -193,7 +193,8 @@
     padding-inline: var(--space-3);
   }
 
-  .overlay-synonym-confirm-btn {
+  .overlay-synonym-confirm-btn,
+  .overlay-synonym-cancel-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -205,27 +206,41 @@
     border-width: 1.2px 2.2px 2.2px 1.2px;
     border-radius: var(--radius-squircle-sm);
     background-color: var(--color-surface-elevated);
-    color: var(--color-accent);
     box-shadow: 0 2px 0 var(--detent-neutral);
     cursor: pointer;
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out);
+  }
 
-    &:disabled {
-      opacity: 1;
-      background-color: var(--color-surface);
-      color: var(--color-text-muted);
-      border: 1.5px dashed var(--color-border-strong);
-      box-shadow: none;
-      cursor: not-allowed;
-    }
+  .overlay-synonym-confirm-btn {
+    color: var(--color-accent);
+  }
 
-    &:hover:not(:disabled) {
-      background-color: var(--color-accent-subtle);
-      border-color: var(--color-accent-fill);
-    }
+  .overlay-synonym-cancel-btn {
+    color: var(--color-text-secondary);
+  }
+
+  .overlay-synonym-confirm-btn:disabled,
+  .overlay-synonym-cancel-btn:disabled {
+    opacity: 1;
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+    border: 1.5px dashed var(--color-border-strong);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .overlay-synonym-confirm-btn:hover:not(:disabled) {
+    background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-fill);
+  }
+
+  .overlay-synonym-cancel-btn:hover:not(:disabled) {
+    background-color: var(--color-wash-hover);
+    border-color: var(--color-text);
+    color: var(--color-text);
   }
 
   .overlay-synonym-error {

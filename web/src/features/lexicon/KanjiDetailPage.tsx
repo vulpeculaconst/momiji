@@ -15,7 +15,7 @@ import {
   toggleHiddenReading,
 } from "@momiji/core/overlays";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
@@ -50,12 +50,28 @@ export function KanjiDetailPage() {
   const [showHiddenReadings, setShowHiddenReadings] = useState(false);
   const [managingReadings, setManagingReadings] = useState(false);
   const [trackedKanjiId, setTrackedKanjiId] = useState(kanjiId);
+  const manageReadingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const doneManagingBtnRef = useRef<HTMLButtonElement | null>(null);
+  const shouldFocusReadingsToggleRef = useRef(false);
 
   if (trackedKanjiId !== kanjiId) {
     setTrackedKanjiId(kanjiId);
     setShowHiddenReadings(false);
     setManagingReadings(false);
+    shouldFocusReadingsToggleRef.current = false;
   }
+
+  useEffect(() => {
+    if (!shouldFocusReadingsToggleRef.current) {
+      return;
+    }
+    shouldFocusReadingsToggleRef.current = false;
+    if (managingReadings) {
+      doneManagingBtnRef.current?.focus();
+    } else {
+      manageReadingsBtnRef.current?.focus();
+    }
+  }, [managingReadings]);
 
   const detailQuery = useQuery({
     queryKey: ["kanji", "detail", kanjiId, locale],
@@ -370,10 +386,12 @@ export function KanjiDetailPage() {
                   <div className="kanji-readings-header-actions">
                     {!managingReadings ? (
                       <button
+                        ref={manageReadingsBtnRef}
                         type="button"
                         className="btn btn-ghost manage-readings-btn"
                         onClick={() => {
                           patchOverlay.reset();
+                          shouldFocusReadingsToggleRef.current = true;
                           setManagingReadings(true);
                         }}
                       >
@@ -382,9 +400,13 @@ export function KanjiDetailPage() {
                       </button>
                     ) : (
                       <button
+                        ref={doneManagingBtnRef}
                         type="button"
                         className="btn btn-secondary manage-readings-done-btn"
-                        onClick={() => setManagingReadings(false)}
+                        onClick={() => {
+                          shouldFocusReadingsToggleRef.current = true;
+                          setManagingReadings(false);
+                        }}
                       >
                         <span>{t("overlays:readings.done")}</span>
                       </button>

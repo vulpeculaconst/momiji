@@ -155,6 +155,41 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(dialog).not.toHaveAttribute("open");
   });
 
+  it("does not close ModalDialog on outside backdrop click while an in-dialog ThemedSelect or native popover is open", async () => {
+    await renderWithI18n(<CompoundModalFormHarness onSubmit={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", { name: "Edit member" });
+    const selectTrigger = within(dialog).getByRole("combobox", { name: "Role" });
+
+    // Open in-dialog ThemedSelect (fallback data-open="true" in jsdom) and click backdrop: dialog stays open.
+    fireEvent.click(selectTrigger);
+    expect(selectTrigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+    fireEvent.pointerUp(dialog, { clientX: -10, clientY: -10 });
+    expect(dialog).toHaveAttribute("open");
+
+    // Simulate a native Top-Layer [popover]:popover-open match inside dialog: backdrop click keeps dialog open.
+    const originalQuerySelector = dialog.querySelector.bind(dialog);
+    const nativePopoverSpy = vi
+      .spyOn(dialog, "querySelector")
+      .mockImplementation((selector: string) => {
+        if (selector === "[popover]:popover-open") {
+          return document.createElement("div");
+        }
+        return originalQuerySelector(selector);
+      });
+    fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+    fireEvent.pointerUp(dialog, { clientX: -10, clientY: -10 });
+    expect(dialog).toHaveAttribute("open");
+    nativePopoverSpy.mockRestore();
+
+    // Once the select closes, a backdrop click closes the dialog normally.
+    fireEvent.keyDown(selectTrigger, { key: "Escape" });
+    expect(selectTrigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+    fireEvent.pointerUp(dialog, { clientX: -10, clientY: -10 });
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
   it("renders ConfirmDialog default and danger variants with leading trash icon and optional override", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();

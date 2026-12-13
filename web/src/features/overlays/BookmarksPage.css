@@ -230,14 +230,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-4);
-  }
-
-  @media (min-width: 36rem) {
-    .bookmarks-empty-top {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--space-5);
-    }
+    min-inline-size: 0;
   }
 
   .bookmarks-empty-hanko {
@@ -251,12 +244,49 @@
     display: grid;
     gap: var(--space-2);
     justify-items: start;
+    min-inline-size: 0;
+
+    & h2 {
+      text-wrap: balance;
+    }
+
+    & p {
+      text-wrap: pretty;
+    }
   }
 
   .bookmarks-empty-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
+    flex: none;
+  }
+
+  @media (min-width: 36rem) {
+    .bookmarks-empty-top {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-5);
+    }
+  }
+
+  @media (min-width: 36rem) and (max-width: 43.999rem) {
+    .bookmarks-empty-actions {
+      padding-inline-start: calc(4.75rem + var(--space-5));
+    }
+  }
+
+  @media (min-width: 44rem) {
+    .bookmarks-empty-state {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-6);
+    }
+
+    .bookmarks-empty-top {
+      flex: 1 1 auto;
+    }
   }
 
   .bookmarks-pagination {

@@ -256,6 +256,16 @@ export function EntrySynonymsSection({
             >
               <Icon name="check" className="icon-sm" />
             </button>
+            <button
+              type="button"
+              className="overlay-synonym-cancel-btn"
+              aria-label={t("overlays:synonyms.cancel")}
+              disabled={patchMutation.isPending}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => cancelAdding(true)}
+            >
+              <Icon name="close" className="icon-sm" />
+            </button>
           </span>
         ) : (
           <button
@@ -303,6 +313,8 @@ export function PersonalStudyNotesSection({
   const meaningRef = useRef<HTMLTextAreaElement | null>(null);
   const readingRef = useRef<HTMLTextAreaElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const editTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const shouldFocusEditTriggerRef = useRef(false);
 
   const [editing, setEditing] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -316,7 +328,17 @@ export function PersonalStudyNotesSection({
     setTrackedEntryId(entryId);
     setEditing(false);
     setConfirmClearOpen(false);
+    shouldFocusEditTriggerRef.current = false;
   }
+
+  useEffect(() => {
+    if (editing) {
+      meaningRef.current?.focus();
+    } else if (shouldFocusEditTriggerRef.current) {
+      shouldFocusEditTriggerRef.current = false;
+      editTriggerRef.current?.focus();
+    }
+  }, [editing]);
 
   const tagsQuery = useOverlayTags(editing);
   const tagSuggestions = useMemo(
@@ -363,6 +385,7 @@ export function PersonalStudyNotesSection({
         tags,
         ...(entryKind === "kanji" ? { readingMnemonic } : {}),
       });
+      shouldFocusEditTriggerRef.current = true;
       setEditing(false);
       toast.show(t("overlays:notes.saved_toast"), "success");
     } catch {
@@ -379,6 +402,7 @@ export function PersonalStudyNotesSection({
         ...(entryKind === "kanji" ? { readingMnemonic: "" } : {}),
       });
       setConfirmClearOpen(false);
+      shouldFocusEditTriggerRef.current = true;
       setEditing(false);
       toast.show(t("overlays:notes.cleared_toast"), "success");
     } catch {
@@ -391,7 +415,12 @@ export function PersonalStudyNotesSection({
       <div className="overlay-notes-header">
         <h2 id={headingId}>{t("overlays:notes.heading")}</h2>
         {!editing && (
-          <button type="button" className="btn btn-secondary" onClick={startEdit}>
+          <button
+            ref={editTriggerRef}
+            type="button"
+            className="btn btn-secondary"
+            onClick={startEdit}
+          >
             <Icon name="pencil" className="icon-sm" />
             <span>{t("overlays:notes.edit")}</span>
           </button>
@@ -554,6 +583,7 @@ export function PersonalStudyNotesSection({
                 disabled={patchMutation.isPending}
                 onClick={() => {
                   patchMutation.reset();
+                  shouldFocusEditTriggerRef.current = true;
                   setEditing(false);
                 }}
               >

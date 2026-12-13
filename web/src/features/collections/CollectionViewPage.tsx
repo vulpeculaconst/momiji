@@ -374,7 +374,7 @@ export function CollectionViewPage() {
                   <button
                     type="button"
                     className="collections-search-clear"
-                    aria-label={t("collections:hub.empty.clear_filters")}
+                    aria-label={t("common:spotlight.clear_search")}
                     onClick={search.clear}
                   >
                     <Icon name="close" className="icon-sm" />

@@ -215,6 +215,14 @@ describe("Collections Feature UI", () => {
     );
     expect(screen.queryByRole("button", { name: "Clone" })).not.toBeInTheDocument();
 
+    // Search-clear button uses distinct "Clear search" accessible name alongside "Clear filters"
+    const hubSearchInput = screen.getByRole("searchbox", { name: "Search collections" });
+    fireEvent.change(hubSearchInput, { target: { value: "N5" } });
+    const clearSearchBtn = screen.getByRole("button", { name: "Clear search" });
+    expect(clearSearchBtn).toBeInTheDocument();
+    fireEvent.click(clearSearchBtn);
+    expect(hubSearchInput).toHaveValue("");
+
     // Concise "Clear" button keeps "Clear filters" aria-label and filter SegmentedControl toggles
     const clearBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(clearBtn).toHaveTextContent("Clear");
