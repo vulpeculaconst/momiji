@@ -378,10 +378,11 @@ export function KanjiListPage() {
               <button
                 type="button"
                 className="btn btn-ghost"
+                aria-label={t("filters.clear_all")}
                 disabled={activeCount === 0 && !filters.sort}
                 onClick={clearAllFilters}
               >
-                {t("empty.clear_filters")}
+                {t("filters.clear")}
               </button>
             </form>
           </search>

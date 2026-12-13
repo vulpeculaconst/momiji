@@ -1,7 +1,16 @@
 import "./EntryOverlayControls.css";
 import type { OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
-import { OVERLAY_LIMITS } from "@momiji/core/overlays";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { OVERLAY_LIMITS, validateOverlayToken } from "@momiji/core/overlays";
+import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { BookmarkButton, ConfirmDialog, Icon, TokenChipInput, useToast } from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
@@ -65,106 +74,210 @@ export function EntrySynonymsSection({
 }) {
   const { t } = useTranslation(["overlays", "common"]);
   const patchMutation = usePatchOverlayMutation(entryId);
-  const [editing, setEditing] = useState(false);
-  const [draftSynonyms, setDraftSynonyms] = useState<string[]>([]);
+  const inputId = useId();
+  const errorId = useId();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const addTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const shouldFocusTriggerRef = useRef(false);
+
+  const [adding, setAdding] = useState(false);
+  const [draftValue, setDraftValue] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
   const [trackedEntryId, setTrackedEntryId] = useState(entryId);
 
   const synonyms = overlay?.synonyms ?? [];
+  const atLimit = synonyms.length >= OVERLAY_LIMITS.maxSynonyms;
 
   if (trackedEntryId !== entryId) {
     setTrackedEntryId(entryId);
-    setEditing(false);
-    setDraftSynonyms(synonyms);
+    setAdding(false);
+    setDraftValue("");
+    setLocalError(null);
+    shouldFocusTriggerRef.current = false;
   }
 
   useEffect(() => {
-    if (!editing) {
-      setDraftSynonyms(overlay?.synonyms ?? []);
+    if (adding) {
+      inputRef.current?.focus();
+    } else if (shouldFocusTriggerRef.current) {
+      shouldFocusTriggerRef.current = false;
+      addTriggerRef.current?.focus();
     }
-  }, [editing, overlay?.synonyms]);
+  }, [adding]);
 
-  const startEdit = () => {
+  const startAdding = () => {
+    if (atLimit || patchMutation.isPending) {
+      return;
+    }
     patchMutation.reset();
-    setDraftSynonyms(synonyms);
-    setEditing(true);
+    setLocalError(null);
+    setDraftValue("");
+    setAdding(true);
   };
 
-  const handleSave = async () => {
+  const cancelAdding = (restoreFocus: boolean) => {
+    setLocalError(null);
+    patchMutation.reset();
+    setDraftValue("");
+    shouldFocusTriggerRef.current = restoreFocus;
+    setAdding(false);
+  };
+
+  const handleCommit = async () => {
+    if (patchMutation.isPending) {
+      return;
+    }
+    const validation = validateOverlayToken(draftValue, synonyms, "synonym");
+    if (!validation.ok) {
+      switch (validation.reason) {
+        case "empty":
+          cancelAdding(true);
+          return;
+        case "invalid":
+          setLocalError(t("overlays:token_validation.invalid"));
+          return;
+        case "too_long":
+          setLocalError(
+            t("overlays:token_validation.too_long", { max: OVERLAY_LIMITS.maxSynonymLength }),
+          );
+          return;
+        case "duplicate":
+          setLocalError(t("overlays:token_validation.duplicate"));
+          return;
+        case "too_many":
+          setLocalError(
+            t("overlays:token_validation.too_many", { max: OVERLAY_LIMITS.maxSynonyms }),
+          );
+          return;
+      }
+    }
+
+    setLocalError(null);
     try {
-      await patchMutation.mutateAsync({ synonyms: draftSynonyms });
-      setEditing(false);
+      await patchMutation.mutateAsync({ synonyms: [...synonyms, validation.display] });
+      setDraftValue("");
+      setLocalError(null);
+      shouldFocusTriggerRef.current = true;
+      setAdding(false);
     } catch {
-      // Error surfaced via OverlayErrorBanner.
+      // Surfaced via OverlayErrorBanner.
     }
   };
 
-  if (editing) {
-    return (
-      <div className="overlay-synonyms-region">
-        <div className="overlay-synonyms-editor">
-          <TokenChipInput
-            label={t("overlays:synonyms.heading")}
-            tokens={draftSynonyms}
-            onChange={setDraftSynonyms}
-            placeholder={t("overlays:synonyms.placeholder")}
-            addLabel={t("overlays:tags.add")}
-            formatRemoveLabel={(value) => t("overlays:synonyms.remove_aria", { value })}
-            commitOnComma={true}
-            maxTokens={OVERLAY_LIMITS.maxSynonyms}
-            maxLength={OVERLAY_LIMITS.maxSynonymLength}
-            hint={t("overlays:synonyms.hint")}
-            disabled={patchMutation.isPending}
-          />
-          <OverlayErrorBanner error={patchMutation.error} />
-          <div className="overlay-inline-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={patchMutation.isPending}
-              onClick={() => {
-                patchMutation.reset();
-                setDraftSynonyms(synonyms);
-                setEditing(false);
-              }}
-            >
-              {t("overlays:notes.cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={patchMutation.isPending}
-              aria-busy={patchMutation.isPending || undefined}
-              onClick={() => void handleSave()}
-            >
-              {t("overlays:notes.save")}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const handleRemoveSynonym = async (index: number) => {
+    if (patchMutation.isPending) {
+      return;
+    }
+    setLocalError(null);
+    patchMutation.reset();
+    try {
+      await patchMutation.mutateAsync({
+        synonyms: synonyms.filter((_, itemIndex) => itemIndex !== index),
+      });
+    } catch {
+      // Surfaced via OverlayErrorBanner.
+    }
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (patchMutation.isPending || isImeComposingEvent(event.nativeEvent)) {
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void handleCommit();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelAdding(true);
+    }
+  };
+
+  const handleBlur = () => {
+    if (!patchMutation.isPending && draftValue.trim().length === 0) {
+      cancelAdding(false);
+    }
+  };
 
   return (
     <div className="overlay-synonyms-region">
-      {synonyms.length > 0 ? (
-        <div className="overlay-synonyms-view">
-          <span className="overlay-synonyms-label">{t("overlays:synonyms.heading")}</span>
-          <span className="overlay-synonyms-values">{synonyms.join(" · ")}</span>
+      <div className="overlay-synonyms-row">
+        {synonyms.length > 0 && (
+          <>
+            <span className="overlay-synonyms-label">{t("overlays:synonyms.heading")}</span>
+            <ul className="overlay-synonyms-list" aria-label={t("overlays:synonyms.heading")}>
+              {synonyms.map((synonym, index) => (
+                <li key={synonym} className="overlay-synonym-pill">
+                  <span className="overlay-synonym-text">{synonym}</span>
+                  <button
+                    type="button"
+                    className="overlay-synonym-remove"
+                    disabled={patchMutation.isPending}
+                    aria-label={t("overlays:synonyms.remove_aria", { value: synonym })}
+                    onClick={() => void handleRemoveSynonym(index)}
+                  >
+                    <Icon name="close" className="icon-sm" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {adding ? (
+          <span className="overlay-synonym-inline-form">
+            <input
+              ref={inputRef}
+              id={inputId}
+              type="text"
+              className="field-control overlay-synonym-inline-input"
+              value={draftValue}
+              placeholder={t("overlays:synonyms.add_placeholder")}
+              aria-label={t("overlays:synonyms.add_aria")}
+              aria-invalid={localError ? "true" : undefined}
+              aria-describedby={localError ? errorId : undefined}
+              disabled={patchMutation.isPending}
+              onChange={(event) => {
+                setLocalError(null);
+                patchMutation.reset();
+                setDraftValue(event.target.value);
+              }}
+              onKeyDown={handleKeyDown}
+              onBlur={handleBlur}
+            />
+            <button
+              type="button"
+              className="overlay-synonym-confirm-btn"
+              aria-label={t("overlays:synonyms.confirm")}
+              disabled={patchMutation.isPending || draftValue.trim().length === 0}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void handleCommit()}
+            >
+              <Icon name="check" className="icon-sm" />
+            </button>
+          </span>
+        ) : (
           <button
+            ref={addTriggerRef}
             type="button"
-            className="overlay-inline-icon-btn"
-            aria-label={t("overlays:synonyms.edit_aria")}
-            onClick={startEdit}
+            className="overlay-add-synonym-btn"
+            disabled={atLimit || patchMutation.isPending}
+            onClick={startAdding}
           >
-            <Icon name="pencil" className="icon-sm" />
+            <Icon name="plus" className="icon-sm" />
+            <span>{t("overlays:synonyms.add_button")}</span>
           </button>
-        </div>
-      ) : (
-        <button type="button" className="btn btn-ghost overlay-add-synonym-btn" onClick={startEdit}>
-          <Icon name="plus" className="icon-sm" />
-          <span>{t("overlays:synonyms.add_trigger")}</span>
-        </button>
+        )}
+      </div>
+
+      {localError && (
+        <p id={errorId} className="field-error overlay-synonym-error" role="alert">
+          <Icon name="alert" className="icon-sm" />
+          <span>{localError}</span>
+        </p>
       )}
+      {patchMutation.isError && <OverlayErrorBanner error={patchMutation.error} />}
     </div>
   );
 }
@@ -185,6 +298,11 @@ export function PersonalStudyNotesSection({
   const meaningId = useId();
   const readingId = useId();
   const noteId = useId();
+  const tagsInputId = useId();
+
+  const meaningRef = useRef<HTMLTextAreaElement | null>(null);
+  const readingRef = useRef<HTMLTextAreaElement | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -283,10 +401,27 @@ export function PersonalStudyNotesSection({
       {editing ? (
         <form className="overlay-notes-form" onSubmit={(event) => void handleSave(event)}>
           <div className="overlay-notes-field">
-            <label className="field-label" htmlFor={meaningId}>
-              {t("overlays:notes.meaning_mnemonic")}
-            </label>
+            <div className="overlay-field-head">
+              <label className="field-label" htmlFor={meaningId}>
+                {t("overlays:notes.meaning_mnemonic")}
+              </label>
+              {meaningMnemonic.length > 0 && (
+                <button
+                  type="button"
+                  className="overlay-field-clear-btn"
+                  aria-label={t("overlays:notes.clear_meaning_mnemonic")}
+                  disabled={patchMutation.isPending}
+                  onClick={() => {
+                    setMeaningMnemonic("");
+                    meaningRef.current?.focus();
+                  }}
+                >
+                  {t("overlays:notes.clear_field")}
+                </button>
+              )}
+            </div>
             <textarea
+              ref={meaningRef}
               id={meaningId}
               className="field-control overlay-notes-textarea"
               maxLength={OVERLAY_LIMITS.meaningMnemonic}
@@ -298,10 +433,27 @@ export function PersonalStudyNotesSection({
 
           {entryKind === "kanji" && (
             <div className="overlay-notes-field">
-              <label className="field-label" htmlFor={readingId}>
-                {t("overlays:notes.reading_mnemonic")}
-              </label>
+              <div className="overlay-field-head">
+                <label className="field-label" htmlFor={readingId}>
+                  {t("overlays:notes.reading_mnemonic")}
+                </label>
+                {readingMnemonic.length > 0 && (
+                  <button
+                    type="button"
+                    className="overlay-field-clear-btn"
+                    aria-label={t("overlays:notes.clear_reading_mnemonic")}
+                    disabled={patchMutation.isPending}
+                    onClick={() => {
+                      setReadingMnemonic("");
+                      readingRef.current?.focus();
+                    }}
+                  >
+                    {t("overlays:notes.clear_field")}
+                  </button>
+                )}
+              </div>
               <textarea
+                ref={readingRef}
                 id={readingId}
                 className="field-control overlay-notes-textarea"
                 maxLength={OVERLAY_LIMITS.readingMnemonic}
@@ -313,10 +465,27 @@ export function PersonalStudyNotesSection({
           )}
 
           <div className="overlay-notes-field">
-            <label className="field-label" htmlFor={noteId}>
-              {t("overlays:notes.note")}
-            </label>
+            <div className="overlay-field-head">
+              <label className="field-label" htmlFor={noteId}>
+                {t("overlays:notes.note")}
+              </label>
+              {personalNote.length > 0 && (
+                <button
+                  type="button"
+                  className="overlay-field-clear-btn"
+                  aria-label={t("overlays:notes.clear_personal_note")}
+                  disabled={patchMutation.isPending}
+                  onClick={() => {
+                    setPersonalNote("");
+                    noteRef.current?.focus();
+                  }}
+                >
+                  {t("overlays:notes.clear_field")}
+                </button>
+              )}
+            </div>
             <textarea
+              ref={noteRef}
               id={noteId}
               className="field-control overlay-notes-textarea"
               maxLength={OVERLAY_LIMITS.personalNote}
@@ -327,7 +496,24 @@ export function PersonalStudyNotesSection({
           </div>
 
           <TokenChipInput
+            id={tagsInputId}
             label={t("overlays:tags.heading")}
+            labelAction={
+              tags.length > 0 ? (
+                <button
+                  type="button"
+                  className="overlay-field-clear-btn"
+                  aria-label={t("overlays:notes.clear_tags")}
+                  disabled={patchMutation.isPending}
+                  onClick={() => {
+                    setTags([]);
+                    document.getElementById(tagsInputId)?.focus();
+                  }}
+                >
+                  {t("overlays:notes.clear_field")}
+                </button>
+              ) : undefined
+            }
             tokens={tags}
             onChange={setTags}
             placeholder={t("overlays:tags.placeholder")}

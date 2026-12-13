@@ -174,9 +174,6 @@ export function RadicalDetailPage() {
                   : t("radical_detail.non_kangxi")}
               </span>
               <span className="chip">{t("counts.strokes", { count: radical.strokeCount })}</span>
-              <span className="chip chip-mono">
-                {t("radical_detail.slug")}: {radical.slug}
-              </span>
             </div>
 
             <dl className="radical-meta-dl">
@@ -370,6 +367,12 @@ export function RadicalDetailPage() {
               </ul>
             )}
           </section>
+        )}
+
+        {radical.character && (
+          <footer className="monograph-colophon">
+            <span>{t("radical_detail.slug_colophon", { slug: radical.slug })}</span>
+          </footer>
         )}
       </article>
     </div>

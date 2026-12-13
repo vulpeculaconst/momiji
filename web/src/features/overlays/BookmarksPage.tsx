@@ -245,10 +245,11 @@ export function BookmarksPage() {
           <button
             type="button"
             className="btn btn-ghost"
+            aria-label={t("bookmarks_page.clear_filters")}
             disabled={!hasActiveFilters}
             onClick={clearFilters}
           >
-            {t("bookmarks_page.clear_filters")}
+            {t("bookmarks_page.clear")}
           </button>
         </div>
       </div>
@@ -264,26 +265,28 @@ export function BookmarksPage() {
 
       {!overlaysQuery.isPending && !overlaysQuery.isError && items.length === 0 && (
         <section className="bookmarks-empty" aria-live="polite">
-          <Icon name="bookmark-hanko" className="bookmark-empty-hanko" />
-          <h2>
-            {hasActiveFilters
-              ? t("bookmarks_page.empty_filtered_title")
-              : t("bookmarks_page.empty_title")}
-          </h2>
-          <p className="prose">
-            {hasActiveFilters
-              ? t("bookmarks_page.empty_filtered_body")
-              : t("bookmarks_page.empty_body")}
-          </p>
-          {hasActiveFilters ? (
-            <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-              {t("bookmarks_page.clear_filters")}
-            </button>
-          ) : (
-            <Link className="btn btn-primary" to="/lexicon/kanji">
-              {t("bookmarks_page.browse_lexicon")}
-            </Link>
-          )}
+          <Icon name="bookmark-hanko-empty" className="bookmarks-empty-hanko" />
+          <div className="bookmarks-empty-copy">
+            <h2>
+              {hasActiveFilters
+                ? t("bookmarks_page.empty_filtered_title")
+                : t("bookmarks_page.empty_title")}
+            </h2>
+            <p className="prose">
+              {hasActiveFilters
+                ? t("bookmarks_page.empty_filtered_body")
+                : t("bookmarks_page.empty_body")}
+            </p>
+            {hasActiveFilters ? (
+              <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+                {t("bookmarks_page.clear_filters")}
+              </button>
+            ) : (
+              <Link className="btn btn-primary" to="/lexicon/kanji">
+                {t("bookmarks_page.browse_lexicon")}
+              </Link>
+            )}
+          </div>
         </section>
       )}
 

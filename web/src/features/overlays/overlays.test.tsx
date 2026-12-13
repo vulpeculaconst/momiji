@@ -6,10 +6,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "../../../ui";
-import { AuthProvider, LexiconAccessGate, RequireAuth } from "../../auth";
-import { KanjiDetailPage, KanjiListPage, LexiconLayout, RadicalDetailPage } from "../../lexicon";
-import { BookmarksPage } from "../index";
+import { ToastProvider } from "../../ui";
+import { AuthProvider, LexiconAccessGate, RequireAuth } from "../auth";
+import { KanjiDetailPage, KanjiListPage, LexiconLayout, RadicalDetailPage } from "../lexicon";
+import { BookmarksPage } from "./index";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -296,14 +296,29 @@ describe("Overlays & Bookmarks UI", () => {
       expect(requestedUrls.some((u) => u.includes("tag=spring-vocab"))).toBe(true);
     });
 
-    // Empty state renders 48px bookmark-hanko illustration and Browse lexicon CTA
+    // Concise "Clear" filter reset button preserves "Clear filters" aria-label
+    const clearFilterBtn = screen.getByRole("button", { name: "Clear filters" });
+    expect(clearFilterBtn).toHaveTextContent("Clear");
+
+    // Empty state renders 72px bookmark-hanko-empty illustration to the left of copy and Browse lexicon CTA
     cleanup();
     emptyMode = true;
     const emptyRender = await renderWithAuth("/bookmarks");
     expect(
       await screen.findByRole("heading", { name: "No bookmarks or notes yet" }),
     ).toBeInTheDocument();
-    expect(emptyRender.container.querySelector("svg.bookmark-empty-hanko")).toBeInTheDocument();
+    const emptySection = emptyRender.container.querySelector("section.bookmarks-empty");
+    const emptyIcon = emptySection?.querySelector("svg.bookmarks-empty-hanko");
+    const emptyCopy = emptySection?.querySelector(".bookmarks-empty-copy");
+    expect(emptyIcon).toBeInTheDocument();
+    expect(emptyCopy).toBeInTheDocument();
+    expect(
+      Boolean(
+        emptyIcon &&
+          emptyCopy &&
+          emptyIcon.compareDocumentPosition(emptyCopy) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
     expect(screen.getByRole("link", { name: "Browse lexicon" })).toHaveAttribute(
       "href",
       "/lexicon/kanji",
@@ -389,44 +404,113 @@ describe("Overlays & Bookmarks UI", () => {
     // Primary indicator includes visually-hidden (primary) label
     expect(screen.getAllByText("(primary)")[0]).toHaveClass("visually-hidden");
 
-    // 1. In-place Custom Synonyms edit right under h1
+    // 1. WaniKani-style inline Custom Synonyms under h1 (direct add/remove, IME-safe, Escape/error, no Backspace delete)
     expect(screen.getByText("sakura")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit custom synonyms" }));
-    const synInput = screen.getByLabelText("Custom synonyms");
-    fireEvent.change(synInput, { target: { value: "hanami" } });
+    expect(screen.queryByRole("button", { name: "Edit custom synonyms" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
+    const synInput = screen.getByRole("textbox", { name: "Add custom synonym" });
+    expect(synInput).toHaveFocus();
+    expect(synInput).toHaveAttribute("placeholder", "New synonym…");
+
+    // Empty Backspace does NOT delete existing synonym pills.
+    fireEvent.keyDown(synInput, { key: "Backspace" });
+    expect(screen.getByText("sakura")).toBeInTheDocument();
+    expect(patchCalls).toHaveLength(0);
+
+    // Duplicate validation shows compact inline alert without PATCHing.
+    const synonymsRegion = container.querySelector(".overlay-synonyms-region") as HTMLElement;
+    fireEvent.change(synInput, { target: { value: "sakura" } });
     fireEvent.keyDown(synInput, { key: "Enter" });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(within(synonymsRegion).getByRole("alert")).toHaveTextContent("Already added.");
+    expect(patchCalls).toHaveLength(0);
+
+    // IME composition guards Enter.
+    fireEvent.change(synInput, { target: { value: "はなみ" } });
+    fireEvent.keyDown(synInput, { key: "Enter", keyCode: 229 });
+    expect(patchCalls).toHaveLength(0);
+
+    // Escape cancels cleanly and restores focus to Add synonym trigger.
+    fireEvent.keyDown(synInput, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Add custom synonym" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();
+
+    // Empty blur reverts cleanly without PATCHing; re-opening allows Enter commit.
+    fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
+    fireEvent.blur(screen.getByRole("textbox", { name: "Add custom synonym" }));
+    expect(screen.queryByRole("textbox", { name: "Add custom synonym" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
+    const reopenedSynInput = screen.getByRole("textbox", { name: "Add custom synonym" });
+    fireEvent.change(reopenedSynInput, { target: { value: "hanami" } });
+    fireEvent.keyDown(reopenedSynInput, { key: "Enter" });
 
     await waitFor(() => {
       expect(patchCalls[0]).toEqual({ synonyms: ["sakura", "hanami"] });
     });
+    expect(await screen.findByText("hanami")).toBeInTheDocument();
 
-    // 2. Decoupled Manage readings toggling hiddenReadings without opening Personal study notes
+    // Direct × removal PATCHes immediately.
+    fireEvent.click(screen.getByRole("button", { name: "Remove synonym sakura" }));
+    await waitFor(() => {
+      expect(patchCalls[1]).toEqual({ synonyms: ["hanami"] });
+    });
+
+    // 2. Readings header + Manage readings toggling hiddenReadings without opening Personal study notes
+    const readingsHeading = screen.getByRole("heading", { name: "Readings" });
+    expect(readingsHeading).not.toHaveClass("visually-hidden");
     expect(screen.queryByText("さ")).not.toBeInTheDocument();
+    expect(container.querySelector(".kanji-reading-pill-managing")).toBeNull();
     expect(screen.getByRole("button", { name: "Show 1 hidden" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Manage readings" }));
+
+    // Reveal hidden reading shows dashed muted pill.
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 hidden" }));
+    expect(screen.getByText("さ").closest("li")).toHaveClass("kanji-reading-pill-hidden");
+
+    const readingsHeader = readingsHeading.closest(".kanji-readings-header") as HTMLElement;
+    const manageBtn = within(readingsHeader).getByRole("button", { name: "Manage readings" });
+    expect(manageBtn.querySelector("svg.icon")).toBeInTheDocument();
+    fireEvent.click(manageBtn);
     expect(screen.queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();
+    expect(container.querySelector(".kanji-reading-pill-managing")).toBeInTheDocument();
+    expect(container.querySelector(".hidden-readings-bar")).toBeNull();
 
     const unhideBtn = screen.getByRole("button", { name: "Show reading さ" });
     fireEvent.click(unhideBtn);
     await waitFor(() => {
-      expect(patchCalls[1]).toEqual({ hiddenReadings: [] });
+      expect(patchCalls[2]).toEqual({ hiddenReadings: [] });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(within(readingsHeader).getByRole("button", { name: "Done" }));
 
-    // 3. Scoped Personal study notes Edit + Clear notes preserves bookmark, synonyms, hiddenReadings
+    // 3. Per-field Clear (restoring focus) + Clear all notes confirmation preserves bookmark & synonyms
     const notesHeading = screen.getByRole("heading", { name: "Personal study notes" });
     const notesSection = notesHeading.closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
-    expect(screen.getByLabelText("Reading mnemonic")).toBeInTheDocument();
+    const meaningTextarea = screen.getByLabelText("Meaning mnemonic");
+    const readingTextarea = screen.getByLabelText("Reading mnemonic");
+    const tagsInput = screen.getByLabelText("Tags");
+    expect(meaningTextarea).toBeInTheDocument();
+    expect(readingTextarea).toBeInTheDocument();
 
-    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear notes" }));
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear meaning mnemonic" }));
+    expect(meaningTextarea).toHaveValue("");
+    expect(meaningTextarea).toHaveFocus();
+    expect(
+      within(notesSection).queryByRole("button", { name: "Clear meaning mnemonic" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear tags" }));
+    expect(tagsInput).toHaveFocus();
+    expect(
+      within(notesSection).queryByRole("button", { name: "Clear tags" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear all notes" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
-    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear notes" }));
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear all notes" }));
 
     await waitFor(() => {
-      expect(patchCalls[2]).toEqual({
+      expect(patchCalls[3]).toEqual({
         meaningMnemonic: "",
         personalNote: "",
         tags: [],
@@ -434,7 +518,7 @@ describe("Overlays & Bookmarks UI", () => {
       });
     });
     expect(overlayState.bookmarked).toBe(true);
-    expect(overlayState.synonyms).toEqual(["sakura", "hanami"]);
+    expect(overlayState.synonyms).toEqual(["hanami"]);
   });
 
   it("omits Reading mnemonic and Hidden readings on RadicalDetailPage", async () => {
@@ -683,15 +767,15 @@ describe("Overlays & Bookmarks UI", () => {
     const item120Link = screen.getByRole("link", { name: /meaning 120/ });
     expect(await within(item120Link).findByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
 
-    // Failing Clear notes renders error inside open ConfirmDialog
+    // Failing Clear all notes renders error inside open ConfirmDialog
     cleanup();
     await renderWithAuth("/lexicon/kanji/k_sakura");
     const notesHeading = await screen.findByRole("heading", { name: "Personal study notes" });
     const notesSection = notesHeading.closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear notes" }));
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear all notes" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
-    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear notes" }));
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear all notes" }));
     expect(await within(confirmDialog).findByRole("alert")).toBeInTheDocument();
   });
 });

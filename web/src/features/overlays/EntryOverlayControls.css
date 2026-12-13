@@ -57,7 +57,7 @@
     padding-block-start: var(--space-1);
   }
 
-  .overlay-synonyms-view {
+  .overlay-synonyms-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -73,46 +73,163 @@
     color: var(--color-text-muted);
   }
 
-  .overlay-synonyms-values {
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--color-text-secondary);
+  .overlay-synonyms-list {
+    display: contents;
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
 
-  .overlay-inline-icon-btn {
+  .overlay-synonym-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: 2rem;
+    padding-block: 0.125rem;
+    padding-inline: var(--space-3) var(--space-1);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    box-shadow: none;
+  }
+
+  .overlay-synonym-text {
+    overflow-wrap: anywhere;
+  }
+
+  .overlay-synonym-remove {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -0.625rem;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      color: var(--color-text-muted);
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      color: var(--color-danger);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .overlay-synonym-remove {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+
+      &::after {
+        inset: 0;
+      }
+    }
+  }
+
+  .overlay-add-synonym-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px dashed var(--color-border-strong);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border-width: 1.5px;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      border-color: var(--color-text);
+      color: var(--color-text);
+    }
+  }
+
+  .overlay-synonym-inline-form {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-inline-size: 100%;
+  }
+
+  .overlay-synonym-inline-input {
+    inline-size: 12rem;
+    max-inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+
+  .overlay-synonym-confirm-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
     padding: 0;
-    border: 1px solid transparent;
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
     border-radius: var(--radius-squircle-sm);
-    background-color: transparent;
-    color: var(--color-text-secondary);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-accent);
+    box-shadow: 0 2px 0 var(--detent-neutral);
     cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
 
-    &:hover {
-      background-color: var(--color-wash-hover);
-      border-color: var(--color-border);
-      color: var(--color-text);
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: 1.5px dashed var(--color-border-strong);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
     }
   }
 
-  .overlay-add-synonym-btn {
-    justify-self: start;
-    font-size: var(--text-xs);
-    padding-inline: var(--space-3);
-    text-decoration: none;
-  }
-
-  .overlay-synonyms-editor {
-    display: grid;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface);
+  .overlay-synonym-error {
+    margin: 0;
   }
 
   .overlay-inline-actions {
@@ -139,6 +256,51 @@
   .overlay-notes-field {
     display: grid;
     gap: var(--space-1);
+  }
+
+  .overlay-field-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .overlay-field-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    margin-block: calc(-1 * var(--space-2));
+    padding-inline: var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-border-strong);
+    text-underline-offset: 0.22em;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:disabled {
+      opacity: 1;
+      color: var(--color-text-muted);
+      cursor: not-allowed;
+      text-decoration: none;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      border-color: var(--color-border);
+      color: var(--color-text);
+    }
   }
 
   .overlay-notes-textarea {

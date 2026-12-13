@@ -222,33 +222,40 @@ export function KanjiDetailPage() {
               {displayReadings.map((reading) => {
                 const display = formatReadingDisplay(reading);
                 const isHidden = isAuthenticated && hiddenKeysSet.has(readingNaturalKey(reading));
+                const showPrimaryDot = reading.isPrimary && displayReadings.length > 1;
+                const itemClassName = [
+                  "kanji-reading-pill",
+                  managingReadings ? "kanji-reading-pill-managing" : "",
+                  isHidden ? "kanji-reading-pill-hidden" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+
                 return (
                   <li
                     key={`${groupKey}:${reading.reading}:${reading.okurigana}:${reading.sortOrder}`}
-                    className={
-                      isHidden
-                        ? "kanji-reading-pill kanji-reading-pill-hidden"
-                        : "kanji-reading-pill"
-                    }
+                    className={itemClassName}
                   >
-                    <span className="kanji-reading-kana" lang="ja">
+                    <span
+                      className="kanji-reading-kana"
+                      data-primary={reading.isPrimary ? "true" : undefined}
+                      lang="ja"
+                    >
                       {display}
                     </span>
-                    {reading.isPrimary && (
-                      <span className="reading-primary-indicator">
-                        <span
-                          className="reading-primary-dot"
-                          aria-hidden="true"
-                          title={t("kanji_detail.reading_primary")}
-                        />
-                        <span className="visually-hidden">{t("overlays:readings.primary_sr")}</span>
-                      </span>
+                    {showPrimaryDot && (
+                      <span
+                        className="reading-primary-dot"
+                        aria-hidden="true"
+                        title={t("kanji_detail.reading_primary")}
+                      />
                     )}
-                    {showJoyoBadge && (
-                      <span className="badge">
-                        {reading.isJoyo
-                          ? t("kanji_detail.reading_joyo")
-                          : t("kanji_detail.reading_non_joyo")}
+                    {reading.isPrimary && (
+                      <span className="visually-hidden">{t("overlays:readings.primary_sr")}</span>
+                    )}
+                    {showJoyoBadge && !reading.isJoyo && (
+                      <span className="reading-non-joyo-tag">
+                        {t("kanji_detail.reading_non_joyo")}
                       </span>
                     )}
                     {isAuthenticated && managingReadings && (
@@ -348,15 +355,43 @@ export function KanjiDetailPage() {
                   <span>{t(`composition.${kanji.compositionType}`)}</span>
                 </span>
               )}
-              <span className="chip chip-mono">
-                {t("kanji_detail.codepoint")} {kanji.codepoint}
-              </span>
             </div>
 
-            <section className="primary-readings-panel" aria-labelledby="kanji-readings-heading">
-              <h2 id="kanji-readings-heading" className="visually-hidden">
-                {t("kanji_detail.readings_heading")}
-              </h2>
+            <section
+              className="primary-readings-panel"
+              aria-labelledby="kanji-readings-heading"
+              data-managing={managingReadings ? "true" : undefined}
+            >
+              <div className="kanji-readings-header">
+                <h2 id="kanji-readings-heading" className="lexicon-field-label">
+                  {t("kanji_detail.readings_heading")}
+                </h2>
+                {isAuthenticated && hasAnyReadings && (
+                  <div className="kanji-readings-header-actions">
+                    {!managingReadings ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost manage-readings-btn"
+                        onClick={() => {
+                          patchOverlay.reset();
+                          setManagingReadings(true);
+                        }}
+                      >
+                        <Icon name="sliders" className="icon-sm" />
+                        <span>{t("overlays:readings.manage")}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary manage-readings-done-btn"
+                        onClick={() => setManagingReadings(false)}
+                      >
+                        <span>{t("overlays:readings.done")}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {!hasAnyReadings ? (
                 <p className="loading-indicator">{t("kanji_detail.readings_empty")}</p>
@@ -367,49 +402,22 @@ export function KanjiDetailPage() {
                     {renderReadingGroup("kun", groupedReadings.kun, true)}
                     {renderReadingGroup("nanori", groupedReadings.nanori, false)}
                   </dl>
-                  {isAuthenticated && (
+                  {isAuthenticated && validHiddenReadings.length > 0 && !managingReadings && (
                     <div className="hidden-readings-bar">
-                      {!managingReadings ? (
-                        <>
-                          {validHiddenReadings.length > 0 && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost reveal-hidden-btn"
-                              onClick={() => setShowHiddenReadings((prev) => !prev)}
-                            >
-                              <Icon
-                                name={showHiddenReadings ? "eye-off" : "eye"}
-                                className="icon-sm"
-                              />
-                              <span>
-                                {showHiddenReadings
-                                  ? t("overlays:readings.hide_hidden")
-                                  : t("overlays:readings.show_hidden", {
-                                      count: validHiddenReadings.length,
-                                    })}
-                              </span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-ghost manage-readings-btn"
-                            onClick={() => {
-                              patchOverlay.reset();
-                              setManagingReadings(true);
-                            }}
-                          >
-                            <span>{t("overlays:readings.manage")}</span>
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-secondary manage-readings-done-btn"
-                          onClick={() => setManagingReadings(false)}
-                        >
-                          <span>{t("overlays:readings.done")}</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost reveal-hidden-btn"
+                        onClick={() => setShowHiddenReadings((prev) => !prev)}
+                      >
+                        <Icon name={showHiddenReadings ? "eye-off" : "eye"} className="icon-sm" />
+                        <span>
+                          {showHiddenReadings
+                            ? t("overlays:readings.hide_hidden")
+                            : t("overlays:readings.show_hidden", {
+                                count: validHiddenReadings.length,
+                              })}
+                        </span>
+                      </button>
                     </div>
                   )}
                   {patchOverlay.isError && <OverlayErrorBanner error={patchOverlay.error} />}
@@ -639,6 +647,10 @@ export function KanjiDetailPage() {
             )}
           </section>
         )}
+
+        <footer className="monograph-colophon">
+          <span>{t("kanji_detail.unicode_colophon", { codepoint: kanji.codepoint })}</span>
+        </footer>
       </article>
     </div>
   );

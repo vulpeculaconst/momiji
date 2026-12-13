@@ -217,16 +217,32 @@
   }
 
   .bookmarks-empty {
-    display: grid;
-    gap: var(--space-3);
-    justify-items: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
     padding-block: var(--space-8);
   }
 
-  .bookmark-empty-hanko {
-    inline-size: 3rem;
-    block-size: 3rem;
+  @media (min-width: 36rem) {
+    .bookmarks-empty {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-5);
+    }
+  }
+
+  .bookmarks-empty-hanko {
+    inline-size: 4.5rem;
+    block-size: 4.5rem;
+    flex: none;
     color: var(--color-accent);
+  }
+
+  .bookmarks-empty-copy {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
   }
 
   .bookmarks-pagination {

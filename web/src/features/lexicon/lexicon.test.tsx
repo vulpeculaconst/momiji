@@ -12,7 +12,7 @@ import {
   LexiconLayout,
   RadicalDetailPage,
   RadicalsListPage,
-} from "../index";
+} from "./index";
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -366,6 +366,18 @@ describe("Lexicon Browser", () => {
         if (url.includes("/api/v1/radicals/rad_sanzui")) {
           return jsonResponse(SAMPLE_RADICAL_SANZUI);
         }
+        if (url.includes("/api/v1/radicals/rad_shita_mizu")) {
+          return jsonResponse({
+            ...SAMPLE_RADICAL_SANZUI,
+            id: "rad_shita_mizu",
+            slug: "bottom-water",
+            character: null,
+            canonicalRadicalId: null,
+            originKanji: undefined,
+            usedInKanjiCount: 0,
+            name: "Bottom Water",
+          });
+        }
         if (url.includes("/api/v1/kanji/k_kyo")) {
           return jsonResponse({ ...SAMPLE_KANJI_HIBIKI, id: "k_kyo", character: "郷" });
         }
@@ -543,23 +555,62 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("Filters (1)")).toBeInTheDocument();
 
     // Clearing filters transitions to unsynced empty state with `momiji sync` code.
-    const clearButtons = screen.getAllByRole("button", { name: "Clear all filters" });
-    expect(clearButtons.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(clearButtons[clearButtons.length - 1] as HTMLButtonElement);
+    const railClearBtn = screen.getByRole("button", { name: "Clear filters" });
+    expect(railClearBtn).toHaveTextContent("Clear");
+    const emptyClearBtn = screen.getByRole("button", { name: "Clear all filters" });
+    fireEvent.click(emptyClearBtn);
     expect(
       await screen.findByRole("heading", { name: "Lexicon not synced yet" }),
     ).toBeInTheDocument();
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
   });
 
-  it("renders KanjiDetailPage with readings, phonetic link, used-in preview, and no font toggle", async () => {
+  it("renders KanjiDetailPage with unboxed readings, visible Readings heading, bottom Unicode colophon, phonetic link, and used-in preview", async () => {
+    const kanjiWithMixedReadings: KanjiDetail = {
+      ...SAMPLE_KANJI_HIBIKI,
+      readings: [
+        {
+          type: "on",
+          reading: "キョウ",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 0,
+        },
+        {
+          type: "on",
+          reading: "ケイ",
+          okurigana: "",
+          isPrimary: false,
+          isJoyo: false,
+          sortOrder: 1,
+        },
+        {
+          type: "kun",
+          reading: "ひび",
+          okurigana: "く",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 0,
+        },
+        {
+          type: "nanori",
+          reading: "おと",
+          okurigana: "",
+          isPrimary: false,
+          isJoyo: false,
+          sortOrder: 0,
+        },
+      ],
+    };
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (url.includes("/api/v1/kanji/k_hibiki")) {
-          return jsonResponse(SAMPLE_KANJI_HIBIKI);
+          return jsonResponse(kanjiWithMixedReadings);
         }
         if (url.includes("/api/v1/kanji?") && url.includes("componentId=k_hibiki")) {
           return jsonResponse({
@@ -589,15 +640,30 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon/kanji/k_hibiki");
+    const { container } = await renderLexicon("/lexicon/kanji/k_hibiki");
 
     expect(await screen.findByRole("heading", { name: "echo, resound" })).toBeInTheDocument();
     expect(screen.getByText("reverberate")).toBeInTheDocument();
-    expect(screen.getByText("Codepoint U+97FF")).toBeInTheDocument();
 
-    // Readings grouped with okurigana dot and Nanori.
-    expect(screen.getByText("キョウ")).toBeInTheDocument();
-    expect(screen.getByText("ひび.く")).toBeInTheDocument();
+    // Codepoint moved out of hero chips into quiet bottom colophon.
+    expect(container.querySelector(".monograph-chips-row")).not.toHaveTextContent("U+97FF");
+    expect(container.querySelector(".monograph-colophon")).toHaveTextContent("Unicode U+97FF");
+
+    // Readings heading is visible and unboxed readings drop repeating Joyo badge.
+    const readingsHeading = screen.getByRole("heading", { name: "Readings" });
+    expect(readingsHeading).not.toHaveClass("visually-hidden");
+    expect(screen.queryByText("Joyo")).not.toBeInTheDocument();
+    expect(screen.getByText("Non-Jōyō")).toHaveClass("reading-non-joyo-tag");
+
+    // Primary indicator dot appears only for >1 reading group, never on single-reading group.
+    const kyouKana = screen.getByText("キョウ");
+    const keiKana = screen.getByText("ケイ");
+    const hibikuKana = screen.getByText("ひび.く");
+    expect(kyouKana).toHaveAttribute("data-primary", "true");
+    expect(keiKana).not.toHaveAttribute("data-primary");
+    expect(kyouKana.closest("li")?.querySelector(".reading-primary-dot")).toBeInTheDocument();
+    expect(hibikuKana.closest("li")?.querySelector(".reading-primary-dot")).not.toBeInTheDocument();
+    expect(container.querySelector(".kanji-reading-pill-managing")).toBeNull();
     expect(screen.getByText("おと")).toBeInTheDocument();
 
     // Rikusho composition metadata chip renders matching Rikusho icon.
@@ -698,6 +764,7 @@ describe("Lexicon Browser", () => {
 
     expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toHaveTextContent("Clear");
 
     // Radical rows render position icons next to position labels.
     const henRowItem = within(screen.getByRole("list"))
@@ -739,6 +806,18 @@ describe("Lexicon Browser", () => {
         if (url.includes("/api/v1/radicals/rad_sanzui")) {
           return jsonResponse(SAMPLE_RADICAL_SANZUI);
         }
+        if (url.includes("/api/v1/radicals/rad_shita_mizu")) {
+          return jsonResponse({
+            ...SAMPLE_RADICAL_SANZUI,
+            id: "rad_shita_mizu",
+            slug: "bottom-water",
+            character: null,
+            canonicalRadicalId: null,
+            originKanji: undefined,
+            usedInKanjiCount: 0,
+            name: "Bottom Water",
+          });
+        }
         if (url.includes("/api/v1/kanji?") && url.includes("radicalId=rad_sanzui")) {
           return jsonResponse({
             items: [
@@ -767,11 +846,17 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    // Variant radical with origin kanji + canonical link + related kanji grid.
-    await renderLexicon("/lexicon/radicals/rad_sanzui");
+    // Variant radical with origin kanji + canonical link + related kanji grid + slug colophon.
+    const sanzuiRender = await renderLexicon("/lexicon/radicals/rad_sanzui");
 
     expect(await screen.findByRole("heading", { name: "Water" })).toBeInTheDocument();
     expect(screen.getByText("Kangxi #85")).toBeInTheDocument();
+    expect(sanzuiRender.container.querySelector(".monograph-chips-row")).not.toHaveTextContent(
+      "three-drop-water",
+    );
+    expect(sanzuiRender.container.querySelector(".monograph-colophon")).toHaveTextContent(
+      "Slug three-drop-water",
+    );
     const detailPosBadge = screen.getByText("Left").closest(".badge");
     expect(detailPosBadge?.querySelector("svg.icon")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /水.*Water/ })).toHaveAttribute(
@@ -799,6 +884,13 @@ describe("Lexicon Browser", () => {
         name: "Radicals",
       }),
     ).toHaveAttribute("aria-current", "page");
+
+    cleanup();
+
+    // Radical without character glyph omits bottom Slug colophon (slug is already hero emblem).
+    const noCharRender = await renderLexicon("/lexicon/radicals/rad_shita_mizu");
+    expect(await screen.findByRole("heading", { name: "Bottom Water" })).toBeInTheDocument();
+    expect(noCharRender.container.querySelector(".monograph-colophon")).toBeNull();
   });
 
   it("flips ThemedSelect listbox upward when near the viewport bottom", async () => {

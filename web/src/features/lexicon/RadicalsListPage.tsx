@@ -327,10 +327,11 @@ export function RadicalsListPage() {
               <button
                 type="button"
                 className="btn btn-ghost"
+                aria-label={t("filters.clear_all")}
                 disabled={activeCount === 0}
                 onClick={clearAllFilters}
               >
-                {t("empty.clear_filters")}
+                {t("filters.clear")}
               </button>
             </form>
           </search>
