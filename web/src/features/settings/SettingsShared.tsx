@@ -1,84 +1,92 @@
 import type { GeneratedTokenLink } from "@momiji/core/auth";
 import { hasCapability } from "@momiji/core/auth";
-import { isSupportedLocale, type LocaleCode } from "@momiji/core/i18n";
-import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import {
-  type ReactNode,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
-import { Icon, useToast } from "../../ui";
+import { Icon, ModalDialog, useLocaleDateFormatter, useToast } from "../../ui";
 import { useAuth } from "../auth";
 
-function isOutsideDialog(
-  event: ReactPointerEvent<HTMLDialogElement>,
-  dialog: HTMLDialogElement | null,
-): boolean {
-  if (!dialog || event.target !== dialog) {
-    return false;
-  }
-  const rect = dialog.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) {
-    return true;
-  }
-  return (
-    event.clientX < rect.left ||
-    event.clientX > rect.right ||
-    event.clientY < rect.top ||
-    event.clientY > rect.bottom
-  );
-}
+export { useLocaleDateFormatter };
 
-export function useLocaleDateFormatter(): (iso: string) => string {
-  const { i18n } = useTranslation();
-  const locale: LocaleCode = isSupportedLocale(i18n.resolvedLanguage)
-    ? i18n.resolvedLanguage
-    : "en";
-
-  return (iso: string) => {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) {
-      return iso;
-    }
-    return new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(d);
-  };
-}
-
-export function SettingsTabs() {
+export function SettingsSidebar() {
   const { t } = useTranslation("auth");
   const { user } = useAuth();
   const canManageUsers = hasCapability(user, "admin.users");
   const canManageInvites = hasCapability(user, "admin.invites");
+  const hasAdminGroup = canManageUsers || canManageInvites;
+
+  if (!hasAdminGroup) {
+    return null;
+  }
 
   return (
-    <nav className="settings-tabs" aria-label={t("settings.nav_label")}>
-      <div className="mode-tabs">
-        <NavLink to="/settings/account" className="mode-tab">
+    <nav className="settings-sidebar" aria-label={t("settings.nav_label")}>
+      <div className="settings-nav-group">
+        <span className="settings-group-label">{t("settings.personal_group")}</span>
+        <NavLink to="/settings/account" className="settings-nav-link">
           <Icon name="user" className="icon-sm" />
           <span>{t("settings.account_tab")}</span>
         </NavLink>
+      </div>
+      <span className="settings-group-divider" aria-hidden="true" />
+      <div className="settings-nav-group">
+        <span className="settings-group-label">{t("settings.admin_group")}</span>
         {canManageUsers && (
-          <NavLink to="/settings/admin/users" className="mode-tab">
-            <Icon name="shield" className="icon-sm" />
+          <NavLink to="/settings/admin/users" className="settings-nav-link">
+            <Icon name="users" className="icon-sm" />
             <span>{t("settings.users_tab")}</span>
           </NavLink>
         )}
         {canManageInvites && (
-          <NavLink to="/settings/admin/invites" className="mode-tab">
+          <NavLink to="/settings/admin/invites" className="settings-nav-link">
             <Icon name="link" className="icon-sm" />
             <span>{t("settings.invites_tab")}</span>
           </NavLink>
         )}
       </div>
     </nav>
+  );
+}
+
+export function SettingsLayout({
+  headingId,
+  eyebrow,
+  title,
+  lead,
+  actions,
+  children,
+}: {
+  headingId: string;
+  eyebrow: string;
+  title: string;
+  lead?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const { user } = useAuth();
+  const canManageUsers = hasCapability(user, "admin.users");
+  const canManageInvites = hasCapability(user, "admin.invites");
+  const navItemCount = 1 + (canManageUsers ? 1 : 0) + (canManageInvites ? 1 : 0);
+  const isSolo = navItemCount <= 1;
+
+  return (
+    <section className="settings-page" aria-labelledby={headingId}>
+      <div className="settings-head">
+        <span className="eyebrow">{eyebrow}</span>
+        <div className="settings-section-head">
+          <div className="settings-section-title">
+            <h1 id={headingId}>{title}</h1>
+            {lead && <p className="hero-lead prose">{lead}</p>}
+          </div>
+          {actions}
+        </div>
+      </div>
+
+      <div className="settings-shell" data-solo={isSolo ? "true" : "false"}>
+        {!isSolo && <SettingsSidebar />}
+        <div className="settings-content">{children}</div>
+      </div>
+    </section>
   );
 }
 
@@ -96,91 +104,16 @@ export function SettingsDialog({
   children: ReactNode;
 }) {
   const { t } = useTranslation("auth");
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const pointerDownOutsideRef = useRef(false);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open) {
-      if (
-        document.activeElement instanceof HTMLElement &&
-        !dialog.contains(document.activeElement)
-      ) {
-        previousFocusRef.current = document.activeElement;
-      }
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") {
-          dialog.showModal();
-        } else {
-          dialog.setAttribute("open", "");
-        }
-      }
-    } else if (dialog.open || dialog.hasAttribute("open")) {
-      if (typeof dialog.close === "function") {
-        dialog.close();
-      } else {
-        dialog.removeAttribute("open");
-      }
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev?.isConnected) {
-        prev.focus();
-      }
-    }
-  }, [open]);
-
-  const requestClose = () => {
-    if (!preventClose) {
-      onClose();
-    }
-  };
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="settings-dialog"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        requestClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !isImeComposingEvent(e.nativeEvent)) {
-          e.preventDefault();
-          requestClose();
-        }
-      }}
-      onPointerDown={(e) => {
-        pointerDownOutsideRef.current = isOutsideDialog(e, dialogRef.current);
-      }}
-      onPointerUp={(e) => {
-        if (pointerDownOutsideRef.current && isOutsideDialog(e, dialogRef.current)) {
-          requestClose();
-        }
-        pointerDownOutsideRef.current = false;
-      }}
+    <ModalDialog
+      open={open}
+      title={title}
+      busy={preventClose}
+      closeLabel={t("actions.close")}
+      onClose={onClose}
     >
-      <div className="settings-dialog-inner">
-        <div className="settings-dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="btn btn-ghost settings-dialog-close"
-            disabled={preventClose}
-            onClick={requestClose}
-            aria-label={t("actions.close")}
-          >
-            <Icon name="close" className="icon-sm" />
-          </button>
-        </div>
-        <div className="settings-dialog-body">{children}</div>
-      </div>
-    </dialog>
+      {children}
+    </ModalDialog>
   );
 }
 

@@ -9,7 +9,7 @@ import { FieldErrorText, FormErrorBanner, hasFieldError } from "../auth";
 import {
   CopyOnceLinkBox,
   SettingsDialog,
-  SettingsTabs,
+  SettingsLayout,
   useLocaleDateFormatter,
 } from "./SettingsShared";
 
@@ -119,30 +119,26 @@ export function AdminInvitesPage() {
   const totalInvites = invitesQuery.data?.total;
 
   return (
-    <section className="settings-page" aria-labelledby={headingId}>
-      <div className="settings-head">
-        <span className="eyebrow">{t("admin_invites.eyebrow")}</span>
-        <div className="settings-section-head">
-          <div className="settings-section-title">
-            <h1 id={headingId}>{t("admin_invites.title")}</h1>
-            <p className="hero-lead prose">{t("admin_invites.lead")}</p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              resetCreateForm();
-              createMutation.reset();
-              setCreateOpen(true);
-            }}
-          >
-            <Icon name="link" className="icon-sm" />
-            <span>{t("admin_invites.create_button")}</span>
-          </button>
-        </div>
-        <SettingsTabs />
-      </div>
-
+    <SettingsLayout
+      headingId={headingId}
+      eyebrow={t("admin_invites.eyebrow")}
+      title={t("admin_invites.title")}
+      lead={t("admin_invites.lead")}
+      actions={
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            resetCreateForm();
+            createMutation.reset();
+            setCreateOpen(true);
+          }}
+        >
+          <Icon name="link" className="icon-sm" />
+          <span>{t("admin_invites.create_button")}</span>
+        </button>
+      }
+    >
       <FormErrorBanner error={invitesQuery.error} />
 
       {totalInvites !== undefined && totalInvites > items.length && (
@@ -394,6 +390,6 @@ export function AdminInvitesPage() {
           </button>
         </div>
       </SettingsDialog>
-    </section>
+    </SettingsLayout>
   );
 }

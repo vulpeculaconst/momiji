@@ -11,7 +11,7 @@ import { FieldErrorText, FormErrorBanner, hasFieldError, ME_QUERY_KEY, useAuth }
 import {
   CopyOnceLinkBox,
   SettingsDialog,
-  SettingsTabs,
+  SettingsLayout,
   useLocaleDateFormatter,
 } from "./SettingsShared";
 
@@ -286,30 +286,26 @@ export function AdminUsersPage() {
   };
 
   return (
-    <section className="settings-page" aria-labelledby={headingId}>
-      <div className="settings-head">
-        <span className="eyebrow">{t("admin_users.eyebrow")}</span>
-        <div className="settings-section-head">
-          <div className="settings-section-title">
-            <h1 id={headingId}>{t("admin_users.title")}</h1>
-            <p className="hero-lead prose">{t("admin_users.lead")}</p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              resetCreateForm();
-              createMutation.reset();
-              setCreateOpen(true);
-            }}
-          >
-            <Icon name="user" className="icon-sm" />
-            <span>{t("admin_users.create_button")}</span>
-          </button>
-        </div>
-        <SettingsTabs />
-      </div>
-
+    <SettingsLayout
+      headingId={headingId}
+      eyebrow={t("admin_users.eyebrow")}
+      title={t("admin_users.title")}
+      lead={t("admin_users.lead")}
+      actions={
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            resetCreateForm();
+            createMutation.reset();
+            setCreateOpen(true);
+          }}
+        >
+          <Icon name="user" className="icon-sm" />
+          <span>{t("admin_users.create_button")}</span>
+        </button>
+      }
+    >
       <div className="settings-toolbar">
         <div className="field-stack settings-toolbar-search">
           <label className="field-label" htmlFor={searchId}>
@@ -943,6 +939,6 @@ export function AdminUsersPage() {
           </button>
         </div>
       </SettingsDialog>
-    </section>
+    </SettingsLayout>
   );
 }

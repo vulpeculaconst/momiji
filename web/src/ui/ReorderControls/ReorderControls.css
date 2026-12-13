@@ -1,0 +1,55 @@
+@layer components {
+  .reorder-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .reorder-step-group {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .reorder-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text-muted);
+    cursor: grab;
+    touch-action: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      border-color: var(--color-border);
+      color: var(--color-text);
+    }
+
+    &:active:not(:disabled) {
+      cursor: grabbing;
+    }
+
+    &:disabled {
+      opacity: 1;
+      color: var(--color-text-muted);
+      cursor: not-allowed;
+    }
+  }
+
+  .reorder-step-btn {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+  }
+}

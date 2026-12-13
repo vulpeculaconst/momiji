@@ -1,0 +1,98 @@
+@layer components {
+  .user-avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    border-radius: 38%;
+    user-select: none;
+
+    &[data-size="xs"] {
+      inline-size: 1.5rem;
+      block-size: 1.5rem;
+
+      & .user-avatar-surface {
+        font-size: 0.6875rem;
+      }
+    }
+
+    &[data-size="sm"] {
+      inline-size: 1.875rem;
+      block-size: 1.875rem;
+
+      & .user-avatar-surface {
+        font-size: 0.75rem;
+      }
+    }
+
+    &[data-size="md"] {
+      inline-size: 2.5rem;
+      block-size: 2.5rem;
+
+      & .user-avatar-surface {
+        font-size: 0.875rem;
+      }
+    }
+
+    &[data-size="lg"] {
+      inline-size: 3.5rem;
+      block-size: 3.5rem;
+
+      & .user-avatar-surface {
+        font-size: 1.25rem;
+      }
+    }
+  }
+
+  .user-avatar-surface {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: hidden;
+    border-radius: 38%;
+    background-color: var(--avatar-bg, var(--color-surface));
+    color: var(--avatar-fg, var(--color-text));
+    font-family: var(--font-display), var(--font-ja-write), var(--font-ja-display);
+    font-weight: 600;
+    font-optical-sizing: auto;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    -webkit-mask-image: url("../../icons/squircle-mask.svg");
+    mask-image: url("../../icons/squircle-mask.svg");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+
+  .user-avatar-img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .user-avatar-frame {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    pointer-events: none;
+    color: var(--avatar-border, var(--color-border-strong));
+  }
+
+  @media (forced-colors: active) {
+    .user-avatar-surface {
+      background-color: ButtonFace;
+      color: ButtonText;
+    }
+
+    .user-avatar-frame {
+      color: ButtonText;
+    }
+  }
+}

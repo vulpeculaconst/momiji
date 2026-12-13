@@ -1,0 +1,301 @@
+import "./TokenChipInput.css";
+import {
+  countOverlayCodePoints,
+  hasUnsafeOverlayText,
+  normalizeOverlayToken,
+} from "@momiji/core/overlays";
+import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import { type KeyboardEvent as ReactKeyboardEvent, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Icon } from "../Icon/Icon";
+
+export interface TokenChipInputMessages {
+  duplicate?: string;
+  maxTokens?: string;
+  maxLength?: string;
+  invalid?: string;
+}
+
+export interface TokenChipInputProps {
+  id?: string;
+  label?: string;
+  ariaLabel?: string;
+  tokens: readonly string[];
+  onChange: (nextTokens: string[]) => void;
+  placeholder?: string;
+  addLabel?: string;
+  formatRemoveLabel?: (token: string) => string;
+  commitOnEnter?: boolean;
+  commitOnComma?: boolean;
+  maxTokens?: number;
+  maxLength?: number;
+  suggestions?: readonly string[];
+  suggestionsLabel?: string;
+  hint?: string;
+  error?: string | null;
+  messages?: TokenChipInputMessages;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** Accessible multi-token chip input with IME-safe commit, Backspace removal, caps, and suggestions. */
+export function TokenChipInput({
+  id,
+  label,
+  ariaLabel,
+  tokens,
+  onChange,
+  placeholder,
+  addLabel,
+  formatRemoveLabel,
+  commitOnEnter = true,
+  commitOnComma = false,
+  maxTokens,
+  maxLength,
+  suggestions,
+  suggestionsLabel,
+  hint,
+  error: externalError,
+  messages,
+  disabled = false,
+  className,
+}: TokenChipInputProps) {
+  const { t } = useTranslation("overlays");
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
+
+  const [inputValue, setInputValue] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const activeError = externalError ?? localError;
+
+  const existingNorms = useMemo(() => {
+    const set = new Set<string>();
+    for (const token of tokens) {
+      const normalized = normalizeOverlayToken(token);
+      if (normalized) {
+        set.add(normalized.norm);
+      }
+    }
+    return set;
+  }, [tokens]);
+
+  const availableSuggestions = useMemo(() => {
+    if (!suggestions || suggestions.length === 0) {
+      return [];
+    }
+    return suggestions.filter((item) => {
+      const normalized = normalizeOverlayToken(item);
+      return normalized !== null && !existingNorms.has(normalized.norm);
+    });
+  }, [existingNorms, suggestions]);
+
+  const validateAndAddTokens = (rawCandidates: readonly string[]): boolean => {
+    const next = [...tokens];
+    const seen = new Set(existingNorms);
+    let addedAny = false;
+
+    for (const raw of rawCandidates) {
+      const normalized = normalizeOverlayToken(raw);
+      if (!normalized) {
+        continue;
+      }
+      if (hasUnsafeOverlayText(normalized.display, false)) {
+        setLocalError(
+          messages?.invalid ??
+            t("token_validation.invalid", "Contains unsupported control characters."),
+        );
+        return false;
+      }
+      if (
+        maxLength !== undefined &&
+        (countOverlayCodePoints(normalized.display) > maxLength ||
+          countOverlayCodePoints(normalized.norm) > maxLength)
+      ) {
+        setLocalError(
+          messages?.maxLength ??
+            t("token_validation.too_long", {
+              max: maxLength,
+              defaultValue: `Must be ${maxLength} characters or fewer.`,
+            }),
+        );
+        return false;
+      }
+      if (seen.has(normalized.norm)) {
+        setLocalError(messages?.duplicate ?? t("token_validation.duplicate", "Already added."));
+        return false;
+      }
+      if (maxTokens !== undefined && next.length >= maxTokens) {
+        setLocalError(
+          messages?.maxTokens ??
+            t("token_validation.too_many", {
+              max: maxTokens,
+              defaultValue: `Maximum of ${maxTokens} reached.`,
+            }),
+        );
+        return false;
+      }
+      seen.add(normalized.norm);
+      next.push(normalized.display);
+      addedAny = true;
+    }
+
+    if (addedAny) {
+      setLocalError(null);
+      onChange(next);
+      return true;
+    }
+    return false;
+  };
+
+  const commitInputValue = (raw: string) => {
+    if (disabled) {
+      return;
+    }
+    const candidates = commitOnComma ? raw.split(",") : [raw];
+    const committed = validateAndAddTokens(candidates);
+    if (committed) {
+      setInputValue("");
+    }
+  };
+
+  const removeTokenAt = (index: number) => {
+    if (disabled) {
+      return;
+    }
+    setLocalError(null);
+    onChange(tokens.filter((_, idx) => idx !== index));
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (disabled || isImeComposingEvent(event.nativeEvent)) {
+      return;
+    }
+    if (commitOnEnter && event.key === "Enter") {
+      event.preventDefault();
+      commitInputValue(inputValue);
+      return;
+    }
+    if (commitOnComma && event.key === ",") {
+      event.preventDefault();
+      commitInputValue(inputValue);
+      return;
+    }
+    if (event.key === "Backspace" && inputValue === "" && tokens.length > 0) {
+      event.preventDefault();
+      removeTokenAt(tokens.length - 1);
+    }
+  };
+
+  const handleInputChange = (nextRaw: string) => {
+    setLocalError(null);
+    if (commitOnComma && nextRaw.includes(",")) {
+      const parts = nextRaw.split(",");
+      const remainder = parts.pop() ?? "";
+      const committed = validateAndAddTokens(parts);
+      if (committed || parts.every((part) => part.trim() === "")) {
+        setInputValue(remainder);
+      } else {
+        setInputValue(nextRaw);
+      }
+      return;
+    }
+    setInputValue(nextRaw);
+  };
+
+  const describedBy =
+    [hint ? hintId : null, activeError ? errorId : null].filter(Boolean).join(" ") || undefined;
+
+  const resolvedAddLabel = addLabel ?? t("tags.add", "Add");
+  const atTokenLimit = maxTokens !== undefined && tokens.length >= maxTokens;
+
+  return (
+    <div className={className ? `token-input-shell ${className}` : "token-input-shell"}>
+      {label && (
+        <label className="field-label" htmlFor={inputId}>
+          {label}
+        </label>
+      )}
+      {tokens.length > 0 && (
+        <ul className="token-chip-list">
+          {tokens.map((token, index) => (
+            <li key={token} className="token-chip">
+              <span className="token-chip-text">{token}</span>
+              <button
+                type="button"
+                className="token-chip-remove"
+                disabled={disabled}
+                aria-label={
+                  formatRemoveLabel
+                    ? formatRemoveLabel(token)
+                    : t("tags.remove_aria", {
+                        value: token,
+                        defaultValue: `Remove ${token}`,
+                      })
+                }
+                onClick={() => removeTokenAt(index)}
+              >
+                <Icon name="close" className="icon-sm" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="token-input-row">
+        <input
+          id={inputId}
+          type="text"
+          className="field-control"
+          value={inputValue}
+          placeholder={placeholder}
+          disabled={disabled}
+          aria-label={!label ? ariaLabel : undefined}
+          aria-invalid={activeError ? "true" : undefined}
+          aria-describedby={describedBy}
+          onChange={(e) => handleInputChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={disabled || inputValue.trim().length === 0}
+          onClick={() => commitInputValue(inputValue)}
+        >
+          {resolvedAddLabel}
+        </button>
+      </div>
+      {hint && (
+        <p id={hintId} className="token-input-hint">
+          {hint}
+        </p>
+      )}
+      {activeError && (
+        <p id={errorId} className="token-input-error" role="alert">
+          <Icon name="alert" className="icon-sm" />
+          <span>{activeError}</span>
+        </p>
+      )}
+      {availableSuggestions.length > 0 && (
+        <div className="token-suggestions">
+          {suggestionsLabel && <span className="token-suggestions-label">{suggestionsLabel}</span>}
+          {availableSuggestions.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className="token-suggest-btn"
+              disabled={disabled || atTokenLimit}
+              onClick={() => {
+                validateAndAddTokens([suggestion]);
+              }}
+            >
+              <Icon name="plus" className="icon-sm" />
+              <span>{suggestion}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

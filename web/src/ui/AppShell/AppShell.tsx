@@ -13,10 +13,12 @@ import { Icon } from "../Icon/Icon";
 import { LocaleSwitcher } from "../LocaleSwitcher/LocaleSwitcher";
 import { PwaStatus } from "../PwaStatus/PwaStatus";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle";
+import { UserAvatar } from "../UserAvatar/UserAvatar";
 
 export interface AppShellAccount {
   username: string;
-  displayName?: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
   canManageUsers?: boolean;
   canManageInvites?: boolean;
 }
@@ -27,6 +29,7 @@ export interface AppShellProps {
   onOpenSpotlight?: () => void;
   spotlightShortcutHint?: string;
   showLexiconNav?: boolean;
+  showCollectionsNav?: boolean;
   account?: AppShellAccount | null;
   showSignInLink?: boolean;
   onLogout?: () => void;
@@ -38,6 +41,7 @@ export function AppShell({
   onOpenSpotlight,
   spotlightShortcutHint,
   showLexiconNav = true,
+  showCollectionsNav,
   account = null,
   showSignInLink = false,
   onLogout,
@@ -46,7 +50,9 @@ export function AppShell({
   const { pathname } = useLocation();
   const isHome = pathname === "/";
   const isLexicon = pathname.startsWith("/lexicon");
-  const isSettings = pathname.startsWith("/settings");
+  const isCollections = pathname.startsWith("/collections");
+  const isBookmarks = pathname.startsWith("/bookmarks");
+  const showPersonalNav = showCollectionsNav ?? Boolean(account);
 
   const accountMenuId = useId();
   const accountWrapRef = useRef<HTMLDivElement>(null);
@@ -112,7 +118,8 @@ export function AppShell({
     setFallbackMenuOpen((prev) => !prev);
   };
 
-  const accountLabel = account ? account.displayName || account.username : t("nav.account");
+  const accountDisplayName = account?.displayName?.trim() || null;
+  const accountLabel = account ? accountDisplayName || account.username : t("nav.account");
 
   return (
     <>
@@ -142,6 +149,24 @@ export function AppShell({
                   >
                     {t("nav.lexicon")}
                   </Link>
+                  {showPersonalNav && (
+                    <>
+                      <Link
+                        className="mode-tab"
+                        to="/collections"
+                        aria-current={isCollections ? "page" : undefined}
+                      >
+                        {t("nav.collections")}
+                      </Link>
+                      <Link
+                        className="mode-tab"
+                        to="/bookmarks"
+                        aria-current={isBookmarks ? "page" : undefined}
+                      >
+                        {t("nav.bookmarks")}
+                      </Link>
+                    </>
+                  )}
                 </div>
               </nav>
             )}
@@ -168,7 +193,7 @@ export function AppShell({
               <div ref={accountWrapRef} className="account-menu-wrap">
                 <button
                   type="button"
-                  className="btn btn-secondary account-menu-trigger"
+                  className="account-avatar-trigger"
                   popoverTarget={accountMenuId}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
@@ -176,9 +201,12 @@ export function AppShell({
                   aria-label={`${accountLabel} — ${t("nav.account_menu_label")}`}
                   onClick={handleAccountTriggerClick}
                 >
-                  <Icon name="user" className="icon-sm" />
-                  <span className="account-menu-name">{accountLabel}</span>
-                  <Icon name="chevron-down" className="icon-sm" />
+                  <UserAvatar
+                    username={account.username}
+                    displayName={account.displayName}
+                    src={account.avatarUrl}
+                    size="sm"
+                  />
                 </button>
                 <div
                   id={accountMenuId}
@@ -196,36 +224,25 @@ export function AppShell({
                   }}
                 >
                   <div className="account-popover-head">
-                    <span className="account-popover-username">{account.username}</span>
+                    <UserAvatar
+                      username={account.username}
+                      displayName={account.displayName}
+                      src={account.avatarUrl}
+                      size="md"
+                    />
+                    <div className="account-popover-identity">
+                      <strong className="account-popover-display">
+                        {accountDisplayName ?? `@${account.username}`}
+                      </strong>
+                      {accountDisplayName && (
+                        <span className="account-popover-username">@{account.username}</span>
+                      )}
+                    </div>
                   </div>
-                  <Link
-                    className="account-popover-item"
-                    to="/settings/account"
-                    onClick={closeAccountMenu}
-                  >
-                    <Icon name="user" className="icon-sm" />
-                    <span>{t("nav.account_settings")}</span>
+                  <Link className="account-popover-item" to="/settings" onClick={closeAccountMenu}>
+                    <Icon name="settings" className="icon-sm" />
+                    <span>{t("nav.settings")}</span>
                   </Link>
-                  {account.canManageUsers && (
-                    <Link
-                      className="account-popover-item"
-                      to="/settings/admin/users"
-                      onClick={closeAccountMenu}
-                    >
-                      <Icon name="shield" className="icon-sm" />
-                      <span>{t("nav.admin_users")}</span>
-                    </Link>
-                  )}
-                  {account.canManageInvites && (
-                    <Link
-                      className="account-popover-item"
-                      to="/settings/admin/invites"
-                      onClick={closeAccountMenu}
-                    >
-                      <Icon name="link" className="icon-sm" />
-                      <span>{t("nav.admin_invites")}</span>
-                    </Link>
-                  )}
                   {onLogout && (
                     <button
                       type="button"
@@ -294,6 +311,33 @@ export function AppShell({
                   <span>{t("nav.lexicon")}</span>
                 </Link>
               </li>
+              {showPersonalNav && (
+                <>
+                  <li>
+                    <Link
+                      className="mobile-nav-item"
+                      to="/collections"
+                      aria-current={isCollections ? "page" : undefined}
+                    >
+                      <Icon name="layers" className="icon-md" />
+                      <span>{t("nav.collections")}</span>
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      className="mobile-nav-item"
+                      to="/bookmarks"
+                      aria-current={isBookmarks ? "page" : undefined}
+                    >
+                      <Icon
+                        name={isBookmarks ? "bookmark-hanko-stamped" : "bookmark-hanko"}
+                        className="icon-md"
+                      />
+                      <span>{t("nav.bookmarks")}</span>
+                    </Link>
+                  </li>
+                </>
+              )}
             </>
           )}
           {onOpenSpotlight && (
@@ -304,30 +348,17 @@ export function AppShell({
               </button>
             </li>
           )}
-          {account ? (
+          {!account && showSignInLink && (
             <li>
               <Link
                 className="mobile-nav-item"
-                to="/settings/account"
-                aria-current={isSettings ? "page" : undefined}
+                to="/login"
+                aria-current={pathname === "/login" ? "page" : undefined}
               >
                 <Icon name="user" className="icon-md" />
-                <span>{t("nav.account")}</span>
+                <span>{t("nav.sign_in")}</span>
               </Link>
             </li>
-          ) : (
-            showSignInLink && (
-              <li>
-                <Link
-                  className="mobile-nav-item"
-                  to="/login"
-                  aria-current={pathname === "/login" ? "page" : undefined}
-                >
-                  <Icon name="user" className="icon-md" />
-                  <span>{t("nav.sign_in")}</span>
-                </Link>
-              </li>
-            )
           )}
         </ul>
       </nav>

@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { Icon, useToast } from "../../ui";
+import { ConfirmDialog, Icon, UserAvatar, useToast } from "../../ui";
 import { FieldErrorText, FormErrorBanner, hasFieldError, ME_QUERY_KEY, useAuth } from "../auth";
-import { SettingsDialog, SettingsTabs, useLocaleDateFormatter } from "./SettingsShared";
+import { SettingsLayout, useLocaleDateFormatter } from "./SettingsShared";
 
 const ME_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 
@@ -123,22 +123,12 @@ export function AccountSettingsPage() {
   const otherSessionCount = sessions.filter((s) => !s.current).length;
 
   return (
-    <section className="settings-page" aria-labelledby={headingId}>
-      <div className="settings-head">
-        <span className="eyebrow">{t("account.eyebrow")}</span>
-        <div className="settings-section-head">
-          <div className="settings-section-title">
-            <h1 id={headingId}>{t("account.title")}</h1>
-            <p className="hero-lead prose">{t("account.lead")}</p>
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
-            <Icon name="log-out" className="icon-sm" />
-            <span>{t("account.sign_out")}</span>
-          </button>
-        </div>
-        <SettingsTabs />
-      </div>
-
+    <SettingsLayout
+      headingId={headingId}
+      eyebrow={t("account.eyebrow")}
+      title={t("account.title")}
+      lead={t("account.lead")}
+    >
       <section className="settings-section" aria-labelledby={profileHeadingId}>
         <div className="settings-section-title">
           <h2 id={profileHeadingId}>{t("account.profile_heading")}</h2>
@@ -151,6 +141,22 @@ export function AccountSettingsPage() {
             </p>
           )}
         </div>
+
+        {user && (
+          <div className="settings-profile-header">
+            <UserAvatar username={user.username} displayName={user.displayName} size="lg" />
+            <div className="settings-profile-meta">
+              <strong className="settings-profile-name">
+                {user.displayName?.trim() || user.username}
+              </strong>
+              <div className="settings-profile-sub">
+                <span className="settings-profile-username">@{user.username}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t(`roles.${user.globalRole}`)}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <FormErrorBanner error={patchProfileMutation.error} />
 
@@ -361,8 +367,17 @@ export function AccountSettingsPage() {
                     </time>
                   </div>
                 </div>
-                {!session.current && (
-                  <div className="settings-row-actions">
+                <div className="settings-row-actions">
+                  {session.current ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost"
+                      onClick={() => void logout()}
+                    >
+                      <Icon name="log-out" className="icon-sm" />
+                      <span>{t("account.sign_out")}</span>
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       className="btn btn-secondary"
@@ -371,41 +386,28 @@ export function AccountSettingsPage() {
                     >
                       {t("actions.revoke_session")}
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <SettingsDialog
+      <ConfirmDialog
         open={confirmRevokeOthers}
         title={t("account.revoke_others_title")}
-        preventClose={revokeOthersMutation.isPending}
-        onClose={() => setConfirmRevokeOthers(false)}
+        description={t("account.revoke_others_body")}
+        confirmLabel={t("actions.revoke_other_sessions")}
+        cancelLabel={t("actions.cancel")}
+        closeLabel={t("actions.close")}
+        variant="danger"
+        busy={revokeOthersMutation.isPending}
+        onConfirm={() => revokeOthersMutation.mutate()}
+        onCancel={() => setConfirmRevokeOthers(false)}
       >
-        <p className="status-card-body">{t("account.revoke_others_body")}</p>
         <FormErrorBanner error={revokeOthersMutation.error} />
-        <div className="settings-dialog-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={revokeOthersMutation.isPending}
-            onClick={() => setConfirmRevokeOthers(false)}
-          >
-            {t("actions.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={revokeOthersMutation.isPending}
-            onClick={() => revokeOthersMutation.mutate()}
-          >
-            {t("actions.revoke_other_sessions")}
-          </button>
-        </div>
-      </SettingsDialog>
-    </section>
+      </ConfirmDialog>
+    </SettingsLayout>
   );
 }
