@@ -8,6 +8,10 @@
     block-size: 1rem;
   }
 
+  .icon-sm .hanko-ring {
+    display: none;
+  }
+
   .icon-md {
     inline-size: 1.125rem;
     block-size: 1.125rem;

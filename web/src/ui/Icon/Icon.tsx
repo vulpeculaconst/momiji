@@ -4,12 +4,20 @@ import AlertIcon from "../../icons/alert.svg?react";
 import ArrowLeftIcon from "../../icons/arrow-left.svg?react";
 import ArrowRightIcon from "../../icons/arrow-right.svg?react";
 import BookOpenIcon from "../../icons/book-open.svg?react";
+import BookmarkHankoIcon from "../../icons/bookmark-hanko.svg?react";
+import BookmarkHankoStampedIcon from "../../icons/bookmark-hanko-stamped.svg?react";
+import BookmarkShubunIcon from "../../icons/bookmark-shubun.svg?react";
 import CheckIcon from "../../icons/check.svg?react";
 import ChevronDownIcon from "../../icons/chevron-down.svg?react";
+import ChevronUpIcon from "../../icons/chevron-up.svg?react";
 import CloseIcon from "../../icons/close.svg?react";
 import CopyIcon from "../../icons/copy.svg?react";
 import DbIcon from "../../icons/db.svg?react";
 import ExternalLinkIcon from "../../icons/external-link.svg?react";
+import EyeIcon from "../../icons/eye.svg?react";
+import EyeOffIcon from "../../icons/eye-off.svg?react";
+import GlobeIcon from "../../icons/globe.svg?react";
+import GripVerticalIcon from "../../icons/grip-vertical.svg?react";
 import HomeIcon from "../../icons/home.svg?react";
 import KeyIcon from "../../icons/key.svg?react";
 import LayersIcon from "../../icons/layers.svg?react";
@@ -17,9 +25,12 @@ import LayoutGridIcon from "../../icons/layout-grid.svg?react";
 import LeafIcon from "../../icons/leaf.svg?react";
 import LinkIcon from "../../icons/link.svg?react";
 import ListIcon from "../../icons/list.svg?react";
+import LockIcon from "../../icons/lock.svg?react";
 import LogOutIcon from "../../icons/log-out.svg?react";
 import MomijiMarkIcon from "../../icons/momiji-mark.svg?react";
 import MoonIcon from "../../icons/moon.svg?react";
+import PencilIcon from "../../icons/pencil.svg?react";
+import PlusIcon from "../../icons/plus.svg?react";
 import PositionAshiIcon from "../../icons/position-ashi.svg?react";
 import PositionHenIcon from "../../icons/position-hen.svg?react";
 import PositionInsideIcon from "../../icons/position-inside.svg?react";
@@ -36,23 +47,34 @@ import RikushoIdeographIcon from "../../icons/rikusho-ideograph.svg?react";
 import RikushoPhoneticIcon from "../../icons/rikusho-phonetic.svg?react";
 import RikushoPictographIcon from "../../icons/rikusho-pictograph.svg?react";
 import SearchIcon from "../../icons/search.svg?react";
+import SettingsIcon from "../../icons/settings.svg?react";
 import ShieldIcon from "../../icons/shield.svg?react";
 import SlidersIcon from "../../icons/sliders.svg?react";
+import SquircleFrameIcon from "../../icons/squircle-frame.svg?react";
 import SunIcon from "../../icons/sun.svg?react";
 import TrashIcon from "../../icons/trash.svg?react";
 import UserIcon from "../../icons/user.svg?react";
+import UsersIcon from "../../icons/users.svg?react";
 
 const ICONS = {
   alert: AlertIcon,
   "arrow-left": ArrowLeftIcon,
   "arrow-right": ArrowRightIcon,
   "book-open": BookOpenIcon,
+  "bookmark-hanko": BookmarkHankoIcon,
+  "bookmark-hanko-stamped": BookmarkHankoStampedIcon,
+  "bookmark-shubun": BookmarkShubunIcon,
   check: CheckIcon,
   "chevron-down": ChevronDownIcon,
+  "chevron-up": ChevronUpIcon,
   close: CloseIcon,
   copy: CopyIcon,
   db: DbIcon,
   "external-link": ExternalLinkIcon,
+  eye: EyeIcon,
+  "eye-off": EyeOffIcon,
+  globe: GlobeIcon,
+  "grip-vertical": GripVerticalIcon,
   home: HomeIcon,
   key: KeyIcon,
   layers: LayersIcon,
@@ -60,9 +82,12 @@ const ICONS = {
   leaf: LeafIcon,
   link: LinkIcon,
   list: ListIcon,
+  lock: LockIcon,
   "log-out": LogOutIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
+  pencil: PencilIcon,
+  plus: PlusIcon,
   "position-ashi": PositionAshiIcon,
   "position-hen": PositionHenIcon,
   "position-inside": PositionInsideIcon,
@@ -79,11 +104,14 @@ const ICONS = {
   "rikusho-phonetic": RikushoPhoneticIcon,
   "rikusho-pictograph": RikushoPictographIcon,
   search: SearchIcon,
+  settings: SettingsIcon,
   shield: ShieldIcon,
   sliders: SlidersIcon,
+  "squircle-frame": SquircleFrameIcon,
   sun: SunIcon,
   trash: TrashIcon,
   user: UserIcon,
+  users: UsersIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

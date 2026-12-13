@@ -43,6 +43,8 @@
     --color-accent-on-fill: light-dark(#fdfefe, #141413);
     --color-accent-subtle: light-dark(#fcece9, #2d1b1a);
     --icon-accent: var(--color-accent);
+    --mark-vein: light-dark(#580e0e, #84201b);
+    --hanko-cutout: var(--color-accent-on-fill);
 
     /* Secondary: River Prussian Indigo */
     --color-indigo: light-dark(#1b365d, #6e95cc);
@@ -114,6 +116,55 @@
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  /* Scoped 8-tone Tatsutagawa UserAvatar pigments (all >= 6.9:1; zero ochre, zero purple, zero blue dark slabs) */
+  .user-avatar[data-tone="vermilion"] {
+    --avatar-bg: light-dark(#fcece9, #2d1b1a);
+    --avatar-fg: light-dark(#9e1d1a, #f59a93);
+    --avatar-border: light-dark(#d9948f, #6e3b37);
+  }
+
+  .user-avatar[data-tone="indigo"] {
+    --avatar-bg: light-dark(#e7ecef, #252422);
+    --avatar-fg: light-dark(#1b365d, #9abce8);
+    --avatar-border: light-dark(#94a8bd, #4e6685);
+  }
+
+  .user-avatar[data-tone="pine"] {
+    --avatar-bg: light-dark(#e8f1eb, #19291e);
+    --avatar-fg: light-dark(#1f5130, #8cd195);
+    --avatar-border: light-dark(#92b89e, #3a6345);
+  }
+
+  .user-avatar[data-tone="walnut"] {
+    --avatar-bg: light-dark(#f1eae2, #2a241e);
+    --avatar-fg: light-dark(#5c3d22, #d9b38c);
+    --avatar-border: light-dark(#bfa992, #63513f);
+  }
+
+  .user-avatar[data-tone="ume"] {
+    --avatar-bg: light-dark(#f8e9ec, #2e1d20);
+    --avatar-fg: light-dark(#8a2438, #f099a8);
+    --avatar-border: light-dark(#d49aa5, #6c3c45);
+  }
+
+  .user-avatar[data-tone="teal"] {
+    --avatar-bg: light-dark(#e5f0ee, #1c2827);
+    --avatar-fg: light-dark(#164e4a, #7fcbc4);
+    --avatar-border: light-dark(#8eb8b2, #375e5a);
+  }
+
+  .user-avatar[data-tone="terracotta"] {
+    --avatar-bg: light-dark(#f6eae2, #2d201a);
+    --avatar-fg: light-dark(#7c3515, #e9a27e);
+    --avatar-border: light-dark(#cfa289, #6b4634);
+  }
+
+  .user-avatar[data-tone="slate"] {
+    --avatar-bg: light-dark(#eceae4, #272624);
+    --avatar-fg: light-dark(#3d3a34, #c8c2b8);
+    --avatar-border: light-dark(#b0aaa0, #57534c);
+  }
+
   @media (forced-colors: active) {
     :root {
       --color-bg: Canvas;
@@ -141,8 +192,16 @@
       --color-success-bg: Canvas;
       --color-focus: Highlight;
       --icon-accent: Highlight;
+      --mark-vein: Canvas;
+      --hanko-cutout: HighlightText;
       --detent-neutral: ButtonBorder;
       --detent-primary: Highlight;
+    }
+
+    .user-avatar[data-tone] {
+      --avatar-bg: ButtonFace;
+      --avatar-fg: ButtonText;
+      --avatar-border: ButtonText;
     }
   }
 }
