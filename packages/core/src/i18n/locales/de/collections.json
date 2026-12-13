@@ -11,6 +11,7 @@
     "new_collection": "Neue Sammlung",
     "tabs": {
       "label": "Sammlungsansichten",
+      "accessible": "Alle",
       "mine": "Eigene",
       "shared": "Geteilt",
       "subscribed": "Abonniert",
@@ -26,6 +27,8 @@
       "clear": "Zurücksetzen"
     },
     "empty": {
+      "accessible_title": "Noch keine Sammlungen",
+      "accessible_body": "Erstelle einen Stapel oder Kurs oder folge geteilten Sammlungen.",
       "mine_title": "Noch keine eigenen Sammlungen",
       "mine_body": "Erstelle einen Stapel für gezieltes Lernen oder einen Kurs mit geordneten Einheiten.",
       "shared_title": "Noch nichts mit dir geteilt",

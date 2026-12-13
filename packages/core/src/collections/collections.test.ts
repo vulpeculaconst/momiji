@@ -72,6 +72,17 @@ describe("@momiji/core/collections", () => {
     expect(parseCollectionFilters(serialized)).toEqual(parsed);
     expect(countActiveCollectionFilters(parsed)).toBe(2);
     expect(countActiveCollectionFilters({ scope: "mine" })).toBe(0);
+    expect(countActiveCollectionFilters({ scope: "accessible" })).toBe(0);
+
+    expect(serializeCollectionFilters({ scope: "accessible" })).toEqual([]);
+    expect(
+      serializeCollectionFilters({ scope: "accessible", kind: "deck", q: "  water  " }),
+    ).toEqual([
+      ["kind", "deck"],
+      ["q", "water"],
+    ]);
+    expect(serializeCollectionFilters({ scope: "mine" })).toEqual([["scope", "mine"]]);
+    expect(parseCollectionFilters([["scope", "accessible"]])).toEqual({ scope: "accessible" });
 
     expect(
       parseCollectionFilters([

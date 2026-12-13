@@ -121,7 +121,7 @@ export function parseCollectionFilters(
 export function serializeCollectionFilters(state: CollectionFilterState): Array<[string, string]> {
   const entries: Array<[string, string]> = [];
 
-  if (isCollectionScope(state.scope)) {
+  if (isCollectionScope(state.scope) && state.scope !== "accessible") {
     entries.push(["scope", state.scope]);
   }
   if (isCollectionKind(state.kind)) {

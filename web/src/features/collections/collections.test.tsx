@@ -4,7 +4,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
@@ -101,6 +101,11 @@ function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): CollectionDet
   };
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="router-location">{`${location.pathname}${location.search}`}</output>;
+}
+
 async function renderCollectionsRoutes(initialEntry: string) {
   const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
   const qc = new QueryClient({
@@ -113,6 +118,7 @@ async function renderCollectionsRoutes(initialEntry: string) {
         <MemoryRouter initialEntries={[initialEntry]}>
           <ToastProvider>
             <AuthProvider>
+              <LocationProbe />
               <Routes>
                 <Route element={<RequireAuth />}>
                   <Route path="/collections" element={<CollectionsHubPage />} />
@@ -1065,13 +1071,14 @@ describe("Collections Feature UI", () => {
     await renderCollectionsRoutes("/collections");
     const tablist = await screen.findByRole("tablist", { name: "Collection views" });
     const tabpanel = screen.getByRole("tabpanel");
+    const allTab = within(tablist).getByRole("tab", { name: /All/ });
     const mineTab = within(tablist).getByRole("tab", { name: /Mine/ });
-    const sharedTab = within(tablist).getByRole("tab", { name: /Shared/ });
     expect(tablist).toHaveClass("mode-tabs");
-    expect(mineTab).toHaveClass("mode-tab", "tabs-tab");
-    expect(mineTab).not.toHaveClass("collection-tab-btn");
-    expect(mineTab).toHaveAttribute("aria-controls", tabpanel.id);
-    expect(tabpanel).toHaveAttribute("aria-labelledby", mineTab.id);
+    expect(allTab).toHaveClass("mode-tab", "tabs-tab");
+    expect(allTab).not.toHaveClass("collection-tab-btn");
+    expect(allTab).toHaveAttribute("aria-selected", "true");
+    expect(allTab).toHaveAttribute("aria-controls", tabpanel.id);
+    expect(tabpanel).toHaveAttribute("aria-labelledby", allTab.id);
 
     // Kind filter SegmentedControl is mounted in the Tabs endSlot outside role="tablist"
     const kindFilterGroup = screen.getByRole("group", { name: "Type" });
@@ -1079,13 +1086,13 @@ describe("Collections Feature UI", () => {
     expect(tablist.closest(".tabs-bar")).toHaveAttribute("data-bordered", "true");
     expect(tablist.closest(".tabs-bar")?.contains(kindFilterGroup)).toBe(true);
 
-    mineTab.focus();
-    fireEvent.keyDown(mineTab, { key: "ArrowRight" });
-    expect(sharedTab).toHaveAttribute("aria-selected", "true");
-    expect(document.activeElement).toBe(sharedTab);
-
-    fireEvent.keyDown(sharedTab, { key: "ArrowLeft" });
+    allTab.focus();
+    fireEvent.keyDown(allTab, { key: "ArrowRight" });
     expect(mineTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(mineTab);
+
+    fireEvent.keyDown(mineTab, { key: "ArrowLeft" });
+    expect(allTab).toHaveAttribute("aria-selected", "true");
 
     cleanup();
     await renderCollectionsRoutes("/collections/col_a");
@@ -1174,5 +1181,117 @@ describe("Collections Feature UI", () => {
         "true",
       );
     });
+  });
+
+  it("defaults CollectionsHubPage to All (scope=accessible) with clean URL, switches across all 5 tabs, and preserves active tab on Clear", async () => {
+    const requestedUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?") && !url.includes("/items")) {
+          requestedUrls.push(url);
+          return jsonResponse({ total: 0, items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderCollectionsRoutes("/collections");
+
+    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual([
+      "All",
+      "Mine",
+      "Shared",
+      "Subscribed",
+      "Published",
+    ]);
+
+    const allTab = within(tablist).getByRole("tab", { name: /All/ });
+    expect(allTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
+    expect(await screen.findByRole("heading", { name: "No collections yet" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Create a deck or course, or follow collections shared with you."),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) => new URL(u, "http://localhost").searchParams.get("scope") === "accessible",
+        ),
+      ).toBe(true);
+    });
+
+    // Apply type filter on All tab, then Clear keeps clean /collections URL and All active
+    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections?kind=deck");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
+    expect(within(tablist).getByRole("tab", { name: /All/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Switch cleanly across Mine / Shared / Subscribed / Published
+    for (const [label, scope] of [
+      ["Mine", "mine"],
+      ["Shared", "shared"],
+      ["Subscribed", "subscribed"],
+      ["Published", "published"],
+    ] as const) {
+      const tab = within(tablist).getByRole("tab", { name: new RegExp(`^${label}`) });
+      fireEvent.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByTestId("router-location")).toHaveTextContent(
+        `/collections?scope=${scope}`,
+      );
+      await waitFor(() => {
+        expect(
+          requestedUrls.some(
+            (u) => new URL(u, "http://localhost").searchParams.get("scope") === scope,
+          ),
+        ).toBe(true);
+      });
+    }
+
+    // Clear preserves non-default active tab (Published)
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent(
+      "/collections?scope=published&kind=course",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections?scope=published");
+    expect(within(tablist).getByRole("tab", { name: /Published/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Switching back to All cleans URL back to /collections
+    fireEvent.click(within(tablist).getByRole("tab", { name: /All/ }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
   });
 });

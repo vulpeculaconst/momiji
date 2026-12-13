@@ -35,7 +35,8 @@ import { CollectionFieldError, hasCollectionFieldError } from "./CollectionField
 import { canPublishCollections, useDocumentTitle } from "./shared";
 
 const COLLECTIONS_PAGE_SIZE = 24;
-const HUB_TABS: readonly Exclude<CollectionScope, "accessible">[] = [
+const HUB_TABS: readonly CollectionScope[] = [
+  "accessible",
   "mine",
   "shared",
   "subscribed",
@@ -66,8 +67,7 @@ export function CollectionsHubPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const parsedFilters = useMemo(() => parseCollectionFilters(searchParams), [searchParams]);
-  const activeScope: Exclude<CollectionScope, "accessible"> =
-    parsedFilters.scope && parsedFilters.scope !== "accessible" ? parsedFilters.scope : "mine";
+  const activeScope: CollectionScope = parsedFilters.scope ?? "accessible";
 
   const effectiveFilters: CollectionFilterState = useMemo(
     () => ({
@@ -203,7 +203,7 @@ export function CollectionsHubPage() {
     updateFilters({ scope: activeScope });
   };
 
-  const tabItems = useMemo<readonly TabItem<Exclude<CollectionScope, "accessible">>[]>(
+  const tabItems = useMemo<readonly TabItem<CollectionScope>[]>(
     () =>
       HUB_TABS.map((scope) => ({
         id: scope,

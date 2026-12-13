@@ -11,6 +11,7 @@
     "new_collection": "New collection",
     "tabs": {
       "label": "Collection views",
+      "accessible": "All",
       "mine": "Mine",
       "shared": "Shared",
       "subscribed": "Subscribed",
@@ -26,6 +27,8 @@
       "clear": "Clear"
     },
     "empty": {
+      "accessible_title": "No collections yet",
+      "accessible_body": "Create a deck or course, or follow collections shared with you.",
       "mine_title": "No personal collections yet",
       "mine_body": "Create a deck for focused review or a course with ordered units.",
       "shared_title": "Nothing shared with you yet",
