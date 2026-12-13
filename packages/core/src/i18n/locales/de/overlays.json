@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "bookmarks_title": "Lesezeichen — Momiji"
+  },
+  "bookmarks_page": {
+    "eyebrow": "Persönliches Archiv",
+    "title": "Lesezeichen",
+    "lead": "Gespeicherte Einträge und persönliche Lernnotizen",
+    "search_label": "Lesezeichen und Notizen durchsuchen",
+    "search_placeholder": "Bedeutungen, Notizen, Synonyme oder Schlagwörter suchen…",
+    "kind_label": "Eintragsart",
+    "kind_all": "Alle",
+    "kind_kanji": "Kanji",
+    "kind_radical": "Radikale",
+    "bookmarked_only": "Nur Lesezeichen",
+    "tag_label": "Schlagwort",
+    "tag_all": "Alle Schlagwörter",
+    "sort_label": "Sortieren nach",
+    "sort_updated_desc": "Zuletzt bearbeitet",
+    "sort_updated_asc": "Älteste zuerst",
+    "clear_filters": "Filter zurücksetzen",
+    "empty_title": "Noch keine Lesezeichen oder Notizen",
+    "empty_body": "Merke dir ein Kanji oder Radikal, füge persönliche Notizen hinzu oder blende Lesungen im Lexikon aus.",
+    "empty_filtered_title": "Keine passenden Einträge",
+    "empty_filtered_body": "Keine gemerkten oder kommentierten Einträge entsprechen deinen aktiven Filtern.",
+    "browse_lexicon": "Lexikon durchsuchen",
+    "showing": "{{shown}} von {{total}} angezeigt",
+    "load_more": "Mehr laden",
+    "loading": "Lesezeichen werden geladen…",
+    "total_one": "{{count}} Eintrag",
+    "total_other": "{{count}} Einträge"
+  },
+  "bookmark": {
+    "add": "Merken",
+    "active": "Gemerkt",
+    "aria_add": "{{label}} merken",
+    "aria_remove": "Lesezeichen für {{label}} entfernen",
+    "saved_toast": "Lesezeichen gespeichert.",
+    "removed_toast": "Lesezeichen entfernt."
+  },
+  "synonyms": {
+    "heading": "Eigene Synonyme",
+    "placeholder": "Synonym hinzufügen…",
+    "add_trigger": "Synonym hinzufügen",
+    "edit_aria": "Eigene Synonyme bearbeiten",
+    "remove_aria": "Synonym {{value}} entfernen",
+    "hint": "Werden neben den Hauptbedeutungen angezeigt.",
+    "limit_hint": "Bis zu {{max}} Synonyme"
+  },
+  "tags": {
+    "heading": "Schlagwörter",
+    "placeholder": "Schlagwort hinzufügen…",
+    "add": "Hinzufügen",
+    "remove_aria": "Schlagwort {{value}} entfernen",
+    "suggestions_label": "Vorhandene Schlagwörter",
+    "limit_hint": "Bis zu {{max}} Schlagwörter"
+  },
+  "notes": {
+    "heading": "Persönliche Lernnotizen",
+    "meaning_mnemonic": "Bedeutungs-Merkhilfe",
+    "reading_mnemonic": "Lesungs-Merkhilfe",
+    "note": "Notiz",
+    "empty": "Noch keine persönlichen Notizen.",
+    "edit": "Bearbeiten",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "clear": "Notizen löschen",
+    "clear_confirm_title": "Persönliche Notizen löschen?",
+    "clear_confirm_body": "Dadurch werden deine persönlichen Merkhilfen, Notizen und Schlagwörter für diesen Eintrag gelöscht. Lesezeichen, eigene Synonyme und ausgeblendete Lesungen bleiben erhalten.",
+    "saved_toast": "Persönliche Notizen gespeichert.",
+    "cleared_toast": "Persönliche Notizen gelöscht."
+  },
+  "readings": {
+    "manage": "Lesungen verwalten",
+    "done": "Fertig",
+    "hide": "Lesung ausblenden",
+    "unhide": "Lesung einblenden",
+    "hide_aria": "Lesung {{reading}} ausblenden",
+    "unhide_aria": "Lesung {{reading}} einblenden",
+    "show_hidden_one": "{{count}} ausgeblendete anzeigen",
+    "show_hidden_other": "{{count}} ausgeblendete anzeigen",
+    "hide_hidden": "Ausgeblendete Lesungen verbergen",
+    "all_hidden_hint": "Alle Lesungen dieser Gruppe sind ausgeblendet.",
+    "primary_sr": "(primär)"
+  },
+  "token_validation": {
+    "invalid": "Enthält nicht unterstützte Steuerzeichen.",
+    "too_long": "Darf höchstens {{max}} Zeichen lang sein.",
+    "duplicate": "Bereits hinzugefügt.",
+    "too_many": "Höchstens {{max}} erlaubt."
+  },
+  "err": {
+    "overlay": {
+      "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "sort": {
+        "invalid": "Nicht unterstützte Sortierreihenfolge."
+      },
+      "limit": {
+        "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+      },
+      "kind": {
+        "invalid": "Unbekannte Eintragsart."
+      },
+      "query": {
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
+      },
+      "text": {
+        "invalid": "Der Text enthält nicht unterstützte Steuer- oder Formatierungszeichen."
+      },
+      "lookup": {
+        "empty": "Mindestens eine Eintrags-Kennung ist erforderlich.",
+        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig abgefragt werden."
+      },
+      "meaning_mnemonic": {
+        "too_long": "Die Bedeutungs-Merkhilfe darf höchstens {{max}} Zeichen lang sein."
+      },
+      "reading_mnemonic": {
+        "too_long": "Die Lesungs-Merkhilfe darf höchstens {{max}} Zeichen lang sein.",
+        "kanji_only": "Lesungs-Merkhilfen sind nur für Kanji-Einträge verfügbar."
+      },
+      "personal_note": {
+        "too_long": "Die Notiz darf höchstens {{max}} Zeichen lang sein."
+      },
+      "synonyms": {
+        "too_many": "Du kannst höchstens {{max}} eigene Synonyme hinzufügen."
+      },
+      "synonym": {
+        "empty": "Ein Synonym darf nicht leer sein.",
+        "too_long": "Jedes Synonym darf höchstens {{max}} Zeichen lang sein."
+      },
+      "tags": {
+        "too_many": "Du kannst höchstens {{max}} Schlagwörter hinzufügen."
+      },
+      "tag": {
+        "empty": "Ein Schlagwort darf nicht leer sein.",
+        "too_long": "Jedes Schlagwort darf höchstens {{max}} Zeichen lang sein."
+      },
+      "hidden_readings": {
+        "kanji_only": "Ausgeblendete Lesungen sind nur für Kanji-Einträge verfügbar.",
+        "too_many": "Du kannst höchstens {{max}} Lesungen pro Kanji ausblenden."
+      },
+      "hidden_reading": {
+        "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
+        "reading_required": "Die Lesung ist erforderlich.",
+        "reading_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "okurigana_too_long": "Das Okurigana darf höchstens {{max}} Zeichen lang sein.",
+        "not_found": "Diese Lesung gehört nicht mehr zu diesem Kanji-Eintrag."
+      }
+    }
+  }
+}

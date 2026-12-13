@@ -173,3 +173,87 @@ export function validateReturnPath(raw: string | null | undefined): string {
   }
   return trimmed;
 }
+
+export const AVATAR_TONES = [
+  "vermilion",
+  "indigo",
+  "pine",
+  "walnut",
+  "ume",
+  "teal",
+  "terracotta",
+  "slate",
+] as const;
+
+export type AvatarTone = (typeof AVATAR_TONES)[number];
+
+const FNV_OFFSET_BASIS_32 = 0x811c9dc5;
+const FNV_PRIME_32 = 0x01000193;
+const CJK_KANA_RE =
+  /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF65-\uFF9F\u{20000}-\u{2FA1F}]/u;
+
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+function toGraphemes(text: string): string[] {
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+/**
+ * Deterministically maps a username to one of the 8 Momiji avatar pigment tones
+ * using a 32-bit FNV-1a hash of the trimmed lowercase username.
+ */
+export function resolveAvatarTone(username: string): AvatarTone {
+  const normalized = username.trim().toLowerCase();
+  let hash = FNV_OFFSET_BASIS_32;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, FNV_PRIME_32);
+  }
+  return AVATAR_TONES[(hash >>> 0) % AVATAR_TONES.length] ?? "vermilion";
+}
+
+/**
+ * Extracts crisp avatar initials: 1 glyph for CJK/Kana names, or 2 uppercase
+ * initials for Latin names (first letter of first and last word, or first 2
+ * characters for single-word names), falling back to `"?"` when empty.
+ */
+export function extractAvatarInitials(displayName?: string | null, username?: string): string {
+  const preferred = displayName?.trim();
+  const fallback = username?.trim();
+  const source =
+    preferred && preferred.length > 0 ? preferred : fallback && fallback.length > 0 ? fallback : "";
+  if (!source) {
+    return "?";
+  }
+
+  const compact = source.replace(/\s+/g, "");
+  const compactGraphemes = toGraphemes(compact);
+  const firstGlyph = compactGraphemes[0];
+  if (!firstGlyph) {
+    return "?";
+  }
+
+  if (CJK_KANA_RE.test(firstGlyph) || CJK_KANA_RE.test(source)) {
+    return firstGlyph;
+  }
+
+  const words = source.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const firstWord = words[0] ?? "";
+    const lastWord = words[words.length - 1] ?? "";
+    const first = toGraphemes(firstWord)[0] ?? "";
+    const last = toGraphemes(lastWord)[0] ?? "";
+    const combined = `${first}${last}`.toUpperCase();
+    return combined || "?";
+  }
+
+  const singleWord = words[0] ?? source;
+  const twoChars = toGraphemes(singleWord).slice(0, 2).join("").toUpperCase();
+  return twoChars || "?";
+}

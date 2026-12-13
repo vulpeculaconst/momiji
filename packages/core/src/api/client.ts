@@ -28,6 +28,63 @@ export type RadicalTranslation = components["schemas"]["RadicalTranslationDTO"];
 export type Attribution = components["schemas"]["AttributionDTO"];
 export type AttributionList = components["schemas"]["AttributionListDTO"];
 
+export type OverlayDTO = components["schemas"]["OverlayDTO"];
+export type OverlayListDTO = components["schemas"]["OverlayListDTO"];
+export type OverlayListItemDTO = components["schemas"]["OverlayListItemDTO"];
+export type OverlayEntrySummaryDTO = components["schemas"]["OverlayEntrySummaryDTO"];
+export type OverlayBadgeDTO = components["schemas"]["OverlayBadgeDTO"];
+export type OverlayBadgeListDTO = components["schemas"]["OverlayBadgeListDTO"];
+export type OverlayReadingRefDTO = components["schemas"]["OverlayReadingRefDTO"];
+export type OverlayReadingRef = OverlayReadingRefDTO;
+export type OverlayReadingType = OverlayReadingRefDTO["type"];
+export type OverlayEntryKind = OverlayDTO["entryKind"];
+export type OverlayTagCountDTO = components["schemas"]["OverlayTagCountDTO"];
+export type OverlayTagListDTO = components["schemas"]["OverlayTagListDTO"];
+export type LookupOverlayBadgesInput = components["schemas"]["LookupOverlayBadgesBody"];
+export type PutOverlayInput = components["schemas"]["PutOverlayBody"];
+export type PatchOverlayInput = components["schemas"]["PatchOverlayBody"];
+
+export type CollectionSummaryDTO = components["schemas"]["CollectionSummaryDTO"];
+export type CollectionListDTO = components["schemas"]["CollectionListDTO"];
+export type CollectionDetailDTO = components["schemas"]["CollectionDetailDTO"];
+export type CollectionOwnerDTO = components["schemas"]["CollectionOwnerDTO"];
+export type CollectionPermissionsDTO = components["schemas"]["CollectionPermissionsDTO"];
+export type CollectionPermissions = CollectionPermissionsDTO;
+export type CollectionParentRefDTO = components["schemas"]["CollectionParentRefDTO"];
+export type CollectionParentRef = CollectionParentRefDTO;
+export type CourseUnitNavRefDTO = components["schemas"]["CourseUnitNavRefDTO"];
+export type CourseUnitNavRef = CourseUnitNavRefDTO;
+export type CourseUnitSummaryDTO = components["schemas"]["CourseUnitSummaryDTO"];
+export type CourseUnitSummary = CourseUnitSummaryDTO;
+export type CollectionEntrySummaryDTO = components["schemas"]["CollectionEntrySummaryDTO"];
+export type CollectionItemDTO = components["schemas"]["CollectionItemDTO"];
+export type CollectionItemListDTO = components["schemas"]["CollectionItemListDTO"];
+export type AddedCollectionItemDTO = components["schemas"]["AddedCollectionItemDTO"];
+export type SkippedCollectionItemDTO = components["schemas"]["SkippedCollectionItemDTO"];
+export type CoveredCollectionItemDTO = components["schemas"]["CoveredCollectionItemDTO"];
+export type AddCollectionItemsResultDTO = components["schemas"]["AddCollectionItemsResultDTO"];
+export type AddCollectionItemsResult = AddCollectionItemsResultDTO;
+export type CollectionMemberDTO = components["schemas"]["CollectionMemberDTO"];
+export type CollectionMemberListDTO = components["schemas"]["CollectionMemberListDTO"];
+export type CollectionSubscriptionDTO = components["schemas"]["CollectionSubscriptionDTO"];
+export type ReorderResultDTO = components["schemas"]["ReorderResultDTO"];
+export type CollectionKind = CollectionSummaryDTO["kind"];
+export type CollectionVisibility = CollectionSummaryDTO["visibility"];
+export type CollectionMemberRole = CollectionMemberDTO["role"];
+export type CollectionMyRole = CollectionSummaryDTO["myRole"];
+export type CreateCollectionInput = components["schemas"]["CreateCollectionBody"];
+export type PatchCollectionInput = components["schemas"]["PatchCollectionBody"];
+export type CloneCollectionInput = components["schemas"]["CloneCollectionBody"];
+export type CreateCourseUnitInput = components["schemas"]["CreateCourseUnitBody"];
+export type ReorderCourseUnitsInput = components["schemas"]["ReorderCourseUnitsBody"];
+export type AddCollectionItemEntryInput = components["schemas"]["AddCollectionItemEntryDTO"];
+export type AddCollectionItemsInput = components["schemas"]["AddCollectionItemsBody"];
+export type IncludeComponentsMode = AddCollectionItemsInput["includeComponents"];
+export type PatchCollectionItemInput = components["schemas"]["PatchCollectionItemBody"];
+export type ReorderCollectionItemsInput = components["schemas"]["ReorderCollectionItemsBody"];
+export type AddCollectionMemberInput = components["schemas"]["AddCollectionMemberBody"];
+export type PatchCollectionMemberInput = components["schemas"]["PatchCollectionMemberBody"];
+
 export type KanjiListParams = NonNullable<paths["/api/v1/kanji"]["get"]["parameters"]["query"]>;
 export type RadicalListParams = NonNullable<
   paths["/api/v1/radicals"]["get"]["parameters"]["query"]
@@ -37,6 +94,15 @@ export type AdminUserListParams = NonNullable<
 >;
 export type AdminInviteListParams = NonNullable<
   paths["/api/v1/admin/invites"]["get"]["parameters"]["query"]
+>;
+export type OverlayListParams = NonNullable<
+  paths["/api/v1/me/overlays"]["get"]["parameters"]["query"]
+>;
+export type CollectionListParams = NonNullable<
+  paths["/api/v1/collections"]["get"]["parameters"]["query"]
+>;
+export type CollectionItemListParams = NonNullable<
+  paths["/api/v1/collections/{collectionId}/items"]["get"]["parameters"]["query"]
 >;
 
 export type SetupInput = components["schemas"]["SetupInputDTOBody"];
@@ -311,6 +377,84 @@ export interface MomijiApiClient {
   lexicon: {
     listAttributions: (opts?: RequestOptions) => Promise<AttributionList>;
   };
+  overlays: {
+    list: (params?: OverlayListParams, opts?: RequestOptions) => Promise<OverlayListDTO>;
+    lookup: (body: LookupOverlayBadgesInput, opts?: RequestOptions) => Promise<OverlayBadgeListDTO>;
+    listTags: (opts?: RequestOptions) => Promise<OverlayTagListDTO>;
+    get: (entryId: string, opts?: RequestOptions) => Promise<OverlayDTO>;
+    put: (entryId: string, body: PutOverlayInput, opts?: RequestOptions) => Promise<OverlayDTO>;
+    patch: (entryId: string, body: PatchOverlayInput, opts?: RequestOptions) => Promise<OverlayDTO>;
+    delete: (entryId: string, opts?: RequestOptions) => Promise<void>;
+  };
+  collections: {
+    list: (params?: CollectionListParams, opts?: RequestOptions) => Promise<CollectionListDTO>;
+    create: (body: CreateCollectionInput, opts?: RequestOptions) => Promise<CollectionDetailDTO>;
+    get: (
+      collectionId: string,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<CollectionDetailDTO>;
+    patch: (
+      collectionId: string,
+      body: PatchCollectionInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionDetailDTO>;
+    delete: (collectionId: string, opts?: RequestOptions) => Promise<void>;
+    createUnit: (
+      courseId: string,
+      body: CreateCourseUnitInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionDetailDTO>;
+    reorderUnits: (
+      courseId: string,
+      body: ReorderCourseUnitsInput,
+      opts?: RequestOptions,
+    ) => Promise<ReorderResultDTO>;
+    listItems: (
+      collectionId: string,
+      params?: CollectionItemListParams,
+      opts?: RequestOptions,
+    ) => Promise<CollectionItemListDTO>;
+    addItems: (
+      collectionId: string,
+      body: AddCollectionItemsInput,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<AddCollectionItemsResultDTO>;
+    patchItem: (
+      collectionId: string,
+      entryId: string,
+      body: PatchCollectionItemInput,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<CollectionItemDTO>;
+    removeItem: (collectionId: string, entryId: string, opts?: RequestOptions) => Promise<void>;
+    reorderItems: (
+      collectionId: string,
+      body: ReorderCollectionItemsInput,
+      opts?: RequestOptions,
+    ) => Promise<ReorderResultDTO>;
+    clone: (
+      collectionId: string,
+      body?: CloneCollectionInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionDetailDTO>;
+    subscribe: (collectionId: string, opts?: RequestOptions) => Promise<CollectionSubscriptionDTO>;
+    unsubscribe: (collectionId: string, opts?: RequestOptions) => Promise<void>;
+    listMembers: (collectionId: string, opts?: RequestOptions) => Promise<CollectionMemberListDTO>;
+    addMember: (
+      collectionId: string,
+      body: AddCollectionMemberInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionMemberDTO>;
+    patchMember: (
+      collectionId: string,
+      userId: string,
+      body: PatchCollectionMemberInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionMemberDTO>;
+    removeMember: (collectionId: string, userId: string, opts?: RequestOptions) => Promise<void>;
+  };
 }
 
 export function createApiClient(
@@ -514,6 +658,213 @@ export function createApiClient(
     lexicon: {
       listAttributions: (opts) =>
         execJson(raw.GET("/api/v1/lexicon/attributions", signalOpt(opts))),
+    },
+
+    overlays: {
+      list: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/me/overlays", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      lookup: (body, opts) =>
+        execJson(raw.POST("/api/v1/me/overlays/lookup", { body, ...signalOpt(opts) })),
+      listTags: (opts) => execJson(raw.GET("/api/v1/me/overlay-tags", signalOpt(opts))),
+      get: (entryId, opts) =>
+        execJson(
+          raw.GET("/api/v1/me/overlays/{entryId}", {
+            params: { path: { entryId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      put: (entryId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/me/overlays/{entryId}", {
+            params: { path: { entryId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      patch: (entryId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/me/overlays/{entryId}", {
+            params: { path: { entryId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      delete: (entryId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/me/overlays/{entryId}", {
+            params: { path: { entryId } },
+            ...signalOpt(opts),
+          }),
+        ),
+    },
+
+    collections: {
+      list: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      create: (body, opts) =>
+        execJson(raw.POST("/api/v1/collections", { body, ...signalOpt(opts) })),
+      get: (collectionId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      patch: (collectionId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/collections/{collectionId}", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      delete: (collectionId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/collections/{collectionId}", {
+            params: { path: { collectionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      createUnit: (courseId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/collections/{courseId}/units", {
+            params: { path: { courseId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      reorderUnits: (courseId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/collections/{courseId}/units/order", {
+            params: { path: { courseId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      listItems: (collectionId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}/items", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      addItems: (collectionId, body, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.POST("/api/v1/collections/{collectionId}/items", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            body,
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      patchItem: (collectionId, entryId, body, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.PATCH("/api/v1/collections/{collectionId}/items/{entryId}", {
+            params: {
+              path: { collectionId, entryId },
+              ...(query ? { query } : {}),
+            },
+            body,
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      removeItem: (collectionId, entryId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/collections/{collectionId}/items/{entryId}", {
+            params: { path: { collectionId, entryId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      reorderItems: (collectionId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/collections/{collectionId}/items/order", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      clone: (collectionId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/collections/{collectionId}/clone", {
+            params: { path: { collectionId } },
+            body: body ?? {},
+            ...signalOpt(opts),
+          }),
+        ),
+      subscribe: (collectionId, opts) =>
+        execJson(
+          raw.PUT("/api/v1/collections/{collectionId}/subscription", {
+            params: { path: { collectionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      unsubscribe: (collectionId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/collections/{collectionId}/subscription", {
+            params: { path: { collectionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      listMembers: (collectionId, opts) =>
+        execJson(
+          raw.GET("/api/v1/collections/{collectionId}/members", {
+            params: { path: { collectionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      addMember: (collectionId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/collections/{collectionId}/members", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      patchMember: (collectionId, userId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/collections/{collectionId}/members/{userId}", {
+            params: { path: { collectionId, userId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      removeMember: (collectionId, userId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/collections/{collectionId}/members/{userId}", {
+            params: { path: { collectionId, userId } },
+            ...signalOpt(opts),
+          }),
+        ),
     },
   };
 }

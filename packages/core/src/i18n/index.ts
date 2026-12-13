@@ -1,10 +1,14 @@
 import i18next, { type i18n, type Module } from "i18next";
 import deAuth from "./locales/de/auth.json" with { type: "json" };
+import deCollections from "./locales/de/collections.json" with { type: "json" };
 import deCommon from "./locales/de/common.json" with { type: "json" };
 import deLexicon from "./locales/de/lexicon.json" with { type: "json" };
+import deOverlays from "./locales/de/overlays.json" with { type: "json" };
 import enAuth from "./locales/en/auth.json" with { type: "json" };
+import enCollections from "./locales/en/collections.json" with { type: "json" };
 import enCommon from "./locales/en/common.json" with { type: "json" };
 import enLexicon from "./locales/en/lexicon.json" with { type: "json" };
+import enOverlays from "./locales/en/overlays.json" with { type: "json" };
 
 export * from "./errors.js";
 
@@ -20,13 +24,17 @@ export type LocaleCode = (typeof SUPPORTED_LOCALES)[number]["code"];
 export const resources = {
   en: {
     auth: enAuth,
+    collections: enCollections,
     common: enCommon,
     lexicon: enLexicon,
+    overlays: enOverlays,
   },
   de: {
     auth: deAuth,
+    collections: deCollections,
     common: deCommon,
     lexicon: deLexicon,
+    overlays: deOverlays,
   },
 } as const;
 
@@ -67,7 +75,7 @@ export async function createI18nInstance(options: CreateI18nOptions = {}): Promi
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: SUPPORTED_LOCALES.map((l) => l.code),
     defaultNS: "common",
-    ns: ["auth", "common", "lexicon"],
+    ns: ["auth", "collections", "common", "lexicon", "overlays"],
     interpolation: {
       escapeValue: false,
     },

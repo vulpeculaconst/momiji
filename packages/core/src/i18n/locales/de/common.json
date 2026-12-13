@@ -5,14 +5,17 @@
     "mobile_label": "Mobile Navigation",
     "home": "Start",
     "lexicon": "Lexikon",
+    "collections": "Sammlungen",
+    "bookmarks": "Lesezeichen",
     "search": "Suche",
     "search_aria": "Schnellsuche öffnen ({{shortcut}})",
     "sign_in": "Anmelden",
     "account": "Konto",
     "account_menu_label": "Kontomenü",
+    "settings": "Einstellungen",
     "account_settings": "Konto & Sitzungen",
-    "admin_users": "Admin: Benutzer",
-    "admin_invites": "Admin: Einladungen",
+    "admin_users": "Benutzer",
+    "admin_invites": "Einladungen",
     "sign_out": "Abmelden"
   },
   "theme": {
@@ -214,7 +217,17 @@
         "invalid_ttl": "Die Gültigkeitsdauer muss positiv sein."
       }
     },
+    "pagination": {
+      "invalid_cursor": "Der Seiten-Cursor ist abgelaufen oder ungültig. Ein Neustart ab Seite 1 kann helfen.",
+      "limit_out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+    },
+    "lexicon": {
+      "entry": {
+        "not_found": "Der Lexikon-Eintrag wurde nicht gefunden."
+      }
+    },
     "rate_limited": "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
+    "rate_limit_exceeded": "Zu viele Anfragen. Bitte warte kurz und versuche es erneut.",
     "service_unavailable": "Der Anmeldedienst ist vorübergehend ausgelastet. Bitte versuche es erneut.",
     "internal_error": "Serverfehler. Bitte versuche es erneut.",
     "unexpected_response": "Unerwartete Serverantwort. Bitte versuche es erneut.",

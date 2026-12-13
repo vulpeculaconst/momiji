@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  AVATAR_TONES,
   buildInvitePath,
   buildResetPath,
   canEditLexicon,
+  extractAvatarInitials,
   hasCapability,
   isAdmin,
   parseFragmentToken,
   resolveAuthGate,
+  resolveAvatarTone,
   validateReturnPath,
 } from "./index.js";
 
@@ -145,5 +148,50 @@ describe("@momiji/core/auth", () => {
     expect(validateReturnPath("/account/password-required")).toBe("/");
     expect(validateReturnPath("/lexicon\u0000")).toBe("/");
     expect(validateReturnPath(null)).toBe("/");
+  });
+
+  it("deterministically resolves avatar tones from normalized usernames", () => {
+    const toneA = resolveAvatarTone("Akari");
+    const toneB = resolveAvatarTone("  akari  ");
+    expect(AVATAR_TONES).toContain(toneA);
+    expect(toneA).toBe(toneB);
+
+    const seen = new Set(
+      [
+        "akari",
+        "hana",
+        "ren",
+        "kenji",
+        "yui",
+        "sora",
+        "haruto",
+        "mei",
+        "riku",
+        "aoi",
+        "momo",
+        "taro",
+        "admin",
+        "curator",
+        "reader",
+        "momiji",
+      ].map((name) => resolveAvatarTone(name)),
+    );
+    expect(seen.size).toBeGreaterThan(1);
+    expect(AVATAR_TONES).toContain(resolveAvatarTone(""));
+  });
+
+  it("extracts avatar initials across Latin, CJK, Kana, surrogate pairs, and empty fallback", () => {
+    expect(extractAvatarInitials("Hana Sato", "hana")).toBe("HS");
+    expect(extractAvatarInitials("Hana Marie Sato", "hana")).toBe("HS");
+    expect(extractAvatarInitials("akari", "akari")).toBe("AK");
+    expect(extractAvatarInitials("a", "akari")).toBe("A");
+    expect(extractAvatarInitials(null, "akari")).toBe("AK");
+    expect(extractAvatarInitials("   ", "hana_s")).toBe("HA");
+    expect(extractAvatarInitials("花子 田中", "hanako")).toBe("花");
+    expect(extractAvatarInitials("  さくら ", "sakura")).toBe("さ");
+    expect(extractAvatarInitials("アカリ", "akari")).toBe("ア");
+    expect(extractAvatarInitials("𠮟る", "shikaru")).toBe("𠮟");
+    expect(extractAvatarInitials(null, "")).toBe("?");
+    expect(extractAvatarInitials("   ", "   ")).toBe("?");
   });
 });

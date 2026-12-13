@@ -1,0 +1,267 @@
+{
+  "meta": {
+    "hub_title": "Collections — Momiji",
+    "detail_title": "{{title}} — Momiji",
+    "new_title": "New Collection — Momiji"
+  },
+  "hub": {
+    "eyebrow": "Study Libraries",
+    "title": "Collections",
+    "lead": "Curate standalone decks, build multi-unit courses, and follow shared curricula.",
+    "new_collection": "New collection",
+    "tabs": {
+      "label": "Collection views",
+      "mine": "Mine",
+      "shared": "Shared",
+      "subscribed": "Subscribed",
+      "published": "Published"
+    },
+    "filters": {
+      "search_label": "Search collections",
+      "search_placeholder": "Search title or description…",
+      "kind_label": "Type",
+      "kind_all": "All",
+      "kind_deck": "Decks",
+      "kind_course": "Courses"
+    },
+    "empty": {
+      "mine_title": "No personal collections yet",
+      "mine_body": "Create a deck for focused review or a course with ordered units.",
+      "shared_title": "Nothing shared with you yet",
+      "shared_body": "Collections shared directly with your account appear here.",
+      "subscribed_title": "No subscriptions yet",
+      "subscribed_body": "Subscribe to published or shared collections to keep them in your library.",
+      "published_title": "No published collections yet",
+      "published_body": "Published decks and courses from instance curators appear here.",
+      "filtered_title": "No matching collections",
+      "filtered_body": "No collections match your current search or type filter.",
+      "clear_filters": "Clear filters"
+    },
+    "loading": "Loading collections…",
+    "load_more": "Load more",
+    "showing": "Showing {{shown}} of {{total}}"
+  },
+  "kind": {
+    "deck": "Deck",
+    "course": "Course"
+  },
+  "visibility": {
+    "private": "Private",
+    "published": "Published"
+  },
+  "roles": {
+    "owner": "Owner",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  },
+  "counts": {
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "units_one": "{{count}} unit",
+    "units_other": "{{count}} units",
+    "subscribers_one": "{{count}} subscriber",
+    "subscribers_other": "{{count}} subscribers",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members"
+  },
+  "actions": {
+    "new_collection": "New collection",
+    "edit": "Edit",
+    "done": "Done",
+    "save": "Save",
+    "saved": "Saved",
+    "cancel": "Cancel",
+    "share": "Share",
+    "clone": "Clone",
+    "delete": "Delete",
+    "add_to_collection": "Add to collection",
+    "add": "Add",
+    "subscribe": "Subscribe",
+    "subscribed": "Subscribed",
+    "unsubscribe": "Unsubscribe",
+    "remove": "Remove",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "publish": "Publish",
+    "make_private": "Make private",
+    "back_to_collections": "Back to Collections",
+    "back_to_course": "Back to {{title}}"
+  },
+  "form": {
+    "create_title": "Create collection",
+    "kind_label": "Collection type",
+    "kind_deck_help": "A single ordered list of kanji and radicals.",
+    "kind_course_help": "An ordered sequence of units with progressive deduplication.",
+    "title_label": "Title",
+    "title_placeholder": "e.g. JLPT N4 Reading Foundation",
+    "description_label": "Description (optional)",
+    "description_placeholder": "Brief overview of goals or scope…",
+    "visibility_label": "Visibility",
+    "create_submit": "Create collection",
+    "edit_metadata_heading": "Details"
+  },
+  "course": {
+    "units_heading": "Units",
+    "add_unit": "Add unit",
+    "new_unit_title": "New unit",
+    "unit_title_label": "Unit title",
+    "unit_title_placeholder": "e.g. Water & Nature Radicals",
+    "unit_description_label": "Description (optional)",
+    "unit_position": "Unit {{position}}",
+    "empty_units_title": "No units in this course yet",
+    "empty_units_body": "Add your first unit to start organizing kanji and radicals.",
+    "prev_unit": "Previous: {{title}}",
+    "next_unit": "Next: {{title}}",
+    "delete_unit_title": "Delete unit?",
+    "delete_unit_body": "Removing \"{{title}}\" deletes its item list permanently. Canonical lexicon entries are unaffected.",
+    "reorder_units_label": "Reorder course units"
+  },
+  "items": {
+    "heading": "Entries",
+    "empty_title": "No entries yet",
+    "empty_body": "Add kanji or radicals from the lexicon or using the Add button above.",
+    "note_label": "Note",
+    "note_placeholder": "Shared study note for this entry…",
+    "edit_note": "Edit note",
+    "save_note": "Save note",
+    "remove_item": "Remove entry",
+    "reorder_items_label": "Reorder entries",
+    "kind_filter_label": "Filter entries",
+    "search_placeholder": "Filter entries or notes…",
+    "already_in_collection": "Already added",
+    "in_unit": "In {{title}}"
+  },
+  "add_dialog": {
+    "title": "Add to collection",
+    "select_collection": "Collection",
+    "select_unit": "Course unit",
+    "include_components_label": "Component kanji & radicals",
+    "include_none": "Entry only",
+    "include_direct": "Direct components",
+    "include_recursive": "All nested components",
+    "skip_earlier_units": "Skip entries already covered in earlier units",
+    "note_label": "Shared note (optional)",
+    "note_placeholder": "Optional context note shown in this collection…",
+    "empty_editable": "Create a deck or course first to collect entries.",
+    "no_units_in_course": "Add a unit to this course before adding entries."
+  },
+  "outcome": {
+    "added_one": "Added {{count}} entry.",
+    "added_other": "Added {{count}} entries.",
+    "added_with_components_one": "Added {{count}} entry (including {{components}} component).",
+    "added_with_components_other": "Added {{count}} entries (including {{components}} components).",
+    "skipped_present_one": "{{count}} already present.",
+    "skipped_present_other": "{{count}} already present.",
+    "skipped_earlier_one": "{{count}} skipped (covered in earlier units).",
+    "skipped_earlier_other": "{{count}} skipped (covered in earlier units)."
+  },
+  "share_dialog": {
+    "title": "Share collection",
+    "username_label": "Username",
+    "username_placeholder": "Exact username…",
+    "role_label": "Role",
+    "invite_action": "Add member",
+    "empty_members": "Not shared with any other users yet.",
+    "remove_member": "Remove",
+    "leave_collection": "Leave collection",
+    "leave_confirm_title": "Leave shared collection?",
+    "leave_confirm_body": "You will lose access unless an owner invites you again.",
+    "owner_badge": "Owner"
+  },
+  "clone_dialog": {
+    "title": "Clone collection",
+    "title_label": "New title",
+    "description_label": "Description (optional)",
+    "include_notes": "Copy shared item notes",
+    "submit": "Clone"
+  },
+  "delete_dialog": {
+    "title": "Delete collection?",
+    "body_deck": "This permanently deletes \"{{title}}\" and its item list. Canonical lexicon entries remain intact.",
+    "body_course": "This permanently deletes \"{{title}}\" along with all of its units and items.",
+    "body_unit": "This permanently deletes unit \"{{title}}\" and its item list.",
+    "confirm": "Delete"
+  },
+  "err": {
+    "collection": {
+      "not_found": "Collection was not found.",
+      "root_only_operation": "This action can only be performed on a root deck or course.",
+      "invalid_id": "Invalid collection identifier.",
+      "limit_reached": "You have reached the maximum number of owned collections.",
+      "kind": {
+        "invalid": "Collection type must be deck or course."
+      },
+      "visibility": {
+        "invalid": "Visibility must be private or published."
+      },
+      "scope": {
+        "invalid": "Unsupported collection listing scope."
+      },
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "title": {
+        "required": "Title is required.",
+        "too_long": "Title must be {{max}} characters or fewer."
+      },
+      "description": {
+        "invalid": "Description contains invalid text.",
+        "too_long": "Description must be {{max}} characters or fewer."
+      },
+      "text": {
+        "invalid": "Text contains unsupported control or formatting characters."
+      },
+      "query": {
+        "too_long": "Search query must be {{max}} characters or fewer."
+      },
+      "position": {
+        "unit_only": "Position can only be changed on course units."
+      },
+      "cannot_subscribe_own": "You cannot subscribe to your own collection.",
+      "subscription": {
+        "not_found": "Subscription was not found."
+      },
+      "units": {
+        "course_only": "Units can only be added to a course.",
+        "limit_reached": "This course has reached the maximum number of units.",
+        "reorder_mismatch": "Unit reorder list does not match the course's current units."
+      },
+      "unit": {
+        "position_invalid": "Unit position is out of range."
+      },
+      "items": {
+        "deck_only": "Entries can only be added to a deck or course unit.",
+        "limit_reached": "This deck or unit has reached the maximum number of entries.",
+        "expansion_limit_exceeded": "Component expansion exceeded the per-request limit.",
+        "kind_invalid": "Unknown lexicon entry kind.",
+        "include_components_invalid": "Invalid component inclusion mode.",
+        "empty": "Select at least one entry to add.",
+        "too_many": "Cannot add more than {{max}} entries at once."
+      },
+      "course": {
+        "items_limit_reached": "This course has reached its total entry limit."
+      },
+      "reorder": {
+        "mismatch": "Item reorder list does not match the current entries."
+      },
+      "item": {
+        "not_found": "Entry was not found in this collection.",
+        "invalid_entry_id": "Invalid lexicon entry identifier.",
+        "entry_not_found": "Lexicon entry was not found.",
+        "note_invalid": "Item note contains invalid text.",
+        "note_too_long": "Item note must be {{max}} characters or fewer.",
+        "position_invalid": "Item position is out of range."
+      },
+      "members": {
+        "limit_reached": "This collection has reached the maximum number of members."
+      },
+      "member": {
+        "not_found": "Collection member was not found.",
+        "already_exists": "This user is already a member of the collection.",
+        "invalid_role": "Member role must be viewer or editor.",
+        "cannot_add_owner": "The collection owner already has full access.",
+        "user_unavailable": "No active user was found with that username."
+      }
+    }
+  }
+}

@@ -5,14 +5,17 @@
     "mobile_label": "Mobile navigation",
     "home": "Home",
     "lexicon": "Lexicon",
+    "collections": "Collections",
+    "bookmarks": "Bookmarks",
     "search": "Search",
     "search_aria": "Open quick search ({{shortcut}})",
     "sign_in": "Sign in",
     "account": "Account",
     "account_menu_label": "Account menu",
+    "settings": "Settings",
     "account_settings": "Account & Sessions",
-    "admin_users": "Admin: Users",
-    "admin_invites": "Admin: Invites",
+    "admin_users": "Users",
+    "admin_invites": "Invites",
     "sign_out": "Sign out"
   },
   "theme": {
@@ -214,7 +217,17 @@
         "invalid_ttl": "Reset link lifetime must be a positive duration."
       }
     },
+    "pagination": {
+      "invalid_cursor": "Pagination cursor expired or is invalid. Reloading from the start may help.",
+      "limit_out_of_range": "Requested page size is out of range."
+    },
+    "lexicon": {
+      "entry": {
+        "not_found": "Lexicon entry was not found."
+      }
+    },
     "rate_limited": "Too many attempts. Please wait a moment and try again.",
+    "rate_limit_exceeded": "Too many requests. Please wait a moment and try again.",
     "service_unavailable": "Authentication service is temporarily busy. Please try again.",
     "internal_error": "Server error. Please try again.",
     "unexpected_response": "Unexpected server response. Please try again.",

@@ -1,15 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  type AddCollectionItemsResultDTO,
   ApiError,
   type AttributionList,
+  type CollectionDetailDTO,
+  type CollectionItemDTO,
+  type CollectionItemListDTO,
+  type CollectionListDTO,
+  type CollectionMemberDTO,
+  type CollectionMemberListDTO,
+  type CollectionSubscriptionDTO,
   createApiClient,
   type KanjiDetail,
   type KanjiList,
   type KanjiListItem,
+  type OverlayBadgeListDTO,
+  type OverlayDTO,
+  type OverlayListDTO,
+  type OverlayTagListDTO,
   parseApiError,
   type RadicalDetail,
   type RadicalList,
   type RadicalListItem,
+  type ReorderResultDTO,
   type RequestSignal,
   toNetworkApiError,
 } from "./client.js";
@@ -417,6 +430,314 @@ describe("createApiClient", () => {
     expect(authErrors).toEqual([
       { status: 401, code: "auth.unauthorized" },
       { status: 403, code: "auth.invalid_current_password" },
+    ]);
+  });
+
+  it("wires all overlay endpoints cleanly", async () => {
+    const calls: Array<{ method: string; url: string }> = [];
+    const sampleOverlay: OverlayDTO = {
+      entryId: "kanji_umi",
+      entryKind: "kanji",
+      exists: true,
+      bookmarked: true,
+      meaningMnemonic: "Water every day",
+      readingMnemonic: "",
+      personalNote: "Review",
+      synonyms: ["ocean"],
+      tags: ["n4"],
+      hiddenReadings: [{ type: "on", reading: "カイ", okurigana: "" }],
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    };
+    const sampleOverlayList: OverlayListDTO = {
+      items: [
+        {
+          bookmarked: true,
+          meaningMnemonic: "Water every day",
+          readingMnemonic: "",
+          personalNote: "Review",
+          synonyms: ["ocean"],
+          tags: ["n4"],
+          hiddenReadings: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          entry: {
+            entryId: "kanji_umi",
+            kind: "kanji",
+            character: "海",
+            displayName: "sea",
+            primaryMeaning: "sea",
+          },
+        },
+      ],
+      total: 1,
+    };
+    const sampleBadges: OverlayBadgeListDTO = {
+      items: [
+        {
+          entryId: "kanji_umi",
+          bookmarked: true,
+          hasMnemonic: true,
+          hasNote: true,
+          hiddenReadingCount: 1,
+          synonymCount: 1,
+          tags: ["n4"],
+        },
+      ],
+      total: 1,
+    };
+    const sampleTags: OverlayTagListDTO = {
+      items: [{ tag: "n4", count: 1 }],
+      total: 1,
+    };
+
+    const fetchMock = vi.fn(async (req: MockRequest) => {
+      calls.push({ method: req.method, url: req.url });
+      if (req.method === "GET" && req.url.includes("/api/v1/me/overlays?")) {
+        return fakeResponse(200, sampleOverlayList);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/me/overlays/lookup")) {
+        return fakeResponse(200, sampleBadges);
+      }
+      if (req.method === "GET" && req.url.endsWith("/api/v1/me/overlay-tags")) {
+        return fakeResponse(200, sampleTags);
+      }
+      if (req.method === "DELETE" && req.url.endsWith("/api/v1/me/overlays/kanji_umi")) {
+        return fakeResponse(204);
+      }
+      if (req.url.endsWith("/api/v1/me/overlays/kanji_umi")) {
+        return fakeResponse(200, sampleOverlay);
+      }
+      return fakeResponse(404);
+    });
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    const list = await client.overlays.list({
+      locale: "en",
+      bookmarked: true,
+      kind: undefined,
+      tag: "n4",
+    });
+    expect(list.total).toBe(1);
+
+    const badges = await client.overlays.lookup({ entryIds: ["kanji_umi"] });
+    expect(badges.items[0]?.hiddenReadingCount).toBe(1);
+
+    const tags = await client.overlays.listTags();
+    expect(tags.items[0]?.tag).toBe("n4");
+
+    const got = await client.overlays.get("kanji_umi");
+    expect(got.exists).toBe(true);
+
+    const put = await client.overlays.put("kanji_umi", { bookmarked: true });
+    expect(put.bookmarked).toBe(true);
+
+    const patched = await client.overlays.patch("kanji_umi", { synonyms: ["ocean"] });
+    expect(patched.synonyms).toEqual(["ocean"]);
+
+    await client.overlays.delete("kanji_umi");
+
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/me/overlays?locale=en&bookmarked=true&tag=n4",
+      },
+      { method: "POST", url: "http://localhost/api/v1/me/overlays/lookup" },
+      { method: "GET", url: "http://localhost/api/v1/me/overlay-tags" },
+      { method: "GET", url: "http://localhost/api/v1/me/overlays/kanji_umi" },
+      { method: "PUT", url: "http://localhost/api/v1/me/overlays/kanji_umi" },
+      { method: "PATCH", url: "http://localhost/api/v1/me/overlays/kanji_umi" },
+      { method: "DELETE", url: "http://localhost/api/v1/me/overlays/kanji_umi" },
+    ]);
+  });
+
+  it("wires all collection and course-unit endpoints cleanly", async () => {
+    const calls: Array<{ method: string; url: string }> = [];
+    const sampleDetail: CollectionDetailDTO = {
+      id: "col_1",
+      kind: "course",
+      title: "Spring Course",
+      description: "",
+      visibility: "private",
+      myRole: "",
+      isSubscribed: false,
+      subscriberCount: 0,
+      itemCount: 0,
+      unitCount: 1,
+      earlierUnitCount: 0,
+      units: [],
+      owner: { id: "usr_1", username: "akari", displayName: "Akari" },
+      permissions: {
+        canEdit: true,
+        canDelete: true,
+        canManageMembers: true,
+        canChangeVisibility: false,
+        canSubscribe: false,
+        canClone: true,
+      },
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    };
+    const sampleList: CollectionListDTO = { items: [], total: 0 };
+    const sampleItems: CollectionItemListDTO = { items: [], total: 0 };
+    const sampleItem: CollectionItemDTO = {
+      entry: {
+        id: "kanji_umi",
+        kind: "kanji",
+        character: "海",
+        displayName: "sea",
+        strokeCount: 9,
+      },
+      note: "wave",
+      position: 0,
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    };
+    const sampleAddResult: AddCollectionItemsResultDTO = {
+      added: [],
+      skippedAlreadyPresent: [],
+      skippedCoveredByEarlierUnits: [],
+      totalItems: 1,
+    };
+    const sampleReorder: ReorderResultDTO = { total: 1 };
+    const sampleSub: CollectionSubscriptionDTO = {
+      collectionId: "col_1",
+      subscribedAt: "2026-12-13T00:00:00Z",
+    };
+    const sampleMember: CollectionMemberDTO = {
+      userId: "usr_2",
+      username: "ren",
+      displayName: "Ren",
+      role: "editor",
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    };
+    const sampleMembers: CollectionMemberListDTO = { items: [sampleMember], total: 1 };
+
+    const fetchMock = vi.fn(async (req: MockRequest) => {
+      calls.push({ method: req.method, url: req.url });
+      if (req.method === "GET" && req.url.includes("/api/v1/collections?")) {
+        return fakeResponse(200, sampleList);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/collections")) {
+        return fakeResponse(201, sampleDetail);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/collections/col_1/units")) {
+        return fakeResponse(201, sampleDetail);
+      }
+      if (req.method === "PUT" && req.url.endsWith("/api/v1/collections/col_1/units/order")) {
+        return fakeResponse(200, sampleReorder);
+      }
+      if (req.method === "GET" && req.url.includes("/api/v1/collections/col_1/items?")) {
+        return fakeResponse(200, sampleItems);
+      }
+      if (req.method === "POST" && req.url.includes("/api/v1/collections/col_1/items?")) {
+        return fakeResponse(200, sampleAddResult);
+      }
+      if (req.method === "PATCH" && req.url.includes("/api/v1/collections/col_1/items/kanji_umi")) {
+        return fakeResponse(200, sampleItem);
+      }
+      if (
+        req.method === "DELETE" &&
+        req.url.endsWith("/api/v1/collections/col_1/items/kanji_umi")
+      ) {
+        return fakeResponse(204);
+      }
+      if (req.method === "PUT" && req.url.endsWith("/api/v1/collections/col_1/items/order")) {
+        return fakeResponse(200, sampleReorder);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/collections/col_1/clone")) {
+        return fakeResponse(201, sampleDetail);
+      }
+      if (req.method === "PUT" && req.url.endsWith("/api/v1/collections/col_1/subscription")) {
+        return fakeResponse(200, sampleSub);
+      }
+      if (req.method === "DELETE" && req.url.endsWith("/api/v1/collections/col_1/subscription")) {
+        return fakeResponse(204);
+      }
+      if (req.method === "GET" && req.url.endsWith("/api/v1/collections/col_1/members")) {
+        return fakeResponse(200, sampleMembers);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/collections/col_1/members")) {
+        return fakeResponse(201, sampleMember);
+      }
+      if (req.method === "PATCH" && req.url.endsWith("/api/v1/collections/col_1/members/usr_2")) {
+        return fakeResponse(200, sampleMember);
+      }
+      if (req.method === "DELETE" && req.url.endsWith("/api/v1/collections/col_1/members/usr_2")) {
+        return fakeResponse(204);
+      }
+      if (req.method === "DELETE" && req.url.endsWith("/api/v1/collections/col_1")) {
+        return fakeResponse(204);
+      }
+      if (req.url.includes("/api/v1/collections/col_1")) {
+        return fakeResponse(200, sampleDetail);
+      }
+      return fakeResponse(404);
+    });
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    await client.collections.list({ scope: "mine", kind: "course", includeUnits: true });
+    await client.collections.create({ kind: "course", title: "Spring", visibility: "private" });
+    await client.collections.get("col_1", { locale: "de" });
+    await client.collections.patch("col_1", { title: "Updated" });
+    await client.collections.createUnit("col_1", { title: "Unit 1" });
+    await client.collections.reorderUnits("col_1", { unitIds: ["unit_1"] });
+    await client.collections.listItems("col_1", { locale: "en", kind: "kanji" });
+    await client.collections.addItems(
+      "col_1",
+      { entries: [{ entryId: "kanji_umi" }], includeComponents: "direct" },
+      { locale: "en" },
+    );
+    await client.collections.patchItem("col_1", "kanji_umi", { note: "wave" }, { locale: "en" });
+    await client.collections.removeItem("col_1", "kanji_umi");
+    await client.collections.reorderItems("col_1", { entryIds: ["kanji_umi"] });
+    await client.collections.clone("col_1");
+    await client.collections.subscribe("col_1");
+    await client.collections.unsubscribe("col_1");
+    await client.collections.listMembers("col_1");
+    await client.collections.addMember("col_1", { username: "ren", role: "editor" });
+    await client.collections.patchMember("col_1", "usr_2", { role: "viewer" });
+    await client.collections.removeMember("col_1", "usr_2");
+    await client.collections.delete("col_1");
+
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/collections?scope=mine&kind=course&includeUnits=true",
+      },
+      { method: "POST", url: "http://localhost/api/v1/collections" },
+      { method: "GET", url: "http://localhost/api/v1/collections/col_1?locale=de" },
+      { method: "PATCH", url: "http://localhost/api/v1/collections/col_1" },
+      { method: "POST", url: "http://localhost/api/v1/collections/col_1/units" },
+      { method: "PUT", url: "http://localhost/api/v1/collections/col_1/units/order" },
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/collections/col_1/items?locale=en&kind=kanji",
+      },
+      { method: "POST", url: "http://localhost/api/v1/collections/col_1/items?locale=en" },
+      {
+        method: "PATCH",
+        url: "http://localhost/api/v1/collections/col_1/items/kanji_umi?locale=en",
+      },
+      { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/items/kanji_umi" },
+      { method: "PUT", url: "http://localhost/api/v1/collections/col_1/items/order" },
+      { method: "POST", url: "http://localhost/api/v1/collections/col_1/clone" },
+      { method: "PUT", url: "http://localhost/api/v1/collections/col_1/subscription" },
+      { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/subscription" },
+      { method: "GET", url: "http://localhost/api/v1/collections/col_1/members" },
+      { method: "POST", url: "http://localhost/api/v1/collections/col_1/members" },
+      { method: "PATCH", url: "http://localhost/api/v1/collections/col_1/members/usr_2" },
+      { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/members/usr_2" },
+      { method: "DELETE", url: "http://localhost/api/v1/collections/col_1" },
     ]);
   });
 });

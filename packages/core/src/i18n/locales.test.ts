@@ -39,7 +39,13 @@ describe("i18n catalog parity", () => {
   const namespaces = Object.keys(baseLocale) as (keyof typeof baseLocale)[];
 
   it("enforces 100% key, plural, placeholder, and rich-tag parity across locales", () => {
-    expect(namespaces.slice().sort()).toEqual(["auth", "common", "lexicon"]);
+    expect(namespaces.slice().sort()).toEqual([
+      "auth",
+      "collections",
+      "common",
+      "lexicon",
+      "overlays",
+    ]);
 
     for (const { code } of SUPPORTED_LOCALES) {
       if (code === DEFAULT_LOCALE) {
@@ -128,6 +134,33 @@ describe("i18n catalog parity", () => {
     );
     expect(i18nDe.t(issueLookup.keys, issueLookup.params)).toBe(
       "Die minimale Strichzahl darf die maximale Strichzahl nicht überschreiten.",
+    );
+
+    expect(i18nEn.t("overlays:readings.show_hidden", { count: 2 })).toBe("Show 2 hidden");
+    expect(i18nDe.t("overlays:readings.show_hidden", { count: 2 })).toBe(
+      "2 ausgeblendete anzeigen",
+    );
+    expect(i18nEn.t("collections:counts.units", { count: 1 })).toBe("1 unit");
+    expect(i18nDe.t("collections:counts.units", { count: 3 })).toBe("3 Einheiten");
+
+    const overlayErr = resolveApiErrorTranslation(
+      new ApiError({ status: 422, code: "overlay.hidden_readings.kanji_only", message: "kanji" }),
+      "overlays",
+    );
+    expect(i18nEn.t(overlayErr.keys, overlayErr.params)).toBe(
+      "Hidden readings are only available for kanji entries.",
+    );
+
+    const collectionErr = resolveApiErrorTranslation(
+      new ApiError({
+        status: 422,
+        code: "collection.course.items_limit_reached",
+        message: "limit",
+      }),
+      "collections",
+    );
+    expect(i18nDe.t(collectionErr.keys, collectionErr.params)).toBe(
+      "Dieser Kurs hat die maximale Gesamtanzahl an Einträgen erreicht.",
     );
   });
 });

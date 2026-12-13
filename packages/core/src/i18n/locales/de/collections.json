@@ -1,0 +1,267 @@
+{
+  "meta": {
+    "hub_title": "Sammlungen — Momiji",
+    "detail_title": "{{title}} — Momiji",
+    "new_title": "Neue Sammlung — Momiji"
+  },
+  "hub": {
+    "eyebrow": "Lernbibliotheken",
+    "title": "Sammlungen",
+    "lead": "Stelle eigene Stapel zusammen, baue strukturierte Kurse und folge geteilten Lernpfaden.",
+    "new_collection": "Neue Sammlung",
+    "tabs": {
+      "label": "Sammlungsansichten",
+      "mine": "Eigene",
+      "shared": "Geteilt",
+      "subscribed": "Abonniert",
+      "published": "Veröffentlicht"
+    },
+    "filters": {
+      "search_label": "Sammlungen durchsuchen",
+      "search_placeholder": "Titel oder Beschreibung suchen…",
+      "kind_label": "Typ",
+      "kind_all": "Alle",
+      "kind_deck": "Stapel",
+      "kind_course": "Kurse"
+    },
+    "empty": {
+      "mine_title": "Noch keine eigenen Sammlungen",
+      "mine_body": "Erstelle einen Stapel für gezieltes Lernen oder einen Kurs mit geordneten Einheiten.",
+      "shared_title": "Noch nichts mit dir geteilt",
+      "shared_body": "Sammlungen, die direkt für dein Konto freigegeben wurden, erscheinen hier.",
+      "subscribed_title": "Noch keine Abonnements",
+      "subscribed_body": "Abonniere veröffentlichte oder geteilte Sammlungen, um sie in deiner Bibliothek zu behalten.",
+      "published_title": "Noch keine veröffentlichten Sammlungen",
+      "published_body": "Veröffentlichte Stapel und Kurse der Kuratoren erscheinen hier.",
+      "filtered_title": "Keine passenden Sammlungen",
+      "filtered_body": "Keine Sammlungen entsprechen deiner aktuellen Suche oder Typauswahl.",
+      "clear_filters": "Filter zurücksetzen"
+    },
+    "loading": "Sammlungen werden geladen…",
+    "load_more": "Mehr laden",
+    "showing": "{{shown}} von {{total}} angezeigt"
+  },
+  "kind": {
+    "deck": "Stapel",
+    "course": "Kurs"
+  },
+  "visibility": {
+    "private": "Privat",
+    "published": "Veröffentlicht"
+  },
+  "roles": {
+    "owner": "Eigentümer",
+    "editor": "Bearbeiter",
+    "viewer": "Betrachter"
+  },
+  "counts": {
+    "items_one": "{{count}} Eintrag",
+    "items_other": "{{count}} Einträge",
+    "units_one": "{{count}} Einheit",
+    "units_other": "{{count}} Einheiten",
+    "subscribers_one": "{{count}} Abonnent",
+    "subscribers_other": "{{count}} Abonnenten",
+    "members_one": "{{count}} Mitglied",
+    "members_other": "{{count}} Mitglieder"
+  },
+  "actions": {
+    "new_collection": "Neue Sammlung",
+    "edit": "Bearbeiten",
+    "done": "Fertig",
+    "save": "Speichern",
+    "saved": "Gespeichert",
+    "cancel": "Abbrechen",
+    "share": "Teilen",
+    "clone": "Klonen",
+    "delete": "Löschen",
+    "add_to_collection": "Zur Sammlung hinzufügen",
+    "add": "Hinzufügen",
+    "subscribe": "Abonnieren",
+    "subscribed": "Abonniert",
+    "unsubscribe": "Deabonnieren",
+    "remove": "Entfernen",
+    "move_up": "Nach oben",
+    "move_down": "Nach unten",
+    "publish": "Veröffentlichen",
+    "make_private": "Auf privat setzen",
+    "back_to_collections": "Zurück zu Sammlungen",
+    "back_to_course": "Zurück zu {{title}}"
+  },
+  "form": {
+    "create_title": "Sammlung erstellen",
+    "kind_label": "Sammlungstyp",
+    "kind_deck_help": "Eine einzelne geordnete Liste von Kanji und Radikalen.",
+    "kind_course_help": "Eine geordnete Abfolge von Einheiten mit schrittweiser Deduplizierung.",
+    "title_label": "Titel",
+    "title_placeholder": "z. B. JLPT N4 Lesegrundlagen",
+    "description_label": "Beschreibung (optional)",
+    "description_placeholder": "Kurzer Überblick über Ziele oder Umfang…",
+    "visibility_label": "Sichtbarkeit",
+    "create_submit": "Sammlung erstellen",
+    "edit_metadata_heading": "Details"
+  },
+  "course": {
+    "units_heading": "Einheiten",
+    "add_unit": "Einheit hinzufügen",
+    "new_unit_title": "Neue Einheit",
+    "unit_title_label": "Titel der Einheit",
+    "unit_title_placeholder": "z. B. Wasser- & Naturradikale",
+    "unit_description_label": "Beschreibung (optional)",
+    "unit_position": "Einheit {{position}}",
+    "empty_units_title": "Noch keine Einheiten in diesem Kurs",
+    "empty_units_body": "Füge die erste Einheit hinzu, um Kanji und Radikale zu strukturieren.",
+    "prev_unit": "Vorherige: {{title}}",
+    "next_unit": "Nächste: {{title}}",
+    "delete_unit_title": "Einheit löschen?",
+    "delete_unit_body": "Beim Entfernen von „{{title}}“ wird die Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben unverändert.",
+    "reorder_units_label": "Kurseinheiten neu ordnen"
+  },
+  "items": {
+    "heading": "Einträge",
+    "empty_title": "Noch keine Einträge",
+    "empty_body": "Füge Kanji oder Radikale aus dem Lexikon oder über die Schaltfläche oben hinzu.",
+    "note_label": "Notiz",
+    "note_placeholder": "Gemeinsame Lernnotiz für diesen Eintrag…",
+    "edit_note": "Notiz bearbeiten",
+    "save_note": "Notiz speichern",
+    "remove_item": "Eintrag entfernen",
+    "reorder_items_label": "Einträge neu ordnen",
+    "kind_filter_label": "Einträge filtern",
+    "search_placeholder": "Einträge oder Notizen filtern…",
+    "already_in_collection": "Bereits enthalten",
+    "in_unit": "In {{title}}"
+  },
+  "add_dialog": {
+    "title": "Zur Sammlung hinzufügen",
+    "select_collection": "Sammlung",
+    "select_unit": "Kurseinheit",
+    "include_components_label": "Bestandteile (Kanji & Radikale)",
+    "include_none": "Nur diesen Eintrag",
+    "include_direct": "Direkte Bestandteile",
+    "include_recursive": "Alle verschachtelten Bestandteile",
+    "skip_earlier_units": "Einträge überspringen, die bereits in früheren Einheiten vorkommen",
+    "note_label": "Gemeinsame Notiz (optional)",
+    "note_placeholder": "Optionale Kontextnotiz für diese Sammlung…",
+    "empty_editable": "Erstelle zuerst einen Stapel oder Kurs, um Einträge zu sammeln.",
+    "no_units_in_course": "Füge diesem Kurs zuerst eine Einheit hinzu."
+  },
+  "outcome": {
+    "added_one": "{{count}} Eintrag hinzugefügt.",
+    "added_other": "{{count}} Einträge hinzugefügt.",
+    "added_with_components_one": "{{count}} Eintrag hinzugefügt (inkl. {{components}} Bestandteil).",
+    "added_with_components_other": "{{count}} Einträge hinzugefügt (inkl. {{components}} Bestandteilen).",
+    "skipped_present_one": "{{count}} bereits vorhanden.",
+    "skipped_present_other": "{{count}} bereits vorhanden.",
+    "skipped_earlier_one": "{{count}} übersprungen (bereits in früheren Einheiten enthalten).",
+    "skipped_earlier_other": "{{count}} übersprungen (bereits in früheren Einheiten enthalten)."
+  },
+  "share_dialog": {
+    "title": "Sammlung teilen",
+    "username_label": "Benutzername",
+    "username_placeholder": "Exakter Benutzername…",
+    "role_label": "Rolle",
+    "invite_action": "Mitglied hinzufügen",
+    "empty_members": "Noch mit keinen anderen Benutzern geteilt.",
+    "remove_member": "Entfernen",
+    "leave_collection": "Sammlung verlassen",
+    "leave_confirm_title": "Geteilte Sammlung verlassen?",
+    "leave_confirm_body": "Du verlierst den Zugriff, bis dich eine eigentumsberechtigte Person erneut einlädt.",
+    "owner_badge": "Eigentümer"
+  },
+  "clone_dialog": {
+    "title": "Sammlung klonen",
+    "title_label": "Neuer Titel",
+    "description_label": "Beschreibung (optional)",
+    "include_notes": "Gemeinsame Eintragsnotizen kopieren",
+    "submit": "Klonen"
+  },
+  "delete_dialog": {
+    "title": "Sammlung löschen?",
+    "body_deck": "Dadurch wird „{{title}}“ samt Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
+    "body_course": "Dadurch wird „{{title}}“ samt allen Einheiten und Einträgen dauerhaft gelöscht.",
+    "body_unit": "Dadurch wird die Einheit „{{title}}“ samt Eintragsliste dauerhaft gelöscht.",
+    "confirm": "Löschen"
+  },
+  "err": {
+    "collection": {
+      "not_found": "Sammlung wurde nicht gefunden.",
+      "root_only_operation": "Diese Aktion ist nur für einen Stapel oder Kurs auf oberster Ebene verfügbar.",
+      "invalid_id": "Ungültige Sammlungs-Kennung.",
+      "limit_reached": "Du hast die maximale Anzahl eigener Sammlungen erreicht.",
+      "kind": {
+        "invalid": "Der Sammlungstyp muss Stapel oder Kurs sein."
+      },
+      "visibility": {
+        "invalid": "Die Sichtbarkeit muss privat oder veröffentlicht sein."
+      },
+      "scope": {
+        "invalid": "Nicht unterstützter Sammlungsbereich."
+      },
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "title": {
+        "required": "Titel ist erforderlich.",
+        "too_long": "Der Titel darf höchstens {{max}} Zeichen lang sein."
+      },
+      "description": {
+        "invalid": "Die Beschreibung enthält ungültigen Text.",
+        "too_long": "Die Beschreibung darf höchstens {{max}} Zeichen lang sein."
+      },
+      "text": {
+        "invalid": "Der Text enthält nicht unterstützte Steuer- oder Formatierungszeichen."
+      },
+      "query": {
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
+      },
+      "position": {
+        "unit_only": "Die Position kann nur bei Kurseinheiten geändert werden."
+      },
+      "cannot_subscribe_own": "Du kannst deine eigene Sammlung nicht abonnieren.",
+      "subscription": {
+        "not_found": "Abonnement wurde nicht gefunden."
+      },
+      "units": {
+        "course_only": "Einheiten können nur zu einem Kurs hinzugefügt werden.",
+        "limit_reached": "Dieser Kurs hat die maximale Anzahl an Einheiten erreicht.",
+        "reorder_mismatch": "Die Einheitenliste stimmt nicht mit den aktuellen Kurseinheiten überein."
+      },
+      "unit": {
+        "position_invalid": "Die Einheitsposition liegt außerhalb des gültigen Bereichs."
+      },
+      "items": {
+        "deck_only": "Einträge können nur zu einem Stapel oder einer Kurseinheit hinzugefügt werden.",
+        "limit_reached": "Dieser Stapel oder diese Einheit hat die maximale Anzahl an Einträgen erreicht.",
+        "expansion_limit_exceeded": "Die Erweiterung um Bestandteile hat das Limit pro Anfrage überschritten.",
+        "kind_invalid": "Unbekannte Eintragsart.",
+        "include_components_invalid": "Ungültiger Modus für Bestandteile.",
+        "empty": "Wähle mindestens einen Eintrag zum Hinzufügen aus.",
+        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig hinzugefügt werden."
+      },
+      "course": {
+        "items_limit_reached": "Dieser Kurs hat die maximale Gesamtanzahl an Einträgen erreicht."
+      },
+      "reorder": {
+        "mismatch": "Die Eintragsliste stimmt nicht mit den aktuellen Einträgen überein."
+      },
+      "item": {
+        "not_found": "Eintrag wurde in dieser Sammlung nicht gefunden.",
+        "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+        "entry_not_found": "Lexikon-Eintrag wurde nicht gefunden.",
+        "note_invalid": "Die Eintragsnotiz enthält ungültigen Text.",
+        "note_too_long": "Die Eintragsnotiz darf höchstens {{max}} Zeichen lang sein.",
+        "position_invalid": "Die Eintragsposition liegt außerhalb des gültigen Bereichs."
+      },
+      "members": {
+        "limit_reached": "Diese Sammlung hat die maximale Anzahl an Mitgliedern erreicht."
+      },
+      "member": {
+        "not_found": "Sammlungsmitglied wurde nicht gefunden.",
+        "already_exists": "Dieser Benutzer ist bereits Mitglied der Sammlung.",
+        "invalid_role": "Die Mitgliedsrolle muss Betrachter oder Bearbeiter sein.",
+        "cannot_add_owner": "Die eigentumsberechtigte Person hat bereits vollen Zugriff.",
+        "user_unavailable": "Kein aktiver Benutzer mit diesem Benutzernamen gefunden."
+      }
+    }
+  }
+}

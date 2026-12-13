@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "bookmarks_title": "Bookmarks — Momiji"
+  },
+  "bookmarks_page": {
+    "eyebrow": "Personal Archive",
+    "title": "Bookmarks",
+    "lead": "Saved entries and personal study notes",
+    "search_label": "Search bookmarks and notes",
+    "search_placeholder": "Search meanings, notes, synonyms, or tags…",
+    "kind_label": "Entry kind",
+    "kind_all": "All",
+    "kind_kanji": "Kanji",
+    "kind_radical": "Radicals",
+    "bookmarked_only": "Bookmarked only",
+    "tag_label": "Tag",
+    "tag_all": "All tags",
+    "sort_label": "Sort by",
+    "sort_updated_desc": "Recently updated",
+    "sort_updated_asc": "Oldest updated",
+    "clear_filters": "Clear filters",
+    "empty_title": "No bookmarks or notes yet",
+    "empty_body": "Bookmark a kanji or radical, add personal notes, or hide readings while browsing the lexicon.",
+    "empty_filtered_title": "No matching entries",
+    "empty_filtered_body": "No bookmarked or annotated entries match your active filters.",
+    "browse_lexicon": "Browse lexicon",
+    "showing": "Showing {{shown}} of {{total}}",
+    "load_more": "Load more",
+    "loading": "Loading bookmarks…",
+    "total_one": "{{count}} entry",
+    "total_other": "{{count}} entries"
+  },
+  "bookmark": {
+    "add": "Bookmark",
+    "active": "Bookmarked",
+    "aria_add": "Bookmark {{label}}",
+    "aria_remove": "Remove bookmark for {{label}}",
+    "saved_toast": "Bookmark saved.",
+    "removed_toast": "Bookmark removed."
+  },
+  "synonyms": {
+    "heading": "Custom synonyms",
+    "placeholder": "Add a synonym…",
+    "add_trigger": "Add synonym",
+    "edit_aria": "Edit custom synonyms",
+    "remove_aria": "Remove synonym {{value}}",
+    "hint": "Shown beside canonical meanings.",
+    "limit_hint": "Up to {{max}} synonyms"
+  },
+  "tags": {
+    "heading": "Tags",
+    "placeholder": "Add a tag…",
+    "add": "Add",
+    "remove_aria": "Remove tag {{value}}",
+    "suggestions_label": "Existing tags",
+    "limit_hint": "Up to {{max}} tags"
+  },
+  "notes": {
+    "heading": "Personal study notes",
+    "meaning_mnemonic": "Meaning mnemonic",
+    "reading_mnemonic": "Reading mnemonic",
+    "note": "Note",
+    "empty": "No personal notes yet.",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "clear": "Clear notes",
+    "clear_confirm_title": "Clear personal notes?",
+    "clear_confirm_body": "This clears your personal mnemonics, notes, and tags for this entry. Bookmarks, custom synonyms, and hidden readings remain intact.",
+    "saved_toast": "Personal notes saved.",
+    "cleared_toast": "Personal notes cleared."
+  },
+  "readings": {
+    "manage": "Manage readings",
+    "done": "Done",
+    "hide": "Hide reading",
+    "unhide": "Show reading",
+    "hide_aria": "Hide reading {{reading}}",
+    "unhide_aria": "Show reading {{reading}}",
+    "show_hidden_one": "Show {{count}} hidden",
+    "show_hidden_other": "Show {{count}} hidden",
+    "hide_hidden": "Hide hidden readings",
+    "all_hidden_hint": "All readings in this group are hidden.",
+    "primary_sr": "(primary)"
+  },
+  "token_validation": {
+    "invalid": "Contains unsupported control characters.",
+    "too_long": "Must be {{max}} characters or fewer.",
+    "duplicate": "Already added.",
+    "too_many": "Maximum of {{max}} reached."
+  },
+  "err": {
+    "overlay": {
+      "invalid_entry_id": "Invalid lexicon entry identifier.",
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "sort": {
+        "invalid": "Unsupported sort order."
+      },
+      "limit": {
+        "out_of_range": "Requested page size is out of range."
+      },
+      "kind": {
+        "invalid": "Unknown lexicon entry kind."
+      },
+      "query": {
+        "too_long": "Search query must be {{max}} characters or fewer."
+      },
+      "text": {
+        "invalid": "Text contains unsupported control or formatting characters."
+      },
+      "lookup": {
+        "empty": "At least one entry identifier is required.",
+        "too_many": "Cannot look up more than {{max}} entries at once."
+      },
+      "meaning_mnemonic": {
+        "too_long": "Meaning mnemonic must be {{max}} characters or fewer."
+      },
+      "reading_mnemonic": {
+        "too_long": "Reading mnemonic must be {{max}} characters or fewer.",
+        "kanji_only": "Reading mnemonics are only available for kanji entries."
+      },
+      "personal_note": {
+        "too_long": "Note must be {{max}} characters or fewer."
+      },
+      "synonyms": {
+        "too_many": "You can add at most {{max}} custom synonyms."
+      },
+      "synonym": {
+        "empty": "Synonym cannot be empty.",
+        "too_long": "Each synonym must be {{max}} characters or fewer."
+      },
+      "tags": {
+        "too_many": "You can add at most {{max}} tags."
+      },
+      "tag": {
+        "empty": "Tag cannot be empty.",
+        "too_long": "Each tag must be {{max}} characters or fewer."
+      },
+      "hidden_readings": {
+        "kanji_only": "Hidden readings are only available for kanji entries.",
+        "too_many": "You can hide at most {{max}} readings per kanji."
+      },
+      "hidden_reading": {
+        "invalid_type": "Reading type must be on, kun, or nanori.",
+        "reading_required": "Reading text is required.",
+        "reading_too_long": "Reading must be {{max}} characters or fewer.",
+        "okurigana_too_long": "Okurigana must be {{max}} characters or fewer.",
+        "not_found": "That reading no longer matches this kanji entry."
+      }
+    }
+  }
+}
