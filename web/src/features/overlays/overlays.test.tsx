@@ -195,15 +195,58 @@ describe("Overlays & Bookmarks UI", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders BookmarksPage with non-nested row Link + BookmarkButton, separate .quiet-tag items, filters, and empty hanko state", async () => {
+  it("renders BookmarksPage with Bookmarks default tab, removes unbookmarked entries with notes, preserves view=all across filters/clear, and shows empty hanko state", async () => {
     const requestedUrls: string[] = [];
     let emptyMode = false;
+    const entries = [
+      {
+        entry: {
+          entryId: "k_sakura",
+          kind: "kanji" as const,
+          character: "桜",
+          slug: "",
+          displayName: "cherry blossom",
+          strokeCount: 10,
+          jlptLevel: 2,
+        },
+        bookmarked: true,
+        meaningMnemonic: "Tree with blossoms",
+        readingMnemonic: "",
+        personalNote: "",
+        synonyms: ["sakura"],
+        tags: ["seminar-week-4", "spring-vocab"],
+        hiddenReadings: [],
+        createdAt: "2026-12-13T08:00:00Z",
+        updatedAt: "2026-12-13T09:00:00Z",
+      },
+      {
+        entry: {
+          entryId: "rad_ki",
+          kind: "radical" as const,
+          character: "木",
+          slug: "tree",
+          displayName: "Tree",
+          strokeCount: 4,
+          jlptLevel: null,
+        },
+        bookmarked: true,
+        meaningMnemonic: "Four branches of a tree.",
+        readingMnemonic: "",
+        personalNote: "Keep in study archive",
+        synonyms: [] as string[],
+        tags: [] as string[],
+        hiddenReadings: [],
+        createdAt: "2026-12-13T08:00:00Z",
+        updatedAt: "2026-12-13T09:30:00Z",
+      },
+    ];
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
         requestedUrls.push(url);
         if (url.endsWith("/api/v1/auth/status")) {
           return jsonResponse({
@@ -229,35 +272,53 @@ describe("Overlays & Bookmarks UI", () => {
             items: [{ tag: "spring-vocab", count: 1 }],
           });
         }
+        if (url.endsWith("/api/v1/me/overlays/rad_ki") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as { bookmarked?: boolean };
+          const radEntry = entries[1];
+          if (radEntry && typeof body.bookmarked === "boolean") {
+            radEntry.bookmarked = body.bookmarked;
+          }
+          return jsonResponse({
+            exists: true,
+            entryId: "rad_ki",
+            entryKind: "radical",
+            bookmarked: radEntry?.bookmarked ?? false,
+            meaningMnemonic: radEntry?.meaningMnemonic ?? "",
+            readingMnemonic: "",
+            personalNote: radEntry?.personalNote ?? "",
+            synonyms: [],
+            tags: [],
+            hiddenReadings: [],
+            createdAt: radEntry?.createdAt ?? null,
+            updatedAt: radEntry?.updatedAt ?? null,
+          });
+        }
         if (url.includes("/api/v1/me/overlays?")) {
           if (emptyMode) {
             return jsonResponse({ total: 0, items: [] });
           }
-          return jsonResponse({
-            total: 1,
-            items: [
-              {
-                entry: {
-                  entryId: "k_sakura",
-                  kind: "kanji",
-                  character: "桜",
-                  slug: "",
-                  displayName: "cherry blossom",
-                  strokeCount: 10,
-                  jlptLevel: 2,
-                },
-                bookmarked: true,
-                meaningMnemonic: "Tree with blossoms",
-                readingMnemonic: "",
-                personalNote: "",
-                synonyms: ["sakura"],
-                tags: ["seminar-week-4", "spring-vocab"],
-                hiddenReadings: [],
-                createdAt: "2026-12-13T08:00:00Z",
-                updatedAt: "2026-12-13T09:00:00Z",
-              },
-            ],
+          const parsedUrl = new URL(url, "http://localhost");
+          const bookmarkedParam = parsedUrl.searchParams.get("bookmarked");
+          const tagParam = parsedUrl.searchParams.get("tag");
+          const kindParam = parsedUrl.searchParams.get("kind");
+          const filtered = entries.filter((item) => {
+            if (bookmarkedParam === "true" && !item.bookmarked) {
+              return false;
+            }
+            if (bookmarkedParam === "false" && item.bookmarked) {
+              return false;
+            }
+            if (tagParam && !item.tags.includes(tagParam)) {
+              return false;
+            }
+            if (kindParam && item.entry.kind !== kindParam) {
+              return false;
+            }
+            return true;
           });
+          return jsonResponse({ total: filtered.length, items: filtered });
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
@@ -267,6 +328,20 @@ describe("Overlays & Bookmarks UI", () => {
 
     expect(await screen.findByRole("heading", { name: "Bookmarks" })).toBeInTheDocument();
     expect(await screen.findByText("cherry blossom")).toBeInTheDocument();
+    expect(screen.getByText("Tree")).toBeInTheDocument();
+
+    // Default /bookmarks renders <Tabs> with "Bookmarks" selected and requests bookmarked=true
+    const tablist = screen.getByRole("tablist", { name: "Archive view" });
+    const bookmarksTab = within(tablist).getByRole("tab", { name: "Bookmarks" });
+    const allTab = within(tablist).getByRole("tab", { name: "Bookmarks & notes" });
+    const tabpanel = screen.getByRole("tabpanel");
+    expect(bookmarksTab).toHaveAttribute("aria-selected", "true");
+    expect(allTab).toHaveAttribute("aria-selected", "false");
+    expect(bookmarksTab).toHaveAttribute("aria-controls", tabpanel.id);
+    expect(tabpanel).toHaveAttribute("aria-labelledby", bookmarksTab.id);
+
+    const listRequests = () => requestedUrls.filter((u) => u.includes("/api/v1/me/overlays?"));
+    expect(listRequests().some((u) => u.includes("bookmarked=true"))).toBe(true);
 
     // Non-nested Link + BookmarkButton siblings inside li.bookmark-row
     const row = container.querySelector("li.bookmark-row") as HTMLElement;
@@ -284,28 +359,59 @@ describe("Overlays & Bookmarks UI", () => {
     expect(quietTags[0]).toHaveTextContent("#seminar-week-4");
     expect(quietTags[1]).toHaveTextContent("#spring-vocab");
 
-    // Filters update API query
-    fireEvent.click(screen.getByRole("button", { name: "Bookmarked only" }));
+    // Unbookmarking an entry with notes immediately removes it from the default "Bookmarks" tab
+    fireEvent.click(screen.getByRole("button", { name: "Remove bookmark for Tree" }));
     await waitFor(() => {
-      expect(requestedUrls.some((u) => u.includes("bookmarked=true"))).toBe(true);
+      expect(screen.queryByText("Tree")).not.toBeInTheDocument();
     });
+    expect(screen.getByText("cherry blossom")).toBeInTheDocument();
 
+    // Switching to "Bookmarks & notes" (view=all) omits bookmarked=true and shows unbookmarked noted entry
+    const beforeAllCount = listRequests().length;
+    fireEvent.click(allTab);
+    await waitFor(() => {
+      expect(allTab).toHaveAttribute("aria-selected", "true");
+      expect(listRequests().length).toBeGreaterThan(beforeAllCount);
+    });
+    expect(listRequests().at(-1)).not.toContain("bookmarked=");
+    expect(await screen.findByText("Tree")).toBeInTheDocument();
+    const treeBookmarkBtn = screen.getByRole("button", { name: "Bookmark Tree" });
+    expect(treeBookmarkBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Filtering and clicking Clear preserves the "Bookmarks & notes" tab
     fireEvent.click(screen.getByRole("combobox", { name: "Tag" }));
     fireEvent.click(screen.getByRole("option", { name: "spring-vocab (1)" }));
     await waitFor(() => {
-      expect(requestedUrls.some((u) => u.includes("tag=spring-vocab"))).toBe(true);
+      const latest = listRequests().at(-1) ?? "";
+      expect(latest).toContain("tag=spring-vocab");
+      expect(latest).not.toContain("bookmarked=");
+    });
+    expect(allTab).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => {
+      expect(screen.queryByText("Tree")).not.toBeInTheDocument();
     });
 
-    // Concise "Clear" filter reset button preserves "Clear filters" aria-label
+    // Concise "Clear" filter reset button preserves "Clear filters" aria-label and active view=all tab
     const clearFilterBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(clearFilterBtn).toHaveTextContent("Clear");
+    fireEvent.click(clearFilterBtn);
+    await waitFor(() => {
+      const latest = listRequests().at(-1) ?? "";
+      expect(latest).not.toContain("tag=");
+      expect(latest).not.toContain("bookmarked=");
+    });
+    expect(allTab).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("Tree")).toBeInTheDocument();
 
-    // Empty state renders 76px bookmark-hanko-empty illustration in .bookmarks-empty-top left of copy and actions underneath
+    // Empty state on default "Bookmarks" shows "No bookmarks yet" with 76px bookmark-hanko-empty left of copy and Browse lexicon CTA underneath
     cleanup();
     emptyMode = true;
     const emptyRender = await renderWithAuth("/bookmarks");
+    expect(await screen.findByRole("heading", { name: "No bookmarks yet" })).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "No bookmarks or notes yet" }),
+      screen.getByText(
+        "Bookmark a kanji or radical while browsing the lexicon to collect it here.",
+      ),
     ).toBeInTheDocument();
     const emptySection = emptyRender.container.querySelector("section.bookmarks-empty-state");
     const emptyTop = emptySection?.querySelector(".bookmarks-empty-top");
@@ -335,6 +441,17 @@ describe("Overlays & Bookmarks UI", () => {
     const browseLink = screen.getByRole("link", { name: "Browse lexicon" });
     expect(browseLink).toHaveAttribute("href", "/lexicon/kanji");
     expect(emptyActions?.contains(browseLink)).toBe(true);
+
+    // Empty state on "Bookmarks & notes" (?view=all) uses empty_title
+    cleanup();
+    await renderWithAuth("/bookmarks?view=all");
+    expect(
+      await screen.findByRole("heading", { name: "No bookmarks or notes yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Bookmarks & notes" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("supports local per-section editing on KanjiDetailPage (synonyms under h1, decoupled Manage readings, scoped Clear notes)", async () => {

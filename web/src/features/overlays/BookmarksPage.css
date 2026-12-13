@@ -1,5 +1,6 @@
 @layer components {
-  .bookmarks-page {
+  .bookmarks-page,
+  .bookmarks-tabpanel {
     display: grid;
     gap: var(--space-6);
   }
