@@ -47,6 +47,7 @@ export function ThemedSelect<T extends string = string>({
 
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
 
   const isOpen = open && !disabled;
   const selectedIndex = options.findIndex((opt) => opt.value === value);
@@ -107,6 +108,18 @@ export function ThemedSelect<T extends string = string>({
     [closeAndFocusTrigger, onChange, options],
   );
 
+  const openMenu = useCallback((initialIndex: number) => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setPlacement(spaceBelow < 260 && rect.top > spaceBelow ? "top" : "bottom");
+    } else {
+      setPlacement("bottom");
+    }
+    setActiveIndex(initialIndex);
+    setOpen(true);
+  }, []);
+
   const handleTriggerClick = () => {
     if (disabled || options.length === 0) {
       return;
@@ -115,8 +128,7 @@ export function ThemedSelect<T extends string = string>({
       setOpen(false);
       return;
     }
-    setActiveIndex(Math.max(selectedIndex, 0));
-    setOpen(true);
+    openMenu(Math.max(selectedIndex, 0));
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -138,8 +150,7 @@ export function ThemedSelect<T extends string = string>({
               ? selectedIndex
               : options.length - 1
             : Math.max(selectedIndex, 0);
-        setActiveIndex(initialIndex);
-        setOpen(true);
+        openMenu(initialIndex);
       }
       return;
     }
@@ -211,6 +222,7 @@ export function ThemedSelect<T extends string = string>({
         role="listbox"
         aria-labelledby={labelId}
         aria-label={ariaLabel}
+        data-placement={placement}
         hidden={!isOpen}
         className="themed-select-listbox"
       >

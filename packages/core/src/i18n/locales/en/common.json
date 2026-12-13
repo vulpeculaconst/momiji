@@ -23,6 +23,7 @@
     "title": "Quick Lookup",
     "input_label": "Search kanji and radicals",
     "placeholder": "Search kanji, readings, meanings, or radicals…",
+    "clear_search": "Clear search",
     "close": "Close",
     "loading": "Searching lexicon…",
     "empty_prompt": "Type a kanji, reading, meaning, or radical name to jump straight to its entry.",
@@ -53,7 +54,7 @@
     },
     "search": {
       "label": "Quick lexicon lookup",
-      "placeholder": "Look up a kanji, reading, meaning, or radical…",
+      "placeholder": "Look up kanji, reading, or meaning…",
       "submit": "Search",
       "shortcut_hint": "Press {{shortcut}} anywhere"
     },
@@ -97,6 +98,7 @@
     "holder_label": "Maintainer",
     "license_label": "License",
     "source_link": "Source documentation",
+    "embedded_source": "Bundled locally in Momiji",
     "license_link": "View license",
     "synced_at": "Last synced",
     "not_synced": "Not synced yet",

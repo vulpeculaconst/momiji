@@ -195,6 +195,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
         {
           q: debouncedQuery || undefined,
           locale,
+          sort: "frequency",
           limit: resultLimit,
         },
         { signal },
@@ -407,6 +408,21 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                 }}
                 onKeyDown={handleInputKeyDown}
               />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  className="spotlight-search-clear"
+                  aria-label={t("spotlight.clear_search")}
+                  onClick={() => {
+                    setQuery("");
+                    setDebouncedQuery("");
+                    setActiveIndex(0);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Icon name="close" className="icon-sm" />
+                </button>
+              )}
             </div>
           </search>
 

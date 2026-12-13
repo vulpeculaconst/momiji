@@ -138,7 +138,7 @@ export function AttributionsPage() {
                         <Icon name="external-link" className="icon-sm" />
                       </a>
                     ) : (
-                      <span>{item.sourceUrl}</span>
+                      <span>{t("attributions.embedded_source")}</span>
                     )}
                   </dd>
                 </div>

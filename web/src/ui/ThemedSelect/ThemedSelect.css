@@ -81,7 +81,8 @@
     z-index: 40;
     display: grid;
     gap: 2px;
-    min-inline-size: 100%;
+    min-inline-size: max(100%, 16rem);
+    max-inline-size: min(22rem, calc(100dvw - 2 * var(--space-4)));
     max-block-size: 18rem;
     overflow-y: auto;
     padding: var(--space-1);
@@ -91,6 +92,11 @@
     border-radius: var(--radius-squircle);
     background-color: var(--color-surface-elevated);
     box-shadow: var(--shadow-md);
+
+    &[data-placement="top"] {
+      inset-block-start: auto;
+      inset-block-end: calc(100% + var(--space-1));
+    }
   }
 
   .themed-select-option {

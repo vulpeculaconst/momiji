@@ -86,7 +86,31 @@
   }
 
   .spotlight-search-wrap .field-control {
-    padding-inline-start: 2.75rem;
+    padding-inline: 2.75rem 2.75rem;
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  .spotlight-search-clear {
+    position: absolute;
+    inset-inline-end: 0.125rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+      color: var(--color-text);
+    }
   }
 
   .spotlight-status-line {
@@ -171,13 +195,15 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--color-text);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .spotlight-result-sub {
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .spotlight-result-meta {
@@ -204,5 +230,26 @@
     background-color: var(--color-surface);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+  }
+
+  @media (max-width: 34rem) {
+    .spotlight-result-btn {
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+
+    .spotlight-result-main {
+      flex: 1 1 100%;
+    }
+
+    .spotlight-result-meta {
+      padding-inline-start: calc(2.25rem + var(--space-3));
+    }
+  }
+
+  @media (max-width: 48rem), (hover: none) {
+    .spotlight-dialog-footer {
+      display: none;
+    }
   }
 }

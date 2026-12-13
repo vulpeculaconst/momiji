@@ -25,7 +25,7 @@
     "more_filters": "More filters",
     "more_filters_count": "More filters ({{count}})",
     "search_kanji_label": "Search kanji",
-    "search_kanji_placeholder": "Character, reading, or meaning…",
+    "search_kanji_placeholder": "Kanji, reading, or meaning…",
     "search_radicals_label": "Search radicals",
     "search_radicals_placeholder": "Character, name, or slug…",
     "jlpt_label": "JLPT Level",

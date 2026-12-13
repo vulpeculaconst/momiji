@@ -87,6 +87,7 @@ export default defineConfig(async ({ mode }) => {
       outDir: "dist",
       emptyOutDir: true,
       sourcemap: false,
+      assetsInlineLimit: 0,
     },
     server: {
       host: "127.0.0.1",

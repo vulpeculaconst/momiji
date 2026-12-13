@@ -120,6 +120,18 @@ function mockLexiconFetch({
             syncedAt: "2026-12-13T00:00:00Z",
           },
           {
+            key: "radicals_catalog",
+            name: "Momiji Radicals Catalog",
+            holder: "Momiji Contributors",
+            license: "CC BY-SA 4.0",
+            licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+            sourceUrl: "embedded://radicals_catalog.json",
+            notice: "Curated Kangxi radical names and variants.",
+            adaptations: [],
+            active: true,
+            syncedAt: "2026-12-13T00:00:00Z",
+          },
+          {
             key: "kradfile",
             name: "KRADFILE",
             holder: "Electronic Dictionary Research and Development Group",
@@ -302,6 +314,8 @@ describe("Momiji React App", () => {
       "href",
       "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
     );
+    expect(screen.getByText("Bundled locally in Momiji")).toBeInTheDocument();
+    expect(screen.queryByText("embedded://radicals_catalog.json")).not.toBeInTheDocument();
   });
 
   it("renders HomePage counts, quick search navigation, and unsynced state", async () => {
@@ -331,8 +345,9 @@ describe("Momiji React App", () => {
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
   });
 
-  it("handles SpotlightDialog Mod+K, IME composition guard, debounced search, and Escape focus restore", async () => {
-    const fetchMock = mockLexiconFetch();
+  it("handles SpotlightDialog Mod+K, IME composition guard, debounced search, clear button, and Escape focus restore", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = mockLexiconFetch({ requestedUrls });
     vi.stubGlobal("fetch", fetchMock);
 
     await renderApp();
@@ -364,6 +379,16 @@ describe("Momiji React App", () => {
     expect(await within(dialog).findByText("echo")).toBeInTheDocument();
     expect(within(dialog).getByText("Sound")).toBeInTheDocument();
     expect(within(dialog).getByText('View all kanji for "響"')).toBeInTheDocument();
+    expect(
+      requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("sort=frequency")),
+    ).toBe(true);
+
+    // Clear button resets query and refocuses search input.
+    const clearBtn = within(dialog).getByRole("button", { name: "Clear search" });
+    fireEvent.click(clearBtn);
+    expect(combobox).toHaveValue("");
+    expect(document.activeElement).toBe(combobox);
+    expect(within(dialog).queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
 
     // IME Enter inside combobox must not activate option or close dialog.
     fireEvent.keyDown(combobox, { key: "Enter", keyCode: 229 });

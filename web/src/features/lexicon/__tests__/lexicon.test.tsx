@@ -427,6 +427,7 @@ describe("Lexicon Browser", () => {
 
     fireEvent.click(screen.getByRole("combobox", { name: "Composition (Rikusho)" }));
     const compListbox = screen.getByRole("listbox", { name: "Composition (Rikusho)" });
+    expect(compListbox).toHaveAttribute("data-placement", "bottom");
     for (const label of [
       "Pictograph (Shokei)",
       "Simple Ideograph (Shiji)",
@@ -776,5 +777,35 @@ describe("Lexicon Browser", () => {
         name: "Radicals",
       }),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("flips ThemedSelect listbox upward when near the viewport bottom", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    await renderLexicon("/lexicon/kanji");
+    await screen.findByText("Lexicon not synced yet");
+
+    fireEvent.click(screen.getByText("More filters"));
+    const combobox = screen.getByRole("combobox", { name: "Composition (Rikusho)" });
+    vi.spyOn(combobox, "getBoundingClientRect").mockReturnValue({
+      top: 600,
+      bottom: 644,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: 44,
+      x: 0,
+      y: 600,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(combobox);
+    expect(screen.getByRole("listbox", { name: "Composition (Rikusho)" })).toHaveAttribute(
+      "data-placement",
+      "top",
+    );
   });
 });

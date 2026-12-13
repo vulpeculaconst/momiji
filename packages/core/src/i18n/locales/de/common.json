@@ -23,6 +23,7 @@
     "title": "Schnellsuche",
     "input_label": "Kanji und Radikale durchsuchen",
     "placeholder": "Kanji, Lesungen, Bedeutungen oder Radikale suchen…",
+    "clear_search": "Suche leeren",
     "close": "Schließen",
     "loading": "Lexikon wird durchsucht…",
     "empty_prompt": "Gib ein Kanji, eine Lesung, Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
@@ -53,7 +54,7 @@
     },
     "search": {
       "label": "Schnellsuche im Lexikon",
-      "placeholder": "Kanji, Lesung, Bedeutung oder Radikal nachschlagen…",
+      "placeholder": "Kanji, Lesung oder Bedeutung suchen…",
       "submit": "Suchen",
       "shortcut_hint": "Überall mit {{shortcut}}"
     },
@@ -97,6 +98,7 @@
     "holder_label": "Urheber",
     "license_label": "Lizenz",
     "source_link": "Quelldokumentation",
+    "embedded_source": "Lokal in Momiji gebündelt",
     "license_link": "Lizenz ansehen",
     "synced_at": "Zuletzt synchronisiert",
     "not_synced": "Noch nicht synchronisiert",
