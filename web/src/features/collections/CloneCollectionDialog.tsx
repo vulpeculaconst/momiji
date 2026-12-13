@@ -1,7 +1,7 @@
 import "./collections.css";
 import { COLLECTION_LIMITS, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
@@ -52,15 +52,25 @@ export function CloneCollectionDialog({
   });
 
   const resetClone = cloneMutation.reset;
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    resetClone();
-    if (open) {
-      const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
-      setTitle(candidate.slice(0, COLLECTION_LIMITS.maxTitle));
-      setDescription(initialDescription);
-      setIncludeNotes(true);
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (wasOpen && !open) {
+      resetClone();
+      return;
     }
+    if (!open) {
+      return;
+    }
+    if (!wasOpen) {
+      resetClone();
+    }
+    const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
+    setTitle(candidate.slice(0, COLLECTION_LIMITS.maxTitle));
+    setDescription(initialDescription);
+    setIncludeNotes(true);
   }, [initialDescription, initialTitle, open, resetClone, t]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

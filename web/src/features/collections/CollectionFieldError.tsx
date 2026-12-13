@@ -26,7 +26,7 @@ export function CollectionFieldError({
   }
   const lookup = resolveValidationIssueTranslation(issue, "collections");
   return (
-    <p id={id} className="field-error">
+    <p id={id} className="field-error" role="alert">
       <Icon name="alert" className="icon-sm" />
       <span>{t(lookup.keys, lookup.params)}</span>
     </p>

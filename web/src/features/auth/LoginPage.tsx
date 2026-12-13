@@ -67,7 +67,10 @@ export function LoginPage() {
           <p className="hero-lead">{t("login.lead")}</p>
         </div>
 
-        <FormErrorBanner error={loginMutation.error} />
+        <FormErrorBanner
+          error={loginMutation.error}
+          highlightedFields={["identifier", "password"]}
+        />
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="field-stack">

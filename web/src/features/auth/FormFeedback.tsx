@@ -31,14 +31,16 @@ export function FormErrorBanner({
   const issues = error instanceof ApiError ? error.issues : [];
   const isValidation = error instanceof ApiError && error.code === "validation.failed";
   const highlightedSet = highlightedFields ? new Set(highlightedFields) : null;
-  const hasHighlightedMatch =
-    Boolean(highlightedSet) &&
-    issues.some((issue) => Boolean(issue.field && highlightedSet?.has(issue.field)));
-  const suppressHeadline = isValidation && issues.length > 0 && !hasHighlightedMatch;
   const visibleIssues =
-    isValidation && hasHighlightedMatch && highlightedSet
+    isValidation && highlightedSet
       ? issues.filter((issue) => !issue.field || !highlightedSet.has(issue.field))
       : issues;
+
+  if (isValidation && issues.length > 0 && visibleIssues.length === 0) {
+    return null;
+  }
+
+  const suppressHeadline = isValidation && issues.length > 0;
 
   return (
     <div className="auth-alert auth-alert-error" role="alert">
@@ -96,7 +98,7 @@ export function FieldErrorText({
   }
   const lookup = resolveValidationIssueTranslation(issue, "auth");
   return (
-    <p id={id} className="field-error">
+    <p id={id} className="field-error" role="alert">
       <Icon name="alert" className="icon-sm" />
       <span>{t(lookup.keys, lookup.params)}</span>
     </p>

@@ -89,7 +89,11 @@ export function ResetPasswordPage() {
           </div>
         )}
 
-        <FormErrorBanner error={resetMutation.error} inlineMessage={mismatchError} />
+        <FormErrorBanner
+          error={resetMutation.error}
+          inlineMessage={mismatchError}
+          highlightedFields={["token", "newPassword"]}
+        />
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="field-stack">

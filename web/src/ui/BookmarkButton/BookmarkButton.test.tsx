@@ -56,8 +56,10 @@ describe("BookmarkButton & BookmarkShubunBadge", () => {
     expect(container.querySelector(".hanko-stamped-anim")).toBeNull();
     expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
 
-    // Toggle false -> true triggers stamp animation and leaves no inline styles.
+    const iconWrapBefore = container.querySelector(".bookmark-button-icon");
+    // Toggle false -> true triggers stamp animation and leaves no inline styles without remounting the icon span.
     fireEvent.click(btn);
+    expect(container.querySelector(".bookmark-button-icon")).toBe(iconWrapBefore);
     expect(btn).toHaveAttribute("aria-pressed", "true");
     expect(btn).toHaveTextContent("Bookmarked");
     expect(container.querySelector(".hanko-stamped-anim")).not.toBeNull();
@@ -158,6 +160,137 @@ describe("BookmarkButton & BookmarkShubunBadge", () => {
     );
     expect(second.container.querySelector(".hanko-stamped-anim")).toBeNull();
     expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+  });
+
+  it("does not trigger Hanko stamp or Canvas 2D burst when external bookmarked prop hydrates false -> true without user click", async () => {
+    const rafSpy = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", rafSpy);
+    vi.stubGlobal(
+      "Path2D",
+      class MockPath2D {
+        d: string;
+        constructor(d = "") {
+          this.d = d;
+        }
+      },
+    );
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const onToggle = vi.fn();
+    const { container, rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <BookmarkButton bookmarked={false} onToggle={onToggle} />
+      </I18nextProvider>,
+    );
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <BookmarkButton bookmarked={true} onToggle={onToggle} />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Bookmarked" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(container.querySelector(".hanko-stamped-anim")).toBeNull();
+    expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+    expect(rafSpy).not.toHaveBeenCalled();
+  });
+
+  it("handles negative dt, pre-birth staggered particles, dark theme detection, and caps rapid-click particles safely", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("prefers-color-scheme: dark"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    let rafCallback: FrameRequestCallback | null = null;
+    let nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      rafCallback = cb;
+      return 1;
+    });
+    vi.stubGlobal("requestAnimationFrame", rafSpy);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal(
+      "Path2D",
+      class MockPath2D {
+        d: string;
+        constructor(d = "") {
+          this.d = d;
+        }
+      },
+    );
+
+    const fillStyles: string[] = [];
+    const fillSpy = vi.fn();
+    const ctxMock = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      scale: vi.fn(),
+      fill: () => {
+        fillStyles.push(ctxMock.fillStyle);
+        fillSpy();
+      },
+      fillStyle: "",
+      globalAlpha: 1,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () => ctxMock as unknown as CanvasRenderingContext2D,
+    );
+
+    await renderWithI18n(<BookmarkToggleHarness initial={false} />);
+    const btn = screen.getByRole("button");
+    fireEvent.click(btn);
+
+    // Frame timestamp slightly leads/lags behind performance.now() (negative dt) and precedes bornAt (age < 0).
+    act(() => {
+      rafCallback?.(995);
+    });
+    expect(fillSpy).not.toHaveBeenCalled();
+    expect(document.querySelector(".momiji-confetti-canvas")).not.toBeNull();
+    expect(rafSpy).toHaveBeenCalledTimes(2);
+
+    // Once bornAt passes, dark pigments draw cleanly.
+    act(() => {
+      rafCallback?.(1120);
+    });
+    expect(fillSpy.mock.calls.length).toBeGreaterThanOrEqual(14);
+    expect(fillSpy.mock.calls.length).toBeLessThanOrEqual(18);
+    expect(
+      fillStyles.every((c) => ["#F06E65", "#F2845C", "#D94B43", "#E06C80", "#C97A57"].includes(c)),
+    ).toBe(true);
+
+    // Rapid toggle bursts cap total active particles at 96.
+    fillSpy.mockClear();
+    nowMs = 1150;
+    for (let i = 0; i < 8; i++) {
+      fireEvent.click(btn); // -> false
+      fireEvent.click(btn); // -> true (triggers burst)
+    }
+
+    act(() => {
+      rafCallback?.(1250);
+    });
+    expect(fillSpy).toHaveBeenCalledTimes(96);
+
+    // Advancing past lifetime tears down the canvas cleanly with no further rAF scheduling.
+    const rafCallsBeforeCleanup = rafSpy.mock.calls.length;
+    act(() => {
+      rafCallback?.(2600);
+    });
+    expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+    expect(rafSpy).toHaveBeenCalledTimes(rafCallsBeforeCleanup);
   });
 
   it("renders BookmarkShubunBadge sizes, decorative mode, and visually-hidden label", async () => {

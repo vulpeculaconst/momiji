@@ -39,19 +39,26 @@ export function BookmarkButton({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const iconWrapRef = useRef<HTMLSpanElement | null>(null);
   const prevBookmarkedRef = useRef(bookmarked);
-  const [stampAnimKey, setStampAnimKey] = useState(0);
+  const pendingUserStampRef = useRef(false);
   const [isStamping, setIsStamping] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      pendingUserStampRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const wasBookmarked = prevBookmarkedRef.current;
     prevBookmarkedRef.current = bookmarked;
 
     if (!wasBookmarked && bookmarked) {
-      if (prefersReducedMotion()) {
+      const shouldStamp = pendingUserStampRef.current;
+      pendingUserStampRef.current = false;
+      if (!shouldStamp || prefersReducedMotion()) {
         setIsStamping(false);
-        return;
+        return undefined;
       }
-      setStampAnimKey((prev) => prev + 1);
       setIsStamping(true);
       triggerMomijiBurst(iconWrapRef.current ?? buttonRef.current);
       const timer = window.setTimeout(() => {
@@ -63,6 +70,7 @@ export function BookmarkButton({
     }
 
     if (!bookmarked) {
+      pendingUserStampRef.current = false;
       setIsStamping(false);
     }
     return undefined;
@@ -70,6 +78,13 @@ export function BookmarkButton({
 
   const inactiveText = label ?? t("bookmark.add", "Bookmark");
   const activeText = bookmarkedLabel ?? t("bookmark.active", "Bookmarked");
+
+  const handleClick = () => {
+    if (!bookmarked) {
+      pendingUserStampRef.current = true;
+    }
+    onToggle();
+  };
 
   return (
     <button
@@ -84,11 +99,10 @@ export function BookmarkButton({
       aria-label={ariaLabel}
       aria-busy={busy || undefined}
       disabled={disabled || busy}
-      onClick={onToggle}
+      onClick={handleClick}
     >
       <span
         ref={iconWrapRef}
-        key={isStamping ? `icon-${stampAnimKey}` : "icon-idle"}
         className={isStamping ? "bookmark-button-icon hanko-stamped-anim" : "bookmark-button-icon"}
         onAnimationEnd={() => setIsStamping(false)}
       >

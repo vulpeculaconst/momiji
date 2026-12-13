@@ -66,7 +66,10 @@ export function SetupPage() {
           <p className="hero-lead">{t("setup.lead")}</p>
         </div>
 
-        <FormErrorBanner error={setupMutation.error} />
+        <FormErrorBanner
+          error={setupMutation.error}
+          highlightedFields={["setupToken", "username", "displayName", "email", "password"]}
+        />
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="field-stack">

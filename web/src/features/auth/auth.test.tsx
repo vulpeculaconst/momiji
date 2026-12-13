@@ -701,6 +701,13 @@ describe("Momiji Auth & Admin UI Flows", () => {
       expect(emailInput).toHaveAttribute("aria-invalid", "true");
       expect(emailInput).toHaveAttribute("aria-describedby");
     });
+    const main = screen.getByRole("main");
+    const emailFieldAlert = within(main).getByRole("alert");
+    expect(emailFieldAlert).toHaveClass("field-error");
+    expect(
+      within(main).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+    expect(main.querySelector(".auth-alert-error")).toBeNull();
 
     cleanup();
     await renderAuthApp(["/settings/admin/users"]);
@@ -722,5 +729,72 @@ describe("Momiji Auth & Admin UI Flows", () => {
     await waitFor(() => {
       expect(patchBodies).toEqual([{ displayName: "Kenji Updated" }]);
     });
+  });
+
+  it("suppresses redundant validation headline on LoginPage when field errors are highlighted inline and renders unhighlighted issues directly", async () => {
+    let loginIssueField: "identifier" | "clientType" = "identifier";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({ code: "unauthorized", message: "Unauthorized" }, 401);
+        }
+        if (url.endsWith("/api/v1/auth/login") && method === "POST") {
+          return jsonResponse(
+            {
+              code: "validation.failed",
+              message: "Invalid input.",
+              issues: [{ field: loginIssueField, code: "validation.required" }],
+            },
+            422,
+          );
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderAuthApp(["/login"]);
+    const identifierInput = await screen.findByLabelText("Username or email");
+    fireEvent.change(identifierInput, {
+      target: { value: "hana" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      expect(identifierInput).toHaveAttribute("aria-invalid", "true");
+    });
+    const loginMain = screen.getByRole("main");
+    const fieldAlert = within(loginMain).getByRole("alert");
+    expect(fieldAlert).toHaveClass("field-error");
+    expect(
+      within(loginMain).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+    expect(loginMain.querySelector(".auth-alert-error")).toBeNull();
+
+    loginIssueField = "clientType";
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      expect(loginMain.querySelector(".auth-alert-error")).not.toBeNull();
+    });
+    const bannerAlert = loginMain.querySelector(".auth-alert-error") as HTMLElement;
+    expect(bannerAlert).toHaveAttribute("role", "alert");
+    expect(
+      within(bannerAlert).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
   });
 });

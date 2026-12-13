@@ -745,7 +745,7 @@ describe("Collections Feature UI", () => {
       expect(patchPayloads[0]).toEqual({ role: "viewer" });
     });
 
-    // 422 on highlighted username field: highlights input + shows inline field-error + suppresses duplicate banner item
+    // 422 on highlighted username field: highlights input + shows inline field-error role="alert" + suppresses redundant banner completely
     const usernameInput = screen.getByLabelText("Username");
     fireEvent.change(usernameInput, { target: { value: "ghost" } });
     fireEvent.click(screen.getByRole("button", { name: "Add member" }));
@@ -756,10 +756,12 @@ describe("Collections Feature UI", () => {
     });
     const dialog = screen.getByRole("dialog", { name: "Share collection" });
     const alert = await within(dialog).findByRole("alert");
-    expect(within(alert).getByText("Please check the highlighted fields.")).toBeInTheDocument();
+    expect(alert).toHaveClass("field-error");
+    expect(alert).toHaveTextContent("No active user was found with that username.");
     expect(
-      within(alert).queryByText("No active user was found with that username."),
+      within(dialog).queryByText("Please check the highlighted fields."),
     ).not.toBeInTheDocument();
+    expect(dialog.querySelector(".overlay-alert-error")).toBeNull();
     expect(screen.getAllByText("No active user was found with that username.")).toHaveLength(1);
 
     // Close & reopen resets mutation errors and username draft
@@ -808,9 +810,23 @@ describe("Collections Feature UI", () => {
     );
 
     const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Please check the highlighted fields.")).toBeInTheDocument();
+    expect(
+      within(alert).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
     expect(within(alert).queryByText("Title is required.")).not.toBeInTheDocument();
     expect(within(alert).getByText("Collection type must be deck or course.")).toBeInTheDocument();
+
+    // When all issues match highlightedFields, the banner returns null
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <OverlayErrorBanner
+          error={partialErr}
+          namespace="collections"
+          highlightedFields={["title", "kind"]}
+        />
+      </I18nextProvider>,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     // When zero issues match highlightedFields, headline is suppressed
     rerender(

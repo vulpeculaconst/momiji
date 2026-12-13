@@ -122,7 +122,14 @@ export function RegisterPage() {
           </div>
         )}
 
-        <FormErrorBanner error={registerMutation.error} />
+        <FormErrorBanner
+          error={registerMutation.error}
+          highlightedFields={
+            isInviteMode
+              ? ["inviteToken", "username", "displayName", "email", "password"]
+              : ["username", "displayName", "email", "password"]
+          }
+        />
 
         <form className="auth-form" onSubmit={handleSubmit}>
           {isInviteMode && (

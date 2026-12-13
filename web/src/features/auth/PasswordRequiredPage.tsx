@@ -66,7 +66,11 @@ export function PasswordRequiredPage() {
           <p className="hero-lead">{t("password_required.lead")}</p>
         </div>
 
-        <FormErrorBanner error={changeMutation.error} inlineMessage={mismatchError} />
+        <FormErrorBanner
+          error={changeMutation.error}
+          inlineMessage={mismatchError}
+          highlightedFields={["currentPassword", "newPassword"]}
+        />
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="field-stack">

@@ -22,14 +22,16 @@ export function OverlayErrorBanner({
   const issues = error instanceof ApiError ? error.issues : [];
   const isValidation = error instanceof ApiError && error.code === "validation.failed";
   const highlightedSet = highlightedFields ? new Set(highlightedFields) : null;
-  const hasHighlightedMatch =
-    Boolean(highlightedSet) &&
-    issues.some((issue) => Boolean(issue.field && highlightedSet?.has(issue.field)));
-  const suppressHeadline = isValidation && issues.length > 0 && !hasHighlightedMatch;
   const visibleIssues =
-    isValidation && hasHighlightedMatch && highlightedSet
+    isValidation && highlightedSet
       ? issues.filter((issue) => !issue.field || !highlightedSet.has(issue.field))
       : issues;
+
+  if (isValidation && issues.length > 0 && visibleIssues.length === 0) {
+    return null;
+  }
+
+  const suppressHeadline = isValidation && issues.length > 0;
 
   return (
     <div className="overlay-alert-error" role="alert">

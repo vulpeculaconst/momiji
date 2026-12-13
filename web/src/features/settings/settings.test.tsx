@@ -470,4 +470,55 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
       expect(revokeCalls).toHaveLength(1);
     });
   });
+
+  it("renders inline role=alert field errors without redundant Please check banner on AdminUsersPage", async () => {
+    let issueField: "username" | "extra" = "username";
+
+    await renderSettings({
+      role: "admin",
+      initialPath: "/settings/admin/users",
+      fetchOverride: (url, method) => {
+        if (url.endsWith("/api/v1/admin/users") && method === "POST") {
+          return jsonResponse(
+            {
+              code: "validation.failed",
+              message: "Invalid input.",
+              issues: [{ field: issueField, code: "validation.required" }],
+            },
+            422,
+          );
+        }
+        return null;
+      },
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    const createDialog = await screen.findByRole("dialog", { name: "Create user account" });
+    fireEvent.change(within(createDialog).getByLabelText("Username"), {
+      target: { value: "akari" },
+    });
+    fireEvent.change(within(createDialog).getByLabelText("Password"), {
+      target: { value: "password12345" },
+    });
+    fireEvent.click(within(createDialog).getByRole("button", { name: "Create user" }));
+
+    const fieldAlert = await within(createDialog).findByRole("alert");
+    expect(fieldAlert).toHaveClass("field-error");
+    expect(
+      within(createDialog).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+    expect(createDialog.querySelector(".auth-alert-error")).toBeNull();
+
+    issueField = "extra";
+    fireEvent.click(within(createDialog).getByRole("button", { name: "Create user" }));
+
+    await waitFor(() => {
+      expect(createDialog.querySelector(".auth-alert-error")).not.toBeNull();
+    });
+    const banner = createDialog.querySelector(".auth-alert-error") as HTMLElement;
+    expect(banner).toHaveAttribute("role", "alert");
+    expect(
+      within(banner).queryByText("Please check the highlighted fields."),
+    ).not.toBeInTheDocument();
+  });
 });

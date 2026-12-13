@@ -2,7 +2,7 @@ import "./collections.css";
 import type { CollectionMemberRole } from "@momiji/core/api";
 import { COLLECTION_MEMBER_ROLES, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import {
@@ -74,14 +74,21 @@ export function ShareCollectionDialog({
   const resetAddMember = addMemberMutation.reset;
   const resetPatchMember = patchMemberMutation.reset;
   const resetRemoveMember = removeMemberMutation.reset;
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    resetAddMember();
-    resetPatchMember();
-    resetRemoveMember();
-    if (!open) {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (wasOpen && !open) {
+      resetAddMember();
+      resetPatchMember();
+      resetRemoveMember();
       setUsername("");
       setRole("viewer");
+    } else if (!wasOpen && open) {
+      resetAddMember();
+      resetPatchMember();
+      resetRemoveMember();
     }
   }, [open, resetAddMember, resetPatchMember, resetRemoveMember]);
 

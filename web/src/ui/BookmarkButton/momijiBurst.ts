@@ -1,5 +1,6 @@
 const LIGHT_PIGMENTS = ["#C42824", "#D65328", "#9E1D1A", "#8A2438", "#8C3B20"] as const;
 const DARK_PIGMENTS = ["#F06E65", "#F2845C", "#D94B43", "#E06C80", "#C97A57"] as const;
+const MAX_PARTICLES = 96;
 
 const LEAF_BLADE_D =
   "M16 22.32 C15.45 23.52 14.41 24.94 11.55 25.4 C11.91 22.49 12.55 21.87 12.09 22.71 C11.12 23.23 8.2 23.63 3.61 21.23 C8.05 18.48 10.52 18.44 10.33 18.85 C9.36 18.58 6.85 16.26 4.81 10.37 C10.75 12.02 12.95 14.34 13.11 14.59 C12.94 13.4 12.88 9.18 16 2.5 C19.12 9.18 19.06 13.4 18.89 14.59 C19.05 14.34 21.25 12.02 27.19 10.37 C25.15 16.26 22.64 18.58 21.67 18.85 C21.48 18.44 23.95 18.48 28.39 21.23 C23.8 23.63 20.88 23.23 19.91 22.71 C19.45 21.87 20.09 22.49 20.45 25.4 C17.59 24.94 16.55 23.52 16 22.32 Z";
@@ -33,7 +34,6 @@ function isDarkTheme(): boolean {
   if (meta === "light") return false;
   return (
     typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: no-preference)").matches &&
     window.matchMedia("(prefers-color-scheme: dark)").matches
   );
 }
@@ -53,7 +53,7 @@ function teardownCanvas() {
 function tick(now: number) {
   const canvas = sharedCanvas;
   const ctx = canvas?.getContext("2d") ?? null;
-  if (!canvas || !ctx || !cachedLeafPath) {
+  if (!canvas?.isConnected || !ctx || !cachedLeafPath) {
     teardownCanvas();
     return;
   }
@@ -68,12 +68,16 @@ function tick(now: number) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, vw, vh);
 
-  const dt = Math.min((now - lastFrameAt) / 1000, 0.05);
+  const dt = Math.min(Math.max((now - lastFrameAt) / 1000, 0), 0.05);
   lastFrameAt = now;
   const nextAlive: LeafParticle[] = [];
 
   for (const p of sharedParticles) {
     const age = now - p.bornAt;
+    if (age < 0) {
+      nextAlive.push(p);
+      continue;
+    }
     if (age >= p.lifeMs) continue;
     const progress = age / p.lifeMs;
     const drag = 0.28 ** dt;
@@ -117,6 +121,10 @@ export function triggerMomijiBurst(originEl: HTMLElement | null): void {
     return;
   }
 
+  if (sharedCanvas && !sharedCanvas.isConnected) {
+    teardownCanvas();
+  }
+
   cachedLeafPath ??= new Path2D(LEAF_BLADE_D);
   if (!sharedCanvas) {
     sharedCanvas = document.createElement("canvas");
@@ -126,7 +134,8 @@ export function triggerMomijiBurst(originEl: HTMLElement | null): void {
   }
 
   const rect = originEl.getBoundingClientRect();
-  const ox = rect.left + Math.min(20, rect.width * 0.35);
+  const ox =
+    rect.width <= 44 ? rect.left + rect.width * 0.5 : rect.left + Math.min(20, rect.width * 0.35);
   const oy = rect.top + rect.height * 0.5;
   const palette = isDarkTheme() ? DARK_PIGMENTS : LIGHT_PIGMENTS;
   const count = 14 + Math.floor(Math.random() * 5);
@@ -151,6 +160,10 @@ export function triggerMomijiBurst(originEl: HTMLElement | null): void {
       bornAt: now + Math.random() * 60,
       lifeMs: 1020 + Math.random() * 200,
     });
+  }
+
+  if (sharedParticles.length > MAX_PARTICLES) {
+    sharedParticles = sharedParticles.slice(sharedParticles.length - MAX_PARTICLES);
   }
 
   if (rafId === null) {

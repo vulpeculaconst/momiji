@@ -1,5 +1,9 @@
 import "./collections.css";
-import type { IncludeComponentsMode, OverlayEntryKind } from "@momiji/core/api";
+import type {
+  CollectionSummaryDTO,
+  IncludeComponentsMode,
+  OverlayEntryKind,
+} from "@momiji/core/api";
 import {
   type AddItemsOutcomeSummary,
   COLLECTION_LIMITS,
@@ -10,7 +14,7 @@ import {
 } from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import {
@@ -23,6 +27,8 @@ import {
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
 import { useCollectionsLocale } from "./shared";
+
+const EMPTY_COLLECTIONS: readonly CollectionSummaryDTO[] = [];
 
 export interface AddToCollectionDialogProps {
   open: boolean;
@@ -70,7 +76,7 @@ export function AddToCollectionDialog({
     queryFn: ({ signal }) => apiClient.collections.list(listParams, { signal }),
   });
 
-  const collections = editableQuery.data?.items ?? [];
+  const collections = editableQuery.data?.items ?? EMPTY_COLLECTIONS;
 
   const [selectedTargetId, setSelectedTargetId] = useState<string>("");
   const [selectedIsUnit, setSelectedIsUnit] = useState(false);
@@ -130,9 +136,12 @@ export function AddToCollectionDialog({
 
   const resetCreateDeck = createDeckMutation.reset;
   const resetAddItems = addItemsMutation.reset;
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    if (!open) {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (wasOpen && !open) {
       resetCreateDeck();
       resetAddItems();
       setSelectedTargetId("");
@@ -143,6 +152,11 @@ export function AddToCollectionDialog({
       setSkipEarlierUnits(true);
       setCreatingDeck(false);
       setNewDeckTitle("");
+    }
+  }, [open, resetAddItems, resetCreateDeck]);
+
+  useEffect(() => {
+    if (!open) {
       return;
     }
     const isSelectedAvailable =
@@ -182,15 +196,7 @@ export function AddToCollectionDialog({
         setSkipEarlierUnits(true);
       }
     }
-  }, [
-    collections,
-    editableQuery.isFetching,
-    editableQuery.isPending,
-    open,
-    resetAddItems,
-    resetCreateDeck,
-    selectedTargetId,
-  ]);
+  }, [collections, editableQuery.isFetching, editableQuery.isPending, open, selectedTargetId]);
 
   const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
     () =>

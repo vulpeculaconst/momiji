@@ -391,9 +391,18 @@ describe("Overlays & Bookmarks UI", () => {
       }),
     );
 
+    const consoleErrorSpy = vi.spyOn(console, "error");
     const { container } = await renderWithAuth("/lexicon/kanji/k_sakura");
 
     expect(await screen.findByRole("heading", { name: "cherry blossom" })).toBeInTheDocument();
+    expect(
+      consoleErrorSpy.mock.calls.filter((call) =>
+        call.some((arg) => String(arg).includes("Maximum update depth")),
+      ),
+    ).toHaveLength(0);
+    // Async overlay hydration of bookmarked: true must not trigger stamp animation or confetti canvas.
+    expect(container.querySelector(".hanko-stamped-anim")).toBeNull();
+    expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
 
     // compositionType sits with canonical chips, NOT inside .hidden-readings-bar
     const hiddenBar = container.querySelector(".hidden-readings-bar") as HTMLElement;
