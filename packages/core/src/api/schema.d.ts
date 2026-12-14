@@ -6434,8 +6434,8 @@ export interface operations {
                 componentId?: string;
                 /** @description Filter by phonetic component public ID */
                 phoneticId?: string;
-                /** @description Filter by JLPT level (1=N1 to 5=N5) */
-                jlpt?: number;
+                /** @description Filter by JLPT levels (1=N1 to 5=N5); repeat parameter for multiple levels */
+                jlpt?: number[];
                 /** @description Filter by Joyo school grade (1-8) */
                 grade?: number;
                 /** @description Minimum stroke count */

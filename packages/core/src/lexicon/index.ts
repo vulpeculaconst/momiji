@@ -55,7 +55,7 @@ export type LexiconViewMode = (typeof LEXICON_VIEW_MODES)[number];
 
 export interface KanjiFilterState {
   q?: string;
-  jlpt?: JlptLevel;
+  jlpt?: readonly JlptLevel[];
   grade?: number;
   minStrokes?: number;
   maxStrokes?: number;
@@ -135,8 +135,25 @@ function isRadicalPosition(value: string | undefined): value is RadicalPosition 
   return value !== undefined && RADICAL_POSITION_SET.has(value);
 }
 
+function normalizeJlptLevels(levels: readonly number[] | undefined): JlptLevel[] | undefined {
+  if (!levels || levels.length === 0) {
+    return undefined;
+  }
+  const valid = new Set<number>();
+  for (const level of levels) {
+    if (isIntInRange(level, 1, 5)) {
+      valid.add(level);
+    }
+  }
+  if (valid.size === 0) {
+    return undefined;
+  }
+  return JLPT_LEVELS.filter((level) => valid.has(level));
+}
+
 export function parseKanjiFilters(entries: Iterable<readonly [string, string]>): KanjiFilterState {
   const state: KanjiFilterState = {};
+  const jlptSet = new Set<JlptLevel>();
 
   for (const [key, rawValue] of entries) {
     switch (key) {
@@ -148,9 +165,11 @@ export function parseKanjiFilters(entries: Iterable<readonly [string, string]>):
         break;
       }
       case "jlpt": {
-        const value = parseIntInRange(rawValue, 1, 5);
-        if (value !== undefined) {
-          state.jlpt = value as JlptLevel;
+        for (const part of rawValue.split(",")) {
+          const value = parseIntInRange(part, 1, 5);
+          if (value !== undefined) {
+            jlptSet.add(value as JlptLevel);
+          }
         }
         break;
       }
@@ -215,6 +234,10 @@ export function parseKanjiFilters(entries: Iterable<readonly [string, string]>):
     }
   }
 
+  if (jlptSet.size > 0) {
+    state.jlpt = JLPT_LEVELS.filter((level) => jlptSet.has(level));
+  }
+
   return state;
 }
 
@@ -225,8 +248,11 @@ export function serializeKanjiFilters(state: KanjiFilterState): Array<[string, s
   if (q !== undefined) {
     entries.push(["q", q]);
   }
-  if (isIntInRange(state.jlpt, 1, 5)) {
-    entries.push(["jlpt", String(state.jlpt)]);
+  const jlpt = normalizeJlptLevels(state.jlpt);
+  if (jlpt !== undefined) {
+    for (const level of jlpt) {
+      entries.push(["jlpt", String(level)]);
+    }
   }
   if (isIntInRange(state.grade, 1, 8)) {
     entries.push(["grade", String(state.grade)]);
@@ -275,8 +301,9 @@ export function toKanjiListParams(
   if (q !== undefined) {
     params.q = q;
   }
-  if (isIntInRange(state.jlpt, 1, 5)) {
-    params.jlpt = state.jlpt;
+  const jlpt = normalizeJlptLevels(state.jlpt);
+  if (jlpt !== undefined) {
+    params.jlpt = jlpt;
   }
   if (isIntInRange(state.grade, 1, 8)) {
     params.grade = state.grade;
@@ -338,7 +365,7 @@ export function countActiveKanjiFilters(state: KanjiFilterState): number {
   if (trimNonEmpty(state.q) !== undefined) {
     count += 1;
   }
-  if (isIntInRange(state.jlpt, 1, 5)) {
+  if (normalizeJlptLevels(state.jlpt) !== undefined) {
     count += 1;
   }
   if (trimNonEmpty(state.radicalId) !== undefined) {

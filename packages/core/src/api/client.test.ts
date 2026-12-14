@@ -242,7 +242,7 @@ describe("createApiClient", () => {
     const kanjiList = await client.kanji.list({
       locale: "de",
       q: "sea",
-      jlpt: 4,
+      jlpt: [5, 4],
       grade: undefined,
       sort: "strokes",
       limit: 24,
@@ -251,7 +251,7 @@ describe("createApiClient", () => {
     expect(seenUrls[0]).toContain("/api/v1/kanji?");
     expect(seenUrls[0]).toContain("locale=de");
     expect(seenUrls[0]).toContain("q=sea");
-    expect(seenUrls[0]).toContain("jlpt=4");
+    expect(seenUrls[0]).toContain("jlpt=5&jlpt=4");
     expect(seenUrls[0]).toContain("sort=strokes");
     expect(seenUrls[0]).toContain("limit=24");
     expect(seenUrls[0]).not.toContain("grade=");

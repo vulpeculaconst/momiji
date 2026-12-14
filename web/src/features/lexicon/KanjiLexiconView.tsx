@@ -5,6 +5,7 @@ import {
   countSecondaryKanjiFilters,
   getEffectiveKanjiSort,
   JLPT_LEVELS,
+  type JlptLevel,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
   type KanjiFilterState,
@@ -21,7 +22,14 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import {
+  Icon,
+  SegmentedControl,
+  type SegmentedControlOption,
+  StrokeRangeSlider,
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import { KanjiResultList } from "./KanjiResultList";
@@ -33,7 +41,6 @@ import {
   LEXICON_PAGE_SIZE,
   useCurrentLocale,
   useLexiconErrorMessage,
-  useRailDetailsState,
   useResolvedCrossFilterLabel,
 } from "./shared";
 import { ViewModeToggle } from "./ViewModeToggle";
@@ -62,8 +69,8 @@ export function KanjiLexiconView({
   const gradeLabelId = `${baseId}-grade-label`;
   const compId = `${baseId}-composition`;
   const compLabelId = `${baseId}-composition-label`;
+  const morePanelId = `${baseId}-more-panel`;
   const [searchParams, setSearchParams] = useSearchParams();
-  const railState = useRailDetailsState();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
@@ -73,7 +80,7 @@ export function KanjiLexiconView({
   );
   const activeCount = useMemo(() => countActiveKanjiFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryKanjiFilters(filters), [filters]);
-  const railFilterCount = secondaryCount + (filters.jlpt !== undefined ? 1 : 0);
+  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort);
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -119,6 +126,18 @@ export function KanjiLexiconView({
     onResetSearch();
     setSearchParams(buildLexiconSearchEntries("kanji"), { replace: false });
   }, [onResetSearch, setSearchParams]);
+
+  const jlptOptions = useMemo<readonly SegmentedControlOption<string>[]>(
+    () =>
+      JLPT_LEVELS.map((level) => ({
+        value: String(level),
+        label: t("jlpt.short", { level }),
+        ariaLabel: t(`jlpt.n${level}`),
+      })),
+    [t],
+  );
+
+  const selectedJlptValues = useMemo(() => (filters.jlpt ?? []).map(String), [filters.jlpt]);
 
   const sortOptions = useMemo<readonly ThemedSelectOption<KanjiSortOption>[]>(
     () =>
@@ -188,227 +207,195 @@ export function KanjiLexiconView({
   }
 
   return (
-    <div className="lexicon-workspace">
-      <aside aria-label={t("filters.heading")}>
-        <details
-          className="lexicon-rail-details"
-          open={railState.isOpen}
-          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
-        >
-          <summary className="lexicon-rail-summary">
-            <span className="lexicon-rail-summary-left">
-              <Icon name="sliders" className="icon-sm" />
-              <span>
-                {railFilterCount > 0
-                  ? t("filters.open_drawer_count", { count: railFilterCount })
-                  : t("filters.open_drawer")}
-              </span>
-            </span>
-            <span className="lexicon-rail-summary-right">
-              {railFilterCount > 0 && <span className="badge">{railFilterCount}</span>}
-              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
-            </span>
-          </summary>
+    <div className="lexicon-main-col">
+      <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
+        <div className="lexicon-filter-bar-row">
+          <SegmentedControl
+            multiple
+            size="sm"
+            ariaLabel={t("filters.jlpt_label")}
+            className="lexicon-filter-jlpt"
+            options={jlptOptions}
+            value={selectedJlptValues}
+            onChange={(nextValues) => {
+              const nextJlpt = nextValues
+                .map((val) => Number.parseInt(val, 10) as JlptLevel)
+                .filter((level) => level >= 1 && level <= 5);
+              updateFilters({
+                ...filters,
+                jlpt: nextJlpt.length > 0 ? nextJlpt : undefined,
+              });
+            }}
+          />
 
-          <div className="lexicon-rail-form">
-            <fieldset className="lexicon-fieldset">
-              <legend className="lexicon-field-label">{t("filters.jlpt_label")}</legend>
-              <div className="lexicon-pill-grid">
-                <button
-                  type="button"
-                  className="lexicon-rail-pill"
-                  aria-pressed={filters.jlpt === undefined}
-                  onClick={() => updateFilters({ ...filters, jlpt: undefined })}
-                >
-                  {t("jlpt.all")}
-                </button>
-                {JLPT_LEVELS.map((level) => {
-                  const active = filters.jlpt === level;
-                  return (
-                    <button
-                      key={level}
-                      type="button"
-                      className="lexicon-rail-pill"
-                      aria-label={t(`jlpt.n${level}`)}
-                      aria-pressed={active}
-                      onClick={() =>
-                        updateFilters({ ...filters, jlpt: active ? undefined : level })
-                      }
-                    >
-                      {t("jlpt.short", { level })}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+          <div className="lexicon-filter-sort">
+            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
+              {t("filters.sort_label")}
+            </label>
+            <ThemedSelect
+              id={sortId}
+              labelId={sortLabelId}
+              value={getEffectiveKanjiSort(filters)}
+              options={sortOptions}
+              onChange={(val) => updateFilters({ ...filters, sort: val })}
+            />
+          </div>
 
-            <div className="lexicon-rail-group">
-              <label id={sortLabelId} className="lexicon-field-label" htmlFor={sortId}>
-                {t("filters.sort_label")}
+          <button
+            type="button"
+            className="btn btn-secondary lexicon-more-toggle"
+            aria-expanded={moreOpen}
+            aria-controls={morePanelId}
+            data-active={secondaryCount > 0 ? "true" : undefined}
+            onClick={() => setMoreOpen((prev) => !prev)}
+          >
+            <Icon name="sliders" className="icon-sm" />
+            <span>{t("filters.more_filters")}</span>
+            {secondaryCount > 0 && (
+              <span className="badge lexicon-more-badge">{secondaryCount}</span>
+            )}
+            <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
+          </button>
+
+          {hasClearableFilters && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("filters.clear_all")}
+              onClick={clearAllFilters}
+            >
+              {t("filters.clear")}
+            </button>
+          )}
+        </div>
+
+        {moreOpen && (
+          <div id={morePanelId} className="lexicon-filter-more-panel">
+            <div className="lexicon-filter-field">
+              <label id={gradeLabelId} className="lexicon-field-label" htmlFor={gradeId}>
+                {t("filters.grade_label")}
               </label>
               <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
-                value={getEffectiveKanjiSort(filters)}
-                options={sortOptions}
-                onChange={(val) => updateFilters({ ...filters, sort: val })}
+                id={gradeId}
+                labelId={gradeLabelId}
+                value={filters.grade !== undefined ? String(filters.grade) : "all"}
+                options={gradeOptions}
+                onChange={(val) =>
+                  updateFilters({
+                    ...filters,
+                    grade: val === "all" ? undefined : Number.parseInt(val, 10),
+                  })
+                }
               />
             </div>
 
-            <details
-              className="lexicon-more-details"
-              open={moreOpen}
-              onToggle={(event) => setMoreOpen(event.currentTarget.open)}
-            >
-              <summary className="lexicon-more-summary">
-                <span>
-                  {secondaryCount > 0
-                    ? t("filters.more_filters_count", { count: secondaryCount })
-                    : t("filters.more_filters")}
-                </span>
-                <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
-              </summary>
+            <fieldset className="lexicon-fieldset">
+              <legend className="lexicon-field-label">{t("filters.strokes_label")}</legend>
+              <StrokeRangeSlider
+                minBound={1}
+                maxBound={30}
+                minValue={filters.minStrokes}
+                maxValue={filters.maxStrokes}
+                minAriaLabel={t("filters.min_strokes_label")}
+                maxAriaLabel={t("filters.max_strokes_label")}
+                rangeSummary={strokeRangeSummary}
+                onChange={(nextMin, nextMax) =>
+                  updateFilters({
+                    ...filters,
+                    minStrokes: nextMin,
+                    maxStrokes: nextMax,
+                  })
+                }
+              />
+            </fieldset>
 
-              <div className="lexicon-more-body">
-                <div className="lexicon-rail-group">
-                  <label id={gradeLabelId} className="lexicon-field-label" htmlFor={gradeId}>
-                    {t("filters.grade_label")}
-                  </label>
-                  <ThemedSelect
-                    id={gradeId}
-                    labelId={gradeLabelId}
-                    value={filters.grade !== undefined ? String(filters.grade) : "all"}
-                    options={gradeOptions}
-                    onChange={(val) =>
-                      updateFilters({
-                        ...filters,
-                        grade: val === "all" ? undefined : Number.parseInt(val, 10),
-                      })
-                    }
-                  />
-                </div>
-
-                <fieldset className="lexicon-fieldset">
-                  <legend className="lexicon-field-label">{t("filters.strokes_label")}</legend>
-                  <StrokeRangeSlider
-                    minBound={1}
-                    maxBound={30}
-                    minValue={filters.minStrokes}
-                    maxValue={filters.maxStrokes}
-                    minAriaLabel={t("filters.min_strokes_label")}
-                    maxAriaLabel={t("filters.max_strokes_label")}
-                    rangeSummary={strokeRangeSummary}
-                    onChange={(nextMin, nextMax) =>
-                      updateFilters({
-                        ...filters,
-                        minStrokes: nextMin,
-                        maxStrokes: nextMax,
-                      })
-                    }
-                  />
-                </fieldset>
-
-                <div className="lexicon-rail-group">
-                  <label id={compLabelId} className="lexicon-field-label" htmlFor={compId}>
-                    {t("filters.composition_label")}
-                  </label>
-                  <ThemedSelect
-                    id={compId}
-                    labelId={compLabelId}
-                    value={filters.compositionType ?? ""}
-                    options={compositionOptions}
-                    onChange={(val) =>
-                      updateFilters({
-                        ...filters,
-                        compositionType: val === "" ? undefined : val,
-                      })
-                    }
-                  />
-                </div>
-              </div>
-            </details>
-
-            <div className="lexicon-rail-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label={t("filters.clear_all")}
-                disabled={activeCount === 0 && !filters.sort}
-                onClick={clearAllFilters}
-              >
-                {t("filters.clear")}
-              </button>
+            <div className="lexicon-filter-field">
+              <label id={compLabelId} className="lexicon-field-label" htmlFor={compId}>
+                {t("filters.composition_label")}
+              </label>
+              <ThemedSelect
+                id={compId}
+                labelId={compLabelId}
+                value={filters.compositionType ?? ""}
+                options={compositionOptions}
+                onChange={(val) =>
+                  updateFilters({
+                    ...filters,
+                    compositionType: val === "" ? undefined : val,
+                  })
+                }
+              />
             </div>
           </div>
-        </details>
-      </aside>
+        )}
+      </section>
 
-      <div className="lexicon-main-col">
-        <div className="lexicon-toolbar">
+      <div className="lexicon-toolbar">
+        <div className="lexicon-toolbar-meta">
           <p className="lexicon-results-summary" aria-live="polite">
             {kanjiQuery.isPending
               ? t("pagination.loading")
               : t("pagination.showing", { shown: items.length, total })}
           </p>
 
-          <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
+          {crossFilterPills.length > 0 && (
+            <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
+              {crossFilterPills.map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  className="cross-filter-pill"
+                  aria-label={t("filters.remove_pill", { label: pill.label })}
+                  onClick={pill.onClear}
+                >
+                  <span>{pill.label}</span>
+                  <Icon name="close" className="icon-sm" />
+                </button>
+              ))}
+            </section>
+          )}
         </div>
 
-        {crossFilterPills.length > 0 && (
-          <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
-            {crossFilterPills.map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                className="cross-filter-pill"
-                aria-label={t("filters.remove_pill", { label: pill.label })}
-                onClick={pill.onClear}
-              >
-                <span>{pill.label}</span>
-                <Icon name="close" className="icon-sm" />
-              </button>
-            ))}
-          </section>
-        )}
-
-        {kanjiQuery.isError && (
-          <section className="lexicon-empty-state" role="alert">
-            <p>{errorMessage}</p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void kanjiQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          </section>
-        )}
-
-        {!kanjiQuery.isPending &&
-          !kanjiQuery.isError &&
-          items.length === 0 &&
-          (activeCount === 0 && total === 0 ? (
-            <LexiconUnsyncedEmpty />
-          ) : (
-            <LexiconNoMatchesEmpty
-              title={t("empty.no_kanji_matches_title")}
-              body={t("empty.no_kanji_matches_body")}
-              onClearFilters={clearAllFilters}
-            />
-          ))}
-
-        {items.length > 0 && (
-          <KanjiResultList items={items} viewMode={viewMode} locale={locale} badgeMap={badgeMap} />
-        )}
-
-        <LexiconPagination
-          hasNextPage={Boolean(kanjiQuery.hasNextPage)}
-          isFetchingNextPage={kanjiQuery.isFetchingNextPage}
-          total={total}
-          shown={items.length}
-          onLoadMore={() => void kanjiQuery.fetchNextPage()}
-        />
+        <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
       </div>
+
+      {kanjiQuery.isError && (
+        <section className="lexicon-empty-state" role="alert">
+          <p>{errorMessage}</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void kanjiQuery.refetch()}
+          >
+            {t("pagination.retry")}
+          </button>
+        </section>
+      )}
+
+      {!kanjiQuery.isPending &&
+        !kanjiQuery.isError &&
+        items.length === 0 &&
+        (activeCount === 0 && total === 0 ? (
+          <LexiconUnsyncedEmpty />
+        ) : (
+          <LexiconNoMatchesEmpty
+            title={t("empty.no_kanji_matches_title")}
+            body={t("empty.no_kanji_matches_body")}
+            onClearFilters={clearAllFilters}
+          />
+        ))}
+
+      {items.length > 0 && (
+        <KanjiResultList items={items} viewMode={viewMode} locale={locale} badgeMap={badgeMap} />
+      )}
+
+      <LexiconPagination
+        hasNextPage={Boolean(kanjiQuery.hasNextPage)}
+        isFetchingNextPage={kanjiQuery.isFetchingNextPage}
+        total={total}
+        shown={items.length}
+        onLoadMore={() => void kanjiQuery.fetchNextPage()}
+      />
     </div>
   );
 }

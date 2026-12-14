@@ -443,8 +443,11 @@ describe("Lexicon Browser", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
     fireEvent.click(screen.getByRole("option", { name: "Frequency" }));
 
-    // Open secondary <details> filters and pick Joyo Grade & Rikusho with icons.
-    fireEvent.click(screen.getByText("More filters"));
+    // Open secondary top-bar filter panel and pick Joyo Grade & Rikusho with icons.
+    const moreBtn = screen.getByRole("button", { name: /More filters/ });
+    expect(moreBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(moreBtn);
+    expect(moreBtn).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(screen.getByRole("combobox", { name: "Joyo Grade" }));
     fireEvent.click(screen.getByRole("option", { name: "Secondary (Joyo)" }));
 
@@ -542,40 +545,88 @@ describe("Lexicon Browser", () => {
     });
   });
 
-  it("distinguishes unsynced vs zero-match Kanji empty states and collapses rail on mobile", async () => {
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
+  it("supports multi-select JLPT toggling, URL sync, API array params, and Clear reset", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    const { container } = await renderLexicon("/lexicon?kind=kanji");
+    await screen.findByText("Lexicon not synced yet");
+
+    // No side rail and no "All JLPT" button (empty selection = all).
+    expect(container.querySelector("aside")).toBeNull();
+    expect(screen.queryByRole("button", { name: "All JLPT" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+
+    const jlptGroup = screen.getByRole("group", { name: "JLPT Level" });
+    const n5Btn = within(jlptGroup).getByRole("button", { name: "JLPT N5" });
+    const n4Btn = within(jlptGroup).getByRole("button", { name: "JLPT N4" });
+    expect(n5Btn).toHaveAttribute("aria-pressed", "false");
+    expect(n4Btn).toHaveAttribute("aria-pressed", "false");
+
+    // Select N5 then N4 -> both stay highlighted, URL and API send repeated jlpt=5&jlpt=4.
+    fireEvent.click(n5Btn);
+    expect(n5Btn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji&jlpt=5");
+
+    fireEvent.click(n4Btn);
+    expect(n5Btn).toHaveAttribute("aria-pressed", "true");
+    expect(n4Btn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&jlpt=5&jlpt=4",
+    );
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("jlpt=5&jlpt=4"))).toBe(true);
     });
 
+    // Clicking N5 again deselects it while keeping N4 active.
+    fireEvent.click(n5Btn);
+    expect(n5Btn).toHaveAttribute("aria-pressed", "false");
+    expect(n4Btn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji&jlpt=4");
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("jlpt=4") && !u.includes("jlpt=5"))).toBe(true);
+    });
+
+    // Clicking top-bar Clear resets JLPT selection and hides Clear.
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(n5Btn).toHaveAttribute("aria-pressed", "false");
+    expect(n4Btn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  });
+
+  it("distinguishes unsynced vs zero-match Kanji empty states using the unified top filter bar", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    await renderLexicon("/lexicon?kind=kanji&q=water&jlpt=5");
+    const { container } = await renderLexicon("/lexicon?kind=kanji&q=water&jlpt=5");
 
-    // Search header and scope control remain visible outside the collapsed mobile <aside> drawer.
-    const filterAside = screen.getByRole("complementary", { name: "Filters" });
+    // No side rail <aside>; search header and scope control remain above the top filter bar.
+    expect(container.querySelector("aside")).toBeNull();
+    const filterBar = screen.getByRole("region", { name: "Filters" });
     const searchInput = screen.getByLabelText("Search kanji");
     const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
-    expect(filterAside.contains(searchInput)).toBe(false);
-    expect(filterAside.contains(scopeGroup)).toBe(false);
+    expect(filterBar.contains(searchInput)).toBe(false);
+    expect(filterBar.contains(scopeGroup)).toBe(false);
     expect(searchInput).toHaveClass("field-has-start-icon");
+    expect(screen.getByRole("button", { name: "JLPT N5" })).toHaveAttribute("aria-pressed", "true");
 
     // Zero-match empty state with active filter.
     expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
-    // Mobile filter <details> drawer counts only rail filters (jlpt=5 -> 1, excluding header q).
-    expect(screen.getByText("Filters (1)")).toBeInTheDocument();
 
-    // Clearing filters clears both rail filters and search query while preserving kind=kanji, transitioning to unsynced empty state.
-    const railClearBtn = screen.getByRole("button", { name: "Clear filters" });
-    expect(railClearBtn).toHaveTextContent("Clear");
+    // Clearing filters clears both top-bar filters and search query while preserving kind=kanji.
+    const barClearBtn = screen.getByRole("button", { name: "Clear filters" });
+    expect(barClearBtn).toHaveTextContent("Clear");
     const emptyClearBtn = screen.getByRole("button", { name: "Clear all filters" });
     fireEvent.click(emptyClearBtn);
     expect(
@@ -584,6 +635,7 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
     expect(screen.getByLabelText("Search kanji")).toHaveValue("");
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
   });
 
   it("renders KanjiDetailPage with unboxed readings, visible Readings heading, bottom Unicode colophon, phonetic link, and used-in preview", async () => {
@@ -781,11 +833,12 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon?kind=radical");
+    const { container } = await renderLexicon("/lexicon?kind=radical");
 
     expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
+    expect(container.querySelector("aside")).toBeNull();
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
-    expect(screen.getByRole("button", { name: "Clear filters" })).toHaveTextContent("Clear");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
 
     // Radical rows render position icons next to position labels.
     const henRowItem = within(screen.getByRole("list"))
@@ -795,8 +848,12 @@ describe("Lexicon Browser", () => {
 
     const kangxiCheck = screen.getByRole("checkbox", { name: "Kangxi 214 only" });
     fireEvent.click(kangxiCheck);
+    expect(screen.getByRole("button", { name: "Clear filters" })).toHaveTextContent("Clear");
 
-    fireEvent.click(screen.getByText("More filters"));
+    const moreBtn = screen.getByRole("button", { name: /More filters/ });
+    expect(moreBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(moreBtn);
+    expect(moreBtn).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(screen.getByRole("combobox", { name: "Structural Position" }));
     const henOption = screen.getByRole("option", { name: "Left" });
     expect(henOption.querySelector("svg.themed-select-option-icon")).toBeInTheDocument();
@@ -807,6 +864,7 @@ describe("Lexicon Browser", () => {
     expect(checkSvg?.querySelectorAll("path").length).toBe(1);
 
     fireEvent.click(henOption);
+    expect(within(moreBtn).getByText("1")).toBeInTheDocument();
 
     await waitFor(() => {
       expect(
@@ -1020,8 +1078,8 @@ describe("Lexicon Browser", () => {
 
     const { container } = await renderLexicon("/lexicon?strokes=1");
 
-    // LexiconAllView uses a single-column workspace with no <aside> rail and inline strokes + Clear.
-    expect(container.querySelector(".lexicon-all-workspace")).toBeInTheDocument();
+    // LexiconAllView uses the unified single-column layout + top filter bar with no <aside> rail.
+    expect(container.querySelector(".lexicon-filter-bar")).toBeInTheDocument();
     expect(container.querySelector("aside")).toBeNull();
     expect(screen.getByLabelText("Exact strokes")).toHaveValue(1);
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
@@ -1321,16 +1379,17 @@ describe("Lexicon Browser", () => {
 
     const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
 
-    // Switch All -> Kanji: same input DOM element stays mounted with typed value, Kanji rail mounts.
+    // Switch All -> Kanji: same input DOM element stays mounted with typed value, unified top bar stays single-column.
     fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Kanji" }));
     const kanjiInput = screen.getByLabelText("Search kanji");
     expect(kanjiInput).toBe(initialInput);
     expect(kanjiInput).toHaveValue("water");
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji&q=water");
-    expect(container.querySelector("aside")).not.toBeNull();
+    expect(container.querySelector("aside")).toBeNull();
+    expect(container.querySelector(".lexicon-filter-bar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "JLPT N1" })).toBeInTheDocument();
 
-    // Switch Kanji -> Radicals: same input DOM element stays mounted with typed value, Radicals rail mounts.
+    // Switch Kanji -> Radicals: same input DOM element stays mounted with typed value, unified top bar stays single-column.
     fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Radicals" }));
     const radicalsInput = screen.getByLabelText("Search radicals");
     expect(radicalsInput).toBe(initialInput);
@@ -1338,6 +1397,8 @@ describe("Lexicon Browser", () => {
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
       "/lexicon?kind=radical&q=water",
     );
+    expect(container.querySelector("aside")).toBeNull();
+    expect(container.querySelector(".lexicon-filter-bar")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Kangxi 214 only" })).toBeInTheDocument();
 
     // Clearing all filters inside Radicals resets search input while preserving kind=radical.

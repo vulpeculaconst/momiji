@@ -32,7 +32,6 @@ import {
   useCurrentLocale,
   useLexiconErrorMessage,
   usePositionLabel,
-  useRailDetailsState,
   useResolvedCrossFilterLabel,
 } from "./shared";
 import { ViewModeToggle } from "./ViewModeToggle";
@@ -69,9 +68,9 @@ export function RadicalsLexiconView({
   const sortLabelId = `${baseId}-sort-label`;
   const posId = `${baseId}-position`;
   const posLabelId = `${baseId}-position-label`;
+  const morePanelId = `${baseId}-more-panel`;
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
-  const railState = useRailDetailsState();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
@@ -81,10 +80,7 @@ export function RadicalsLexiconView({
   );
   const activeCount = useMemo(() => countActiveRadicalFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryRadicalFilters(filters), [filters]);
-  const railFilterCount =
-    secondaryCount +
-    (filters.kangxiOnly === true ? 1 : 0) +
-    (filters.strokes !== undefined ? 1 : 0);
+  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort);
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -196,213 +192,194 @@ export function RadicalsLexiconView({
   };
 
   return (
-    <div className="lexicon-workspace">
-      <aside aria-label={t("filters.heading")}>
-        <details
-          className="lexicon-rail-details"
-          open={railState.isOpen}
-          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
-        >
-          <summary className="lexicon-rail-summary">
-            <span className="lexicon-rail-summary-left">
-              <Icon name="sliders" className="icon-sm" />
-              <span>
-                {railFilterCount > 0
-                  ? t("filters.open_drawer_count", { count: railFilterCount })
-                  : t("filters.open_drawer")}
-              </span>
-            </span>
-            <span className="lexicon-rail-summary-right">
-              {railFilterCount > 0 && <span className="badge">{railFilterCount}</span>}
-              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
-            </span>
-          </summary>
+    <div className="lexicon-main-col">
+      <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
+        <div className="lexicon-filter-bar-row">
+          <label className="check-row lexicon-filter-check">
+            <input
+              type="checkbox"
+              checked={filters.kangxiOnly === true}
+              onChange={(event) =>
+                updateFilters({
+                  ...filters,
+                  kangxiOnly: event.target.checked ? true : undefined,
+                })
+              }
+            />
+            <span>{t("filters.kangxi_only_label")}</span>
+          </label>
 
-          <div className="lexicon-rail-form">
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={filters.kangxiOnly === true}
-                onChange={(event) =>
+          <div className="lexicon-filter-inline">
+            <label className="lexicon-filter-inline-label" htmlFor="radical-filter-strokes">
+              {t("filters.exact_strokes_label")}
+            </label>
+            <input
+              id="radical-filter-strokes"
+              className="field-control lexicon-filter-strokes-input"
+              type="number"
+              min={1}
+              max={32}
+              inputMode="numeric"
+              value={strokesDraft}
+              onChange={(event) => handleStrokesChange(event.target.value)}
+            />
+          </div>
+
+          <div className="lexicon-filter-sort">
+            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
+              {t("filters.sort_label")}
+            </label>
+            <ThemedSelect
+              id={sortId}
+              labelId={sortLabelId}
+              value={getEffectiveRadicalSort(filters)}
+              options={sortOptions}
+              onChange={(val) => updateFilters({ ...filters, sort: val })}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-secondary lexicon-more-toggle"
+            aria-expanded={moreOpen}
+            aria-controls={morePanelId}
+            data-active={secondaryCount > 0 ? "true" : undefined}
+            onClick={() => setMoreOpen((prev) => !prev)}
+          >
+            <Icon name="sliders" className="icon-sm" />
+            <span>{t("filters.more_filters")}</span>
+            {secondaryCount > 0 && (
+              <span className="badge lexicon-more-badge">{secondaryCount}</span>
+            )}
+            <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
+          </button>
+
+          {hasClearableFilters && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("filters.clear_all")}
+              onClick={clearAllFilters}
+            >
+              {t("filters.clear")}
+            </button>
+          )}
+        </div>
+
+        {moreOpen && (
+          <div id={morePanelId} className="lexicon-filter-more-panel">
+            <div className="lexicon-filter-field">
+              <label id={posLabelId} className="lexicon-field-label" htmlFor={posId}>
+                {t("filters.position_label")}
+              </label>
+              <ThemedSelect
+                id={posId}
+                labelId={posLabelId}
+                value={filters.position ?? ""}
+                options={positionOptions}
+                onChange={(val) =>
                   updateFilters({
                     ...filters,
-                    kangxiOnly: event.target.checked ? true : undefined,
+                    position: val === "" ? undefined : val,
                   })
                 }
               />
-              <span>{t("filters.kangxi_only_label")}</span>
-            </label>
+            </div>
 
-            <div className="lexicon-rail-group">
-              <label className="lexicon-field-label" htmlFor="radical-filter-strokes">
-                {t("filters.exact_strokes_label")}
+            <div className="lexicon-filter-field">
+              <label className="lexicon-field-label" htmlFor="radical-filter-kangxi-num">
+                {t("filters.kangxi_number_label")}
               </label>
               <input
-                id="radical-filter-strokes"
+                id="radical-filter-kangxi-num"
                 className="field-control"
                 type="number"
                 min={1}
-                max={32}
+                max={214}
                 inputMode="numeric"
-                value={strokesDraft}
-                onChange={(event) => handleStrokesChange(event.target.value)}
+                placeholder={t("filters.kangxi_number_placeholder")}
+                value={kangxiNumDraft}
+                onChange={(event) => handleKangxiNumberChange(event.target.value)}
               />
-            </div>
-
-            <div className="lexicon-rail-group">
-              <label id={sortLabelId} className="lexicon-field-label" htmlFor={sortId}>
-                {t("filters.sort_label")}
-              </label>
-              <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
-                value={getEffectiveRadicalSort(filters)}
-                options={sortOptions}
-                onChange={(val) => updateFilters({ ...filters, sort: val })}
-              />
-            </div>
-
-            <details
-              className="lexicon-more-details"
-              open={moreOpen}
-              onToggle={(event) => setMoreOpen(event.currentTarget.open)}
-            >
-              <summary className="lexicon-more-summary">
-                <span>
-                  {secondaryCount > 0
-                    ? t("filters.more_filters_count", { count: secondaryCount })
-                    : t("filters.more_filters")}
-                </span>
-                <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
-              </summary>
-
-              <div className="lexicon-more-body">
-                <div className="lexicon-rail-group">
-                  <label id={posLabelId} className="lexicon-field-label" htmlFor={posId}>
-                    {t("filters.position_label")}
-                  </label>
-                  <ThemedSelect
-                    id={posId}
-                    labelId={posLabelId}
-                    value={filters.position ?? ""}
-                    options={positionOptions}
-                    onChange={(val) =>
-                      updateFilters({
-                        ...filters,
-                        position: val === "" ? undefined : val,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="lexicon-rail-group">
-                  <label className="lexicon-field-label" htmlFor="radical-filter-kangxi-num">
-                    {t("filters.kangxi_number_label")}
-                  </label>
-                  <input
-                    id="radical-filter-kangxi-num"
-                    className="field-control"
-                    type="number"
-                    min={1}
-                    max={214}
-                    inputMode="numeric"
-                    placeholder={t("filters.kangxi_number_placeholder")}
-                    value={kangxiNumDraft}
-                    onChange={(event) => handleKangxiNumberChange(event.target.value)}
-                  />
-                </div>
-              </div>
-            </details>
-
-            <div className="lexicon-rail-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label={t("filters.clear_all")}
-                disabled={activeCount === 0 && !filters.sort}
-                onClick={clearAllFilters}
-              >
-                {t("filters.clear")}
-              </button>
             </div>
           </div>
-        </details>
-      </aside>
+        )}
+      </section>
 
-      <div className="lexicon-main-col">
-        <div className="lexicon-toolbar">
+      <div className="lexicon-toolbar">
+        <div className="lexicon-toolbar-meta">
           <p className="lexicon-results-summary" aria-live="polite">
             {radicalsQuery.isPending
               ? t("pagination.loading")
               : t("pagination.showing", { shown: items.length, total })}
           </p>
 
-          <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
+          {filters.canonicalRadicalId && canonicalLabel && (
+            <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
+              {(() => {
+                const pillLabel = t("cross_filter.canonical_radical", { label: canonicalLabel });
+                return (
+                  <button
+                    type="button"
+                    className="cross-filter-pill"
+                    aria-label={t("filters.remove_pill", { label: pillLabel })}
+                    onClick={() => updateFilters({ ...filters, canonicalRadicalId: undefined })}
+                  >
+                    <span>{pillLabel}</span>
+                    <Icon name="close" className="icon-sm" />
+                  </button>
+                );
+              })()}
+            </section>
+          )}
         </div>
 
-        {filters.canonicalRadicalId && canonicalLabel && (
-          <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
-            {(() => {
-              const pillLabel = t("cross_filter.canonical_radical", { label: canonicalLabel });
-              return (
-                <button
-                  type="button"
-                  className="cross-filter-pill"
-                  aria-label={t("filters.remove_pill", { label: pillLabel })}
-                  onClick={() => updateFilters({ ...filters, canonicalRadicalId: undefined })}
-                >
-                  <span>{pillLabel}</span>
-                  <Icon name="close" className="icon-sm" />
-                </button>
-              );
-            })()}
-          </section>
-        )}
-
-        {radicalsQuery.isError && (
-          <section className="lexicon-empty-state" role="alert">
-            <p>{errorMessage}</p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void radicalsQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          </section>
-        )}
-
-        {!radicalsQuery.isPending &&
-          !radicalsQuery.isError &&
-          items.length === 0 &&
-          (activeCount === 0 && total === 0 ? (
-            <LexiconUnsyncedEmpty />
-          ) : (
-            <LexiconNoMatchesEmpty
-              title={t("empty.no_radical_matches_title")}
-              body={t("empty.no_radical_matches_body")}
-              onClearFilters={clearAllFilters}
-            />
-          ))}
-
-        {items.length > 0 && (
-          <RadicalResultList
-            items={items}
-            viewMode={viewMode}
-            locale={locale}
-            badgeMap={badgeMap}
-            formatPosition={formatPosition}
-          />
-        )}
-
-        <LexiconPagination
-          hasNextPage={Boolean(radicalsQuery.hasNextPage)}
-          isFetchingNextPage={radicalsQuery.isFetchingNextPage}
-          total={total}
-          shown={items.length}
-          onLoadMore={() => void radicalsQuery.fetchNextPage()}
-        />
+        <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
       </div>
+
+      {radicalsQuery.isError && (
+        <section className="lexicon-empty-state" role="alert">
+          <p>{errorMessage}</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void radicalsQuery.refetch()}
+          >
+            {t("pagination.retry")}
+          </button>
+        </section>
+      )}
+
+      {!radicalsQuery.isPending &&
+        !radicalsQuery.isError &&
+        items.length === 0 &&
+        (activeCount === 0 && total === 0 ? (
+          <LexiconUnsyncedEmpty />
+        ) : (
+          <LexiconNoMatchesEmpty
+            title={t("empty.no_radical_matches_title")}
+            body={t("empty.no_radical_matches_body")}
+            onClearFilters={clearAllFilters}
+          />
+        ))}
+
+      {items.length > 0 && (
+        <RadicalResultList
+          items={items}
+          viewMode={viewMode}
+          locale={locale}
+          badgeMap={badgeMap}
+          formatPosition={formatPosition}
+        />
+      )}
+
+      <LexiconPagination
+        hasNextPage={Boolean(radicalsQuery.hasNextPage)}
+        isFetchingNextPage={radicalsQuery.isFetchingNextPage}
+        total={total}
+        shown={items.length}
+        onLoadMore={() => void radicalsQuery.fetchNextPage()}
+      />
     </div>
   );
 }

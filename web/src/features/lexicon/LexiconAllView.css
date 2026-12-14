@@ -1,41 +1,4 @@
 @layer components {
-  .lexicon-all-workspace {
-    display: grid;
-    gap: var(--space-5);
-    min-inline-size: 0;
-  }
-
-  .lexicon-all-toolbar-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-  }
-
-  .lexicon-all-strokes-filter {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .lexicon-all-strokes-label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-  }
-
-  .lexicon-all-strokes-input {
-    inline-size: 4.75rem;
-    min-block-size: 2.75rem;
-    padding-inline: var(--space-3);
-    line-height: 1.25;
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .lexicon-all-sections {
     display: grid;
     gap: var(--space-8);
@@ -71,12 +34,5 @@
     padding-inline: var(--space-3);
     font-size: var(--text-sm);
     color: var(--color-accent);
-  }
-
-  @media (max-width: 35.999rem) {
-    .lexicon-all-toolbar-actions {
-      inline-size: 100%;
-      justify-content: space-between;
-    }
   }
 }

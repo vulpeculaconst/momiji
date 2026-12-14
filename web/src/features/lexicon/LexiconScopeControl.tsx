@@ -26,7 +26,7 @@ export function LexiconScopeControl({ value, onScopeChange }: LexiconScopeContro
   );
 
   return (
-    <div className="lexicon-rail-group">
+    <div className="lexicon-scope-group">
       <span id={labelId} className="lexicon-field-label">
         {t("scopes.label")}
       </span>

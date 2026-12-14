@@ -57,11 +57,14 @@ export {
 export { PwaStatus } from "./PwaStatus/PwaStatus";
 export { ReorderControls, type ReorderControlsProps } from "./ReorderControls/ReorderControls";
 export {
+  type MultiSegmentedControlProps,
   SegmentedControl,
+  type SegmentedControlColumns,
   type SegmentedControlMode,
   type SegmentedControlOption,
   type SegmentedControlProps,
   type SegmentedControlSize,
+  type SingleSegmentedControlProps,
 } from "./SegmentedControl/SegmentedControl";
 export {
   StrokeRangeSlider,

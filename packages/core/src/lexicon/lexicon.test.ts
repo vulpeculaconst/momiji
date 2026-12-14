@@ -78,7 +78,7 @@ describe("lexicon constants", () => {
 });
 
 describe("kanji filter helpers", () => {
-  it("parses valid entries and drops invalid bounds or unknown values", () => {
+  it("parses valid entries including repeated and comma-separated jlpt levels and drops invalid values", () => {
     const parsed = parseKanjiFilters([
       ["q", "  海  "],
       ["jlpt", "4"],
@@ -95,7 +95,7 @@ describe("kanji filter helpers", () => {
 
     expect(parsed).toEqual({
       q: "海",
-      jlpt: 4,
+      jlpt: [4],
       grade: 2,
       minStrokes: 1,
       maxStrokes: 64,
@@ -106,11 +106,25 @@ describe("kanji filter helpers", () => {
       sort: "frequency",
     });
 
+    // Repeated jlpt params, comma-separated manual input, duplicates, and out-of-range values
+    // normalize to deduplicated canonical descending order (5..1).
+    expect(
+      parseKanjiFilters([
+        ["jlpt", "2"],
+        ["jlpt", "5,4"],
+        ["jlpt", "4"],
+        ["jlpt", "0"],
+        ["jlpt", "6"],
+        ["jlpt", "1, 5"],
+      ]),
+    ).toEqual({ jlpt: [5, 4, 2, 1] });
+
     const invalid = parseKanjiFilters([
       ["q", "   "],
       ["jlpt", "0"],
       ["jlpt", "6"],
       ["jlpt", "5abc"],
+      ["jlpt", "0,6,abc"],
       ["grade", "9"],
       ["minStrokes", "0"],
       ["maxStrokes", "65"],
@@ -125,7 +139,7 @@ describe("kanji filter helpers", () => {
   it("serializes, converts to API params, and counts primary and secondary filters", () => {
     const state = {
       q: "water",
-      jlpt: 5 as const,
+      jlpt: [5, 4] as const,
       grade: 1,
       minStrokes: 4,
       maxStrokes: 12,
@@ -138,6 +152,7 @@ describe("kanji filter helpers", () => {
     expect(serialized).toEqual([
       ["q", "water"],
       ["jlpt", "5"],
+      ["jlpt", "4"],
       ["grade", "1"],
       ["minStrokes", "4"],
       ["maxStrokes", "12"],
@@ -147,10 +162,21 @@ describe("kanji filter helpers", () => {
     ]);
     expect(parseKanjiFilters(serialized)).toEqual(state);
 
+    // Single JLPT stays compact and unsorted/duplicate input normalizes descending.
+    expect(serializeKanjiFilters({ jlpt: [5] })).toEqual([["jlpt", "5"]]);
+    expect(serializeKanjiFilters({ jlpt: [2, 5, 2] })).toEqual([
+      ["jlpt", "5"],
+      ["jlpt", "2"],
+    ]);
+    expect(serializeKanjiFilters({ jlpt: [] })).toEqual([]);
+    expect(buildLexiconPath("kanji", serializeKanjiFilters({ jlpt: [5, 4] }))).toBe(
+      "/lexicon?kind=kanji&jlpt=5&jlpt=4",
+    );
+
     expect(toKanjiListParams(state, "de", "cur_1", 24)).toEqual({
       locale: "de",
       q: "water",
-      jlpt: 5,
+      jlpt: [5, 4],
       grade: 1,
       minStrokes: 4,
       maxStrokes: 12,
@@ -160,9 +186,11 @@ describe("kanji filter helpers", () => {
       cursor: "cur_1",
       limit: 24,
     });
+    expect(toKanjiListParams({ jlpt: [] }, "en")).toEqual({ locale: "en" });
 
     expect(countSecondaryKanjiFilters(state)).toBe(4);
     expect(countActiveKanjiFilters(state)).toBe(7);
+    expect(countActiveKanjiFilters({ jlpt: [] })).toBe(0);
     expect(countActiveKanjiFilters({ sort: "frequency" })).toBe(0);
     expect(serializeKanjiFilters({ sort: "id" })).toEqual([["sort", "id"]]);
     expect(serializeKanjiFilters({ sort: undefined })).toEqual([]);

@@ -10,7 +10,6 @@ import type { IconName } from "../../ui";
 export { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 
 const VIEW_MODE_STORAGE_KEY = "momiji_lexicon_view_mode";
-const DESKTOP_RAIL_MEDIA = "(min-width: 56rem)";
 
 export const LEXICON_PAGE_SIZE = 24;
 
@@ -60,36 +59,6 @@ export function useDocumentTitle(title: string): void {
       document.title = title;
     }
   }, [title]);
-}
-
-function getIsDesktopRail(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return true;
-  }
-  return window.matchMedia(DESKTOP_RAIL_MEDIA).matches;
-}
-
-export function useRailDetailsState(): {
-  isOpen: boolean;
-  setOpen: (open: boolean) => void;
-} {
-  const [isOpen, setIsOpen] = useState<boolean>(() => getIsDesktopRail());
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mediaQuery = window.matchMedia(DESKTOP_RAIL_MEDIA);
-    const onChange = (event: MediaQueryListEvent) => {
-      setIsOpen(event.matches);
-    };
-    mediaQuery.addEventListener("change", onChange);
-    return () => {
-      mediaQuery.removeEventListener("change", onChange);
-    };
-  }, []);
-
-  return { isOpen, setOpen: setIsOpen };
 }
 
 export type CrossFilterKind = "radical" | "component" | "phonetic" | "canonicalRadical";

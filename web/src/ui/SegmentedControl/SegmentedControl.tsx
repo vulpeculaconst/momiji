@@ -1,54 +1,137 @@
 import "./SegmentedControl.css";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { type KeyboardEvent as ReactKeyboardEvent, useRef } from "react";
+import { type ReactElement, type KeyboardEvent as ReactKeyboardEvent, useRef } from "react";
 import { Icon, type IconName } from "../Icon/Icon";
 
 export interface SegmentedControlOption<T extends string = string> {
   value: T;
   label: string;
+  ariaLabel?: string;
   icon?: IconName;
   disabled?: boolean;
 }
 
 export type SegmentedControlSize = "sm" | "md";
 export type SegmentedControlMode = "radio" | "toggle";
+export type SegmentedControlColumns = 2 | 3 | 4;
 
-export interface SegmentedControlProps<T extends string = string> {
+interface SegmentedControlBaseProps<T extends string = string> {
   id?: string;
   options: readonly SegmentedControlOption<T>[];
-  value: T;
-  onChange: (value: T) => void;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   size?: SegmentedControlSize;
-  mode?: SegmentedControlMode;
+  columns?: SegmentedControlColumns;
   invalid?: boolean;
   describedBy?: string;
   disabled?: boolean;
   className?: string;
 }
 
+export interface SingleSegmentedControlProps<T extends string = string>
+  extends SegmentedControlBaseProps<T> {
+  multiple?: false;
+  value: T;
+  onChange: (value: T) => void;
+  mode?: SegmentedControlMode;
+}
+
+export interface MultiSegmentedControlProps<T extends string = string>
+  extends SegmentedControlBaseProps<T> {
+  multiple: true;
+  value: readonly T[];
+  onChange: (next: T[]) => void;
+  mode?: never;
+}
+
+export type SegmentedControlProps<T extends string = string> =
+  SingleSegmentedControlProps<T> | MultiSegmentedControlProps<T>;
+
 /**
- * Accessible segmented control backed by `.btn-strip`, supporting `radio` (roving tabindex +
- * arrow keys) and `toggle` (`aria-pressed`) modes with >= 44x44px touch targets.
+ * Accessible segmented control backed by `.btn-strip`, supporting single-select `radio`
+ * (roving tabindex + arrow keys) / `toggle` (`aria-pressed`), multi-select (`multiple`),
+ * and optional 2D grid layouts (`columns`), all with >= 44x44px touch targets.
  */
-export function SegmentedControl<T extends string = string>({
-  id,
-  options,
-  value,
-  onChange,
-  ariaLabel,
-  ariaLabelledBy,
-  size = "md",
-  mode = "radio",
-  invalid = false,
-  describedBy,
-  disabled = false,
-  className,
-}: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string = string>(
+  props: MultiSegmentedControlProps<T>,
+): ReactElement;
+export function SegmentedControl<T extends string = string>(
+  props: SingleSegmentedControlProps<T>,
+): ReactElement;
+export function SegmentedControl<T extends string = string>(
+  props: SegmentedControlProps<T>,
+): ReactElement {
+  const {
+    id,
+    options,
+    ariaLabel,
+    ariaLabelledBy,
+    size = "md",
+    columns,
+    invalid = false,
+    describedBy,
+    disabled = false,
+    className,
+  } = props;
   const buttonRefs = useRef(new Map<number, HTMLButtonElement>());
 
   const isOptionDisabled = (opt: SegmentedControlOption<T>) => disabled || Boolean(opt.disabled);
+
+  const classes = className
+    ? `btn-strip segmented-control ${className}`
+    : "btn-strip segmented-control";
+
+  if (props.multiple) {
+    const selectedSet = new Set<T>(props.value);
+    const toggleMultiValue = (optionValue: T) => {
+      const nextSet = new Set<T>(selectedSet);
+      if (nextSet.has(optionValue)) {
+        nextSet.delete(optionValue);
+      } else {
+        nextSet.add(optionValue);
+      }
+      const next = options.filter((item) => nextSet.has(item.value)).map((item) => item.value);
+      props.onChange(next);
+    };
+
+    return (
+      <fieldset
+        id={id}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={describedBy}
+        aria-disabled={disabled || undefined}
+        data-size={size}
+        data-columns={columns}
+        className={classes}
+      >
+        {options.map((opt) => {
+          const optDisabled = isOptionDisabled(opt);
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              aria-label={opt.ariaLabel}
+              aria-pressed={selectedSet.has(opt.value)}
+              disabled={optDisabled}
+              className="segmented-control-item"
+              onClick={() => {
+                if (!optDisabled) {
+                  toggleMultiValue(opt.value);
+                }
+              }}
+            >
+              {opt.icon && <Icon name={opt.icon} className="icon-sm" />}
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </fieldset>
+    );
+  }
+
+  const { value, onChange, mode = "radio" } = props;
 
   const selectedIndex = options.findIndex((opt) => opt.value === value && !isOptionDisabled(opt));
   const firstEnabledIndex = options.findIndex((opt) => !isOptionDisabled(opt));
@@ -122,10 +205,6 @@ export function SegmentedControl<T extends string = string>({
     }
   };
 
-  const classes = className
-    ? `btn-strip segmented-control ${className}`
-    : "btn-strip segmented-control";
-
   if (mode === "toggle") {
     return (
       <fieldset
@@ -136,6 +215,7 @@ export function SegmentedControl<T extends string = string>({
         aria-describedby={describedBy}
         aria-disabled={disabled || undefined}
         data-size={size}
+        data-columns={columns}
         className={classes}
       >
         {options.map((opt) => {
@@ -144,6 +224,7 @@ export function SegmentedControl<T extends string = string>({
             <button
               key={opt.value}
               type="button"
+              aria-label={opt.ariaLabel}
               aria-pressed={opt.value === value}
               disabled={optDisabled}
               className="segmented-control-item"
@@ -172,6 +253,7 @@ export function SegmentedControl<T extends string = string>({
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
       data-size={size}
+      data-columns={columns}
       className={classes}
     >
       {options.map((opt, index) => {
@@ -189,6 +271,7 @@ export function SegmentedControl<T extends string = string>({
             }}
             type="button"
             role="radio"
+            aria-label={opt.ariaLabel}
             aria-checked={opt.value === value}
             tabIndex={index === focusableIndex ? 0 : -1}
             disabled={optDisabled}

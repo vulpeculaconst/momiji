@@ -195,144 +195,146 @@ export function LexiconAllView({
   const radicalsFilterHref = useMemo(() => buildRadicalsScopeHref(filters), [filters]);
 
   return (
-    <div className="lexicon-all-workspace">
-      <div className="lexicon-main-col">
-        <div className="lexicon-toolbar">
-          <p className="lexicon-results-summary" aria-live="polite">
-            {isPending
-              ? t("pagination.loading")
-              : t("all.total_summary", { kanji: kanjiTotal, radicals: radicalsTotal })}
-          </p>
+    <div className="lexicon-main-col">
+      <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
+        <div className="lexicon-filter-bar-row">
+          <div className="lexicon-filter-inline">
+            <label className="lexicon-filter-inline-label" htmlFor="all-filter-strokes">
+              {t("filters.exact_strokes_label")}
+            </label>
+            <input
+              id="all-filter-strokes"
+              className="field-control lexicon-filter-strokes-input"
+              type="number"
+              min={1}
+              max={64}
+              inputMode="numeric"
+              value={strokesDraft}
+              onChange={(event) => handleStrokesChange(event.target.value)}
+            />
+          </div>
 
-          <div className="lexicon-all-toolbar-actions">
-            <div className="lexicon-all-strokes-filter">
-              <label className="lexicon-all-strokes-label" htmlFor="all-filter-strokes">
-                {t("filters.exact_strokes_label")}
-              </label>
-              <input
-                id="all-filter-strokes"
-                className="field-control lexicon-all-strokes-input"
-                type="number"
-                min={1}
-                max={64}
-                inputMode="numeric"
-                value={strokesDraft}
-                onChange={(event) => handleStrokesChange(event.target.value)}
-              />
-            </div>
+          {activeCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("filters.clear_all")}
+              onClick={clearAllFilters}
+            >
+              {t("filters.clear")}
+            </button>
+          )}
 
-            {activeCount > 0 && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label={t("filters.clear_all")}
-                onClick={clearAllFilters}
-              >
-                {t("filters.clear")}
-              </button>
-            )}
-
+          <div className="lexicon-filter-bar-end">
             <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
           </div>
         </div>
+      </section>
 
-        {hasError && (
-          <section className="lexicon-empty-state" role="alert">
-            <p>{errorMessage}</p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                if (kanjiQuery.isError) {
-                  void kanjiQuery.refetch();
-                }
-                if (radicalsEnabled && radicalsQuery.isError) {
-                  void radicalsQuery.refetch();
-                }
-              }}
-            >
-              {t("pagination.retry")}
-            </button>
-          </section>
-        )}
-
-        {!isPending &&
-          !hasError &&
-          kanjiItems.length === 0 &&
-          radicalItems.length === 0 &&
-          (activeCount === 0 && kanjiTotal === 0 && radicalsTotal === 0 ? (
-            <LexiconUnsyncedEmpty />
-          ) : (
-            <LexiconNoMatchesEmpty
-              title={t("all.empty_title")}
-              body={t("all.empty_body")}
-              onClearFilters={clearAllFilters}
-            />
-          ))}
-
-        {(kanjiItems.length > 0 || radicalItems.length > 0) && (
-          <div className="lexicon-all-sections">
-            {kanjiItems.length > 0 && (
-              <section className="lexicon-all-section" aria-labelledby={kanjiSectionId}>
-                <div className="lexicon-all-section-head">
-                  <h2 id={kanjiSectionId} className="lexicon-all-section-title">
-                    {t("all.kanji_section", { count: kanjiTotal })}
-                  </h2>
-                  <Link className="btn btn-ghost lexicon-all-section-link" to={kanjiFilterHref}>
-                    <span>{t("all.filter_in_kanji")}</span>
-                    <Icon name="arrow-right" className="icon-sm" />
-                  </Link>
-                </div>
-
-                <KanjiResultList
-                  items={kanjiItems}
-                  viewMode={viewMode}
-                  locale={locale}
-                  badgeMap={badgeMap}
-                />
-
-                <LexiconPagination
-                  hasNextPage={Boolean(kanjiQuery.hasNextPage)}
-                  isFetchingNextPage={kanjiQuery.isFetchingNextPage}
-                  total={kanjiTotal}
-                  shown={kanjiItems.length}
-                  onLoadMore={() => void kanjiQuery.fetchNextPage()}
-                />
-              </section>
-            )}
-
-            {radicalItems.length > 0 && (
-              <section className="lexicon-all-section" aria-labelledby={radicalsSectionId}>
-                <div className="lexicon-all-section-head">
-                  <h2 id={radicalsSectionId} className="lexicon-all-section-title">
-                    {t("all.radicals_section", { count: radicalsTotal })}
-                  </h2>
-                  <Link className="btn btn-ghost lexicon-all-section-link" to={radicalsFilterHref}>
-                    <span>{t("all.filter_in_radicals")}</span>
-                    <Icon name="arrow-right" className="icon-sm" />
-                  </Link>
-                </div>
-
-                <RadicalResultList
-                  items={radicalItems}
-                  viewMode={viewMode}
-                  locale={locale}
-                  badgeMap={badgeMap}
-                  formatPosition={formatPosition}
-                />
-
-                <LexiconPagination
-                  hasNextPage={Boolean(radicalsQuery.hasNextPage)}
-                  isFetchingNextPage={radicalsQuery.isFetchingNextPage}
-                  total={radicalsTotal}
-                  shown={radicalItems.length}
-                  onLoadMore={() => void radicalsQuery.fetchNextPage()}
-                />
-              </section>
-            )}
-          </div>
-        )}
+      <div className="lexicon-toolbar">
+        <p className="lexicon-results-summary" aria-live="polite">
+          {isPending
+            ? t("pagination.loading")
+            : t("all.total_summary", { kanji: kanjiTotal, radicals: radicalsTotal })}
+        </p>
       </div>
+
+      {hasError && (
+        <section className="lexicon-empty-state" role="alert">
+          <p>{errorMessage}</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              if (kanjiQuery.isError) {
+                void kanjiQuery.refetch();
+              }
+              if (radicalsEnabled && radicalsQuery.isError) {
+                void radicalsQuery.refetch();
+              }
+            }}
+          >
+            {t("pagination.retry")}
+          </button>
+        </section>
+      )}
+
+      {!isPending &&
+        !hasError &&
+        kanjiItems.length === 0 &&
+        radicalItems.length === 0 &&
+        (activeCount === 0 && kanjiTotal === 0 && radicalsTotal === 0 ? (
+          <LexiconUnsyncedEmpty />
+        ) : (
+          <LexiconNoMatchesEmpty
+            title={t("all.empty_title")}
+            body={t("all.empty_body")}
+            onClearFilters={clearAllFilters}
+          />
+        ))}
+
+      {(kanjiItems.length > 0 || radicalItems.length > 0) && (
+        <div className="lexicon-all-sections">
+          {kanjiItems.length > 0 && (
+            <section className="lexicon-all-section" aria-labelledby={kanjiSectionId}>
+              <div className="lexicon-all-section-head">
+                <h2 id={kanjiSectionId} className="lexicon-all-section-title">
+                  {t("all.kanji_section", { count: kanjiTotal })}
+                </h2>
+                <Link className="btn btn-ghost lexicon-all-section-link" to={kanjiFilterHref}>
+                  <span>{t("all.filter_in_kanji")}</span>
+                  <Icon name="arrow-right" className="icon-sm" />
+                </Link>
+              </div>
+
+              <KanjiResultList
+                items={kanjiItems}
+                viewMode={viewMode}
+                locale={locale}
+                badgeMap={badgeMap}
+              />
+
+              <LexiconPagination
+                hasNextPage={Boolean(kanjiQuery.hasNextPage)}
+                isFetchingNextPage={kanjiQuery.isFetchingNextPage}
+                total={kanjiTotal}
+                shown={kanjiItems.length}
+                onLoadMore={() => void kanjiQuery.fetchNextPage()}
+              />
+            </section>
+          )}
+
+          {radicalItems.length > 0 && (
+            <section className="lexicon-all-section" aria-labelledby={radicalsSectionId}>
+              <div className="lexicon-all-section-head">
+                <h2 id={radicalsSectionId} className="lexicon-all-section-title">
+                  {t("all.radicals_section", { count: radicalsTotal })}
+                </h2>
+                <Link className="btn btn-ghost lexicon-all-section-link" to={radicalsFilterHref}>
+                  <span>{t("all.filter_in_radicals")}</span>
+                  <Icon name="arrow-right" className="icon-sm" />
+                </Link>
+              </div>
+
+              <RadicalResultList
+                items={radicalItems}
+                viewMode={viewMode}
+                locale={locale}
+                badgeMap={badgeMap}
+                formatPosition={formatPosition}
+              />
+
+              <LexiconPagination
+                hasNextPage={Boolean(radicalsQuery.hasNextPage)}
+                isFetchingNextPage={radicalsQuery.isFetchingNextPage}
+                total={radicalsTotal}
+                shown={radicalItems.length}
+                onLoadMore={() => void radicalsQuery.fetchNextPage()}
+              />
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }
