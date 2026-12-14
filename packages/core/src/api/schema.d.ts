@@ -2451,6 +2451,8 @@ export interface components {
              * @description Total stroke count
              */
             strokeCount: number;
+            /** @description Ordered KanjiVG SVG stroke path definitions on a 109x109 viewBox (empty when unavailable) */
+            strokePaths: string[];
             /** @description Key-value metadata tags */
             tags: components["schemas"]["KanjiTagDTO"][];
             /** @description All available translations keyed by locale */

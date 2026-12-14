@@ -43,11 +43,18 @@
   <link rel="stylesheet" href="../../../web/src/ui/LocaleSwitcher/LocaleSwitcher.css">
   <link rel="stylesheet" href="../../../web/src/ui/ThemeToggle/ThemeToggle.css">
   <link rel="stylesheet" href="../../../web/src/ui/Toast/Toast.css">
+  <link rel="stylesheet" href="../../../web/src/features/lexicon/StrokeOrderDiagram.css">
   <link rel="stylesheet" href="../../../web/src/styles/utilities.css">
 
   <!-- Handbook-only layout & Do/Don't counter-example rules -->
   <style>
     @layer utilities {
+      .guide-panel {
+        container: monograph / inline-size;
+        display: grid;
+        gap: var(--space-3);
+      }
+
       .guide-header-nav {
         display: flex;
         flex-wrap: wrap;
@@ -923,6 +930,58 @@
             <span class="chip">Course · Japanisch II · Lektion 6</span>
           </div>
         </div>
+      </div>
+
+      <!-- Kanji Step-by-Step Stroke Order Diagram (KanjiVG) -->
+      <div class="guide-panel">
+        <div class="stroke-order-head">
+          <h3>Kanji Stroke Order Diagram (<span lang="ja">木</span> · KanjiVG)</h3>
+          <a href="#boundary" class="stroke-credit-link" aria-label="KanjiVG stroke order attribution (CC BY-SA 3.0)">KanjiVG</a>
+        </div>
+        <ol class="stroke-order-grid" aria-label="Step-by-step stroke order for 木">
+          <li class="stroke-step-cell">
+            <span class="visually-hidden">Step 1 of 4</span>
+            <svg class="stroke-step-svg" viewBox="-2 -2 113 113" aria-hidden="true" focusable="false">
+              <line class="stroke-guide-line" x1="54.5" y1="4" x2="54.5" y2="105"></line>
+              <line class="stroke-guide-line" x1="4" y1="54.5" x2="105" y2="54.5"></line>
+              <path class="stroke-path-current" d="M19.75,38.11c2.5,0.64,5.38,0.55,8,0.29c13.38-1.28,34.75-3.4,50.88-4.16c2.65-0.13,5.25,0.01,7.87,0.52"></path>
+              <circle class="stroke-start-dot" cx="19.75" cy="38.11" r="3.4"></circle>
+            </svg>
+          </li>
+          <li class="stroke-step-cell">
+            <span class="visually-hidden">Step 2 of 4</span>
+            <svg class="stroke-step-svg" viewBox="-2 -2 113 113" aria-hidden="true" focusable="false">
+              <line class="stroke-guide-line" x1="54.5" y1="4" x2="54.5" y2="105"></line>
+              <line class="stroke-guide-line" x1="4" y1="54.5" x2="105" y2="54.5"></line>
+              <path class="stroke-path-prior" d="M19.75,38.11c2.5,0.64,5.38,0.55,8,0.29c13.38-1.28,34.75-3.4,50.88-4.16c2.65-0.13,5.25,0.01,7.87,0.52"></path>
+              <path class="stroke-path-current" d="M52.5,11.5c1.12,1.12,1.75,2.75,1.75,4.75c0,6.64,0,52.87,0,73.25"></path>
+              <circle class="stroke-start-dot" cx="52.5" cy="11.5" r="3.4"></circle>
+            </svg>
+          </li>
+          <li class="stroke-step-cell">
+            <span class="visually-hidden">Step 3 of 4</span>
+            <svg class="stroke-step-svg" viewBox="-2 -2 113 113" aria-hidden="true" focusable="false">
+              <line class="stroke-guide-line" x1="54.5" y1="4" x2="54.5" y2="105"></line>
+              <line class="stroke-guide-line" x1="4" y1="54.5" x2="105" y2="54.5"></line>
+              <path class="stroke-path-prior" d="M19.75,38.11c2.5,0.64,5.38,0.55,8,0.29c13.38-1.28,34.75-3.4,50.88-4.16c2.65-0.13,5.25,0.01,7.87,0.52"></path>
+              <path class="stroke-path-prior" d="M52.5,11.5c1.12,1.12,1.75,2.75,1.75,4.75c0,6.64,0,52.87,0,73.25"></path>
+              <path class="stroke-path-current" d="M51.75,38.25c0,1.25-0.81,2.67-1.62,4.08C43.12,54.5,28.88,69.62,16,77"></path>
+              <circle class="stroke-start-dot" cx="51.75" cy="38.25" r="3.4"></circle>
+            </svg>
+          </li>
+          <li class="stroke-step-cell">
+            <span class="visually-hidden">Step 4 of 4</span>
+            <svg class="stroke-step-svg" viewBox="-2 -2 113 113" aria-hidden="true" focusable="false">
+              <line class="stroke-guide-line" x1="54.5" y1="4" x2="54.5" y2="105"></line>
+              <line class="stroke-guide-line" x1="4" y1="54.5" x2="105" y2="54.5"></line>
+              <path class="stroke-path-prior" d="M19.75,38.11c2.5,0.64,5.38,0.55,8,0.29c13.38-1.28,34.75-3.4,50.88-4.16c2.65-0.13,5.25,0.01,7.87,0.52"></path>
+              <path class="stroke-path-prior" d="M52.5,11.5c1.12,1.12,1.75,2.75,1.75,4.75c0,6.64,0,52.87,0,73.25"></path>
+              <path class="stroke-path-prior" d="M51.75,38.25c0,1.25-0.81,2.67-1.62,4.08C43.12,54.5,28.88,69.62,16,77"></path>
+              <path class="stroke-path-current" d="M55.25,38.25c4.88,5.5,21.5,22.25,31.69,31.34c2.45,2.19,5.06,4.03,7.81,5.16"></path>
+              <circle class="stroke-start-dot" cx="55.25" cy="38.25" r="3.4"></circle>
+            </svg>
+          </li>
+        </ol>
       </div>
 
       <!-- Empty State with transparent illustration -->

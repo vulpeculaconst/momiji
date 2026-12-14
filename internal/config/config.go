@@ -26,6 +26,7 @@ const (
 	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
 	defaultJMdictURL        = ""
 	defaultKanjiDEURL       = ""
+	defaultKanjiVGURL       = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
 	defaultRegistrationMode = "invite"
 	defaultSessionTTL       = 30 * 24 * time.Hour
 	defaultSessionIdleTTL   = 14 * 24 * time.Hour
@@ -54,6 +55,7 @@ type SyncConfig struct {
 	KradfileURL            string
 	JMdictURL              string
 	KanjiDEURL             string
+	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
 }
 
@@ -100,6 +102,7 @@ type SyncCLIConfig struct {
 	KradfileURL            string
 	JMdictURL              string
 	KanjiDEURL             string
+	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
 	Force                  bool
 }
@@ -112,6 +115,7 @@ type syncSourceOptions struct {
 	KradfileURL            string
 	JMdictURL              string
 	KanjiDEURL             string
+	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
 
 	allowUnverifiedGlossesErr error
@@ -350,6 +354,10 @@ func ValidateCommonDBAndLog(dbPath, logLevel, logFormat *string) error {
 
 func loadSyncSourceDefaults() syncSourceOptions {
 	allowUnverified, allowUnverifiedErr := envBoolOrDefault("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", false)
+	kanjivgURL := defaultKanjiVGURL
+	if raw, ok := os.LookupEnv("MOMIJI_SYNC_KANJIVG_URL"); ok {
+		kanjivgURL = strings.TrimSpace(raw)
+	}
 	return syncSourceOptions{
 		Scope:                     envOrDefault("MOMIJI_SYNC_SCOPE", defaultSyncScope),
 		Mode:                      envOrDefault("MOMIJI_SYNC_MODE", defaultSyncMode),
@@ -358,6 +366,7 @@ func loadSyncSourceDefaults() syncSourceOptions {
 		KradfileURL:               envOrDefault("MOMIJI_SYNC_KRADFILE_URL", defaultKradfileURL),
 		JMdictURL:                 envOrDefault("MOMIJI_SYNC_JMDICT_URL", defaultJMdictURL),
 		KanjiDEURL:                envOrDefault("MOMIJI_SYNC_KANJI_DE_URL", defaultKanjiDEURL),
+		KanjiVGURL:                kanjivgURL,
 		AllowUnverifiedGlosses:    allowUnverified,
 		allowUnverifiedGlossesErr: allowUnverifiedErr,
 	}
@@ -371,6 +380,7 @@ func (o *syncSourceOptions) registerFlags(fs *flag.FlagSet, prefix string) {
 	fs.StringVar(&o.KradfileURL, prefix+"kradfile-url", o.KradfileURL, "HTTPS URL for kradfile.gz")
 	fs.StringVar(&o.JMdictURL, prefix+"jmdict-url", o.JMdictURL, "optional HTTPS URL for JMdict.gz (German gloss extraction)")
 	fs.StringVar(&o.KanjiDEURL, prefix+"kanji-de-url", o.KanjiDEURL, "optional HTTPS URL for kanji_glosses_de.json(.gz) overlay")
+	fs.StringVar(&o.KanjiVGURL, prefix+"kanjivg-url", o.KanjiVGURL, "optional HTTPS URL for KanjiVG stroke order archive (.zip or .xml.gz)")
 	fs.BoolVar(&o.AllowUnverifiedGlosses, prefix+"allow-unverified-glosses", o.AllowUnverifiedGlosses, "allow unverified German overlay entries during lexicon sync")
 }
 
@@ -398,6 +408,7 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 	o.KradfileURL = strings.TrimSpace(o.KradfileURL)
 	o.JMdictURL = strings.TrimSpace(o.JMdictURL)
 	o.KanjiDEURL = strings.TrimSpace(o.KanjiDEURL)
+	o.KanjiVGURL = strings.TrimSpace(o.KanjiVGURL)
 
 	if o.SourceDir == "" {
 		if err := validateHTTPSURL(o.KanjidicURL, "sync kanjidic url"); err != nil {
@@ -416,6 +427,11 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 				return err
 			}
 		}
+		if o.KanjiVGURL != "" {
+			if err := validateHTTPSURL(o.KanjiVGURL, "sync kanjivg url"); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
@@ -429,16 +445,20 @@ func (o syncSourceOptions) applyToSyncConfig(dst *SyncConfig) {
 	dst.KradfileURL = o.KradfileURL
 	dst.JMdictURL = o.JMdictURL
 	dst.KanjiDEURL = o.KanjiDEURL
+	dst.KanjiVGURL = o.KanjiVGURL
 	dst.AllowUnverifiedGlosses = o.AllowUnverifiedGlosses
 }
 
 func validateHTTPSURL(raw, fieldName string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("config: invalid %s %q: %w", fieldName, raw, err)
+		return fmt.Errorf("config: invalid %s: %w", fieldName, err)
+	}
+	if u.User != nil {
+		return fmt.Errorf("config: invalid %s %q (userinfo is not permitted)", fieldName, u.Redacted())
 	}
 	if u.Scheme != "https" || u.Host == "" || u.Hostname() == "" {
-		return fmt.Errorf("config: invalid %s %q (must use https scheme with non-empty host)", fieldName, raw)
+		return fmt.Errorf("config: invalid %s %q (must use https scheme with non-empty host)", fieldName, u.Redacted())
 	}
 	return nil
 }
@@ -632,6 +652,7 @@ func LoadSync(args []string) (SyncCLIConfig, error) {
 	cfg.KradfileURL = syncOpts.KradfileURL
 	cfg.JMdictURL = syncOpts.JMdictURL
 	cfg.KanjiDEURL = syncOpts.KanjiDEURL
+	cfg.KanjiVGURL = syncOpts.KanjiVGURL
 	cfg.AllowUnverifiedGlosses = syncOpts.AllowUnverifiedGlosses
 
 	return cfg, nil

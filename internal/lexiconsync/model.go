@@ -26,6 +26,8 @@ const (
 	SourceKeyJMdict = "jmdict"
 	// SourceKeyKanjiDEOverlay identifies an optional curated German kanji gloss overlay.
 	SourceKeyKanjiDEOverlay = "kanji_de_overlay"
+	// SourceKeyKanjiVG identifies the KanjiVG stroke order SVG dataset.
+	SourceKeyKanjiVG = "kanjivg"
 )
 
 // Scope selects which subset of kanji entries to import during synchronization.
@@ -109,6 +111,7 @@ type SyncResult struct {
 	KanjiUpdated         int
 	ComponentsLinked     int
 	GermanMeaningsLinked int
+	KanjiStrokesLinked   int
 	SkippedUnchanged     bool
 }
 
@@ -119,6 +122,7 @@ type SourceConfig struct {
 	KradfileURL            string
 	JMdictURL              string
 	KanjiDEURL             string
+	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
 	UserAgent              string
 }

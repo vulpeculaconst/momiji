@@ -141,6 +141,7 @@ type KanjiDetailDTO struct {
 	EtymologyNote    string                         `json:"etymologyNote" doc:"Locale-resolved etymology note"`
 	Translations     map[string]KanjiTranslationDTO `json:"translations" nullable:"false" doc:"All available translations keyed by locale"`
 	Tags             []KanjiTagDTO                  `json:"tags" nullable:"false" doc:"Key-value metadata tags"`
+	StrokePaths      []string                       `json:"strokePaths" nullable:"false" doc:"Ordered KanjiVG SVG stroke path definitions on a 109x109 viewBox (empty when unavailable)"`
 	UsedInKanjiCount int                            `json:"usedInKanjiCount" doc:"Number of other kanji using this kanji as a component"`
 	CreatedAt        time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
 	UpdatedAt        time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
@@ -502,6 +503,9 @@ func toKanjiDetailDTO(k Kanji) KanjiDetailDTO {
 		}
 	}
 
+	strokePaths := make([]string, 0, len(k.StrokePaths))
+	strokePaths = append(strokePaths, k.StrokePaths...)
+
 	return KanjiDetailDTO{
 		ID:               k.ID,
 		Character:        k.Character,
@@ -522,6 +526,7 @@ func toKanjiDetailDTO(k Kanji) KanjiDetailDTO {
 		EtymologyNote:    k.EtymologyNote,
 		Translations:     translations,
 		Tags:             toTagDTOs(k.Tags),
+		StrokePaths:      strokePaths,
 		UsedInKanjiCount: k.UsedInKanjiCount,
 		CreatedAt:        k.CreatedAt.UTC(),
 		UpdatedAt:        k.UpdatedAt.UTC(),

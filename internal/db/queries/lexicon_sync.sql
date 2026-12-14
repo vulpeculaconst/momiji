@@ -126,3 +126,14 @@ WHERE kanji_id = ? AND role = ?;
 -- name: InsertEntryTagIgnore :exec
 INSERT OR IGNORE INTO lexicon_entry_tags (entry_id, key, value)
 VALUES (?, ?, ?);
+
+-- name: InsertKanjiStrokeIgnore :exec
+INSERT OR IGNORE INTO kanji_strokes (kanji_id, stroke_index, svg_path)
+VALUES (?, ?, ?);
+
+-- name: DeleteKanjiStrokesForSync :execrows
+DELETE FROM kanji_strokes
+WHERE kanji_id = ?;
+
+-- name: DeleteAllKanjiStrokesForSync :execrows
+DELETE FROM kanji_strokes;

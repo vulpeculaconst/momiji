@@ -2134,3 +2134,99 @@ func TestKanjiMultiJLPTFilteringAndPagination(t *testing.T) {
 		}
 	}
 }
+
+func TestGetKanjiDetailStrokePaths(t *testing.T) {
+	handler, database := newKanjiTestServerWithPublicRead(t, true)
+	ctx := t.Context()
+
+	createRec := doJSONWithToken(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":   "木",
+		"strokeCount": 4,
+		"readings": []map[string]any{
+			{"type": "kun", "reading": "き", "isPrimary": true},
+		},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings": []map[string]any{
+					{"text": "tree", "isPrimary": true},
+				},
+			},
+		},
+	}, "curator-token")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/kanji = %d; body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created kanji.KanjiDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal created kanji: %v", err)
+	}
+	if created.StrokePaths == nil || len(created.StrokePaths) != 0 {
+		t.Fatalf("expected non-nil empty strokePaths before sync, got %#v", created.StrokePaths)
+	}
+
+	// Verify raw JSON emits "strokePaths":[] rather than null.
+	getEmptyRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+created.ID, nil)
+	if getEmptyRec.Code != http.StatusOK || !strings.Contains(getEmptyRec.Body.String(), `"strokePaths":[]`) {
+		t.Fatalf("GET detail empty strokePaths = %d %s", getEmptyRec.Code, getEmptyRec.Body.String())
+	}
+
+	// Seed kanji_strokes rows (insert out of order to verify ORDER BY stroke_index ASC).
+	entry, err := database.ReadQueries().GetLexiconEntryByPublicID(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetLexiconEntryByPublicID: %v", err)
+	}
+	wantPaths := []string{
+		"M19.75,38.11L86.5,34.76",
+		"M52.5,11.5V89.5",
+		"M51.75,38.25L16,77",
+		"M55.25,38.25L94.75,74.75",
+	}
+	for _, idx := range []int{4, 2, 1, 3} {
+		if err := database.WriteQueries().InsertKanjiStrokeIgnore(ctx, sqlcgen.InsertKanjiStrokeIgnoreParams{
+			KanjiID:     entry.ID,
+			StrokeIndex: int64(idx),
+			SvgPath:     wantPaths[idx-1],
+		}); err != nil {
+			t.Fatalf("InsertKanjiStrokeIgnore(%d): %v", idx, err)
+		}
+	}
+
+	getPopulatedRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+created.ID, nil)
+	if getPopulatedRec.Code != http.StatusOK {
+		t.Fatalf("GET detail with strokes = %d; body=%s", getPopulatedRec.Code, getPopulatedRec.Body.String())
+	}
+	var detail kanji.KanjiDetailDTO
+	if err := json.Unmarshal(getPopulatedRec.Body.Bytes(), &detail); err != nil {
+		t.Fatalf("unmarshal detail with strokes: %v", err)
+	}
+	if !slices.Equal(detail.StrokePaths, wantPaths) {
+		t.Fatalf("detail.StrokePaths = %v, want %v", detail.StrokePaths, wantPaths)
+	}
+
+	// Verify GET /api/v1/kanji list endpoint remains lean without strokePaths.
+	listRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?character="+url.QueryEscape("木"), nil)
+	if listRec.Code != http.StatusOK || strings.Contains(listRec.Body.String(), "strokePaths") {
+		t.Fatalf("GET list unexpectedly contained strokePaths or failed: %d %s", listRec.Code, listRec.Body.String())
+	}
+
+	// Verify PATCH preserves existing kanji_strokes and returns populated strokePaths.
+	patchRec := doJSONWithToken(t, handler, http.MethodPatch, "/api/v1/kanji/"+created.ID, map[string]any{
+		"jlptLevel": 5,
+	}, "curator-token")
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("PATCH /api/v1/kanji/%s = %d; body=%s", created.ID, patchRec.Code, patchRec.Body.String())
+	}
+	var patched kanji.KanjiDetailDTO
+	if err := json.Unmarshal(patchRec.Body.Bytes(), &patched); err != nil {
+		t.Fatalf("unmarshal patched kanji: %v", err)
+	}
+	if !slices.Equal(patched.StrokePaths, wantPaths) {
+		t.Fatalf("patched.StrokePaths = %v, want %v", patched.StrokePaths, wantPaths)
+	}
+
+	// Verify DELETE on a kanji with kanji_strokes succeeds with 204 (ON DELETE CASCADE, not 409).
+	delRec := doJSONWithToken(t, handler, http.MethodDelete, "/api/v1/kanji/"+created.ID, nil, "curator-token")
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /api/v1/kanji/%s = %d, want 204; body=%s", created.ID, delRec.Code, delRec.Body.String())
+	}
+}

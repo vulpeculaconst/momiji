@@ -50,14 +50,18 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 		t.Errorf("expected optional kanji_de_overlay to be absent when file does not exist")
 	}
 
-	// Add optional local JMdict and German overlay files.
+	// Add optional local JMdict, German overlay, and KanjiVG files.
 	jmdictBytes := []byte("<JMdict/>")
 	overlayBytes := []byte(`{"schemaVersion":1}`)
+	kanjivgBytes := []byte("PK\x03\x04dummy-zip")
 	if err := os.WriteFile(filepath.Join(dir, "JMdict"), jmdictBytes, 0o600); err != nil {
 		t.Fatalf("write JMdict: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "kanji_glosses_de.json"), overlayBytes, 0o600); err != nil {
 		t.Fatalf("write kanji_glosses_de.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kanjivg-20220427-main.zip"), kanjivgBytes, 0o600); err != nil {
+		t.Fatalf("write kanjivg-20220427-main.zip: %v", err)
 	}
 	gotWithOpt, err := loader.Load(t.Context(), SourceConfig{SourceDir: dir}, nil, false)
 	if err != nil {
@@ -68,6 +72,19 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 	}
 	if !bytes.Equal(gotWithOpt[SourceKeyKanjiDEOverlay].Data, overlayBytes) {
 		t.Errorf("unexpected local overlay data: %+v", gotWithOpt[SourceKeyKanjiDEOverlay])
+	}
+	if !bytes.Equal(gotWithOpt[SourceKeyKanjiVG].Data, kanjivgBytes) || gotWithOpt[SourceKeyKanjiVG].URL != "kanjivg-20220427-main.zip" {
+		t.Errorf("unexpected local kanjivg data: %+v", gotWithOpt[SourceKeyKanjiVG])
+	}
+
+	// Newer dated archive takes lexicographical precedence when multiple kanjivg-*-main.zip exist.
+	newerBytes := []byte("PK\x03\x04newer-zip")
+	if err := os.WriteFile(filepath.Join(dir, "kanjivg-20240101-main.zip"), newerBytes, 0o600); err != nil {
+		t.Fatalf("write newer kanjivg zip: %v", err)
+	}
+	gotNewer, err := loader.Load(t.Context(), SourceConfig{SourceDir: dir}, nil, false)
+	if err != nil || !bytes.Equal(gotNewer[SourceKeyKanjiVG].Data, newerBytes) || gotNewer[SourceKeyKanjiVG].URL != "kanjivg-20240101-main.zip" {
+		t.Fatalf("expected newest dated kanjivg archive, got (%+v, %v)", gotNewer[SourceKeyKanjiVG], err)
 	}
 }
 
@@ -136,6 +153,13 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 		case "/overlay.json":
 			w.Header().Set("ETag", `"etag-ov"`)
 			_, _ = w.Write([]byte(`{"schemaVersion":1,"entries":[]}`))
+		case "/kanjivg-main.zip":
+			if r.Header.Get("If-None-Match") == `"etag-kvg"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"etag-kvg"`)
+			_, _ = w.Write([]byte("PK\x03\x04kvg-zip"))
 		case "/huge.gz":
 			w.WriteHeader(http.StatusOK)
 			chunk := bytes.Repeat([]byte("x"), 1<<20)
@@ -222,10 +246,11 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 		t.Errorf("expected download size limit error, got %v", err)
 	}
 
-	// Optional remote JMdict and overlay URLs
+	// Optional remote JMdict, overlay, and KanjiVG URLs
 	optCfg := cfg
 	optCfg.JMdictURL = srv.URL + "/jmdict.gz"
 	optCfg.KanjiDEURL = srv.URL + "/overlay.json"
+	optCfg.KanjiVGURL = srv.URL + "/kanjivg-main.zip"
 	withOpt, err := loader.Load(t.Context(), optCfg, nil, false)
 	if err != nil {
 		t.Fatalf("remote Load with optional sources failed: %v", err)
@@ -236,16 +261,23 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 	if string(withOpt[SourceKeyKanjiDEOverlay].Data) != `{"schemaVersion":1,"entries":[]}` {
 		t.Errorf("unexpected optional overlay result: %+v", withOpt[SourceKeyKanjiDEOverlay])
 	}
+	if string(withOpt[SourceKeyKanjiVG].Data) != "PK\x03\x04kvg-zip" || withOpt[SourceKeyKanjiVG].ETag != `"etag-kvg"` {
+		t.Errorf("unexpected remote kanjivg result: %+v", withOpt[SourceKeyKanjiVG])
+	}
 
 	prevOpt := map[string]CachedSource{
-		SourceKeyJMdict: {Key: SourceKeyJMdict, ETag: `"etag-jm"`, SHA256: withOpt[SourceKeyJMdict].SHA256},
+		SourceKeyJMdict:  {Key: SourceKeyJMdict, ETag: `"etag-jm"`, SHA256: withOpt[SourceKeyJMdict].SHA256},
+		SourceKeyKanjiVG: {Key: SourceKeyKanjiVG, ETag: `"etag-kvg"`, SHA256: withOpt[SourceKeyKanjiVG].SHA256},
 	}
 	withOpt304, err := loader.Load(t.Context(), optCfg, prevOpt, false)
 	if err != nil {
-		t.Fatalf("remote Load conditional optional jmdict failed: %v", err)
+		t.Fatalf("remote Load conditional optional jmdict/kanjivg failed: %v", err)
 	}
 	if !withOpt304[SourceKeyJMdict].NotModified || withOpt304[SourceKeyJMdict].SHA256 != prevOpt[SourceKeyJMdict].SHA256 {
 		t.Errorf("expected optional jmdict NotModified=true, got %+v", withOpt304[SourceKeyJMdict])
+	}
+	if !withOpt304[SourceKeyKanjiVG].NotModified || withOpt304[SourceKeyKanjiVG].SHA256 != prevOpt[SourceKeyKanjiVG].SHA256 {
+		t.Errorf("expected kanjivg NotModified=true, got %+v", withOpt304[SourceKeyKanjiVG])
 	}
 }
 
@@ -274,6 +306,37 @@ func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
 	}, nil, false)
 	if err == nil {
 		t.Fatalf("expected error rejecting http:// jmdict URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		KanjiVGURL:  "http://example.com/kanjivg.zip",
+	}, nil, false)
+	if err == nil {
+		t.Fatalf("expected error rejecting http:// kanjivg URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		KanjiVGURL:  "https://user:secret@example.com/kanjivg.zip",
+	}, nil, false)
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("expected userinfo rejection without leaking secret, got %v", err)
+	}
+
+	// Verify CheckRedirect enforces HTTPS downgrade rejection even when caller provided CheckRedirect.
+	customClient := &http.Client{
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return nil
+		},
+	}
+	guardedLoader := NewHTTPSourceLoader(customClient)
+	eff := guardedLoader.effectiveClient()
+	downgradeReq, _ := http.NewRequest(http.MethodGet, "http://downgrade.example/kanjivg.zip", nil)
+	if err := eff.CheckRedirect(downgradeReq, []*http.Request{downgradeReq}); err == nil {
+		t.Fatalf("expected CheckRedirect to reject https->http downgrade")
 	}
 
 	_, err = loader.Load(context.Background(), SourceConfig{

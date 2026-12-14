@@ -977,3 +977,9 @@ WHERE
               AND (CAST(sqlc.narg('tag_value') AS TEXT) IS NULL OR let.value = CAST(sqlc.narg('tag_value') AS TEXT))
         )
     );
+
+-- name: ListKanjiStrokes :many
+SELECT stroke_index, svg_path
+FROM kanji_strokes
+WHERE kanji_id = ?
+ORDER BY stroke_index ASC;

@@ -205,7 +205,7 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 8 ||
+	if len(applied) != 9 ||
 		applied[0] != "00002_init_lexicon.sql" ||
 		applied[1] != "00003_init_jobs.sql" ||
 		applied[2] != "00004_lexicon_sync_sources.sql" ||
@@ -213,8 +213,9 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 		applied[4] != "00006_init_overlays_collections.sql" ||
 		applied[5] != "00007_init_lexicon_fts.sql" ||
 		applied[6] != "00008_lexicon_sync_german_sources.sql" ||
-		applied[7] != "00009_unify_collections_and_overlays.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql 00005_init_users_auth.sql 00006_init_overlays_collections.sql 00007_init_lexicon_fts.sql 00008_lexicon_sync_german_sources.sql 00009_unify_collections_and_overlays.sql]", applied)
+		applied[7] != "00009_unify_collections_and_overlays.sql" ||
+		applied[8] != "00010_kanji_stroke_order.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002_init_lexicon.sql 00003_init_jobs.sql 00004_lexicon_sync_sources.sql 00005_init_users_auth.sql 00006_init_overlays_collections.sql 00007_init_lexicon_fts.sql 00008_lexicon_sync_german_sources.sql 00009_unify_collections_and_overlays.sql 00010_kanji_stroke_order.sql]", applied)
 	}
 }
 

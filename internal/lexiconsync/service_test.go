@@ -814,13 +814,18 @@ func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
 type staticLoader struct {
 	kanjidic []byte
 	kradfile []byte
+	kanjivg  []byte
 }
 
 func (l staticLoader) Load(_ context.Context, _ SourceConfig, _ map[string]CachedSource, _ bool) (map[string]FetchedSource, error) {
-	return map[string]FetchedSource{
+	out := map[string]FetchedSource{
 		SourceKeyKanjidic2: {Key: SourceKeyKanjidic2, URL: "local://kanjidic2.xml", SHA256: sha256Hex(l.kanjidic), Data: l.kanjidic},
 		SourceKeyKradfile:  {Key: SourceKeyKradfile, URL: "local://kradfile", SHA256: sha256Hex(l.kradfile), Data: l.kradfile},
-	}, nil
+	}
+	if len(l.kanjivg) > 0 {
+		out[SourceKeyKanjiVG] = FetchedSource{Key: SourceKeyKanjiVG, URL: "local://kanjivg.xml", SHA256: sha256Hex(l.kanjivg), Data: l.kanjivg}
+	}
+	return out, nil
 }
 
 func TestService_KanjiBatchingOver250AndValidation(t *testing.T) {
@@ -1261,5 +1266,162 @@ func TestService_GermanJMdictAndOverlaySyncAndAttributions(t *testing.T) {
 		if a.Key == SourceKeyKanjiDEOverlay {
 			t.Fatalf("expected kanji_de_overlay removed after overwrite without overlay file: %+v", a)
 		}
+	}
+}
+
+func TestService_SyncKanjiVGStrokesAndAttributions(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	srcDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(srcDir, "kanjidic2.xml.gz"), gzipBytes(t, []byte(syncSampleKANJIDIC2XML)), 0o600); err != nil {
+		t.Fatalf("write kanjidic2: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "kradfile.gz"), gzipBytes(t, encodeEUCJP(t, syncSampleKRADFILE)), 0o600); err != nil {
+		t.Fatalf("write kradfile: %v", err)
+	}
+	waterSVG := `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="109" height="109" viewBox="0 0 109 109">
+<g id="kvg:StrokePaths_06c34">
+	<path d="M52.77,15.08c1.08,1.08,1.67,2.49,1.76,5.52c0.4,14.55-0.26,62.16-0.26,67.12c0,9.78-7.52,0.03-9.02-1.22"/>
+	<path d="M17.5,45.25c1.75,0.62,3.7,0.8,5.25,0.5c3.75-0.75,14.34-4.05,16.84-5.05s4.62,0.77,3.75,3c-4,10.25-15.84,27.3-27.84,35.55"/>
+	<path d="M81.22,29c0.16,0.98-0.21,2.24-0.83,2.99c-5.64,6.76-12.77,13.64-24.14,19.26"/>
+	<path d="M56.25,46.75c8.49,9.62,21.48,22.14,30.69,28.88c2.65,1.94,5.42,3.62,8.56,4.62"/>
+</g>
+</svg>`
+	kanjivgZip := buildTestZip(t, map[string][]byte{
+		"kanji/06c34.svg":        []byte(waterSVG),
+		"kanji/06c34-Kaisho.svg": []byte(`<svg><g id="kvg:StrokePaths_06c34-Kaisho"><path d="M1,1L2,2"/></g></svg>`),
+	})
+	if err := os.WriteFile(filepath.Join(srcDir, "kanjivg-20220427-main.zip"), kanjivgZip, 0o600); err != nil {
+		t.Fatalf("write kanjivg zip: %v", err)
+	}
+
+	svc := NewService(database, runner, SourceConfig{SourceDir: srcDir}, &HTTPSourceLoader{}, nil)
+	run1, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("initial kanjivg sync: %v", err)
+	}
+	var res1 syncResultWire
+	if err := json.Unmarshal([]byte(run1.ResultJSON), &res1); err != nil {
+		t.Fatalf("unmarshal res1: %v", err)
+	}
+	if res1.KanjiStrokesLinked != 1 {
+		t.Fatalf("KanjiStrokesLinked = %d, want 1", res1.KanjiStrokesLinked)
+	}
+
+	rq := database.ReadQueries()
+	allKanji, err := rq.ListAllKanjiCharIDs(ctx)
+	if err != nil {
+		t.Fatalf("ListAllKanjiCharIDs: %v", err)
+	}
+	var waterID int64
+	for _, k := range allKanji {
+		if k.Character == "水" {
+			waterID = k.ID
+		}
+	}
+	strokes, err := rq.ListKanjiStrokes(ctx, waterID)
+	if err != nil {
+		t.Fatalf("ListKanjiStrokes: %v", err)
+	}
+	if len(strokes) != 4 || strokes[0].StrokeIndex != 1 || strokes[3].StrokeIndex != 4 {
+		t.Fatalf("unexpected strokes for 水: %+v", strokes)
+	}
+	if strokes[0].SvgPath != "M52.77,15.08c1.08,1.08,1.67,2.49,1.76,5.52c0.4,14.55-0.26,62.16-0.26,67.12c0,9.78-7.52,0.03-9.02-1.22" {
+		t.Fatalf("unexpected stroke 1 SvgPath: %q", strokes[0].SvgPath)
+	}
+
+	attrs, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions: %v", err)
+	}
+	var foundKVG bool
+	for _, a := range attrs {
+		if a.Key == SourceKeyKanjiVG {
+			foundKVG = true
+			if !a.Active || a.SyncedAt == nil || a.License != "CC BY-SA 3.0" || a.Holder != "Ulrich Apel" {
+				t.Fatalf("unexpected kanjivg attribution: %+v", a)
+			}
+		}
+	}
+	if !foundKVG {
+		t.Fatalf("kanjivg attribution missing from %+v", attrs)
+	}
+
+	// Repeat sync short-circuits when kanjivg archive is unchanged.
+	run2, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("repeat kanjivg sync: %v", err)
+	}
+	var res2 syncResultWire
+	if err := json.Unmarshal([]byte(run2.ResultJSON), &res2); err != nil {
+		t.Fatalf("unmarshal res2: %v", err)
+	}
+	if !res2.SkippedUnchanged {
+		t.Fatalf("expected unchanged kanjivg sync to short-circuit, got %+v", res2)
+	}
+
+	// Updating KanjiVG archive in MergeModeMerge invalidates short-circuit and replaces stale strokes (4 -> 2).
+	updatedSVG := `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"><g id="kvg:StrokePaths_06c34">
+	<path d="M50,15L50,90"/>
+	<path d="M20,45L80,45"/>
+</g></svg>`
+	if err := os.WriteFile(filepath.Join(srcDir, "kanjivg-20220427-main.zip"), buildTestZip(t, map[string][]byte{"kanji/06c34.svg": []byte(updatedSVG)}), 0o600); err != nil {
+		t.Fatalf("write updated kanjivg zip: %v", err)
+	}
+	runUpdated, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("updated kanjivg merge sync: %v", err)
+	}
+	var resUpdated syncResultWire
+	if err := json.Unmarshal([]byte(runUpdated.ResultJSON), &resUpdated); err != nil {
+		t.Fatalf("unmarshal resUpdated: %v", err)
+	}
+	if resUpdated.SkippedUnchanged || resUpdated.KanjiStrokesLinked != 1 {
+		t.Fatalf("expected updated kanjivg re-sync, got %+v", resUpdated)
+	}
+	strokesUpdated, err := rq.ListKanjiStrokes(ctx, waterID)
+	if err != nil || len(strokesUpdated) != 2 || strokesUpdated[0].SvgPath != "M50,15L50,90" {
+		t.Fatalf("expected replaced 2 strokes for 水, got (%+v, %v)", strokesUpdated, err)
+	}
+
+	// Removing kanjivg and running MergeModeOverwrite marks kanjivg inactive AND clears kanji_strokes.
+	if err := os.Remove(filepath.Join(srcDir, "kanjivg-20220427-main.zip")); err != nil {
+		t.Fatalf("remove kanjivg zip: %v", err)
+	}
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeOverwrite}); err != nil {
+		t.Fatalf("overwrite sync without kanjivg: %v", err)
+	}
+	strokesCleared, err := rq.ListKanjiStrokes(ctx, waterID)
+	if err != nil || len(strokesCleared) != 0 {
+		t.Fatalf("expected kanji_strokes cleared on overwrite without kanjivg, got (%+v, %v)", strokesCleared, err)
+	}
+	attrsAfter, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions after removal: %v", err)
+	}
+	for _, a := range attrsAfter {
+		if a.Key == SourceKeyKanjiVG && a.Active {
+			t.Fatalf("expected kanjivg inactive after overwrite without archive: %+v", a)
+		}
+	}
+
+	// Newly adding KanjiVG back to an already-synced DB invalidates short-circuit and re-populates strokes.
+	if err := os.WriteFile(filepath.Join(srcDir, "kanjivg-20220427-main.zip"), kanjivgZip, 0o600); err != nil {
+		t.Fatalf("restore kanjivg zip: %v", err)
+	}
+	runReadded, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("re-added kanjivg merge sync: %v", err)
+	}
+	var resReadded syncResultWire
+	if err := json.Unmarshal([]byte(runReadded.ResultJSON), &resReadded); err != nil {
+		t.Fatalf("unmarshal resReadded: %v", err)
+	}
+	if resReadded.SkippedUnchanged || resReadded.KanjiStrokesLinked != 1 {
+		t.Fatalf("expected newly added kanjivg to invalidate short-circuit, got %+v", resReadded)
 	}
 }

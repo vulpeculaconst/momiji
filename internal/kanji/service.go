@@ -747,6 +747,15 @@ func (s *Service) getWithQueries(ctx context.Context, q *sqlcgen.Queries, public
 		tags = append(tags, Tag{Key: tr.Key, Value: tr.Value})
 	}
 
+	strokeRows, err := q.ListKanjiStrokes(ctx, row.ID)
+	if err != nil {
+		return Kanji{}, fmt.Errorf("list kanji strokes: %w", err)
+	}
+	strokePaths := make([]string, 0, len(strokeRows))
+	for _, sr := range strokeRows {
+		strokePaths = append(strokePaths, sr.SvgPath)
+	}
+
 	usedCount, err := q.CountKanjiUsedAsComponent(ctx, row.ID)
 	if err != nil {
 		return Kanji{}, fmt.Errorf("count kanji used as component: %w", err)
@@ -772,6 +781,7 @@ func (s *Service) getWithQueries(ctx context.Context, q *sqlcgen.Queries, public
 		EtymologyNote:    etymologyNote,
 		Translations:     translations,
 		Tags:             tags,
+		StrokePaths:      strokePaths,
 		UsedInKanjiCount: int(usedCount),
 		CreatedAt:        time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt:        time.Unix(row.UpdatedAt, 0).UTC(),

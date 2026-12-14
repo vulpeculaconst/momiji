@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +21,11 @@ func clearSyncEnv(t *testing.T) {
 		"MOMIJI_SYNC_KRADFILE_URL",
 		"MOMIJI_SYNC_JMDICT_URL",
 		"MOMIJI_SYNC_KANJI_DE_URL",
+		"MOMIJI_SYNC_KANJIVG_URL",
 		"MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES",
 	} {
 		t.Setenv(key, "")
+		_ = os.Unsetenv(key)
 	}
 }
 
@@ -98,6 +101,9 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	}
 	if cfg.Sync.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
 		t.Errorf("default Sync.KradfileURL = %q", cfg.Sync.KradfileURL)
+	}
+	if cfg.Sync.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
+		t.Errorf("default Sync.KanjiVGURL = %q", cfg.Sync.KanjiVGURL)
 	}
 	if cfg.Sync.JMdictURL != "" || cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
 		t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg.Sync)
@@ -305,8 +311,25 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 				if _, err := config.Load([]string{"--sync-kanji-de-url", u}); err == nil {
 					t.Errorf("expected error for kanji-de URL %q when SourceDir is empty", u)
 				}
+				if _, err := config.Load([]string{"--sync-kanjivg-url", u}); err == nil {
+					t.Errorf("expected error for kanjivg URL %q when SourceDir is empty", u)
+				}
 			}
 		}
+
+		// Userinfo in HTTPS URL is rejected and redacted in error message.
+		_, userinfoErr := config.Load([]string{"--sync-kanjivg-url", "https://user:secret@example.com/kvg.zip"})
+		if userinfoErr == nil || strings.Contains(userinfoErr.Error(), "secret") {
+			t.Errorf("expected userinfo rejection without leaking secret, got %v", userinfoErr)
+		}
+
+		// Explicit empty MOMIJI_SYNC_KANJIVG_URL="" disables KanjiVG remote sync.
+		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "")
+		optOutCfg, err := config.Load(nil)
+		if err != nil || optOutCfg.Sync.KanjiVGURL != "" {
+			t.Errorf("MOMIJI_SYNC_KANJIVG_URL=\"\" got (%q, %v), want empty opt-out", optOutCfg.Sync.KanjiVGURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_KANJIVG_URL")
 
 		// Local SourceDir bypasses HTTPS URL requirement.
 		cfg, err := config.Load([]string{
@@ -371,6 +394,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if cfg.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
 			t.Errorf("KradfileURL = %q", cfg.KradfileURL)
 		}
+		if cfg.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
+			t.Errorf("KanjiVGURL = %q", cfg.KanjiVGURL)
+		}
 		if cfg.JMdictURL != "" || cfg.KanjiDEURL != "" || cfg.AllowUnverifiedGlosses {
 			t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg)
 		}
@@ -393,6 +419,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		t.Setenv("MOMIJI_SYNC_KRADFILE_URL", "https://env.example/krad.gz")
 		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "https://env.example/JMdict.gz")
 		t.Setenv("MOMIJI_SYNC_KANJI_DE_URL", "https://env.example/de.json")
+		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "https://env.example/kanjivg.zip")
 		t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "true")
 
 		envCfg, err := config.LoadSync(nil)
@@ -405,8 +432,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if envCfg.Scope != "joyo" || envCfg.Mode != "overwrite" || envCfg.SourceDir != "/tmp/src" {
 			t.Errorf("unexpected env sync config: %+v", envCfg)
 		}
-		if envCfg.JMdictURL != "https://env.example/JMdict.gz" || envCfg.KanjiDEURL != "https://env.example/de.json" || !envCfg.AllowUnverifiedGlosses {
-			t.Errorf("unexpected env German sync config: %+v", envCfg)
+		if envCfg.JMdictURL != "https://env.example/JMdict.gz" || envCfg.KanjiDEURL != "https://env.example/de.json" ||
+			envCfg.KanjiVGURL != "https://env.example/kanjivg.zip" || !envCfg.AllowUnverifiedGlosses {
+			t.Errorf("unexpected env German/KanjiVG sync config: %+v", envCfg)
 		}
 
 		flagCfg, err := config.LoadSync([]string{
@@ -420,6 +448,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			"--kradfile-url", "https://flag.example/krad.gz",
 			"--jmdict-url", "https://flag.example/JMdict.gz",
 			"--kanji-de-url", "https://flag.example/de.json.gz",
+			"--kanjivg-url", "https://flag.example/kanjivg-main.zip",
 			"--allow-unverified-glosses=false",
 			"--force",
 		})
@@ -433,7 +462,8 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			t.Errorf("unexpected flag sync config: %+v", flagCfg)
 		}
 		if flagCfg.KanjidicURL != "https://flag.example/k.xml.gz" || flagCfg.KradfileURL != "https://flag.example/krad.gz" ||
-			flagCfg.JMdictURL != "https://flag.example/JMdict.gz" || flagCfg.KanjiDEURL != "https://flag.example/de.json.gz" || flagCfg.AllowUnverifiedGlosses {
+			flagCfg.JMdictURL != "https://flag.example/JMdict.gz" || flagCfg.KanjiDEURL != "https://flag.example/de.json.gz" ||
+			flagCfg.KanjiVGURL != "https://flag.example/kanjivg-main.zip" || flagCfg.AllowUnverifiedGlosses {
 			t.Errorf("unexpected flag URLs/flags: %+v", flagCfg)
 		}
 	})
@@ -454,12 +484,22 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			{"--kradfile-url", "file:///etc/passwd"},
 			{"--jmdict-url", "http://example.com/JMdict.gz"},
 			{"--kanji-de-url", "http://example.com/de.json"},
+			{"--kanjivg-url", "http://example.com/kanjivg.zip"},
+			{"--kanjivg-url", "file:///etc/passwd"},
+			{"--kanjivg-url", "https://user:secret@example.com/kanjivg.zip"},
 		}
 		for _, args := range invalidArgs {
 			if _, err := config.LoadSync(args); err == nil {
 				t.Errorf("config.LoadSync(%v) succeeded, want error", args)
 			}
 		}
+
+		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "")
+		optOutSync, err := config.LoadSync(nil)
+		if err != nil || optOutSync.KanjiVGURL != "" {
+			t.Errorf("LoadSync with MOMIJI_SYNC_KANJIVG_URL=\"\" got (%q, %v), want empty opt-out", optOutSync.KanjiVGURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_KANJIVG_URL")
 
 		localCfg, err := config.LoadSync([]string{
 			"--source-dir", " /opt/lexicon ",

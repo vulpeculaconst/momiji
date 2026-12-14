@@ -2348,6 +2348,11 @@ components:
           description: Total stroke count
           format: int64
           type: integer
+        strokePaths:
+          description: Ordered KanjiVG SVG stroke path definitions on a 109x109 viewBox (empty when unavailable)
+          items:
+            type: string
+          type: array
         tags:
           description: Key-value metadata tags
           items:
@@ -2381,6 +2386,7 @@ components:
         - etymologyNote
         - translations
         - tags
+        - strokePaths
         - usedInKanjiCount
         - createdAt
         - updatedAt

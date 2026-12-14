@@ -201,10 +201,10 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	if err := json.Unmarshal(attrRec.Body.Bytes(), &beforeAttr); err != nil {
 		t.Fatalf("unmarshal attributions before sync: %v", err)
 	}
-	if beforeAttr.Total != 4 || len(beforeAttr.Items) != 4 {
-		t.Fatalf("expected 4 attributions, got %+v", beforeAttr)
+	if beforeAttr.Total != 5 || len(beforeAttr.Items) != 5 {
+		t.Fatalf("expected 5 attributions, got %+v", beforeAttr)
 	}
-	byKey := make(map[string]AttributionDTO, 4)
+	byKey := make(map[string]AttributionDTO, 5)
 	for _, item := range beforeAttr.Items {
 		byKey[item.Key] = item
 	}
@@ -219,6 +219,9 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	}
 	if byKey[SourceKeyJMdict].Active || byKey[SourceKeyJMdict].SyncedAt != nil || byKey[SourceKeyJMdict].License != "CC BY-SA 4.0" {
 		t.Fatalf("unexpected jmdict attribution before sync: %+v", byKey[SourceKeyJMdict])
+	}
+	if byKey[SourceKeyKanjiVG].Active || byKey[SourceKeyKanjiVG].SyncedAt != nil || byKey[SourceKeyKanjiVG].License != "CC BY-SA 3.0" || byKey[SourceKeyKanjiVG].Holder != "Ulrich Apel" {
+		t.Fatalf("unexpected kanjivg attribution before sync: %+v", byKey[SourceKeyKanjiVG])
 	}
 
 	// 2. POST /api/v1/lexicon/sync -> 202 Accepted + Location: /api/v1/jobs/{jobId}.
@@ -306,14 +309,55 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 		t.Fatalf("unmarshal attributions after sync: %v", err)
 	}
 	for _, item := range afterAttr.Items {
-		if item.Key == SourceKeyJMdict {
+		if item.Key == SourceKeyJMdict || item.Key == SourceKeyKanjiVG {
 			if item.Active || item.SyncedAt != nil {
-				t.Fatalf("expected opt-in jmdict to stay inactive when not synced: %+v", item)
+				t.Fatalf("expected unsynced %s to stay inactive when not synced: %+v", item.Key, item)
 			}
 			continue
 		}
 		if !item.Active || item.SyncedAt == nil || item.SyncedAt.IsZero() {
 			t.Fatalf("expected active attribution with SyncedAt after sync: %+v", item)
 		}
+	}
+
+	// 5. Sync with KanjiVG present activates kanjivg attribution with full CC BY-SA 3.0 metadata over HTTP.
+	kvgLoader := staticLoader{
+		kanjidic: []byte(syncSampleKANJIDIC2XML),
+		kradfile: encodeEUCJP(t, syncSampleKRADFILE),
+		kanjivg:  []byte(`<kanjivg><kanji id="kvg:kanji_06c34"><g id="kvg:StrokePaths_06c34"><path d="M52,15L52,88"/></g></kanji></kanjivg>`),
+	}
+	kvgSvc := NewService(database, runner, SourceConfig{
+		KanjidicURL: "https://example.test/kanjidic2.xml.gz",
+		KradfileURL: "https://example.test/kradfile.gz",
+		KanjiVGURL:  "https://example.test/kanjivg-main.zip",
+	}, kvgLoader, nil)
+	if _, err := kvgSvc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge}); err != nil {
+		t.Fatalf("sync with kanjivg: %v", err)
+	}
+	kvgHandler := newLexiconSyncTestServer(t, kvgSvc, true)
+	kvgReq := httptest.NewRequest(http.MethodGet, "/api/v1/lexicon/attributions", nil)
+	kvgRec := httptest.NewRecorder()
+	kvgHandler.ServeHTTP(kvgRec, kvgReq)
+	if kvgRec.Code != http.StatusOK {
+		t.Fatalf("GET attributions with kanjivg = %d", kvgRec.Code)
+	}
+	var kvgAttrs AttributionListDTO
+	if err := json.Unmarshal(kvgRec.Body.Bytes(), &kvgAttrs); err != nil {
+		t.Fatalf("unmarshal kvgAttrs: %v", err)
+	}
+	var activeKVG *AttributionDTO
+	for i := range kvgAttrs.Items {
+		if kvgAttrs.Items[i].Key == SourceKeyKanjiVG {
+			activeKVG = &kvgAttrs.Items[i]
+			break
+		}
+	}
+	if activeKVG == nil || !activeKVG.Active || activeKVG.SyncedAt == nil ||
+		activeKVG.License != "CC BY-SA 3.0" ||
+		activeKVG.LicenseURL != "https://creativecommons.org/licenses/by-sa/3.0/" ||
+		activeKVG.SourceURL != "https://kanjivg.tagaini.net/" ||
+		!strings.Contains(activeKVG.Notice, "Ulrich Apel") ||
+		len(activeKVG.Adaptations) < 3 {
+		t.Fatalf("unexpected active HTTP kanjivg attribution: %+v", activeKVG)
 	}
 }

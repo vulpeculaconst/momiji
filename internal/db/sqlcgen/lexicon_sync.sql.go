@@ -34,6 +34,18 @@ func (q *Queries) CountRadicalsTotal(ctx context.Context) (int64, error) {
 	return total, err
 }
 
+const deleteAllKanjiStrokesForSync = `-- name: DeleteAllKanjiStrokesForSync :execrows
+DELETE FROM kanji_strokes
+`
+
+func (q *Queries) DeleteAllKanjiStrokesForSync(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAllKanjiStrokesForSync)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteKanjiComponentsByRole = `-- name: DeleteKanjiComponentsByRole :execrows
 DELETE FROM kanji_components
 WHERE kanji_id = ? AND role = ?
@@ -77,6 +89,19 @@ WHERE kanji_id = ?
 
 func (q *Queries) DeleteKanjiReadingsForSync(ctx context.Context, kanjiID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteKanjiReadingsForSync, kanjiID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteKanjiStrokesForSync = `-- name: DeleteKanjiStrokesForSync :execrows
+DELETE FROM kanji_strokes
+WHERE kanji_id = ?
+`
+
+func (q *Queries) DeleteKanjiStrokesForSync(ctx context.Context, kanjiID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteKanjiStrokesForSync, kanjiID)
 	if err != nil {
 		return 0, err
 	}
@@ -225,6 +250,22 @@ func (q *Queries) InsertKanjiReadingIgnore(ctx context.Context, arg InsertKanjiR
 		arg.IsJoyo,
 		arg.SortOrder,
 	)
+	return err
+}
+
+const insertKanjiStrokeIgnore = `-- name: InsertKanjiStrokeIgnore :exec
+INSERT OR IGNORE INTO kanji_strokes (kanji_id, stroke_index, svg_path)
+VALUES (?, ?, ?)
+`
+
+type InsertKanjiStrokeIgnoreParams struct {
+	KanjiID     int64
+	StrokeIndex int64
+	SvgPath     string
+}
+
+func (q *Queries) InsertKanjiStrokeIgnore(ctx context.Context, arg InsertKanjiStrokeIgnoreParams) error {
+	_, err := q.db.ExecContext(ctx, insertKanjiStrokeIgnore, arg.KanjiID, arg.StrokeIndex, arg.SvgPath)
 	return err
 }
 

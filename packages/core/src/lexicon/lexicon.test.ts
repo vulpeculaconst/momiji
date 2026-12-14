@@ -33,6 +33,7 @@ import {
   parseLexiconAllFilters,
   parseLexiconScope,
   parseRadicalFilters,
+  parseSvgPathStartPoint,
   RADICAL_POSITIONS,
   RADICAL_SORT_OPTIONS,
   RIKU_SHO_TYPES,
@@ -679,5 +680,37 @@ describe("lexicon scope and URL helpers", () => {
         ["maxStrokes", "8"],
       ]),
     ).toBe("/lexicon?kind=radical&q=water");
+  });
+
+  it("extracts leading M/m start coordinates from KanjiVG SVG paths", () => {
+    expect(parseSvgPathStartPoint("M19.75,38.11c2.5,0.64,5.38,0.55,8,0.29")).toEqual({
+      x: 19.75,
+      y: 38.11,
+    });
+    expect(parseSvgPathStartPoint("  m 52.5 14.25 L 52.5 89.5")).toEqual({
+      x: 52.5,
+      y: 14.25,
+    });
+    expect(parseSvgPathStartPoint("M.5-10.25L20,30")).toEqual({
+      x: 0.5,
+      y: -10.25,
+    });
+    expect(parseSvgPathStartPoint("M1.5e1,2.5e1L30,40")).toEqual({
+      x: 15,
+      y: 25,
+    });
+    expect(parseSvgPathStartPoint("M10.5.25L20,30")).toEqual({
+      x: 10.5,
+      y: 0.25,
+    });
+    expect(parseSvgPathStartPoint("M.5.5")).toEqual({ x: 0.5, y: 0.5 });
+    expect(parseSvgPathStartPoint("M+10\n+20")).toEqual({ x: 10, y: 20 });
+    expect(parseSvgPathStartPoint("M1e999,20")).toBeNull();
+    expect(parseSvgPathStartPoint("M10,,20")).toBeNull();
+    expect(parseSvgPathStartPoint("M,20")).toBeNull();
+    expect(parseSvgPathStartPoint("   ")).toBeNull();
+    expect(parseSvgPathStartPoint("L10,10")).toBeNull();
+    expect(parseSvgPathStartPoint("M10")).toBeNull();
+    expect(parseSvgPathStartPoint("")).toBeNull();
   });
 });

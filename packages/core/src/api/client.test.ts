@@ -116,6 +116,7 @@ const sampleKanjiDetail: KanjiDetail = {
     },
   },
   usedInKanjiCount: 0,
+  strokePaths: [],
 };
 
 const sampleRadicalItem: RadicalListItem = {

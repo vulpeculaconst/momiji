@@ -166,6 +166,12 @@ type KanjiReading struct {
 	SortOrder   int64
 }
 
+type KanjiStroke struct {
+	KanjiID     int64
+	StrokeIndex int64
+	SvgPath     string
+}
+
 type KanjiTranslation struct {
 	KanjiID         int64
 	Locale          string

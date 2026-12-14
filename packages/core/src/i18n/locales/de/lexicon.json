@@ -198,6 +198,11 @@
     "tags_heading": "Schlagwörter",
     "used_in_heading": "Verwendet in anderen Kanji",
     "used_in_view_all": "Alle Kanji mit {{character}} anzeigen",
+    "stroke_order_heading": "Strichfolge",
+    "stroke_order_step_aria": "Schritt {{step}} von {{total}}",
+    "stroke_order_list_aria": "Schritt-für-Schritt-Strichfolge für {{character}}",
+    "stroke_order_source_label": "KanjiVG",
+    "stroke_order_source_aria": "KanjiVG-Strichfolge-Quellenangabe (CC BY-SA 3.0)",
     "loading": "Kanji-Monografie wird geladen…",
     "not_found_title": "Kanji nicht gefunden",
     "not_found_body": "Kein Kanji im Lexikon entspricht dieser Kennung."

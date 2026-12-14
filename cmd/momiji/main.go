@@ -111,6 +111,7 @@ func runSync(ctx context.Context, args []string) error {
 		KradfileURL:            syncCfg.KradfileURL,
 		JMdictURL:              syncCfg.JMdictURL,
 		KanjiDEURL:             syncCfg.KanjiDEURL,
+		KanjiVGURL:             syncCfg.KanjiVGURL,
 		AllowUnverifiedGlosses: syncCfg.AllowUnverifiedGlosses,
 		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}
@@ -186,6 +187,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		KradfileURL:            cfg.Sync.KradfileURL,
 		JMdictURL:              cfg.Sync.JMdictURL,
 		KanjiDEURL:             cfg.Sync.KanjiDEURL,
+		KanjiVGURL:             cfg.Sync.KanjiVGURL,
 		AllowUnverifiedGlosses: cfg.Sync.AllowUnverifiedGlosses,
 		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}

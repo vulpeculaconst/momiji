@@ -157,6 +157,7 @@ const SAMPLE_KANJI_HIBIKI: KanjiDetail = {
   ],
   derivedRadicals: [],
   tags: [{ key: "style", value: "literary" }],
+  strokePaths: [],
   translations: {},
 };
 
@@ -773,6 +774,45 @@ describe("Lexicon Browser", () => {
     // NO Klee One font toggle.
     expect(screen.queryByText(/Klee One/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Zen Old Mincho/i)).not.toBeInTheDocument();
+
+    // Stroke Order section stays omitted when strokePaths is empty.
+    expect(screen.queryByRole("heading", { name: "Stroke Order" })).not.toBeInTheDocument();
+  });
+
+  it("renders StrokeOrderDiagram above Structure & Decomposition when strokePaths are present", async () => {
+    const kanjiWithStrokes: KanjiDetail = {
+      ...SAMPLE_KANJI_FALLBACK,
+      id: "k_ki",
+      character: "木",
+      codepoint: "U+6728",
+      strokeCount: 4,
+      strokePaths: [
+        "M19.75,38.11L86.5,34.76",
+        "M52.5,11.5V89.5",
+        "M51.75,38.25L16,77",
+        "M55.25,38.25L94.75,74.75",
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(kanjiWithStrokes)),
+    );
+
+    await renderLexicon("/lexicon/kanji/k_ki");
+
+    const strokeHeading = await screen.findByRole("heading", { name: "Stroke Order" });
+    const structureHeading = screen.getByRole("heading", { name: "Structure & Decomposition" });
+    expect(
+      Boolean(
+        strokeHeading.compareDocumentPosition(structureHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    const stepList = screen.getByRole("list", { name: "Step-by-step stroke order for 木" });
+    expect(within(stepList).getAllByRole("listitem")).toHaveLength(4);
+    expect(
+      screen.getByRole("link", { name: "KanjiVG stroke order attribution (CC BY-SA 3.0)" }),
+    ).toHaveAttribute("href", "/attributions");
   });
 
   it("shows localized de->en fallback notice on KanjiDetailPage when German entry is missing", async () => {

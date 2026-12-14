@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 const (
 	maxCompressedDownloadBytes int64 = 25 << 20
+	maxKanjiVGCompressedBytes  int64 = 32 << 20
 	maxJMdictCompressedBytes   int64 = 64 << 20
 	maxJMdictDecompressedBytes int64 = 400 << 20
 	defaultFetchTimeout              = 60 * time.Second
@@ -99,6 +101,13 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 			maxCompressed:   maxCompressedDownloadBytes,
 			maxUncompressed: maxDecompressedBytes,
 		},
+		{
+			key:             SourceKeyKanjiVG,
+			candidates:      []string{"kanjivg-main.zip", "kanjivg.zip", "kanjivg.xml.gz", "kanjivg.xml"},
+			optional:        true,
+			maxCompressed:   maxKanjiVGCompressedBytes,
+			maxUncompressed: maxKanjiVGTotalDecompressedBytes,
+		},
 	}
 
 	out := make(map[string]FetchedSource, len(specs))
@@ -106,7 +115,13 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		fetched, found, err := readLocalSource(root, spec.key, spec.candidates, spec.maxCompressed, spec.maxUncompressed)
+		candidates := spec.candidates
+		if spec.key == SourceKeyKanjiVG {
+			if globMatches := findLocalKanjiVGArchives(root); len(globMatches) > 0 {
+				candidates = append(slices.Clone(candidates), globMatches...)
+			}
+		}
+		fetched, found, err := readLocalSource(root, spec.key, candidates, spec.maxCompressed, spec.maxUncompressed)
 		if err != nil {
 			return nil, err
 		}
@@ -120,6 +135,33 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 	}
 
 	return out, nil
+}
+
+func findLocalKanjiVGArchives(root *os.Root) []string {
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil
+	}
+	defer func() {
+		_ = dir.Close()
+	}()
+	entries, err := dir.ReadDir(-1)
+	if err != nil {
+		return nil
+	}
+	var matches []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, "kanjivg-") && strings.HasSuffix(name, "-main.zip") {
+			matches = append(matches, name)
+		}
+	}
+	slices.Sort(matches)
+	slices.Reverse(matches)
+	return matches
 }
 
 func readLocalSource(
@@ -139,7 +181,7 @@ func readLocalSource(
 		}
 
 		limit := maxUncompressed
-		if strings.HasSuffix(name, ".gz") {
+		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".zip") {
 			limit = maxCompressed
 		}
 
@@ -152,7 +194,7 @@ func readLocalSource(
 			return FetchedSource{}, false, fmt.Errorf("close local %s (%s): %w", key, name, closeErr)
 		}
 
-		if isGzipData(data) && int64(len(data)) > maxCompressed {
+		if (isGzipData(data) || len(data) >= 4 && data[0] == 'P' && data[1] == 'K') && int64(len(data)) > maxCompressed {
 			return FetchedSource{}, false, fmt.Errorf("local %s (%s) exceeds %d bytes compressed limit", key, name, maxCompressed)
 		}
 
@@ -221,6 +263,17 @@ func (l *HTTPSourceLoader) loadRemote(
 			maxCompressed: maxCompressedDownloadBytes,
 		})
 	}
+	if rawKanjiVG := strings.TrimSpace(cfg.KanjiVGURL); rawKanjiVG != "" {
+		kanjivgURL, urlErr := l.validateRemoteURL(SourceKeyKanjiVG, rawKanjiVG)
+		if urlErr != nil {
+			return nil, urlErr
+		}
+		specs = append(specs, remoteSpec{
+			key:           SourceKeyKanjiVG,
+			parsedURL:     kanjivgURL,
+			maxCompressed: maxKanjiVGCompressedBytes,
+		})
+	}
 
 	out := make(map[string]FetchedSource, len(specs))
 	for _, spec := range specs {
@@ -244,13 +297,20 @@ func (l *HTTPSourceLoader) effectiveClient() *http.Client {
 		base = &http.Client{Timeout: defaultFetchTimeout}
 	}
 	clientCopy := *base
-	if clientCopy.CheckRedirect == nil && !l.allowInsecureHTTP {
+	if !l.allowInsecureHTTP {
+		prevCheck := clientCopy.CheckRedirect
 		clientCopy.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
 			}
-			if req.URL.Scheme != "https" || req.URL.Host == "" {
-				return fmt.Errorf("redirect target %q must use https", req.URL.String())
+			if req.URL == nil || req.URL.Scheme != "https" || req.URL.Host == "" || req.URL.Hostname() == "" {
+				return fmt.Errorf("redirect target %q must use https with valid host", redactURLForError(req.URL))
+			}
+			if req.URL.User != nil {
+				return fmt.Errorf("redirect target %q must not contain userinfo", redactURLForError(req.URL))
+			}
+			if prevCheck != nil {
+				return prevCheck(req, via)
 			}
 			return nil
 		}
@@ -265,21 +325,35 @@ func (l *HTTPSourceLoader) validateRemoteURL(key, raw string) (*url.URL, error) 
 	}
 	u, err := url.Parse(trimmed)
 	if err != nil {
-		return nil, fmt.Errorf("invalid %s url %q: %w", key, trimmed, err)
+		return nil, fmt.Errorf("invalid %s url: %w", key, err)
+	}
+	if u.User != nil {
+		return nil, fmt.Errorf("%s url %q must not contain userinfo", key, redactURLForError(u))
 	}
 	switch u.Scheme {
 	case "https":
 	case "http":
 		if !l.allowInsecureHTTP {
-			return nil, fmt.Errorf("%s url %q must use https", key, trimmed)
+			return nil, fmt.Errorf("%s url %q must use https", key, redactURLForError(u))
 		}
 	default:
-		return nil, fmt.Errorf("%s url %q has unsupported scheme %q", key, trimmed, u.Scheme)
+		return nil, fmt.Errorf("%s url %q has unsupported scheme %q", key, redactURLForError(u), u.Scheme)
 	}
-	if u.Host == "" {
-		return nil, fmt.Errorf("%s url %q must include a host", key, trimmed)
+	if u.Host == "" || u.Hostname() == "" {
+		return nil, fmt.Errorf("%s url %q must include a host", key, redactURLForError(u))
 	}
 	return u, nil
+}
+
+func redactURLForError(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	clean := *u
+	clean.User = nil
+	clean.RawQuery = ""
+	clean.Fragment = ""
+	return clean.Redacted()
 }
 
 func fetchRemoteSource(

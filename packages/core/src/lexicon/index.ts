@@ -102,6 +102,95 @@ export interface SplitKanjiMeanings {
   secondary: KanjiMeaning[];
 }
 
+export interface StrokePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+function skipSvgSeparators(s: string, pos: number, allowComma: boolean): number {
+  let i = pos;
+  let seenComma = false;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+      i++;
+    } else if (ch === "," && allowComma && !seenComma) {
+      seenComma = true;
+      i++;
+    } else {
+      break;
+    }
+  }
+  return i;
+}
+
+function scanSvgNumber(s: string, pos: number): { value: number; nextPos: number } | null {
+  let i = pos;
+  if (i >= s.length) {
+    return null;
+  }
+  if (s[i] === "+" || s[i] === "-") {
+    i++;
+  }
+  let hasDigits = false;
+  while (i < s.length && (s[i] ?? "") >= "0" && (s[i] ?? "") <= "9") {
+    hasDigits = true;
+    i++;
+  }
+  if (i < s.length && s[i] === ".") {
+    i++;
+    while (i < s.length && (s[i] ?? "") >= "0" && (s[i] ?? "") <= "9") {
+      hasDigits = true;
+      i++;
+    }
+  }
+  if (!hasDigits) {
+    return null;
+  }
+  if (i < s.length && (s[i] === "e" || s[i] === "E")) {
+    let expPos = i + 1;
+    if (expPos < s.length && (s[expPos] === "+" || s[expPos] === "-")) {
+      expPos++;
+    }
+    let expDigits = false;
+    while (expPos < s.length && (s[expPos] ?? "") >= "0" && (s[expPos] ?? "") <= "9") {
+      expDigits = true;
+      expPos++;
+    }
+    if (expDigits) {
+      i = expPos;
+    }
+  }
+  const value = Number.parseFloat(s.slice(pos, i));
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  return { value, nextPos: i };
+}
+
+/**
+ * Extracts the initial pen-down (`M`/`m`) coordinate from a KanjiVG SVG path string
+ * on the canonical 109x109 viewBox. Returns `null` when missing or non-finite.
+ */
+export function parseSvgPathStartPoint(d: string): StrokePoint | null {
+  const start = skipSvgSeparators(d, 0, false);
+  const cmd = d[start];
+  if (cmd !== "M" && cmd !== "m") {
+    return null;
+  }
+  const xPos = skipSvgSeparators(d, start + 1, false);
+  const xParsed = scanSvgNumber(d, xPos);
+  if (!xParsed) {
+    return null;
+  }
+  const yPos = skipSvgSeparators(d, xParsed.nextPos, true);
+  const yParsed = scanSvgNumber(d, yPos);
+  if (!yParsed) {
+    return null;
+  }
+  return { x: xParsed.value, y: yParsed.value };
+}
+
 const DIGITS_ONLY_RE = /^\d+$/;
 const RIKU_SHO_SET: ReadonlySet<string> = new Set(RIKU_SHO_TYPES);
 const KANJI_SORT_SET: ReadonlySet<string> = new Set(KANJI_SORT_OPTIONS);

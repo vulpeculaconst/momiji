@@ -28,6 +28,10 @@ const (
 	edrdgLicenseURL         = "https://creativecommons.org/licenses/by-sa/4.0/"
 	edrdgSourceURL          = "https://www.edrdg.org/edrdg/licence.html"
 	edrdgHolderName         = "Electronic Dictionary Research and Development Group (EDRDG)"
+	kanjivgLicenseName      = "CC BY-SA 3.0"
+	kanjivgLicenseURL       = "https://creativecommons.org/licenses/by-sa/3.0/"
+	kanjivgSourceURL        = "https://kanjivg.tagaini.net/"
+	kanjivgHolderName       = "Ulrich Apel"
 	lexiconKindRadical      = "radical"
 	lexiconKindKanji        = "kanji"
 	componentRoleDefault    = "component"
@@ -37,6 +41,7 @@ const (
 	stageParsing            = "parsing"
 	stageRadicals           = "radicals"
 	stageKanji              = "kanji"
+	stageStrokes            = "strokes"
 	stageLinks              = "links"
 )
 
@@ -88,6 +93,7 @@ type syncResultWire struct {
 	KanjiUpdated         int  `json:"kanjiUpdated"`
 	ComponentsLinked     int  `json:"componentsLinked"`
 	GermanMeaningsLinked int  `json:"germanMeaningsLinked"`
+	KanjiStrokesLinked   int  `json:"kanjiStrokesLinked"`
 	SkippedUnchanged     bool `json:"skippedUnchanged"`
 }
 
@@ -151,6 +157,7 @@ func (s *Service) ListAttributions(ctx context.Context) ([]Attribution, error) {
 		buildKanjidicAttribution(byKey[SourceKeyKanjidic2]),
 		buildKradfileAttribution(byKey[SourceKeyKradfile]),
 		buildJMdictAttribution(byKey[SourceKeyJMdict]),
+		buildKanjiVGAttribution(byKey[SourceKeyKanjiVG]),
 	}
 	if overlayRow, ok := byKey[SourceKeyKanjiDEOverlay]; ok {
 		items = append(items, buildKanjiDEOverlayAttribution(overlayRow))
@@ -228,6 +235,27 @@ func buildJMdictAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 			"Single-kanji entry filtering and KANJIDIC2 reading cross-matching",
 			"Priority ranking by common-word tags and exclusion of archaic/obscure/irregular forms",
 			"Unicode NFC normalization and case-insensitive gloss deduplication",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildKanjiVGAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyKanjiVG
+	return Attribution{
+		Key:        SourceKeyKanjiVG,
+		Name:       "KanjiVG",
+		Holder:     kanjivgHolderName,
+		License:    kanjivgLicenseName,
+		LicenseURL: kanjivgLicenseURL,
+		SourceURL:  kanjivgSourceURL,
+		Notice:     "Kanji stroke order diagrams are based on data from KanjiVG (Copyright © 2009–2022 Ulrich Apel, https://kanjivg.tagaini.net/), licensed under Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0).",
+		Adaptations: []string{
+			"Extracted ordered SVG path geometry (<path d=\"...\">) per Unicode codepoint on the original 109x109 viewBox",
+			"Excluded non-canonical calligraphic variant files (e.g. Kaisho variants)",
+			"Subsetting to synced lexicon kanji in Momiji SQLite tables",
+			"Runtime Tatsutagawa Folio stroke styling (ink colors, rounded caps/joins, start-point marker, and squircle guide frames) without altering underlying path geometry",
 		},
 		Active:   active,
 		SyncedAt: syncedAtPtr(row.SyncedAt),
@@ -463,6 +491,14 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", fmt.Errorf("parse kradfile: %w", err)
 	}
 
+	var kanjivgMap map[string][]string
+	if kanjivgSrc, ok := fetched[SourceKeyKanjiVG]; ok {
+		kanjivgMap, err = ParseKanjiVG(kanjivgSrc.Data)
+		if err != nil {
+			return "", fmt.Errorf("parse kanjivg: %w", err)
+		}
+	}
+
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -510,6 +546,12 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", err
 	}
 
+	if len(kanjivgMap) > 0 {
+		if err := s.syncKanjiStrokesBatches(ctx, kanjiIDByChar, kanjivgMap, params.MergeMode, progress, &stats); err != nil {
+			return "", err
+		}
+	}
+
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -530,6 +572,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		slog.Int("kanji_updated", stats.KanjiUpdated),
 		slog.Int("components_linked", stats.ComponentsLinked),
 		slog.Int("german_meanings_linked", stats.GermanMeaningsLinked),
+		slog.Int("kanji_strokes_linked", stats.KanjiStrokesLinked),
 	)
 
 	return marshalSyncResult(stats)
@@ -537,7 +580,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 
 func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]FetchedSource) error {
 	keysToCheck := []string{SourceKeyKanjidic2, SourceKeyKradfile}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		if _, present := fetched[optKey]; present {
 			keysToCheck = append(keysToCheck, optKey)
 		}
@@ -1105,6 +1148,88 @@ func syncKanjiComponents(
 	return linked, nil
 }
 
+func (s *Service) syncKanjiStrokesBatches(
+	ctx context.Context,
+	kanjiIDByChar map[string]int64,
+	kanjivgMap map[string][]string,
+	mergeMode MergeMode,
+	progress pkgjobs.ProgressFunc,
+	stats *SyncResult,
+) error {
+	matchedChars := make([]string, 0, len(kanjiIDByChar))
+	unmatchedIDs := make([]int64, 0)
+	for char, kanjiID := range kanjiIDByChar {
+		if len(kanjivgMap[char]) > 0 {
+			matchedChars = append(matchedChars, char)
+		} else if mergeMode == MergeModeOverwrite {
+			unmatchedIDs = append(unmatchedIDs, kanjiID)
+		}
+	}
+	slices.Sort(matchedChars)
+	slices.Sort(unmatchedIDs)
+
+	total := len(matchedChars)
+	if err := reportProgress(ctx, progress, stageStrokes, 0, total); err != nil {
+		return err
+	}
+
+	for start := 0; start < total; start += kanjiSyncBatchSize {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		end := min(start+kanjiSyncBatchSize, total)
+		batch := matchedChars[start:end]
+
+		err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			for _, char := range batch {
+				kanjiID := kanjiIDByChar[char]
+				if _, delErr := q.DeleteKanjiStrokesForSync(ctx, kanjiID); delErr != nil {
+					return fmt.Errorf("delete kanji strokes (%s): %w", char, delErr)
+				}
+				for idx, svgPath := range kanjivgMap[char] {
+					if insErr := q.InsertKanjiStrokeIgnore(ctx, sqlcgen.InsertKanjiStrokeIgnoreParams{
+						KanjiID:     kanjiID,
+						StrokeIndex: int64(idx + 1),
+						SvgPath:     svgPath,
+					}); insErr != nil {
+						return fmt.Errorf("insert kanji stroke (%s #%d): %w", char, idx+1, insErr)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("sync kanji strokes batch [%d:%d]: %w", start, end, err)
+		}
+
+		stats.KanjiStrokesLinked += len(batch)
+		if err := reportProgress(ctx, progress, stageStrokes, end, total); err != nil {
+			return err
+		}
+	}
+
+	for start := 0; start < len(unmatchedIDs); start += kanjiSyncBatchSize {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		end := min(start+kanjiSyncBatchSize, len(unmatchedIDs))
+		batchIDs := unmatchedIDs[start:end]
+		err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			for _, kanjiID := range batchIDs {
+				if _, delErr := q.DeleteKanjiStrokesForSync(ctx, kanjiID); delErr != nil {
+					return fmt.Errorf("delete stale kanji strokes (id=%d): %w", kanjiID, delErr)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("prune stale kanji strokes batch [%d:%d]: %w", start, end, err)
+		}
+	}
+
+	return nil
+}
+
 func (s *Service) syncOriginLinksAndSources(
 	ctx context.Context,
 	radicals []ParsedRadical,
@@ -1157,12 +1282,17 @@ func (s *Service) syncOriginLinksAndSources(
 			}
 		}
 
-		for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+		for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 			src, present := fetched[optKey]
 			if !present {
 				if mergeMode == MergeModeOverwrite {
 					if _, err := q.DeleteSyncSource(ctx, optKey); err != nil {
 						return fmt.Errorf("delete stale %s sync source: %w", optKey, err)
+					}
+					if optKey == SourceKeyKanjiVG {
+						if _, err := q.DeleteAllKanjiStrokesForSync(ctx); err != nil {
+							return fmt.Errorf("delete stale kanji strokes on overwrite: %w", err)
+						}
 					}
 				}
 				continue
@@ -1229,7 +1359,7 @@ func canShortCircuitSync(
 		!isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile]) {
 		return false
 	}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		src, hasFetched := fetched[optKey]
 		prevSrc, hasPrev := prev[optKey]
 		if hasFetched != hasPrev {

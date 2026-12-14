@@ -198,6 +198,11 @@
     "tags_heading": "Tags",
     "used_in_heading": "Used in Other Kanji",
     "used_in_view_all": "Browse all kanji containing {{character}}",
+    "stroke_order_heading": "Stroke Order",
+    "stroke_order_step_aria": "Step {{step}} of {{total}}",
+    "stroke_order_list_aria": "Step-by-step stroke order for {{character}}",
+    "stroke_order_source_label": "KanjiVG",
+    "stroke_order_source_aria": "KanjiVG stroke order attribution (CC BY-SA 3.0)",
     "loading": "Loading kanji monograph…",
     "not_found_title": "Kanji not found",
     "not_found_body": "No kanji matches this identifier in the lexicon."

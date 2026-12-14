@@ -344,6 +344,7 @@ type Kanji struct {
 	EtymologyNote    string
 	Translations     map[string]Translation
 	Tags             []Tag
+	StrokePaths      []string
 	UsedInKanjiCount int
 	CreatedAt        time.Time
 	UpdatedAt        time.Time

@@ -73,6 +73,7 @@ const SAMPLE_KANJI_SAKURA: KanjiDetail = {
   components: [],
   derivedRadicals: [],
   tags: [],
+  strokePaths: [],
   translations: {},
 };
 

@@ -35,6 +35,7 @@ import {
   useDeckStudyContext,
 } from "./DeckStudyContext";
 import { RadicalEmblem } from "./RadicalEmblem";
+import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
 import {
   getPositionIconName,
   getRikushoIconName,
@@ -603,6 +604,8 @@ export function KanjiDetailPage() {
             </section>
           </div>
         </div>
+
+        <StrokeOrderDiagram character={kanji.character} strokePaths={kanji.strokePaths} />
 
         <section className="monograph-section" aria-labelledby="kanji-structure-heading">
           <h2 id="kanji-structure-heading">{t("kanji_detail.structure_heading")}</h2>

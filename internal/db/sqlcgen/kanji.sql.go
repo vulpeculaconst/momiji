@@ -1284,6 +1284,41 @@ func (q *Queries) ListKanjiReadingsByKanjiIDs(ctx context.Context, kanjiIds []in
 	return items, nil
 }
 
+const listKanjiStrokes = `-- name: ListKanjiStrokes :many
+SELECT stroke_index, svg_path
+FROM kanji_strokes
+WHERE kanji_id = ?
+ORDER BY stroke_index ASC
+`
+
+type ListKanjiStrokesRow struct {
+	StrokeIndex int64
+	SvgPath     string
+}
+
+func (q *Queries) ListKanjiStrokes(ctx context.Context, kanjiID int64) ([]ListKanjiStrokesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listKanjiStrokes, kanjiID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiStrokesRow{}
+	for rows.Next() {
+		var i ListKanjiStrokesRow
+		if err := rows.Scan(&i.StrokeIndex, &i.SvgPath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKanjiTranslations = `-- name: ListKanjiTranslations :many
 SELECT kanji_id, locale, meaning_mnemonic, reading_mnemonic, etymology_note
 FROM kanji_translations
