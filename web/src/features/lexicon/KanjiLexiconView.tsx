@@ -1,0 +1,414 @@
+import type { KanjiListItem } from "@momiji/core/api";
+import {
+  buildLexiconSearchEntries,
+  countActiveKanjiFilters,
+  countSecondaryKanjiFilters,
+  getEffectiveKanjiSort,
+  JLPT_LEVELS,
+  JOYO_GRADES,
+  KANJI_SORT_OPTIONS,
+  type KanjiFilterState,
+  type KanjiSortOption,
+  type LexiconViewMode,
+  parseKanjiFilters,
+  RIKU_SHO_TYPES,
+  type RikushoType,
+  serializeKanjiFilters,
+  toKanjiListParams,
+} from "@momiji/core/lexicon";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
+import { apiClient } from "../../lib/api";
+import { Icon, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import { useOptionalAuth } from "../auth";
+import { useOverlayBadgesLookup } from "../overlays";
+import { KanjiResultList } from "./KanjiResultList";
+import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
+import { LexiconPagination } from "./LexiconPagination";
+import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import {
+  getRikushoIconName,
+  LEXICON_PAGE_SIZE,
+  useCurrentLocale,
+  useLexiconErrorMessage,
+  useRailDetailsState,
+  useResolvedCrossFilterLabel,
+} from "./shared";
+import { ViewModeToggle } from "./ViewModeToggle";
+
+const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
+
+export interface KanjiLexiconViewProps {
+  q: string | undefined;
+  viewMode: LexiconViewMode;
+  onViewModeChange: (mode: LexiconViewMode) => void;
+  onResetSearch: () => void;
+}
+
+export function KanjiLexiconView({
+  q,
+  viewMode,
+  onViewModeChange,
+  onResetSearch,
+}: KanjiLexiconViewProps) {
+  const { t } = useTranslation("lexicon");
+  const locale = useCurrentLocale();
+  const baseId = useId();
+  const sortId = `${baseId}-sort`;
+  const sortLabelId = `${baseId}-sort-label`;
+  const gradeId = `${baseId}-grade`;
+  const gradeLabelId = `${baseId}-grade-label`;
+  const compId = `${baseId}-composition`;
+  const compLabelId = `${baseId}-composition-label`;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const railState = useRailDetailsState();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
+
+  const filters = useMemo<KanjiFilterState>(
+    () => ({ ...parseKanjiFilters(searchParams), q }),
+    [q, searchParams],
+  );
+  const activeCount = useMemo(() => countActiveKanjiFilters(filters), [filters]);
+  const secondaryCount = useMemo(() => countSecondaryKanjiFilters(filters), [filters]);
+  const railFilterCount = secondaryCount + (filters.jlpt !== undefined ? 1 : 0);
+
+  const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
+  useEffect(() => {
+    if (secondaryCount > 0) {
+      setMoreOpen(true);
+    }
+  }, [secondaryCount]);
+
+  const updateFilters = useCallback(
+    (next: KanjiFilterState, replace = false) => {
+      setSearchParams(buildLexiconSearchEntries("kanji", serializeKanjiFilters(next)), {
+        replace,
+      });
+    },
+    [setSearchParams],
+  );
+
+  const radicalLabel = useResolvedCrossFilterLabel("radical", filters.radicalId, locale);
+  const componentLabel = useResolvedCrossFilterLabel("component", filters.componentId, locale);
+  const phoneticLabel = useResolvedCrossFilterLabel("phonetic", filters.phoneticId, locale);
+
+  const kanjiQuery = useInfiniteQuery({
+    queryKey: ["kanji", "list", locale, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient.kanji.list(toKanjiListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE), {
+        signal,
+      }),
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  });
+
+  const errorMessage = useLexiconErrorMessage(kanjiQuery.error);
+
+  const items = useMemo(
+    () => kanjiQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_KANJI_ITEMS,
+    [kanjiQuery.data],
+  );
+  const total = kanjiQuery.data?.pages[0]?.total ?? 0;
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
+
+  const clearAllFilters = useCallback(() => {
+    onResetSearch();
+    setSearchParams(buildLexiconSearchEntries("kanji"), { replace: false });
+  }, [onResetSearch, setSearchParams]);
+
+  const sortOptions = useMemo<readonly ThemedSelectOption<KanjiSortOption>[]>(
+    () =>
+      KANJI_SORT_OPTIONS.map((option) => ({
+        value: option,
+        label: t(`sort.${option}`),
+      })),
+    [t],
+  );
+
+  const gradeOptions = useMemo<readonly ThemedSelectOption<string>[]>(
+    () => [
+      { value: "all", label: t("grade.all") },
+      ...JOYO_GRADES.map((grade) => ({
+        value: String(grade),
+        label: t(`grade.g${grade}`),
+      })),
+    ],
+    [t],
+  );
+
+  const compositionOptions = useMemo<readonly ThemedSelectOption<"" | RikushoType>[]>(
+    () => [
+      { value: "", label: t("filters.any") },
+      ...RIKU_SHO_TYPES.map((type) => ({
+        value: type,
+        label: t(`composition.${type}`),
+        icon: getRikushoIconName(type),
+      })),
+    ],
+    [t],
+  );
+
+  const strokeRangeSummary = useMemo(() => {
+    if (filters.minStrokes === undefined && filters.maxStrokes === undefined) {
+      return t("filters.any");
+    }
+    const minVal = filters.minStrokes ?? 1;
+    const maxVal = filters.maxStrokes ?? 30;
+    if (minVal === maxVal) {
+      return t("counts.strokes", { count: minVal });
+    }
+    return `${minVal} – ${t("counts.strokes", { count: maxVal })}`;
+  }, [filters.maxStrokes, filters.minStrokes, t]);
+
+  const crossFilterPills: Array<{ key: string; label: string; onClear: () => void }> = [];
+  if (filters.radicalId && radicalLabel) {
+    crossFilterPills.push({
+      key: `radical:${filters.radicalId}`,
+      label: t("cross_filter.radical", { label: radicalLabel }),
+      onClear: () => updateFilters({ ...filters, radicalId: undefined }),
+    });
+  }
+  if (filters.componentId && componentLabel) {
+    crossFilterPills.push({
+      key: `component:${filters.componentId}`,
+      label: t("cross_filter.component", { label: componentLabel }),
+      onClear: () => updateFilters({ ...filters, componentId: undefined }),
+    });
+  }
+  if (filters.phoneticId && phoneticLabel) {
+    crossFilterPills.push({
+      key: `phonetic:${filters.phoneticId}`,
+      label: t("cross_filter.phonetic", { label: phoneticLabel }),
+      onClear: () => updateFilters({ ...filters, phoneticId: undefined }),
+    });
+  }
+
+  return (
+    <div className="lexicon-workspace">
+      <aside aria-label={t("filters.heading")}>
+        <details
+          className="lexicon-rail-details"
+          open={railState.isOpen}
+          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
+        >
+          <summary className="lexicon-rail-summary">
+            <span className="lexicon-rail-summary-left">
+              <Icon name="sliders" className="icon-sm" />
+              <span>
+                {railFilterCount > 0
+                  ? t("filters.open_drawer_count", { count: railFilterCount })
+                  : t("filters.open_drawer")}
+              </span>
+            </span>
+            <span className="lexicon-rail-summary-right">
+              {railFilterCount > 0 && <span className="badge">{railFilterCount}</span>}
+              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
+            </span>
+          </summary>
+
+          <div className="lexicon-rail-form">
+            <fieldset className="lexicon-fieldset">
+              <legend className="lexicon-field-label">{t("filters.jlpt_label")}</legend>
+              <div className="lexicon-pill-grid">
+                <button
+                  type="button"
+                  className="lexicon-rail-pill"
+                  aria-pressed={filters.jlpt === undefined}
+                  onClick={() => updateFilters({ ...filters, jlpt: undefined })}
+                >
+                  {t("jlpt.all")}
+                </button>
+                {JLPT_LEVELS.map((level) => {
+                  const active = filters.jlpt === level;
+                  return (
+                    <button
+                      key={level}
+                      type="button"
+                      className="lexicon-rail-pill"
+                      aria-label={t(`jlpt.n${level}`)}
+                      aria-pressed={active}
+                      onClick={() =>
+                        updateFilters({ ...filters, jlpt: active ? undefined : level })
+                      }
+                    >
+                      {t("jlpt.short", { level })}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="lexicon-rail-group">
+              <label id={sortLabelId} className="lexicon-field-label" htmlFor={sortId}>
+                {t("filters.sort_label")}
+              </label>
+              <ThemedSelect
+                id={sortId}
+                labelId={sortLabelId}
+                value={getEffectiveKanjiSort(filters)}
+                options={sortOptions}
+                onChange={(val) => updateFilters({ ...filters, sort: val })}
+              />
+            </div>
+
+            <details
+              className="lexicon-more-details"
+              open={moreOpen}
+              onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+            >
+              <summary className="lexicon-more-summary">
+                <span>
+                  {secondaryCount > 0
+                    ? t("filters.more_filters_count", { count: secondaryCount })
+                    : t("filters.more_filters")}
+                </span>
+                <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
+              </summary>
+
+              <div className="lexicon-more-body">
+                <div className="lexicon-rail-group">
+                  <label id={gradeLabelId} className="lexicon-field-label" htmlFor={gradeId}>
+                    {t("filters.grade_label")}
+                  </label>
+                  <ThemedSelect
+                    id={gradeId}
+                    labelId={gradeLabelId}
+                    value={filters.grade !== undefined ? String(filters.grade) : "all"}
+                    options={gradeOptions}
+                    onChange={(val) =>
+                      updateFilters({
+                        ...filters,
+                        grade: val === "all" ? undefined : Number.parseInt(val, 10),
+                      })
+                    }
+                  />
+                </div>
+
+                <fieldset className="lexicon-fieldset">
+                  <legend className="lexicon-field-label">{t("filters.strokes_label")}</legend>
+                  <StrokeRangeSlider
+                    minBound={1}
+                    maxBound={30}
+                    minValue={filters.minStrokes}
+                    maxValue={filters.maxStrokes}
+                    minAriaLabel={t("filters.min_strokes_label")}
+                    maxAriaLabel={t("filters.max_strokes_label")}
+                    rangeSummary={strokeRangeSummary}
+                    onChange={(nextMin, nextMax) =>
+                      updateFilters({
+                        ...filters,
+                        minStrokes: nextMin,
+                        maxStrokes: nextMax,
+                      })
+                    }
+                  />
+                </fieldset>
+
+                <div className="lexicon-rail-group">
+                  <label id={compLabelId} className="lexicon-field-label" htmlFor={compId}>
+                    {t("filters.composition_label")}
+                  </label>
+                  <ThemedSelect
+                    id={compId}
+                    labelId={compLabelId}
+                    value={filters.compositionType ?? ""}
+                    options={compositionOptions}
+                    onChange={(val) =>
+                      updateFilters({
+                        ...filters,
+                        compositionType: val === "" ? undefined : val,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </details>
+
+            <div className="lexicon-rail-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-label={t("filters.clear_all")}
+                disabled={activeCount === 0 && !filters.sort}
+                onClick={clearAllFilters}
+              >
+                {t("filters.clear")}
+              </button>
+            </div>
+          </div>
+        </details>
+      </aside>
+
+      <div className="lexicon-main-col">
+        <div className="lexicon-toolbar">
+          <p className="lexicon-results-summary" aria-live="polite">
+            {kanjiQuery.isPending
+              ? t("pagination.loading")
+              : t("pagination.showing", { shown: items.length, total })}
+          </p>
+
+          <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
+        </div>
+
+        {crossFilterPills.length > 0 && (
+          <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
+            {crossFilterPills.map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                className="cross-filter-pill"
+                aria-label={t("filters.remove_pill", { label: pill.label })}
+                onClick={pill.onClear}
+              >
+                <span>{pill.label}</span>
+                <Icon name="close" className="icon-sm" />
+              </button>
+            ))}
+          </section>
+        )}
+
+        {kanjiQuery.isError && (
+          <section className="lexicon-empty-state" role="alert">
+            <p>{errorMessage}</p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void kanjiQuery.refetch()}
+            >
+              {t("pagination.retry")}
+            </button>
+          </section>
+        )}
+
+        {!kanjiQuery.isPending &&
+          !kanjiQuery.isError &&
+          items.length === 0 &&
+          (activeCount === 0 && total === 0 ? (
+            <LexiconUnsyncedEmpty />
+          ) : (
+            <LexiconNoMatchesEmpty
+              title={t("empty.no_kanji_matches_title")}
+              body={t("empty.no_kanji_matches_body")}
+              onClearFilters={clearAllFilters}
+            />
+          ))}
+
+        {items.length > 0 && (
+          <KanjiResultList items={items} viewMode={viewMode} locale={locale} badgeMap={badgeMap} />
+        )}
+
+        <LexiconPagination
+          hasNextPage={Boolean(kanjiQuery.hasNextPage)}
+          isFetchingNextPage={kanjiQuery.isFetchingNextPage}
+          total={total}
+          shown={items.length}
+          onLoadMore={() => void kanjiQuery.fetchNextPage()}
+        />
+      </div>
+    </div>
+  );
+}

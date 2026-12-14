@@ -2,6 +2,7 @@
   .lexicon-all-workspace {
     display: grid;
     gap: var(--space-5);
+    min-inline-size: 0;
   }
 
   .lexicon-all-toolbar-actions {

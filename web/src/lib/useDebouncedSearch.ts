@@ -77,6 +77,12 @@ export function useDebouncedSearch(
     onCommitRef.current(undefined);
   }, [cancelPending]);
 
+  const resetInput = useCallback(() => {
+    cancelPending();
+    isComposingRef.current = false;
+    setInputValue("");
+  }, [cancelPending]);
+
   return {
     inputValue,
     handleChange,
@@ -84,5 +90,7 @@ export function useDebouncedSearch(
     handleCompositionEnd,
     commitNow,
     clear,
+    resetInput,
+    cancelPending,
   };
 }

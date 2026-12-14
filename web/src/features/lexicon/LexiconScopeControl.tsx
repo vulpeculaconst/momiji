@@ -6,10 +6,11 @@ import { SegmentedControl, type SegmentedControlOption } from "../../ui";
 
 export interface LexiconScopeControlProps {
   value: LexiconScope;
+  onScopeChange?: (nextScope: LexiconScope) => void;
 }
 
 /** Segmented scope switcher (`All | Kanji | Radicals`) preserving search query & single-stroke filters. */
-export function LexiconScopeControl({ value }: LexiconScopeControlProps) {
+export function LexiconScopeControl({ value, onScopeChange }: LexiconScopeControlProps) {
   const { t } = useTranslation("lexicon");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -37,6 +38,10 @@ export function LexiconScopeControl({ value }: LexiconScopeControlProps) {
         value={value}
         onChange={(nextScope) => {
           if (nextScope === value) {
+            return;
+          }
+          if (onScopeChange) {
+            onScopeChange(nextScope);
             return;
           }
           void navigate(buildLexiconScopeSwitchPath(value, nextScope, searchParams));

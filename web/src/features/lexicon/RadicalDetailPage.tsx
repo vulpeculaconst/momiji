@@ -16,7 +16,7 @@ import {
   useEntryOverlay,
   useOverlayBadgesLookup,
 } from "../overlays";
-import { RadicalEmblem } from "./components";
+import { RadicalEmblem } from "./RadicalEmblem";
 import {
   getPositionIconName,
   useCurrentLocale,

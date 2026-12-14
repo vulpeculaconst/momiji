@@ -1,42 +1,31 @@
-import "./shared.css";
-import "./LexiconAllPage.css";
+import "./LexiconAllView.css";
 import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
 import {
   buildLexiconPath,
   buildLexiconSearchEntries,
   countActiveLexiconAllFilters,
   type LexiconAllFilterState,
+  type LexiconViewMode,
   parseLexiconAllFilters,
   serializeKanjiFilters,
   serializeLexiconAllFilters,
   serializeRadicalFilters,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { Icon } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
-import {
-  KanjiResultList,
-  LexiconNoMatchesEmpty,
-  LexiconPagination,
-  LexiconUnsyncedEmpty,
-  RadicalResultList,
-  ViewModeToggle,
-} from "./components";
-import { LexiconSearchHeader } from "./LexiconSearchHeader";
-import { appendSearchSnippet } from "./SearchSyntaxHelp";
-import {
-  useCurrentLocale,
-  useDebouncedSearch,
-  useDocumentTitle,
-  useLexiconErrorMessage,
-  useLexiconViewMode,
-  usePositionLabel,
-} from "./shared";
+import { KanjiResultList } from "./KanjiResultList";
+import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
+import { LexiconPagination } from "./LexiconPagination";
+import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { RadicalResultList } from "./RadicalResultList";
+import { useCurrentLocale, useLexiconErrorMessage, usePositionLabel } from "./shared";
+import { ViewModeToggle } from "./ViewModeToggle";
 
 const ALL_SECTION_PAGE_SIZE = 12;
 const DIGITS_RE = /^\d+$/;
@@ -73,7 +62,19 @@ function buildRadicalsScopeHref(filters: LexiconAllFilterState): string {
   );
 }
 
-export function LexiconAllPage() {
+export interface LexiconAllViewProps {
+  q: string | undefined;
+  viewMode: LexiconViewMode;
+  onViewModeChange: (mode: LexiconViewMode) => void;
+  onResetSearch: () => void;
+}
+
+export function LexiconAllView({
+  q,
+  viewMode,
+  onViewModeChange,
+  onResetSearch,
+}: LexiconAllViewProps) {
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
@@ -81,14 +82,13 @@ export function LexiconAllPage() {
   const radicalsSectionId = `${baseId}-radicals-heading`;
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [viewMode, setViewMode] = useLexiconViewMode();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  useDocumentTitle(t("meta.title_all"));
-
-  const filters = useMemo(() => parseLexiconAllFilters(searchParams), [searchParams]);
+  const filters = useMemo<LexiconAllFilterState>(
+    () => ({ ...parseLexiconAllFilters(searchParams), q }),
+    [q, searchParams],
+  );
   const activeCount = useMemo(() => countActiveLexiconAllFilters(filters), [filters]);
 
   const updateFilters = useCallback(
@@ -98,26 +98,6 @@ export function LexiconAllPage() {
       });
     },
     [setSearchParams],
-  );
-
-  const search = useDebouncedSearch(
-    filters.q,
-    useCallback(
-      (nextQ) => {
-        updateFilters({ ...filters, q: nextQ }, true);
-      },
-      [filters, updateFilters],
-    ),
-  );
-
-  const handleInsertExample = useCallback(
-    (snippet: string) => {
-      const nextValue = appendSearchSnippet(search.inputValue, snippet);
-      search.handleChange(nextValue);
-      search.commitNow(nextValue);
-      searchInputRef.current?.focus();
-    },
-    [search],
   );
 
   const [strokesDraft, setStrokesDraft] = useState<string>(
@@ -202,8 +182,9 @@ export function LexiconAllPage() {
 
   const clearAllFilters = useCallback(() => {
     setStrokesDraft("");
+    onResetSearch();
     setSearchParams(buildLexiconSearchEntries("all"), { replace: false });
-  }, [setSearchParams]);
+  }, [onResetSearch, setSearchParams]);
 
   const firstError = kanjiQuery.error ?? (radicalsEnabled ? radicalsQuery.error : null);
   const errorMessage = useLexiconErrorMessage(firstError);
@@ -214,25 +195,7 @@ export function LexiconAllPage() {
   const radicalsFilterHref = useMemo(() => buildRadicalsScopeHref(filters), [filters]);
 
   return (
-    <section className="lexicon-all-workspace" aria-label={t("tabs.all")}>
-      <h1 className="visually-hidden">{t("all.heading")}</h1>
-
-      <LexiconSearchHeader
-        scope="all"
-        inputId="all-filter-q"
-        label={t("filters.search_all_label")}
-        placeholder={t("filters.search_all_placeholder")}
-        clearLabel={t("filters.remove_pill", { label: t("filters.search_all_label") })}
-        value={search.inputValue}
-        inputRef={searchInputRef}
-        onChange={search.handleChange}
-        onSubmit={() => search.commitNow(search.inputValue)}
-        onClear={search.clear}
-        onCompositionStart={search.handleCompositionStart}
-        onCompositionEnd={search.handleCompositionEnd}
-        onInsertExample={handleInsertExample}
-      />
-
+    <div className="lexicon-all-workspace">
       <div className="lexicon-main-col">
         <div className="lexicon-toolbar">
           <p className="lexicon-results-summary" aria-live="polite">
@@ -269,7 +232,7 @@ export function LexiconAllPage() {
               </button>
             )}
 
-            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+            <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
           </div>
         </div>
 
@@ -370,6 +333,6 @@ export function LexiconAllPage() {
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 }

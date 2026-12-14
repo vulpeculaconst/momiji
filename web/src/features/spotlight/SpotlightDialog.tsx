@@ -23,9 +23,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
-import { FormField, Icon } from "../../ui";
+import { FallenLeavesIllustration, FormField, Icon } from "../../ui";
 import { useOptionalAuth } from "../auth";
-import { FallenLeavesIllustration } from "../lexicon/components";
 import { appendSearchSnippet, SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
 
 export interface SpotlightDialogProps {

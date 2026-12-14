@@ -275,7 +275,7 @@ describe("Lexicon Browser", () => {
     }
   });
 
-  it("renders KanjiListPage rows/grid toggle, URL filters, secondary details, cross-filters, and Load more", async () => {
+  it("renders KanjiLexiconView rows/grid toggle, URL filters, secondary details, cross-filters, and Load more", async () => {
     const page1: KanjiList = {
       items: [
         {
@@ -731,7 +731,7 @@ describe("Lexicon Browser", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders RadicalsListPage with kangxiOnly toggle and character === null slug emblem", async () => {
+  it("renders RadicalsLexiconView with kangxiOnly toggle and character === null slug emblem", async () => {
     const requestedUrls: string[] = [];
     const list: RadicalList = {
       items: [
@@ -943,7 +943,7 @@ describe("Lexicon Browser", () => {
     );
   });
 
-  it("renders LexiconAllPage at /lexicon with unified search, stroke sync, auto-hiding empty sections, and LexiconScopeControl", async () => {
+  it("renders LexiconAllView at /lexicon with unified search, stroke sync, auto-hiding empty sections, and LexiconScopeControl", async () => {
     const requestedUrls: string[] = [];
     const kanjiList: KanjiList = {
       items: [
@@ -1020,7 +1020,7 @@ describe("Lexicon Browser", () => {
 
     const { container } = await renderLexicon("/lexicon?strokes=1");
 
-    // LexiconAllPage uses a single-column workspace with no <aside> rail and inline strokes + Clear.
+    // LexiconAllView uses a single-column workspace with no <aside> rail and inline strokes + Clear.
     expect(container.querySelector(".lexicon-all-workspace")).toBeInTheDocument();
     expect(container.querySelector("aside")).toBeNull();
     expect(screen.getByLabelText("Exact strokes")).toHaveValue(1);
@@ -1084,7 +1084,7 @@ describe("Lexicon Browser", () => {
     );
   });
 
-  it("supports RadicalsListPage sort selector and preserves explicit id sort in KanjiListPage", async () => {
+  it("supports RadicalsLexiconView sort selector and preserves explicit id sort in KanjiLexiconView", async () => {
     const requestedUrls: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -1291,5 +1291,49 @@ describe("Lexicon Browser", () => {
       rafCallback?.(nowMs);
     });
     expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+  });
+
+  it("keeps the shared LexiconSearchHeader input mounted and preserves typed query when switching All -> Kanji -> Radicals", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    const { container } = await renderLexicon("/lexicon");
+    await screen.findByText("Lexicon not synced yet");
+
+    const initialInput = screen.getByLabelText("Search lexicon");
+    fireEvent.change(initialInput, { target: { value: "water" } });
+    expect(initialInput).toHaveValue("water");
+
+    const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
+
+    // Switch All -> Kanji: same input DOM element stays mounted with typed value, Kanji rail mounts.
+    fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Kanji" }));
+    const kanjiInput = screen.getByLabelText("Search kanji");
+    expect(kanjiInput).toBe(initialInput);
+    expect(kanjiInput).toHaveValue("water");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji&q=water");
+    expect(container.querySelector("aside")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "JLPT N1" })).toBeInTheDocument();
+
+    // Switch Kanji -> Radicals: same input DOM element stays mounted with typed value, Radicals rail mounts.
+    fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Radicals" }));
+    const radicalsInput = screen.getByLabelText("Search radicals");
+    expect(radicalsInput).toBe(initialInput);
+    expect(radicalsInput).toHaveValue("water");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=radical&q=water",
+    );
+    expect(screen.getByRole("checkbox", { name: "Kangxi 214 only" })).toBeInTheDocument();
+
+    // Clearing all filters inside Radicals resets search input while preserving kind=radical.
+    expect(
+      await screen.findByRole("heading", { name: "No matching radicals" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=radical");
+    expect(radicalsInput).toBe(initialInput);
+    expect(radicalsInput).toHaveValue("");
   });
 });

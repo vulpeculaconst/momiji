@@ -1,25 +1,179 @@
-import { buildLexiconPath, type LexiconScope, parseLexiconScope } from "@momiji/core/lexicon";
-import { Navigate, useLocation, useSearchParams } from "react-router";
-import { KanjiListPage } from "./KanjiListPage";
-import { LexiconAllPage } from "./LexiconAllPage";
-import { RadicalsListPage } from "./RadicalsListPage";
+import "./shared.css";
+import {
+  buildLexiconPath,
+  buildLexiconScopeSwitchPath,
+  buildLexiconSearchEntries,
+  type LexiconScope,
+  parseLexiconScope,
+} from "@momiji/core/lexicon";
+import { useCallback, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { KanjiLexiconView } from "./KanjiLexiconView";
+import { LexiconAllView } from "./LexiconAllView";
+import { LexiconSearchHeader } from "./LexiconSearchHeader";
+import { RadicalsLexiconView } from "./RadicalsLexiconView";
+import { appendSearchSnippet } from "./SearchSyntaxHelp";
+import { useDebouncedSearch, useDocumentTitle, useLexiconViewMode } from "./shared";
 
 /**
- * Unified `/lexicon` index view that selects `All`, `Kanji`, or `Radicals`
- * from the canonical `kind` URL query parameter (`kanji`, `radical`, or omitted for `all`).
+ * Unified `/lexicon` index view that owns the shared `LexiconSearchHeader`, debounced `?q=`
+ * query state, and view mode while rendering the `All`, `Kanji`, or `Radicals` scope body
+ * selected by the canonical `kind` URL query parameter.
  */
 export function LexiconPage() {
-  const [searchParams] = useSearchParams();
-  const scope = parseLexiconScope(searchParams);
+  const { t } = useTranslation("lexicon");
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useLexiconViewMode();
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  switch (scope) {
-    case "kanji":
-      return <KanjiListPage />;
-    case "radicals":
-      return <RadicalsListPage />;
-    default:
-      return <LexiconAllPage />;
-  }
+  const scope = parseLexiconScope(searchParams);
+  const urlQuery = useMemo(() => {
+    const trimmed = searchParams.get("q")?.trim();
+    return trimmed ? trimmed : undefined;
+  }, [searchParams]);
+
+  const scopeMeta = useMemo(() => {
+    switch (scope) {
+      case "kanji":
+        return {
+          title: t("meta.title_kanji"),
+          ariaLabel: t("tabs.kanji"),
+          heading: t("meta.title_kanji"),
+          searchLabel: t("filters.search_kanji_label"),
+          searchPlaceholder: t("filters.search_kanji_placeholder"),
+        };
+      case "radicals":
+        return {
+          title: t("meta.title_radicals"),
+          ariaLabel: t("tabs.radicals"),
+          heading: t("meta.title_radicals"),
+          searchLabel: t("filters.search_radicals_label"),
+          searchPlaceholder: t("filters.search_radicals_placeholder"),
+        };
+      default:
+        return {
+          title: t("meta.title_all"),
+          ariaLabel: t("tabs.all"),
+          heading: t("all.heading"),
+          searchLabel: t("filters.search_all_label"),
+          searchPlaceholder: t("filters.search_all_placeholder"),
+        };
+    }
+  }, [scope, t]);
+
+  useDocumentTitle(scopeMeta.title);
+
+  const handleCommitQuery = useCallback(
+    (nextQ: string | undefined) => {
+      setSearchParams(
+        (prev) => {
+          const currentScope = parseLexiconScope(prev);
+          const entries: Array<[string, string]> = [];
+          if (nextQ !== undefined) {
+            entries.push(["q", nextQ]);
+          }
+          for (const [key, value] of prev.entries()) {
+            if (key !== "kind" && key !== "q") {
+              entries.push([key, value]);
+            }
+          }
+          return new URLSearchParams(buildLexiconSearchEntries(currentScope, entries));
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const {
+    inputValue,
+    handleChange,
+    handleCompositionStart,
+    handleCompositionEnd,
+    commitNow,
+    clear,
+    resetInput,
+    cancelPending,
+  } = useDebouncedSearch(urlQuery, handleCommitQuery);
+
+  const handleInsertExample = useCallback(
+    (snippet: string) => {
+      const nextValue = appendSearchSnippet(inputValue, snippet);
+      handleChange(nextValue);
+      commitNow(nextValue);
+      searchInputRef.current?.focus();
+    },
+    [commitNow, handleChange, inputValue],
+  );
+
+  const handleScopeChange = useCallback(
+    (nextScope: LexiconScope) => {
+      if (nextScope === scope) {
+        return;
+      }
+      cancelPending();
+      const pendingQ = inputValue.trim();
+      const entries: Array<[string, string]> = [];
+      if (pendingQ.length > 0) {
+        entries.push(["q", pendingQ]);
+      }
+      for (const [key, value] of searchParams.entries()) {
+        if (key !== "q") {
+          entries.push([key, value]);
+        }
+      }
+      void navigate(buildLexiconScopeSwitchPath(scope, nextScope, entries));
+    },
+    [cancelPending, inputValue, navigate, scope, searchParams],
+  );
+
+  return (
+    <section className="lexicon-page" aria-label={scopeMeta.ariaLabel}>
+      <h1 className="visually-hidden">{scopeMeta.heading}</h1>
+
+      <LexiconSearchHeader
+        scope={scope}
+        inputId="lexicon-filter-q"
+        label={scopeMeta.searchLabel}
+        placeholder={scopeMeta.searchPlaceholder}
+        clearLabel={t("filters.remove_pill", { label: scopeMeta.searchLabel })}
+        value={inputValue}
+        inputRef={searchInputRef}
+        onChange={handleChange}
+        onSubmit={() => commitNow(inputValue)}
+        onClear={clear}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
+        onInsertExample={handleInsertExample}
+        onScopeChange={handleScopeChange}
+      />
+
+      {scope === "kanji" ? (
+        <KanjiLexiconView
+          q={urlQuery}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onResetSearch={resetInput}
+        />
+      ) : scope === "radicals" ? (
+        <RadicalsLexiconView
+          q={urlQuery}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onResetSearch={resetInput}
+        />
+      ) : (
+        <LexiconAllView
+          q={urlQuery}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onResetSearch={resetInput}
+        />
+      )}
+    </section>
+  );
 }
 
 export interface LexiconListRedirectProps {

@@ -7,6 +7,10 @@ export {
 } from "./BookmarkButton/BookmarkShubunBadge";
 export { type MomijiBurstOptions, triggerMomijiBurst } from "./BookmarkButton/momijiBurst";
 export {
+  FallenLeavesIllustration,
+  type FallenLeavesIllustrationProps,
+} from "./FallenLeavesIllustration/FallenLeavesIllustration";
+export {
   FormattedTime,
   type FormattedTimeMode,
   type FormattedTimeProps,

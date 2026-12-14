@@ -19,6 +19,7 @@ export interface LexiconSearchHeaderProps {
   onCompositionStart?: () => void;
   onCompositionEnd?: (value: string) => void;
   onInsertExample?: (snippet: string) => void;
+  onScopeChange?: (nextScope: LexiconScope) => void;
 }
 
 /**
@@ -39,6 +40,7 @@ export function LexiconSearchHeader({
   onCompositionStart,
   onCompositionEnd,
   onInsertExample,
+  onScopeChange,
 }: LexiconSearchHeaderProps) {
   return (
     <header className="lexicon-search-header">
@@ -75,7 +77,7 @@ export function LexiconSearchHeader({
       </form>
 
       <div className="lexicon-search-header-scope">
-        <LexiconScopeControl value={scope} />
+        <LexiconScopeControl value={scope} onScopeChange={onScopeChange} />
       </div>
     </header>
   );

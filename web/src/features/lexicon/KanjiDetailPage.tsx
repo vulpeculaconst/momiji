@@ -31,7 +31,7 @@ import {
   useOverlayBadgesLookup,
   usePatchOverlayMutation,
 } from "../overlays";
-import { RadicalEmblem } from "./components";
+import { RadicalEmblem } from "./RadicalEmblem";
 import {
   getPositionIconName,
   getRikushoIconName,

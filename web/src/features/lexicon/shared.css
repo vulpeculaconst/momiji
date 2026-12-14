@@ -463,19 +463,9 @@
     flex: none;
   }
 
-  .momiji-fallen-leaves {
-    display: block;
+  .lexicon-empty-top .momiji-fallen-leaves {
     inline-size: 4.75rem;
     block-size: 4.75rem;
-    flex: none;
-    cursor: default;
-    user-select: none;
-  }
-
-  .momiji-fallen-leaves-svg {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
   }
 
   @container lexicon-results (min-width: 36rem) {
