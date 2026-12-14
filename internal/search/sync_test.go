@@ -189,6 +189,15 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 	kTsuki := seedTestKanji(t, wq, "kan_tsuki", "月", 4,
 		sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 1, Valid: true},
 		sql.NullInt64{Int64: 23, Valid: true}, sql.NullString{String: "pictograph", Valid: true})
+	kKunIchi := seedTestKanji(t, wq, "kan_kun_ichi", "市", 5,
+		sql.NullInt64{Int64: 4, Valid: true}, sql.NullInt64{Int64: 2, Valid: true},
+		sql.NullInt64{Int64: 42, Valid: true}, sql.NullString{String: "pictograph", Valid: true})
+	kOnHito := seedTestKanji(t, wq, "kan_on_hito", "彼", 8,
+		sql.NullInt64{Int64: 3, Valid: true}, sql.NullInt64{Int64: 8, Valid: true},
+		sql.NullInt64{Int64: 55, Valid: true}, sql.NullString{String: "phono_semantic", Valid: true})
+	kNanoriHito := seedTestKanji(t, wq, "kan_nanori_hito", "仁", 4,
+		sql.NullInt64{Int64: 2, Valid: true}, sql.NullInt64{Int64: 6, Valid: true},
+		sql.NullInt64{Int64: 80, Valid: true}, sql.NullString{String: "compound_ideograph", Valid: true})
 
 	// Meanings (en + de)
 	for _, m := range []sqlcgen.InsertKanjiMeaningParams{
@@ -200,6 +209,9 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		{KanjiID: kHito, Locale: "en", Meaning: "Person", IsPrimary: 1, SortOrder: 0},
 		{KanjiID: kHi, Locale: "en", Meaning: "Sun", IsPrimary: 1, SortOrder: 0},
 		{KanjiID: kTsuki, Locale: "en", Meaning: "Moon", IsPrimary: 1, SortOrder: 0},
+		{KanjiID: kKunIchi, Locale: "en", Meaning: "Market", IsPrimary: 1, SortOrder: 0},
+		{KanjiID: kOnHito, Locale: "en", Meaning: "He", IsPrimary: 1, SortOrder: 0},
+		{KanjiID: kNanoriHito, Locale: "en", Meaning: "Benevolence", IsPrimary: 1, SortOrder: 0},
 	} {
 		if _, err := wq.InsertKanjiMeaning(ctx, m); err != nil {
 			t.Fatalf("InsertKanjiMeaning: %v", err)
@@ -218,6 +230,12 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		{KanjiID: kHito, ReadingType: "kun", Reading: "ひと", IsPrimary: 1, IsJoyo: 1},
 		{KanjiID: kHi, ReadingType: "on", Reading: "ニチ", IsPrimary: 1, IsJoyo: 1},
 		{KanjiID: kTsuki, ReadingType: "kun", Reading: "つき", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kKunIchi, ReadingType: "on", Reading: "シ", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kKunIchi, ReadingType: "kun", Reading: "いち", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kOnHito, ReadingType: "on", Reading: "ヒト", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kOnHito, ReadingType: "kun", Reading: "かれ", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kNanoriHito, ReadingType: "on", Reading: "ジン", IsPrimary: 1, IsJoyo: 1},
+		{KanjiID: kNanoriHito, ReadingType: "nanori", Reading: "ひと", IsPrimary: 0, IsJoyo: 0},
 	} {
 		if _, err := wq.InsertKanjiReading(ctx, r); err != nil {
 			t.Fatalf("InsertKanjiReading: %v", err)
@@ -239,6 +257,11 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 			MeaningMnemonic: "Die aufgehende Sonne am Horizont.",
 			EtymologyNote:   "Sonnenscheibe",
 		},
+		{
+			KanjiID:         kOnHito,
+			Locale:          "en",
+			MeaningMnemonic: "Not the kanji 水 even if mentioned here.",
+		},
 	} {
 		if _, err := wq.UpsertKanjiTranslation(ctx, tr); err != nil {
 			t.Fatalf("UpsertKanjiTranslation: %v", err)
@@ -253,7 +276,7 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		t.Fatalf("InsertEntryTag: %v", err)
 	}
 
-	allKanji := []int64{kIchi, kMizu, kTaberu, kHito, kHi, kTsuki}
+	allKanji := []int64{kIchi, kMizu, kTaberu, kHito, kHi, kTsuki, kKunIchi, kOnHito, kNanoriHito}
 	if err := database.WriteTx(ctx, func(txQ *sqlcgen.Queries) error {
 		return search.SyncKanjiFTSBatch(ctx, txQ, allKanji)
 	}); err != nil {
@@ -288,6 +311,76 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		}
 		if rows[0].MatchTier != tc.wantTier {
 			t.Errorf("query %q first tier = %d, want %d", tc.query, rows[0].MatchTier, tc.wantTier)
+		}
+	}
+
+	// Script-preserving kana separation & character-column scoping.
+	separationTests := []struct {
+		query     string
+		wantIDs   []string
+		wantTier0 int64
+	}{
+		{
+			// Katakana -> on_kana only: matches 一 (on:イチ), NOT 市 (kun:いち).
+			query:     "イチ",
+			wantIDs:   []string{"kan_ichi"},
+			wantTier0: 1,
+		},
+		{
+			// Explicit r: with katakana respects katakana -> on_kana only.
+			query:     "r:イチ",
+			wantIDs:   []string{"kan_ichi"},
+			wantTier0: 1,
+		},
+		{
+			// Hiragana -> kun_kana/nanori_kana only: matches 市 (kun:いち), NOT 一 (on:イチ).
+			query:     "いち",
+			wantIDs:   []string{"kan_kun_ichi"},
+			wantTier0: 1,
+		},
+		{
+			// Explicit kun: still converts katakana -> hiragana.
+			query:     "kun:イチ",
+			wantIDs:   []string{"kan_kun_ichi"},
+			wantTier0: 1,
+		},
+		{
+			// Hiragana ひと -> kun + nanori only: matches 一 (kun:ひとつ), 人 (kun:ひと), 仁 (nanori:ひと), NOT 彼 (on:ヒト).
+			query:     "ひと",
+			wantIDs:   []string{"kan_hito", "kan_ichi", "kan_nanori_hito"},
+			wantTier0: 1,
+		},
+		{
+			// Explicit r:ひと respects hiragana -> kun + nanori only.
+			query:     "r:ひと",
+			wantIDs:   []string{"kan_hito", "kan_ichi", "kan_nanori_hito"},
+			wantTier0: 1,
+		},
+		{
+			// Explicit on:ひと converts hiragana -> katakana to match 彼 (on:ヒト).
+			query:     "on:ひと",
+			wantIDs:   []string{"kan_on_hito"},
+			wantTier0: 1,
+		},
+		{
+			// Unqualified kanji character scopes to character column (tier 0), ignoring mnemonics mentioning 水.
+			query:     "水",
+			wantIDs:   []string{"kan_mizu"},
+			wantTier0: 0,
+		},
+	}
+
+	for _, tc := range separationTests {
+		rows := execCompiledKanjiSearch(t, rq, tc.query)
+		gotIDs := make([]string, len(rows))
+		for i, r := range rows {
+			gotIDs[i] = r.PublicID
+		}
+		if !slices.Equal(gotIDs, tc.wantIDs) {
+			t.Errorf("separation query %q = %v, want %v", tc.query, gotIDs, tc.wantIDs)
+		}
+		if len(rows) > 0 && rows[0].MatchTier != tc.wantTier0 {
+			t.Errorf("separation query %q first tier = %d, want %d", tc.query, rows[0].MatchTier, tc.wantTier0)
 		}
 	}
 

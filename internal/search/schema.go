@@ -77,6 +77,31 @@ var (
 		radicalPosField,
 		pkgsearch.Foreign("on", "kun", "nanori", "meaning", "m", "etymology", "ety", "jlpt", "grade", "type", "comp"),
 	)
+
+	// Kanji FTS5 column sets.
+	colCharacter    = fts5.Cols("character")
+	colOnKana       = fts5.Cols("on_kana")
+	colOnRomaji     = fts5.Cols("on_romaji")
+	colKunKana      = fts5.Cols("kun_kana")
+	colKunRomaji    = fts5.Cols("kun_romaji")
+	colNanoriKana   = fts5.Cols("nanori_kana")
+	colNanoriRomaji = fts5.Cols("nanori_romaji")
+	colsKunKana     = fts5.Cols("kun_kana", "nanori_kana")
+	colsAllRomaji   = fts5.Cols("on_romaji", "kun_romaji", "nanori_romaji")
+	colsAllReadings = fts5.Cols("on_kana", "kun_kana", "nanori_kana", "on_romaji", "kun_romaji", "nanori_romaji")
+	colsMeanings    = fts5.Cols("meanings_primary", "meanings_secondary")
+	colEtymology    = fts5.Cols("etymology")
+
+	// Shared FTS5 column sets.
+	colMnemonics = fts5.Cols("mnemonics")
+	colTags      = fts5.Cols("tags")
+
+	// Radical FTS5 column sets.
+	colRadicalNames    = fts5.Cols("names")
+	colRadicalSlug     = fts5.Cols("slug")
+	colRadicalJaName   = fts5.Cols("japanese_name")
+	colRadicalJaRomaji = fts5.Cols("japanese_name_romaji")
+	colsRadicalJaAll   = fts5.Cols("japanese_name", "japanese_name_romaji")
 )
 
 // CompiledKanjiQuery holds the FTS5 MATCH expression, match-tier ranking hints,
@@ -168,38 +193,30 @@ func CompileKanjiQuery(raw string) CompiledKanjiQuery {
 	etymologies := kanjiEtymologyField.All(q)
 	tags := kanjiTagField.All(q)
 
-	var exprs []fts5.Expr
+	exprs := make([]fts5.Expr, 0, len(freeTerms)+len(ons)+len(kuns)+len(nanoris)+len(readings)+4)
 	for _, t := range freeTerms {
-		exprs = appendIfNonNil(exprs, compileKanjiFreeTerm(t))
+		exprs = append(exprs, compileKanjiFreeTerm(t))
 	}
 	for _, t := range ons {
-		exprs = appendIfNonNil(exprs, compileReadingTerm(t, readingScopeOn))
+		exprs = append(exprs, compileReadingTerm(t, readingScopeOn))
 	}
 	for _, t := range kuns {
-		exprs = appendIfNonNil(exprs, compileReadingTerm(t, readingScopeKun))
+		exprs = append(exprs, compileReadingTerm(t, readingScopeKun))
 	}
 	for _, t := range nanoris {
-		exprs = appendIfNonNil(exprs, compileReadingTerm(t, readingScopeNanori))
+		exprs = append(exprs, compileReadingTerm(t, readingScopeNanori))
 	}
 	for _, t := range readings {
-		exprs = appendIfNonNil(exprs, compileReadingTerm(t, readingScopeAll))
+		exprs = append(exprs, compileReadingTerm(t, readingScopeAll))
 	}
-	for _, t := range meanings {
-		exprs = appendIfNonNil(exprs, fts5.Columns([]string{"meanings_primary", "meanings_secondary"}, termAtom(t)))
-	}
-	for _, t := range mnemonics {
-		exprs = appendIfNonNil(exprs, fts5.Column("mnemonics", termAtom(t)))
-	}
-	for _, t := range etymologies {
-		exprs = appendIfNonNil(exprs, fts5.Column("etymology", termAtom(t)))
-	}
-	for _, t := range tags {
-		exprs = appendIfNonNil(exprs, fts5.Column("tags", termAtom(t)))
-	}
+	exprs = append(exprs,
+		colsMeanings.All(meanings),
+		colMnemonics.All(mnemonics),
+		colEtymology.All(etymologies),
+		colTags.All(tags),
+	)
 
-	if len(exprs) > 0 {
-		out.FTSQuery = fts5.Build(fts5.And(exprs...))
-	}
+	out.FTSQuery = fts5.Build(fts5.And(exprs...))
 
 	populateKanjiHints(&out, freeTerms, meanings, ons, kuns, readings)
 	return out
@@ -239,29 +256,21 @@ func CompileRadicalQuery(raw string) CompiledRadicalQuery {
 	mnemonics := radicalMnemonicField.All(q)
 	tags := radicalTagField.All(q)
 
-	var exprs []fts5.Expr
+	exprs := make([]fts5.Expr, 0, len(freeTerms)+len(jas)+4)
 	for _, t := range freeTerms {
-		exprs = appendIfNonNil(exprs, compileRadicalFreeTerm(t))
+		exprs = append(exprs, compileRadicalFreeTerm(t))
 	}
-	for _, t := range names {
-		exprs = appendIfNonNil(exprs, fts5.Column("names", termAtom(t)))
-	}
+	exprs = append(exprs, colRadicalNames.All(names))
 	for _, t := range jas {
-		exprs = appendIfNonNil(exprs, compileRadicalJaTerm(t))
+		exprs = append(exprs, compileRadicalJaTerm(t))
 	}
-	for _, t := range slugs {
-		exprs = appendIfNonNil(exprs, fts5.Column("slug", termAtom(t)))
-	}
-	for _, t := range mnemonics {
-		exprs = appendIfNonNil(exprs, fts5.Column("mnemonics", termAtom(t)))
-	}
-	for _, t := range tags {
-		exprs = appendIfNonNil(exprs, fts5.Column("tags", termAtom(t)))
-	}
+	exprs = append(exprs,
+		colRadicalSlug.All(slugs),
+		colMnemonics.All(mnemonics),
+		colTags.All(tags),
+	)
 
-	if len(exprs) > 0 {
-		out.FTSQuery = fts5.Build(fts5.And(exprs...))
-	}
+	out.FTSQuery = fts5.Build(fts5.And(exprs...))
 
 	populateRadicalHints(&out, freeTerms, names, slugs, jas)
 	return out
@@ -276,129 +285,136 @@ const (
 	readingScopeAll
 )
 
+type readingScopeSpec struct {
+	kanaCols   fts5.ColumnSet
+	romajiCols fts5.ColumnSet
+	allCols    fts5.ColumnSet
+}
+
+var readingScopeSpecs = map[readingScope]readingScopeSpec{
+	readingScopeOn: {
+		kanaCols:   colOnKana,
+		romajiCols: colOnRomaji,
+		allCols:    fts5.Cols("on_kana", "on_romaji"),
+	},
+	readingScopeKun: {
+		kanaCols:   colKunKana,
+		romajiCols: colKunRomaji,
+		allCols:    fts5.Cols("kun_kana", "kun_romaji"),
+	},
+	readingScopeNanori: {
+		kanaCols:   colNanoriKana,
+		romajiCols: colNanoriRomaji,
+		allCols:    fts5.Cols("nanori_kana", "nanori_romaji"),
+	},
+	readingScopeAll: {
+		romajiCols: colsAllRomaji,
+		allCols:    colsAllReadings,
+	},
+}
+
 func compileKanjiFreeTerm(t pkgsearch.Term) fts5.Expr {
-	val := strings.TrimSpace(norm.NFC.String(t.Value))
-	if val == "" {
+	normTerm, val, ok := normalizeTerm(t)
+	if !ok {
 		return nil
 	}
-	base := termAtom(pkgsearch.Term{Value: val, Quoted: t.Quoted})
 
 	switch ClassifyScript(val) {
+	case ScriptKanji:
+		return colCharacter.Exact(val)
 	case ScriptKatakana:
-		hira := KatakanaToHiragana(val)
-		if hira == val {
-			return base
-		}
-		return fts5.Or(
-			base,
-			fts5.Columns([]string{"kun_kana", "nanori_kana"}, termAtomValue(hira, t.Quoted)),
-		)
+		return colOnKana.FromTerm(normTerm)
 	case ScriptHiragana:
-		kata := HiraganaToKatakana(val)
-		if kata == val {
-			return base
-		}
-		return fts5.Or(
-			base,
-			fts5.Column("on_kana", termAtomValue(kata, t.Quoted)),
-		)
+		return colsKunKana.FromTerm(normTerm)
 	case ScriptKanaMixed:
-		hira := KatakanaToHiragana(val)
-		kata := HiraganaToKatakana(val)
 		return fts5.Or(
-			base,
-			fts5.Column("on_kana", termAtomValue(kata, t.Quoted)),
-			fts5.Columns([]string{"kun_kana", "nanori_kana"}, termAtomValue(hira, t.Quoted)),
+			fts5.FromTerm(normTerm),
+			colOnKana.FromTerm(withTermValue(normTerm, HiraganaToKatakana(val))),
+			colsKunKana.FromTerm(withTermValue(normTerm, KatakanaToHiragana(val))),
 		)
 	case ScriptLatin:
+		base := fts5.FromTerm(normTerm)
 		hira, ok := RomajiToHiragana(val)
 		if !ok {
 			return base
 		}
-		kata := HiraganaToKatakana(hira)
 		return fts5.Or(
 			base,
-			fts5.Column("on_kana", termAtomValue(kata, t.Quoted)),
-			fts5.Columns([]string{"kun_kana", "nanori_kana"}, termAtomValue(hira, t.Quoted)),
+			colOnKana.FromTerm(withTermValue(normTerm, HiraganaToKatakana(hira))),
+			colsKunKana.FromTerm(withTermValue(normTerm, hira)),
 		)
 	default:
-		return base
+		return fts5.FromTerm(normTerm)
 	}
 }
 
 func compileReadingTerm(t pkgsearch.Term, scope readingScope) fts5.Expr {
-	val := strings.TrimSpace(norm.NFC.String(t.Value))
-	if val == "" {
+	normTerm, val, ok := normalizeTerm(t)
+	if !ok {
 		return nil
 	}
-	script := ClassifyScript(val)
-	atom := termAtomValue(val, t.Quoted)
+	spec := readingScopeSpecs[scope]
 
-	var romajiCols []string
-	var hiraCols []string
-	var includeOn bool
-	switch scope {
-	case readingScopeOn:
-		romajiCols = []string{"on_romaji"}
-		includeOn = true
-	case readingScopeKun:
-		romajiCols = []string{"kun_romaji"}
-		hiraCols = []string{"kun_kana"}
-	case readingScopeNanori:
-		romajiCols = []string{"nanori_romaji"}
-		hiraCols = []string{"nanori_kana"}
-	case readingScopeAll:
-		romajiCols = []string{"on_romaji", "kun_romaji", "nanori_romaji"}
-		hiraCols = []string{"kun_kana", "nanori_kana"}
-		includeOn = true
-	}
-
-	switch script {
+	switch ClassifyScript(val) {
 	case ScriptLatin:
-		exprs := []fts5.Expr{fts5.Columns(romajiCols, atom)}
-		if hira, ok := RomajiToHiragana(val); ok {
-			if includeOn {
-				exprs = append(exprs, fts5.Column("on_kana", termAtomValue(HiraganaToKatakana(hira), t.Quoted)))
-			}
-			if len(hiraCols) > 0 {
-				exprs = append(exprs, fts5.Columns(hiraCols, termAtomValue(hira, t.Quoted)))
-			}
+		romajiExpr := spec.romajiCols.FromTerm(normTerm)
+		hira, ok := RomajiToHiragana(val)
+		if !ok {
+			return romajiExpr
 		}
-		return fts5.Or(exprs...)
-	case ScriptHiragana, ScriptKatakana, ScriptKanaMixed:
-		var exprs []fts5.Expr
-		if includeOn {
-			kata := HiraganaToKatakana(val)
-			exprs = append(exprs, fts5.Column("on_kana", termAtomValue(kata, t.Quoted)))
-			if scope == readingScopeOn && val != kata {
-				exprs = append(exprs, fts5.Column("on_kana", atom))
-			}
+		switch scope {
+		case readingScopeOn:
+			return fts5.Or(romajiExpr, colOnKana.FromTerm(withTermValue(normTerm, HiraganaToKatakana(hira))))
+		case readingScopeAll:
+			return fts5.Or(
+				romajiExpr,
+				colOnKana.FromTerm(withTermValue(normTerm, HiraganaToKatakana(hira))),
+				colsKunKana.FromTerm(withTermValue(normTerm, hira)),
+			)
+		default:
+			return fts5.Or(romajiExpr, spec.kanaCols.FromTerm(withTermValue(normTerm, hira)))
 		}
-		if len(hiraCols) > 0 {
-			hira := KatakanaToHiragana(val)
-			exprs = append(exprs, fts5.Columns(hiraCols, termAtomValue(hira, t.Quoted)))
-			if val != hira {
-				exprs = append(exprs, fts5.Columns(hiraCols, atom))
-			}
+	case ScriptKatakana:
+		switch scope {
+		case readingScopeOn, readingScopeAll:
+			return colOnKana.FromTerm(normTerm)
+		default:
+			return spec.kanaCols.FromTerm(withTermValue(normTerm, KatakanaToHiragana(val)))
 		}
-		return fts5.Or(exprs...)
+	case ScriptHiragana:
+		switch scope {
+		case readingScopeOn:
+			return colOnKana.FromTerm(withTermValue(normTerm, HiraganaToKatakana(val)))
+		case readingScopeAll:
+			return colsKunKana.FromTerm(normTerm)
+		default:
+			return spec.kanaCols.FromTerm(normTerm)
+		}
+	case ScriptKanaMixed:
+		kata := HiraganaToKatakana(val)
+		hira := KatakanaToHiragana(val)
+		switch scope {
+		case readingScopeOn:
+			return colOnKana.FromTerm(withTermValue(normTerm, kata))
+		case readingScopeAll:
+			return fts5.Or(
+				colOnKana.FromTerm(withTermValue(normTerm, kata)),
+				colsKunKana.FromTerm(withTermValue(normTerm, hira)),
+			)
+		default:
+			return spec.kanaCols.FromTerm(withTermValue(normTerm, hira))
+		}
 	default:
-		allCols := make([]string, 0, len(romajiCols)+len(hiraCols)+1)
-		if includeOn {
-			allCols = append(allCols, "on_kana")
-		}
-		allCols = append(allCols, hiraCols...)
-		allCols = append(allCols, romajiCols...)
-		return fts5.Columns(allCols, atom)
+		return spec.allCols.FromTerm(normTerm)
 	}
 }
 
 func compileRadicalFreeTerm(t pkgsearch.Term) fts5.Expr {
-	val := strings.TrimSpace(norm.NFC.String(t.Value))
-	if val == "" {
+	normTerm, val, ok := normalizeTerm(t)
+	if !ok {
 		return nil
 	}
-	base := termAtomValue(val, t.Quoted)
+	base := fts5.FromTerm(normTerm)
 
 	switch ClassifyScript(val) {
 	case ScriptKatakana, ScriptKanaMixed:
@@ -406,45 +422,42 @@ func compileRadicalFreeTerm(t pkgsearch.Term) fts5.Expr {
 		if hira == val {
 			return base
 		}
-		return fts5.Or(base, fts5.Column("japanese_name", termAtomValue(hira, t.Quoted)))
+		return fts5.Or(base, colRadicalJaName.FromTerm(withTermValue(normTerm, hira)))
 	case ScriptLatin:
 		hira, ok := RomajiToHiragana(val)
 		if !ok {
 			return base
 		}
-		return fts5.Or(base, fts5.Column("japanese_name", termAtomValue(hira, t.Quoted)))
+		return fts5.Or(base, colRadicalJaName.FromTerm(withTermValue(normTerm, hira)))
 	default:
 		return base
 	}
 }
 
 func compileRadicalJaTerm(t pkgsearch.Term) fts5.Expr {
-	val := strings.TrimSpace(norm.NFC.String(t.Value))
-	if val == "" {
+	normTerm, val, ok := normalizeTerm(t)
+	if !ok {
 		return nil
 	}
-	atom := termAtomValue(val, t.Quoted)
 
 	switch ClassifyScript(val) {
 	case ScriptLatin:
+		romajiExpr := colRadicalJaRomaji.FromTerm(normTerm)
 		if hira, ok := RomajiToHiragana(val); ok {
-			return fts5.Or(
-				fts5.Column("japanese_name_romaji", atom),
-				fts5.Column("japanese_name", termAtomValue(hira, t.Quoted)),
-			)
+			return fts5.Or(romajiExpr, colRadicalJaName.FromTerm(withTermValue(normTerm, hira)))
 		}
-		return fts5.Column("japanese_name_romaji", atom)
+		return romajiExpr
 	case ScriptHiragana, ScriptKatakana, ScriptKanaMixed:
 		hira := KatakanaToHiragana(val)
 		if hira == val {
-			return fts5.Column("japanese_name", atom)
+			return colRadicalJaName.FromTerm(normTerm)
 		}
 		return fts5.Or(
-			fts5.Column("japanese_name", termAtomValue(hira, t.Quoted)),
-			fts5.Column("japanese_name", atom),
+			colRadicalJaName.FromTerm(withTermValue(normTerm, hira)),
+			colRadicalJaName.FromTerm(normTerm),
 		)
 	default:
-		return fts5.Columns([]string{"japanese_name", "japanese_name_romaji"}, atom)
+		return colsRadicalJaAll.FromTerm(normTerm)
 	}
 }
 
@@ -453,93 +466,56 @@ func populateKanjiHints(
 	freeTerms, meanings, ons, kuns, readings []pkgsearch.Term,
 ) {
 	if len(freeTerms) == 1 {
-		t := freeTerms[0]
-		val := strings.TrimSpace(norm.NFC.String(t.Value))
-		if val != "" {
+		if normTerm, val, ok := normalizeTerm(freeTerms[0]); ok {
 			switch ClassifyScript(val) {
 			case ScriptKanji:
 				out.ExactText = val
 			case ScriptHiragana:
-				out.ExactKunKana = val
-				out.ExactOnKana = HiraganaToKatakana(val)
-				if !t.Quoted {
-					out.PrefixKunKana = out.ExactKunKana
-					out.PrefixOnKana = out.ExactOnKana
-				}
+				setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, val, normTerm.Quoted)
 			case ScriptKatakana:
-				out.ExactOnKana = val
-				out.ExactKunKana = KatakanaToHiragana(val)
-				if !t.Quoted {
-					out.PrefixOnKana = out.ExactOnKana
-					out.PrefixKunKana = out.ExactKunKana
-				}
+				setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, val, normTerm.Quoted)
 			case ScriptKanaMixed:
-				out.ExactOnKana = HiraganaToKatakana(val)
-				out.ExactKunKana = KatakanaToHiragana(val)
-				if !t.Quoted {
-					out.PrefixOnKana = out.ExactOnKana
-					out.PrefixKunKana = out.ExactKunKana
-				}
+				setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, HiraganaToKatakana(val), normTerm.Quoted)
+				setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, KatakanaToHiragana(val), normTerm.Quoted)
 			case ScriptLatin:
-				lower := strings.ToLower(val)
-				out.ExactLower = lower
-				if !t.Quoted {
-					out.PrefixLower = lower
-				}
+				setLowerHint(&out.ExactLower, &out.PrefixLower, normTerm)
 				if hira, ok := RomajiToHiragana(val); ok {
-					kata := HiraganaToKatakana(hira)
-					out.ExactKunKana = hira
-					out.ExactOnKana = kata
-					if !t.Quoted {
-						out.PrefixKunKana = hira
-						out.PrefixOnKana = kata
-					}
+					setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, HiraganaToKatakana(hira), normTerm.Quoted)
+					setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, hira, normTerm.Quoted)
 				}
 			default:
-				lower := strings.ToLower(val)
-				out.ExactLower = lower
-				if !t.Quoted {
-					out.PrefixLower = lower
-				}
+				setLowerHint(&out.ExactLower, &out.PrefixLower, normTerm)
 			}
 		}
 	} else if len(freeTerms) == 0 && len(meanings) == 1 {
-		val := strings.TrimSpace(norm.NFC.String(meanings[0].Value))
-		if val != "" {
-			lower := strings.ToLower(val)
-			out.ExactLower = lower
-			if !meanings[0].Quoted {
-				out.PrefixLower = lower
-			}
-		}
+		setLowerHint(&out.ExactLower, &out.PrefixLower, meanings[0])
 	}
 
 	if len(ons) == 1 {
 		if kata, ok := toKatakanaHint(ons[0].Value); ok {
-			out.ExactOnKana = kata
-			out.PrefixOnKana = ""
-			if !ons[0].Quoted {
-				out.PrefixOnKana = kata
-			}
+			setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, kata, ons[0].Quoted)
 		}
 	}
 	if len(kuns) == 1 {
 		if hira, ok := toHiraganaHint(kuns[0].Value); ok {
-			out.ExactKunKana = hira
-			out.PrefixKunKana = ""
-			if !kuns[0].Quoted {
-				out.PrefixKunKana = hira
-			}
+			setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, hira, kuns[0].Quoted)
 		}
 	}
 	if len(freeTerms) == 0 && len(ons) == 0 && len(kuns) == 0 && len(readings) == 1 {
-		if hira, ok := toHiraganaHint(readings[0].Value); ok {
-			kata := HiraganaToKatakana(hira)
-			out.ExactKunKana = hira
-			out.ExactOnKana = kata
-			if !readings[0].Quoted {
-				out.PrefixKunKana = hira
-				out.PrefixOnKana = kata
+		if normTerm, val, ok := normalizeTerm(readings[0]); ok {
+			switch ClassifyScript(val) {
+			case ScriptKatakana:
+				setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, val, normTerm.Quoted)
+			case ScriptHiragana:
+				setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, val, normTerm.Quoted)
+			case ScriptKanaMixed:
+				setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, HiraganaToKatakana(val), normTerm.Quoted)
+				setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, KatakanaToHiragana(val), normTerm.Quoted)
+			case ScriptLatin:
+				if hira, ok := RomajiToHiragana(val); ok {
+					setKanaHint(&out.ExactOnKana, &out.PrefixOnKana, HiraganaToKatakana(hira), normTerm.Quoted)
+					setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, hira, normTerm.Quoted)
+				}
 			}
 		}
 	}
@@ -550,36 +526,19 @@ func populateRadicalHints(
 	freeTerms, names, slugs, jas []pkgsearch.Term,
 ) {
 	if len(freeTerms) == 1 {
-		t := freeTerms[0]
-		val := strings.TrimSpace(norm.NFC.String(t.Value))
-		if val != "" {
+		if normTerm, val, ok := normalizeTerm(freeTerms[0]); ok {
 			switch ClassifyScript(val) {
 			case ScriptKanji:
 				out.ExactText = val
 			case ScriptHiragana, ScriptKatakana, ScriptKanaMixed:
-				hira := KatakanaToHiragana(val)
-				out.ExactKunKana = hira
-				if !t.Quoted {
-					out.PrefixKunKana = hira
-				}
+				setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, KatakanaToHiragana(val), normTerm.Quoted)
 			case ScriptLatin:
-				lower := strings.ToLower(val)
-				out.ExactLower = lower
-				if !t.Quoted {
-					out.PrefixLower = lower
-				}
+				setLowerHint(&out.ExactLower, &out.PrefixLower, normTerm)
 				if hira, ok := RomajiToHiragana(val); ok {
-					out.ExactKunKana = hira
-					if !t.Quoted {
-						out.PrefixKunKana = hira
-					}
+					setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, hira, normTerm.Quoted)
 				}
 			default:
-				lower := strings.ToLower(val)
-				out.ExactLower = lower
-				if !t.Quoted {
-					out.PrefixLower = lower
-				}
+				setLowerHint(&out.ExactLower, &out.PrefixLower, normTerm)
 			}
 		}
 	} else if len(freeTerms) == 0 {
@@ -593,12 +552,16 @@ func populateRadicalHints(
 
 	if len(jas) == 1 {
 		if hira, ok := toHiraganaHint(jas[0].Value); ok {
-			out.ExactKunKana = hira
-			out.PrefixKunKana = ""
-			if !jas[0].Quoted {
-				out.PrefixKunKana = hira
-			}
+			setKanaHint(&out.ExactKunKana, &out.PrefixKunKana, hira, jas[0].Quoted)
 		}
+	}
+}
+
+func setKanaHint(exactDst, prefixDst *string, val string, quoted bool) {
+	*exactDst = val
+	*prefixDst = ""
+	if !quoted {
+		*prefixDst = val
 	}
 }
 
@@ -609,6 +572,7 @@ func setLowerHint(exactDst, prefixDst *string, t pkgsearch.Term) {
 	}
 	lower := strings.ToLower(val)
 	*exactDst = lower
+	*prefixDst = ""
 	if !t.Quoted {
 		*prefixDst = lower
 	}
@@ -644,22 +608,17 @@ func toKatakanaHint(raw string) (string, bool) {
 	}
 }
 
-func termAtom(t pkgsearch.Term) fts5.Expr {
-	return termAtomValue(strings.TrimSpace(norm.NFC.String(t.Value)), t.Quoted)
+func normalizeTerm(t pkgsearch.Term) (pkgsearch.Term, string, bool) {
+	val := strings.TrimSpace(norm.NFC.String(t.Value))
+	if val == "" {
+		return pkgsearch.Term{}, "", false
+	}
+	return pkgsearch.Term{Value: val, Quoted: t.Quoted}, val, true
 }
 
-func termAtomValue(val string, quoted bool) fts5.Expr {
-	if quoted {
-		return fts5.Phrase(val)
-	}
-	return fts5.Term(val, true)
-}
-
-func appendIfNonNil(exprs []fts5.Expr, expr fts5.Expr) []fts5.Expr {
-	if expr == nil {
-		return exprs
-	}
-	return append(exprs, expr)
+func withTermValue(t pkgsearch.Term, val string) pkgsearch.Term {
+	t.Value = val
+	return t
 }
 
 func collapseUnique[T comparable](vals []T) (*T, bool) {

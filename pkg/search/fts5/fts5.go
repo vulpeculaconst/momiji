@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/vulpeculaconst/momiji/pkg/search"
 )
 
 // Expr represents a composable SQLite FTS5 MATCH AST node.
@@ -60,10 +62,31 @@ func Term(raw string, prefix bool) Expr {
 	return &termExpr{raw: raw, prefix: prefix}
 }
 
+// Prefix constructs a prefix-matching query for raw (`"token"*`, or
+// `"t1" AND "t2"*` for multi-token input).
+func Prefix(raw string) Expr {
+	return Term(raw, true)
+}
+
+// Exact constructs an exact-token query for raw (`"token"`, or `"t1" AND "t2"`
+// for multi-token input).
+func Exact(raw string) Expr {
+	return Term(raw, false)
+}
+
 // Phrase constructs an ordered adjacent-token FTS5 phrase literal (`"word1 word2"`),
 // dropping empty or punctuation-only words.
 func Phrase(raw string) Expr {
 	return &phraseExpr{raw: raw}
+}
+
+// FromTerm converts a parsed search.Term into an FTS5 expression, using Phrase
+// for quoted terms and Prefix for unquoted terms.
+func FromTerm(t search.Term) Expr {
+	if t.Quoted {
+		return Phrase(t.Value)
+	}
+	return Prefix(t.Value)
 }
 
 // Column constrains inner to a single validated FTS5 column identifier (`col : ...`).
@@ -75,6 +98,55 @@ func Column(col string, inner Expr) Expr {
 // (`col : ...` for a single valid column, `{col1 col2} : ...` for multiple).
 func Columns(cols []string, inner Expr) Expr {
 	return &columnExpr{cols: slices.Clone(cols), inner: inner}
+}
+
+// ColumnSet is a reusable, immutable set of FTS5 column identifiers for scoping
+// queries concisely.
+type ColumnSet struct {
+	cols []string
+}
+
+// Cols constructs a ColumnSet targeting the given FTS5 column identifiers.
+func Cols(cols ...string) ColumnSet {
+	return ColumnSet{cols: slices.Clone(cols)}
+}
+
+// Match constrains inner to this ColumnSet.
+func (c ColumnSet) Match(inner Expr) Expr {
+	return Columns(c.cols, inner)
+}
+
+// Prefix constrains a prefix-matching query for raw to this ColumnSet.
+func (c ColumnSet) Prefix(raw string) Expr {
+	return c.Match(Prefix(raw))
+}
+
+// Exact constrains an exact-token query for raw to this ColumnSet.
+func (c ColumnSet) Exact(raw string) Expr {
+	return c.Match(Exact(raw))
+}
+
+// Phrase constrains an ordered phrase query for raw to this ColumnSet.
+func (c ColumnSet) Phrase(raw string) Expr {
+	return c.Match(Phrase(raw))
+}
+
+// FromTerm constrains FromTerm(t) to this ColumnSet.
+func (c ColumnSet) FromTerm(t search.Term) Expr {
+	return c.Match(FromTerm(t))
+}
+
+// All combines FromTerm(t) in this ColumnSet for every term in terms using AND.
+// It returns nil when terms is empty.
+func (c ColumnSet) All(terms []search.Term) Expr {
+	if len(terms) == 0 {
+		return nil
+	}
+	exprs := make([]Expr, 0, len(terms))
+	for _, t := range terms {
+		exprs = append(exprs, c.FromTerm(t))
+	}
+	return And(exprs...)
 }
 
 // And combines exprs with logical AND, collapsing empty children and flattening

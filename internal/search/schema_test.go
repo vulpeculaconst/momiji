@@ -36,7 +36,7 @@ func TestCompileKanjiQuery(t *testing.T) {
 			{
 				name:          "kanji",
 				raw:           "水",
-				wantFTS:       `"水"*`,
+				wantFTS:       `character : "水"`,
 				wantExactText: "水",
 			},
 			{
@@ -83,22 +83,30 @@ func TestCompileKanjiQuery(t *testing.T) {
 				wantPrefixKun:   "つ",
 			},
 			{
-				name:          "katakana イチ",
-				raw:           "イチ",
-				wantFTS:       `"イチ"* OR {kun_kana nanori_kana} : "いち"*`,
-				wantExactOn:   "イチ",
-				wantExactKun:  "いち",
-				wantPrefixOn:  "イチ",
-				wantPrefixKun: "いち",
+				name:         "katakana イチ",
+				raw:          "イチ",
+				wantFTS:      `on_kana : "イチ"*`,
+				wantExactOn:  "イチ",
+				wantPrefixOn: "イチ",
+			},
+			{
+				name:        "quoted katakana イチ",
+				raw:         `"イチ"`,
+				wantFTS:     `on_kana : "イチ"`,
+				wantExactOn: "イチ",
 			},
 			{
 				name:          "hiragana ひと",
 				raw:           "ひと",
-				wantFTS:       `"ひと"* OR on_kana : "ヒト"*`,
-				wantExactOn:   "ヒト",
+				wantFTS:       `{kun_kana nanori_kana} : "ひと"*`,
 				wantExactKun:  "ひと",
-				wantPrefixOn:  "ヒト",
 				wantPrefixKun: "ひと",
+			},
+			{
+				name:         "quoted hiragana ひと",
+				raw:          `"ひと"`,
+				wantFTS:      `{kun_kana nanori_kana} : "ひと"`,
+				wantExactKun: "ひと",
 			},
 			{
 				name:            "raw SQL LIKE characters stay unescaped",
@@ -160,6 +168,76 @@ func TestCompileKanjiQuery(t *testing.T) {
 			` AND tags : "nature"*`
 		if got.FTSQuery != want {
 			t.Fatalf("FTSQuery =\n  %s\nwant\n  %s", got.FTSQuery, want)
+		}
+	})
+
+	t.Run("explicit reading scopes respect kana script rules", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name          string
+			raw           string
+			wantFTS       string
+			wantExactOn   string
+			wantPrefixOn  string
+			wantExactKun  string
+			wantPrefixKun string
+		}{
+			{
+				name:         "reading katakana targets on_kana only",
+				raw:          "r:イチ",
+				wantFTS:      `on_kana : "イチ"*`,
+				wantExactOn:  "イチ",
+				wantPrefixOn: "イチ",
+			},
+			{
+				name:          "reading hiragana targets kun and nanori only",
+				raw:           "r:ひと",
+				wantFTS:       `{kun_kana nanori_kana} : "ひと"*`,
+				wantExactKun:  "ひと",
+				wantPrefixKun: "ひと",
+			},
+			{
+				name:         "explicit on converts hiragana to katakana",
+				raw:          "on:いち",
+				wantFTS:      `on_kana : "イチ"*`,
+				wantExactOn:  "イチ",
+				wantPrefixOn: "イチ",
+			},
+			{
+				name:          "explicit kun converts katakana to hiragana",
+				raw:           "kun:イチ",
+				wantFTS:       `kun_kana : "いち"*`,
+				wantExactKun:  "いち",
+				wantPrefixKun: "いち",
+			},
+			{
+				name:    "explicit nanori converts katakana to hiragana",
+				raw:     "nanori:タキ",
+				wantFTS: `nanori_kana : "たき"*`,
+			},
+			{
+				name:    "multiple meaning terms ANDed in column set",
+				raw:     "m:water m:drop",
+				wantFTS: `{meanings_primary meanings_secondary} : "water"* AND {meanings_primary meanings_secondary} : "drop"*`,
+			},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got := search.CompileKanjiQuery(tc.raw)
+				if got.Impossible {
+					t.Fatalf("CompileKanjiQuery(%q) unexpectedly impossible", tc.raw)
+				}
+				if got.FTSQuery != tc.wantFTS {
+					t.Errorf("FTSQuery = %q, want %q", got.FTSQuery, tc.wantFTS)
+				}
+				if got.ExactOnKana != tc.wantExactOn || got.PrefixOnKana != tc.wantPrefixOn {
+					t.Errorf("on hints = (%q, %q), want (%q, %q)", got.ExactOnKana, got.PrefixOnKana, tc.wantExactOn, tc.wantPrefixOn)
+				}
+				if got.ExactKunKana != tc.wantExactKun || got.PrefixKunKana != tc.wantPrefixKun {
+					t.Errorf("kun hints = (%q, %q), want (%q, %q)", got.ExactKunKana, got.PrefixKunKana, tc.wantExactKun, tc.wantPrefixKun)
+				}
+			})
 		}
 	})
 

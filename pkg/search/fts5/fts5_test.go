@@ -3,6 +3,7 @@ package fts5_test
 import (
 	"testing"
 
+	"github.com/vulpeculaconst/momiji/pkg/search"
 	"github.com/vulpeculaconst/momiji/pkg/search/fts5"
 )
 
@@ -250,4 +251,124 @@ func TestColumns_ClonesInputSlice(t *testing.T) {
 	if got := fts5.Build(expr); got != want {
 		t.Fatalf("Build after slice mutation = %q, want %q", got, want)
 	}
+}
+
+func TestBuild_PrefixExactAndFromTerm(t *testing.T) {
+	tests := []struct {
+		name string
+		expr fts5.Expr
+		want string
+	}{
+		{name: "Prefix single", expr: fts5.Prefix("mizu"), want: `"mizu"*`},
+		{name: "Prefix multi-word", expr: fts5.Prefix("water dr"), want: `"water" AND "dr"*`},
+		{name: "Prefix punctuation", expr: fts5.Prefix("---"), want: ``},
+		{name: "Exact single", expr: fts5.Exact("水"), want: `"水"`},
+		{name: "Exact multi-word", expr: fts5.Exact("water drop"), want: `"water" AND "drop"`},
+		{name: "Exact reserved keyword", expr: fts5.Exact("OR"), want: `"OR"`},
+		{name: "FromTerm unquoted", expr: fts5.FromTerm(search.Term{Value: "water", Quoted: false}), want: `"water"*`},
+		{name: "FromTerm quoted", expr: fts5.FromTerm(search.Term{Value: "water drop", Quoted: true}), want: `"water drop"`},
+		{name: "FromTerm quoted single", expr: fts5.FromTerm(search.Term{Value: "water", Quoted: true}), want: `"water"`},
+		{name: "FromTerm empty", expr: fts5.FromTerm(search.Term{Value: "   ", Quoted: false}), want: ``},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := fts5.Build(tc.expr); got != tc.want {
+				t.Fatalf("Build(...) = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBuild_ColumnSet(t *testing.T) {
+	single := fts5.Cols("on_kana")
+	multi := fts5.Cols("meanings_primary", "meanings_secondary")
+	var empty fts5.ColumnSet
+
+	tests := []struct {
+		name string
+		expr fts5.Expr
+		want string
+	}{
+		{
+			name: "single column Prefix",
+			expr: single.Prefix("イチ"),
+			want: `on_kana : "イチ"*`,
+		},
+		{
+			name: "single column Exact",
+			expr: single.Exact("イチ"),
+			want: `on_kana : "イチ"`,
+		},
+		{
+			name: "single column Phrase",
+			expr: single.Phrase("イチ ニ"),
+			want: `on_kana : "イチ ニ"`,
+		},
+		{
+			name: "single column FromTerm unquoted",
+			expr: single.FromTerm(search.Term{Value: "イチ"}),
+			want: `on_kana : "イチ"*`,
+		},
+		{
+			name: "single column FromTerm quoted",
+			expr: single.FromTerm(search.Term{Value: "イチ", Quoted: true}),
+			want: `on_kana : "イチ"`,
+		},
+		{
+			name: "multi column Match Or",
+			expr: multi.Match(fts5.Or(fts5.Exact("water"), fts5.Prefix("aqua"))),
+			want: `{meanings_primary meanings_secondary} : ("water" OR "aqua"*)`,
+		},
+		{
+			name: "multi column All multiple terms",
+			expr: multi.All([]search.Term{
+				{Value: "water"},
+				{Value: "three drops", Quoted: true},
+			}),
+			want: `{meanings_primary meanings_secondary} : "water"* AND {meanings_primary meanings_secondary} : "three drops"`,
+		},
+		{
+			name: "multi column All single term",
+			expr: multi.All([]search.Term{{Value: "water"}}),
+			want: `{meanings_primary meanings_secondary} : "water"*`,
+		},
+		{
+			name: "multi column All drops empty terms",
+			expr: multi.All([]search.Term{{Value: "---"}, {Value: "water"}}),
+			want: `{meanings_primary meanings_secondary} : "water"*`,
+		},
+		{
+			name: "multi column All nil",
+			expr: multi.All(nil),
+			want: ``,
+		},
+		{
+			name: "zero-value ColumnSet",
+			expr: empty.Prefix("water"),
+			want: ``,
+		},
+		{
+			name: "Cols invalid and duplicate filtering",
+			expr: fts5.Cols("meanings_primary", "AND", "bad!", "meanings_primary", "tags").Exact("x"),
+			want: `{meanings_primary tags} : "x"`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := fts5.Build(tc.expr); got != tc.want {
+				t.Fatalf("Build(...) = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("Cols clones variadic slice", func(t *testing.T) {
+		cols := []string{"on_kana", "kun_kana"}
+		cs := fts5.Cols(cols...)
+		cols[0] = "mutated"
+		if got, want := fts5.Build(cs.Exact("みず")), `{on_kana kun_kana} : "みず"`; got != want {
+			t.Fatalf("Build after slice mutation = %q, want %q", got, want)
+		}
+	})
 }
