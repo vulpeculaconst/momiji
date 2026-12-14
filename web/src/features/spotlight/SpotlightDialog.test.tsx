@@ -296,13 +296,22 @@ describe("SpotlightDialog", () => {
       ).not.toBeInTheDocument();
     });
 
-    // Re-open SearchSyntaxHelp and click an example chip to populate query & focus input.
+    // Re-open SearchSyntaxHelp and click a filter key to insert its prefix & focus input.
     fireEvent.click(helpBtn);
-    const chip = within(dialog).getByRole("button", { name: /on:ichi/ });
-    fireEvent.click(chip);
+    const filterKey = within(dialog).getByRole("button", { name: "Insert on: filter" });
+    fireEvent.click(filterKey);
 
-    expect(combobox).toHaveValue("on:ichi");
+    expect(combobox).toHaveValue("on:");
     expect(document.activeElement).toBe(combobox);
+
+    // Complete the inserted filter value and verify results & navigation.
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "on:ichi" } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    vi.useRealTimers();
+
     expect(await within(dialog).findByText("meaning-k_ichi")).toBeInTheDocument();
 
     // Keyboard navigation to "Open all in Lexicon" navigates cleanly to /lexicon?q=...

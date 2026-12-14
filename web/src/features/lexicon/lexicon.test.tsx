@@ -1039,11 +1039,22 @@ describe("Lexicon Browser", () => {
       requestedUrls.some((u) => u.includes("/api/v1/radicals") && u.includes("strokes=1")),
     ).toBe(true);
 
-    // Clicking SearchSyntaxHelp example inserts snippet and auto-hides empty Radicals section.
+    // Clicking SearchSyntaxHelp filter key inserts prefix, then completing query auto-hides empty Radicals section.
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
-    fireEvent.click(screen.getByRole("button", { name: /on:ichi/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert on: filter" }));
 
-    expect(screen.getByLabelText("Search lexicon")).toHaveValue("on:ichi");
+    const searchInput = screen.getByLabelText("Search lexicon");
+    expect(searchInput).toHaveValue("on:");
+    expect(document.activeElement).toBe(searchInput);
+
+    vi.useFakeTimers();
+    fireEvent.change(searchInput, { target: { value: "on:ichi" } });
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    vi.useRealTimers();
+
+    expect(searchInput).toHaveValue("on:ichi");
     await waitFor(() => {
       expect(
         requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("on%3Aichi")),
@@ -1149,36 +1160,38 @@ describe("Lexicon Browser", () => {
     ).toBeChecked();
   });
 
-  it("scopes SearchSyntaxHelp examples accurately per route (omits meaning: on radicals and includes ja:sanzui)", async () => {
+  it("scopes SearchSyntaxHelp filter reference accurately per route (omits meaning: on radicals and includes ja:)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    // Radicals route: shows ja:sanzui, omits meaning:"rising sun".
+    // Radicals route: shows ja:, omits meaning:.
     await renderLexicon("/lexicon?kind=radical");
     await screen.findByText("Lexicon not synced yet");
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
-    expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /meaning:"rising sun"/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insert ja: filter" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Insert meaning: filter" }),
+    ).not.toBeInTheDocument();
 
     cleanup();
 
-    // Kanji route: shows meaning:"rising sun", omits ja:sanzui.
+    // Kanji route: shows meaning:, omits ja:.
     await renderLexicon("/lexicon?kind=kanji");
     await screen.findByText("Lexicon not synced yet");
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
-    expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /ja:sanzui/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insert meaning: filter" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Insert ja: filter" })).not.toBeInTheDocument();
 
     cleanup();
 
-    // All route: shows both meaning:"rising sun" and ja:sanzui.
+    // All route: shows both meaning: and ja:.
     await renderLexicon("/lexicon");
     await screen.findByText("Lexicon not synced yet");
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
-    expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insert meaning: filter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insert ja: filter" })).toBeInTheDocument();
   });
 
   it("renders horizontal LexiconNoMatchesEmpty and triggers center-origin Momiji burst on decorative fallen-leaves click", async () => {

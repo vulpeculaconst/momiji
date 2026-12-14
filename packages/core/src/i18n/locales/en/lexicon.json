@@ -114,18 +114,39 @@
     "trigger_aria": "Search syntax and romaji help",
     "title": "Search Syntax & Romaji",
     "close": "Close search help",
-    "kana_rule": "Katakana searches On'yomi, hiragana searches Kun'yomi, and romaji matches both.",
-    "examples_heading": "Examples",
-    "examples": {
-      "on": "On'yomi reading",
-      "kun": "Kun'yomi reading",
-      "meaning": "Exact meaning",
-      "ja": "Japanese radical name",
+    "kana_rule": "Katakana searches On'yomi, hiragana searches Kun'yomi or Japanese radical names, and romaji matches both.",
+    "syntax_rule": "Use <quote>\"quoted phrase\"</quote> for multi-word values, and <range/>, <min/>, or <max/> for kanji strokes.",
+    "insert_hint": "Select a filter key to insert it into search.",
+    "insert_filter_aria": "Insert {{prefix}} filter",
+    "alias_one": "alias",
+    "alias_other": "aliases",
+    "groups": {
+      "shared": "Shared",
+      "kanji": "Kanji",
+      "radicals": "Radicals"
+    },
+    "filters": {
       "mnemonic": "Mnemonic text",
+      "tag": "Tag",
+      "strokes": "Stroke count",
+      "strokes_values_all": "<exact/>, or <range/> / <min/> / <max/> on Kanji",
+      "strokes_values_kanji": "<exact/>, <range/>, <min/>, or <max/>",
+      "strokes_values_radicals": "<exact/> (exact count)",
+      "on": "On'yomi reading (kana or romaji)",
+      "kun": "Kun'yomi reading (kana or romaji)",
+      "nanori": "Name (nanori) reading",
+      "reading": "Any reading",
+      "meaning": "Meaning text",
+      "etymology": "Etymology notes",
       "jlpt": "JLPT level",
-      "strokes": "Stroke range",
+      "jlpt_values": "<num/> or <n/>",
+      "grade": "Jōyō grade",
+      "type": "Composition",
+      "name": "Radical name",
+      "ja": "Japanese name (kana or romaji)",
+      "slug": "Radical slug",
       "kangxi": "Kangxi number",
-      "pos": "Structural position"
+      "pos": "Position"
     }
   },
   "positions": {
