@@ -97,7 +97,10 @@
     "frequency": "Frequency",
     "strokes": "Stroke count",
     "jlpt": "JLPT level",
-    "id": "Index order"
+    "id": "Index order",
+    "direction_asc": "Ascending — click to sort descending",
+    "direction_desc": "Descending — click to sort ascending",
+    "direction_relevance_disabled": "Relevance is always sorted best-first"
   },
   "all": {
     "heading": "All Lexicon Entries",
@@ -282,6 +285,9 @@
       "sort": {
         "invalid": "Unsupported kanji sort order."
       },
+      "order": {
+        "invalid": "Unsupported kanji sort direction."
+      },
       "limit": {
         "out_of_range": "Requested page size is out of range."
       }
@@ -309,6 +315,9 @@
       },
       "sort": {
         "invalid": "Unsupported radical sort order."
+      },
+      "order": {
+        "invalid": "Unsupported radical sort direction."
       }
     },
     "pagination": {

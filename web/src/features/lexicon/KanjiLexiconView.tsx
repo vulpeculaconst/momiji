@@ -3,13 +3,16 @@ import {
   buildLexiconSearchEntries,
   countActiveKanjiFilters,
   countSecondaryKanjiFilters,
+  getDefaultKanjiSortOrder,
   getEffectiveKanjiSort,
+  getEffectiveKanjiSortOrder,
   JLPT_LEVELS,
   type JlptLevel,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
   type KanjiFilterState,
   type KanjiSortOption,
+  type LexiconSortOrder,
   type LexiconViewMode,
   parseKanjiFilters,
   RIKU_SHO_TYPES,
@@ -80,7 +83,11 @@ export function KanjiLexiconView({
   );
   const activeCount = useMemo(() => countActiveKanjiFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryKanjiFilters(filters), [filters]);
-  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort);
+  const effectiveSort = getEffectiveKanjiSort(filters);
+  const defaultOrder = getDefaultKanjiSortOrder(effectiveSort);
+  const effectiveOrder = getEffectiveKanjiSortOrder(filters);
+  const hasCustomOrder = defaultOrder !== undefined && effectiveOrder !== defaultOrder;
+  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort) || hasCustomOrder;
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -232,13 +239,47 @@ export function KanjiLexiconView({
             <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
               {t("filters.sort_label")}
             </label>
-            <ThemedSelect
-              id={sortId}
-              labelId={sortLabelId}
-              value={getEffectiveKanjiSort(filters)}
-              options={sortOptions}
-              onChange={(val) => updateFilters({ ...filters, sort: val })}
-            />
+            <div className="lexicon-sort-pair">
+              <ThemedSelect
+                id={sortId}
+                labelId={sortLabelId}
+                value={effectiveSort}
+                options={sortOptions}
+                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+              />
+              {(() => {
+                const directionLabel =
+                  effectiveOrder === undefined
+                    ? t("sort.direction_relevance_disabled")
+                    : effectiveOrder === "asc"
+                      ? t("sort.direction_asc")
+                      : t("sort.direction_desc");
+                return (
+                  <button
+                    type="button"
+                    className="lexicon-sort-dir-btn"
+                    disabled={effectiveOrder === undefined}
+                    aria-label={directionLabel}
+                    title={directionLabel}
+                    onClick={() => {
+                      if (effectiveOrder === undefined) {
+                        return;
+                      }
+                      const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
+                      updateFilters({
+                        ...filters,
+                        order: nextOrder === defaultOrder ? undefined : nextOrder,
+                      });
+                    }}
+                  >
+                    <Icon
+                      name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
+                      className="icon-sm"
+                    />
+                  </button>
+                );
+              })()}
+            </div>
           </div>
 
           <button

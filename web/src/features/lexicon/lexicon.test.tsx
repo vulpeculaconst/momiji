@@ -1410,4 +1410,158 @@ describe("Lexicon Browser", () => {
     expect(radicalsInput).toBe(initialInput);
     expect(radicalsInput).toHaveValue("");
   });
+
+  it("toggles Kanji sort direction, resets order on sort change, and disables toggle on relevance search", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderLexicon("/lexicon?kind=kanji");
+    await screen.findByText("Lexicon not synced yet");
+
+    // Default frequency sort starts ascending; clicking flips to order=desc.
+    const ascBtn = screen.getByRole("button", { name: "Ascending — click to sort descending" });
+    expect(ascBtn).toBeEnabled();
+    fireEvent.click(ascBtn);
+
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&order=desc",
+    );
+    await waitFor(() => {
+      expect(
+        requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("order=desc")),
+      ).toBe(true);
+    });
+
+    // Clicking again restores natural ascending default and omits order from URL.
+    const descBtn = screen.getByRole("button", { name: "Descending — click to sort ascending" });
+    fireEvent.click(descBtn);
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji");
+
+    // Switching to JLPT starts in natural descending direction without order param.
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "JLPT level" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&sort=jlpt",
+    );
+    const jlptDescBtn = screen.getByRole("button", {
+      name: "Descending — click to sort ascending",
+    });
+    expect(jlptDescBtn).toBeEnabled();
+
+    // Flipping JLPT direction sets order=asc in URL and API request.
+    fireEvent.click(jlptDescBtn);
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&sort=jlpt&order=asc",
+    );
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) => u.includes("/api/v1/kanji") && u.includes("sort=jlpt") && u.includes("order=asc"),
+        ),
+      ).toBe(true);
+    });
+
+    // Changing sort to Stroke count resets order to natural asc (no order param in URL).
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Stroke count" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&sort=strokes",
+    );
+    expect(
+      screen.getByRole("button", { name: "Ascending — click to sort descending" }),
+    ).toBeEnabled();
+
+    cleanup();
+
+    // Active search defaults to relevance where direction toggle is disabled.
+    requestedUrls.length = 0;
+    await renderLexicon("/lexicon?kind=kanji&q=water");
+    await screen.findByRole("heading", { name: "No matching kanji" });
+    const relevanceDirBtn = screen.getByRole("button", {
+      name: "Relevance is always sorted best-first",
+    });
+    expect(relevanceDirBtn).toBeDisabled();
+    fireEvent.click(relevanceDirBtn);
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji&q=water");
+
+    // Switching away from relevance during search re-enables direction toggle.
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Stroke count" }));
+    const searchStrokesDirBtn = screen.getByRole("button", {
+      name: "Ascending — click to sort descending",
+    });
+    expect(searchStrokesDirBtn).toBeEnabled();
+    fireEvent.click(searchStrokesDirBtn);
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&q=water&sort=strokes&order=desc",
+    );
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) =>
+            u.includes("/api/v1/kanji") &&
+            u.includes("q=water") &&
+            u.includes("sort=strokes") &&
+            u.includes("order=desc"),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("toggles Radicals sort direction, resets order on sort change, and disables toggle on relevance search", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderLexicon("/lexicon?kind=radical");
+    await screen.findByText("Lexicon not synced yet");
+
+    // Default kangxi sort starts ascending; clicking flips to order=desc.
+    const ascBtn = screen.getByRole("button", { name: "Ascending — click to sort descending" });
+    expect(ascBtn).toBeEnabled();
+    fireEvent.click(ascBtn);
+
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=radical&order=desc",
+    );
+    await waitFor(() => {
+      expect(
+        requestedUrls.some((u) => u.includes("/api/v1/radicals") && u.includes("order=desc")),
+      ).toBe(true);
+    });
+
+    // Changing sort to Stroke count resets order to natural asc (omits order).
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Stroke count" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=radical&sort=strokes",
+    );
+    expect(
+      screen.getByRole("button", { name: "Ascending — click to sort descending" }),
+    ).toBeEnabled();
+
+    cleanup();
+
+    // Active search defaults to relevance where direction toggle is disabled.
+    await renderLexicon("/lexicon?kind=radical&q=water");
+    await screen.findByRole("heading", { name: "No matching radicals" });
+    expect(
+      screen.getByRole("button", { name: "Relevance is always sorted best-first" }),
+    ).toBeDisabled();
+  });
 });

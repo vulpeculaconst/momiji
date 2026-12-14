@@ -18,6 +18,7 @@ export const RIKU_SHO_TYPES = [
 ] as const;
 export const KANJI_SORT_OPTIONS = ["relevance", "frequency", "strokes", "jlpt", "id"] as const;
 export const RADICAL_SORT_OPTIONS = ["relevance", "kangxi", "strokes", "id"] as const;
+export const SORT_ORDER_OPTIONS = ["asc", "desc"] as const;
 export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
 export const LEXICON_KIND_PARAMS = ["kanji", "radical"] as const;
 export const RADICAL_POSITIONS = [
@@ -47,6 +48,7 @@ export type JoyoGrade = (typeof JOYO_GRADES)[number];
 export type RikushoType = (typeof RIKU_SHO_TYPES)[number];
 export type KanjiSortOption = (typeof KANJI_SORT_OPTIONS)[number];
 export type RadicalSortOption = (typeof RADICAL_SORT_OPTIONS)[number];
+export type LexiconSortOrder = (typeof SORT_ORDER_OPTIONS)[number];
 export type LexiconScope = (typeof LEXICON_SCOPES)[number];
 export type LexiconKindParam = (typeof LEXICON_KIND_PARAMS)[number];
 export type RadicalPosition = (typeof RADICAL_POSITIONS)[number];
@@ -64,6 +66,7 @@ export interface KanjiFilterState {
   componentId?: string;
   phoneticId?: string;
   sort?: KanjiSortOption;
+  order?: LexiconSortOrder;
 }
 
 export interface RadicalFilterState {
@@ -74,6 +77,7 @@ export interface RadicalFilterState {
   kangxiNumber?: number;
   canonicalRadicalId?: string;
   sort?: RadicalSortOption;
+  order?: LexiconSortOrder;
 }
 
 export interface LexiconAllFilterState {
@@ -96,6 +100,7 @@ const DIGITS_ONLY_RE = /^\d+$/;
 const RIKU_SHO_SET: ReadonlySet<string> = new Set(RIKU_SHO_TYPES);
 const KANJI_SORT_SET: ReadonlySet<string> = new Set(KANJI_SORT_OPTIONS);
 const RADICAL_SORT_SET: ReadonlySet<string> = new Set(RADICAL_SORT_OPTIONS);
+const SORT_ORDER_SET: ReadonlySet<string> = new Set(SORT_ORDER_OPTIONS);
 const RADICAL_POSITION_SET: ReadonlySet<string> = new Set(RADICAL_POSITIONS);
 
 function trimNonEmpty(raw: string | undefined): string | undefined {
@@ -129,6 +134,10 @@ function isKanjiSortOption(value: string | undefined): value is KanjiSortOption 
 
 function isRadicalSortOption(value: string | undefined): value is RadicalSortOption {
   return value !== undefined && RADICAL_SORT_SET.has(value);
+}
+
+function isLexiconSortOrder(value: string | undefined): value is LexiconSortOrder {
+  return value !== undefined && SORT_ORDER_SET.has(value);
 }
 
 function isRadicalPosition(value: string | undefined): value is RadicalPosition {
@@ -229,6 +238,13 @@ export function parseKanjiFilters(entries: Iterable<readonly [string, string]>):
         }
         break;
       }
+      case "order": {
+        const value = trimNonEmpty(rawValue);
+        if (isLexiconSortOrder(value)) {
+          state.order = value;
+        }
+        break;
+      }
       default:
         break;
     }
@@ -281,12 +297,48 @@ export function serializeKanjiFilters(state: KanjiFilterState): Array<[string, s
   if (isKanjiSortOption(state.sort)) {
     entries.push(["sort", state.sort]);
   }
+  const explicitOrder = getExplicitKanjiSortOrder(state);
+  if (explicitOrder !== undefined) {
+    entries.push(["order", explicitOrder]);
+  }
 
   return entries;
 }
 
 export function getEffectiveKanjiSort(state: KanjiFilterState): KanjiSortOption {
   return state.sort ?? (trimNonEmpty(state.q) ? "relevance" : "frequency");
+}
+
+export function getDefaultKanjiSortOrder(sort: KanjiSortOption): LexiconSortOrder | undefined {
+  switch (sort) {
+    case "relevance":
+      return undefined;
+    case "jlpt":
+      return "desc";
+    case "frequency":
+    case "strokes":
+    case "id":
+      return "asc";
+  }
+}
+
+export function getEffectiveKanjiSortOrder(state: KanjiFilterState): LexiconSortOrder | undefined {
+  const defaultOrder = getDefaultKanjiSortOrder(getEffectiveKanjiSort(state));
+  if (defaultOrder === undefined) {
+    return undefined;
+  }
+  return isLexiconSortOrder(state.order) ? state.order : defaultOrder;
+}
+
+function getExplicitKanjiSortOrder(state: KanjiFilterState): LexiconSortOrder | undefined {
+  if (!isLexiconSortOrder(state.order)) {
+    return undefined;
+  }
+  const defaultOrder = getDefaultKanjiSortOrder(getEffectiveKanjiSort(state));
+  if (defaultOrder === undefined || state.order === defaultOrder) {
+    return undefined;
+  }
+  return state.order;
 }
 
 export function toKanjiListParams(
@@ -331,6 +383,10 @@ export function toKanjiListParams(
   }
   if (isKanjiSortOption(state.sort)) {
     params.sort = state.sort;
+  }
+  const explicitOrder = getExplicitKanjiSortOrder(state);
+  if (explicitOrder !== undefined) {
+    params.order = explicitOrder;
   }
   const trimmedCursor = trimNonEmpty(cursor);
   if (trimmedCursor !== undefined) {
@@ -436,6 +492,13 @@ export function parseRadicalFilters(
         }
         break;
       }
+      case "order": {
+        const value = trimNonEmpty(rawValue);
+        if (isLexiconSortOrder(value)) {
+          state.order = value;
+        }
+        break;
+      }
       default:
         break;
     }
@@ -470,12 +533,48 @@ export function serializeRadicalFilters(state: RadicalFilterState): Array<[strin
   if (isRadicalSortOption(state.sort)) {
     entries.push(["sort", state.sort]);
   }
+  const explicitOrder = getExplicitRadicalSortOrder(state);
+  if (explicitOrder !== undefined) {
+    entries.push(["order", explicitOrder]);
+  }
 
   return entries;
 }
 
 export function getEffectiveRadicalSort(state: RadicalFilterState): RadicalSortOption {
   return state.sort ?? (trimNonEmpty(state.q) ? "relevance" : "kangxi");
+}
+
+export function getDefaultRadicalSortOrder(sort: RadicalSortOption): LexiconSortOrder | undefined {
+  switch (sort) {
+    case "relevance":
+      return undefined;
+    case "kangxi":
+    case "strokes":
+    case "id":
+      return "asc";
+  }
+}
+
+export function getEffectiveRadicalSortOrder(
+  state: RadicalFilterState,
+): LexiconSortOrder | undefined {
+  const defaultOrder = getDefaultRadicalSortOrder(getEffectiveRadicalSort(state));
+  if (defaultOrder === undefined) {
+    return undefined;
+  }
+  return isLexiconSortOrder(state.order) ? state.order : defaultOrder;
+}
+
+function getExplicitRadicalSortOrder(state: RadicalFilterState): LexiconSortOrder | undefined {
+  if (!isLexiconSortOrder(state.order)) {
+    return undefined;
+  }
+  const defaultOrder = getDefaultRadicalSortOrder(getEffectiveRadicalSort(state));
+  if (defaultOrder === undefined || state.order === defaultOrder) {
+    return undefined;
+  }
+  return state.order;
 }
 
 export function toRadicalListParams(
@@ -508,6 +607,10 @@ export function toRadicalListParams(
   }
   if (isRadicalSortOption(state.sort)) {
     params.sort = state.sort;
+  }
+  const explicitOrder = getExplicitRadicalSortOrder(state);
+  if (explicitOrder !== undefined) {
+    params.order = explicitOrder;
   }
   const trimmedCursor = trimNonEmpty(cursor);
   if (trimmedCursor !== undefined) {

@@ -1,8 +1,10 @@
 import "./Icon.css";
 import type { SVGProps } from "react";
 import AlertIcon from "../../icons/alert.svg?react";
+import ArrowDownWideShortIcon from "../../icons/arrow-down-wide-short.svg?react";
 import ArrowLeftIcon from "../../icons/arrow-left.svg?react";
 import ArrowRightIcon from "../../icons/arrow-right.svg?react";
+import ArrowUpNarrowWideIcon from "../../icons/arrow-up-narrow-wide.svg?react";
 import BookOpenIcon from "../../icons/book-open.svg?react";
 import BookmarkHankoIcon from "../../icons/bookmark-hanko.svg?react";
 import BookmarkHankoEmptyIcon from "../../icons/bookmark-hanko-empty.svg?react";
@@ -111,6 +113,8 @@ const ICONS = {
   settings: SettingsIcon,
   shield: ShieldIcon,
   sliders: SlidersIcon,
+  "sort-asc": ArrowUpNarrowWideIcon,
+  "sort-desc": ArrowDownWideShortIcon,
   "squircle-frame": SquircleFrameIcon,
   sun: SunIcon,
   trash: TrashIcon,

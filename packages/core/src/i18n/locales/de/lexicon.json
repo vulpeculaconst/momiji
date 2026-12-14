@@ -97,7 +97,10 @@
     "frequency": "Häufigkeit",
     "strokes": "Strichzahl",
     "jlpt": "JLPT-Stufe",
-    "id": "Indexreihenfolge"
+    "id": "Indexreihenfolge",
+    "direction_asc": "Aufsteigend — klicken für absteigend",
+    "direction_desc": "Absteigend — klicken für aufsteigend",
+    "direction_relevance_disabled": "Relevanz wird immer nach bester Übereinstimmung sortiert"
   },
   "all": {
     "heading": "Alle Lexikon-Einträge",
@@ -282,6 +285,9 @@
       "sort": {
         "invalid": "Nicht unterstützte Kanji-Sortierung."
       },
+      "order": {
+        "invalid": "Nicht unterstützte Kanji-Sortierrichtung."
+      },
       "limit": {
         "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
       }
@@ -309,6 +315,9 @@
       },
       "sort": {
         "invalid": "Nicht unterstützte Radikal-Sortierung."
+      },
+      "order": {
+        "invalid": "Nicht unterstützte Radikal-Sortierrichtung."
       }
     },
     "pagination": {

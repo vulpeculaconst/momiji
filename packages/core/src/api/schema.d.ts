@@ -6450,6 +6450,8 @@ export interface operations {
                 tagValue?: string;
                 /** @description Sort order */
                 sort?: "relevance" | "frequency" | "strokes" | "jlpt" | "id";
+                /** @description Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance) */
+                order?: "asc" | "desc";
                 /** @description Maximum items per page */
                 limit?: number;
                 /** @description Opaque keyset pagination cursor */
@@ -8026,6 +8028,8 @@ export interface operations {
                 tagValue?: string;
                 /** @description Sort order */
                 sort?: "relevance" | "kangxi" | "strokes" | "id";
+                /** @description Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance) */
+                order?: "asc" | "desc";
                 /** @description Maximum items per page (1-100) */
                 limit?: number;
                 /** @description Opaque pagination cursor from a previous list response */

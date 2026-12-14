@@ -75,9 +75,64 @@
     white-space: nowrap;
   }
 
+  .lexicon-sort-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
   .lexicon-filter-sort .themed-select {
     inline-size: 12.5rem;
     max-inline-size: 100%;
+  }
+
+  .lexicon-sort-dir-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2px 2px 1.2px;
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: 0 2px 0 var(--detent-neutral);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform 105ms var(--ease-out);
+
+    &:focus-visible {
+      border-color: var(--color-focus);
+    }
+
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: 1.5px dashed var(--color-border-strong);
+      box-shadow: none;
+      transform: none;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-surface);
+      border-color: var(--color-text);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: none;
+    }
   }
 
   .lexicon-filter-strokes-input {
@@ -136,6 +191,10 @@
   @media (max-width: 35.999rem) {
     .lexicon-filter-sort {
       flex: 1 1 100%;
+    }
+
+    .lexicon-sort-pair {
+      flex: 1 1 auto;
     }
 
     .lexicon-filter-sort .themed-select {
@@ -684,10 +743,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lexicon-more-chevron {
+    .lexicon-more-chevron,
+    .lexicon-sort-dir-btn {
       transition: none;
     }
 
+    .lexicon-sort-dir-btn:active:not(:disabled),
     .cross-filter-pill:active,
     .scholar-tile-link:active,
     .monograph-kanji-card:active {
@@ -697,10 +758,16 @@
 
   @media (forced-colors: active) {
     .lexicon-filter-more-panel,
+    .lexicon-sort-dir-btn,
     .cross-filter-pill,
     .scholar-tile-link,
     .monograph-kanji-card {
       border-color: ButtonText;
+    }
+
+    .lexicon-sort-dir-btn:disabled {
+      border-color: GrayText;
+      color: GrayText;
     }
 
     .lexicon-more-toggle:is([aria-expanded="true"], [data-active="true"]),

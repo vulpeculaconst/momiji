@@ -3,7 +3,10 @@ import {
   buildLexiconSearchEntries,
   countActiveRadicalFilters,
   countSecondaryRadicalFilters,
+  getDefaultRadicalSortOrder,
   getEffectiveRadicalSort,
+  getEffectiveRadicalSortOrder,
+  type LexiconSortOrder,
   type LexiconViewMode,
   parseRadicalFilters,
   RADICAL_POSITIONS,
@@ -80,7 +83,11 @@ export function RadicalsLexiconView({
   );
   const activeCount = useMemo(() => countActiveRadicalFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryRadicalFilters(filters), [filters]);
-  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort);
+  const effectiveSort = getEffectiveRadicalSort(filters);
+  const defaultOrder = getDefaultRadicalSortOrder(effectiveSort);
+  const effectiveOrder = getEffectiveRadicalSortOrder(filters);
+  const hasCustomOrder = defaultOrder !== undefined && effectiveOrder !== defaultOrder;
+  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort) || hasCustomOrder;
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -229,13 +236,47 @@ export function RadicalsLexiconView({
             <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
               {t("filters.sort_label")}
             </label>
-            <ThemedSelect
-              id={sortId}
-              labelId={sortLabelId}
-              value={getEffectiveRadicalSort(filters)}
-              options={sortOptions}
-              onChange={(val) => updateFilters({ ...filters, sort: val })}
-            />
+            <div className="lexicon-sort-pair">
+              <ThemedSelect
+                id={sortId}
+                labelId={sortLabelId}
+                value={effectiveSort}
+                options={sortOptions}
+                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+              />
+              {(() => {
+                const directionLabel =
+                  effectiveOrder === undefined
+                    ? t("sort.direction_relevance_disabled")
+                    : effectiveOrder === "asc"
+                      ? t("sort.direction_asc")
+                      : t("sort.direction_desc");
+                return (
+                  <button
+                    type="button"
+                    className="lexicon-sort-dir-btn"
+                    disabled={effectiveOrder === undefined}
+                    aria-label={directionLabel}
+                    title={directionLabel}
+                    onClick={() => {
+                      if (effectiveOrder === undefined) {
+                        return;
+                      }
+                      const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
+                      updateFilters({
+                        ...filters,
+                        order: nextOrder === defaultOrder ? undefined : nextOrder,
+                      });
+                    }}
+                  >
+                    <Icon
+                      name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
+                      className="icon-sm"
+                    />
+                  </button>
+                );
+              })()}
+            </div>
           </div>
 
           <button

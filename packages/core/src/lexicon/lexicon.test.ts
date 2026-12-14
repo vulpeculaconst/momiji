@@ -11,8 +11,12 @@ import {
   countSecondaryKanjiFilters,
   countSecondaryRadicalFilters,
   formatReadingDisplay,
+  getDefaultKanjiSortOrder,
+  getDefaultRadicalSortOrder,
   getEffectiveKanjiSort,
+  getEffectiveKanjiSortOrder,
   getEffectiveRadicalSort,
+  getEffectiveRadicalSortOrder,
   groupKanjiReadings,
   isLocaleFallback,
   JLPT_LEVELS,
@@ -28,6 +32,7 @@ import {
   RADICAL_POSITIONS,
   RADICAL_SORT_OPTIONS,
   RIKU_SHO_TYPES,
+  SORT_ORDER_OPTIONS,
   serializeKanjiFilters,
   serializeLexiconAllFilters,
   serializeRadicalFilters,
@@ -51,6 +56,7 @@ describe("lexicon constants", () => {
     ]);
     expect(KANJI_SORT_OPTIONS).toEqual(["relevance", "frequency", "strokes", "jlpt", "id"]);
     expect(RADICAL_SORT_OPTIONS).toEqual(["relevance", "kangxi", "strokes", "id"]);
+    expect(SORT_ORDER_OPTIONS).toEqual(["asc", "desc"]);
     expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals"]);
     expect(LEXICON_KIND_PARAMS).toEqual(["kanji", "radical"]);
     expect(RADICAL_POSITIONS).toEqual([
@@ -203,6 +209,72 @@ describe("kanji filter helpers", () => {
     expect(getEffectiveKanjiSort({ q: "water", sort: "id" })).toBe("id");
     expect(getEffectiveKanjiSort({ sort: "strokes" })).toBe("strokes");
   });
+
+  it("handles kanji sort order defaults, parsing, serialization, and API params", () => {
+    expect(getDefaultKanjiSortOrder("relevance")).toBeUndefined();
+    expect(getDefaultKanjiSortOrder("jlpt")).toBe("desc");
+    expect(getDefaultKanjiSortOrder("frequency")).toBe("asc");
+    expect(getDefaultKanjiSortOrder("strokes")).toBe("asc");
+    expect(getDefaultKanjiSortOrder("id")).toBe("asc");
+
+    expect(getEffectiveKanjiSortOrder({})).toBe("asc");
+    expect(getEffectiveKanjiSortOrder({ order: "desc" })).toBe("desc");
+    expect(getEffectiveKanjiSortOrder({ sort: "jlpt" })).toBe("desc");
+    expect(getEffectiveKanjiSortOrder({ sort: "jlpt", order: "asc" })).toBe("asc");
+    expect(getEffectiveKanjiSortOrder({ q: "water" })).toBeUndefined();
+    expect(getEffectiveKanjiSortOrder({ q: "water", order: "desc" })).toBeUndefined();
+    expect(getEffectiveKanjiSortOrder({ q: "water", sort: "strokes" })).toBe("asc");
+    expect(getEffectiveKanjiSortOrder({ q: "water", sort: "strokes", order: "desc" })).toBe("desc");
+    expect(getEffectiveKanjiSortOrder({ sort: "relevance", order: "asc" })).toBeUndefined();
+
+    expect(parseKanjiFilters([["order", " desc "]])).toEqual({ order: "desc" });
+    expect(parseKanjiFilters([["order", "asc"]])).toEqual({ order: "asc" });
+    expect(
+      parseKanjiFilters([
+        ["order", "sideways"],
+        ["order", "ASC"],
+      ]),
+    ).toEqual({});
+
+    // Emit order only when non-default and not sorting by relevance.
+    expect(serializeKanjiFilters({ order: "desc" })).toEqual([["order", "desc"]]);
+    expect(serializeKanjiFilters({ order: "asc" })).toEqual([]);
+    expect(serializeKanjiFilters({ sort: "jlpt", order: "desc" })).toEqual([["sort", "jlpt"]]);
+    expect(serializeKanjiFilters({ sort: "jlpt", order: "asc" })).toEqual([
+      ["sort", "jlpt"],
+      ["order", "asc"],
+    ]);
+    expect(serializeKanjiFilters({ q: "water", order: "desc" })).toEqual([["q", "water"]]);
+    expect(serializeKanjiFilters({ sort: "relevance", order: "asc" })).toEqual([
+      ["sort", "relevance"],
+    ]);
+    expect(serializeKanjiFilters({ q: "water", sort: "strokes", order: "desc" })).toEqual([
+      ["q", "water"],
+      ["sort", "strokes"],
+      ["order", "desc"],
+    ]);
+
+    expect(toKanjiListParams({ order: "desc" }, "en")).toEqual({ locale: "en", order: "desc" });
+    expect(toKanjiListParams({ order: "asc" }, "en")).toEqual({ locale: "en" });
+    expect(toKanjiListParams({ sort: "jlpt", order: "desc" }, "en")).toEqual({
+      locale: "en",
+      sort: "jlpt",
+    });
+    expect(toKanjiListParams({ sort: "jlpt", order: "asc" }, "en")).toEqual({
+      locale: "en",
+      sort: "jlpt",
+      order: "asc",
+    });
+    expect(toKanjiListParams({ q: "water", order: "desc" }, "en")).toEqual({
+      locale: "en",
+      q: "water",
+    });
+    expect(toKanjiListParams({ sort: "relevance", order: "asc" }, "en")).toEqual({
+      locale: "en",
+      sort: "relevance",
+    });
+    expect(countActiveKanjiFilters({ order: "desc" })).toBe(0);
+  });
 });
 
 describe("radical filter helpers", () => {
@@ -289,6 +361,53 @@ describe("radical filter helpers", () => {
     expect(getEffectiveRadicalSort({ q: "mizu" })).toBe("relevance");
     expect(getEffectiveRadicalSort({ q: "mizu", sort: "id" })).toBe("id");
     expect(getEffectiveRadicalSort({ sort: "strokes" })).toBe("strokes");
+  });
+
+  it("handles radical sort order defaults, parsing, serialization, and API params", () => {
+    expect(getDefaultRadicalSortOrder("relevance")).toBeUndefined();
+    expect(getDefaultRadicalSortOrder("kangxi")).toBe("asc");
+    expect(getDefaultRadicalSortOrder("strokes")).toBe("asc");
+    expect(getDefaultRadicalSortOrder("id")).toBe("asc");
+
+    expect(getEffectiveRadicalSortOrder({})).toBe("asc");
+    expect(getEffectiveRadicalSortOrder({ order: "desc" })).toBe("desc");
+    expect(getEffectiveRadicalSortOrder({ sort: "strokes" })).toBe("asc");
+    expect(getEffectiveRadicalSortOrder({ sort: "strokes", order: "desc" })).toBe("desc");
+    expect(getEffectiveRadicalSortOrder({ q: "mizu" })).toBeUndefined();
+    expect(getEffectiveRadicalSortOrder({ q: "mizu", order: "desc" })).toBeUndefined();
+    expect(getEffectiveRadicalSortOrder({ q: "mizu", sort: "id", order: "desc" })).toBe("desc");
+    expect(getEffectiveRadicalSortOrder({ sort: "relevance", order: "asc" })).toBeUndefined();
+
+    expect(parseRadicalFilters([["order", " desc "]])).toEqual({ order: "desc" });
+    expect(parseRadicalFilters([["order", "asc"]])).toEqual({ order: "asc" });
+    expect(parseRadicalFilters([["order", "bogus"]])).toEqual({});
+
+    expect(serializeRadicalFilters({ order: "desc" })).toEqual([["order", "desc"]]);
+    expect(serializeRadicalFilters({ order: "asc" })).toEqual([]);
+    expect(serializeRadicalFilters({ sort: "strokes", order: "desc" })).toEqual([
+      ["sort", "strokes"],
+      ["order", "desc"],
+    ]);
+    expect(serializeRadicalFilters({ sort: "strokes", order: "asc" })).toEqual([
+      ["sort", "strokes"],
+    ]);
+    expect(serializeRadicalFilters({ q: "mizu", order: "desc" })).toEqual([["q", "mizu"]]);
+    expect(serializeRadicalFilters({ sort: "relevance", order: "desc" })).toEqual([
+      ["sort", "relevance"],
+    ]);
+
+    expect(toRadicalListParams({ order: "desc" }, "en")).toEqual({ locale: "en", order: "desc" });
+    expect(toRadicalListParams({ order: "asc" }, "en")).toEqual({ locale: "en" });
+    expect(toRadicalListParams({ sort: "id", order: "desc" }, "en")).toEqual({
+      locale: "en",
+      sort: "id",
+      order: "desc",
+    });
+    expect(toRadicalListParams({ q: "mizu", order: "desc" }, "en")).toEqual({
+      locale: "en",
+      q: "mizu",
+    });
+    expect(countActiveRadicalFilters({ order: "desc" })).toBe(0);
   });
 });
 
