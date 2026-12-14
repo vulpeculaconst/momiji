@@ -1,31 +1,36 @@
 import "./shared.css";
 import "./RadicalsListPage.css";
+import type { RadicalListItem } from "@momiji/core/api";
 import {
   countActiveRadicalFilters,
   countSecondaryRadicalFilters,
-  isLocaleFallback,
+  getEffectiveRadicalSort,
   parseRadicalFilters,
   RADICAL_POSITIONS,
+  RADICAL_SORT_OPTIONS,
   type RadicalFilterState,
   type RadicalPosition,
+  type RadicalSortOption,
   serializeRadicalFilters,
   toRadicalListParams,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { BookmarkShubunBadge, Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import { Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import {
   LexiconNoMatchesEmpty,
   LexiconPagination,
   LexiconUnsyncedEmpty,
-  RadicalEmblem,
+  RadicalResultList,
   ViewModeToggle,
 } from "./components";
+import { LexiconScopeControl } from "./LexiconScopeControl";
+import { appendSearchSnippet, SearchSyntaxHelp } from "./SearchSyntaxHelp";
 import {
   getPositionIconName,
   LEXICON_PAGE_SIZE,
@@ -40,6 +45,7 @@ import {
 } from "./shared";
 
 const DIGITS_RE = /^\d+$/;
+const EMPTY_RADICAL_ITEMS: readonly RadicalListItem[] = [];
 
 function parseIntInBounds(raw: string, min: number, max: number): number | undefined {
   const trimmed = raw.trim();
@@ -54,6 +60,8 @@ export function RadicalsListPage() {
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
+  const sortId = `${baseId}-sort`;
+  const sortLabelId = `${baseId}-sort-label`;
   const posId = `${baseId}-position`;
   const posLabelId = `${baseId}-position-label`;
   const formatPosition = usePositionLabel();
@@ -62,6 +70,7 @@ export function RadicalsListPage() {
   const railState = useRailDetailsState();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useDocumentTitle(t("meta.title_radicals"));
 
@@ -91,6 +100,16 @@ export function RadicalsListPage() {
       },
       [filters, updateFilters],
     ),
+  );
+
+  const handleInsertExample = useCallback(
+    (snippet: string) => {
+      const nextValue = appendSearchSnippet(search.inputValue, snippet);
+      search.handleChange(nextValue);
+      search.commitNow(nextValue);
+      searchInputRef.current?.focus();
+    },
+    [search],
   );
 
   const [strokesDraft, setStrokesDraft] = useState<string>(
@@ -127,7 +146,7 @@ export function RadicalsListPage() {
   const errorMessage = useLexiconErrorMessage(radicalsQuery.error);
 
   const items = useMemo(
-    () => radicalsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => radicalsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_RADICAL_ITEMS,
     [radicalsQuery.data],
   );
   const total = radicalsQuery.data?.pages[0]?.total ?? 0;
@@ -139,6 +158,15 @@ export function RadicalsListPage() {
     setKangxiNumDraft("");
     setSearchParams([], { replace: false });
   }, [setSearchParams]);
+
+  const sortOptions = useMemo<readonly ThemedSelectOption<RadicalSortOption>[]>(
+    () =>
+      RADICAL_SORT_OPTIONS.map((option) => ({
+        value: option,
+        label: t(`sort.${option}`),
+      })),
+    [t],
+  );
 
   const positionOptions = useMemo<readonly ThemedSelectOption<"" | RadicalPosition>[]>(
     () => [
@@ -213,34 +241,44 @@ export function RadicalsListPage() {
                 <label className="lexicon-field-label" htmlFor="radical-filter-q">
                   {t("filters.search_radicals_label")}
                 </label>
-                <div className="lexicon-search-wrap">
-                  <input
-                    id="radical-filter-q"
-                    className="field-control lexicon-search-input"
-                    type="search"
-                    placeholder={t("filters.search_radicals_placeholder")}
-                    autoComplete="off"
-                    value={search.inputValue}
-                    onChange={(event) => search.handleChange(event.target.value)}
-                    onCompositionStart={search.handleCompositionStart}
-                    onCompositionEnd={(event) =>
-                      search.handleCompositionEnd(event.currentTarget.value)
-                    }
+                <div className="lexicon-search-row">
+                  <div className="lexicon-search-wrap">
+                    <input
+                      ref={searchInputRef}
+                      id="radical-filter-q"
+                      className="field-control lexicon-search-input"
+                      type="search"
+                      placeholder={t("filters.search_radicals_placeholder")}
+                      autoComplete="off"
+                      value={search.inputValue}
+                      onChange={(event) => search.handleChange(event.target.value)}
+                      onCompositionStart={search.handleCompositionStart}
+                      onCompositionEnd={(event) =>
+                        search.handleCompositionEnd(event.currentTarget.value)
+                      }
+                    />
+                    {search.inputValue.length > 0 && (
+                      <button
+                        type="button"
+                        className="lexicon-search-clear"
+                        aria-label={t("filters.remove_pill", {
+                          label: t("filters.search_radicals_label"),
+                        })}
+                        onClick={search.clear}
+                      >
+                        <Icon name="close" className="icon-sm" />
+                      </button>
+                    )}
+                  </div>
+                  <SearchSyntaxHelp
+                    scope="radicals"
+                    align="end"
+                    onInsertExample={handleInsertExample}
                   />
-                  {search.inputValue.length > 0 && (
-                    <button
-                      type="button"
-                      className="lexicon-search-clear"
-                      aria-label={t("filters.remove_pill", {
-                        label: t("filters.search_radicals_label"),
-                      })}
-                      onClick={search.clear}
-                    >
-                      <Icon name="close" className="icon-sm" />
-                    </button>
-                  )}
                 </div>
               </div>
+
+              <LexiconScopeControl value="radicals" />
 
               <label className="check-row">
                 <input
@@ -269,6 +307,19 @@ export function RadicalsListPage() {
                   inputMode="numeric"
                   value={strokesDraft}
                   onChange={(event) => handleStrokesChange(event.target.value)}
+                />
+              </div>
+
+              <div className="lexicon-rail-group">
+                <label id={sortLabelId} className="lexicon-field-label" htmlFor={sortId}>
+                  {t("filters.sort_label")}
+                </label>
+                <ThemedSelect
+                  id={sortId}
+                  labelId={sortLabelId}
+                  value={getEffectiveRadicalSort(filters)}
+                  options={sortOptions}
+                  onChange={(val) => updateFilters({ ...filters, sort: val })}
                 />
               </div>
 
@@ -328,7 +379,7 @@ export function RadicalsListPage() {
                 type="button"
                 className="btn btn-ghost"
                 aria-label={t("filters.clear_all")}
-                disabled={activeCount === 0}
+                disabled={activeCount === 0 && !filters.sort}
                 onClick={clearAllFilters}
               >
                 {t("filters.clear")}
@@ -395,94 +446,13 @@ export function RadicalsListPage() {
           ))}
 
         {items.length > 0 && (
-          <ul className={viewMode === "rows" ? "index-row-list" : "scholar-tile-grid"}>
-            {items.map((item) => {
-              const fallback = isLocaleFallback(locale, item.resolvedLocale);
-
-              return (
-                <li key={item.id} className={viewMode === "rows" ? "index-row-item" : undefined}>
-                  <Link
-                    className={viewMode === "rows" ? "index-row-link" : "scholar-tile-link"}
-                    to={`/lexicon/radicals/${item.id}`}
-                  >
-                    {viewMode === "rows" ? (
-                      <>
-                        <RadicalEmblem
-                          character={item.character}
-                          slug={item.slug}
-                          charClassName="index-row-char"
-                          slugClassName="radical-slug-emblem"
-                        />
-                        <span className="index-row-body">
-                          <span className="index-row-top">
-                            <span className="index-row-meaning">{item.name}</span>
-                            {item.japaneseName && (
-                              <span className="index-row-readings" lang="ja">
-                                {item.japaneseName}
-                              </span>
-                            )}
-                          </span>
-                          {item.positions.length > 0 && (
-                            <span className="radical-row-positions">
-                              {item.positions.map((pos) => {
-                                const posIcon = getPositionIconName(pos);
-                                return (
-                                  <span key={pos} className="radical-row-position-item">
-                                    {posIcon && <Icon name={posIcon} className="icon-sm" />}
-                                    <span>{formatPosition(pos)}</span>
-                                  </span>
-                                );
-                              })}
-                            </span>
-                          )}
-                        </span>
-                        <span className="index-row-meta">
-                          {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
-                          {item.kangxiNumber !== null && (
-                            <span className="badge">
-                              {t("radical_detail.kangxi_number", { number: item.kangxiNumber })}
-                            </span>
-                          )}
-                          <span className="badge">
-                            {t("counts.strokes", { count: item.strokeCount })}
-                          </span>
-                          {fallback && (
-                            <span className="badge">
-                              {locale}→{item.resolvedLocale}
-                            </span>
-                          )}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <div className="scholar-tile-head">
-                          <RadicalEmblem
-                            character={item.character}
-                            slug={item.slug}
-                            charClassName="index-row-char"
-                            slugClassName="radical-slug-emblem"
-                          />
-                          <span className="scholar-tile-meta">
-                            {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
-                            {item.kangxiNumber !== null && (
-                              <span className="badge">#{item.kangxiNumber}</span>
-                            )}
-                            <span className="badge">{item.strokeCount}</span>
-                          </span>
-                        </div>
-                        <span className="index-row-meaning">{item.name}</span>
-                        {item.japaneseName && (
-                          <span className="index-row-readings" lang="ja">
-                            {item.japaneseName}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <RadicalResultList
+            items={items}
+            viewMode={viewMode}
+            locale={locale}
+            badgeMap={badgeMap}
+            formatPosition={formatPosition}
+          />
         )}
 
         <LexiconPagination

@@ -1,0 +1,33 @@
+@layer components {
+  .lexicon-all-sections {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .lexicon-all-section {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .lexicon-all-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .lexicon-all-section-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .lexicon-all-section-link {
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-accent);
+  }
+}

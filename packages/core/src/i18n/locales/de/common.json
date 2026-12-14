@@ -35,16 +35,24 @@
   "spotlight": {
     "title": "Schnellsuche",
     "input_label": "Kanji und Radikale durchsuchen",
-    "placeholder": "Kanji, Lesungen, Bedeutungen oder Radikale suchen…",
+    "placeholder": "Kanji, Lesungen (Kana/Romaji), Bedeutungen oder Radikale suchen…",
     "clear_search": "Suche leeren",
     "close": "Schließen",
     "loading": "Lexikon wird durchsucht…",
-    "empty_prompt": "Gib ein Kanji, eine Lesung, Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
+    "empty_prompt": "Gib ein Kanji, eine Lesung (Kana oder Romaji), Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
     "no_results": "Keine Kanji oder Radikale für „{{query}}“ gefunden.",
     "groups": {
       "kanji": "Kanji",
-      "radicals": "Radikale"
+      "radicals": "Radikale",
+      "kanji_with_count": "Kanji · {{total}}",
+      "radicals_with_count": "Radikale · {{total}}"
     },
+    "show_more_kanji": "Mehr Kanji anzeigen",
+    "show_more_radicals": "Mehr Radikale anzeigen",
+    "loading_more": "Weitere werden geladen…",
+    "open_all_kanji": "Alle {{count}} in Kanji öffnen",
+    "open_all_radicals": "Alle {{count}} in Radikalen öffnen",
+    "open_all_lexicon": "Alle im Lexikon öffnen",
     "view_all_kanji": "Alle Kanji für „{{query}}“ anzeigen",
     "view_all_radicals": "Alle Radikale für „{{query}}“ anzeigen",
     "hints": {
@@ -67,7 +75,7 @@
     },
     "search": {
       "label": "Schnellsuche im Lexikon",
-      "placeholder": "Kanji, Lesung oder Bedeutung suchen…",
+      "placeholder": "Kanji, Lesung (Kana/Romaji) oder Bedeutung suchen…",
       "submit": "Suchen",
       "shortcut_hint": "Überall mit {{shortcut}}"
     },

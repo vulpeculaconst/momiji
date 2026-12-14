@@ -1,5 +1,6 @@
 {
   "meta": {
+    "title_all": "Lexicon — Momiji",
     "title_kanji": "Kanji Lexicon — Momiji",
     "title_radicals": "Radical Lexicon — Momiji",
     "title_kanji_detail": "{{character}} — Kanji Monograph — Momiji",
@@ -7,6 +8,13 @@
   },
   "tabs": {
     "label": "Lexicon sections",
+    "all": "All",
+    "kanji": "Kanji",
+    "radicals": "Radicals"
+  },
+  "scopes": {
+    "label": "Scope",
+    "all": "All",
     "kanji": "Kanji",
     "radicals": "Radicals"
   },
@@ -25,10 +33,13 @@
     "clear_all": "Clear filters",
     "more_filters": "More filters",
     "more_filters_count": "More filters ({{count}})",
+    "search_all_label": "Search lexicon",
+    "search_all_placeholder": "Kanji, reading (kana/romaji), meaning, or radical…",
     "search_kanji_label": "Search kanji",
-    "search_kanji_placeholder": "Kanji, reading, or meaning…",
+    "search_kanji_placeholder": "Kanji, reading (kana/romaji), or meaning…",
     "search_radicals_label": "Search radicals",
-    "search_radicals_placeholder": "Character, name, or slug…",
+    "search_radicals_placeholder": "Character, name, romaji, or slug…",
+    "specialized_note": "Choose Kanji or Radicals above for specialized filters (JLPT, grade, composition, Kangxi, position).",
     "jlpt_label": "JLPT Level",
     "grade_label": "Joyo Grade",
     "strokes_label": "Stroke Count",
@@ -81,10 +92,40 @@
     "borrowing": "Phonetic Loan"
   },
   "sort": {
-    "id": "Index order",
+    "relevance": "Relevance",
+    "kangxi": "Kangxi order",
+    "frequency": "Frequency",
     "strokes": "Stroke count",
     "jlpt": "JLPT level",
-    "frequency": "Frequency"
+    "id": "Index order"
+  },
+  "all": {
+    "heading": "All Lexicon Entries",
+    "subtitle": "Search kanji and radicals side by side.",
+    "total_summary": "{{kanji}} kanji · {{radicals}} radicals",
+    "kanji_section": "Kanji ({{count}})",
+    "radicals_section": "Radicals ({{count}})",
+    "filter_in_kanji": "Filter in Kanji",
+    "filter_in_radicals": "Filter in Radicals",
+    "empty_title": "No matching kanji or radicals",
+    "empty_body": "No kanji or radicals match your active search or stroke filter."
+  },
+  "search_help": {
+    "trigger_aria": "Search syntax and romaji help",
+    "title": "Search Syntax & Romaji",
+    "close": "Close search help",
+    "kana_rule": "Katakana searches On'yomi, hiragana searches Kun'yomi, and romaji matches both.",
+    "examples_heading": "Examples",
+    "examples": {
+      "on": "On'yomi reading",
+      "kun": "Kun'yomi reading",
+      "meaning": "Exact meaning",
+      "mnemonic": "Mnemonic text",
+      "jlpt": "JLPT level",
+      "strokes": "Stroke range",
+      "kangxi": "Kangxi number",
+      "pos": "Structural position"
+    }
   },
   "positions": {
     "hen": "Left",
@@ -243,6 +284,9 @@
       },
       "canonical_id": {
         "invalid": "Invalid canonical radical identifier."
+      },
+      "sort": {
+        "invalid": "Unsupported radical sort order."
       }
     },
     "pagination": {

@@ -3,7 +3,7 @@ import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
 import { formatReadingDisplay, groupKanjiReadings, splitKanjiMeanings } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -20,6 +20,8 @@ import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
 import { Icon } from "../../ui";
 import { useOptionalAuth } from "../auth";
+import { FallenLeavesIllustration } from "../lexicon/components";
+import { appendSearchSnippet, SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
 
 export interface SpotlightDialogProps {
   open: boolean;
@@ -45,6 +47,10 @@ type SpotlightOption =
       to: string;
       label: string;
     };
+
+const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
+const EMPTY_RADICAL_ITEMS: readonly RadicalListItem[] = [];
+const SUBSEQUENT_PAGE_LIMIT = 10;
 
 function formatKanjiSubtitle(item: KanjiListItem): string {
   const grouped = groupKanjiReadings(item.readings);
@@ -107,14 +113,16 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const locale: LocaleCode = isSupportedLocale(i18n.resolvedLanguage)
     ? i18n.resolvedLanguage
     : "en";
   const trimmedQuery = query.trim();
-  const resultLimit = debouncedQuery ? 6 : 4;
+  const initialLimit = debouncedQuery ? 6 : 4;
 
   const closeDialog = useCallback(() => {
+    setHelpOpen(false);
     onOpenChange(false);
   }, [onOpenChange]);
 
@@ -134,7 +142,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     binding: "Escape",
     scope: "dialog",
     allowInInputs: true,
-    enabled: open,
+    enabled: open && !helpOpen,
     handler: closeDialog,
   });
 
@@ -143,6 +151,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       setQuery("");
       setDebouncedQuery("");
       setActiveIndex(0);
+      setHelpOpen(false);
       return;
     }
 
@@ -191,37 +200,53 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     }
   }, [open]);
 
-  const kanjiQuery = useQuery({
-    queryKey: ["spotlight", "kanji", locale, debouncedQuery, resultLimit],
-    queryFn: ({ signal }) =>
+  const kanjiQuery = useInfiniteQuery({
+    queryKey: ["spotlight", "kanji", locale, debouncedQuery, initialLimit],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
       apiClient.kanji.list(
         {
           q: debouncedQuery || undefined,
           locale,
-          sort: "frequency",
-          limit: resultLimit,
+          sort: debouncedQuery ? "relevance" : "frequency",
+          cursor: pageParam,
+          limit: pageParam === undefined ? initialLimit : SUBSEQUENT_PAGE_LIMIT,
         },
         { signal },
       ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
     enabled: open,
   });
 
-  const radicalsQuery = useQuery({
-    queryKey: ["spotlight", "radicals", locale, debouncedQuery, resultLimit],
-    queryFn: ({ signal }) =>
+  const radicalsQuery = useInfiniteQuery({
+    queryKey: ["spotlight", "radicals", locale, debouncedQuery, initialLimit],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
       apiClient.radicals.list(
         {
           q: debouncedQuery || undefined,
           locale,
-          limit: resultLimit,
+          sort: debouncedQuery ? "relevance" : "kangxi",
+          cursor: pageParam,
+          limit: pageParam === undefined ? initialLimit : SUBSEQUENT_PAGE_LIMIT,
         },
         { signal },
       ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
     enabled: open,
   });
 
-  const kanjiItems = kanjiQuery.data?.items ?? [];
-  const radicalItems = radicalsQuery.data?.items ?? [];
+  const kanjiItems = useMemo(
+    () => kanjiQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_KANJI_ITEMS,
+    [kanjiQuery.data],
+  );
+  const radicalItems = useMemo(
+    () => radicalsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_RADICAL_ITEMS,
+    [radicalsQuery.data],
+  );
+
+  const kanjiTotal = kanjiQuery.data?.pages[0]?.total ?? kanjiItems.length;
+  const radicalsTotal = radicalsQuery.data?.pages[0]?.total ?? radicalItems.length;
 
   const options = useMemo<SpotlightOption[]>(() => {
     const list: SpotlightOption[] = [];
@@ -244,19 +269,36 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       });
     }
 
-    if (trimmedQuery.length > 0) {
-      const encoded = encodeURIComponent(trimmedQuery);
+    const encodedQuery = trimmedQuery.length > 0 ? encodeURIComponent(trimmedQuery) : "";
+    const kanjiTarget = encodedQuery ? `/lexicon/kanji?q=${encodedQuery}` : "/lexicon/kanji";
+    const radicalsTarget = encodedQuery
+      ? `/lexicon/radicals?q=${encodedQuery}`
+      : "/lexicon/radicals";
+
+    if (kanjiTotal > kanjiItems.length) {
       list.push({
-        id: "spotlight-view-all-kanji",
+        id: "spotlight-open-all-kanji",
         kind: "action",
-        to: `/lexicon/kanji?q=${encoded}`,
-        label: t("spotlight.view_all_kanji", { query: trimmedQuery }),
+        to: kanjiTarget,
+        label: t("spotlight.open_all_kanji", { count: kanjiTotal }),
       });
+    }
+
+    if (radicalsTotal > radicalItems.length) {
       list.push({
-        id: "spotlight-view-all-radicals",
+        id: "spotlight-open-all-radicals",
         kind: "action",
-        to: `/lexicon/radicals?q=${encoded}`,
-        label: t("spotlight.view_all_radicals", { query: trimmedQuery }),
+        to: radicalsTarget,
+        label: t("spotlight.open_all_radicals", { count: radicalsTotal }),
+      });
+    }
+
+    if (trimmedQuery.length > 0) {
+      list.push({
+        id: "spotlight-open-all-lexicon",
+        kind: "action",
+        to: `/lexicon?q=${encodedQuery}`,
+        label: t("spotlight.open_all_lexicon"),
       });
     } else if (
       !kanjiQuery.isPending &&
@@ -304,7 +346,9 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   }, [
     canAccessPersonal,
     kanjiItems,
+    kanjiTotal,
     radicalItems,
+    radicalsTotal,
     trimmedQuery,
     kanjiQuery.isPending,
     radicalsQuery.isPending,
@@ -335,10 +379,22 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
 
   const handleSelectOption = useCallback(
     (option: SpotlightOption) => {
+      setHelpOpen(false);
       onOpenChange(false);
       void navigate(option.to);
     },
     [navigate, onOpenChange],
+  );
+
+  const handleInsertExample = useCallback(
+    (snippet: string) => {
+      const nextValue = appendSearchSnippet(query, snippet);
+      setQuery(nextValue);
+      setDebouncedQuery(nextValue.trim());
+      setActiveIndex(0);
+      inputRef.current?.focus();
+    },
+    [query],
   );
 
   const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -371,7 +427,11 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   };
 
   const isLoading =
-    trimmedQuery !== debouncedQuery || kanjiQuery.isFetching || radicalsQuery.isFetching;
+    trimmedQuery !== debouncedQuery ||
+    kanjiQuery.isPending ||
+    radicalsQuery.isPending ||
+    (kanjiQuery.isFetching && !kanjiQuery.isFetchingNextPage) ||
+    (radicalsQuery.isFetching && !radicalsQuery.isFetchingNextPage);
   const matchCount = kanjiItems.length + radicalItems.length;
   const firstError = kanjiQuery.error ?? radicalsQuery.error;
   const errorLookup = firstError ? resolveApiErrorTranslation(firstError, "common") : null;
@@ -420,42 +480,51 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
             <label className="visually-hidden" htmlFor={inputId}>
               {t("spotlight.input_label")}
             </label>
-            <div className="spotlight-search-wrap">
-              <Icon name="search" className="icon-sm spotlight-search-icon" />
-              <input
-                ref={inputRef}
-                id={inputId}
-                type="search"
-                className="field-control"
-                role="combobox"
-                aria-expanded={open}
-                aria-controls={listboxId}
-                aria-autocomplete="list"
-                aria-activedescendant={activeOption?.id}
-                placeholder={t("spotlight.placeholder")}
-                autoComplete="off"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setActiveIndex(0);
-                }}
-                onKeyDown={handleInputKeyDown}
-              />
-              {query.length > 0 && (
-                <button
-                  type="button"
-                  className="spotlight-search-clear"
-                  aria-label={t("spotlight.clear_search")}
-                  onClick={() => {
-                    setQuery("");
-                    setDebouncedQuery("");
+            <div className="spotlight-search-row">
+              <div className="spotlight-search-wrap">
+                <Icon name="search" className="icon-sm spotlight-search-icon" />
+                <input
+                  ref={inputRef}
+                  id={inputId}
+                  type="search"
+                  className="field-control"
+                  role="combobox"
+                  aria-expanded={open}
+                  aria-controls={listboxId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={activeOption?.id}
+                  placeholder={t("spotlight.placeholder")}
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
                     setActiveIndex(0);
-                    inputRef.current?.focus();
                   }}
-                >
-                  <Icon name="close" className="icon-sm" />
-                </button>
-              )}
+                  onKeyDown={handleInputKeyDown}
+                />
+                {query.length > 0 && (
+                  <button
+                    type="button"
+                    className="spotlight-search-clear"
+                    aria-label={t("spotlight.clear_search")}
+                    onClick={() => {
+                      setQuery("");
+                      setDebouncedQuery("");
+                      setActiveIndex(0);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="close" className="icon-sm" />
+                  </button>
+                )}
+              </div>
+              <SearchSyntaxHelp
+                scope="all"
+                align="end"
+                open={helpOpen}
+                onOpenChange={setHelpOpen}
+                onInsertExample={handleInsertExample}
+              />
             </div>
           </search>
 
@@ -467,13 +536,19 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
             </p>
           )}
 
-          {!isLoading && !errorLookup && matchCount === 0 && (
-            <p className="spotlight-status-line">
-              {debouncedQuery
-                ? t("spotlight.no_results", { query: debouncedQuery })
-                : t("spotlight.empty_prompt")}
-            </p>
-          )}
+          {!isLoading &&
+            !errorLookup &&
+            matchCount === 0 &&
+            (debouncedQuery ? (
+              <div className="spotlight-empty-state" aria-live="polite">
+                <FallenLeavesIllustration />
+                <p className="spotlight-status-line">
+                  {t("spotlight.no_results", { query: debouncedQuery })}
+                </p>
+              </div>
+            ) : (
+              <p className="spotlight-status-line">{t("spotlight.empty_prompt")}</p>
+            ))}
 
           {!isLoading && matchCount > 0 && (
             <p className="visually-hidden" aria-live="polite">
@@ -491,7 +566,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
               /* biome-ignore lint/a11y/useSemanticElements: ARIA listbox group inside custom combobox */
               <div className="spotlight-results-group" role="group" aria-labelledby={kanjiGroupId}>
                 <div className="spotlight-group-label" id={kanjiGroupId}>
-                  {t("spotlight.groups.kanji")}
+                  {t("spotlight.groups.kanji_with_count", { total: kanjiTotal })}
                 </div>
                 <ul className="spotlight-result-list" role="presentation">
                   {kanjiOptions.map((opt) => {
@@ -552,6 +627,18 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                     );
                   })}
                 </ul>
+                {kanjiTotal > kanjiItems.length && Boolean(kanjiQuery.hasNextPage) && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary spotlight-show-more-btn"
+                    disabled={kanjiQuery.isFetchingNextPage}
+                    onClick={() => void kanjiQuery.fetchNextPage()}
+                  >
+                    {kanjiQuery.isFetchingNextPage
+                      ? t("spotlight.loading_more")
+                      : t("spotlight.show_more_kanji")}
+                  </button>
+                )}
               </div>
             )}
 
@@ -563,7 +650,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                 aria-labelledby={radicalsGroupId}
               >
                 <div className="spotlight-group-label" id={radicalsGroupId}>
-                  {t("spotlight.groups.radicals")}
+                  {t("spotlight.groups.radicals_with_count", { total: radicalsTotal })}
                 </div>
                 <ul className="spotlight-result-list" role="presentation">
                   {radicalOptions.map((opt) => {
@@ -624,6 +711,18 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                     );
                   })}
                 </ul>
+                {radicalsTotal > radicalItems.length && Boolean(radicalsQuery.hasNextPage) && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary spotlight-show-more-btn"
+                    disabled={radicalsQuery.isFetchingNextPage}
+                    onClick={() => void radicalsQuery.fetchNextPage()}
+                  >
+                    {radicalsQuery.isFetchingNextPage
+                      ? t("spotlight.loading_more")
+                      : t("spotlight.show_more_radicals")}
+                  </button>
+                )}
               </div>
             )}
 

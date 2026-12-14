@@ -35,16 +35,24 @@
   "spotlight": {
     "title": "Quick Lookup",
     "input_label": "Search kanji and radicals",
-    "placeholder": "Search kanji, readings, meanings, or radicals…",
+    "placeholder": "Search kanji, readings (kana/romaji), meanings, or radicals…",
     "clear_search": "Clear search",
     "close": "Close",
     "loading": "Searching lexicon…",
-    "empty_prompt": "Type a kanji, reading, meaning, or radical name to jump straight to its entry.",
+    "empty_prompt": "Type a kanji, reading (kana or romaji), meaning, or radical name to jump straight to its entry.",
     "no_results": "No kanji or radicals matched \"{{query}}\".",
     "groups": {
       "kanji": "Kanji",
-      "radicals": "Radicals"
+      "radicals": "Radicals",
+      "kanji_with_count": "Kanji · {{total}}",
+      "radicals_with_count": "Radicals · {{total}}"
     },
+    "show_more_kanji": "Show more kanji",
+    "show_more_radicals": "Show more radicals",
+    "loading_more": "Loading more…",
+    "open_all_kanji": "Open all {{count}} in Kanji",
+    "open_all_radicals": "Open all {{count}} in Radicals",
+    "open_all_lexicon": "Open all in Lexicon",
     "view_all_kanji": "View all kanji for \"{{query}}\"",
     "view_all_radicals": "View all radicals for \"{{query}}\"",
     "hints": {
@@ -67,7 +75,7 @@
     },
     "search": {
       "label": "Quick lexicon lookup",
-      "placeholder": "Look up kanji, reading, or meaning…",
+      "placeholder": "Look up kanji, reading (kana/romaji), or meaning…",
       "submit": "Search",
       "shortcut_hint": "Press {{shortcut}} anywhere"
     },

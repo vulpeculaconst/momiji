@@ -1,5 +1,6 @@
 {
   "meta": {
+    "title_all": "Lexikon — Momiji",
     "title_kanji": "Kanji-Lexikon — Momiji",
     "title_radicals": "Radikal-Lexikon — Momiji",
     "title_kanji_detail": "{{character}} — Kanji-Monografie — Momiji",
@@ -7,6 +8,13 @@
   },
   "tabs": {
     "label": "Lexikon-Bereiche",
+    "all": "Alle",
+    "kanji": "Kanji",
+    "radicals": "Radikale"
+  },
+  "scopes": {
+    "label": "Bereich",
+    "all": "Alle",
     "kanji": "Kanji",
     "radicals": "Radikale"
   },
@@ -25,10 +33,13 @@
     "clear_all": "Filter zurücksetzen",
     "more_filters": "Weitere Filter",
     "more_filters_count": "Weitere Filter ({{count}})",
+    "search_all_label": "Lexikon durchsuchen",
+    "search_all_placeholder": "Kanji, Lesung (Kana/Romaji), Bedeutung oder Radikal…",
     "search_kanji_label": "Kanji suchen",
-    "search_kanji_placeholder": "Kanji, Lesung, Bedeutung…",
+    "search_kanji_placeholder": "Kanji, Lesung (Kana/Romaji) oder Bedeutung…",
     "search_radicals_label": "Radikale suchen",
-    "search_radicals_placeholder": "Zeichen, Name oder Kürzel…",
+    "search_radicals_placeholder": "Zeichen, Name, Romaji oder Kürzel…",
+    "specialized_note": "Wähle oben Kanji oder Radikale für spezielle Filter (JLPT, Schulstufe, Bildungstyp, Kangxi, Position).",
     "jlpt_label": "JLPT-Stufe",
     "grade_label": "Jōyō-Schulstufe",
     "strokes_label": "Strichzahl",
@@ -81,10 +92,40 @@
     "borrowing": "Entlehnung"
   },
   "sort": {
-    "id": "Indexreihenfolge",
+    "relevance": "Relevanz",
+    "kangxi": "Kangxi-Reihenfolge",
+    "frequency": "Häufigkeit",
     "strokes": "Strichzahl",
     "jlpt": "JLPT-Stufe",
-    "frequency": "Häufigkeit"
+    "id": "Indexreihenfolge"
+  },
+  "all": {
+    "heading": "Alle Lexikon-Einträge",
+    "subtitle": "Kanji und Radikale gemeinsam durchsuchen.",
+    "total_summary": "{{kanji}} Kanji · {{radicals}} Radikale",
+    "kanji_section": "Kanji ({{count}})",
+    "radicals_section": "Radikale ({{count}})",
+    "filter_in_kanji": "In Kanji filtern",
+    "filter_in_radicals": "In Radikalen filtern",
+    "empty_title": "Keine passenden Kanji oder Radikale",
+    "empty_body": "Keine Kanji oder Radikale entsprechen deiner aktuellen Suche oder Strichzahl."
+  },
+  "search_help": {
+    "trigger_aria": "Hilfe zu Suchsyntax und Romaji",
+    "title": "Suchsyntax & Romaji",
+    "close": "Suchhilfe schließen",
+    "kana_rule": "Katakana sucht On-Lesungen, Hiragana Kun-Lesungen und Romaji findet beides.",
+    "examples_heading": "Beispiele",
+    "examples": {
+      "on": "On-Lesung",
+      "kun": "Kun-Lesung",
+      "meaning": "Exakte Bedeutung",
+      "mnemonic": "Merkhilfe",
+      "jlpt": "JLPT-Stufe",
+      "strokes": "Strichbereich",
+      "kangxi": "Kangxi-Nummer",
+      "pos": "Strukturposition"
+    }
   },
   "positions": {
     "hen": "Links",
@@ -243,6 +284,9 @@
       },
       "canonical_id": {
         "invalid": "Ungültige kanonische Radikal-Kennung."
+      },
+      "sort": {
+        "invalid": "Nicht unterstützte Radikal-Sortierung."
       }
     },
     "pagination": {

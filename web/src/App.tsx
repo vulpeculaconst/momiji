@@ -24,6 +24,7 @@ import { HomePage } from "./features/home/HomePage";
 import {
   KanjiDetailPage,
   KanjiListPage,
+  LexiconAllPage,
   LexiconLayout,
   RadicalDetailPage,
   RadicalsListPage,
@@ -95,7 +96,7 @@ function AppContent() {
             <Route element={<LexiconAccessGate />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/lexicon" element={<LexiconLayout />}>
-                <Route index element={<Navigate to="/lexicon/kanji" replace />} />
+                <Route index element={<LexiconAllPage />} />
                 <Route path="kanji" element={<KanjiListPage />} />
                 <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
                 <Route path="radicals" element={<RadicalsListPage />} />

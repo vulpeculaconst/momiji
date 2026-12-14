@@ -381,9 +381,15 @@ describe("Momiji React App", () => {
 
     expect(await within(dialog).findByText("echo")).toBeInTheDocument();
     expect(within(dialog).getByText("Sound")).toBeInTheDocument();
-    expect(within(dialog).getByText('View all kanji for "響"')).toBeInTheDocument();
     expect(
-      requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("sort=frequency")),
+      within(dialog).getByRole("option", { name: "Open all 2136 in Kanji" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("option", { name: "Open all 214 in Radicals" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "Open all in Lexicon" })).toBeInTheDocument();
+    expect(
+      requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("sort=relevance")),
     ).toBe(true);
 
     // Clear button resets query and refocuses search input.

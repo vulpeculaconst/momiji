@@ -57,7 +57,7 @@ export function HomePage() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = query.trim();
-    const target = trimmed ? `/lexicon/kanji?q=${encodeURIComponent(trimmed)}` : "/lexicon/kanji";
+    const target = trimmed ? `/lexicon?q=${encodeURIComponent(trimmed)}` : "/lexicon";
     void navigate(target);
   };
 

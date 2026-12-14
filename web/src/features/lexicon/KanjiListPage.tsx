@@ -1,10 +1,9 @@
 import "./shared.css";
+import type { KanjiListItem } from "@momiji/core/api";
 import {
   countActiveKanjiFilters,
   countSecondaryKanjiFilters,
-  formatReadingDisplay,
-  groupKanjiReadings,
-  isLocaleFallback,
+  getEffectiveKanjiSort,
   JLPT_LEVELS,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
@@ -14,29 +13,25 @@ import {
   RIKU_SHO_TYPES,
   type RikushoType,
   serializeKanjiFilters,
-  splitKanjiMeanings,
   toKanjiListParams,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import {
-  BookmarkShubunBadge,
-  Icon,
-  StrokeRangeSlider,
-  ThemedSelect,
-  type ThemedSelectOption,
-} from "../../ui";
+import { Icon, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import {
+  KanjiResultList,
   LexiconNoMatchesEmpty,
   LexiconPagination,
   LexiconUnsyncedEmpty,
   ViewModeToggle,
 } from "./components";
+import { LexiconScopeControl } from "./LexiconScopeControl";
+import { appendSearchSnippet, SearchSyntaxHelp } from "./SearchSyntaxHelp";
 import {
   getRikushoIconName,
   LEXICON_PAGE_SIZE,
@@ -48,6 +43,8 @@ import {
   useRailDetailsState,
   useResolvedCrossFilterLabel,
 } from "./shared";
+
+const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
 
 export function KanjiListPage() {
   const { t } = useTranslation("lexicon");
@@ -64,6 +61,7 @@ export function KanjiListPage() {
   const railState = useRailDetailsState();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useDocumentTitle(t("meta.title_kanji"));
 
@@ -95,6 +93,16 @@ export function KanjiListPage() {
     ),
   );
 
+  const handleInsertExample = useCallback(
+    (snippet: string) => {
+      const nextValue = appendSearchSnippet(search.inputValue, snippet);
+      search.handleChange(nextValue);
+      search.commitNow(nextValue);
+      searchInputRef.current?.focus();
+    },
+    [search],
+  );
+
   const radicalLabel = useResolvedCrossFilterLabel("radical", filters.radicalId, locale);
   const componentLabel = useResolvedCrossFilterLabel("component", filters.componentId, locale);
   const phoneticLabel = useResolvedCrossFilterLabel("phonetic", filters.phoneticId, locale);
@@ -112,7 +120,7 @@ export function KanjiListPage() {
   const errorMessage = useLexiconErrorMessage(kanjiQuery.error);
 
   const items = useMemo(
-    () => kanjiQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => kanjiQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_KANJI_ITEMS,
     [kanjiQuery.data],
   );
   const total = kanjiQuery.data?.pages[0]?.total ?? 0;
@@ -227,34 +235,44 @@ export function KanjiListPage() {
                 <label className="lexicon-field-label" htmlFor="kanji-filter-q">
                   {t("filters.search_kanji_label")}
                 </label>
-                <div className="lexicon-search-wrap">
-                  <input
-                    id="kanji-filter-q"
-                    className="field-control lexicon-search-input"
-                    type="search"
-                    placeholder={t("filters.search_kanji_placeholder")}
-                    autoComplete="off"
-                    value={search.inputValue}
-                    onChange={(event) => search.handleChange(event.target.value)}
-                    onCompositionStart={search.handleCompositionStart}
-                    onCompositionEnd={(event) =>
-                      search.handleCompositionEnd(event.currentTarget.value)
-                    }
+                <div className="lexicon-search-row">
+                  <div className="lexicon-search-wrap">
+                    <input
+                      ref={searchInputRef}
+                      id="kanji-filter-q"
+                      className="field-control lexicon-search-input"
+                      type="search"
+                      placeholder={t("filters.search_kanji_placeholder")}
+                      autoComplete="off"
+                      value={search.inputValue}
+                      onChange={(event) => search.handleChange(event.target.value)}
+                      onCompositionStart={search.handleCompositionStart}
+                      onCompositionEnd={(event) =>
+                        search.handleCompositionEnd(event.currentTarget.value)
+                      }
+                    />
+                    {search.inputValue.length > 0 && (
+                      <button
+                        type="button"
+                        className="lexicon-search-clear"
+                        aria-label={t("filters.remove_pill", {
+                          label: t("filters.search_kanji_label"),
+                        })}
+                        onClick={search.clear}
+                      >
+                        <Icon name="close" className="icon-sm" />
+                      </button>
+                    )}
+                  </div>
+                  <SearchSyntaxHelp
+                    scope="kanji"
+                    align="end"
+                    onInsertExample={handleInsertExample}
                   />
-                  {search.inputValue.length > 0 && (
-                    <button
-                      type="button"
-                      className="lexicon-search-clear"
-                      aria-label={t("filters.remove_pill", {
-                        label: t("filters.search_kanji_label"),
-                      })}
-                      onClick={search.clear}
-                    >
-                      <Icon name="close" className="icon-sm" />
-                    </button>
-                  )}
                 </div>
               </div>
+
+              <LexiconScopeControl value="kanji" />
 
               <fieldset className="lexicon-fieldset">
                 <legend className="lexicon-field-label">{t("filters.jlpt_label")}</legend>
@@ -294,11 +312,9 @@ export function KanjiListPage() {
                 <ThemedSelect
                   id={sortId}
                   labelId={sortLabelId}
-                  value={filters.sort ?? "id"}
+                  value={getEffectiveKanjiSort(filters)}
                   options={sortOptions}
-                  onChange={(val) =>
-                    updateFilters({ ...filters, sort: val === "id" ? undefined : val })
-                  }
+                  onChange={(val) => updateFilters({ ...filters, sort: val })}
                 />
               </div>
 
@@ -444,95 +460,7 @@ export function KanjiListPage() {
           ))}
 
         {items.length > 0 && (
-          <ul className={viewMode === "rows" ? "index-row-list" : "scholar-tile-grid"}>
-            {items.map((item) => {
-              const { primary, secondary } = splitKanjiMeanings(item.meanings);
-              const meaningList = primary.length > 0 ? primary : secondary;
-              const meaningText = meaningList.map((m) => m.text).join(", ");
-              const grouped = groupKanjiReadings(item.readings);
-              const onPreview = grouped.on
-                .slice(0, 2)
-                .map((r) => formatReadingDisplay(r))
-                .join(" · ");
-              const kunPreview = grouped.kun
-                .slice(0, 2)
-                .map((r) => formatReadingDisplay(r))
-                .join(" · ");
-              const readingsText = [onPreview, kunPreview].filter(Boolean).join(" / ");
-              const fallback = isLocaleFallback(locale, item.resolvedLocale);
-
-              return (
-                <li key={item.id} className={viewMode === "rows" ? "index-row-item" : undefined}>
-                  <Link
-                    className={viewMode === "rows" ? "index-row-link" : "scholar-tile-link"}
-                    to={`/lexicon/kanji/${item.id}`}
-                  >
-                    {viewMode === "rows" ? (
-                      <>
-                        <span className="index-row-char" lang="ja">
-                          {item.character}
-                        </span>
-                        <span className="index-row-body">
-                          <span className="index-row-top">
-                            <span className="index-row-meaning">{meaningText}</span>
-                          </span>
-                          {readingsText && (
-                            <span className="index-row-readings" lang="ja">
-                              {readingsText}
-                            </span>
-                          )}
-                        </span>
-                        <span className="index-row-meta">
-                          {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
-                          {item.jlptLevel !== null && item.jlptLevel !== undefined && (
-                            <span className="badge">
-                              {t("jlpt.short", { level: item.jlptLevel })}
-                            </span>
-                          )}
-                          <span className="badge">
-                            {t("counts.strokes", { count: item.strokeCount })}
-                          </span>
-                          {item.compositionType === "phono_semantic" && (
-                            <span className="chip chip-phonetic">
-                              {t("composition.phono_semantic")}
-                            </span>
-                          )}
-                          {fallback && (
-                            <span className="badge">
-                              {locale}→{item.resolvedLocale}
-                            </span>
-                          )}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <div className="scholar-tile-head">
-                          <span className="index-row-char" lang="ja">
-                            {item.character}
-                          </span>
-                          <span className="scholar-tile-meta">
-                            {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="sm" />}
-                            {item.jlptLevel !== null && item.jlptLevel !== undefined && (
-                              <span className="badge">
-                                {t("jlpt.short", { level: item.jlptLevel })}
-                              </span>
-                            )}
-                            <span className="badge">{item.strokeCount}</span>
-                          </span>
-                        </div>
-                        <span className="index-row-meaning">{meaningText}</span>
-                        {readingsText && (
-                          <span className="index-row-readings" lang="ja">
-                            {readingsText}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <KanjiResultList items={items} viewMode={viewMode} locale={locale} badgeMap={badgeMap} />
         )}
 
         <LexiconPagination

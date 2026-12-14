@@ -3,21 +3,28 @@ import type { KanjiMeaning, KanjiReading } from "../api/client.js";
 import {
   COMPONENT_POSITIONS,
   countActiveKanjiFilters,
+  countActiveLexiconAllFilters,
   countActiveRadicalFilters,
   countSecondaryKanjiFilters,
   countSecondaryRadicalFilters,
   formatReadingDisplay,
+  getEffectiveKanjiSort,
+  getEffectiveRadicalSort,
   groupKanjiReadings,
   isLocaleFallback,
   JLPT_LEVELS,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
+  LEXICON_SCOPES,
   LEXICON_VIEW_MODES,
   parseKanjiFilters,
+  parseLexiconAllFilters,
   parseRadicalFilters,
   RADICAL_POSITIONS,
+  RADICAL_SORT_OPTIONS,
   RIKU_SHO_TYPES,
   serializeKanjiFilters,
+  serializeLexiconAllFilters,
   serializeRadicalFilters,
   splitKanjiMeanings,
   toKanjiListParams,
@@ -36,7 +43,9 @@ describe("lexicon constants", () => {
       "derivative",
       "borrowing",
     ]);
-    expect(KANJI_SORT_OPTIONS).toEqual(["id", "strokes", "jlpt", "frequency"]);
+    expect(KANJI_SORT_OPTIONS).toEqual(["relevance", "frequency", "strokes", "jlpt", "id"]);
+    expect(RADICAL_SORT_OPTIONS).toEqual(["relevance", "kangxi", "strokes", "id"]);
+    expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals"]);
     expect(RADICAL_POSITIONS).toEqual([
       "hen",
       "tsukuri",
@@ -99,10 +108,11 @@ describe("kanji filter helpers", () => {
       ["minStrokes", "0"],
       ["maxStrokes", "65"],
       ["compositionType", "made_up"],
-      ["sort", "id"],
       ["sort", "bogus"],
     ]);
     expect(invalid).toEqual({});
+    expect(parseKanjiFilters([["sort", "id"]])).toEqual({ sort: "id" });
+    expect(parseKanjiFilters([["sort", "relevance"]])).toEqual({ sort: "relevance" });
   });
 
   it("serializes, converts to API params, and counts primary and secondary filters", () => {
@@ -147,7 +157,16 @@ describe("kanji filter helpers", () => {
     expect(countSecondaryKanjiFilters(state)).toBe(4);
     expect(countActiveKanjiFilters(state)).toBe(7);
     expect(countActiveKanjiFilters({ sort: "frequency" })).toBe(0);
-    expect(serializeKanjiFilters({ sort: "id" })).toEqual([]);
+    expect(serializeKanjiFilters({ sort: "id" })).toEqual([["sort", "id"]]);
+    expect(serializeKanjiFilters({ sort: undefined })).toEqual([]);
+    expect(toKanjiListParams({ sort: "id" }, "en")).toEqual({ locale: "en", sort: "id" });
+    expect(toKanjiListParams({}, "en")).toEqual({ locale: "en" });
+
+    expect(getEffectiveKanjiSort({})).toBe("frequency");
+    expect(getEffectiveKanjiSort({ q: "   " })).toBe("frequency");
+    expect(getEffectiveKanjiSort({ q: "water" })).toBe("relevance");
+    expect(getEffectiveKanjiSort({ q: "water", sort: "id" })).toBe("id");
+    expect(getEffectiveKanjiSort({ sort: "strokes" })).toBe("strokes");
   });
 });
 
@@ -160,6 +179,7 @@ describe("radical filter helpers", () => {
       ["position", "hen"],
       ["kangxiNumber", "85"],
       ["canonicalRadicalId", "rad_mizu"],
+      ["sort", "id"],
     ]);
 
     expect(parsed).toEqual({
@@ -169,9 +189,11 @@ describe("radical filter helpers", () => {
       position: "hen",
       kangxiNumber: 85,
       canonicalRadicalId: "rad_mizu",
+      sort: "id",
     });
 
     expect(parseRadicalFilters([["kangxiOnly", "1"]])).toEqual({ kangxiOnly: true });
+    expect(parseRadicalFilters([["sort", "relevance"]])).toEqual({ sort: "relevance" });
 
     const invalid = parseRadicalFilters([
       ["kangxiOnly", "false"],
@@ -180,6 +202,7 @@ describe("radical filter helpers", () => {
       ["position", "inside"],
       ["kangxiNumber", "0"],
       ["kangxiNumber", "215"],
+      ["sort", "jlpt"],
     ]);
     expect(invalid).toEqual({});
   });
@@ -192,6 +215,7 @@ describe("radical filter helpers", () => {
       position: "hen" as const,
       kangxiNumber: 85,
       canonicalRadicalId: "rad_mizu",
+      sort: "strokes" as const,
     };
 
     const serialized = serializeRadicalFilters(state);
@@ -202,6 +226,7 @@ describe("radical filter helpers", () => {
       ["position", "hen"],
       ["kangxiNumber", "85"],
       ["canonicalRadicalId", "rad_mizu"],
+      ["sort", "strokes"],
     ]);
     expect(parseRadicalFilters(serialized)).toEqual(state);
 
@@ -213,13 +238,48 @@ describe("radical filter helpers", () => {
       position: "hen",
       kangxiNumber: 85,
       canonicalRadicalId: "rad_mizu",
+      sort: "strokes",
       cursor: "cur_r",
       limit: 40,
     });
+    expect(toRadicalListParams({ sort: "id" }, "en")).toEqual({ locale: "en", sort: "id" });
+    expect(toRadicalListParams({}, "en")).toEqual({ locale: "en" });
 
     expect(countSecondaryRadicalFilters(state)).toBe(2);
     expect(countActiveRadicalFilters(state)).toBe(6);
-    expect(countActiveRadicalFilters({ kangxiOnly: false })).toBe(0);
+    expect(countActiveRadicalFilters({ kangxiOnly: false, sort: "kangxi" })).toBe(0);
+
+    expect(getEffectiveRadicalSort({})).toBe("kangxi");
+    expect(getEffectiveRadicalSort({ q: "  " })).toBe("kangxi");
+    expect(getEffectiveRadicalSort({ q: "mizu" })).toBe("relevance");
+    expect(getEffectiveRadicalSort({ q: "mizu", sort: "id" })).toBe("id");
+    expect(getEffectiveRadicalSort({ sort: "strokes" })).toBe("strokes");
+  });
+});
+
+describe("lexicon all filter helpers", () => {
+  it("parses, serializes, and counts active filters cleanly", () => {
+    const parsed = parseLexiconAllFilters([
+      ["q", "  on:ichi  "],
+      ["strokes", "12"],
+      ["unknown", "ignored"],
+    ]);
+    expect(parsed).toEqual({ q: "on:ichi", strokes: 12 });
+    expect(serializeLexiconAllFilters(parsed)).toEqual([
+      ["q", "on:ichi"],
+      ["strokes", "12"],
+    ]);
+    expect(countActiveLexiconAllFilters(parsed)).toBe(2);
+
+    expect(
+      parseLexiconAllFilters([
+        ["q", "   "],
+        ["strokes", "0"],
+        ["strokes", "65"],
+      ]),
+    ).toEqual({});
+    expect(serializeLexiconAllFilters({})).toEqual([]);
+    expect(countActiveLexiconAllFilters({})).toBe(0);
   });
 });
 

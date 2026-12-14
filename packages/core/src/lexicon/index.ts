@@ -16,7 +16,9 @@ export const RIKU_SHO_TYPES = [
   "derivative",
   "borrowing",
 ] as const;
-export const KANJI_SORT_OPTIONS = ["id", "strokes", "jlpt", "frequency"] as const;
+export const KANJI_SORT_OPTIONS = ["relevance", "frequency", "strokes", "jlpt", "id"] as const;
+export const RADICAL_SORT_OPTIONS = ["relevance", "kangxi", "strokes", "id"] as const;
+export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
 export const RADICAL_POSITIONS = [
   "hen",
   "tsukuri",
@@ -43,6 +45,8 @@ export type JlptLevel = (typeof JLPT_LEVELS)[number];
 export type JoyoGrade = (typeof JOYO_GRADES)[number];
 export type RikushoType = (typeof RIKU_SHO_TYPES)[number];
 export type KanjiSortOption = (typeof KANJI_SORT_OPTIONS)[number];
+export type RadicalSortOption = (typeof RADICAL_SORT_OPTIONS)[number];
+export type LexiconScope = (typeof LEXICON_SCOPES)[number];
 export type RadicalPosition = (typeof RADICAL_POSITIONS)[number];
 export type ComponentPosition = (typeof COMPONENT_POSITIONS)[number];
 export type LexiconViewMode = (typeof LEXICON_VIEW_MODES)[number];
@@ -67,6 +71,12 @@ export interface RadicalFilterState {
   position?: RadicalPosition;
   kangxiNumber?: number;
   canonicalRadicalId?: string;
+  sort?: RadicalSortOption;
+}
+
+export interface LexiconAllFilterState {
+  q?: string;
+  strokes?: number;
 }
 
 export interface GroupedKanjiReadings {
@@ -83,6 +93,7 @@ export interface SplitKanjiMeanings {
 const DIGITS_ONLY_RE = /^\d+$/;
 const RIKU_SHO_SET: ReadonlySet<string> = new Set(RIKU_SHO_TYPES);
 const KANJI_SORT_SET: ReadonlySet<string> = new Set(KANJI_SORT_OPTIONS);
+const RADICAL_SORT_SET: ReadonlySet<string> = new Set(RADICAL_SORT_OPTIONS);
 const RADICAL_POSITION_SET: ReadonlySet<string> = new Set(RADICAL_POSITIONS);
 
 function trimNonEmpty(raw: string | undefined): string | undefined {
@@ -112,6 +123,10 @@ function isRikushoType(value: string | undefined): value is RikushoType {
 
 function isKanjiSortOption(value: string | undefined): value is KanjiSortOption {
   return value !== undefined && KANJI_SORT_SET.has(value);
+}
+
+function isRadicalSortOption(value: string | undefined): value is RadicalSortOption {
+  return value !== undefined && RADICAL_SORT_SET.has(value);
 }
 
 function isRadicalPosition(value: string | undefined): value is RadicalPosition {
@@ -188,7 +203,7 @@ export function parseKanjiFilters(entries: Iterable<readonly [string, string]>):
       }
       case "sort": {
         const value = trimNonEmpty(rawValue);
-        if (isKanjiSortOption(value) && value !== "id") {
+        if (isKanjiSortOption(value)) {
           state.sort = value;
         }
         break;
@@ -235,11 +250,15 @@ export function serializeKanjiFilters(state: KanjiFilterState): Array<[string, s
   if (phoneticId !== undefined) {
     entries.push(["phoneticId", phoneticId]);
   }
-  if (isKanjiSortOption(state.sort) && state.sort !== "id") {
+  if (isKanjiSortOption(state.sort)) {
     entries.push(["sort", state.sort]);
   }
 
   return entries;
+}
+
+export function getEffectiveKanjiSort(state: KanjiFilterState): KanjiSortOption {
+  return state.sort ?? (trimNonEmpty(state.q) ? "relevance" : "frequency");
 }
 
 export function toKanjiListParams(
@@ -381,6 +400,13 @@ export function parseRadicalFilters(
         }
         break;
       }
+      case "sort": {
+        const value = trimNonEmpty(rawValue);
+        if (isRadicalSortOption(value)) {
+          state.sort = value;
+        }
+        break;
+      }
       default:
         break;
     }
@@ -412,8 +438,15 @@ export function serializeRadicalFilters(state: RadicalFilterState): Array<[strin
   if (canonicalRadicalId !== undefined) {
     entries.push(["canonicalRadicalId", canonicalRadicalId]);
   }
+  if (isRadicalSortOption(state.sort)) {
+    entries.push(["sort", state.sort]);
+  }
 
   return entries;
+}
+
+export function getEffectiveRadicalSort(state: RadicalFilterState): RadicalSortOption {
+  return state.sort ?? (trimNonEmpty(state.q) ? "relevance" : "kangxi");
 }
 
 export function toRadicalListParams(
@@ -444,6 +477,9 @@ export function toRadicalListParams(
   if (canonicalRadicalId !== undefined) {
     params.canonicalRadicalId = canonicalRadicalId;
   }
+  if (isRadicalSortOption(state.sort)) {
+    params.sort = state.sort;
+  }
   const trimmedCursor = trimNonEmpty(cursor);
   if (trimmedCursor !== undefined) {
     params.cursor = trimmedCursor;
@@ -453,6 +489,60 @@ export function toRadicalListParams(
   }
 
   return params;
+}
+
+export function parseLexiconAllFilters(
+  entries: Iterable<readonly [string, string]>,
+): LexiconAllFilterState {
+  const state: LexiconAllFilterState = {};
+
+  for (const [key, rawValue] of entries) {
+    switch (key) {
+      case "q": {
+        const value = trimNonEmpty(rawValue);
+        if (value !== undefined) {
+          state.q = value;
+        }
+        break;
+      }
+      case "strokes": {
+        const value = parseIntInRange(rawValue, 1, 64);
+        if (value !== undefined) {
+          state.strokes = value;
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  return state;
+}
+
+export function serializeLexiconAllFilters(state: LexiconAllFilterState): Array<[string, string]> {
+  const entries: Array<[string, string]> = [];
+
+  const q = trimNonEmpty(state.q);
+  if (q !== undefined) {
+    entries.push(["q", q]);
+  }
+  if (isIntInRange(state.strokes, 1, 64)) {
+    entries.push(["strokes", String(state.strokes)]);
+  }
+
+  return entries;
+}
+
+export function countActiveLexiconAllFilters(state: LexiconAllFilterState): number {
+  let count = 0;
+  if (trimNonEmpty(state.q) !== undefined) {
+    count += 1;
+  }
+  if (isIntInRange(state.strokes, 1, 64)) {
+    count += 1;
+  }
+  return count;
 }
 
 export function countSecondaryRadicalFilters(state: RadicalFilterState): number {

@@ -4,15 +4,21 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KanjiDetailPage,
   KanjiListPage,
+  LexiconAllPage,
   LexiconLayout,
   RadicalDetailPage,
   RadicalsListPage,
 } from "./index";
+
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="lexicon-location">{`${location.pathname}${location.search}`}</div>;
+}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -65,12 +71,14 @@ async function renderLexicon(initialEntry: string, locale: "en" | "de" = "en") {
           <MemoryRouter initialEntries={[initialEntry]}>
             <Routes>
               <Route path="/lexicon" element={<LexiconLayout />}>
+                <Route index element={<LexiconAllPage />} />
                 <Route path="kanji" element={<KanjiListPage />} />
                 <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
                 <Route path="radicals" element={<RadicalsListPage />} />
                 <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
               </Route>
             </Routes>
+            <LocationDisplay />
           </MemoryRouter>
         </QueryClientProvider>
       </I18nextProvider>,
@@ -879,11 +887,10 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByRole("heading", { name: "Variant Forms" })).toBeInTheDocument();
     expect(screen.getByText("Three-drop Water")).toBeInTheDocument();
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
-    expect(
-      within(screen.getByRole("navigation", { name: "Lexicon sections" })).getByRole("link", {
-        name: "Radicals",
-      }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Back to Radicals" })).toHaveAttribute(
+      "href",
+      "/lexicon/radicals",
+    );
 
     cleanup();
 
@@ -921,5 +928,159 @@ describe("Lexicon Browser", () => {
       "data-placement",
       "top",
     );
+  });
+
+  it("renders LexiconAllPage at /lexicon with unified search, stroke sync, auto-hiding empty sections, and LexiconScopeControl", async () => {
+    const requestedUrls: string[] = [];
+    const kanjiList: KanjiList = {
+      items: [
+        {
+          id: "k_ichi",
+          character: "一",
+          codepoint: "U+4E00",
+          strokeCount: 1,
+          jlptLevel: 5,
+          joyoGrade: 1,
+          frequencyRank: 2,
+          compositionType: "ideograph",
+          kangxiRadicalId: "rad_ichi",
+          resolvedLocale: "en",
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          meanings: [{ text: "one", isPrimary: true, sortOrder: 0 }],
+          readings: [
+            {
+              type: "on",
+              reading: "イチ",
+              okurigana: "",
+              isPrimary: true,
+              isJoyo: true,
+              sortOrder: 0,
+            },
+          ],
+          tags: [],
+        },
+      ],
+      total: 1,
+    };
+    const radicalList: RadicalList = {
+      items: [
+        {
+          id: "rad_ichi",
+          slug: "one",
+          character: "一",
+          japaneseName: "いち",
+          kangxiNumber: 1,
+          strokeCount: 1,
+          canonicalRadicalId: null,
+          positions: ["standalone"],
+          resolvedLocale: "en",
+          name: "One",
+          mnemonic: "",
+          tags: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+        },
+      ],
+      total: 1,
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+
+        if (url.includes("/api/v1/kanji")) {
+          return jsonResponse(kanjiList);
+        }
+        if (url.includes("/api/v1/radicals")) {
+          if (url.includes("q=on%3Aichi")) {
+            return jsonResponse({ items: [], total: 0 });
+          }
+          return jsonResponse(radicalList);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderLexicon("/lexicon?strokes=1");
+
+    expect(await screen.findByText("1 kanji · 1 radicals")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Kanji (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Radicals (1)" })).toBeInTheDocument();
+    expect(
+      requestedUrls.some(
+        (u) =>
+          u.includes("/api/v1/kanji") && u.includes("minStrokes=1") && u.includes("maxStrokes=1"),
+      ),
+    ).toBe(true);
+    expect(
+      requestedUrls.some((u) => u.includes("/api/v1/radicals") && u.includes("strokes=1")),
+    ).toBe(true);
+
+    // Clicking SearchSyntaxHelp example inserts snippet and auto-hides empty Radicals section.
+    fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
+    fireEvent.click(screen.getByRole("button", { name: /on:ichi/ }));
+
+    expect(screen.getByLabelText("Search lexicon")).toHaveValue("on:ichi");
+    await waitFor(() => {
+      expect(
+        requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("on%3Aichi")),
+      ).toBe(true);
+      expect(screen.queryByRole("heading", { name: "Radicals (1)" })).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole("heading", { name: "Kanji (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Filter in Kanji" })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji?q=on%3Aichi&minStrokes=1&maxStrokes=1",
+    );
+
+    // Switching scope via LexiconScopeControl preserves q and stroke filter.
+    const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
+    fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Kanji" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon/kanji?q=on%3Aichi&minStrokes=1&maxStrokes=1",
+    );
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Relevance");
+
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "Radicals",
+      }),
+    );
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon/radicals?q=on%3Aichi&strokes=1",
+    );
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Relevance");
+  });
+
+  it("supports RadicalsListPage sort selector and preserves explicit id sort in KanjiListPage", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderLexicon("/lexicon/radicals");
+    await screen.findByText("Lexicon not synced yet");
+
+    const sortBox = screen.getByRole("combobox", { name: "Sort by" });
+    expect(sortBox).toHaveTextContent("Kangxi order");
+    fireEvent.click(sortBox);
+    fireEvent.click(screen.getByRole("option", { name: "Index order" }));
+
+    await waitFor(() => {
+      expect(
+        requestedUrls.some((u) => u.includes("/api/v1/radicals") && u.includes("sort=id")),
+      ).toBe(true);
+    });
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon/radicals?sort=id");
   });
 });
