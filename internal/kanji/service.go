@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	cursorVersion     = "v2"
+	cursorVersion     = "v3"
 	maxKanjiMatchTier = 4
 )
 
@@ -71,12 +71,18 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		compiled = search.CompileKanjiQuery(norm.query.String)
 	}
 	resolvedSort := resolveKanjiSort(norm.sort, compiled.FTSQuery != "")
+	resolvedOrder := resolveKanjiOrder(resolvedSort, norm.order)
+
+	var sortDirParam sql.NullString
+	if resolvedOrder != "" {
+		sortDirParam = sql.NullString{String: string(resolvedOrder), Valid: true}
+	}
 
 	var cursorPublicID sql.NullString
 	var cursorTier sql.NullInt64
 	var cursorInt sql.NullInt64
 	if norm.cursor != "" {
-		pubID, tierVal, intVal, err := decodeCursor(norm.cursor, resolvedSort)
+		pubID, tierVal, intVal, err := decodeCursor(norm.cursor, resolvedSort, resolvedOrder)
 		if err != nil {
 			return ListResult{}, err
 		}
@@ -166,6 +172,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			CursorInt:       cursorInt,
 			Limit:           int64(norm.limit + 1),
 			SortBy:          string(resolvedSort),
+			SortDir:         sortDirParam,
 			ExactText:       compiled.ExactText,
 			ExactLower:      compiled.ExactLower,
 			ExactOnKana:     compiled.ExactOnKana,
@@ -228,6 +235,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			CursorInt:       cursorInt,
 			Limit:           int64(norm.limit + 1),
 			SortBy:          string(resolvedSort),
+			SortDir:         sortDirParam,
 		})
 		if err != nil {
 			return ListResult{}, fmt.Errorf("list kanji: %w", err)
@@ -320,7 +328,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	var nextCursor string
 	if hasMore {
-		nextCursor = encodeCursor(resolvedSort, rows[len(rows)-1])
+		nextCursor = encodeCursor(resolvedSort, resolvedOrder, rows[len(rows)-1])
 	}
 
 	return ListResult{
@@ -935,6 +943,7 @@ type normalizedListFilter struct {
 	tagKey          sql.NullString
 	tagValue        sql.NullString
 	sort            SortBy
+	order           SortOrder
 	limit           int
 	cursor          string
 }
@@ -1114,6 +1123,12 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 		issues = append(issues, ValidationIssue{Field: "sort", Code: "kanji.sort.invalid"})
 	}
 	out.sort = sortBy
+
+	order := f.Order
+	if order != "" && !order.IsValid() {
+		issues = append(issues, ValidationIssue{Field: "order", Code: "kanji.order.invalid"})
+	}
+	out.order = order
 
 	limit := f.Limit
 	if limit == 0 {
@@ -1743,6 +1758,16 @@ func resolveKanjiSort(requested SortBy, hasFTS bool) SortBy {
 	return requested
 }
 
+func resolveKanjiOrder(sortBy SortBy, requested SortOrder) SortOrder {
+	if sortBy == SortByRelevance {
+		return ""
+	}
+	if requested != "" {
+		return requested
+	}
+	return sortBy.DefaultOrder()
+}
+
 func intersectKanjiFilters(norm *normalizedListFilter, compiled search.CompiledKanjiQuery) bool {
 	if len(compiled.JLPTLevels) > 0 {
 		var mask int64
@@ -1831,7 +1856,7 @@ func kanjiRowsFromSearch(in []sqlcgen.SearchKanjiRow) []kanjiRow {
 
 // --- Cursor Encoding & Decoding ---
 
-func encodeCursor(sortBy SortBy, row kanjiRow) string {
+func encodeCursor(sortBy SortBy, order SortOrder, row kanjiRow) string {
 	var tierPart string
 	if sortBy == SortByRelevance && row.MatchTier.Valid {
 		tierPart = strconv.FormatInt(row.MatchTier.Int64, 10)
@@ -1852,27 +1877,27 @@ func encodeCursor(sortBy SortBy, row kanjiRow) string {
 	case SortByID:
 		intPart = ""
 	}
-	payload := fmt.Sprintf("%s|%s|%s|%s|%s", cursorVersion, sortBy, tierPart, intPart, row.PublicID)
+	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s", cursorVersion, sortBy, order, tierPart, intPart, row.PublicID)
 	return base64.RawURLEncoding.EncodeToString([]byte(payload))
 }
 
-func decodeCursor(raw string, expectedSort SortBy) (pubID string, cursorTier sql.NullInt64, cursorInt sql.NullInt64, err error) {
-	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+func decodeCursor(raw string, expectedSort SortBy, expectedOrder SortOrder) (pubID string, cursorTier sql.NullInt64, cursorInt sql.NullInt64, err error) {
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(raw)
 	if err != nil {
 		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
 	parts := strings.Split(string(decoded), "|")
-	if len(parts) != 5 || parts[0] != cursorVersion || parts[1] != string(expectedSort) {
+	if len(parts) != 6 || parts[0] != cursorVersion || parts[1] != string(expectedSort) || parts[2] != string(expectedOrder) {
 		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	pubID = parts[4]
+	pubID = parts[5]
 	if !publicid.IsValid(pubID) {
 		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	tierStr := parts[2]
+	tierStr := parts[3]
 	if expectedSort == SortByRelevance {
 		tier, parseErr := strconv.ParseInt(tierStr, 10, 64)
 		if parseErr != nil || tier < 0 || tier > maxKanjiMatchTier {
@@ -1883,7 +1908,7 @@ func decodeCursor(raw string, expectedSort SortBy) (pubID string, cursorTier sql
 		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	intStr := parts[3]
+	intStr := parts[4]
 	switch expectedSort {
 	case SortByID:
 		if intStr != "" {

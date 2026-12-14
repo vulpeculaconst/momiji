@@ -57,12 +57,18 @@ JOIN lexicon_entries le ON le.id = k.id AND le.kind = k.kind
 LEFT JOIN lexicon_entries krle ON krle.id = k.kangxi_radical_id
 WHERE k.id = ?;
 
--- ListKanji supports sort_by IN ('id', 'strokes', 'jlpt', 'frequency').
--- jlpt sorts descending (N5=5 .. N1=1, NULLs last); strokes and frequency sort ascending (NULLs last).
--- All sorts tie-break on le.public_id ASC so cursors never expose internal integer IDs.
+-- ListKanji supports sort_by IN ('id', 'strokes', 'jlpt', 'frequency') and sort_dir IN ('asc', 'desc').
+-- When sort_dir is NULL/empty, jlpt defaults to 'desc' (N5=5 .. N1=1); id, strokes, and frequency default to 'asc'.
+-- Nullable sort keys (jlpt_level, frequency_rank) always sort NULLS LAST regardless of sort_dir.
+-- Non-id sorts tie-break on le.public_id ASC so cursors never expose internal integer IDs.
 -- name: ListKanji :many
 WITH sort_opt AS (
-    SELECT CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by
+    SELECT
+        CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by,
+        COALESCE(
+            NULLIF(CAST(sqlc.narg('sort_dir') AS TEXT), ''),
+            CASE WHEN CAST(sqlc.arg('sort_by') AS TEXT) = 'jlpt' THEN 'desc' ELSE 'asc' END
+        ) AS sort_dir
 )
 SELECT
     le.id,
@@ -184,12 +190,16 @@ WHERE
         CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
         OR (
             sort_opt.sort_by = 'id'
-            AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+            AND (
+                (sort_opt.sort_dir = 'asc' AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT))
+                OR (sort_opt.sort_dir = 'desc' AND le.public_id < CAST(sqlc.narg('cursor_public_id') AS TEXT))
+            )
         )
         OR (
             sort_opt.sort_by = 'strokes'
             AND (
-                k.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                (sort_opt.sort_dir = 'asc' AND k.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                OR (sort_opt.sort_dir = 'desc' AND k.stroke_count < CAST(sqlc.narg('cursor_int') AS INTEGER))
                 OR (
                     k.stroke_count = CAST(sqlc.narg('cursor_int') AS INTEGER)
                     AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -203,7 +213,8 @@ WHERE
                     CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                     AND (
                         k.jlpt_level IS NULL
-                        OR k.jlpt_level < CAST(sqlc.narg('cursor_int') AS INTEGER)
+                        OR (sort_opt.sort_dir = 'asc' AND k.jlpt_level > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                        OR (sort_opt.sort_dir = 'desc' AND k.jlpt_level < CAST(sqlc.narg('cursor_int') AS INTEGER))
                         OR (
                             k.jlpt_level = CAST(sqlc.narg('cursor_int') AS INTEGER)
                             AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -224,7 +235,8 @@ WHERE
                     CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                     AND (
                         k.frequency_rank IS NULL
-                        OR k.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                        OR (sort_opt.sort_dir = 'asc' AND k.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                        OR (sort_opt.sort_dir = 'desc' AND k.frequency_rank < CAST(sqlc.narg('cursor_int') AS INTEGER))
                         OR (
                             k.frequency_rank = CAST(sqlc.narg('cursor_int') AS INTEGER)
                             AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -240,11 +252,15 @@ WHERE
         )
     )
 ORDER BY
-    CASE WHEN sort_opt.sort_by = 'strokes' THEN k.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc' THEN k.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN k.stroke_count END DESC,
     CASE WHEN sort_opt.sort_by = 'jlpt' THEN (k.jlpt_level IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'jlpt' THEN k.jlpt_level END DESC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'asc' THEN k.jlpt_level END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'desc' THEN k.jlpt_level END DESC,
     CASE WHEN sort_opt.sort_by = 'frequency' THEN (k.frequency_rank IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'frequency' THEN k.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'asc' THEN k.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'desc' THEN k.frequency_rank END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN le.public_id END DESC,
     le.public_id ASC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
 
@@ -510,10 +526,16 @@ FROM kanji_components
 WHERE component_id = ?;
 
 -- SearchKanji performs FTS5-backed kanji search with match_tier ranking and keyset pagination.
--- Supports sort_by IN ('relevance', 'frequency', 'strokes', 'jlpt', 'id').
+-- Supports sort_by IN ('relevance', 'frequency', 'strokes', 'jlpt', 'id') and sort_dir IN ('asc', 'desc').
+-- Relevance always ranks best-first (ignoring sort_dir); nullable sort keys always sort NULLS LAST.
 -- name: SearchKanji :many
 WITH sort_opt AS (
-    SELECT CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by
+    SELECT
+        CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by,
+        COALESCE(
+            NULLIF(CAST(sqlc.narg('sort_dir') AS TEXT), ''),
+            CASE WHEN CAST(sqlc.arg('sort_by') AS TEXT) = 'jlpt' THEN 'desc' ELSE 'asc' END
+        ) AS sort_dir
 ),
 matched AS (
     SELECT
@@ -795,12 +817,16 @@ WHERE
     )
     OR (
         sort_opt.sort_by = 'id'
-        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+        AND (
+            (sort_opt.sort_dir = 'asc' AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT))
+            OR (sort_opt.sort_dir = 'desc' AND m.public_id < CAST(sqlc.narg('cursor_public_id') AS TEXT))
+        )
     )
     OR (
         sort_opt.sort_by = 'strokes'
         AND (
-            m.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER)
+            (sort_opt.sort_dir = 'asc' AND m.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER))
+            OR (sort_opt.sort_dir = 'desc' AND m.stroke_count < CAST(sqlc.narg('cursor_int') AS INTEGER))
             OR (
                 m.stroke_count = CAST(sqlc.narg('cursor_int') AS INTEGER)
                 AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -814,7 +840,8 @@ WHERE
                 CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                 AND (
                     m.jlpt_level IS NULL
-                    OR m.jlpt_level < CAST(sqlc.narg('cursor_int') AS INTEGER)
+                    OR (sort_opt.sort_dir = 'asc' AND m.jlpt_level > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                    OR (sort_opt.sort_dir = 'desc' AND m.jlpt_level < CAST(sqlc.narg('cursor_int') AS INTEGER))
                     OR (
                         m.jlpt_level = CAST(sqlc.narg('cursor_int') AS INTEGER)
                         AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -835,7 +862,8 @@ WHERE
                 CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                 AND (
                     m.frequency_rank IS NULL
-                    OR m.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                    OR (sort_opt.sort_dir = 'asc' AND m.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                    OR (sort_opt.sort_dir = 'desc' AND m.frequency_rank < CAST(sqlc.narg('cursor_int') AS INTEGER))
                     OR (
                         m.frequency_rank = CAST(sqlc.narg('cursor_int') AS INTEGER)
                         AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -853,11 +881,15 @@ ORDER BY
     CASE WHEN sort_opt.sort_by = 'relevance' THEN m.match_tier END ASC,
     CASE WHEN sort_opt.sort_by = 'relevance' THEN (m.frequency_rank IS NULL) END ASC,
     CASE WHEN sort_opt.sort_by = 'relevance' THEN m.frequency_rank END ASC,
-    CASE WHEN sort_opt.sort_by = 'strokes' THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc' THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN m.stroke_count END DESC,
     CASE WHEN sort_opt.sort_by = 'jlpt' THEN (m.jlpt_level IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'jlpt' THEN m.jlpt_level END DESC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'asc' THEN m.jlpt_level END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'desc' THEN m.jlpt_level END DESC,
     CASE WHEN sort_opt.sort_by = 'frequency' THEN (m.frequency_rank IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'frequency' THEN m.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'asc' THEN m.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'desc' THEN m.frequency_rank END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN m.public_id END DESC,
     m.public_id ASC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
 

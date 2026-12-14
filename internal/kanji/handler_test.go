@@ -877,30 +877,37 @@ func TestKanjiSortingAndCursorPagination(t *testing.T) {
 		internalIDs = append(internalIDs, row.ID)
 	}
 
-	collectAllPages := func(sortBy string) ([]kanji.KanjiListItemDTO, []string) {
+	collectAllPages := func(sortBy, order string) ([]kanji.KanjiListItemDTO, []string) {
 		var all []kanji.KanjiListItemDTO
 		var cursors []string
 		cursor := ""
 		seenIDs := map[string]bool{}
+		wantOrder := order
+		if wantOrder == "" {
+			wantOrder = string(kanji.SortBy(sortBy).DefaultOrder())
+		}
 		for page := range 10 {
 			u := fmt.Sprintf("/api/v1/kanji?sort=%s&limit=2", sortBy)
+			if order != "" {
+				u += "&order=" + url.QueryEscape(order)
+			}
 			if cursor != "" {
 				u += "&cursor=" + url.QueryEscape(cursor)
 			}
 			rec := doJSON(t, handler, http.MethodGet, u, nil)
 			if rec.Code != http.StatusOK {
-				t.Fatalf("sort=%s page=%d status=%d body=%s", sortBy, page, rec.Code, rec.Body.String())
+				t.Fatalf("sort=%s order=%s page=%d status=%d body=%s", sortBy, order, page, rec.Code, rec.Body.String())
 			}
 			var res kanji.KanjiListDTO
 			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 				t.Fatalf("unmarshal list: %v", err)
 			}
 			if res.Total != len(fixtures) {
-				t.Fatalf("sort=%s total=%d, want %d", sortBy, res.Total, len(fixtures))
+				t.Fatalf("sort=%s order=%s total=%d, want %d", sortBy, order, res.Total, len(fixtures))
 			}
 			for _, item := range res.Items {
 				if seenIDs[item.ID] {
-					t.Fatalf("sort=%s duplicate item %q across pages", sortBy, item.ID)
+					t.Fatalf("sort=%s order=%s duplicate item %q across pages", sortBy, order, item.ID)
 				}
 				seenIDs[item.ID] = true
 				all = append(all, item)
@@ -910,74 +917,165 @@ func TestKanjiSortingAndCursorPagination(t *testing.T) {
 			}
 			cursors = append(cursors, res.NextCursor)
 			// Verify cursor decodes cleanly and uses public_id (never internal integer ID).
-			rawCursor, err := base64.RawURLEncoding.DecodeString(res.NextCursor)
+			rawCursor, err := base64.RawURLEncoding.Strict().DecodeString(res.NextCursor)
 			if err != nil {
 				t.Fatalf("cursor not valid raw base64url: %v", err)
 			}
 			parts := strings.Split(string(rawCursor), "|")
-			if len(parts) != 5 || parts[0] != "v2" || parts[1] != sortBy || !publicid.IsValid(parts[4]) {
+			if len(parts) != 6 || parts[0] != "v3" || parts[1] != sortBy || parts[2] != wantOrder || !publicid.IsValid(parts[5]) {
 				t.Fatalf("unexpected decoded cursor structure: %q", string(rawCursor))
 			}
 			for _, iid := range internalIDs {
-				if parts[4] == strconv.FormatInt(iid, 10) {
+				if parts[5] == strconv.FormatInt(iid, 10) {
 					t.Fatalf("cursor leaked internal integer ID %d: %q", iid, string(rawCursor))
 				}
 			}
 			cursor = res.NextCursor
 		}
 		if len(all) != len(fixtures) {
-			t.Fatalf("sort=%s collected %d items, want %d", sortBy, len(all), len(fixtures))
+			t.Fatalf("sort=%s order=%s collected %d items, want %d", sortBy, order, len(all), len(fixtures))
 		}
 		return all, cursors
 	}
 
-	// sort=id: public_id ascending.
-	idItems, idCursors := collectAllPages("id")
+	// sort=id: default (asc) and explicit order=asc vs order=desc.
+	idItems, idCursors := collectAllPages("id", "")
+	idAscItems, _ := collectAllPages("id", "asc")
+	idDescItems, idDescCursors := collectAllPages("id", "desc")
+	if !slices.Equal(extractChars(idItems), extractChars(idAscItems)) {
+		t.Fatalf("sort=id default %v != order=asc %v", extractChars(idItems), extractChars(idAscItems))
+	}
 	for i := 1; i < len(idItems); i++ {
 		if idItems[i-1].ID >= idItems[i].ID {
-			t.Fatalf("sort=id not ascending: %q >= %q", idItems[i-1].ID, idItems[i].ID)
+			t.Fatalf("sort=id asc not ascending: %q >= %q", idItems[i-1].ID, idItems[i].ID)
+		}
+		if idDescItems[i-1].ID <= idDescItems[i].ID {
+			t.Fatalf("sort=id desc not descending: %q <= %q", idDescItems[i-1].ID, idDescItems[i].ID)
 		}
 	}
+	wantIDDesc := slices.Clone(extractChars(idItems))
+	slices.Reverse(wantIDDesc)
+	if !slices.Equal(extractChars(idDescItems), wantIDDesc) {
+		t.Fatalf("sort=id desc = %v, want reverse %v", extractChars(idDescItems), wantIDDesc)
+	}
 
-	// sort=strokes: stroke_count ascending (4, 4, 8, 9, 20).
-	strokeItems, strokeCursors := collectAllPages("strokes")
+	// sort=strokes: default (asc) = [4, 4, 8, 9, 20], desc = [20, 9, 8, 4, 4] (ties broken by public_id ASC).
+	strokeItems, strokeCursors := collectAllPages("strokes", "")
+	strokeAscItems, strokeAscCursors := collectAllPages("strokes", "asc")
+	strokeDescItems, _ := collectAllPages("strokes", "desc")
+	if !slices.Equal(extractChars(strokeItems), extractChars(strokeAscItems)) {
+		t.Fatalf("sort=strokes default %v != order=asc %v", extractChars(strokeItems), extractChars(strokeAscItems))
+	}
 	gotStrokes := make([]int, len(strokeItems))
-	for i, it := range strokeItems {
-		gotStrokes[i] = it.StrokeCount
+	gotStrokesDesc := make([]int, len(strokeDescItems))
+	for i := range strokeItems {
+		gotStrokes[i] = strokeItems[i].StrokeCount
+		gotStrokesDesc[i] = strokeDescItems[i].StrokeCount
 	}
 	if !slices.Equal(gotStrokes, []int{4, 4, 8, 9, 20}) {
-		t.Fatalf("sort=strokes got %v, want [4 4 8 9 20]", gotStrokes)
+		t.Fatalf("sort=strokes asc got %v, want [4 4 8 9 20]", gotStrokes)
+	}
+	if strokeItems[0].ID >= strokeItems[1].ID {
+		t.Fatalf("sort=strokes asc tie-break expected public_id ASC: %q >= %q", strokeItems[0].ID, strokeItems[1].ID)
+	}
+	if !slices.Equal(gotStrokesDesc, []int{20, 9, 8, 4, 4}) {
+		t.Fatalf("sort=strokes desc got %v, want [20 9 8 4 4]", gotStrokesDesc)
+	}
+	if strokeDescItems[3].ID >= strokeDescItems[4].ID {
+		t.Fatalf("sort=strokes desc tie-break expected public_id ASC: %q >= %q", strokeDescItems[3].ID, strokeDescItems[4].ID)
 	}
 
-	// sort=jlpt: N5(5), N5(5), N4(4), N1(1), NULL(林).
-	jlptItems, _ := collectAllPages("jlpt")
+	// sort=jlpt: default (desc) = N5(5), N5(5), N4(4), N1(1), NULL(林);
+	// order=asc = N1(1), N4(4), N5(5), N5(5), NULL(林) (NULL still LAST!).
+	jlptItems, jlptDefaultCursors := collectAllPages("jlpt", "")
+	jlptDescItems, _ := collectAllPages("jlpt", "desc")
+	jlptAscItems, _ := collectAllPages("jlpt", "asc")
+	if !slices.Equal(extractChars(jlptItems), extractChars(jlptDescItems)) {
+		t.Fatalf("sort=jlpt default %v != order=desc %v", extractChars(jlptItems), extractChars(jlptDescItems))
+	}
 	if jlptItems[0].JLPTLevel == nil || *jlptItems[0].JLPTLevel != 5 ||
 		jlptItems[1].JLPTLevel == nil || *jlptItems[1].JLPTLevel != 5 ||
 		jlptItems[2].JLPTLevel == nil || *jlptItems[2].JLPTLevel != 4 ||
 		jlptItems[3].JLPTLevel == nil || *jlptItems[3].JLPTLevel != 1 ||
 		jlptItems[4].JLPTLevel != nil || jlptItems[4].Character != "林" {
-		t.Fatalf("sort=jlpt unexpected order: %+v", extractChars(jlptItems))
+		t.Fatalf("sort=jlpt default(desc) unexpected order: %+v", extractChars(jlptItems))
+	}
+	if jlptItems[0].ID >= jlptItems[1].ID {
+		t.Fatalf("sort=jlpt desc tie-break expected public_id ASC: %q >= %q", jlptItems[0].ID, jlptItems[1].ID)
+	}
+	if jlptAscItems[0].JLPTLevel == nil || *jlptAscItems[0].JLPTLevel != 1 ||
+		jlptAscItems[1].JLPTLevel == nil || *jlptAscItems[1].JLPTLevel != 4 ||
+		jlptAscItems[2].JLPTLevel == nil || *jlptAscItems[2].JLPTLevel != 5 ||
+		jlptAscItems[3].JLPTLevel == nil || *jlptAscItems[3].JLPTLevel != 5 ||
+		jlptAscItems[4].JLPTLevel != nil || jlptAscItems[4].Character != "林" {
+		t.Fatalf("sort=jlpt asc unexpected order (NULL must stay last): %+v", extractChars(jlptAscItems))
+	}
+	if jlptAscItems[2].ID >= jlptAscItems[3].ID {
+		t.Fatalf("sort=jlpt asc tie-break expected public_id ASC: %q >= %q", jlptAscItems[2].ID, jlptAscItems[3].ID)
 	}
 
-	// sort=frequency: 100 (水), 200 (海), 300 (木), NULLs last (林, 響).
-	freqItems, _ := collectAllPages("frequency")
+	// sort=frequency: default (asc) = 100(水), 200(海), 300(木), NULLs last;
+	// order=desc = 300(木), 200(海), 100(水), NULLs STILL last!
+	freqItems, freqAscCursors := collectAllPages("frequency", "")
+	freqAscItems, _ := collectAllPages("frequency", "asc")
+	freqDescItems, _ := collectAllPages("frequency", "desc")
+	if !slices.Equal(extractChars(freqItems), extractChars(freqAscItems)) {
+		t.Fatalf("sort=frequency default %v != order=asc %v", extractChars(freqItems), extractChars(freqAscItems))
+	}
 	if freqItems[0].Character != "水" || freqItems[1].Character != "海" || freqItems[2].Character != "木" ||
 		freqItems[3].FrequencyRank != nil || freqItems[4].FrequencyRank != nil {
-		t.Fatalf("sort=frequency unexpected order: %+v", extractChars(freqItems))
+		t.Fatalf("sort=frequency default(asc) unexpected order: %+v", extractChars(freqItems))
+	}
+	if freqItems[3].ID >= freqItems[4].ID {
+		t.Fatalf("sort=frequency asc NULL tie-break expected public_id ASC: %q >= %q", freqItems[3].ID, freqItems[4].ID)
+	}
+	if freqDescItems[0].Character != "木" || freqDescItems[1].Character != "海" || freqDescItems[2].Character != "水" ||
+		freqDescItems[3].FrequencyRank != nil || freqDescItems[4].FrequencyRank != nil {
+		t.Fatalf("sort=frequency desc unexpected order (NULLs must stay last): %+v", extractChars(freqDescItems))
+	}
+	if freqDescItems[3].ID >= freqDescItems[4].ID {
+		t.Fatalf("sort=frequency desc NULL tie-break expected public_id ASC: %q >= %q", freqDescItems[3].ID, freqDescItems[4].ID)
 	}
 
-	// Using a cursor from sort=strokes with sort=jlpt must return 400 pagination.invalid_cursor.
-	if len(strokeCursors) == 0 || len(idCursors) == 0 {
+	// Omitting both sort and order defaults to frequency asc.
+	defaultRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji", nil)
+	if defaultRec.Code != http.StatusOK {
+		t.Fatalf("default GET status = %d; body=%s", defaultRec.Code, defaultRec.Body.String())
+	}
+	var defaultRes kanji.KanjiListDTO
+	_ = json.Unmarshal(defaultRec.Body.Bytes(), &defaultRes)
+	if !slices.Equal(extractChars(defaultRes.Items), extractChars(freqItems)) {
+		t.Fatalf("default browse %v != frequency asc %v", extractChars(defaultRes.Items), extractChars(freqItems))
+	}
+
+	// Cursor mismatches (sort mismatch and order mismatch) must return 400 pagination.invalid_cursor.
+	if len(strokeCursors) == 0 || len(idCursors) == 0 || len(idDescCursors) == 0 ||
+		len(strokeAscCursors) == 0 || len(jlptDefaultCursors) == 0 || len(freqAscCursors) == 0 {
 		t.Fatalf("expected non-empty cursors")
 	}
-	mismatchRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?sort=jlpt&cursor="+url.QueryEscape(strokeCursors[0]), nil)
-	if mismatchRec.Code != http.StatusBadRequest {
-		t.Fatalf("mismatched cursor status = %d, want 400; body=%s", mismatchRec.Code, mismatchRec.Body.String())
+	mismatchTargets := []string{
+		"/api/v1/kanji?sort=jlpt&cursor=" + url.QueryEscape(strokeCursors[0]),
+		"/api/v1/kanji?sort=strokes&order=desc&cursor=" + url.QueryEscape(strokeAscCursors[0]),
+		"/api/v1/kanji?sort=frequency&order=desc&cursor=" + url.QueryEscape(freqAscCursors[0]),
+		"/api/v1/kanji?sort=jlpt&order=asc&cursor=" + url.QueryEscape(jlptDefaultCursors[0]),
+		"/api/v1/kanji?sort=id&order=asc&cursor=" + url.QueryEscape(idDescCursors[0]),
 	}
-	var curErr apiErrorResp
-	_ = json.Unmarshal(mismatchRec.Body.Bytes(), &curErr)
-	if curErr.Code != "pagination.invalid_cursor" {
-		t.Fatalf("expected pagination.invalid_cursor, got %+v", curErr)
+	for _, target := range mismatchTargets {
+		mismatchRec := doJSON(t, handler, http.MethodGet, target, nil)
+		if mismatchRec.Code != http.StatusBadRequest {
+			t.Fatalf("mismatched cursor %s status = %d, want 400; body=%s", target, mismatchRec.Code, mismatchRec.Body.String())
+		}
+		var curErr apiErrorResp
+		_ = json.Unmarshal(mismatchRec.Body.Bytes(), &curErr)
+		if curErr.Code != "pagination.invalid_cursor" {
+			t.Fatalf("mismatched cursor %s expected pagination.invalid_cursor, got %+v", target, curErr)
+		}
+	}
+
+	// Invalid order query parameter is rejected with 422.
+	badOrderRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?sort=frequency&order=sideways", nil)
+	if badOrderRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid order status = %d, want 422; body=%s", badOrderRec.Code, badOrderRec.Body.String())
 	}
 }
 
@@ -1628,12 +1726,12 @@ func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
 		if res.NextCursor == "" {
 			break
 		}
-		rawCur, err := base64.RawURLEncoding.DecodeString(res.NextCursor)
+		rawCur, err := base64.RawURLEncoding.Strict().DecodeString(res.NextCursor)
 		if err != nil {
 			t.Fatalf("decode relevance cursor: %v", err)
 		}
 		parts := strings.Split(string(rawCur), "|")
-		if len(parts) != 5 || parts[0] != "v2" || parts[1] != "relevance" || parts[2] == "" || !publicid.IsValid(parts[4]) {
+		if len(parts) != 6 || parts[0] != "v3" || parts[1] != "relevance" || parts[2] != "" || parts[3] == "" || !publicid.IsValid(parts[5]) {
 			t.Fatalf("unexpected relevance cursor format: %q", string(rawCur))
 		}
 		relevanceCursors = append(relevanceCursors, res.NextCursor)
@@ -1641,6 +1739,78 @@ func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
 	}
 	if !slices.Equal(gotPaged, wantOrder) {
 		t.Fatalf("relevance paged order = %v, want %v", gotPaged, wantOrder)
+	}
+
+	// Relevance ignores order=desc (always best-first) and accepts relevance cursors.
+	relDescRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji?q=river&sort=relevance&order=desc&limit=2&cursor="+url.QueryEscape(relevanceCursors[0]), nil)
+	if relDescRec.Code != http.StatusOK {
+		t.Fatalf("relevance with order=desc status = %d; body=%s", relDescRec.Code, relDescRec.Body.String())
+	}
+	var relDescRes kanji.KanjiListDTO
+	_ = json.Unmarshal(relDescRec.Body.Bytes(), &relDescRes)
+	if got := extractChars(relDescRes.Items); !slices.Equal(got, wantOrder[2:4]) {
+		t.Fatalf("relevance with order=desc page 2 = %v, want %v", got, wantOrder[2:4])
+	}
+
+	// FTS search with sort=strokes&order=desc multi-page cursor pagination (limit=2):
+	// 渓(11), 流(10), 泊/河(8, tied by public_id ASC), 江(6), 川(3).
+	var ftsStrokesDesc []kanji.KanjiListItemDTO
+	var ftsStrokesDescCursors []string
+	cursor = ""
+	for range 5 {
+		u := "/api/v1/kanji?q=river&sort=strokes&order=desc&limit=2"
+		if cursor != "" {
+			u += "&cursor=" + url.QueryEscape(cursor)
+		}
+		rec := doJSON(t, handler, http.MethodGet, u, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("fts sort=strokes&order=desc status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		var res kanji.KanjiListDTO
+		_ = json.Unmarshal(rec.Body.Bytes(), &res)
+		ftsStrokesDesc = append(ftsStrokesDesc, res.Items...)
+		if res.NextCursor == "" {
+			break
+		}
+		ftsStrokesDescCursors = append(ftsStrokesDescCursors, res.NextCursor)
+		cursor = res.NextCursor
+	}
+	gotFTSSc := make([]int, len(ftsStrokesDesc))
+	for i, it := range ftsStrokesDesc {
+		gotFTSSc[i] = it.StrokeCount
+	}
+	if !slices.Equal(gotFTSSc, []int{11, 10, 8, 8, 6, 3}) {
+		t.Fatalf("fts sort=strokes&order=desc strokes = %v, want [11 10 8 8 6 3]", gotFTSSc)
+	}
+	if ftsStrokesDesc[2].ID >= ftsStrokesDesc[3].ID {
+		t.Fatalf("fts sort=strokes&order=desc tie-break expected public_id ASC: %q >= %q", ftsStrokesDesc[2].ID, ftsStrokesDesc[3].ID)
+	}
+
+	// FTS search with sort=frequency&order=desc multi-page pagination keeps NULL frequency (渓) LAST.
+	var ftsFreqDesc []string
+	cursor = ""
+	for range 5 {
+		u := "/api/v1/kanji?q=river&sort=frequency&order=desc&limit=2"
+		if cursor != "" {
+			u += "&cursor=" + url.QueryEscape(cursor)
+		}
+		rec := doJSON(t, handler, http.MethodGet, u, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("fts sort=frequency&order=desc status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		var res kanji.KanjiListDTO
+		_ = json.Unmarshal(rec.Body.Bytes(), &res)
+		for _, it := range res.Items {
+			ftsFreqDesc = append(ftsFreqDesc, it.Character)
+		}
+		if res.NextCursor == "" {
+			break
+		}
+		cursor = res.NextCursor
+	}
+	wantFTSFreqDesc := []string{"河", "江", "流", "川", "泊", "渓"}
+	if !slices.Equal(ftsFreqDesc, wantFTSFreqDesc) {
+		t.Fatalf("fts sort=frequency&order=desc = %v, want %v", ftsFreqDesc, wantFTSFreqDesc)
 	}
 
 	// Exact kanji character match ranks tier 0 ahead of mnemonic-only hits.
@@ -1658,18 +1828,21 @@ func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
 	}
 
 	// 6. Invalid / mismatched cursor rejections.
-	badCursors := []string{
-		base64.RawURLEncoding.EncodeToString([]byte("v1|id||" + kOne.ID)),
-		base64.RawURLEncoding.EncodeToString([]byte("v2|relevance|9|10|" + kOne.ID)),
-		base64.RawURLEncoding.EncodeToString([]byte("v2|frequency|1|10|" + kOne.ID)),
-		base64.RawURLEncoding.EncodeToString([]byte("v2|relevance||10|" + kOne.ID)),
-		relevanceCursors[0], // used below with sort=frequency
+	badCursorCases := []struct {
+		target string
+		cursor string
+	}{
+		{"/api/v1/kanji?q=river", base64.RawURLEncoding.EncodeToString([]byte("v1|id||" + kOne.ID))},
+		{"/api/v1/kanji?q=river", base64.RawURLEncoding.EncodeToString([]byte("v2|relevance|1|10|" + kOne.ID))},
+		{"/api/v1/kanji?q=river", base64.RawURLEncoding.EncodeToString([]byte("v3|relevance||9|10|" + kOne.ID))},
+		{"/api/v1/kanji?q=river", base64.RawURLEncoding.EncodeToString([]byte("v3|relevance|asc|1|10|" + kOne.ID))},
+		{"/api/v1/kanji?q=river&sort=frequency", base64.RawURLEncoding.EncodeToString([]byte("v3|frequency|asc|1|10|" + kOne.ID))},
+		{"/api/v1/kanji?q=river", base64.RawURLEncoding.EncodeToString([]byte("v3|relevance|||10|" + kOne.ID))},
+		{"/api/v1/kanji?q=river&sort=frequency", relevanceCursors[0]},
+		{"/api/v1/kanji?q=river&sort=strokes&order=asc", ftsStrokesDescCursors[0]},
 	}
-	for i, badCur := range badCursors {
-		target := "/api/v1/kanji?q=river&cursor=" + url.QueryEscape(badCur)
-		if i == len(badCursors)-1 {
-			target = "/api/v1/kanji?q=river&sort=frequency&cursor=" + url.QueryEscape(badCur)
-		}
+	for i, tc := range badCursorCases {
+		target := tc.target + "&cursor=" + url.QueryEscape(tc.cursor)
 		rec := doJSON(t, handler, http.MethodGet, target, nil)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("bad cursor[%d] status = %d, want 400; body=%s", i, rec.Code, rec.Body.String())

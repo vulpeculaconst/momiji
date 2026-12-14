@@ -169,6 +169,7 @@ type ListKanjiInput struct {
 	TagKey          server.OptionalParam[string] `query:"tagKey" doc:"Filter by tag key"`
 	TagValue        server.OptionalParam[string] `query:"tagValue" doc:"Filter by tag value"`
 	Sort            string                       `query:"sort" enum:"relevance,frequency,strokes,jlpt,id" doc:"Sort order"`
+	Order           string                       `query:"order" enum:"asc,desc" doc:"Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)"`
 	Limit           int                          `query:"limit" default:"50" minimum:"1" maximum:"100" doc:"Maximum items per page"`
 	Cursor          string                       `query:"cursor" doc:"Opaque keyset pagination cursor"`
 }
@@ -260,6 +261,7 @@ func toListFilter(in *ListKanjiInput) ListFilter {
 		ComponentID: in.ComponentID,
 		PhoneticID:  in.PhoneticID,
 		Sort:        SortBy(in.Sort),
+		Order:       SortOrder(in.Order),
 		Limit:       in.Limit,
 		Cursor:      in.Cursor,
 	}

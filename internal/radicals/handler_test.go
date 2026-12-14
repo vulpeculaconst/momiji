@@ -775,13 +775,13 @@ func TestRadicalsCursorPaginationAndNoIntegerIDLeak(t *testing.T) {
 			break
 		}
 
-		// Verify opaque v2 cursor encodes public_id (not raw integer id).
+		// Verify opaque v3 cursor encodes public_id (not raw integer id).
 		decoded, err := base64.RawURLEncoding.Strict().DecodeString(page.NextCursor)
 		if err != nil {
 			t.Fatalf("cursor not valid raw base64url: %v", err)
 		}
 		lastItem := page.Items[len(page.Items)-1]
-		wantDecoded := fmt.Sprintf("v2|kangxi|||%d|%s", lastItem.StrokeCount, lastItem.ID)
+		wantDecoded := fmt.Sprintf("v3|kangxi|asc|||%d|%s", lastItem.StrokeCount, lastItem.ID)
 		if string(decoded) != wantDecoded {
 			t.Fatalf("decoded cursor = %q, want %q", string(decoded), wantDecoded)
 		}
@@ -795,7 +795,7 @@ func TestRadicalsCursorPaginationAndNoIntegerIDLeak(t *testing.T) {
 		t.Errorf("paginated IDs (default kangxi/strokes order) = %v, want %v", collected, createdIDs)
 	}
 
-	// Verify explicit sort=id paginates in ascending public_id order.
+	// Verify explicit sort=id paginates in ascending public_id order and order=desc reverses it.
 	sortedByPubID := slices.Clone(createdIDs)
 	slices.Sort(sortedByPubID)
 	var idCollected []string
@@ -819,13 +819,57 @@ func TestRadicalsCursorPaginationAndNoIntegerIDLeak(t *testing.T) {
 		}
 		decoded, _ := base64.RawURLEncoding.Strict().DecodeString(page.NextCursor)
 		lastItem := page.Items[len(page.Items)-1]
-		if string(decoded) != "v2|id||||"+lastItem.ID {
-			t.Fatalf("decoded id cursor = %q, want %q", string(decoded), "v2|id||||"+lastItem.ID)
+		if string(decoded) != "v3|id|asc||||"+lastItem.ID {
+			t.Fatalf("decoded id cursor = %q, want %q", string(decoded), "v3|id|asc||||"+lastItem.ID)
 		}
 		cursor = page.NextCursor
 	}
 	if !slices.Equal(idCollected, sortedByPubID) {
 		t.Errorf("sort=id paginated IDs = %v, want %v", idCollected, sortedByPubID)
+	}
+
+	// Verify explicit sort=id&order=desc reverses public_id order across pages.
+	wantDescByPubID := slices.Clone(sortedByPubID)
+	slices.Reverse(wantDescByPubID)
+	var idDescCollected []string
+	var idDescCursors []string
+	cursor = ""
+	for range 10 {
+		u := "/api/v1/radicals?sort=id&order=desc&limit=2"
+		if cursor != "" {
+			u += "&cursor=" + url.QueryEscape(cursor)
+		}
+		rec := doJSON(t, handler, http.MethodGet, u, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET sort=id&order=desc status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		var page radicals.RadicalListDTO
+		_ = json.Unmarshal(rec.Body.Bytes(), &page)
+		for _, it := range page.Items {
+			idDescCollected = append(idDescCollected, it.ID)
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		decoded, _ := base64.RawURLEncoding.Strict().DecodeString(page.NextCursor)
+		lastItem := page.Items[len(page.Items)-1]
+		if string(decoded) != "v3|id|desc||||"+lastItem.ID {
+			t.Fatalf("decoded id desc cursor = %q, want %q", string(decoded), "v3|id|desc||||"+lastItem.ID)
+		}
+		idDescCursors = append(idDescCursors, page.NextCursor)
+		cursor = page.NextCursor
+	}
+	if !slices.Equal(idDescCollected, wantDescByPubID) {
+		t.Errorf("sort=id&order=desc paginated IDs = %v, want %v", idDescCollected, wantDescByPubID)
+	}
+
+	// Passing order=desc cursor to order=asc must return 400 pagination.invalid_cursor.
+	mismatchRec := doJSON(t, handler, http.MethodGet, "/api/v1/radicals?sort=id&order=asc&cursor="+url.QueryEscape(idDescCursors[0]), "")
+	if mismatchRec.Code != http.StatusBadRequest {
+		t.Fatalf("id order mismatch status = %d, want 400; body=%s", mismatchRec.Code, mismatchRec.Body.String())
+	}
+	if env := decodeAPIError(t, mismatchRec); env.Code != "pagination.invalid_cursor" {
+		t.Fatalf("id order mismatch code = %q, want pagination.invalid_cursor", env.Code)
 	}
 }
 
@@ -1377,14 +1421,25 @@ func TestRadicalsFTSSearchStructuredAndPagination(t *testing.T) {
 			t.Fatalf("decode radical cursor: %v", err)
 		}
 		parts := strings.Split(string(rawCur), "|")
-		if len(parts) != 6 || parts[0] != "v2" || parts[1] != "relevance" || parts[2] == "" || parts[4] == "" || !publicid.IsValid(parts[5]) {
-			t.Fatalf("unexpected v2 relevance cursor: %q", string(rawCur))
+		if len(parts) != 7 || parts[0] != "v3" || parts[1] != "relevance" || parts[2] != "" || parts[3] == "" || parts[5] == "" || !publicid.IsValid(parts[6]) {
+			t.Fatalf("unexpected v3 relevance cursor: %q", string(rawCur))
 		}
 		relCursors = append(relCursors, res.NextCursor)
 		cursor = res.NextCursor
 	}
 	if !slices.Equal(pagedWater, wantWaterRel) {
 		t.Fatalf("q=water relevance paged = %v, want %v", pagedWater, wantWaterRel)
+	}
+
+	// Relevance ignores order=desc (always best-first) and accepts relevance cursors.
+	relDescRec := doJSON(t, handler, http.MethodGet, "/api/v1/radicals?q=water&sort=relevance&order=desc&limit=2&cursor="+url.QueryEscape(relCursors[0]), "")
+	if relDescRec.Code != http.StatusOK {
+		t.Fatalf("q=water relevance order=desc status = %d; body=%s", relDescRec.Code, relDescRec.Body.String())
+	}
+	var relDescList radicals.RadicalListDTO
+	_ = json.Unmarshal(relDescRec.Body.Bytes(), &relDescList)
+	if got := extractSlugs(relDescList.Items); !slices.Equal(got, wantWaterRel[2:4]) {
+		t.Fatalf("q=water relevance order=desc page 2 = %v, want %v", got, wantWaterRel[2:4])
 	}
 
 	// Exact character match ranks tier 0.
@@ -1395,50 +1450,132 @@ func TestRadicalsFTSSearchStructuredAndPagination(t *testing.T) {
 		t.Fatalf("exact char search got %+v, want %s", charList.Items, rSanzui.ID)
 	}
 
-	// 5. Multi-page strokes sort pagination.
-	var strokesOrder []string
-	cursor = ""
-	for range 5 {
-		u := "/api/v1/radicals?sort=strokes&limit=2"
-		if cursor != "" {
-			u += "&cursor=" + url.QueryEscape(cursor)
+	// 5. Multi-page pagination for kangxi, strokes, and id in both asc and desc (browse + FTS),
+	// verifying NULLs-last placement for kangxi_number and deterministic tie-breaking.
+	collectPaged := func(baseURL string) ([]radicals.RadicalListItemDTO, []string) {
+		var items []radicals.RadicalListItemDTO
+		var cursors []string
+		seen := map[string]bool{}
+		cur := ""
+		for range 10 {
+			u := baseURL + "&limit=2"
+			if cur != "" {
+				u += "&cursor=" + url.QueryEscape(cur)
+			}
+			rec := doJSON(t, handler, http.MethodGet, u, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s status = %d; body=%s", u, rec.Code, rec.Body.String())
+			}
+			var res radicals.RadicalListDTO
+			_ = json.Unmarshal(rec.Body.Bytes(), &res)
+			for _, it := range res.Items {
+				if seen[it.ID] {
+					t.Fatalf("%s duplicate item %s", baseURL, it.ID)
+				}
+				seen[it.ID] = true
+				items = append(items, it)
+			}
+			if res.NextCursor == "" {
+				break
+			}
+			cursors = append(cursors, res.NextCursor)
+			cur = res.NextCursor
 		}
-		rec := doJSON(t, handler, http.MethodGet, u, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("sort=strokes status = %d; body=%s", rec.Code, rec.Body.String())
-		}
-		var res radicals.RadicalListDTO
-		_ = json.Unmarshal(rec.Body.Bytes(), &res)
-		for _, it := range res.Items {
-			strokesOrder = append(strokesOrder, it.Slug)
-		}
-		if res.NextCursor == "" {
-			break
-		}
-		cursor = res.NextCursor
-	}
-	if len(strokesOrder) != 5 || strokesOrder[0] != "person" || strokesOrder[1] != "water-left" || strokesOrder[2] != "water" {
-		t.Fatalf("sort=strokes order = %v, want [person water-left water ...]", strokesOrder)
+		return items, cursors
 	}
 
-	// 6. Malformed & sort-mismatched cursors return 400 pagination.invalid_cursor.
-	badCursors := []string{
-		base64.RawURLEncoding.EncodeToString([]byte("v2|relevance|9|85|4|" + rWater.ID)),
-		base64.RawURLEncoding.EncodeToString([]byte("v2|kangxi|1|85|4|" + rWater.ID)),
-		base64.RawURLEncoding.EncodeToString([]byte("v2|strokes||4|99|" + rWater.ID)),
-		relCursors[0],
+	// Browse kangxi asc (default & explicit): #9(person), #15(ice), #85(water), then NULLs by strokes ASC (water-left=3, waterdrop=5).
+	kangxiDefaultItems, kangxiAscCursors := collectPaged("/api/v1/radicals?sort=kangxi")
+	kangxiAscItems, _ := collectPaged("/api/v1/radicals?sort=kangxi&order=asc")
+	kangxiDescItems, kangxiDescCursors := collectPaged("/api/v1/radicals?sort=kangxi&order=desc")
+	if got := extractSlugs(kangxiDefaultItems); !slices.Equal(got, wantBrowse) {
+		t.Fatalf("sort=kangxi default = %v, want %v", got, wantBrowse)
 	}
-	for i, badCur := range badCursors {
-		target := "/api/v1/radicals?q=water&cursor=" + url.QueryEscape(badCur)
-		if i == len(badCursors)-1 {
-			target = "/api/v1/radicals?q=water&sort=kangxi&cursor=" + url.QueryEscape(badCur)
-		}
+	if !slices.Equal(extractSlugs(kangxiDefaultItems), extractSlugs(kangxiAscItems)) {
+		t.Fatalf("sort=kangxi default != order=asc")
+	}
+	// Browse kangxi desc: #85(water), #15(ice), #9(person), then NULLs STILL LAST by strokes ASC (water-left=3, waterdrop=5).
+	wantKangxiDesc := []string{"water", "ice", "person", "water-left", "waterdrop"}
+	if got := extractSlugs(kangxiDescItems); !slices.Equal(got, wantKangxiDesc) {
+		t.Fatalf("sort=kangxi&order=desc = %v, want %v", got, wantKangxiDesc)
+	}
+
+	// Browse strokes asc vs desc (with 5-stroke tie between waterdrop & ice broken by public_id ASC).
+	strokesAscItems, strokesAscCursors := collectPaged("/api/v1/radicals?sort=strokes")
+	strokesDescItems, strokesDescCursors := collectPaged("/api/v1/radicals?sort=strokes&order=desc")
+	if got := extractSlugs(strokesAscItems); len(got) != 5 || got[0] != "person" || got[1] != "water-left" || got[2] != "water" {
+		t.Fatalf("sort=strokes asc = %v, want [person water-left water ...]", got)
+	}
+	if strokesAscItems[3].StrokeCount != 5 || strokesAscItems[4].StrokeCount != 5 || strokesAscItems[3].ID >= strokesAscItems[4].ID {
+		t.Fatalf("sort=strokes asc 5-stroke tie unexpected: %+v", strokesAscItems[3:])
+	}
+	if len(strokesDescItems) != 5 ||
+		strokesDescItems[0].StrokeCount != 5 || strokesDescItems[1].StrokeCount != 5 ||
+		strokesDescItems[2].Slug != "water" || strokesDescItems[3].Slug != "water-left" || strokesDescItems[4].Slug != "person" {
+		t.Fatalf("sort=strokes&order=desc = %v, want [5-stroke, 5-stroke, water, water-left, person]", extractSlugs(strokesDescItems))
+	}
+	if strokesDescItems[0].ID >= strokesDescItems[1].ID {
+		t.Fatalf("sort=strokes&order=desc 5-stroke tie expected public_id ASC: %q >= %q", strokesDescItems[0].ID, strokesDescItems[1].ID)
+	}
+
+	// FTS search with sort=strokes&order=desc (limit=2): waterdrop/ice (5, tied by public_id ASC), water (4), water-left (3).
+	ftsStrokesDescItems, ftsStrokesDescCursors := collectPaged("/api/v1/radicals?q=water&sort=strokes&order=desc")
+	if len(ftsStrokesDescItems) != 4 ||
+		ftsStrokesDescItems[0].StrokeCount != 5 || ftsStrokesDescItems[1].StrokeCount != 5 ||
+		ftsStrokesDescItems[2].Slug != "water" || ftsStrokesDescItems[3].Slug != "water-left" {
+		t.Fatalf("q=water sort=strokes&order=desc = %v", extractSlugs(ftsStrokesDescItems))
+	}
+	if ftsStrokesDescItems[0].ID >= ftsStrokesDescItems[1].ID {
+		t.Fatalf("q=water sort=strokes&order=desc tie expected public_id ASC: %q >= %q", ftsStrokesDescItems[0].ID, ftsStrokesDescItems[1].ID)
+	}
+
+	// FTS search with sort=kangxi&order=desc (limit=2): #85(water), #15(ice), then NULLs LAST (water-left=3, waterdrop=5).
+	ftsKangxiDescItems, _ := collectPaged("/api/v1/radicals?q=water&sort=kangxi&order=desc")
+	wantFTSKangxiDesc := []string{"water", "ice", "water-left", "waterdrop"}
+	if got := extractSlugs(ftsKangxiDescItems); !slices.Equal(got, wantFTSKangxiDesc) {
+		t.Fatalf("q=water sort=kangxi&order=desc = %v, want %v", got, wantFTSKangxiDesc)
+	}
+
+	// FTS search with sort=id&order=desc reverses sort=id&order=asc.
+	ftsIDAscItems, _ := collectPaged("/api/v1/radicals?q=water&sort=id&order=asc")
+	ftsIDDescItems, _ := collectPaged("/api/v1/radicals?q=water&sort=id&order=desc")
+	wantFTSIDDesc := slices.Clone(extractSlugs(ftsIDAscItems))
+	slices.Reverse(wantFTSIDDesc)
+	if got := extractSlugs(ftsIDDescItems); !slices.Equal(got, wantFTSIDDesc) {
+		t.Fatalf("q=water sort=id&order=desc = %v, want %v", got, wantFTSIDDesc)
+	}
+
+	// Invalid order query parameter is rejected with 422.
+	badOrderRec := doJSON(t, handler, http.MethodGet, "/api/v1/radicals?sort=kangxi&order=sideways", "")
+	if badOrderRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid order status = %d, want 422; body=%s", badOrderRec.Code, badOrderRec.Body.String())
+	}
+
+	// 6. Malformed & sort/order-mismatched cursors return 400 pagination.invalid_cursor.
+	badCursorCases := []struct {
+		target string
+		cursor string
+	}{
+		{"/api/v1/radicals?q=water", base64.RawURLEncoding.EncodeToString([]byte("v2|relevance|1|85|4|" + rWater.ID))},
+		{"/api/v1/radicals?q=water", base64.RawURLEncoding.EncodeToString([]byte("v3|relevance||9|85|4|" + rWater.ID))},
+		{"/api/v1/radicals?q=water", base64.RawURLEncoding.EncodeToString([]byte("v3|relevance|asc|1|85|4|" + rWater.ID))},
+		{"/api/v1/radicals?q=water&sort=kangxi", base64.RawURLEncoding.EncodeToString([]byte("v3|kangxi|asc|1|85|4|" + rWater.ID))},
+		{"/api/v1/radicals?q=water&sort=strokes", base64.RawURLEncoding.EncodeToString([]byte("v3|strokes|asc||4|99|" + rWater.ID))},
+		{"/api/v1/radicals?q=water&sort=kangxi", relCursors[0]},
+		{"/api/v1/radicals?sort=kangxi&order=desc", kangxiAscCursors[0]},
+		{"/api/v1/radicals?sort=kangxi&order=asc", kangxiDescCursors[0]},
+		{"/api/v1/radicals?sort=strokes&order=desc", strokesAscCursors[0]},
+		{"/api/v1/radicals?sort=strokes&order=asc", strokesDescCursors[0]},
+		{"/api/v1/radicals?q=water&sort=strokes&order=asc", ftsStrokesDescCursors[0]},
+	}
+	for i, tc := range badCursorCases {
+		target := tc.target + "&cursor=" + url.QueryEscape(tc.cursor)
 		rec := doJSON(t, handler, http.MethodGet, target, "")
 		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("bad cursor[%d] status = %d, want 400; body=%s", i, rec.Code, rec.Body.String())
+			t.Fatalf("bad cursor[%d] (%s) status = %d, want 400; body=%s", i, target, rec.Code, rec.Body.String())
 		}
 		if env := decodeAPIError(t, rec); env.Code != "pagination.invalid_cursor" {
-			t.Fatalf("bad cursor[%d] code = %q, want pagination.invalid_cursor", i, env.Code)
+			t.Fatalf("bad cursor[%d] (%s) code = %q, want pagination.invalid_cursor", i, target, env.Code)
 		}
 	}
 

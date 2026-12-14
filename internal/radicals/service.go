@@ -25,7 +25,7 @@ import (
 const (
 	lexiconKindRadical  = "radical"
 	lexiconKindKanji    = "kanji"
-	cursorVersionV2     = "v2"
+	cursorVersionV3     = "v3"
 	maxRadicalMatchTier = 3
 	maxPublicIDRetries  = 3
 )
@@ -76,6 +76,12 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		compiled = search.CompileRadicalQuery(trimmedQ)
 	}
 	resolvedSort := resolveRadicalSort(filter.Sort, compiled.FTSQuery != "")
+	resolvedOrder := resolveRadicalOrder(resolvedSort, filter.Order)
+
+	var sortDirParam sql.NullString
+	if resolvedOrder != "" {
+		sortDirParam = sql.NullString{String: string(resolvedOrder), Valid: true}
+	}
 
 	var (
 		cursorPublicID sql.NullString
@@ -84,7 +90,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		cursorInt2     sql.NullInt64
 	)
 	if trimmedCursor := strings.TrimSpace(filter.Cursor); trimmedCursor != "" {
-		pubID, tier, int1, int2, cursorErr := decodeCursor(trimmedCursor, resolvedSort)
+		pubID, tier, int1, int2, cursorErr := decodeCursor(trimmedCursor, resolvedSort, resolvedOrder)
 		if cursorErr != nil {
 			return ListResult{}, cursorErr
 		}
@@ -169,6 +175,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			CursorInt2:         cursorInt2,
 			Limit:              int64(limit + 1),
 			SortBy:             string(resolvedSort),
+			SortDir:            sortDirParam,
 			ExactText:          compiled.ExactText,
 			ExactLower:         compiled.ExactLower,
 			ExactKunKana:       compiled.ExactKunKana,
@@ -217,6 +224,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			CursorInt2:         cursorInt2,
 			Limit:              int64(limit + 1),
 			SortBy:             string(resolvedSort),
+			SortDir:            sortDirParam,
 		})
 		if listErr != nil {
 			return ListResult{}, fmt.Errorf("list radicals: %w", listErr)
@@ -311,7 +319,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	var nextCursor string
 	if hasMore {
-		nextCursor = encodeCursor(resolvedSort, rows[len(rows)-1])
+		nextCursor = encodeCursor(resolvedSort, resolvedOrder, rows[len(rows)-1])
 	}
 
 	return ListResult{
@@ -1175,6 +1183,10 @@ func validateListFilter(filter ListFilter) (locale string, limit int, err error)
 		issues = append(issues, ValidationIssue{Field: "sort", Code: "radical.sort.invalid"})
 	}
 
+	if filter.Order != "" && !filter.Order.IsValid() {
+		issues = append(issues, ValidationIssue{Field: "order", Code: "radical.order.invalid"})
+	}
+
 	if filter.KangxiNumber != nil && (*filter.KangxiNumber < MinKangxiNumber || *filter.KangxiNumber > MaxKangxiNumber) {
 		issues = append(issues, ValidationIssue{
 			Field:  "kangxiNumber",
@@ -1534,6 +1546,16 @@ func resolveRadicalSort(requested SortBy, hasFTS bool) SortBy {
 	return requested
 }
 
+func resolveRadicalOrder(sortBy SortBy, requested SortOrder) SortOrder {
+	if sortBy == SortByRelevance {
+		return ""
+	}
+	if requested != "" {
+		return requested
+	}
+	return sortBy.DefaultOrder()
+}
+
 func intersectIntFilter(explicit, compiled *int) (sql.NullInt64, bool) {
 	if explicit != nil && compiled != nil && *explicit != *compiled {
 		return sql.NullInt64{}, false
@@ -1605,7 +1627,7 @@ func radicalRowsFromSearch(in []sqlcgen.SearchRadicalsRow) []radicalRow {
 	return out
 }
 
-func encodeCursor(sortBy SortBy, row radicalRow) string {
+func encodeCursor(sortBy SortBy, order SortOrder, row radicalRow) string {
 	var tierPart, int1Part, int2Part string
 	if sortBy == SortByRelevance && row.MatchTier.Valid {
 		tierPart = strconv.FormatInt(row.MatchTier.Int64, 10)
@@ -1620,25 +1642,25 @@ func encodeCursor(sortBy SortBy, row radicalRow) string {
 		int1Part = strconv.FormatInt(row.StrokeCount, 10)
 	case SortByID:
 	}
-	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s", cursorVersionV2, sortBy, tierPart, int1Part, int2Part, row.PublicID)
+	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s", cursorVersionV3, sortBy, order, tierPart, int1Part, int2Part, row.PublicID)
 	return base64.RawURLEncoding.EncodeToString([]byte(payload))
 }
 
-func decodeCursor(raw string, expectedSort SortBy) (pubID string, tier, int1, int2 sql.NullInt64, err error) {
+func decodeCursor(raw string, expectedSort SortBy, expectedOrder SortOrder) (pubID string, tier, int1, int2 sql.NullInt64, err error) {
 	decoded, err := base64.RawURLEncoding.Strict().DecodeString(raw)
 	if err != nil {
 		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 	parts := strings.Split(string(decoded), "|")
-	if len(parts) != 6 || parts[0] != cursorVersionV2 || parts[1] != string(expectedSort) {
+	if len(parts) != 7 || parts[0] != cursorVersionV3 || parts[1] != string(expectedSort) || parts[2] != string(expectedOrder) {
 		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
-	pubID = parts[5]
+	pubID = parts[6]
 	if !publicid.IsValid(pubID) {
 		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	tierStr, int1Str, int2Str := parts[2], parts[3], parts[4]
+	tierStr, int1Str, int2Str := parts[3], parts[4], parts[5]
 	if expectedSort == SortByRelevance {
 		t, parseErr := strconv.ParseInt(tierStr, 10, 64)
 		if parseErr != nil || t < 0 || t > maxRadicalMatchTier {

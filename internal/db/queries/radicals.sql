@@ -277,10 +277,13 @@ WHERE k.kangxi_radical_id = CAST(sqlc.arg('radical_id') AS INTEGER)
          AND kc.component_id = CAST(sqlc.arg('radical_id') AS INTEGER)
    );
 
--- ListRadicalsSorted supports sort_by IN ('kangxi', 'strokes', 'id') with keyset cursor pagination.
+-- ListRadicalsSorted supports sort_by IN ('kangxi', 'strokes', 'id') and sort_dir IN ('asc', 'desc') with keyset cursor pagination.
+-- When sort_dir is NULL/empty, all sorts default to 'asc'. Nullable kangxi_number always sorts NULLS LAST regardless of sort_dir.
 -- name: ListRadicalsSorted :many
 WITH sort_opt AS (
-    SELECT CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by
+    SELECT
+        CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by,
+        COALESCE(NULLIF(CAST(sqlc.narg('sort_dir') AS TEXT), ''), 'asc') AS sort_dir
 )
 SELECT
     le.id,
@@ -354,12 +357,16 @@ WHERE
         CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
         OR (
             sort_opt.sort_by = 'id'
-            AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+            AND (
+                (sort_opt.sort_dir = 'asc' AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT))
+                OR (sort_opt.sort_dir = 'desc' AND le.public_id < CAST(sqlc.narg('cursor_public_id') AS TEXT))
+            )
         )
         OR (
             sort_opt.sort_by = 'strokes'
             AND (
-                r.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                (sort_opt.sort_dir = 'asc' AND r.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                OR (sort_opt.sort_dir = 'desc' AND r.stroke_count < CAST(sqlc.narg('cursor_int') AS INTEGER))
                 OR (
                     r.stroke_count = CAST(sqlc.narg('cursor_int') AS INTEGER)
                     AND le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -373,7 +380,8 @@ WHERE
                     CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                     AND (
                         r.kangxi_number IS NULL
-                        OR r.kangxi_number > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                        OR (sort_opt.sort_dir = 'asc' AND r.kangxi_number > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                        OR (sort_opt.sort_dir = 'desc' AND r.kangxi_number < CAST(sqlc.narg('cursor_int') AS INTEGER))
                         OR (
                             r.kangxi_number = CAST(sqlc.narg('cursor_int') AS INTEGER)
                             AND (
@@ -402,16 +410,22 @@ WHERE
     )
 ORDER BY
     CASE WHEN sort_opt.sort_by = 'kangxi' THEN (r.kangxi_number IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'kangxi' THEN r.kangxi_number END ASC,
-    CASE WHEN sort_opt.sort_by IN ('kangxi', 'strokes') THEN r.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'kangxi' AND sort_opt.sort_dir = 'asc' THEN r.kangxi_number END ASC,
+    CASE WHEN sort_opt.sort_by = 'kangxi' AND sort_opt.sort_dir = 'desc' THEN r.kangxi_number END DESC,
+    CASE WHEN sort_opt.sort_by = 'kangxi' OR (sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc') THEN r.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN r.stroke_count END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN le.public_id END DESC,
     le.public_id ASC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
 
 -- SearchRadicals performs FTS5-backed radical search with match_tier ranking and keyset pagination.
--- Supports sort_by IN ('relevance', 'kangxi', 'strokes', 'id').
+-- Supports sort_by IN ('relevance', 'kangxi', 'strokes', 'id') and sort_dir IN ('asc', 'desc').
+-- Relevance always ranks best-first (ignoring sort_dir); nullable kangxi_number always sorts NULLS LAST.
 -- name: SearchRadicals :many
 WITH sort_opt AS (
-    SELECT CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by
+    SELECT
+        CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by,
+        COALESCE(NULLIF(CAST(sqlc.narg('sort_dir') AS TEXT), ''), 'asc') AS sort_dir
 ),
 matched AS (
     SELECT
@@ -570,12 +584,16 @@ WHERE
     )
     OR (
         sort_opt.sort_by = 'id'
-        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+        AND (
+            (sort_opt.sort_dir = 'asc' AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT))
+            OR (sort_opt.sort_dir = 'desc' AND m.public_id < CAST(sqlc.narg('cursor_public_id') AS TEXT))
+        )
     )
     OR (
         sort_opt.sort_by = 'strokes'
         AND (
-            m.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER)
+            (sort_opt.sort_dir = 'asc' AND m.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER))
+            OR (sort_opt.sort_dir = 'desc' AND m.stroke_count < CAST(sqlc.narg('cursor_int') AS INTEGER))
             OR (
                 m.stroke_count = CAST(sqlc.narg('cursor_int') AS INTEGER)
                 AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
@@ -589,7 +607,8 @@ WHERE
                 CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
                 AND (
                     m.kangxi_number IS NULL
-                    OR m.kangxi_number > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                    OR (sort_opt.sort_dir = 'asc' AND m.kangxi_number > CAST(sqlc.narg('cursor_int') AS INTEGER))
+                    OR (sort_opt.sort_dir = 'desc' AND m.kangxi_number < CAST(sqlc.narg('cursor_int') AS INTEGER))
                     OR (
                         m.kangxi_number = CAST(sqlc.narg('cursor_int') AS INTEGER)
                         AND (
@@ -618,8 +637,11 @@ WHERE
 ORDER BY
     CASE WHEN sort_opt.sort_by = 'relevance' THEN m.match_tier END ASC,
     CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi') THEN (m.kangxi_number IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi') THEN m.kangxi_number END ASC,
-    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi', 'strokes') THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'relevance' OR (sort_opt.sort_by = 'kangxi' AND sort_opt.sort_dir = 'asc') THEN m.kangxi_number END ASC,
+    CASE WHEN sort_opt.sort_by = 'kangxi' AND sort_opt.sort_dir = 'desc' THEN m.kangxi_number END DESC,
+    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi') OR (sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc') THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN m.stroke_count END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN m.public_id END DESC,
     m.public_id ASC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
 

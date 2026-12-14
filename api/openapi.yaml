@@ -6359,6 +6359,16 @@ paths:
               - jlpt
               - id
             type: string
+        - description: Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)
+            enum:
+              - asc
+              - desc
+            type: string
         - description: Maximum items per page
           explode: false
           in: query
@@ -7707,6 +7717,16 @@ paths:
               - kangxi
               - strokes
               - id
+            type: string
+        - description: Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)
+            enum:
+              - asc
+              - desc
             type: string
         - description: Maximum items per page (1-100)
           explode: false

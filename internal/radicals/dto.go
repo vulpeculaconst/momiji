@@ -108,6 +108,7 @@ type ListRadicalsInput struct {
 	TagKey             string `query:"tagKey" doc:"Filter by metadata tag key"`
 	TagValue           string `query:"tagValue" doc:"Filter by metadata tag value"`
 	Sort               string `query:"sort" enum:"relevance,kangxi,strokes,id" doc:"Sort order"`
+	Order              string `query:"order" enum:"asc,desc" doc:"Sort direction (asc or desc; defaults to each sort's natural direction; ignored for relevance)"`
 	Limit              int    `query:"limit" default:"50" minimum:"1" maximum:"100" doc:"Maximum items per page (1-100)"`
 	Cursor             string `query:"cursor" doc:"Opaque pagination cursor from a previous list response"`
 }
@@ -192,6 +193,7 @@ func toListFilter(in *ListRadicalsInput) ListFilter {
 		Q:          in.Q,
 		KangxiOnly: in.KangxiOnly,
 		Sort:       SortBy(in.Sort),
+		Order:      SortOrder(in.Order),
 		Limit:      in.Limit,
 		Cursor:     in.Cursor,
 	}

@@ -651,7 +651,12 @@ func (q *Queries) InsertKanjiReading(ctx context.Context, arg InsertKanjiReading
 
 const listKanji = `-- name: ListKanji :many
 WITH sort_opt AS (
-    SELECT CAST(?16 AS TEXT) AS sort_by
+    SELECT
+        CAST(?16 AS TEXT) AS sort_by,
+        COALESCE(
+            NULLIF(CAST(?17 AS TEXT), ''),
+            CASE WHEN CAST(?16 AS TEXT) = 'jlpt' THEN 'desc' ELSE 'asc' END
+        ) AS sort_dir
 )
 SELECT
     le.id,
@@ -773,12 +778,16 @@ WHERE
         CAST(?13 AS TEXT) IS NULL
         OR (
             sort_opt.sort_by = 'id'
-            AND le.public_id > CAST(?13 AS TEXT)
+            AND (
+                (sort_opt.sort_dir = 'asc' AND le.public_id > CAST(?13 AS TEXT))
+                OR (sort_opt.sort_dir = 'desc' AND le.public_id < CAST(?13 AS TEXT))
+            )
         )
         OR (
             sort_opt.sort_by = 'strokes'
             AND (
-                k.stroke_count > CAST(?14 AS INTEGER)
+                (sort_opt.sort_dir = 'asc' AND k.stroke_count > CAST(?14 AS INTEGER))
+                OR (sort_opt.sort_dir = 'desc' AND k.stroke_count < CAST(?14 AS INTEGER))
                 OR (
                     k.stroke_count = CAST(?14 AS INTEGER)
                     AND le.public_id > CAST(?13 AS TEXT)
@@ -792,7 +801,8 @@ WHERE
                     CAST(?14 AS INTEGER) IS NOT NULL
                     AND (
                         k.jlpt_level IS NULL
-                        OR k.jlpt_level < CAST(?14 AS INTEGER)
+                        OR (sort_opt.sort_dir = 'asc' AND k.jlpt_level > CAST(?14 AS INTEGER))
+                        OR (sort_opt.sort_dir = 'desc' AND k.jlpt_level < CAST(?14 AS INTEGER))
                         OR (
                             k.jlpt_level = CAST(?14 AS INTEGER)
                             AND le.public_id > CAST(?13 AS TEXT)
@@ -813,7 +823,8 @@ WHERE
                     CAST(?14 AS INTEGER) IS NOT NULL
                     AND (
                         k.frequency_rank IS NULL
-                        OR k.frequency_rank > CAST(?14 AS INTEGER)
+                        OR (sort_opt.sort_dir = 'asc' AND k.frequency_rank > CAST(?14 AS INTEGER))
+                        OR (sort_opt.sort_dir = 'desc' AND k.frequency_rank < CAST(?14 AS INTEGER))
                         OR (
                             k.frequency_rank = CAST(?14 AS INTEGER)
                             AND le.public_id > CAST(?13 AS TEXT)
@@ -829,11 +840,15 @@ WHERE
         )
     )
 ORDER BY
-    CASE WHEN sort_opt.sort_by = 'strokes' THEN k.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc' THEN k.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN k.stroke_count END DESC,
     CASE WHEN sort_opt.sort_by = 'jlpt' THEN (k.jlpt_level IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'jlpt' THEN k.jlpt_level END DESC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'asc' THEN k.jlpt_level END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'desc' THEN k.jlpt_level END DESC,
     CASE WHEN sort_opt.sort_by = 'frequency' THEN (k.frequency_rank IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'frequency' THEN k.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'asc' THEN k.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'desc' THEN k.frequency_rank END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN le.public_id END DESC,
     le.public_id ASC
 LIMIT CAST(?15 AS INTEGER)
 `
@@ -855,6 +870,7 @@ type ListKanjiParams struct {
 	CursorInt       sql.NullInt64
 	Limit           int64
 	SortBy          string
+	SortDir         sql.NullString
 }
 
 type ListKanjiRow struct {
@@ -873,9 +889,10 @@ type ListKanjiRow struct {
 	CompositionType       sql.NullString
 }
 
-// ListKanji supports sort_by IN ('id', 'strokes', 'jlpt', 'frequency').
-// jlpt sorts descending (N5=5 .. N1=1, NULLs last); strokes and frequency sort ascending (NULLs last).
-// All sorts tie-break on le.public_id ASC so cursors never expose internal integer IDs.
+// ListKanji supports sort_by IN ('id', 'strokes', 'jlpt', 'frequency') and sort_dir IN ('asc', 'desc').
+// When sort_dir is NULL/empty, jlpt defaults to 'desc' (N5=5 .. N1=1); id, strokes, and frequency default to 'asc'.
+// Nullable sort keys (jlpt_level, frequency_rank) always sort NULLS LAST regardless of sort_dir.
+// Non-id sorts tie-break on le.public_id ASC so cursors never expose internal integer IDs.
 func (q *Queries) ListKanji(ctx context.Context, arg ListKanjiParams) ([]ListKanjiRow, error) {
 	rows, err := q.db.QueryContext(ctx, listKanji,
 		arg.Q,
@@ -894,6 +911,7 @@ func (q *Queries) ListKanji(ctx context.Context, arg ListKanjiParams) ([]ListKan
 		arg.CursorInt,
 		arg.Limit,
 		arg.SortBy,
+		arg.SortDir,
 	)
 	if err != nil {
 		return nil, err
@@ -1304,7 +1322,12 @@ func (q *Queries) ListKanjiTranslations(ctx context.Context, kanjiID int64) ([]K
 
 const searchKanji = `-- name: SearchKanji :many
 WITH sort_opt AS (
-    SELECT CAST(?5 AS TEXT) AS sort_by
+    SELECT
+        CAST(?5 AS TEXT) AS sort_by,
+        COALESCE(
+            NULLIF(CAST(?6 AS TEXT), ''),
+            CASE WHEN CAST(?5 AS TEXT) = 'jlpt' THEN 'desc' ELSE 'asc' END
+        ) AS sort_dir
 ),
 matched AS (
     SELECT
@@ -1322,28 +1345,17 @@ matched AS (
         k.frequency_rank,
         k.composition_type,
         CAST(CASE
-            WHEN CAST(?6 AS TEXT) != ''
-                 AND k.character = CAST(?6 AS TEXT)
+            WHEN CAST(?7 AS TEXT) != ''
+                 AND k.character = CAST(?7 AS TEXT)
                 THEN 0
             WHEN (
-                    CAST(?7 AS TEXT) != ''
+                    CAST(?8 AS TEXT) != ''
                     AND EXISTS (
                         SELECT 1
                         FROM kanji_meanings km
                         WHERE km.kanji_id = k.id
                           AND km.is_primary = 1
-                          AND LOWER(km.meaning) = CAST(?7 AS TEXT)
-                    )
-                )
-                OR (
-                    CAST(?8 AS TEXT) != ''
-                    AND EXISTS (
-                        SELECT 1
-                        FROM kanji_readings kr
-                        WHERE kr.kanji_id = k.id
-                          AND kr.reading_type = 'on'
-                          AND kr.is_primary = 1
-                          AND kr.reading = CAST(?8 AS TEXT)
+                          AND LOWER(km.meaning) = CAST(?8 AS TEXT)
                     )
                 )
                 OR (
@@ -1352,32 +1364,33 @@ matched AS (
                         SELECT 1
                         FROM kanji_readings kr
                         WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND kr.is_primary = 1
+                          AND kr.reading = CAST(?9 AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(?10 AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
                           AND kr.reading_type = 'kun'
                           AND kr.is_primary = 1
                           AND (
-                              kr.reading = CAST(?9 AS TEXT)
-                              OR (kr.reading || kr.okurigana) = CAST(?9 AS TEXT)
+                              kr.reading = CAST(?10 AS TEXT)
+                              OR (kr.reading || kr.okurigana) = CAST(?10 AS TEXT)
                           )
                     )
                 )
                 THEN 1
             WHEN (
-                    CAST(?7 AS TEXT) != ''
+                    CAST(?8 AS TEXT) != ''
                     AND EXISTS (
                         SELECT 1
                         FROM kanji_meanings km
                         WHERE km.kanji_id = k.id
-                          AND LOWER(km.meaning) = CAST(?7 AS TEXT)
-                    )
-                )
-                OR (
-                    CAST(?8 AS TEXT) != ''
-                    AND EXISTS (
-                        SELECT 1
-                        FROM kanji_readings kr
-                        WHERE kr.kanji_id = k.id
-                          AND kr.reading_type = 'on'
-                          AND kr.reading = CAST(?8 AS TEXT)
+                          AND LOWER(km.meaning) = CAST(?8 AS TEXT)
                     )
                 )
                 OR (
@@ -1386,18 +1399,28 @@ matched AS (
                         SELECT 1
                         FROM kanji_readings kr
                         WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND kr.reading = CAST(?9 AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(?10 AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
                           AND kr.reading_type = 'kun'
                           AND (
-                              kr.reading = CAST(?9 AS TEXT)
-                              OR (kr.reading || kr.okurigana) = CAST(?9 AS TEXT)
+                              kr.reading = CAST(?10 AS TEXT)
+                              OR (kr.reading || kr.okurigana) = CAST(?10 AS TEXT)
                           )
                     )
                 )
                 THEN 2
             WHEN (
                     (
-                        CAST(?9 AS TEXT) != ''
-                        OR CAST(?8 AS TEXT) != ''
+                        CAST(?10 AS TEXT) != ''
+                        OR CAST(?9 AS TEXT) != ''
                     )
                     AND EXISTS (
                         SELECT 1
@@ -1406,36 +1429,26 @@ matched AS (
                           AND kr.reading_type = 'nanori'
                           AND (
                               (
-                                  CAST(?9 AS TEXT) != ''
+                                  CAST(?10 AS TEXT) != ''
                                   AND (
-                                      kr.reading = CAST(?9 AS TEXT)
-                                      OR (kr.reading || kr.okurigana) = CAST(?9 AS TEXT)
+                                      kr.reading = CAST(?10 AS TEXT)
+                                      OR (kr.reading || kr.okurigana) = CAST(?10 AS TEXT)
                                   )
                               )
                               OR (
-                                  CAST(?8 AS TEXT) != ''
-                                  AND kr.reading = CAST(?8 AS TEXT)
+                                  CAST(?9 AS TEXT) != ''
+                                  AND kr.reading = CAST(?9 AS TEXT)
                               )
                           )
-                    )
-                )
-                OR (
-                    CAST(?10 AS TEXT) != ''
-                    AND EXISTS (
-                        SELECT 1
-                        FROM kanji_meanings km
-                        WHERE km.kanji_id = k.id
-                          AND (LOWER(km.meaning) LIKE (replace(replace(replace(CAST(?10 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
                     )
                 )
                 OR (
                     CAST(?11 AS TEXT) != ''
                     AND EXISTS (
                         SELECT 1
-                        FROM kanji_readings kr
-                        WHERE kr.kanji_id = k.id
-                          AND kr.reading_type = 'on'
-                          AND (kr.reading LIKE (replace(replace(replace(CAST(?11 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                        FROM kanji_meanings km
+                        WHERE km.kanji_id = k.id
+                          AND (LOWER(km.meaning) LIKE (replace(replace(replace(CAST(?11 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
                     )
                 )
                 OR (
@@ -1444,10 +1457,20 @@ matched AS (
                         SELECT 1
                         FROM kanji_readings kr
                         WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND (kr.reading LIKE (replace(replace(replace(CAST(?12 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                    )
+                )
+                OR (
+                    CAST(?13 AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
                           AND kr.reading_type = 'kun'
                           AND (
-                              (kr.reading LIKE (replace(replace(replace(CAST(?12 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                              OR ((kr.reading || kr.okurigana) LIKE (replace(replace(replace(CAST(?12 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                              (kr.reading LIKE (replace(replace(replace(CAST(?13 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                              OR ((kr.reading || kr.okurigana) LIKE (replace(replace(replace(CAST(?13 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
                           )
                     )
                 )
@@ -1460,19 +1483,19 @@ matched AS (
     LEFT JOIN lexicon_entries krle ON krle.id = k.kangxi_radical_id
     WHERE
         le.kind = 'kanji'
-        AND kanji_fts MATCH CAST(?13 AS TEXT)
+        AND kanji_fts MATCH CAST(?14 AS TEXT)
         AND (
-            CAST(?14 AS TEXT) IS NULL
-            OR k.character = CAST(?14 AS TEXT)
+            CAST(?15 AS TEXT) IS NULL
+            OR k.character = CAST(?15 AS TEXT)
         )
         AND (
-            CAST(?15 AS INTEGER) IS NULL
-            OR k.kangxi_radical_id = CAST(?15 AS INTEGER)
+            CAST(?16 AS INTEGER) IS NULL
+            OR k.kangxi_radical_id = CAST(?16 AS INTEGER)
             OR EXISTS (
                 SELECT 1
                 FROM radicals rv
                 WHERE rv.id = k.kangxi_radical_id
-                  AND rv.canonical_radical_id = CAST(?15 AS INTEGER)
+                  AND rv.canonical_radical_id = CAST(?16 AS INTEGER)
             )
             OR EXISTS (
                 SELECT 1
@@ -1480,18 +1503,9 @@ matched AS (
                 LEFT JOIN radicals rv ON rv.id = kc.component_id
                 WHERE kc.kanji_id = k.id
                   AND (
-                      kc.component_id = CAST(?15 AS INTEGER)
-                      OR rv.canonical_radical_id = CAST(?15 AS INTEGER)
+                      kc.component_id = CAST(?16 AS INTEGER)
+                      OR rv.canonical_radical_id = CAST(?16 AS INTEGER)
                   )
-            )
-        )
-        AND (
-            CAST(?16 AS INTEGER) IS NULL
-            OR EXISTS (
-                SELECT 1
-                FROM kanji_components kc
-                WHERE kc.kanji_id = k.id
-                  AND kc.component_id = CAST(?16 AS INTEGER)
             )
         )
         AND (
@@ -1501,40 +1515,49 @@ matched AS (
                 FROM kanji_components kc
                 WHERE kc.kanji_id = k.id
                   AND kc.component_id = CAST(?17 AS INTEGER)
-                  AND kc.role = 'phonetic'
             )
         )
         AND (
             CAST(?18 AS INTEGER) IS NULL
-            OR (
-                k.jlpt_level IS NOT NULL
-                AND (CAST(?18 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+            OR EXISTS (
+                SELECT 1
+                FROM kanji_components kc
+                WHERE kc.kanji_id = k.id
+                  AND kc.component_id = CAST(?18 AS INTEGER)
+                  AND kc.role = 'phonetic'
             )
         )
         AND (
             CAST(?19 AS INTEGER) IS NULL
-            OR k.joyo_grade = CAST(?19 AS INTEGER)
+            OR (
+                k.jlpt_level IS NOT NULL
+                AND (CAST(?19 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+            )
         )
         AND (
             CAST(?20 AS INTEGER) IS NULL
-            OR k.stroke_count >= CAST(?20 AS INTEGER)
+            OR k.joyo_grade = CAST(?20 AS INTEGER)
         )
         AND (
             CAST(?21 AS INTEGER) IS NULL
-            OR k.stroke_count <= CAST(?21 AS INTEGER)
+            OR k.stroke_count >= CAST(?21 AS INTEGER)
         )
         AND (
-            CAST(?22 AS TEXT) IS NULL
-            OR k.composition_type = CAST(?22 AS TEXT)
+            CAST(?22 AS INTEGER) IS NULL
+            OR k.stroke_count <= CAST(?22 AS INTEGER)
         )
         AND (
-            (CAST(?23 AS TEXT) IS NULL AND CAST(?24 AS TEXT) IS NULL)
+            CAST(?23 AS TEXT) IS NULL
+            OR k.composition_type = CAST(?23 AS TEXT)
+        )
+        AND (
+            (CAST(?24 AS TEXT) IS NULL AND CAST(?25 AS TEXT) IS NULL)
             OR EXISTS (
                 SELECT 1
                 FROM lexicon_entry_tags let
                 WHERE let.entry_id = k.id
-                  AND (CAST(?23 AS TEXT) IS NULL OR let.key = CAST(?23 AS TEXT))
-                  AND (CAST(?24 AS TEXT) IS NULL OR let.value = CAST(?24 AS TEXT))
+                  AND (CAST(?24 AS TEXT) IS NULL OR let.key = CAST(?24 AS TEXT))
+                  AND (CAST(?25 AS TEXT) IS NULL OR let.value = CAST(?25 AS TEXT))
             )
         )
 )
@@ -1586,12 +1609,16 @@ WHERE
     )
     OR (
         sort_opt.sort_by = 'id'
-        AND m.public_id > CAST(?1 AS TEXT)
+        AND (
+            (sort_opt.sort_dir = 'asc' AND m.public_id > CAST(?1 AS TEXT))
+            OR (sort_opt.sort_dir = 'desc' AND m.public_id < CAST(?1 AS TEXT))
+        )
     )
     OR (
         sort_opt.sort_by = 'strokes'
         AND (
-            m.stroke_count > CAST(?3 AS INTEGER)
+            (sort_opt.sort_dir = 'asc' AND m.stroke_count > CAST(?3 AS INTEGER))
+            OR (sort_opt.sort_dir = 'desc' AND m.stroke_count < CAST(?3 AS INTEGER))
             OR (
                 m.stroke_count = CAST(?3 AS INTEGER)
                 AND m.public_id > CAST(?1 AS TEXT)
@@ -1605,7 +1632,8 @@ WHERE
                 CAST(?3 AS INTEGER) IS NOT NULL
                 AND (
                     m.jlpt_level IS NULL
-                    OR m.jlpt_level < CAST(?3 AS INTEGER)
+                    OR (sort_opt.sort_dir = 'asc' AND m.jlpt_level > CAST(?3 AS INTEGER))
+                    OR (sort_opt.sort_dir = 'desc' AND m.jlpt_level < CAST(?3 AS INTEGER))
                     OR (
                         m.jlpt_level = CAST(?3 AS INTEGER)
                         AND m.public_id > CAST(?1 AS TEXT)
@@ -1626,7 +1654,8 @@ WHERE
                 CAST(?3 AS INTEGER) IS NOT NULL
                 AND (
                     m.frequency_rank IS NULL
-                    OR m.frequency_rank > CAST(?3 AS INTEGER)
+                    OR (sort_opt.sort_dir = 'asc' AND m.frequency_rank > CAST(?3 AS INTEGER))
+                    OR (sort_opt.sort_dir = 'desc' AND m.frequency_rank < CAST(?3 AS INTEGER))
                     OR (
                         m.frequency_rank = CAST(?3 AS INTEGER)
                         AND m.public_id > CAST(?1 AS TEXT)
@@ -1644,11 +1673,15 @@ ORDER BY
     CASE WHEN sort_opt.sort_by = 'relevance' THEN m.match_tier END ASC,
     CASE WHEN sort_opt.sort_by = 'relevance' THEN (m.frequency_rank IS NULL) END ASC,
     CASE WHEN sort_opt.sort_by = 'relevance' THEN m.frequency_rank END ASC,
-    CASE WHEN sort_opt.sort_by = 'strokes' THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'asc' THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' AND sort_opt.sort_dir = 'desc' THEN m.stroke_count END DESC,
     CASE WHEN sort_opt.sort_by = 'jlpt' THEN (m.jlpt_level IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'jlpt' THEN m.jlpt_level END DESC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'asc' THEN m.jlpt_level END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' AND sort_opt.sort_dir = 'desc' THEN m.jlpt_level END DESC,
     CASE WHEN sort_opt.sort_by = 'frequency' THEN (m.frequency_rank IS NULL) END ASC,
-    CASE WHEN sort_opt.sort_by = 'frequency' THEN m.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'asc' THEN m.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' AND sort_opt.sort_dir = 'desc' THEN m.frequency_rank END DESC,
+    CASE WHEN sort_opt.sort_by = 'id' AND sort_opt.sort_dir = 'desc' THEN m.public_id END DESC,
     m.public_id ASC
 LIMIT CAST(?4 AS INTEGER)
 `
@@ -1659,6 +1692,7 @@ type SearchKanjiParams struct {
 	CursorInt       sql.NullInt64
 	Limit           int64
 	SortBy          string
+	SortDir         sql.NullString
 	ExactText       string
 	ExactLower      string
 	ExactOnKana     string
@@ -1698,7 +1732,8 @@ type SearchKanjiRow struct {
 }
 
 // SearchKanji performs FTS5-backed kanji search with match_tier ranking and keyset pagination.
-// Supports sort_by IN ('relevance', 'frequency', 'strokes', 'jlpt', 'id').
+// Supports sort_by IN ('relevance', 'frequency', 'strokes', 'jlpt', 'id') and sort_dir IN ('asc', 'desc').
+// Relevance always ranks best-first (ignoring sort_dir); nullable sort keys always sort NULLS LAST.
 func (q *Queries) SearchKanji(ctx context.Context, arg SearchKanjiParams) ([]SearchKanjiRow, error) {
 	rows, err := q.db.QueryContext(ctx, searchKanji,
 		arg.CursorPublicID,
@@ -1706,6 +1741,7 @@ func (q *Queries) SearchKanji(ctx context.Context, arg SearchKanjiParams) ([]Sea
 		arg.CursorInt,
 		arg.Limit,
 		arg.SortBy,
+		arg.SortDir,
 		arg.ExactText,
 		arg.ExactLower,
 		arg.ExactOnKana,

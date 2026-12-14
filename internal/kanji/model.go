@@ -217,6 +217,32 @@ func (s SortBy) IsValid() bool {
 	}
 }
 
+// SortOrder defines the sort direction for kanji list queries.
+type SortOrder string
+
+const (
+	SortOrderAsc  SortOrder = "asc"
+	SortOrderDesc SortOrder = "desc"
+)
+
+// IsValid reports whether o is a supported sort direction.
+func (o SortOrder) IsValid() bool {
+	return o == SortOrderAsc || o == SortOrderDesc
+}
+
+// DefaultOrder returns the natural default sort direction for s.
+// Relevance always ranks best-first and returns an empty SortOrder.
+func (s SortBy) DefaultOrder() SortOrder {
+	switch s {
+	case SortByJLPT:
+		return SortOrderDesc
+	case SortByFrequency, SortByStrokes, SortByID:
+		return SortOrderAsc
+	default:
+		return ""
+	}
+}
+
 // Reading represents a single on'yomi, kun'yomi, or nanori reading of a kanji.
 type Reading struct {
 	Type      ReadingType
@@ -339,6 +365,7 @@ type ListFilter struct {
 	TagKey          *string
 	TagValue        *string
 	Sort            SortBy
+	Order           SortOrder
 	Limit           int
 	Cursor          string
 }
