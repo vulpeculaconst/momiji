@@ -481,7 +481,9 @@ describe("Momiji React App", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Open all in Lexicon" })).toBeInTheDocument();
     expect(
-      requestedUrls.some((u) => u.includes("/api/v1/kanji") && u.includes("sort=relevance")),
+      requestedUrls.some(
+        (u) => u.includes("/api/v1/lexicon/entries") && u.includes("sort=relevance"),
+      ),
     ).toBe(true);
 
     // Clear button resets query and refocuses search input.

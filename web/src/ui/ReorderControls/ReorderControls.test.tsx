@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReorderControls } from "./ReorderControls";
@@ -11,10 +12,12 @@ describe("ReorderControls", () => {
     vi.restoreAllMocks();
   });
 
-  it("handles up/down boundary disabled states and optional drag handle props", async () => {
+  it("handles up/down boundary disabled states and drag handle attributes, listeners, and ref", async () => {
     const onMoveUp = vi.fn();
     const onMoveDown = vi.fn();
     const onPointerDown = vi.fn();
+    const onListenerPointerDown = vi.fn();
+    const handleRef = createRef<HTMLButtonElement>();
 
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
 
@@ -27,7 +30,14 @@ describe("ReorderControls", () => {
           onMoveUp={onMoveUp}
           onMoveDown={onMoveDown}
           showDragHandle
-          dragHandleProps={{ onPointerDown }}
+          dragHandleRef={handleRef}
+          dragHandleAttributes={{
+            role: "button",
+            tabIndex: 0,
+            "aria-roledescription": "sortable",
+          }}
+          dragHandleListeners={{ onPointerDown: onListenerPointerDown }}
+          dragHandleProps={{ onClick: onPointerDown }}
         />
         <ReorderControls
           index={2}
@@ -46,7 +56,11 @@ describe("ReorderControls", () => {
     expect(onMoveDown).toHaveBeenCalledTimes(1);
 
     const dragHandle = screen.getByRole("button", { name: "Reorder Unit 1" });
+    expect(handleRef.current).toBe(dragHandle);
+    expect(dragHandle).toHaveAttribute("aria-roledescription", "sortable");
     fireEvent.pointerDown(dragHandle);
+    expect(onListenerPointerDown).toHaveBeenCalledTimes(1);
+    fireEvent.click(dragHandle);
     expect(onPointerDown).toHaveBeenCalledTimes(1);
 
     expect(screen.getByRole("button", { name: "Move down: Unit 3" })).toBeDisabled();

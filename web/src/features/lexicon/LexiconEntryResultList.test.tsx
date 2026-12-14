@@ -133,6 +133,7 @@ describe("LexiconEntryResultList", () => {
 
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(3);
+    expect(links[0]).toHaveClass("entry-row");
     expect(links[0]).toHaveAttribute("href", "/lexicon/kanji/k_hibiki");
     expect(links[1]).toHaveAttribute("href", "/lexicon/radicals/rad_sanzui");
     expect(links[2]).toHaveAttribute("href", "/lexicon/radicals/rad_shita_mizu");

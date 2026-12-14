@@ -7,6 +7,12 @@ export {
 } from "./BookmarkButton/BookmarkShubunBadge";
 export { type MomijiBurstOptions, triggerMomijiBurst } from "./BookmarkButton/momijiBurst";
 export {
+  EntryRow,
+  type EntryRowAlign,
+  type EntryRowDensity,
+  type EntryRowProps,
+} from "./EntryRow";
+export {
   FallenLeavesIllustration,
   type FallenLeavesIllustrationProps,
 } from "./FallenLeavesIllustration/FallenLeavesIllustration";
@@ -66,6 +72,11 @@ export {
   type SegmentedControlSize,
   type SingleSegmentedControlProps,
 } from "./SegmentedControl/SegmentedControl";
+export {
+  type SortableItemRenderContext,
+  SortableList,
+  type SortableListProps,
+} from "./SortableList";
 export {
   StrokeRangeSlider,
   type StrokeRangeSliderProps,

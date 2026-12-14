@@ -1,0 +1,80 @@
+@layer components {
+  .sortable-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .sortable-list-item {
+    position: relative;
+    transform: var(--dnd-transform);
+    transition: var(--dnd-transition, transform 200ms var(--ease-out));
+  }
+
+  .sortable-list-item[data-dragging="true"] {
+    background-color: var(--color-surface);
+    border: 1.5px dashed var(--color-border-strong);
+    border-radius: var(--radius-squircle-sm);
+    opacity: 1;
+
+    & > * {
+      visibility: hidden;
+    }
+  }
+
+  .sortable-list-overlay {
+    background-color: var(--color-surface-elevated);
+    border-style: solid;
+    border-color: var(--color-accent-fill);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-radius: var(--radius-squircle-sm);
+    box-shadow: var(--shadow-md);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sortable-list-item {
+      transform: none;
+      transition: none;
+    }
+
+    .sortable-list-item[data-over="true"][data-drop-position="before"]::before,
+    .sortable-list-item[data-over="true"][data-drop-position="after"]::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      block-size: 2.5px;
+      border-radius: var(--radius-full);
+      background-color: var(--color-accent-fill);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .sortable-list-item[data-over="true"][data-drop-position="before"]::before {
+      inset-block-start: -1px;
+    }
+
+    .sortable-list-item[data-over="true"][data-drop-position="after"]::after {
+      inset-block-end: -1px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .sortable-list-item[data-dragging="true"] {
+      border-color: ButtonText;
+    }
+
+    .sortable-list-overlay {
+      border-color: Highlight;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sortable-list-item[data-over="true"][data-drop-position="before"]::before,
+      .sortable-list-item[data-over="true"][data-drop-position="after"]::after {
+        background-color: Highlight;
+      }
+    }
+  }
+}

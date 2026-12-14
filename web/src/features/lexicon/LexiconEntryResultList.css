@@ -1,11 +1,4 @@
 @layer components {
-  .lexicon-entry-glyph-slot {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 0;
-  }
-
   .lexicon-radical-glyph-frame {
     display: inline-grid;
     place-items: center;

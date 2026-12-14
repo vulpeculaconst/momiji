@@ -1,5 +1,6 @@
 import "./ReorderControls.css";
-import type { ButtonHTMLAttributes } from "react";
+import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
+import type { AriaRole, ButtonHTMLAttributes, HTMLAttributes, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
 
@@ -14,11 +15,14 @@ export interface ReorderControlsProps {
   disabled?: boolean;
   showDragHandle?: boolean;
   dragHandleLabel?: string;
+  dragHandleRef?: Ref<HTMLButtonElement>;
+  dragHandleAttributes?: DraggableAttributes | HTMLAttributes<HTMLButtonElement>;
+  dragHandleListeners?: DraggableSyntheticListeners;
   dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>;
   className?: string;
 }
 
-/** Accessible 44×44px Up/Down move strip with optional pointer/touch/drag grip handle. */
+/** Accessible 44×44px top-anchored Up/Down move strip with optional `@dnd-kit` drag grip handle. */
 export function ReorderControls({
   index,
   total,
@@ -30,6 +34,9 @@ export function ReorderControls({
   disabled = false,
   showDragHandle = false,
   dragHandleLabel,
+  dragHandleRef,
+  dragHandleAttributes,
+  dragHandleListeners,
   dragHandleProps,
   className,
 }: ReorderControlsProps) {
@@ -47,10 +54,14 @@ export function ReorderControls({
     ...restHandleProps
   } = dragHandleProps ?? {};
 
+  const { role: attrRole, ...restDragAttributes } = (dragHandleAttributes ??
+    {}) as HTMLAttributes<HTMLButtonElement> & { role?: string };
+
   return (
     <div className={className ? `reorder-controls ${className}` : "reorder-controls"}>
       {showDragHandle && (
         <button
+          ref={dragHandleRef}
           type="button"
           className={
             handleClassName ? `reorder-drag-handle ${handleClassName}` : "reorder-drag-handle"
@@ -58,6 +69,9 @@ export function ReorderControls({
           aria-label={resolvedDragLabel}
           disabled={disabled || handleDisabled}
           {...restHandleProps}
+          {...restDragAttributes}
+          role={attrRole as AriaRole | undefined}
+          {...(dragHandleListeners ?? {})}
         >
           <Icon name="grip-vertical" className="icon-sm" />
         </button>

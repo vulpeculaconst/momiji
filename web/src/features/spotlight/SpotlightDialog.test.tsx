@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import type { KanjiList, RadicalList } from "@momiji/core/api";
+import type { LexiconEntryList, LexiconEntryListItem } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -62,21 +62,23 @@ async function renderSpotlight({ initialOpen = true }: { initialOpen?: boolean }
   );
 }
 
-function makeKanjiPage(ids: string[], total: number, nextCursor?: string): KanjiList {
+function makeKanjiEntry(id: string, idx: number): LexiconEntryListItem {
   return {
-    items: ids.map((id, idx) => ({
-      id,
-      character: idx === 0 ? "水" : "海",
+    id,
+    kind: "kanji",
+    character: idx === 0 ? "水" : "海",
+    strokeCount: 4 + idx,
+    resolvedLocale: "en",
+    tags: [],
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T00:00:00Z",
+    kanji: {
       codepoint: `U+6C3${idx}`,
-      strokeCount: 4 + idx,
       jlptLevel: 5,
       joyoGrade: 1,
       frequencyRank: 100 + idx,
       compositionType: "pictograph",
       kangxiRadicalId: null,
-      resolvedLocale: "en",
-      createdAt: "2026-12-13T00:00:00Z",
-      updatedAt: "2026-12-13T00:00:00Z",
       meanings: [{ text: `meaning-${id}`, isPrimary: true, sortOrder: 0 }],
       readings: [
         {
@@ -88,32 +90,47 @@ function makeKanjiPage(ids: string[], total: number, nextCursor?: string): Kanji
           sortOrder: 0,
         },
       ],
-      tags: [],
-    })),
-    total,
-    nextCursor,
+    },
   };
 }
 
-function makeRadicalsPage(ids: string[], total: number, nextCursor?: string): RadicalList {
+function makeRadicalEntry(
+  id: string,
+  idx: number,
+  character: string | null = idx === 0 ? "氵" : "水",
+): LexiconEntryListItem {
   return {
-    items: ids.map((id, idx) => ({
-      id,
+    id,
+    kind: "radical",
+    character,
+    strokeCount: 3 + idx,
+    resolvedLocale: "en",
+    tags: [],
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T00:00:00Z",
+    radical: {
       slug: `slug-${id}`,
-      character: idx === 0 ? "氵" : "水",
       japaneseName: "さんずい",
       kangxiNumber: 85 + idx,
-      strokeCount: 3 + idx,
       canonicalRadicalId: null,
       positions: ["hen"],
-      resolvedLocale: "en",
       name: `radical-${id}`,
       mnemonic: "",
-      tags: [],
-      createdAt: "2026-12-13T00:00:00Z",
-      updatedAt: "2026-12-13T00:00:00Z",
-    })),
-    total,
+    },
+  };
+}
+
+function makeEntriesPage(
+  items: LexiconEntryListItem[],
+  kanjiTotal: number,
+  radicalTotal: number,
+  nextCursor?: string,
+): LexiconEntryList {
+  return {
+    items,
+    total: kanjiTotal + radicalTotal,
+    kanjiTotal,
+    radicalTotal,
     nextCursor,
   };
 }
@@ -125,7 +142,7 @@ describe("SpotlightDialog", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses frequency/kangxi defaults when empty and relevance sort when searching with Show more pagination", async () => {
+  it("queries /api/v1/lexicon/entries with strokes default, relevance search, EntryRow rendering, and Load more", async () => {
     const requestedUrls: string[] = [];
 
     vi.stubGlobal(
@@ -135,28 +152,30 @@ describe("SpotlightDialog", () => {
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         requestedUrls.push(url);
 
-        if (url.includes("/api/v1/kanji")) {
-          if (url.includes("cursor=k_cur2")) {
-            return jsonResponse(makeKanjiPage(["k_7", "k_8"], 8));
+        if (url.includes("/api/v1/lexicon/entries")) {
+          if (url.includes("cursor=cur2")) {
+            return jsonResponse(
+              makeEntriesPage([makeKanjiEntry("k_7", 6), makeRadicalEntry("r_7", 6)], 8, 7),
+            );
           }
           if (url.includes("q=water")) {
             return jsonResponse(
-              makeKanjiPage(["k_1", "k_2", "k_3", "k_4", "k_5", "k_6"], 8, "k_cur2"),
+              makeEntriesPage(
+                [
+                  makeKanjiEntry("k_1", 0),
+                  makeRadicalEntry("r_1", 0),
+                  makeKanjiEntry("k_2", 1),
+                  makeRadicalEntry("r_2", 1, null),
+                ],
+                8,
+                7,
+                "cur2",
+              ),
             );
           }
-          return jsonResponse(makeKanjiPage(["k_init_1", "k_init_2"], 2));
-        }
-
-        if (url.includes("/api/v1/radicals")) {
-          if (url.includes("cursor=r_cur2")) {
-            return jsonResponse(makeRadicalsPage(["r_7"], 7));
-          }
-          if (url.includes("q=water")) {
-            return jsonResponse(
-              makeRadicalsPage(["r_1", "r_2", "r_3", "r_4", "r_5", "r_6"], 7, "r_cur2"),
-            );
-          }
-          return jsonResponse(makeRadicalsPage(["r_init_1"], 1));
+          return jsonResponse(
+            makeEntriesPage([makeKanjiEntry("k_init_1", 0), makeRadicalEntry("r_init_1", 0)], 2, 1),
+          );
         }
 
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
@@ -166,21 +185,18 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
 
-    // Empty search uses limit=4 and frequency (kanji) / kangxi (radicals).
-    expect(await within(dialog).findByText("Kanji · 2")).toBeInTheDocument();
-    expect(within(dialog).getByText("Radicals · 1")).toBeInTheDocument();
+    // Empty search uses limit=6 and strokes sort.
+    expect(await within(dialog).findByText("2 kanji · 1 radical")).toBeInTheDocument();
     expect(
       requestedUrls.some(
-        (u) => u.includes("/api/v1/kanji") && u.includes("limit=4") && u.includes("sort=frequency"),
-      ),
-    ).toBe(true);
-    expect(
-      requestedUrls.some(
-        (u) => u.includes("/api/v1/radicals") && u.includes("limit=4") && u.includes("sort=kangxi"),
+        (u) =>
+          u.includes("/api/v1/lexicon/entries") &&
+          u.includes("limit=6") &&
+          u.includes("sort=strokes"),
       ),
     ).toBe(true);
 
-    // Search switches to limit=6 and relevance sort.
+    // Search switches to limit=8 and relevance sort, preserving mixed kanji+radical order.
     const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "water" } });
@@ -189,60 +205,59 @@ describe("SpotlightDialog", () => {
     });
     vi.useRealTimers();
 
-    expect(await within(dialog).findByText("Kanji · 8")).toBeInTheDocument();
-    expect(within(dialog).getByText("Radicals · 7")).toBeInTheDocument();
+    expect(await within(dialog).findByText("8 kanji · 7 radicals")).toBeInTheDocument();
     expect(
       requestedUrls.some(
         (u) =>
-          u.includes("/api/v1/kanji") &&
+          u.includes("/api/v1/lexicon/entries") &&
           u.includes("q=water") &&
-          u.includes("limit=6") &&
+          u.includes("limit=8") &&
           u.includes("sort=relevance"),
       ),
     ).toBe(true);
-    expect(
-      requestedUrls.some(
-        (u) =>
-          u.includes("/api/v1/radicals") &&
-          u.includes("q=water") &&
-          u.includes("limit=6") &&
-          u.includes("sort=relevance"),
-      ),
-    ).toBe(true);
+
+    // Compact EntryRow items render in server relevance order and use RadicalEmblem slug instead of "部".
+    const entryOptions = within(dialog)
+      .getAllByRole("option")
+      .filter(
+        (el) => el.id.startsWith("spotlight-kanji-") || el.id.startsWith("spotlight-radical-"),
+      );
+    expect(entryOptions).toHaveLength(4);
+    expect(entryOptions[0]).toHaveClass("entry-row");
+    expect(entryOptions[0]).toHaveAttribute("data-density", "compact");
+    expect(entryOptions[0]).toHaveAttribute("id", "spotlight-kanji-k_1");
+    expect(entryOptions[1]).toHaveAttribute("id", "spotlight-radical-r_1");
+    expect(entryOptions[3]).toHaveAttribute("id", "spotlight-radical-r_2");
+    const fourthEntry = entryOptions[3];
+    expect(fourthEntry).toBeDefined();
+    if (fourthEntry) {
+      expect(within(fourthEntry).getByText("slug-r_2")).toHaveClass("radical-slug-emblem");
+    }
+    expect(within(dialog).queryByText("部")).not.toBeInTheDocument();
 
     // Open-all navigation options appear when total > shown plus Open all in Lexicon.
-    const openKanjiOption = within(dialog).getByRole("option", { name: "Open all 8 in Kanji" });
-    const openRadicalsOption = within(dialog).getByRole("option", {
-      name: "Open all 7 in Radicals",
-    });
-    expect(openKanjiOption).toBeInTheDocument();
-    expect(openRadicalsOption).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "Open all 8 in Kanji" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("option", { name: "Open all 7 in Radicals" }),
+    ).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Open all in Lexicon" })).toBeInTheDocument();
 
-    // Clicking "Show more kanji" fetches cursor page with limit=10 and keeps Spotlight open.
-    const showMoreKanjiBtn = within(dialog).getByRole("button", { name: "Show more kanji" });
-    fireEvent.click(showMoreKanjiBtn);
+    // Clicking "Load more" fetches cursor page with limit=10 and keeps Spotlight open.
+    const loadMoreBtn = within(dialog).getByRole("button", { name: "Load more" });
+    fireEvent.click(loadMoreBtn);
 
-    expect(await within(dialog).findByText("meaning-k_8")).toBeInTheDocument();
+    expect(await within(dialog).findByText("meaning-k_7")).toBeInTheDocument();
+    expect(within(dialog).getByText("radical-r_7")).toBeInTheDocument();
     expect(dialog).toHaveAttribute("open");
     expect(
       requestedUrls.some(
-        (u) => u.includes("/api/v1/kanji") && u.includes("cursor=k_cur2") && u.includes("limit=10"),
-      ),
-    ).toBe(true);
-    expect(
-      within(dialog).queryByRole("button", { name: "Show more kanji" }),
-    ).not.toBeInTheDocument();
-
-    // Clicking "Show more radicals" fetches cursor page with limit=10.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Show more radicals" }));
-    expect(await within(dialog).findByText("radical-r_7")).toBeInTheDocument();
-    expect(
-      requestedUrls.some(
         (u) =>
-          u.includes("/api/v1/radicals") && u.includes("cursor=r_cur2") && u.includes("limit=10"),
+          u.includes("/api/v1/lexicon/entries") &&
+          u.includes("cursor=cur2") &&
+          u.includes("limit=10"),
       ),
     ).toBe(true);
+    expect(within(dialog).queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
   it("renders fallen leaves illustration on empty search match and inserts SearchSyntaxHelp examples", async () => {
@@ -252,12 +267,12 @@ describe("SpotlightDialog", () => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (
-          url.includes("/api/v1/kanji") &&
+          url.includes("/api/v1/lexicon/entries") &&
           (url.includes("on%3Aichi") || url.includes("on:ichi"))
         ) {
-          return jsonResponse(makeKanjiPage(["k_ichi"], 1));
+          return jsonResponse(makeEntriesPage([makeKanjiEntry("k_ichi", 0)], 1, 0));
         }
-        return jsonResponse({ items: [], total: 0 });
+        return jsonResponse(makeEntriesPage([], 0, 0));
       }),
     );
 
@@ -329,17 +344,12 @@ describe("SpotlightDialog", () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.includes("/api/v1/kanji") && url.includes("q=water")) {
+        if (url.includes("/api/v1/lexicon/entries") && url.includes("q=water")) {
           return jsonResponse(
-            makeKanjiPage(["k_1", "k_2", "k_3", "k_4", "k_5", "k_6"], 8, "k_cur2"),
+            makeEntriesPage([makeKanjiEntry("k_1", 0), makeRadicalEntry("r_1", 0)], 8, 7, "cur2"),
           );
         }
-        if (url.includes("/api/v1/radicals") && url.includes("q=water")) {
-          return jsonResponse(
-            makeRadicalsPage(["r_1", "r_2", "r_3", "r_4", "r_5", "r_6"], 7, "r_cur2"),
-          );
-        }
-        return jsonResponse({ items: [], total: 0 });
+        return jsonResponse(makeEntriesPage([], 0, 0));
       }),
     );
 

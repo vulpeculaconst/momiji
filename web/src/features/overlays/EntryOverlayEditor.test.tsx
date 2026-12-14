@@ -1,0 +1,213 @@
+import "@testing-library/jest-dom/vitest";
+import type { KanjiMeaning, KanjiReading } from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  EntryOverlayEditor,
+  type EntryOverlayEditorProps,
+  type EntryOverlayValue,
+  formatReadingWithOkuriganaPreview,
+  parseDotReading,
+} from "./EntryOverlayEditor";
+
+const SAMPLE_READINGS: readonly KanjiReading[] = [
+  { type: "on", reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+  { type: "on", reading: "ジキ", okurigana: "", isPrimary: false, isJoyo: true, sortOrder: 1 },
+  { type: "kun", reading: "た", okurigana: "べる", isPrimary: true, isJoyo: true, sortOrder: 0 },
+  { type: "kun", reading: "く", okurigana: "う", isPrimary: false, isJoyo: true, sortOrder: 1 },
+];
+
+const SAMPLE_MEANINGS: readonly KanjiMeaning[] = [
+  { text: "eat", isPrimary: true, sortOrder: 0 },
+  { text: "food", isPrimary: true, sortOrder: 1 },
+  { text: "meal", isPrimary: false, sortOrder: 2 },
+];
+
+const EMPTY_VALUE: EntryOverlayValue = {
+  readingSelectionMode: "all_except_hidden",
+  readingRules: [],
+  customReadings: [],
+  meaningSelectionMode: "all_except_hidden",
+  meaningRules: [],
+  synonyms: [],
+  meaningMnemonic: "",
+  readingMnemonic: "",
+  note: "",
+};
+
+async function renderEditor(overrides: Partial<EntryOverlayEditorProps> = {}) {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const onSave = vi.fn();
+  const onCancel = vi.fn();
+
+  render(
+    <I18nextProvider i18n={i18n}>
+      <EntryOverlayEditor
+        mode="collection"
+        entryKind="kanji"
+        canonicalReadings={SAMPLE_READINGS}
+        canonicalMeanings={SAMPLE_MEANINGS}
+        value={EMPTY_VALUE}
+        onSave={onSave}
+        onCancel={onCancel}
+        {...overrides}
+      />
+    </I18nextProvider>,
+  );
+
+  return { onSave, onCancel };
+}
+
+describe("EntryOverlayEditor", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("parses dot-notation readings and formats live okurigana previews", () => {
+    expect(parseDotReading("た.べます")).toEqual({
+      ok: true,
+      reading: "た",
+      okurigana: "べます",
+    });
+    expect(parseDotReading("ショク")).toEqual({
+      ok: true,
+      reading: "ショク",
+      okurigana: "",
+    });
+    expect(parseDotReading("た..べます")).toEqual({ ok: false, reason: "invalid" });
+    expect(parseDotReading(".べます")).toEqual({ ok: false, reason: "invalid" });
+    expect(parseDotReading("た.")).toEqual({ ok: false, reason: "invalid" });
+    expect(formatReadingWithOkuriganaPreview("た", "べます")).toBe("た（べます）");
+  });
+
+  it("toggles canonical readings, switches selection modes cleanly, adds dot-notation custom reading, and saves", async () => {
+    const { onSave } = await renderEditor();
+
+    // Only ONE .btn-primary in the editor footer.
+    expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
+
+    // Quick "Primary only" switches readingSelectionMode to selected_only with primary readings.
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Primary only" }));
+    expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(readingsRegion).getByRole("button", { name: "ジキ" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Switching back to "All except hidden" preserves the effective hidden set (ジキ, く.う).
+    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "All except hidden" }));
+    expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(readingsRegion).getByRole("button", { name: "ジキ" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Open "+ Add custom reading", type た.べます, verify live preview た（べます）, and commit.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const dotInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(dotInput, { target: { value: "た.べます" } });
+    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
+    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+
+    // Narrow canonical meanings & add custom synonym.
+    const meaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+    fireEvent.click(within(meaningsRegion).getByRole("button", { name: "meal" }));
+    const meaningInput = within(meaningsRegion).getByLabelText("Custom meanings & synonyms");
+    fireEvent.change(meaningInput, { target: { value: "dine" } });
+    fireEvent.click(within(meaningsRegion).getByRole("button", { name: "Add" }));
+
+    // Fill mnemonics & study note.
+    fireEvent.change(screen.getByLabelText("Meaning mnemonic"), {
+      target: { value: "Good food under a roof" },
+    });
+    fireEvent.change(screen.getByLabelText("Reading mnemonic"), {
+      target: { value: "Shoku like shock" },
+    });
+    fireEvent.change(screen.getByLabelText("Study note"), {
+      target: { value: "Lesson 4 polite verb" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith({
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [
+        { type: "on", reading: "ジキ", okurigana: "" },
+        { type: "kun", reading: "く", okurigana: "う" },
+      ],
+      customReadings: [
+        { type: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
+      ],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [{ locale: "en", meaningNorm: "meal" }],
+      synonyms: ["dine"],
+      meaningMnemonic: "Good food under a roof",
+      readingMnemonic: "Shoku like shock",
+      note: "Lesson 4 polite verb",
+    });
+  });
+
+  it("renders locked categories read-only with deck attribution and deck reference in personal mode", async () => {
+    const { onSave } = await renderEditor({
+      mode: "personal",
+      value: {
+        ...EMPTY_VALUE,
+        meaningMnemonic: "My personal mnemonic",
+      },
+      deckReference: {
+        lockedCategories: ["readings"],
+        lockedByDeckTitle: "Genki I — Ch. 4",
+        meaningMnemonic: "Deck meaning cue",
+        effectiveReadings: [
+          { type: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
+        ],
+      },
+    });
+
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+    expect(within(readingsRegion).getByText("Locked by Genki I — Ch. 4")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    // Read-only locked section must not render editable toggle buttons or add-reading controls.
+    expect(
+      within(readingsRegion).queryByRole("button", { name: "Add custom reading" }),
+    ).not.toBeInTheDocument();
+
+    // Deck reference block & Reset to deck action are shown in personal mode.
+    expect(screen.getByText("From Genki I — Ch. 4")).toBeInTheDocument();
+    expect(screen.getByText("Deck meaning cue")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to deck" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meaningMnemonic: "",
+      }),
+    );
+  });
+
+  it("omits readings and reading mnemonic for radical entries and displays string errors", async () => {
+    await renderEditor({
+      entryKind: "radical",
+      canonicalReadings: [],
+      canonicalMeanings: [],
+      error: "Custom save error",
+    });
+
+    expect(screen.queryByRole("region", { name: "Readings" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
+    expect(screen.getByLabelText("Study note")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Custom save error");
+  });
+});
