@@ -19,6 +19,9 @@ Edit the generated `.sql` file with both `-- +goose Up` and `-- +goose Down` sec
 - **Always use `STRICT` tables**: `CREATE TABLE IF NOT EXISTS ... (...) STRICT;`.
 - **Store timestamps as Unix epoch `INTEGER`s**: `created_at INTEGER NOT NULL DEFAULT (unixepoch())` (never `DATETIME` / `TEXT` timestamps unless explicitly justified).
 - Enforce `CHECK`, `NOT NULL`, and `FOREIGN KEY ... ON DELETE CASCADE` constraints (`foreign_keys(1)` is enabled on all pools).
+- **Rebuilding FK-referenced tables**: SQLite ignores `PRAGMA foreign_keys = OFF` inside transactions. Use `-- +goose NO TRANSACTION` with explicit `PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE; ... COMMIT; PRAGMA foreign_keys = ON;`.
+- **Keep forward migrations in alpha**: Prefer forward numbered migrations over editing already-applied migrations so local dev DBs and synced lexicons upgrade cleanly without manual DB wipes.
+- **Keep `main` buildable across schema changes**: Land `sqlcgen` schema changes together with their Go caller updates (or on a stacked feature branch) so `make dev` stays compilable at every commit on `main`.
 
 ## 2. Write `sqlc` Queries
 
@@ -45,6 +48,7 @@ make generate
 ## 5. Verification
 
 Test against real SQLite files in `t.TempDir()` with embedded migrations applied:
+- **Verify migrations on populated prior-version DBs**: Seed representative rows at version `N-1`, migrate `Up` to `N` (and test `DownTo(N-1)`), assert zero data loss, and explicitly run `QueryContext(ctx, "PRAGMA foreign_key_check")` in Go asserting 0 rows (`goose` discards rows from SQL-only `PRAGMA foreign_key_check;`).
 
 ```bash
 go test -race ./internal/db/...

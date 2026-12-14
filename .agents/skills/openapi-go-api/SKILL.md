@@ -30,6 +30,9 @@ Verify every endpoint against these standards before committing:
   - `400` malformed JSON/param, `401` unauthenticated, `403` forbidden/`csrf.blocked`, `404` missing/unowned, `409` conflict, `413` `MaxBodyBytes`, `415` non-JSON, `422` domain/field validation, `429` rate limit + `Retry-After`, `500` opaque error.
 - **Collection Envelopes & Non-Null Arrays**: Always wrap lists in `{ items, total }` (plus `nextCursor` when paginated). Initialize empty slices with `make([]DTO, 0, len(...))` and tag `nullable:"false"` so JSON emits `[]`, never `null`.
 - **Unified `APIError` (`pkg/apierr`, Huma adapter `pkg/apierr/humaerr`)**: Map domain validation failures to `apierr.Validation(apierr.ValidationIssue{Field, Code, Params}).WithRequestID(reqID)` so the SPA & mobile clients translate exact issue codes via `i18next` without parsing English error prose. Non-Huma packages can import `pkg/apierr` without pulling in `huma/v2`.
+- **Mixed create/mutate endpoints & JSON `POST` bounds**: Any endpoint mode that creates a new resource (e.g., `clone`) must return `201 Created` + `Location`; every JSON-body `POST`/`PUT`/`PATCH` route must declare `413`/`415` in OpenAPI `Errors` and `minItems`/`maxItems`/`maxLength` schema bounds (including `maxLength:"128"` on `cursor`).
+- **i18n Error Key Parity**: Every machine-readable `APIError` `code` and `ValidationIssue.Code` emitted by Go must have matching `en` and `de` entries in `packages/core/src/i18n/locales/`.
+- **Alpha API Policy**: Keep backend URL prefixes stable when UI copy evolves (e.g., `/api/v1/collections*` backing `/decks` SPA routes), and avoid backward-compatibility DTO shims while pre-beta.
 - **Zero External CDNs & No `IsDev` Checks**: Keep `cfg.DocsPath = ""` unconditionally in `server.NewAPI`, and use explicit capability flags (`ExposeOpenAPI`, `SPAOptions`) rather than `isDev` mode-switching.
 
 ## 3. Contract Sync & Verification

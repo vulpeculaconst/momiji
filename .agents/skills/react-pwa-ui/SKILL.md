@@ -18,14 +18,15 @@ Read [`docs/architecture/FRONTEND.md`](../../docs/architecture/FRONTEND.md) and 
 
 - Target **`Baseline 2024 / Newly available`** with graceful progressive enhancement (`@supports` fallbacks, `popover` fallback), and comply with `biome.json` (`make check`) import-boundary rules.
 - Reach for native HTML first (`<dialog>`, `popover="manual"`, `<details>`, `<ruby>`, `<time>`).
-- **Reuse `web/src/ui/` Idiomatic React 19 Primitives First**: Build and reuse compound primitives (`FormField`, `Popover`, `ModalDialog.Body`/`Footer`, `ConfirmDialog`, `Tabs`, `ThemedSelect`, `SegmentedControl`, `TokenChipInput`, `UserAvatar`, `BookmarkButton`) via React Context + subcomponents + direct React 19 `ref` forwarding (zero `cloneElement` magic). Never ship raw OS `<select>`, native radio groups, or unrounded hand-rolled tab buttons.
+- **Reuse `web/src/ui/` Idiomatic React 19 Primitives First**: Build and reuse compound primitives (`FormField`, `Popover`, `ModalDialog.Body`/`Footer`, `ConfirmDialog`, `Tabs`, `ThemedSelect`, `SegmentedControl`, `TokenChipInput`, `UserAvatar`, `BookmarkButton`, `EntryRow`, `SortableList`, `ReorderControls`) via React Context + subcomponents + direct React 19 `ref` forwarding (zero `cloneElement` magic). Use `<SortableList>` (`@dnd-kit` via `useLayoutEffect` CSSOM `--dnd-transform`/`--dnd-transition`, localized `announcements`, `aria-live` step feedback, and narrow-container two-band wrapping so `375px` mobile rows never overflow or crush text). Never ship raw OS `<select>`, native radio groups, or unrounded hand-rolled tab buttons.
 - Add `react-aria-components` only when native HTML falls short (searchable comboboxes, roving-focus filter strips, complex IME-safe listboxes). Never add opinionated styled UI libraries that fight Tatsutagawa Folio tokens.
 - Prefer bespoke editorial lists and Kanji/radical tile grids with filter chips over spreadsheet data tables.
-- Guard all global study keyboard shortcuts against Japanese IME composition (`event.isComposing || event.keyCode === 229 || event.defaultPrevented`).
+- Guard all global study keyboard shortcuts against Japanese IME composition (`event.isComposing || event.keyCode === 229 || event.defaultPrevented`). When intercepting `Enter` inside a `<form>`, call `event.preventDefault()` alongside `isImeComposingEvent` so WebKit `keyCode === 229` cannot trigger an implicit form submit.
 
 ## 3. State, Validation, Focus & Testing Guardrails
 
-- **TanStack Query `useEffect` + `mutation.reset()` Loop Guard**: Never pass an unstable inline fallback (`query.data?.items ?? []`) into a `useEffect` that calls `mutation.reset()` (v5 notifies observers and triggers `Maximum update depth exceeded` render loops and test hangs). Use module-level `EMPTY_*` constants and gate dialog resets on `open: true -> false` transition refs (`wasOpenRef`).
+- **TanStack Query `useEffect` + `mutation.reset()` Loop Guard**: Never pass an unstable inline fallback (`query.data?.items ?? []`) into a `useEffect` that calls `mutation.reset()` (v5 notifies observers and triggers `Maximum update depth exceeded` render loops and test hangs). Use module-level `EMPTY_*` constants, gate dialog resets on `open: true -> false` transition refs (`wasOpenRef`), and guard editor/modal draft `useEffect` resets with dirty state or an explicit `resetKey` so background TanStack Query refetches on window focus don't wipe unsaved edits.
+- **Sticky Modal Actions**: Keep modal `Save`/`Cancel` buttons in `<ModalDialog.Footer>` inside `<form>` wrapping `ModalDialog.Body` + `ModalDialog.Footer` so actions stay sticky without scrolling below the fold.
 - **Inline Validation & Banner Suppression**: Wire field errors with `role="alert"` (`FormField.Error`, `FieldErrorText`, `CollectionFieldError`) and omit/return `null` from top-level `"Please check the highlighted fields."` banners when every `422 validation.failed` issue is already highlighted inline.
 - **Zero-Reflow Clear & Focus Handoff**: Pin per-field clear controls inside fields without shifting layout (`FormField.Input`/`Textarea` inset `×`; trailing `Clear` text inside `TokenChipInput` to avoid duplicate-`×` ambiguity). When a mode toggle unmounts its trigger (`Edit` ↔ `Save`/`Cancel`, `Manage readings` ↔ `Done`), restore focus explicitly via a user-triggered ref guard.
 - **Colocated Tests**: Co-locate `*.test.tsx` beside every `web/src/ui/<Component>/` primitive and `web/src/features/<feature>/` slice; keep `web/src/__tests__/` strictly for test setup and stubs (`setup.ts`, `pwa-register-stub.ts`).
@@ -43,3 +44,5 @@ Read [`docs/architecture/FRONTEND.md`](../../docs/architecture/FRONTEND.md) and 
 make check
 make build
 ```
+
+If unconstrained `vitest run` hits 5s JSDOM timeouts under heavy parallel CPU load, verify with `npm --workspace @momiji/web run test -- --maxWorkers=2`.

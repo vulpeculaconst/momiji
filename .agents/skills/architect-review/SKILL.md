@@ -1,15 +1,15 @@
 ---
 name: architect-review
-description: Runbook for executing a 3-architect read-only audit (Backend, Frontend, Security) after major feature milestones and consolidating findings before merging or building the next slice. Use after completing a major feature slice, refactor, or auth/security milestone.
+description: Runbook for executing a parallel read-only milestone review gate (Backend, Frontend, Security, plus conditional REST/API DX, Live Impeccable UI/UX, and Test/Edge-Case auditors) after major feature milestones before merging or building the next slice.
 ---
 
-# Momiji 3-Architect Review Gate
+# Momiji Milestone Review Gate
 
 Run this review after major feature milestones (e.g., new vertical slices, schema/auth changes, or frontend feature refactors) before merging or starting the next slice.
 
-## 1. Spawn 3 Independent Read-Only `pro` Subagents
+## 1. Spawn Independent Read-Only Reviewers
 
-Launch three parallel **read-only** subagents (instruct each **not** to modify files and to cite exact `file:line` references and concrete verification checks) against Momiji's locked-in docs (`AGENTS.md`, `docs/architecture/BACKEND.md`, `docs/architecture/FRONTEND.md`, `docs/design/DESIGN.md`):
+Launch the 3 core **read-only** architects plus any applicable specialist reviewers below in parallel (instruct each **not** to modify files and to cite exact `file:line` references and concrete verification checks) against Momiji's locked-in docs (`AGENTS.md`, `docs/architecture/BACKEND.md`, `docs/architecture/FRONTEND.md`, `docs/design/DESIGN.md`):
 
 1. **Senior Backend & API DX/UX Architect** (`pro`, read-only):
    - Audit package & 3-layer boundaries (`VERSION`, `golangci-lint.mod`/`.golangci.yml`, `cmd/momiji`, `cmd/openapi`, `pkg/apierr`, `internal/buildinfo`, `internal/config`, `internal/server`, `internal/db`, `internal/<feature>` — verify `sqlcgen` rows stay out of HTTP DTOs, `model.go`/`service.go` have zero `net/http`/`huma`/JSON imports, no cross-slice imports, `pkg/*` free of `internal/*`).
@@ -27,9 +27,18 @@ Launch three parallel **read-only** subagents (instruct each **not** to modify f
    - Audit SQLite, container & filesystem security (`0o700` dir / `0o600` file perms, `trusted_schema(0)`, `cell_size_check(1)`, `secure_delete(1)`, reader `query_only(1)`, `Containerfile` non-root `65532:65532` `/data` ownership, and `.dockerignore` exclusions).
    - If auth/multi-user routes exist, verify every item in the **Multi-User Cohort Auth & Security Checklist** (`docs/architecture/BACKEND.md`: `__Host-` hashed cookies + Bearer tokens, `AND user_id = ?` + `:execrows`, JSON `401`, `POST /api/v1/auth/logout`, rate limiting, FERPA/GDPR log hygiene).
 
+4. **REST & API DX/UX Reviewer** *(when HTTP routes or DTOs change)*:
+   - Audit `api/openapi.yaml`, `packages/core/src/api/schema.d.ts`, `packages/core/src/api/client.ts`, and handler/DTO pairs for plural kebab-case resource vs. command semantics, exact status codes (`201 Created` + `Location` for any creating/cloning mode, `413`/`415` declared on JSON `POST`/`PUT`/`PATCH` routes), schema bounds (`minItems`/`maxItems`/`maxLength`), DTO consistency, and `en`/`de` i18n coverage for all emitted error/issue codes.
+
+5. **Live Impeccable UI/UX Reviewer** *(when UI changes)*:
+   - Run the built app (`./bin/momiji`) against a temp DB in headless Chromium across Light & Dark themes and Desktop + Mobile (`375px`) viewports; verify zero `securitypolicyviolation` CSP errors during interactive states (DnD, modals, popovers), check `DESIGN.md` & `.agent/skills/impeccable/reference/critique-rubric.md`, and inspect responsive row wrapping, sticky modal footers, and control alignment.
+
+6. **Test & Edge-Case Auditor** *(on major feature slices)*:
+   - Audit *how* the slice was tested: verify populated DB `N-1 -> N` migration round-trips with explicit Go `PRAGMA foreign_key_check` assertions, negative ReBAC / `404`-concealment paths, multi-layer business invariants, and flag mocked-away assertions or test titles that don't actually exercise what they claim.
+
 ## 2. Consolidate & Triage Findings
 
-Collect all three reports and classify findings into:
+Collect all reviewer reports and classify findings into:
 - **Blockers (Must Fix Now)**: Security flaws, CSP/CSRF/tenant-isolation gaps, data-loss/race risks, broken 3-layer boundaries, or OpenAPI contract drift.
 - **Should Fix Before Next Slice**: API DX/UX inconsistencies, missing tests, or accessibility/offline-PWA gaps.
 - **Deferred / Follow-up Notes**: Minor polish or future-slice considerations.
