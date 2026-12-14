@@ -78,47 +78,9 @@
     gap: var(--space-2);
   }
 
-  .spotlight-search-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
+  .spotlight-search-field {
     flex: 1 1 auto;
     min-inline-size: 0;
-  }
-
-  .spotlight-search-icon {
-    position: absolute;
-    inset-inline-start: var(--space-4);
-    color: var(--color-text-secondary);
-    pointer-events: none;
-  }
-
-  .spotlight-search-wrap .field-control {
-    padding-inline: 2.75rem 2.75rem;
-
-    &::-webkit-search-cancel-button {
-      display: none;
-    }
-  }
-
-  .spotlight-search-clear {
-    position: absolute;
-    inset-inline-end: 0.125rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    border: 0;
-    border-radius: var(--radius-squircle-sm);
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-
-    &:hover {
-      background-color: var(--color-wash-hover);
-      color: var(--color-text);
-    }
   }
 
   .spotlight-status-line {

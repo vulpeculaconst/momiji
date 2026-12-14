@@ -7,7 +7,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcutPlatform } from "../../lib/shortcuts";
-import { Icon } from "../../ui";
+import { FormField, Icon } from "../../ui";
 
 const STROKE_BANDS = [
   { id: "1-8", range: "1–8", min: 1, max: 8 },
@@ -21,7 +21,6 @@ export function HomePage() {
   const platform = useShortcutPlatform();
 
   const headingId = useId();
-  const searchInputId = useId();
   const ledgerHeadingId = useId();
   const upcomingHeadingId = useId();
 
@@ -78,28 +77,25 @@ export function HomePage() {
           </div>
 
           <div className="home-search-block">
-            <search>
-              <form className="home-search-form" onSubmit={handleSubmit}>
-                <label className="visually-hidden" htmlFor={searchInputId}>
+            <form className="home-search-form" onSubmit={handleSubmit}>
+              <FormField as="search" className="home-search-field">
+                <FormField.Label className="visually-hidden">
                   {t("home.search.label")}
-                </label>
-                <div className="home-search-input-wrap">
-                  <Icon name="search" className="icon-sm home-search-icon" />
-                  <input
-                    id={searchInputId}
-                    type="search"
-                    className="field-control"
-                    placeholder={t("home.search.placeholder")}
-                    autoComplete="off"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn btn-primary">
-                  {t("home.search.submit")}
-                </button>
-              </form>
-            </search>
+                </FormField.Label>
+                <FormField.Input
+                  type="search"
+                  startIcon="search"
+                  placeholder={t("home.search.placeholder")}
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onClear={() => setQuery("")}
+                />
+              </FormField>
+              <button type="submit" className="btn btn-primary">
+                {t("home.search.submit")}
+              </button>
+            </form>
             <p className="home-search-hint">
               {t("home.search.shortcut_hint", { shortcut: shortcutHint })}
             </p>

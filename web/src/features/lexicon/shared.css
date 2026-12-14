@@ -1,4 +1,9 @@
 @layer components {
+  .lexicon-page {
+    display: grid;
+    gap: var(--space-5);
+  }
+
   .lexicon-workspace {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -106,58 +111,9 @@
     color: var(--color-text-muted);
   }
 
-  .lexicon-search-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .lexicon-search-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-inline-size: 0;
-  }
-
   .lexicon-scope-control {
     inline-size: 100%;
     grid-auto-columns: minmax(0, 1fr);
-  }
-
-  .lexicon-rail-note {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: 1.5;
-    color: var(--color-text-muted);
-  }
-
-  .lexicon-search-input {
-    padding-inline-end: 3rem;
-
-    &::-webkit-search-cancel-button {
-      display: none;
-    }
-  }
-
-  .lexicon-search-clear {
-    position: absolute;
-    inset-inline-end: 0.125rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    border: 0;
-    border-radius: var(--radius-squircle-sm);
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-
-    &:hover {
-      background-color: var(--color-wash-hover);
-      color: var(--color-text);
-    }
   }
 
   .lexicon-pill-grid {

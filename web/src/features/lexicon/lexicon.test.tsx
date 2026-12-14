@@ -555,14 +555,22 @@ describe("Lexicon Browser", () => {
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    await renderLexicon("/lexicon/kanji?jlpt=5");
+    await renderLexicon("/lexicon/kanji?q=water&jlpt=5");
+
+    // Search header and scope control remain visible outside the collapsed mobile <aside> drawer.
+    const filterAside = screen.getByRole("complementary", { name: "Filters" });
+    const searchInput = screen.getByLabelText("Search kanji");
+    const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
+    expect(filterAside.contains(searchInput)).toBe(false);
+    expect(filterAside.contains(scopeGroup)).toBe(false);
+    expect(searchInput).toHaveClass("field-has-start-icon");
 
     // Zero-match empty state with active filter.
     expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
-    // Mobile filter <details> drawer shows count badge.
+    // Mobile filter <details> drawer counts only rail filters (jlpt=5 -> 1, excluding header q).
     expect(screen.getByText("Filters (1)")).toBeInTheDocument();
 
-    // Clearing filters transitions to unsynced empty state with `momiji sync` code.
+    // Clearing filters clears both rail filters and search query, transitioning to unsynced empty state.
     const railClearBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(railClearBtn).toHaveTextContent("Clear");
     const emptyClearBtn = screen.getByRole("button", { name: "Clear all filters" });
@@ -571,6 +579,7 @@ describe("Lexicon Browser", () => {
       await screen.findByRole("heading", { name: "Lexicon not synced yet" }),
     ).toBeInTheDocument();
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
+    expect(screen.getByLabelText("Search kanji")).toHaveValue("");
   });
 
   it("renders KanjiDetailPage with unboxed readings, visible Readings heading, bottom Unicode colophon, phonetic link, and used-in preview", async () => {
@@ -1005,7 +1014,13 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon?strokes=1");
+    const { container } = await renderLexicon("/lexicon?strokes=1");
+
+    // LexiconAllPage uses a single-column workspace with no <aside> rail and inline strokes + Clear.
+    expect(container.querySelector(".lexicon-all-workspace")).toBeInTheDocument();
+    expect(container.querySelector("aside")).toBeNull();
+    expect(screen.getByLabelText("Exact strokes")).toHaveValue(1);
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
 
     expect(await screen.findByText("1 kanji · 1 radicals")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Kanji (1)" })).toBeInTheDocument();
@@ -1082,5 +1097,37 @@ describe("Lexicon Browser", () => {
       ).toBe(true);
     });
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon/radicals?sort=id");
+  });
+
+  it("scopes SearchSyntaxHelp examples accurately per route (omits meaning: on radicals and includes ja:sanzui)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    // Radicals route: shows ja:sanzui, omits meaning:"rising sun".
+    await renderLexicon("/lexicon/radicals");
+    await screen.findByText("Lexicon not synced yet");
+    fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
+    expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /meaning:"rising sun"/ })).not.toBeInTheDocument();
+
+    cleanup();
+
+    // Kanji route: shows meaning:"rising sun", omits ja:sanzui.
+    await renderLexicon("/lexicon/kanji");
+    await screen.findByText("Lexicon not synced yet");
+    fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
+    expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ja:sanzui/ })).not.toBeInTheDocument();
+
+    cleanup();
+
+    // All route: shows both meaning:"rising sun" and ja:sanzui.
+    await renderLexicon("/lexicon");
+    await screen.findByText("Lexicon not synced yet");
+    fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
+    expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
   });
 });

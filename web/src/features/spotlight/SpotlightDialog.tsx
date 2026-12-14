@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
-import { Icon } from "../../ui";
+import { FormField, Icon } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { FallenLeavesIllustration } from "../lexicon/components";
 import { appendSearchSnippet, SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
@@ -99,7 +99,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   const canAccessPersonal = Boolean(auth?.user && !auth.user.mustChangePassword);
 
   const titleId = useId();
-  const inputId = useId();
   const listboxId = useId();
   const kanjiGroupId = useId();
   const radicalsGroupId = useId();
@@ -476,57 +475,44 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
         </div>
 
         <div className="spotlight-dialog-body">
-          <search>
-            <label className="visually-hidden" htmlFor={inputId}>
-              {t("spotlight.input_label")}
-            </label>
-            <div className="spotlight-search-row">
-              <div className="spotlight-search-wrap">
-                <Icon name="search" className="icon-sm spotlight-search-icon" />
-                <input
-                  ref={inputRef}
-                  id={inputId}
-                  type="search"
-                  className="field-control"
-                  role="combobox"
-                  aria-expanded={open}
-                  aria-controls={listboxId}
-                  aria-autocomplete="list"
-                  aria-activedescendant={activeOption?.id}
-                  placeholder={t("spotlight.placeholder")}
-                  autoComplete="off"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setActiveIndex(0);
-                  }}
-                  onKeyDown={handleInputKeyDown}
-                />
-                {query.length > 0 && (
-                  <button
-                    type="button"
-                    className="spotlight-search-clear"
-                    aria-label={t("spotlight.clear_search")}
-                    onClick={() => {
-                      setQuery("");
-                      setDebouncedQuery("");
-                      setActiveIndex(0);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close" className="icon-sm" />
-                  </button>
-                )}
-              </div>
-              <SearchSyntaxHelp
-                scope="all"
-                align="end"
-                open={helpOpen}
-                onOpenChange={setHelpOpen}
-                onInsertExample={handleInsertExample}
+          <div className="spotlight-search-row">
+            <FormField as="search" className="spotlight-search-field">
+              <FormField.Label className="visually-hidden">
+                {t("spotlight.input_label")}
+              </FormField.Label>
+              <FormField.Input
+                ref={inputRef}
+                type="search"
+                startIcon="search"
+                role="combobox"
+                aria-expanded={open}
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeOption?.id}
+                placeholder={t("spotlight.placeholder")}
+                autoComplete="off"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveIndex(0);
+                }}
+                onClear={() => {
+                  setQuery("");
+                  setDebouncedQuery("");
+                  setActiveIndex(0);
+                }}
+                clearLabel={t("spotlight.clear_search")}
+                onKeyDown={handleInputKeyDown}
               />
-            </div>
-          </search>
+            </FormField>
+            <SearchSyntaxHelp
+              scope="all"
+              align="end"
+              open={helpOpen}
+              onOpenChange={setHelpOpen}
+              onInsertExample={handleInsertExample}
+            />
+          </div>
 
           {isLoading && <p className="spotlight-status-line">{t("spotlight.loading")}</p>}
 

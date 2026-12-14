@@ -1,0 +1,56 @@
+@layer components {
+  .lexicon-search-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    padding-block-end: var(--space-4);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .lexicon-command-search {
+    flex: 1 1 20rem;
+    min-inline-size: 0;
+  }
+
+  .lexicon-command-search-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .lexicon-command-search-field {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .lexicon-search-header-scope {
+    flex: 0 0 auto;
+    min-inline-size: 0;
+  }
+
+  .lexicon-search-header-scope .lexicon-rail-group {
+    gap: 0;
+  }
+
+  .lexicon-search-header-scope .lexicon-field-label {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 55.999rem) {
+    .lexicon-command-search,
+    .lexicon-search-header-scope {
+      flex: 1 1 100%;
+    }
+  }
+}

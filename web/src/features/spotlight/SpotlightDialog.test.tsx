@@ -262,6 +262,10 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
     const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    expect(combobox).toHaveClass("field-control", "field-has-start-icon");
+    expect(
+      combobox.closest(".field-clear-wrap")?.querySelector("svg.field-affix-icon--start"),
+    ).toBeInTheDocument();
 
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "zzzzzz" } });
@@ -277,6 +281,7 @@ describe("SpotlightDialog", () => {
 
     // Clear query, open SearchSyntaxHelp, press Escape to close only help popover (not Spotlight).
     fireEvent.click(within(dialog).getByRole("button", { name: "Clear search" }));
+    expect(document.activeElement).toBe(combobox);
     const helpBtn = within(dialog).getByRole("button", { name: "Search syntax and romaji help" });
     fireEvent.click(helpBtn);
     expect(within(dialog).getByRole("heading", { name: "Search Syntax & Romaji" })).toBeVisible();

@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon } from "../Icon/Icon";
+import { Icon, type IconName } from "../Icon/Icon";
 
 export type FormFieldElement = "div" | "search";
 
@@ -47,6 +47,8 @@ export type FormFieldLabelProps = LabelHTMLAttributes<HTMLLabelElement>;
 
 export interface FormFieldInputProps extends InputHTMLAttributes<HTMLInputElement> {
   ref?: Ref<HTMLInputElement>;
+  startIcon?: IconName;
+  endIcon?: IconName;
   onClear?: () => void;
   clearLabel?: string;
   showClear?: boolean;
@@ -100,7 +102,7 @@ function useMergedRef<T>(externalRef: Ref<T> | undefined) {
 
 function buildControlClassName(
   className: string | undefined,
-  extraClass: string | undefined,
+  ...extraClasses: Array<string | false | undefined>
 ): string {
   const tokens = className ? className.trim().split(/\s+/).filter(Boolean) : [];
   const classes: string[] = [];
@@ -108,8 +110,10 @@ function buildControlClassName(
     classes.push("field-control");
   }
   classes.push(...tokens);
-  if (extraClass && !tokens.includes(extraClass)) {
-    classes.push(extraClass);
+  for (const extraClass of extraClasses) {
+    if (extraClass && !tokens.includes(extraClass) && !classes.includes(extraClass)) {
+      classes.push(extraClass);
+    }
   }
   return classes.join(" ");
 }
@@ -155,6 +159,8 @@ function FormFieldInput({
   className,
   disabled,
   ref: externalRef,
+  startIcon,
+  endIcon,
   onClear,
   clearLabel,
   showClear,
@@ -170,6 +176,8 @@ function FormFieldInput({
   const shouldShowClear = Boolean(
     onClear && (showClear ?? (typeof rest.value === "string" && rest.value.length > 0)),
   );
+  const shouldShowEndIcon = Boolean(endIcon && !shouldShowClear);
+  const hasAffixWrapper = Boolean(onClear || startIcon || endIcon);
   const resolvedClearLabel = clearLabel ?? t("actions.clear", "Clear");
 
   const inputElement = (
@@ -178,6 +186,8 @@ function FormFieldInput({
       id={id ?? ctx.inputId}
       className={buildControlClassName(
         className,
+        startIcon ? "field-has-start-icon" : undefined,
+        shouldShowEndIcon ? "field-has-end-icon" : undefined,
         shouldShowClear ? "field-clear-input" : undefined,
       )}
       disabled={resolvedDisabled}
@@ -187,13 +197,19 @@ function FormFieldInput({
     />
   );
 
-  if (!onClear) {
+  if (!hasAffixWrapper) {
     return inputElement;
   }
 
   return (
     <div className="field-clear-wrap">
+      {startIcon && (
+        <Icon name={startIcon} className="icon-sm field-affix-icon field-affix-icon--start" />
+      )}
       {inputElement}
+      {shouldShowEndIcon && endIcon && (
+        <Icon name={endIcon} className="icon-sm field-affix-icon field-affix-icon--end" />
+      )}
       {shouldShowClear && (
         <ClearFieldButton
           label={resolvedClearLabel}
@@ -202,7 +218,7 @@ function FormFieldInput({
             if (resolvedDisabled) {
               return;
             }
-            onClear();
+            onClear?.();
             localRef.current?.focus();
           }}
         />

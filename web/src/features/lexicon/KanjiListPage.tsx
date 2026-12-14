@@ -30,8 +30,8 @@ import {
   LexiconUnsyncedEmpty,
   ViewModeToggle,
 } from "./components";
-import { LexiconScopeControl } from "./LexiconScopeControl";
-import { appendSearchSnippet, SearchSyntaxHelp } from "./SearchSyntaxHelp";
+import { LexiconSearchHeader } from "./LexiconSearchHeader";
+import { appendSearchSnippet } from "./SearchSyntaxHelp";
 import {
   getRikushoIconName,
   LEXICON_PAGE_SIZE,
@@ -68,6 +68,7 @@ export function KanjiListPage() {
   const filters = useMemo(() => parseKanjiFilters(searchParams), [searchParams]);
   const activeCount = useMemo(() => countActiveKanjiFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryKanjiFilters(filters), [filters]);
+  const railFilterCount = secondaryCount + (filters.jlpt !== undefined ? 1 : 0);
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -199,81 +200,48 @@ export function KanjiListPage() {
   }
 
   return (
-    <section className="lexicon-workspace" aria-label={t("tabs.kanji")}>
+    <section className="lexicon-page" aria-label={t("tabs.kanji")}>
       <h1 className="visually-hidden">{t("meta.title_kanji")}</h1>
 
-      <aside aria-label={t("filters.heading")}>
-        <details
-          className="lexicon-rail-details"
-          open={railState.isOpen}
-          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
-        >
-          <summary className="lexicon-rail-summary">
-            <span className="lexicon-rail-summary-left">
-              <Icon name="sliders" className="icon-sm" />
-              <span>
-                {activeCount > 0
-                  ? t("filters.open_drawer_count", { count: activeCount })
-                  : t("filters.open_drawer")}
+      <LexiconSearchHeader
+        scope="kanji"
+        inputId="kanji-filter-q"
+        label={t("filters.search_kanji_label")}
+        placeholder={t("filters.search_kanji_placeholder")}
+        clearLabel={t("filters.remove_pill", { label: t("filters.search_kanji_label") })}
+        value={search.inputValue}
+        inputRef={searchInputRef}
+        onChange={search.handleChange}
+        onSubmit={() => search.commitNow(search.inputValue)}
+        onClear={search.clear}
+        onCompositionStart={search.handleCompositionStart}
+        onCompositionEnd={search.handleCompositionEnd}
+        onInsertExample={handleInsertExample}
+      />
+
+      <div className="lexicon-workspace">
+        <aside aria-label={t("filters.heading")}>
+          <details
+            className="lexicon-rail-details"
+            open={railState.isOpen}
+            onToggle={(event) => railState.setOpen(event.currentTarget.open)}
+          >
+            <summary className="lexicon-rail-summary">
+              <span className="lexicon-rail-summary-left">
+                <Icon name="sliders" className="icon-sm" />
+                <span>
+                  {railFilterCount > 0
+                    ? t("filters.open_drawer_count", { count: railFilterCount })
+                    : t("filters.open_drawer")}
+                </span>
               </span>
-            </span>
-            <span className="lexicon-rail-summary-right">
-              {activeCount > 0 && <span className="badge">{activeCount}</span>}
-              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
-            </span>
-          </summary>
+              <span className="lexicon-rail-summary-right">
+                {railFilterCount > 0 && <span className="badge">{railFilterCount}</span>}
+                <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
+              </span>
+            </summary>
 
-          <search>
-            <form
-              className="lexicon-rail-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                search.commitNow(search.inputValue);
-              }}
-            >
-              <div className="lexicon-rail-group">
-                <label className="lexicon-field-label" htmlFor="kanji-filter-q">
-                  {t("filters.search_kanji_label")}
-                </label>
-                <div className="lexicon-search-row">
-                  <div className="lexicon-search-wrap">
-                    <input
-                      ref={searchInputRef}
-                      id="kanji-filter-q"
-                      className="field-control lexicon-search-input"
-                      type="search"
-                      placeholder={t("filters.search_kanji_placeholder")}
-                      autoComplete="off"
-                      value={search.inputValue}
-                      onChange={(event) => search.handleChange(event.target.value)}
-                      onCompositionStart={search.handleCompositionStart}
-                      onCompositionEnd={(event) =>
-                        search.handleCompositionEnd(event.currentTarget.value)
-                      }
-                    />
-                    {search.inputValue.length > 0 && (
-                      <button
-                        type="button"
-                        className="lexicon-search-clear"
-                        aria-label={t("filters.remove_pill", {
-                          label: t("filters.search_kanji_label"),
-                        })}
-                        onClick={search.clear}
-                      >
-                        <Icon name="close" className="icon-sm" />
-                      </button>
-                    )}
-                  </div>
-                  <SearchSyntaxHelp
-                    scope="kanji"
-                    align="end"
-                    onInsertExample={handleInsertExample}
-                  />
-                </div>
-              </div>
-
-              <LexiconScopeControl value="kanji" />
-
+            <div className="lexicon-rail-form">
               <fieldset className="lexicon-fieldset">
                 <legend className="lexicon-field-label">{t("filters.jlpt_label")}</legend>
                 <div className="lexicon-pill-grid">
@@ -400,76 +368,81 @@ export function KanjiListPage() {
               >
                 {t("filters.clear")}
               </button>
-            </form>
-          </search>
-        </details>
-      </aside>
+            </div>
+          </details>
+        </aside>
 
-      <div className="lexicon-main-col">
-        <div className="lexicon-toolbar">
-          <p className="lexicon-results-summary" aria-live="polite">
-            {kanjiQuery.isPending
-              ? t("pagination.loading")
-              : t("pagination.showing", { shown: items.length, total })}
-          </p>
+        <div className="lexicon-main-col">
+          <div className="lexicon-toolbar">
+            <p className="lexicon-results-summary" aria-live="polite">
+              {kanjiQuery.isPending
+                ? t("pagination.loading")
+                : t("pagination.showing", { shown: items.length, total })}
+            </p>
 
-          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
-        </div>
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
 
-        {crossFilterPills.length > 0 && (
-          <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
-            {crossFilterPills.map((pill) => (
+          {crossFilterPills.length > 0 && (
+            <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
+              {crossFilterPills.map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  className="cross-filter-pill"
+                  aria-label={t("filters.remove_pill", { label: pill.label })}
+                  onClick={pill.onClear}
+                >
+                  <span>{pill.label}</span>
+                  <Icon name="close" className="icon-sm" />
+                </button>
+              ))}
+            </section>
+          )}
+
+          {kanjiQuery.isError && (
+            <section className="lexicon-empty-state" role="alert">
+              <p>{errorMessage}</p>
               <button
-                key={pill.key}
                 type="button"
-                className="cross-filter-pill"
-                aria-label={t("filters.remove_pill", { label: pill.label })}
-                onClick={pill.onClear}
+                className="btn btn-secondary"
+                onClick={() => void kanjiQuery.refetch()}
               >
-                <span>{pill.label}</span>
-                <Icon name="close" className="icon-sm" />
+                {t("pagination.retry")}
               </button>
+            </section>
+          )}
+
+          {!kanjiQuery.isPending &&
+            !kanjiQuery.isError &&
+            items.length === 0 &&
+            (activeCount === 0 && total === 0 ? (
+              <LexiconUnsyncedEmpty />
+            ) : (
+              <LexiconNoMatchesEmpty
+                title={t("empty.no_kanji_matches_title")}
+                body={t("empty.no_kanji_matches_body")}
+                onClearFilters={clearAllFilters}
+              />
             ))}
-          </section>
-        )}
 
-        {kanjiQuery.isError && (
-          <section className="lexicon-empty-state" role="alert">
-            <p>{errorMessage}</p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void kanjiQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          </section>
-        )}
-
-        {!kanjiQuery.isPending &&
-          !kanjiQuery.isError &&
-          items.length === 0 &&
-          (activeCount === 0 && total === 0 ? (
-            <LexiconUnsyncedEmpty />
-          ) : (
-            <LexiconNoMatchesEmpty
-              title={t("empty.no_kanji_matches_title")}
-              body={t("empty.no_kanji_matches_body")}
-              onClearFilters={clearAllFilters}
+          {items.length > 0 && (
+            <KanjiResultList
+              items={items}
+              viewMode={viewMode}
+              locale={locale}
+              badgeMap={badgeMap}
             />
-          ))}
+          )}
 
-        {items.length > 0 && (
-          <KanjiResultList items={items} viewMode={viewMode} locale={locale} badgeMap={badgeMap} />
-        )}
-
-        <LexiconPagination
-          hasNextPage={Boolean(kanjiQuery.hasNextPage)}
-          isFetchingNextPage={kanjiQuery.isFetchingNextPage}
-          total={total}
-          shown={items.length}
-          onLoadMore={() => void kanjiQuery.fetchNextPage()}
-        />
+          <LexiconPagination
+            hasNextPage={Boolean(kanjiQuery.hasNextPage)}
+            isFetchingNextPage={kanjiQuery.isFetchingNextPage}
+            total={total}
+            shown={items.length}
+            onLoadMore={() => void kanjiQuery.fetchNextPage()}
+          />
+        </div>
       </div>
     </section>
   );

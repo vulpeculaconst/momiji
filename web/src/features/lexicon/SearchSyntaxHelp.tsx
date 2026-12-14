@@ -28,7 +28,13 @@ const SYNTAX_EXAMPLES: readonly SyntaxExample[] = [
     id: "meaning",
     labelKey: "search_help.examples.meaning",
     snippet: 'meaning:"rising sun"',
-    scopes: ["all", "kanji", "radicals"],
+    scopes: ["all", "kanji"],
+  },
+  {
+    id: "ja",
+    labelKey: "search_help.examples.ja",
+    snippet: "ja:sanzui",
+    scopes: ["all", "radicals"],
   },
   {
     id: "mnemonic",

@@ -70,6 +70,24 @@ function ClearableTextareaHarness() {
   );
 }
 
+function AffixClearHarness() {
+  const [value, setValue] = useState("");
+  return (
+    <FormField>
+      <FormField.Label>Lookup</FormField.Label>
+      <FormField.Input
+        type="search"
+        startIcon="search"
+        endIcon="help-circle"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onClear={() => setValue("")}
+        clearLabel="Clear lookup"
+      />
+    </FormField>
+  );
+}
+
 describe("FormField", () => {
   afterEach(() => {
     cleanup();
@@ -258,5 +276,57 @@ describe("FormField", () => {
     // Callback + object ref forwarding on Textarea.
     expect(textareaObjRef.current).toBeInstanceOf(HTMLTextAreaElement);
     expect(callbackTextarea).toBe(textareaObjRef.current);
+  });
+
+  it("renders startIcon and endIcon affixes inside .field-clear-wrap without colliding with onClear", async () => {
+    const { container } = await renderWithI18n(
+      <>
+        <FormField>
+          <FormField.Label>Start Only</FormField.Label>
+          <FormField.Input startIcon="search" />
+        </FormField>
+        <FormField>
+          <FormField.Label>End Only</FormField.Label>
+          <FormField.Input type="search" endIcon="key" />
+        </FormField>
+        <AffixClearHarness />
+      </>,
+    );
+
+    const startOnlyInput = screen.getByLabelText("Start Only");
+    const startOnlyWrap = startOnlyInput.closest(".field-clear-wrap") as HTMLElement;
+    expect(startOnlyWrap).toBeInTheDocument();
+    expect(startOnlyInput).toHaveClass("field-has-start-icon");
+    expect(startOnlyInput).not.toHaveClass("field-has-end-icon");
+    expect(startOnlyWrap.querySelector("svg.field-affix-icon--start")).toBeInTheDocument();
+
+    const endOnlyInput = screen.getByLabelText("End Only");
+    const endOnlyWrap = endOnlyInput.closest(".field-clear-wrap") as HTMLElement;
+    expect(endOnlyWrap).toBeInTheDocument();
+    expect(endOnlyInput).toHaveClass("field-has-end-icon");
+    expect(endOnlyInput).not.toHaveClass("field-has-start-icon");
+    expect(endOnlyWrap.querySelector("svg.field-affix-icon--end")).toBeInTheDocument();
+
+    const lookupInput = screen.getByLabelText("Lookup");
+    const lookupWrap = lookupInput.closest(".field-clear-wrap") as HTMLElement;
+    expect(lookupWrap.querySelector("svg.field-affix-icon--start")).toBeInTheDocument();
+    expect(lookupWrap.querySelector("svg.field-affix-icon--end")).toBeInTheDocument();
+    expect(lookupInput).toHaveClass("field-has-start-icon", "field-has-end-icon");
+    expect(lookupInput).not.toHaveClass("field-clear-input");
+    expect(screen.queryByRole("button", { name: "Clear lookup" })).not.toBeInTheDocument();
+
+    // Non-empty value replaces endIcon with clear button while keeping startIcon.
+    fireEvent.change(lookupInput, { target: { value: "mizu" } });
+    expect(lookupWrap.querySelector("svg.field-affix-icon--start")).toBeInTheDocument();
+    expect(lookupWrap.querySelector("svg.field-affix-icon--end")).not.toBeInTheDocument();
+    expect(lookupInput).toHaveClass("field-has-start-icon", "field-clear-input");
+    expect(lookupInput).not.toHaveClass("field-has-end-icon");
+
+    const clearBtn = screen.getByRole("button", { name: "Clear lookup" });
+    fireEvent.click(clearBtn);
+    expect(lookupInput).toHaveValue("");
+    expect(lookupInput).toHaveFocus();
+    expect(lookupWrap.querySelector("svg.field-affix-icon--end")).toBeInTheDocument();
+    expect(container.querySelectorAll(".field-clear-wrap")).toHaveLength(3);
   });
 });

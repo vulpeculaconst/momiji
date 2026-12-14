@@ -23,8 +23,8 @@ import {
   RadicalResultList,
   ViewModeToggle,
 } from "./components";
-import { LexiconScopeControl } from "./LexiconScopeControl";
-import { appendSearchSnippet, SearchSyntaxHelp } from "./SearchSyntaxHelp";
+import { LexiconSearchHeader } from "./LexiconSearchHeader";
+import { appendSearchSnippet } from "./SearchSyntaxHelp";
 import {
   useCurrentLocale,
   useDebouncedSearch,
@@ -32,7 +32,6 @@ import {
   useLexiconErrorMessage,
   useLexiconViewMode,
   usePositionLabel,
-  useRailDetailsState,
 } from "./shared";
 
 const ALL_SECTION_PAGE_SIZE = 12;
@@ -83,7 +82,6 @@ export function LexiconAllPage() {
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useLexiconViewMode();
-  const railState = useRailDetailsState();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -214,108 +212,24 @@ export function LexiconAllPage() {
   const radicalsFilterHref = useMemo(() => buildRadicalsScopeHref(filters), [filters]);
 
   return (
-    <section className="lexicon-workspace" aria-label={t("tabs.all")}>
+    <section className="lexicon-all-workspace" aria-label={t("tabs.all")}>
       <h1 className="visually-hidden">{t("all.heading")}</h1>
 
-      <aside aria-label={t("filters.heading")}>
-        <details
-          className="lexicon-rail-details"
-          open={railState.isOpen}
-          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
-        >
-          <summary className="lexicon-rail-summary">
-            <span className="lexicon-rail-summary-left">
-              <Icon name="sliders" className="icon-sm" />
-              <span>
-                {activeCount > 0
-                  ? t("filters.open_drawer_count", { count: activeCount })
-                  : t("filters.open_drawer")}
-              </span>
-            </span>
-            <span className="lexicon-rail-summary-right">
-              {activeCount > 0 && <span className="badge">{activeCount}</span>}
-              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
-            </span>
-          </summary>
-
-          <search>
-            <form
-              className="lexicon-rail-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                search.commitNow(search.inputValue);
-              }}
-            >
-              <div className="lexicon-rail-group">
-                <label className="lexicon-field-label" htmlFor="all-filter-q">
-                  {t("filters.search_all_label")}
-                </label>
-                <div className="lexicon-search-row">
-                  <div className="lexicon-search-wrap">
-                    <input
-                      ref={searchInputRef}
-                      id="all-filter-q"
-                      className="field-control lexicon-search-input"
-                      type="search"
-                      placeholder={t("filters.search_all_placeholder")}
-                      autoComplete="off"
-                      value={search.inputValue}
-                      onChange={(event) => search.handleChange(event.target.value)}
-                      onCompositionStart={search.handleCompositionStart}
-                      onCompositionEnd={(event) =>
-                        search.handleCompositionEnd(event.currentTarget.value)
-                      }
-                    />
-                    {search.inputValue.length > 0 && (
-                      <button
-                        type="button"
-                        className="lexicon-search-clear"
-                        aria-label={t("filters.remove_pill", {
-                          label: t("filters.search_all_label"),
-                        })}
-                        onClick={search.clear}
-                      >
-                        <Icon name="close" className="icon-sm" />
-                      </button>
-                    )}
-                  </div>
-                  <SearchSyntaxHelp scope="all" align="end" onInsertExample={handleInsertExample} />
-                </div>
-              </div>
-
-              <LexiconScopeControl value="all" />
-
-              <div className="lexicon-rail-group">
-                <label className="lexicon-field-label" htmlFor="all-filter-strokes">
-                  {t("filters.exact_strokes_label")}
-                </label>
-                <input
-                  id="all-filter-strokes"
-                  className="field-control"
-                  type="number"
-                  min={1}
-                  max={64}
-                  inputMode="numeric"
-                  value={strokesDraft}
-                  onChange={(event) => handleStrokesChange(event.target.value)}
-                />
-              </div>
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label={t("filters.clear_all")}
-                disabled={activeCount === 0}
-                onClick={clearAllFilters}
-              >
-                {t("filters.clear")}
-              </button>
-
-              <p className="lexicon-rail-note">{t("filters.specialized_note")}</p>
-            </form>
-          </search>
-        </details>
-      </aside>
+      <LexiconSearchHeader
+        scope="all"
+        inputId="all-filter-q"
+        label={t("filters.search_all_label")}
+        placeholder={t("filters.search_all_placeholder")}
+        clearLabel={t("filters.remove_pill", { label: t("filters.search_all_label") })}
+        value={search.inputValue}
+        inputRef={searchInputRef}
+        onChange={search.handleChange}
+        onSubmit={() => search.commitNow(search.inputValue)}
+        onClear={search.clear}
+        onCompositionStart={search.handleCompositionStart}
+        onCompositionEnd={search.handleCompositionEnd}
+        onInsertExample={handleInsertExample}
+      />
 
       <div className="lexicon-main-col">
         <div className="lexicon-toolbar">
@@ -325,7 +239,36 @@ export function LexiconAllPage() {
               : t("all.total_summary", { kanji: kanjiTotal, radicals: radicalsTotal })}
           </p>
 
-          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          <div className="lexicon-all-toolbar-actions">
+            <div className="lexicon-all-strokes-filter">
+              <label className="lexicon-all-strokes-label" htmlFor="all-filter-strokes">
+                {t("filters.exact_strokes_label")}
+              </label>
+              <input
+                id="all-filter-strokes"
+                className="field-control lexicon-all-strokes-input"
+                type="number"
+                min={1}
+                max={64}
+                inputMode="numeric"
+                value={strokesDraft}
+                onChange={(event) => handleStrokesChange(event.target.value)}
+              />
+            </div>
+
+            {activeCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-label={t("filters.clear_all")}
+                onClick={clearAllFilters}
+              >
+                {t("filters.clear")}
+              </button>
+            )}
+
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
         </div>
 
         {hasError && (

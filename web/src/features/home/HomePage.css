@@ -35,22 +35,9 @@
     align-items: stretch;
   }
 
-  .home-search-input-wrap {
-    position: relative;
+  .home-search-field {
     flex: 1 1 16rem;
-    display: flex;
-    align-items: center;
-  }
-
-  .home-search-icon {
-    position: absolute;
-    inset-inline-start: var(--space-4);
-    color: var(--color-text-secondary);
-    pointer-events: none;
-  }
-
-  .home-search-input-wrap .field-control {
-    padding-inline-start: 2.75rem;
+    min-inline-size: 0;
   }
 
   .home-search-hint {

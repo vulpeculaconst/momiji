@@ -120,6 +120,7 @@
       "on": "On'yomi reading",
       "kun": "Kun'yomi reading",
       "meaning": "Exact meaning",
+      "ja": "Japanese radical name",
       "mnemonic": "Mnemonic text",
       "jlpt": "JLPT level",
       "strokes": "Stroke range",

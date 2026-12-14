@@ -29,8 +29,8 @@ import {
   RadicalResultList,
   ViewModeToggle,
 } from "./components";
-import { LexiconScopeControl } from "./LexiconScopeControl";
-import { appendSearchSnippet, SearchSyntaxHelp } from "./SearchSyntaxHelp";
+import { LexiconSearchHeader } from "./LexiconSearchHeader";
+import { appendSearchSnippet } from "./SearchSyntaxHelp";
 import {
   getPositionIconName,
   LEXICON_PAGE_SIZE,
@@ -77,6 +77,10 @@ export function RadicalsListPage() {
   const filters = useMemo(() => parseRadicalFilters(searchParams), [searchParams]);
   const activeCount = useMemo(() => countActiveRadicalFilters(filters), [filters]);
   const secondaryCount = useMemo(() => countSecondaryRadicalFilters(filters), [filters]);
+  const railFilterCount =
+    secondaryCount +
+    (filters.kangxiOnly === true ? 1 : 0) +
+    (filters.strokes !== undefined ? 1 : 0);
 
   const [moreOpen, setMoreOpen] = useState<boolean>(() => secondaryCount > 0);
   useEffect(() => {
@@ -205,81 +209,48 @@ export function RadicalsListPage() {
   };
 
   return (
-    <section className="lexicon-workspace" aria-label={t("tabs.radicals")}>
+    <section className="lexicon-page" aria-label={t("tabs.radicals")}>
       <h1 className="visually-hidden">{t("meta.title_radicals")}</h1>
 
-      <aside aria-label={t("filters.heading")}>
-        <details
-          className="lexicon-rail-details"
-          open={railState.isOpen}
-          onToggle={(event) => railState.setOpen(event.currentTarget.open)}
-        >
-          <summary className="lexicon-rail-summary">
-            <span className="lexicon-rail-summary-left">
-              <Icon name="sliders" className="icon-sm" />
-              <span>
-                {activeCount > 0
-                  ? t("filters.open_drawer_count", { count: activeCount })
-                  : t("filters.open_drawer")}
+      <LexiconSearchHeader
+        scope="radicals"
+        inputId="radical-filter-q"
+        label={t("filters.search_radicals_label")}
+        placeholder={t("filters.search_radicals_placeholder")}
+        clearLabel={t("filters.remove_pill", { label: t("filters.search_radicals_label") })}
+        value={search.inputValue}
+        inputRef={searchInputRef}
+        onChange={search.handleChange}
+        onSubmit={() => search.commitNow(search.inputValue)}
+        onClear={search.clear}
+        onCompositionStart={search.handleCompositionStart}
+        onCompositionEnd={search.handleCompositionEnd}
+        onInsertExample={handleInsertExample}
+      />
+
+      <div className="lexicon-workspace">
+        <aside aria-label={t("filters.heading")}>
+          <details
+            className="lexicon-rail-details"
+            open={railState.isOpen}
+            onToggle={(event) => railState.setOpen(event.currentTarget.open)}
+          >
+            <summary className="lexicon-rail-summary">
+              <span className="lexicon-rail-summary-left">
+                <Icon name="sliders" className="icon-sm" />
+                <span>
+                  {railFilterCount > 0
+                    ? t("filters.open_drawer_count", { count: railFilterCount })
+                    : t("filters.open_drawer")}
+                </span>
               </span>
-            </span>
-            <span className="lexicon-rail-summary-right">
-              {activeCount > 0 && <span className="badge">{activeCount}</span>}
-              <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
-            </span>
-          </summary>
+              <span className="lexicon-rail-summary-right">
+                {railFilterCount > 0 && <span className="badge">{railFilterCount}</span>}
+                <Icon name="chevron-down" className="icon-sm lexicon-rail-chevron" />
+              </span>
+            </summary>
 
-          <search>
-            <form
-              className="lexicon-rail-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                search.commitNow(search.inputValue);
-              }}
-            >
-              <div className="lexicon-rail-group">
-                <label className="lexicon-field-label" htmlFor="radical-filter-q">
-                  {t("filters.search_radicals_label")}
-                </label>
-                <div className="lexicon-search-row">
-                  <div className="lexicon-search-wrap">
-                    <input
-                      ref={searchInputRef}
-                      id="radical-filter-q"
-                      className="field-control lexicon-search-input"
-                      type="search"
-                      placeholder={t("filters.search_radicals_placeholder")}
-                      autoComplete="off"
-                      value={search.inputValue}
-                      onChange={(event) => search.handleChange(event.target.value)}
-                      onCompositionStart={search.handleCompositionStart}
-                      onCompositionEnd={(event) =>
-                        search.handleCompositionEnd(event.currentTarget.value)
-                      }
-                    />
-                    {search.inputValue.length > 0 && (
-                      <button
-                        type="button"
-                        className="lexicon-search-clear"
-                        aria-label={t("filters.remove_pill", {
-                          label: t("filters.search_radicals_label"),
-                        })}
-                        onClick={search.clear}
-                      >
-                        <Icon name="close" className="icon-sm" />
-                      </button>
-                    )}
-                  </div>
-                  <SearchSyntaxHelp
-                    scope="radicals"
-                    align="end"
-                    onInsertExample={handleInsertExample}
-                  />
-                </div>
-              </div>
-
-              <LexiconScopeControl value="radicals" />
-
+            <div className="lexicon-rail-form">
               <label className="check-row">
                 <input
                   type="checkbox"
@@ -384,84 +355,84 @@ export function RadicalsListPage() {
               >
                 {t("filters.clear")}
               </button>
-            </form>
-          </search>
-        </details>
-      </aside>
+            </div>
+          </details>
+        </aside>
 
-      <div className="lexicon-main-col">
-        <div className="lexicon-toolbar">
-          <p className="lexicon-results-summary" aria-live="polite">
-            {radicalsQuery.isPending
-              ? t("pagination.loading")
-              : t("pagination.showing", { shown: items.length, total })}
-          </p>
+        <div className="lexicon-main-col">
+          <div className="lexicon-toolbar">
+            <p className="lexicon-results-summary" aria-live="polite">
+              {radicalsQuery.isPending
+                ? t("pagination.loading")
+                : t("pagination.showing", { shown: items.length, total })}
+            </p>
 
-          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
-        </div>
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
 
-        {filters.canonicalRadicalId && canonicalLabel && (
-          <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
-            {(() => {
-              const pillLabel = t("cross_filter.canonical_radical", { label: canonicalLabel });
-              return (
-                <button
-                  type="button"
-                  className="cross-filter-pill"
-                  aria-label={t("filters.remove_pill", { label: pillLabel })}
-                  onClick={() => updateFilters({ ...filters, canonicalRadicalId: undefined })}
-                >
-                  <span>{pillLabel}</span>
-                  <Icon name="close" className="icon-sm" />
-                </button>
-              );
-            })()}
-          </section>
-        )}
+          {filters.canonicalRadicalId && canonicalLabel && (
+            <section className="lexicon-active-strip" aria-label={t("filters.active_label")}>
+              {(() => {
+                const pillLabel = t("cross_filter.canonical_radical", { label: canonicalLabel });
+                return (
+                  <button
+                    type="button"
+                    className="cross-filter-pill"
+                    aria-label={t("filters.remove_pill", { label: pillLabel })}
+                    onClick={() => updateFilters({ ...filters, canonicalRadicalId: undefined })}
+                  >
+                    <span>{pillLabel}</span>
+                    <Icon name="close" className="icon-sm" />
+                  </button>
+                );
+              })()}
+            </section>
+          )}
 
-        {radicalsQuery.isError && (
-          <section className="lexicon-empty-state" role="alert">
-            <p>{errorMessage}</p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void radicalsQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          </section>
-        )}
+          {radicalsQuery.isError && (
+            <section className="lexicon-empty-state" role="alert">
+              <p>{errorMessage}</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void radicalsQuery.refetch()}
+              >
+                {t("pagination.retry")}
+              </button>
+            </section>
+          )}
 
-        {!radicalsQuery.isPending &&
-          !radicalsQuery.isError &&
-          items.length === 0 &&
-          (activeCount === 0 && total === 0 ? (
-            <LexiconUnsyncedEmpty />
-          ) : (
-            <LexiconNoMatchesEmpty
-              title={t("empty.no_radical_matches_title")}
-              body={t("empty.no_radical_matches_body")}
-              onClearFilters={clearAllFilters}
+          {!radicalsQuery.isPending &&
+            !radicalsQuery.isError &&
+            items.length === 0 &&
+            (activeCount === 0 && total === 0 ? (
+              <LexiconUnsyncedEmpty />
+            ) : (
+              <LexiconNoMatchesEmpty
+                title={t("empty.no_radical_matches_title")}
+                body={t("empty.no_radical_matches_body")}
+                onClearFilters={clearAllFilters}
+              />
+            ))}
+
+          {items.length > 0 && (
+            <RadicalResultList
+              items={items}
+              viewMode={viewMode}
+              locale={locale}
+              badgeMap={badgeMap}
+              formatPosition={formatPosition}
             />
-          ))}
+          )}
 
-        {items.length > 0 && (
-          <RadicalResultList
-            items={items}
-            viewMode={viewMode}
-            locale={locale}
-            badgeMap={badgeMap}
-            formatPosition={formatPosition}
+          <LexiconPagination
+            hasNextPage={Boolean(radicalsQuery.hasNextPage)}
+            isFetchingNextPage={radicalsQuery.isFetchingNextPage}
+            total={total}
+            shown={items.length}
+            onLoadMore={() => void radicalsQuery.fetchNextPage()}
           />
-        )}
-
-        <LexiconPagination
-          hasNextPage={Boolean(radicalsQuery.hasNextPage)}
-          isFetchingNextPage={radicalsQuery.isFetchingNextPage}
-          total={total}
-          shown={items.length}
-          onLoadMore={() => void radicalsQuery.fetchNextPage()}
-        />
+        </div>
       </div>
     </section>
   );

@@ -27,9 +27,46 @@
     align-items: stretch;
   }
 
+  .field-has-start-icon {
+    padding-inline-start: 2.75rem;
+  }
+
+  .field-has-end-icon {
+    padding-inline-end: 2.75rem;
+  }
+
   .field-clear-input,
   .field-clear-textarea {
     padding-inline-end: 3rem;
+  }
+
+  .field-clear-input,
+  .field-has-end-icon {
+    &::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+      display: none;
+    }
+  }
+
+  .field-affix-icon {
+    position: absolute;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-secondary);
+    pointer-events: none;
+  }
+
+  .field-affix-icon--start {
+    inset-inline-start: var(--space-4);
+  }
+
+  .field-affix-icon--end {
+    inset-inline-end: var(--space-4);
+  }
+
+  .field-clear-wrap:has(> input:disabled) .field-affix-icon {
+    color: var(--color-text-muted);
   }
 
   .field-clear-btn {
