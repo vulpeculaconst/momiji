@@ -334,6 +334,13 @@ func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
 		t.Fatalf("AddItems on root = (%+v, %v), want 1 added", res, err)
 	}
 
+	// Regular owner cannot publish via Patch; demoted curator cannot re-publish via Patch.
+	if _, err := f.svc.Patch(ctx, f.owner.principal, root.ID, collections.PatchInput{
+		HasVisibility: true, Visibility: "published",
+	}); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("regular owner Patch visibility=published = %v, want authz.ErrForbidden", err)
+	}
+
 	// Curator creates published deck; admin can moderate (edit, unpublish, delete) on published.
 	pubRoot, err := f.svc.Create(ctx, f.curator.principal, collections.CreateInput{
 		Title:      "Curated Deck",
@@ -407,6 +414,11 @@ func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
 	gotDemotedPriv, _ := f.svc.Get(ctx, demotedCurator, pub2.ID, "en")
 	if gotDemotedPriv.Permissions.CanChangeVisibility {
 		t.Fatal("expected demoted curator on private collection to have CanChangeVisibility=false")
+	}
+	if _, err := f.svc.Patch(ctx, demotedCurator, pub2.ID, collections.PatchInput{
+		HasVisibility: true, Visibility: "published",
+	}); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("demoted curator re-publish = %v, want authz.ErrForbidden", err)
 	}
 }
 
@@ -575,6 +587,80 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 	}
 	if len(resC2Force.Added) != 1 || resC2Force.Added[0].EntryID != rad2Pub {
 		t.Fatalf("expected rad2 added when skipEarlierItems=false, got %+v", resC2Force)
+	}
+
+	// 4. Parent direct items cover child/grandchild items, AND earliest pre-order tie-breaker (root before c1).
+	// Seed rad1 into treeRoot AND into c1 (force skipEarlierItems=false), then check presence & add on gc1 and c4:
+	// - On gc1: covered by treeRoot (parent/ancestor).
+	// - On c4: treeRoot, c1, c2, c3 all have rad1; earliest pre-order attribution must pick treeRoot (before c1).
+	c4, _ := f.svc.CreateChild(ctx, f.owner.principal, treeRoot.ID, collections.CreateChildInput{Title: "C4"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, treeRoot.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: rad1Pub}},
+	}); err != nil {
+		t.Fatalf("add rad1 to treeRoot: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, c1.ID, collections.AddItemsInput{
+		Entries:          []collections.AddItemEntryInput{{EntryID: rad1Pub}},
+		SkipEarlierItems: &skipFalse,
+	}); err != nil {
+		t.Fatalf("add rad1 to c1: %v", err)
+	}
+	presGC1, err := f.svc.CheckItemPresence(ctx, f.owner.principal, gc1.ID, []string{rad1Pub})
+	if err != nil {
+		t.Fatalf("CheckItemPresence gc1: %v", err)
+	}
+	if presGC1.CoveredByEarlier[rad1Pub].ID != treeRoot.ID {
+		t.Fatalf("expected gc1 rad1 covered by treeRoot (%s), got %+v", treeRoot.ID, presGC1.CoveredByEarlier)
+	}
+	presC4, err := f.svc.CheckItemPresence(ctx, f.owner.principal, c4.ID, []string{rad1Pub})
+	if err != nil {
+		t.Fatalf("CheckItemPresence c4: %v", err)
+	}
+	if presC4.CoveredByEarlier[rad1Pub].ID != treeRoot.ID {
+		t.Fatalf("expected tie-breaker on c4 to attribute rad1 to earliest treeRoot (%s) before c1 (%s), got %+v",
+			treeRoot.ID, c1.ID, presC4.CoveredByEarlier)
+	}
+	resC4, err := f.svc.AddItems(ctx, f.owner.principal, c4.ID, collections.AddItemsInput{
+		Entries:          []collections.AddItemEntryInput{{EntryID: rad1Pub}},
+		SkipEarlierItems: &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("AddItems c4 skipEarlierItems=true: %v", err)
+	}
+	if len(resC4.SkippedCoveredByEarlierItems) != 1 || resC4.SkippedCoveredByEarlierItems[0].CoveredByCollection.ID != treeRoot.ID {
+		t.Fatalf("expected AddItems c4 to attribute rad1 skip to treeRoot (%s), got %+v", treeRoot.ID, resC4.SkippedCoveredByEarlierItems)
+	}
+
+	// 5. Per-entry includeComponents: "recursive" overriding collection/request default "none".
+	noneMode := collections.IncludeComponentsNone
+	otherKID, otherKPub := seedKanji(t, f.database, "泳", "swim", &rad1ID)
+	_ = otherKID
+	noneDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "None Default Deck",
+		Settings: &collections.CreateSettingsInput{
+			DefaultIncludeComponents: &noneMode,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create noneDeck: %v", err)
+	}
+	resOverride, err := f.svc.AddItems(ctx, f.owner.principal, noneDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: topKPub, IncludeComponents: &recursiveMode},
+			{EntryID: otherKPub},
+		},
+	})
+	if err != nil {
+		t.Fatalf("AddItems per-entry recursive override: %v", err)
+	}
+	// topK expands recursively -> rad2, rad3, subK, topK (4); otherK uses default "none" -> only otherK (1) without rad1!
+	if len(resOverride.Added) != 5 {
+		t.Fatalf("expected 5 added (4 from recursive topK + 1 from none otherK), got %d: %+v", len(resOverride.Added), resOverride.Added)
+	}
+	for _, a := range resOverride.Added {
+		if a.EntryID == rad1Pub {
+			t.Fatalf("rad1 should NOT have been expanded for otherK inheriting none: %+v", resOverride.Added)
+		}
 	}
 }
 
@@ -1038,6 +1124,39 @@ func TestListPaginationContainsEntryExcludeSubtreeAndWildcardSearch(t *testing.T
 	}); err == nil {
 		t.Fatal("expected newline in title to fail validation")
 	}
+
+	// excludeSubtreeOf negative test against unviewable private collection produces identical output to nonexistent ID.
+	strangerPriv, err := f.svc.Create(ctx, f.stranger.principal, collections.CreateInput{Title: "Stranger Secret"})
+	if err != nil {
+		t.Fatalf("Create strangerPriv: %v", err)
+	}
+	nonexistentID, _ := publicid.New()
+	resUnviewable, err := f.svc.List(ctx, f.owner.principal, collections.ListFilter{
+		Scope:            collections.ScopeMine,
+		ExcludeSubtreeOf: strangerPriv.ID,
+		Limit:            24,
+	})
+	if err != nil {
+		t.Fatalf("List excludeSubtreeOf(unviewable): %v", err)
+	}
+	resMissing, err := f.svc.List(ctx, f.owner.principal, collections.ListFilter{
+		Scope:            collections.ScopeMine,
+		ExcludeSubtreeOf: nonexistentID,
+		Limit:            24,
+	})
+	if err != nil {
+		t.Fatalf("List excludeSubtreeOf(nonexistent): %v", err)
+	}
+	if resUnviewable.Total != resMissing.Total || len(resUnviewable.Items) != len(resMissing.Items) || resUnviewable.NextCursor != resMissing.NextCursor {
+		t.Fatalf("unviewable excludeSubtreeOf diverged from nonexistent: unviewable=(%d,%d,%q) vs missing=(%d,%d,%q)",
+			resUnviewable.Total, len(resUnviewable.Items), resUnviewable.NextCursor,
+			resMissing.Total, len(resMissing.Items), resMissing.NextCursor)
+	}
+	for i := range resUnviewable.Items {
+		if resUnviewable.Items[i].ID != resMissing.Items[i].ID {
+			t.Fatalf("item[%d] mismatch: %s vs %s", i, resUnviewable.Items[i].ID, resMissing.Items[i].ID)
+		}
+	}
 }
 
 func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
@@ -1197,6 +1316,61 @@ func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
 	}
 	if attachedClone.Owner.ID != f.owner.row.PublicID || attachedClone.TotalItemCount != 1 || attachedClone.TotalChildCount != 1 {
 		t.Fatalf("unexpected attached clone node: %+v", attachedClone)
+	}
+
+	// AttachChild(clone) depth > 5 -> ErrMaxDepthExceeded (curRoot has height 1; attaching under nodes[5] -> 5+1+1=7 > 5, under nodes[4] -> 4+1+1=6 > 5).
+	if _, err := f.svc.AttachChild(ctx, f.owner.principal, nodes[4].ID, collections.AttachChildInput{
+		SourceCollectionID: curRoot.ID, Mode: collections.AttachModeClone,
+	}); !errors.Is(err, collections.ErrMaxDepthExceeded) {
+		t.Fatalf("AttachChild clone depth > 5 = %v, want ErrMaxDepthExceeded", err)
+	}
+
+	// AttachChild 404 concealment for unviewable private source and unviewable private target.
+	strangerPriv, err := f.svc.Create(ctx, f.stranger.principal, collections.CreateInput{Title: "Stranger Hidden"})
+	if err != nil {
+		t.Fatalf("Create strangerPriv: %v", err)
+	}
+	if _, err := f.svc.AttachChild(ctx, f.owner.principal, nodes[0].ID, collections.AttachChildInput{
+		SourceCollectionID: strangerPriv.ID, Mode: collections.AttachModeClone,
+	}); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("AttachChild private source = %v, want authz.ErrNotFound", err)
+	}
+	if _, err := f.svc.AttachChild(ctx, f.owner.principal, strangerPriv.ID, collections.AttachChildInput{
+		SourceCollectionID: curRoot.ID, Mode: collections.AttachModeClone,
+	}); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("AttachChild private target = %v, want authz.ErrNotFound", err)
+	}
+
+	// AttachChild(move) root demotion deletes all collection_members and collection_subscriptions for the demoted root.
+	demoteRoot, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Demote Root"})
+	if err != nil {
+		t.Fatalf("Create demoteRoot: %v", err)
+	}
+	if _, err := f.svc.AddMember(ctx, f.owner.principal, demoteRoot.ID, collections.AddMemberInput{
+		Username: f.viewer.row.Username, Role: "viewer",
+	}); err != nil {
+		t.Fatalf("AddMember viewer on demoteRoot: %v", err)
+	}
+	if _, err := f.svc.Subscribe(ctx, f.viewer.principal, demoteRoot.ID); err != nil {
+		t.Fatalf("Subscribe viewer on demoteRoot: %v", err)
+	}
+	demoteRow, err := f.database.ReadQueries().GetCollectionByPublicID(ctx, demoteRoot.ID)
+	if err != nil {
+		t.Fatalf("GetCollectionByPublicID(demoteRoot): %v", err)
+	}
+	if _, err := f.svc.AttachChild(ctx, f.owner.principal, nodes[0].ID, collections.AttachChildInput{
+		SourceCollectionID: demoteRoot.ID, Mode: collections.AttachModeMove,
+	}); err != nil {
+		t.Fatalf("AttachChild(move) demoteRoot: %v", err)
+	}
+	if memCnt, err := f.database.ReadQueries().CountCollectionMembers(ctx, demoteRow.ID); err != nil || memCnt != 0 {
+		t.Fatalf("demoted root members = (%d, %v), want 0", memCnt, err)
+	}
+	if subCnt, err := f.database.ReadQueries().CountCollectionSubscribers(ctx, demoteRow.ID); err != nil || subCnt != 0 {
+		t.Fatalf("demoted root subscriptions = (%d, %v), want 0", subCnt, err)
+	}
+	if _, err := f.svc.Get(ctx, f.viewer.principal, demoteRoot.ID, "en"); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("former member Get demoted root = %v, want authz.ErrNotFound", err)
 	}
 }
 
@@ -1380,5 +1554,24 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	strangerDeck, _ := f.svc.Create(ctx, f.stranger.principal, collections.CreateInput{Title: "Stranger"})
 	if _, err := f.svc.MoveItem(ctx, f.owner.principal, ch1.ID, rad2Pub, strangerDeck.ID, "en"); !errors.Is(err, authz.ErrNotFound) {
 		t.Fatalf("MoveItem unviewable target = %v, want ErrNotFound", err)
+	}
+	// Moving to another user's published deck -> ErrNotFound (404 concealment).
+	curatorPub, err := f.svc.Create(ctx, f.curator.principal, collections.CreateInput{
+		Title: "Curator Pub", Visibility: authz.VisibilityPublished,
+	})
+	if err != nil {
+		t.Fatalf("Create curatorPub: %v", err)
+	}
+	if _, err := f.svc.MoveItem(ctx, f.owner.principal, ch1.ID, rad2Pub, curatorPub.ID, "en"); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("MoveItem published-by-other target = %v, want ErrNotFound", err)
+	}
+	// Moving to a deck shared with caller as viewer -> ErrNotFound (404 concealment).
+	if _, err := f.svc.AddMember(ctx, f.curator.principal, curatorPub.ID, collections.AddMemberInput{
+		Username: f.owner.row.Username, Role: "viewer",
+	}); err != nil {
+		t.Fatalf("AddMember owner as viewer: %v", err)
+	}
+	if _, err := f.svc.MoveItem(ctx, f.owner.principal, ch1.ID, rad2Pub, curatorPub.ID, "en"); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("MoveItem shared-as-viewer target = %v, want ErrNotFound", err)
 	}
 }

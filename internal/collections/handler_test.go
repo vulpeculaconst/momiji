@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,9 +17,11 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/collections"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
 type tokenAuth map[string]authz.Principal
@@ -528,5 +531,280 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	delDeck := doHTTP(t, srv, http.MethodDelete, "/api/v1/collections/"+cDTO.ID, "", "owner-tok", "")
 	if delDeck.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /collections/{id} = %d %s", delDeck.Code, delDeck.Body.String())
+	}
+}
+
+func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	ctx := t.Context()
+
+	kanjiID, kanjiPub := seedKanji(t, fx.database, "食", "Eat", nil)
+	if _, err := fx.database.WriteQueries().InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{
+		KanjiID: kanjiID, Locale: "en", Meaning: "Food", IsPrimary: 0, SortOrder: 1,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaning(Food): %v", err)
+	}
+	seedKanjiReading(t, fx.database, kanjiID, "on", "ショク", "", true, true, 0)
+	seedKanjiReading(t, fx.database, kanjiID, "on", "ジキ", "", false, true, 1)
+	seedKanjiReading(t, fx.database, kanjiID, "kun", "た", "べる", true, true, 2)
+
+	// Create root with NFD title ("Cafe\u0301") -> NFC ("Café"), plus child deck.
+	rootRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Cafe\u0301 Root"}`, "owner-tok", "")
+	if rootRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", rootRec.Code, rootRec.Body.String())
+	}
+	var rootDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(rootRec.Body.Bytes(), &rootDTO)
+	if rootDTO.Title != "Café Root" {
+		t.Fatalf("expected NFC normalized title 'Café Root', got %q", rootDTO.Title)
+	}
+
+	childRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+rootDTO.ID+"/children", `{"title":"Unit 1"}`, "owner-tok", "")
+	if childRec.Code != http.StatusCreated {
+		t.Fatalf("POST /children = %d %s", childRec.Code, childRec.Body.String())
+	}
+	var childDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(childRec.Body.Bytes(), &childDTO)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items", fmt.Sprintf(`{"entries":[{"entryId":%q}]}`, kanjiPub), "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Put deck overlay with selected_only readings + NFD custom reading ("た\u3099" + "へ\u3099ます") + NFD synonym ("Cafe\u0301").
+	putDeckOv := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/overlay", `{
+		"readingSelectionMode":"selected_only",
+		"readingRules":[
+			{"readingType":"on","reading":"ショク","okurigana":""},
+			{"readingType":"kun","reading":"た","okurigana":"べる"}
+		],
+		"customReadings":[
+			{"readingType":"kun","reading":"た\u3099","okurigana":"へ\u3099ます","isPrimary":false,"sortOrder":0}
+		],
+		"meaningSelectionMode":"all_except_hidden",
+		"meaningRules":[{"locale":"en","meaningNorm":"food"}],
+		"synonyms":["Cafe\u0301"],
+		"meaningMnemonic":"Deck MM",
+		"readingMnemonic":"Deck RM",
+		"note":"Deck Note"
+	}`, "owner-tok", "")
+	if putDeckOv.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay = %d %s", putDeckOv.Code, putDeckOv.Body.String())
+	}
+	var deckOvDTO collections.CollectionContentOverlayDTO
+	_ = json.Unmarshal(putDeckOv.Body.Bytes(), &deckOvDTO)
+	if len(deckOvDTO.CustomReadings) != 1 || deckOvDTO.CustomReadings[0].Reading != "だ" || deckOvDTO.CustomReadings[0].Okurigana != "べます" {
+		t.Fatalf("expected NFC normalized custom reading (だ.べます), got %+v", deckOvDTO.CustomReadings)
+	}
+	if len(deckOvDTO.Synonyms) != 1 || deckOvDTO.Synonyms[0] != "Café" {
+		t.Fatalf("expected NFC normalized synonym 'Café', got %v", deckOvDTO.Synonyms)
+	}
+
+	// Seed user overlay with selected_only readingRules including ジキ (hidden by deck!) + た.べる + custom reading + synonym + mnemonics + note.
+	if _, err := fx.overlaySvc.Put(ctx, fx.owner.principal, kanjiPub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+			ReadingRules: []entryoverlay.ReadingKey{
+				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "た", Okurigana: "べる"},
+				{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ジキ"},
+			},
+			CustomReadings: []entryoverlay.CustomReading{
+				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "め", Okurigana: "しあがる", SortOrder: 0},
+			},
+			Synonyms:        []string{"Dine"},
+			MeaningMnemonic: "User MM",
+			ReadingMnemonic: "User RM",
+			Note:            "User Note",
+		},
+	}); err != nil {
+		t.Fatalf("seed user overlay: %v", err)
+	}
+
+	getEffective := func() collections.EffectiveCollectionItemDTO {
+		t.Helper()
+		rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/effective?locale=en", "", "owner-tok", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /effective = %d %s", rec.Code, rec.Body.String())
+		}
+		var dto collections.EffectiveCollectionItemDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+			t.Fatalf("unmarshal effective: %v", err)
+		}
+		return dto
+	}
+
+	// 1. Default: applyPersonalOverlays=true & all allowed -> selected_only narrows (only た.べる canonical, NOT ジキ), user layers apply.
+	eff1 := getEffective()
+	if !eff1.ApplyPersonalOverlays || eff1.PersonalNote != "User Note" || eff1.MeaningMnemonic != "User MM" || eff1.MeaningMnemonicSource != "user" {
+		t.Fatalf("eff1 unexpected personal fields: %+v", eff1)
+	}
+	if len(eff1.Readings) != 3 {
+		t.Fatalf("eff1 readings = %+v, want [た.べる (base), だ.べます (collection), め.しあがる (user)]", eff1.Readings)
+	}
+	for _, r := range eff1.Readings {
+		if r.Reading == "ジキ" {
+			t.Fatalf("user selected_only resurrected deck-hidden ジキ: %+v", eff1.Readings)
+		}
+	}
+
+	// 2. PATCH /preferences applyPersonalOverlays=false -> user layer suppressed, deck layer active.
+	prefOff := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":false}`, "owner-tok", "")
+	if prefOff.Code != http.StatusOK {
+		t.Fatalf("PATCH /preferences false = %d %s", prefOff.Code, prefOff.Body.String())
+	}
+	effPrefOff := getEffective()
+	if effPrefOff.ApplyPersonalOverlays || effPrefOff.PersonalNote != "" || effPrefOff.MeaningMnemonic != "Deck MM" || effPrefOff.MeaningMnemonicSource != "collection" {
+		t.Fatalf("expected user layer suppressed when applyPersonalOverlays=false, got %+v", effPrefOff)
+	}
+	for _, m := range effPrefOff.Meanings {
+		if m.Meaning == "Dine" {
+			t.Fatalf("user synonym 'Dine' should be suppressed when applyPersonalOverlays=false: %+v", effPrefOff.Meanings)
+		}
+	}
+
+	// Re-enable personal overlays before testing deck policy clamping.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":true}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH /preferences true = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Master allowOverlays=false -> locks all 3 categories AND suppresses personalNote + all user customizations.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"learnerOverlayPolicy":{"allowOverlays":false}}}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH root allowOverlays=false = %d %s", rec.Code, rec.Body.String())
+	}
+	effMasterLock := getEffective()
+	if !slices.Equal(effMasterLock.LockedCategories, []string{"readings", "meanings", "mnemonics"}) || effMasterLock.LockedByDeckTitle != "Café Root" {
+		t.Fatalf("unexpected locked metadata on master lock: %+v", effMasterLock)
+	}
+	if effMasterLock.PersonalNote != "" || effMasterLock.MeaningMnemonic != "Deck MM" || effMasterLock.ReadingMnemonic != "Deck RM" {
+		t.Fatalf("expected personalNote and user mnemonics suppressed on master lock, got %+v", effMasterLock)
+	}
+	for _, r := range effMasterLock.Readings {
+		if r.Source == "user" {
+			t.Fatalf("unexpected user reading on master lock: %+v", effMasterLock.Readings)
+		}
+	}
+	for _, m := range effMasterLock.Meanings {
+		if m.Source == "user" {
+			t.Fatalf("unexpected user meaning on master lock: %+v", effMasterLock.Meanings)
+		}
+	}
+
+	// 4. Per-category allowReadings=false (with allowOverlays=true, allowMeanings=true, allowMnemonics=true):
+	//    only readings locked, while user synonyms, user mnemonics, and personalNote stay active.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"learnerOverlayPolicy":{"allowOverlays":true,"allowReadings":false,"allowMeanings":true,"allowMnemonics":true}}}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH root allowReadings=false = %d %s", rec.Code, rec.Body.String())
+	}
+	effReadLock := getEffective()
+	if !slices.Equal(effReadLock.LockedCategories, []string{"readings"}) {
+		t.Fatalf("LockedCategories = %v, want [readings]", effReadLock.LockedCategories)
+	}
+	if effReadLock.PersonalNote != "User Note" || effReadLock.MeaningMnemonic != "User MM" || effReadLock.MeaningMnemonicSource != "user" {
+		t.Fatalf("expected personalNote and user mnemonics preserved when only readings locked, got %+v", effReadLock)
+	}
+	for _, r := range effReadLock.Readings {
+		if r.Source == "user" {
+			t.Fatalf("expected user reading clamped when allowReadings=false: %+v", effReadLock.Readings)
+		}
+	}
+	hasDine := false
+	for _, m := range effReadLock.Meanings {
+		if m.Meaning == "Dine" && m.Source == "user" {
+			hasDine = true
+		}
+	}
+	if !hasDine {
+		t.Fatalf("expected user synonym 'Dine' preserved when only readings locked: %+v", effReadLock.Meanings)
+	}
+}
+
+func TestHTTPAttachChildStatusLocationAndSecurity(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	_, radPub := seedRadical(t, fx.database, "mountain", "山", "mountain")
+
+	// Regular owner PATCH visibility=published -> 403 auth.forbidden.
+	ownerRootRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Owner Root"}`, "owner-tok", "")
+	var ownerRoot collections.CollectionDetailDTO
+	_ = json.Unmarshal(ownerRootRec.Body.Bytes(), &ownerRoot)
+
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+ownerRoot.ID, `{"visibility":"published"}`, "owner-tok", ""); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "auth.forbidden") {
+		t.Fatalf("regular owner publish = %d %s, want 403 auth.forbidden", rec.Code, rec.Body.String())
+	}
+
+	// Curator creates published deck + shares with owner as viewer; owner gets 404 on MoveItem target.
+	curRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Curator Published","visibility":"published"}`, "curator-tok", "")
+	if curRec.Code != http.StatusCreated {
+		t.Fatalf("curator create = %d %s", curRec.Code, curRec.Body.String())
+	}
+	var curDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(curRec.Body.Bytes(), &curDTO)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/items", fmt.Sprintf(`{"entries":[{"entryId":%q}]}`, radPub), "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("add rad = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/items/"+radPub+"/move", fmt.Sprintf(`{"targetCollectionId":%q}`, curDTO.ID), "owner-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
+		t.Fatalf("MoveItem to other user's published deck = %d %s, want 404 collection.not_found", rec.Code, rec.Body.String())
+	}
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+curDTO.ID+"/members", `{"username":"hana","role":"viewer"}`, "curator-tok", ""); rec.Code != http.StatusCreated {
+		t.Fatalf("share viewer = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/items/"+radPub+"/move", fmt.Sprintf(`{"targetCollectionId":%q}`, curDTO.ID), "owner-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
+		t.Fatalf("MoveItem to shared-as-viewer deck = %d %s, want 404 collection.not_found", rec.Code, rec.Body.String())
+	}
+
+	// AttachChild mode=clone -> 201 Created + Location header; mode=move -> 200 OK without Location + cleans members/subscriptions.
+	cloneAttachRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/children/attach", fmt.Sprintf(`{"sourceCollectionId":%q,"mode":"clone"}`, curDTO.ID), "owner-tok", "")
+	if cloneAttachRec.Code != http.StatusCreated {
+		t.Fatalf("AttachChild(clone) = %d %s, want 201", cloneAttachRec.Code, cloneAttachRec.Body.String())
+	}
+	var clonedChild collections.CollectionDetailDTO
+	_ = json.Unmarshal(cloneAttachRec.Body.Bytes(), &clonedChild)
+	if gotLoc := cloneAttachRec.Header().Get("Location"); gotLoc != "/api/v1/collections/"+clonedChild.ID {
+		t.Fatalf("AttachChild(clone) Location = %q, want /api/v1/collections/%s", gotLoc, clonedChild.ID)
+	}
+
+	demoteRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"To Demote"}`, "owner-tok", "")
+	var demoteDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(demoteRec.Body.Bytes(), &demoteDTO)
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+demoteDTO.ID+"/members", `{"username":"mika","role":"viewer"}`, "owner-tok", ""); rec.Code != http.StatusCreated {
+		t.Fatalf("add member on demoteDTO = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+demoteDTO.ID+"/subscription", "", "viewer-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("subscribe viewer to demoteDTO = %d %s", rec.Code, rec.Body.String())
+	}
+	moveAttachRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/children/attach", fmt.Sprintf(`{"sourceCollectionId":%q,"mode":"move"}`, demoteDTO.ID), "owner-tok", "")
+	if moveAttachRec.Code != http.StatusOK {
+		t.Fatalf("AttachChild(move) = %d %s, want 200", moveAttachRec.Code, moveAttachRec.Body.String())
+	}
+	if gotLoc := moveAttachRec.Header().Get("Location"); gotLoc != "" {
+		t.Fatalf("AttachChild(move) Location = %q, want empty", gotLoc)
+	}
+	demoteRow, _ := fx.database.ReadQueries().GetCollectionByPublicID(t.Context(), demoteDTO.ID)
+	if cnt, _ := fx.database.ReadQueries().CountCollectionMembers(t.Context(), demoteRow.ID); cnt != 0 {
+		t.Fatalf("expected 0 members after root demotion, got %d", cnt)
+	}
+	if cnt, _ := fx.database.ReadQueries().CountCollectionSubscribers(t.Context(), demoteRow.ID); cnt != 0 {
+		t.Fatalf("expected 0 subscribers after root demotion, got %d", cnt)
+	}
+
+	// POST /items/presence rejects non-JSON Content-Type with 415 Unsupported Media Type.
+	req415 := httptest.NewRequest(http.MethodPost, "/api/v1/collections/"+ownerRoot.ID+"/items/presence", strings.NewReader(`{"entryIds":[]}`))
+	req415.Header.Set("Content-Type", "text/plain")
+	req415.Header.Set("Sec-Fetch-Site", "same-origin")
+	req415.Header.Set("Authorization", "Bearer owner-tok")
+	rec415 := httptest.NewRecorder()
+	srv.ServeHTTP(rec415, req415)
+	if rec415.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("POST /items/presence text/plain = %d, want 415", rec415.Code)
+	}
+
+	// ListCollections(excludeSubtreeOf) against stranger's private collection matches nonexistent ID identically.
+	strangerRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Stranger Private"}`, "stranger-tok", "")
+	var strangerDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(strangerRec.Body.Bytes(), &strangerDTO)
+	missingPub, _ := publicid.New()
+	listPriv := doHTTP(t, srv, http.MethodGet, "/api/v1/collections?scope=mine&excludeSubtreeOf="+strangerDTO.ID, "", "owner-tok", "")
+	listMiss := doHTTP(t, srv, http.MethodGet, "/api/v1/collections?scope=mine&excludeSubtreeOf="+missingPub, "", "owner-tok", "")
+	if listPriv.Code != http.StatusOK || listMiss.Code != http.StatusOK || listPriv.Body.String() != listMiss.Body.String() {
+		t.Fatalf("excludeSubtreeOf unviewable leaked difference:\npriv=%d %s\nmiss=%d %s",
+			listPriv.Code, listPriv.Body.String(), listMiss.Code, listMiss.Body.String())
 	}
 }

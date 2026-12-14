@@ -125,10 +125,10 @@ func resolveReadings(
 ) ([]EffectiveReading, []CanonicalReading) {
 	visible := slices.Clone(canonical)
 	if deckOverlay != nil {
-		visible = filterCanonicalReadings(canonical, visible, deckOverlay)
+		visible = filterCanonicalReadings(visible, deckOverlay)
 	}
 	if userOverlay != nil {
-		visible = filterCanonicalReadings(canonical, visible, userOverlay)
+		visible = filterCanonicalReadings(visible, userOverlay)
 	}
 
 	visibleSet := make(map[ReadingKey]struct{}, len(visible))
@@ -208,7 +208,6 @@ func resolveReadings(
 }
 
 func filterCanonicalReadings(
-	all []CanonicalReading,
 	current []CanonicalReading,
 	overlay *ContentOverlay,
 ) []CanonicalReading {
@@ -227,8 +226,8 @@ func filterCanonicalReadings(
 	}
 
 	if mode == SelectionSelectedOnly {
-		out := make([]CanonicalReading, 0, len(all))
-		for _, r := range all {
+		out := make([]CanonicalReading, 0, len(current))
+		for _, r := range current {
 			if _, ok := rules[canonicalReadingKey(r)]; ok {
 				out = append(out, r)
 			}
@@ -255,10 +254,10 @@ func resolveMeanings(
 ) ([]EffectiveMeaning, []CanonicalMeaning) {
 	visible := slices.Clone(canonical)
 	if deckOverlay != nil {
-		visible = filterCanonicalMeanings(canonical, visible, deckOverlay)
+		visible = filterCanonicalMeanings(visible, deckOverlay)
 	}
 	if userOverlay != nil {
-		visible = filterCanonicalMeanings(canonical, visible, userOverlay)
+		visible = filterCanonicalMeanings(visible, userOverlay)
 	}
 
 	visibleSet := make(map[MeaningRule]struct{}, len(visible))
@@ -319,7 +318,6 @@ func resolveMeanings(
 }
 
 func filterCanonicalMeanings(
-	all []CanonicalMeaning,
 	current []CanonicalMeaning,
 	overlay *ContentOverlay,
 ) []CanonicalMeaning {
@@ -337,8 +335,8 @@ func filterCanonicalMeanings(
 	}
 
 	if mode == SelectionSelectedOnly {
-		out := make([]CanonicalMeaning, 0, len(all))
-		for _, m := range all {
+		out := make([]CanonicalMeaning, 0, len(current))
+		for _, m := range current {
 			if _, ok := rules[canonicalMeaningKey(m)]; ok {
 				out = append(out, m)
 			}

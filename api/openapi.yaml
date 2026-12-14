@@ -3031,6 +3031,8 @@ components:
           description: Canonical lexicon entry public identifiers (1-100)
           items:
             type: string
+          maxItems: 100
+          minItems: 1
           type: array
       required:
         - entryIds
@@ -3680,14 +3682,17 @@ components:
           description: Atomic replacement list of custom readings (kanji only, max 20)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
+          maxItems: 20
           type: array
         meaningMnemonic:
           description: Personal meaning mnemonic (max 4000 characters)
+          maxLength: 4000
           type: string
         meaningRules:
           description: Atomic replacement list of canonical meaning rules (max 50)
           items:
             $ref: "#/components/schemas/MeaningRuleDTO"
+          maxItems: 50
           type: array
         meaningSelectionMode:
           description: Canonical meaning selection mode
@@ -3697,14 +3702,17 @@ components:
           type: string
         note:
           description: Personal study note (max 8000 characters)
+          maxLength: 8000
           type: string
         readingMnemonic:
           description: Personal reading mnemonic (kanji only, max 4000 characters)
+          maxLength: 4000
           type: string
         readingRules:
           description: Atomic replacement list of canonical reading rules (kanji only, max 50)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
+          maxItems: 50
           type: array
         readingSelectionMode:
           description: Canonical reading selection mode
@@ -3716,11 +3724,13 @@ components:
           description: Atomic replacement list of custom synonyms (max 20)
           items:
             type: string
+          maxItems: 20
           type: array
         tags:
           description: Atomic replacement list of personal tags (max 20)
           items:
             type: string
+          maxItems: 20
           type: array
       type: object
     PatchRadicalBody:
@@ -3780,14 +3790,17 @@ components:
           description: Custom readings (kanji only, max 20)
           items:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          maxItems: 20
           type: array
         meaningMnemonic:
           description: Meaning mnemonic (max 4000 characters)
+          maxLength: 4000
           type: string
         meaningRules:
           description: Canonical meaning rules (max 50)
           items:
             $ref: "#/components/schemas/CollectionMeaningRuleDTO"
+          maxItems: 50
           type: array
         meaningSelectionMode:
           default: all_except_hidden
@@ -3798,14 +3811,17 @@ components:
           type: string
         note:
           description: Deck-item study note (max 8000 characters)
+          maxLength: 8000
           type: string
         readingMnemonic:
           description: Reading mnemonic (kanji only, max 4000 characters)
+          maxLength: 4000
           type: string
         readingRules:
           description: Canonical reading rules (kanji only, max 50)
           items:
             $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          maxItems: 50
           type: array
         readingSelectionMode:
           default: all_except_hidden
@@ -3818,6 +3834,7 @@ components:
           description: Custom synonyms (max 20)
           items:
             type: string
+          maxItems: 20
           type: array
       type: object
     PutOverlayBody:
@@ -3830,14 +3847,17 @@ components:
           description: Custom readings (kanji only, max 20)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
+          maxItems: 20
           type: array
         meaningMnemonic:
           description: Personal meaning mnemonic (max 4000 characters)
+          maxLength: 4000
           type: string
         meaningRules:
           description: Canonical meaning rules (max 50)
           items:
             $ref: "#/components/schemas/MeaningRuleDTO"
+          maxItems: 50
           type: array
         meaningSelectionMode:
           default: all_except_hidden
@@ -3848,14 +3868,17 @@ components:
           type: string
         note:
           description: Personal study note (max 8000 characters)
+          maxLength: 8000
           type: string
         readingMnemonic:
           description: Personal reading mnemonic (kanji only, max 4000 characters)
+          maxLength: 4000
           type: string
         readingRules:
           description: Canonical reading rules (kanji only, max 50)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
+          maxItems: 50
           type: array
         readingSelectionMode:
           default: all_except_hidden
@@ -3868,11 +3891,13 @@ components:
           description: Personal custom synonyms (max 20)
           items:
             type: string
+          maxItems: 20
           type: array
         tags:
           description: Personal organizational tags (max 20)
           items:
             type: string
+          maxItems: 20
           type: array
       type: object
     RadicalDetailDTO:
@@ -5565,6 +5590,7 @@ paths:
           name: cursor
           schema:
             description: Opaque keyset pagination cursor
+            maxLength: 128
             type: string
         - description: Page size (1-100)
           explode: false
@@ -6070,6 +6096,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/CollectionDetailDTO"
           description: OK
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the cloned child collection
+                type: string
         "400":
           content:
             application/json:
@@ -6370,6 +6407,7 @@ paths:
           name: cursor
           schema:
             description: Opaque keyset pagination cursor
+            maxLength: 128
             type: string
         - description: Page size (1-200)
           explode: false
@@ -6672,6 +6710,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/APIError"
           description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
         "422":
           content:
             application/json:
@@ -8876,6 +8926,7 @@ paths:
           name: q
           schema:
             description: Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings
+            maxLength: 128
             type: string
         - description: Sort order
           explode: false
@@ -8905,6 +8956,7 @@ paths:
           name: cursor
           schema:
             description: Opaque keyset pagination cursor
+            maxLength: 128
             type: string
       responses:
         "200":

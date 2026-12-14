@@ -150,7 +150,7 @@ type ListCollectionsInput struct {
 	ContainsEntryID  string `query:"containsEntryId" doc:"Optional lexicon entry public ID to annotate containsEntry"`
 	ExcludeSubtreeOf string `query:"excludeSubtreeOf" doc:"Optional collection public ID whose subtree root should be excluded"`
 	EditableOnly     bool   `query:"editableOnly" default:"false" doc:"Restrict to collections the caller can edit"`
-	Cursor           string `query:"cursor" doc:"Opaque keyset pagination cursor"`
+	Cursor           string `query:"cursor" maxLength:"128" doc:"Opaque keyset pagination cursor"`
 	Limit            int    `query:"limit" default:"24" minimum:"1" maximum:"100" doc:"Page size (1-100)"`
 }
 
@@ -279,9 +279,12 @@ type AttachChildCollectionInput struct {
 	Body         AttachChildCollectionBody
 }
 
-// AttachChildCollectionOutput is the Huma 200 OK response for POST /api/v1/collections/{collectionId}/children/attach.
+// AttachChildCollectionOutput is the Huma response for POST /api/v1/collections/{collectionId}/children/attach
+// (200 OK for move, 201 Created with Location for clone).
 type AttachChildCollectionOutput struct {
-	Body CollectionDetailDTO
+	Status   int
+	Location string `header:"Location" hidden:"true" doc:"Canonical URI of the cloned child collection"`
+	Body     CollectionDetailDTO
 }
 
 // ReorderChildCollectionsBody is the JSON request body for PUT /api/v1/collections/{collectionId}/children/order.
@@ -430,7 +433,7 @@ type ListCollectionItemsInput struct {
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
 	Kind         string `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
 	Query        string `query:"q" maxLength:"128" doc:"Search across notes, characters, slugs, and meanings"`
-	Cursor       string `query:"cursor" doc:"Opaque keyset pagination cursor"`
+	Cursor       string `query:"cursor" maxLength:"128" doc:"Opaque keyset pagination cursor"`
 	Limit        int    `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Page size (1-200)"`
 }
 
@@ -565,14 +568,14 @@ type PatchCollectionItemOutput struct {
 // PutCollectionItemOverlayBody is the JSON request body for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
 type PutCollectionItemOverlayBody struct {
 	ReadingSelectionMode string                       `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" doc:"Canonical reading rules (kanji only, max 50)"`
-	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings,omitempty" nullable:"false" doc:"Custom readings (kanji only, max 20)"`
+	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
+	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
 	MeaningSelectionMode string                       `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
-	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" doc:"Canonical meaning rules (max 50)"`
-	Synonyms             []string                     `json:"synonyms,omitempty" nullable:"false" doc:"Custom synonyms (max 20)"`
-	MeaningMnemonic      string                       `json:"meaningMnemonic,omitempty" doc:"Meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      string                       `json:"readingMnemonic,omitempty" doc:"Reading mnemonic (kanji only, max 4000 characters)"`
-	Note                 string                       `json:"note,omitempty" doc:"Deck-item study note (max 8000 characters)"`
+	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical meaning rules (max 50)"`
+	Synonyms             []string                     `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Custom synonyms (max 20)"`
+	MeaningMnemonic      string                       `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      string                       `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 string                       `json:"note,omitempty" maxLength:"8000" doc:"Deck-item study note (max 8000 characters)"`
 }
 
 // PutCollectionItemOverlayInput is the Huma request wrapper for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.

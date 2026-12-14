@@ -125,10 +125,10 @@ type ListOverlaysInput struct {
 	Kind       string                     `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
 	Bookmarked server.OptionalParam[bool] `query:"bookmarked" doc:"Optional bookmark status filter"`
 	Tag        string                     `query:"tag" doc:"Optional personal tag filter (case-insensitive)"`
-	Query      string                     `query:"q" doc:"Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings"`
+	Query      string                     `query:"q" maxLength:"128" doc:"Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings"`
 	Sort       string                     `query:"sort" default:"updated_desc" enum:"updated_desc,updated_asc" doc:"Sort order"`
 	Limit      int                        `query:"limit" default:"24" minimum:"1" maximum:"100" doc:"Maximum items per page"`
-	Cursor     string                     `query:"cursor" doc:"Opaque keyset pagination cursor"`
+	Cursor     string                     `query:"cursor" maxLength:"128" doc:"Opaque keyset pagination cursor"`
 }
 
 // ListOverlaysOutput is the Huma response for GET /api/v1/me/overlays.
@@ -149,16 +149,16 @@ type OverlayOutput struct {
 // PutOverlayBody is the JSON request payload for PUT /api/v1/me/overlays/{entryId}.
 type PutOverlayBody struct {
 	ReadingSelectionMode string             `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
-	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" doc:"Canonical reading rules (kanji only, max 50)"`
-	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" doc:"Custom readings (kanji only, max 20)"`
+	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
+	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
 	MeaningSelectionMode string             `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
-	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" doc:"Canonical meaning rules (max 50)"`
-	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" doc:"Personal custom synonyms (max 20)"`
-	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
-	Note                 string             `json:"note,omitempty" doc:"Personal study note (max 8000 characters)"`
+	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical meaning rules (max 50)"`
+	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Personal custom synonyms (max 20)"`
+	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 string             `json:"note,omitempty" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
 	Bookmarked           bool               `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
-	Tags                 []string           `json:"tags,omitempty" nullable:"false" doc:"Personal organizational tags (max 20)"`
+	Tags                 []string           `json:"tags,omitempty" nullable:"false" maxItems:"20" doc:"Personal organizational tags (max 20)"`
 }
 
 // PutOverlayInput is the Huma request wrapper for PUT /api/v1/me/overlays/{entryId}.
@@ -170,16 +170,16 @@ type PutOverlayInput struct {
 // PatchOverlayBody is the JSON request payload for PATCH /api/v1/me/overlays/{entryId}.
 type PatchOverlayBody struct {
 	ReadingSelectionMode server.PatchValue[string]             `json:"readingSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
-	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" doc:"Atomic replacement list of canonical reading rules (kanji only, max 50)"`
-	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" doc:"Atomic replacement list of custom readings (kanji only, max 20)"`
+	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical reading rules (kanji only, max 50)"`
+	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Atomic replacement list of custom readings (kanji only, max 20)"`
 	MeaningSelectionMode server.PatchValue[string]             `json:"meaningSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
-	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" doc:"Atomic replacement list of canonical meaning rules (max 50)"`
-	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" doc:"Atomic replacement list of custom synonyms (max 20)"`
-	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
-	Note                 server.PatchValue[string]             `json:"note,omitzero" doc:"Personal study note (max 8000 characters)"`
+	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical meaning rules (max 50)"`
+	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" maxItems:"20" doc:"Atomic replacement list of custom synonyms (max 20)"`
+	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 server.PatchValue[string]             `json:"note,omitzero" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
 	Bookmarked           server.PatchValue[bool]               `json:"bookmarked,omitzero" doc:"Whether the entry is bookmarked"`
-	Tags                 server.PatchValue[[]string]           `json:"tags,omitzero" doc:"Atomic replacement list of personal tags (max 20)"`
+	Tags                 server.PatchValue[[]string]           `json:"tags,omitzero" maxItems:"20" doc:"Atomic replacement list of personal tags (max 20)"`
 }
 
 // PatchOverlayInput is the Huma request wrapper for PATCH /api/v1/me/overlays/{entryId}.
@@ -203,7 +203,7 @@ type ListOverlayTagsOutput struct {
 
 // LookupOverlayBadgesBody is the JSON request payload for POST /api/v1/me/overlays/lookup.
 type LookupOverlayBadgesBody struct {
-	EntryIDs []string `json:"entryIds" nullable:"false" doc:"Canonical lexicon entry public identifiers (1-100)"`
+	EntryIDs []string `json:"entryIds" nullable:"false" minItems:"1" maxItems:"100" doc:"Canonical lexicon entry public identifiers (1-100)"`
 }
 
 // LookupOverlayBadgesInput is the Huma request wrapper for POST /api/v1/me/overlays/lookup.

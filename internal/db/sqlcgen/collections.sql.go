@@ -911,6 +911,19 @@ func (q *Queries) DeleteCollectionMember(ctx context.Context, arg DeleteCollecti
 	return result.RowsAffected()
 }
 
+const deleteCollectionMembersByCollectionID = `-- name: DeleteCollectionMembersByCollectionID :execrows
+DELETE FROM collection_members
+WHERE collection_id = ?
+`
+
+func (q *Queries) DeleteCollectionMembersByCollectionID(ctx context.Context, collectionID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionMembersByCollectionID, collectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteCollectionSubscriptionForUser = `-- name: DeleteCollectionSubscriptionForUser :execrows
 DELETE FROM collection_subscriptions
 WHERE user_id = ?
@@ -924,6 +937,19 @@ type DeleteCollectionSubscriptionForUserParams struct {
 
 func (q *Queries) DeleteCollectionSubscriptionForUser(ctx context.Context, arg DeleteCollectionSubscriptionForUserParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteCollectionSubscriptionForUser, arg.UserID, arg.CollectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionSubscriptionsByCollectionID = `-- name: DeleteCollectionSubscriptionsByCollectionID :execrows
+DELETE FROM collection_subscriptions
+WHERE collection_id = ?
+`
+
+func (q *Queries) DeleteCollectionSubscriptionsByCollectionID(ctx context.Context, collectionID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionSubscriptionsByCollectionID, collectionID)
 	if err != nil {
 		return 0, err
 	}

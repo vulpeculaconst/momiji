@@ -919,6 +919,10 @@ DELETE FROM collection_members
 WHERE collection_id = ?
   AND user_id = ?;
 
+-- name: DeleteCollectionMembersByCollectionID :execrows
+DELETE FROM collection_members
+WHERE collection_id = ?;
+
 -- =============================================================================
 -- Collection Subscriptions (root collections only)
 -- =============================================================================
@@ -945,6 +949,10 @@ WHERE user_id = ?
 DELETE FROM collection_subscriptions
 WHERE user_id = ?
   AND collection_id = ?;
+
+-- name: DeleteCollectionSubscriptionsByCollectionID :execrows
+DELETE FROM collection_subscriptions
+WHERE collection_id = ?;
 
 -- name: ListSubscribedCollectionIDsByCollectionIDs :many
 SELECT collection_id

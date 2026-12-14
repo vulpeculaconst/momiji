@@ -56,6 +56,16 @@ func (h *Handler) Register(api huma.API) {
 		http.StatusUnprocessableEntity,
 		http.StatusInternalServerError,
 	}
+	jsonReadErrors := []int{
+		http.StatusBadRequest,
+		http.StatusUnauthorized,
+		http.StatusForbidden,
+		http.StatusNotFound,
+		http.StatusRequestEntityTooLarge,
+		http.StatusUnsupportedMediaType,
+		http.StatusUnprocessableEntity,
+		http.StatusInternalServerError,
+	}
 	writeErrors := []int{
 		http.StatusBadRequest,
 		http.StatusUnauthorized,
@@ -155,8 +165,28 @@ func (h *Handler) Register(api huma.API) {
 		Description:   "Moves or clones an existing collection subtree as a child of the target collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
-		Security:      sec,
-		Errors:        writeErrors,
+		Responses: map[string]*huma.Response{
+			"201": {
+				Description: http.StatusText(http.StatusCreated),
+				Headers: map[string]*huma.Param{
+					"Location": {
+						Schema: &huma.Schema{
+							Type:        huma.TypeString,
+							Description: "Canonical URI of the cloned child collection",
+						},
+					},
+				},
+				Content: map[string]*huma.MediaType{
+					"application/json": {
+						Schema: &huma.Schema{
+							Ref: "#/components/schemas/CollectionDetailDTO",
+						},
+					},
+				},
+			},
+		},
+		Security: sec,
+		Errors:   writeErrors,
 	}, h.attachChildCollection)
 
 	huma.Register(grp, huma.Operation{
@@ -216,7 +246,7 @@ func (h *Handler) Register(api huma.API) {
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
-		Errors:        readErrors,
+		Errors:        jsonReadErrors,
 	}, h.checkCollectionItemPresence)
 
 	huma.Register(grp, huma.Operation{
@@ -496,16 +526,23 @@ func (h *Handler) attachChildCollection(ctx context.Context, input *AttachChildC
 	if err := h.authorizeAndRateLimitWrite(ctx, "attachChildCollection", actor); err != nil {
 		return nil, err
 	}
+	mode := AttachMode(input.Body.Mode)
 	attached, err := h.service.AttachChild(ctx, actor, input.CollectionID, AttachChildInput{
 		SourceCollectionID: input.Body.SourceCollectionID,
-		Mode:               AttachMode(input.Body.Mode),
+		Mode:               mode,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "attachChildCollection", err)
 	}
-	return &AttachChildCollectionOutput{
-		Body: toCollectionDetailDTO(attached),
-	}, nil
+	out := &AttachChildCollectionOutput{
+		Status: http.StatusOK,
+		Body:   toCollectionDetailDTO(attached),
+	}
+	if mode == AttachModeClone {
+		out.Status = http.StatusCreated
+		out.Location = fmt.Sprintf("/api/v1/collections/%s", attached.ID)
+	}
+	return out, nil
 }
 
 func (h *Handler) reorderChildCollections(ctx context.Context, input *ReorderChildCollectionsInput) (*ReorderOutput, error) {

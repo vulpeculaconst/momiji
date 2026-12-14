@@ -571,7 +571,7 @@ func validateSingleLineText(raw, field string) (string, *ValidationIssue) {
 		}
 	}
 	for _, r := range raw {
-		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) {
+		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) || isBidiFormatRune(r) {
 			return "", &ValidationIssue{
 				Field: field,
 				Code:  "overlay.text.control_characters",
@@ -591,7 +591,7 @@ func validateMultilineText(raw, field, tooLongCode string, maxRunes int) (string
 	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
 	normalized = strings.ReplaceAll(normalized, "\r", "\n")
 	for _, r := range normalized {
-		if r == 0 || (unicode.IsControl(r) && r != '\n' && r != '\t') {
+		if r == 0 || (unicode.IsControl(r) && r != '\n' && r != '\t') || isBidiFormatRune(r) {
 			return "", &ValidationIssue{
 				Field: field,
 				Code:  "overlay.text.control_characters",
@@ -607,6 +607,12 @@ func validateMultilineText(raw, field, tooLongCode string, maxRunes int) (string
 		}
 	}
 	return clean, nil
+}
+
+func isBidiFormatRune(r rune) bool {
+	return (r >= 0x202A && r <= 0x202E) ||
+		(r >= 0x2066 && r <= 0x2069) ||
+		r == 0x200E || r == 0x200F || r == 0x061C
 }
 
 func isKanaString(s string) bool {

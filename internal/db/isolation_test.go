@@ -79,11 +79,13 @@ var collectionReBACAllowlist = map[string]bool{
 	"ShiftChildCollectionSortOrderRange": true,
 	"UpdateChildCollectionSortOrder":     true,
 	// Member/subscription manager & lifecycle cleanup queries (authorized in WriteTx / CanManageCollectionMembers).
-	"ListCollectionMembers":                     true,
-	"CountCollectionMembers":                    true,
-	"CountCollectionSubscribers":                true,
-	"CountCollectionSubscribersByCollectionIDs": true,
-	"PruneInaccessibleSubscriptionsOnUnpublish": true,
+	"ListCollectionMembers":                       true,
+	"CountCollectionMembers":                      true,
+	"DeleteCollectionMembersByCollectionID":       true,
+	"CountCollectionSubscribers":                  true,
+	"CountCollectionSubscribersByCollectionIDs":   true,
+	"DeleteCollectionSubscriptionsByCollectionID": true,
+	"PruneInaccessibleSubscriptionsOnUnpublish":   true,
 }
 
 type parsedSQLQuery struct {

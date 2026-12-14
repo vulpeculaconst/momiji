@@ -388,4 +388,97 @@ func TestResolve(t *testing.T) {
 			t.Fatalf("LockedCategories = %v, want [readings]", res.LockedCategories)
 		}
 	})
+
+	t.Run("user selected_only strictly narrows deck layer and cannot resurrect hidden items", func(t *testing.T) {
+		deck := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeOn, Reading: "ジキ"},
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい"},
+			},
+			MeaningSelectionMode: SelectionSelectedOnly,
+			MeaningRules: []MeaningRule{
+				{Locale: "en", MeaningNorm: "eat"},
+				{Locale: "en", MeaningNorm: "food"},
+			},
+		}
+		user := &ContentOverlay{
+			ReadingSelectionMode: SelectionSelectedOnly,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeOn, Reading: "ショク"},
+				// Hidden by deck; must remain hidden even though user lists it in selected_only.
+				{ReadingType: ReadingTypeOn, Reading: "ジキ"},
+			},
+			MeaningSelectionMode: SelectionSelectedOnly,
+			MeaningRules: []MeaningRule{
+				{Locale: "en", MeaningNorm: "eat"},
+				// Excluded by deck's selected_only; must remain hidden.
+				{Locale: "de", MeaningNorm: "essen"},
+			},
+		}
+
+		res := Resolve(kanji, deck, user, DefaultLearnerOverlayPolicy(), true)
+		if len(res.Readings) != 1 || res.Readings[0].Reading != "ショク" {
+			t.Fatalf("expected only ショク visible (ジキ must stay hidden), got %+v", res.Readings)
+		}
+		if len(res.HiddenCanonicalReadings) != 4 {
+			t.Fatalf("expected 4 hidden readings, got %d", len(res.HiddenCanonicalReadings))
+		}
+		if len(res.Meanings) != 1 || res.Meanings[0].Meaning != "Eat" {
+			t.Fatalf("expected only Eat visible (de:essen must stay hidden), got %+v", res.Meanings)
+		}
+		if len(res.HiddenCanonicalMeanings) != 2 {
+			t.Fatalf("expected 2 hidden meanings, got %d", len(res.HiddenCanonicalMeanings))
+		}
+	})
+}
+
+func TestNormalizeAndValidateRejectsBidiFormatRunes(t *testing.T) {
+	kanji := sampleKanjiCanonical()
+	bidiCases := []struct {
+		name string
+		in   ContentOverlay
+		want string
+	}{
+		{
+			name: "synonym RLO",
+			in:   ContentOverlay{Synonyms: []string{"safe\u202Eevil"}},
+			want: "synonyms[0]",
+		},
+		{
+			name: "meaningMnemonic LRI",
+			in:   ContentOverlay{MeaningMnemonic: "hello\u2066world"},
+			want: "meaningMnemonic",
+		},
+		{
+			name: "readingMnemonic ALM",
+			in:   ContentOverlay{ReadingMnemonic: "hello\u061Cworld"},
+			want: "readingMnemonic",
+		},
+		{
+			name: "note LRM",
+			in:   ContentOverlay{Note: "hello\u200Eworld"},
+			want: "note",
+		},
+	}
+
+	for _, tc := range bidiCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NormalizeAndValidate(tc.in, kanji)
+			var ve *ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("expected *ValidationError, got %v", err)
+			}
+			found := false
+			for _, iss := range ve.Issues {
+				if iss.Field == tc.want && iss.Code == "overlay.text.control_characters" {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("expected field=%q code=overlay.text.control_characters, got %+v", tc.want, ve.Issues)
+			}
+		})
+	}
 }

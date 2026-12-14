@@ -252,6 +252,15 @@ func (s *Service) AttachChild(ctx context.Context, actor authz.Principal, parent
 			return fmt.Errorf("collections: reparent collection: %w", err)
 		}
 
+		if !sourceRes.target.ParentCollectionID.Valid {
+			if _, err := q.DeleteCollectionMembersByCollectionID(ctx, sourceRes.target.ID); err != nil {
+				return fmt.Errorf("collections: delete demoted root members: %w", err)
+			}
+			if _, err := q.DeleteCollectionSubscriptionsByCollectionID(ctx, sourceRes.target.ID); err != nil {
+				return fmt.Errorf("collections: delete demoted root subscriptions: %w", err)
+			}
+		}
+
 		if sourceRes.target.ParentCollectionID.Valid {
 			if _, err := compactSortOrdersIfNeeded(childSortOrderOps(ctx, q, sourceRes.target.ParentCollectionID.Int64, nowUnix)); err != nil {
 				return err
