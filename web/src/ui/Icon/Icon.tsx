@@ -19,6 +19,7 @@ import EyeIcon from "../../icons/eye.svg?react";
 import EyeOffIcon from "../../icons/eye-off.svg?react";
 import GlobeIcon from "../../icons/globe.svg?react";
 import GripVerticalIcon from "../../icons/grip-vertical.svg?react";
+import HelpCircleIcon from "../../icons/help-circle.svg?react";
 import HomeIcon from "../../icons/home.svg?react";
 import KeyIcon from "../../icons/key.svg?react";
 import LayersIcon from "../../icons/layers.svg?react";
@@ -77,6 +78,7 @@ const ICONS = {
   "eye-off": EyeOffIcon,
   globe: GlobeIcon,
   "grip-vertical": GripVerticalIcon,
+  "help-circle": HelpCircleIcon,
   home: HomeIcon,
   key: KeyIcon,
   layers: LayersIcon,

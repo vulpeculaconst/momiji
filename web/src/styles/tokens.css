@@ -45,6 +45,11 @@
     --icon-accent: var(--color-accent);
     --mark-vein: light-dark(#580e0e, #84201b);
     --hanko-cutout: var(--color-accent-on-fill);
+    --momiji-leaf-1: light-dark(#c42824, #f06e65);
+    --momiji-leaf-2: light-dark(#d65328, #f2845c);
+    --momiji-leaf-3: light-dark(#9e1d1a, #d94b43);
+    --momiji-leaf-4: light-dark(#8a2438, #e06c80);
+    --momiji-leaf-5: light-dark(#8c3b20, #c97a57);
 
     /* Secondary: River Prussian Indigo */
     --color-indigo: light-dark(#1b365d, #6e95cc);
@@ -194,6 +199,11 @@
       --icon-accent: Highlight;
       --mark-vein: Canvas;
       --hanko-cutout: HighlightText;
+      --momiji-leaf-1: Highlight;
+      --momiji-leaf-2: CanvasText;
+      --momiji-leaf-3: Highlight;
+      --momiji-leaf-4: CanvasText;
+      --momiji-leaf-5: Highlight;
       --detent-neutral: ButtonBorder;
       --detent-primary: Highlight;
     }

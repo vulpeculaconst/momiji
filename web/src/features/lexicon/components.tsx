@@ -1,6 +1,17 @@
 import type { LexiconViewMode } from "@momiji/core/lexicon";
 import { Trans, useTranslation } from "react-i18next";
+import FallenLeavesSvg from "../../icons/momiji-fallen-leaves.svg?react";
 import { Icon } from "../../ui";
+
+export function FallenLeavesIllustration({ className }: { className?: string }) {
+  return (
+    <FallenLeavesSvg
+      className={className ? `momiji-fallen-leaves ${className}` : "momiji-fallen-leaves"}
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
+}
 
 export function ViewModeToggle({
   viewMode,
@@ -76,6 +87,7 @@ export function LexiconNoMatchesEmpty({
 
   return (
     <section className="lexicon-empty-state" aria-live="polite">
+      <FallenLeavesIllustration />
       <h2>{title}</h2>
       <p className="prose">{body}</p>
       <div>

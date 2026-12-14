@@ -439,6 +439,15 @@
     }
   }
 
+  .momiji-fallen-leaves {
+    display: block;
+    inline-size: 10rem;
+    block-size: auto;
+    max-inline-size: 100%;
+    margin-block-end: var(--space-1);
+    flex: none;
+  }
+
   .lexicon-pagination {
     display: flex;
     flex-direction: column;
