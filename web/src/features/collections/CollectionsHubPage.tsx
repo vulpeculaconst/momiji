@@ -12,15 +12,29 @@ import {
   toCollectionListParams,
 } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
+import {
+  type ComponentType,
+  type FormEvent,
+  type SVGProps,
+  useCallback,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import CollectionPublishedEmptySvg from "../../icons/collection-published-empty.svg?react";
+import CollectionSharedEmptySvg from "../../icons/collection-shared-empty.svg?react";
+import CollectionSubscribedEmptySvg from "../../icons/collection-subscribed-empty.svg?react";
+import CollectionWahonEmptySvg from "../../icons/collection-wahon-empty.svg?react";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
+  FallenLeavesIllustration,
   FormattedTime,
   getTabId,
   Icon,
+  type IconName,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
@@ -42,6 +56,25 @@ const HUB_TABS: readonly CollectionScope[] = [
   "subscribed",
   "published",
 ];
+
+const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
+  accessible: "layers",
+  mine: "book-open",
+  shared: "users",
+  subscribed: "bookmark-hanko",
+  published: "globe",
+};
+
+const EMPTY_ART_BY_SCOPE: Record<
+  CollectionScope,
+  { id: string; Component: ComponentType<SVGProps<SVGSVGElement>> }
+> = {
+  accessible: { id: "wahon", Component: CollectionWahonEmptySvg },
+  mine: { id: "wahon", Component: CollectionWahonEmptySvg },
+  shared: { id: "shared", Component: CollectionSharedEmptySvg },
+  subscribed: { id: "subscribed", Component: CollectionSubscribedEmptySvg },
+  published: { id: "published", Component: CollectionPublishedEmptySvg },
+};
 
 export function CollectionsHubPage() {
   const { t } = useTranslation(["collections", "common"]);
@@ -208,6 +241,7 @@ export function CollectionsHubPage() {
       HUB_TABS.map((scope) => ({
         id: scope,
         label: t(`collections:hub.tabs.${scope}`),
+        icon: HUB_TAB_ICONS[scope],
         count:
           activeScope === scope && !collectionsQuery.isPending && !collectionsQuery.isError
             ? total
@@ -215,6 +249,17 @@ export function CollectionsHubPage() {
       })),
     [t, activeScope, collectionsQuery.isPending, collectionsQuery.isError, total],
   );
+
+  const emptyTitle =
+    activeFilterCount > 0
+      ? t("collections:hub.empty.filtered_title")
+      : t(`collections:hub.empty.${activeScope}_title`);
+  const emptyBody =
+    activeFilterCount > 0
+      ? t("collections:hub.empty.filtered_body")
+      : t(`collections:hub.empty.${activeScope}_body`);
+  const emptyArt = EMPTY_ART_BY_SCOPE[activeScope];
+  const EmptyArtSvg = emptyArt.Component;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -309,28 +354,40 @@ export function CollectionsHubPage() {
         )}
 
         {!collectionsQuery.isPending && !collectionsQuery.isError && items.length === 0 && (
-          <section className="collections-empty" aria-live="polite">
-            <h2>
-              {activeFilterCount > 0
-                ? t("collections:hub.empty.filtered_title")
-                : t(`collections:hub.empty.${activeScope}_title`)}
-            </h2>
-            <p className="prose">
-              {activeFilterCount > 0
-                ? t("collections:hub.empty.filtered_body")
-                : t(`collections:hub.empty.${activeScope}_body`)}
-            </p>
-            {activeFilterCount > 0 ? (
-              <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-                {t("collections:hub.empty.clear_filters")}
-              </button>
-            ) : (
-              activeScope === "mine" && (
-                <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
-                  <Icon name="plus" className="icon-sm" />
-                  <span>{t("collections:hub.new_collection")}</span>
-                </button>
-              )
+          <section
+            className="collections-empty collections-empty--illustrated"
+            aria-label={emptyTitle}
+            aria-live="polite"
+          >
+            <div className="collections-empty-top">
+              {activeFilterCount > 0 ? (
+                <FallenLeavesIllustration />
+              ) : (
+                <EmptyArtSvg
+                  className="collections-empty-art"
+                  data-illustration={emptyArt.id}
+                  aria-hidden="true"
+                  focusable="false"
+                />
+              )}
+              <div className="collections-empty-copy">
+                <h2>{emptyTitle}</h2>
+                <p className="prose">{emptyBody}</p>
+              </div>
+            </div>
+            {(activeFilterCount > 0 || activeScope === "mine") && (
+              <div className="collections-empty-actions">
+                {activeFilterCount > 0 ? (
+                  <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+                    {t("collections:hub.empty.clear_filters")}
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+                    <Icon name="plus" className="icon-sm" />
+                    <span>{t("collections:hub.new_collection")}</span>
+                  </button>
+                )}
+              </div>
             )}
           </section>
         )}

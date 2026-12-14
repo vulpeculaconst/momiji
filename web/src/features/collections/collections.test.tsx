@@ -1294,4 +1294,94 @@ describe("Collections Feature UI", () => {
     fireEvent.click(within(tablist).getByRole("tab", { name: /All/ }));
     expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
   });
+
+  it("renders subtle tab icons, per-tab stationery empty illustrations when unfiltered, and FallenLeavesIllustration when filtered", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?") && !url.includes("/items")) {
+          return jsonResponse({ total: 0, items: [] });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const { container } = await renderCollectionsRoutes("/collections");
+
+    // All 5 tabs render decorative .icon-sm SVG icons
+    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs).toHaveLength(5);
+    for (const tab of tabs) {
+      const icon = tab.querySelector("svg");
+      expect(icon).toBeInTheDocument();
+      expect(icon).toHaveClass("icon", "icon-sm");
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+    }
+
+    // Per-tab unfiltered stationery illustrations
+    const expectedByTab = [
+      { label: "All", illustration: "wahon", heading: "No collections yet" },
+      { label: "Mine", illustration: "wahon", heading: "No personal collections yet" },
+      { label: "Shared", illustration: "shared", heading: "Nothing shared with you yet" },
+      { label: "Subscribed", illustration: "subscribed", heading: "No subscriptions yet" },
+      { label: "Published", illustration: "published", heading: "No published collections yet" },
+    ] as const;
+
+    for (const { label, illustration, heading } of expectedByTab) {
+      fireEvent.click(within(tablist).getByRole("tab", { name: new RegExp(`^${label}`) }));
+      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+      const emptySection = container.querySelector(".collections-empty");
+      expect(emptySection).toHaveClass("collections-empty--illustrated");
+      const art = container.querySelector(".collections-empty-art");
+      expect(art).toBeInTheDocument();
+      expect(art).toHaveAttribute("data-illustration", illustration);
+      expect(art).toHaveAttribute("aria-hidden", "true");
+      expect(container.querySelector(".momiji-fallen-leaves")).toBeNull();
+    }
+
+    // Filtered empty state (activeFilterCount > 0) switches to FallenLeavesIllustration
+    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
+    expect(
+      await screen.findByRole("heading", { name: "No matching collections" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
+    expect(container.querySelector(".collections-empty-art")).toBeNull();
+
+    // Clearing filters from empty-state action restores the active tab's stationery illustration
+    const emptyActions = container.querySelector(".collections-empty-actions");
+    expect(emptyActions).toBeInTheDocument();
+    fireEvent.click(
+      within(emptyActions as HTMLElement).getByRole("button", { name: "Clear filters" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "No published collections yet" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector(".collections-empty-art")).toHaveAttribute(
+      "data-illustration",
+      "published",
+    );
+    expect(container.querySelector(".momiji-fallen-leaves")).toBeNull();
+  });
 });

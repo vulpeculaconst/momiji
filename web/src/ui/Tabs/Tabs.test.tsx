@@ -166,6 +166,31 @@ describe("Tabs", () => {
     expect(document.activeElement).toBe(publishedTab);
   });
 
+  it("renders optional decorative icon before tab label without changing accessible tab name", () => {
+    render(
+      <Tabs
+        ariaLabel="Icon tabs"
+        items={[
+          { id: "all", label: "All", icon: "layers" },
+          { id: "plain", label: "Plain" },
+        ]}
+        value="all"
+        onChange={() => {}}
+      />,
+    );
+
+    const allTab = screen.getByRole("tab", { name: "All" });
+    const plainTab = screen.getByRole("tab", { name: "Plain" });
+
+    const svg = allTab.querySelector("svg");
+    expect(svg).toBeInTheDocument();
+    expect(svg).toHaveClass("icon", "icon-sm");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg).toHaveAttribute("focusable", "false");
+    expect(allTab.querySelector(".tabs-tab-content")?.firstElementChild).toBe(svg);
+    expect(plainTab.querySelector("svg")).toBeNull();
+  });
+
   it("ignores keyboard navigation during IME composition", () => {
     const onChange = vi.fn();
     render(

@@ -1,10 +1,12 @@
 import "./Tabs.css";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId, useRef } from "react";
+import { Icon, type IconName } from "../Icon/Icon";
 
 export interface TabItem<T extends string = string> {
   id: T;
   label: string;
+  icon?: IconName;
   count?: number;
   disabled?: boolean;
 }
@@ -159,6 +161,7 @@ export function Tabs<T extends string = string>({
               onKeyDown={(event) => handleKeyDown(index, event)}
             >
               <span className="tabs-tab-content">
+                {item.icon && <Icon name={item.icon} className="icon-sm" />}
                 <span>{item.label}</span>
                 {item.count !== undefined && <span className="tabs-tab-count">{item.count}</span>}
               </span>

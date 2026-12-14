@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="76" height="76" fill="none">
+  <!-- Tall chamfered washi shiori bookmark slip -->
+  <path
+    d="M24 13 H38 L43 18 V65.5 C43 66.9 41.9 68 40.5 68 H21.5 C20.1 68 19 66.9 19 65.5 V18 Z"
+    fill="var(--color-surface-elevated)"
+    stroke="var(--color-border-strong)"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <!-- Quiet inset bookmark panel -->
+  <rect
+    x="23"
+    y="27"
+    width="16"
+    height="36"
+    rx="1.5"
+    fill="var(--color-surface)"
+    stroke="var(--color-border)"
+    stroke-width="1.35"
+  />
+  <!-- Punched eyelet hole -->
+  <circle
+    cx="31"
+    cy="20.5"
+    r="2.6"
+    fill="var(--color-bg)"
+    stroke="var(--color-border-strong)"
+    stroke-width="1.6"
+  />
+  <!-- Untied flowing vermilion shiori ribbon ends -->
+  <path
+    d="M32.5 19 C37.5 11.5 47.5 11.5 55 17.5"
+    stroke="var(--momiji-leaf-1)"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <path
+    d="M33.2 21.5 C41.5 20 49.5 25 51.5 34 C53 41 51.5 46.5 55.5 51.5"
+    stroke="var(--momiji-leaf-1)"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <!-- Tiny veined Momiji leaf charm hanging from the ribbon tip -->
+  <g transform="translate(57.5 59.5) rotate(165) scale(0.62) translate(-16 -16)">
+    <path
+      d="M16 22.32 C15.45 23.52 14.41 24.94 11.55 25.4 C11.91 22.49 12.55 21.87 12.09 22.71 C11.12 23.23 8.2 23.63 3.61 21.23 C8.05 18.48 10.52 18.44 10.33 18.85 C9.36 18.58 6.85 16.26 4.81 10.37 C10.75 12.02 12.95 14.34 13.11 14.59 C12.94 13.4 12.88 9.18 16 2.5 C19.12 9.18 19.06 13.4 18.89 14.59 C19.05 14.34 21.25 12.02 27.19 10.37 C25.15 16.26 22.64 18.58 21.67 18.85 C21.48 18.44 23.95 18.48 28.39 21.23 C23.8 23.63 20.88 23.23 19.91 22.71 C19.45 21.87 20.09 22.49 20.45 25.4 C17.59 24.94 16.55 23.52 16 22.32 Z M15.42 21.15 C12.69 21.03 9.95 20.99 7.05 21.06 C9.72 20.54 12.28 20.3 14.82 20.2 Q14.92 20.19 14.7 20.08 C12.24 17.98 9.86 15.54 7.52 12.86 C10.22 15.2 12.79 17.42 15.32 19.48 Q15.44 19.56 15.4 19.3 C15.58 15.2 15.75 11 16 6.65 C16.25 11 16.42 15.2 16.6 19.3 Q16.56 19.56 16.68 19.48 C19.21 17.42 21.78 15.2 24.48 12.86 C22.14 15.54 19.76 17.98 17.3 20.08 Q17.08 20.19 17.18 20.2 C19.72 20.3 22.28 20.54 24.95 21.06 C22.05 20.99 19.31 21.03 16.58 21.15 C16.24 21.43 15.76 21.43 15.42 21.15 Z"
+      fill="var(--momiji-leaf-1)"
+      fill-rule="evenodd"
+    />
+    <path
+      d="M16.74 21.83 C16.6 24.64 15.96 27.25 14.82 29.66 Q14.08 30.04 13.88 29.24 C14.88 26.92 15.33 24.44 15.26 21.81 Q16.01 21.19 16.74 21.83 Z"
+      fill="var(--momiji-leaf-1)"
+    />
+  </g>
+</svg>
