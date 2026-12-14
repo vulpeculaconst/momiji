@@ -1,60 +1,41 @@
 -- =============================================================================
--- Collections / Courses - Root & Unit Metadata CRUD
+-- Collections - Unified Arbitrary-Depth Tree Metadata CRUD
 -- =============================================================================
 
 -- name: CreateCollection :one
 INSERT INTO collections (
     public_id,
     owner_user_id,
-    kind,
     parent_collection_id,
     sort_order,
     title,
     description,
     visibility,
     published_at,
-    created_at,
-    updated_at
-)
-VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)
-RETURNING
-    id,
-    public_id,
-    owner_user_id,
-    kind,
-    parent_collection_id,
-    sort_order,
-    title,
-    description,
-    visibility,
-    published_at,
-    created_at,
-    updated_at;
-
--- name: CreateCollectionUnit :one
-INSERT INTO collections (
-    public_id,
-    owner_user_id,
-    kind,
-    parent_collection_id,
-    sort_order,
-    title,
-    description,
-    visibility,
-    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
     created_at,
     updated_at
 )
 VALUES (
     sqlc.arg('public_id'),
     sqlc.arg('owner_user_id'),
-    'deck',
-    CAST(sqlc.arg('parent_collection_id') AS INTEGER),
-    CAST(sqlc.arg('sort_order') AS INTEGER),
+    NULL,
+    NULL,
     sqlc.arg('title'),
     sqlc.arg('description'),
-    NULL,
-    NULL,
+    sqlc.arg('visibility'),
+    sqlc.narg('published_at'),
+    sqlc.arg('default_include_components'),
+    sqlc.arg('default_skip_earlier_items'),
+    sqlc.arg('allow_learner_overlays'),
+    sqlc.arg('allow_learner_readings'),
+    sqlc.arg('allow_learner_meanings'),
+    sqlc.arg('allow_learner_mnemonics'),
     sqlc.arg('created_at'),
     sqlc.arg('updated_at')
 )
@@ -62,13 +43,74 @@ RETURNING
     id,
     public_id,
     owner_user_id,
-    kind,
     parent_collection_id,
     sort_order,
     title,
     description,
     visibility,
     published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
+    created_at,
+    updated_at;
+
+-- name: CreateChildCollection :one
+INSERT INTO collections (
+    public_id,
+    owner_user_id,
+    parent_collection_id,
+    sort_order,
+    title,
+    description,
+    visibility,
+    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
+    created_at,
+    updated_at
+)
+VALUES (
+    sqlc.arg('public_id'),
+    sqlc.arg('owner_user_id'),
+    CAST(sqlc.arg('parent_collection_id') AS INTEGER),
+    CAST(sqlc.arg('sort_order') AS INTEGER),
+    sqlc.arg('title'),
+    sqlc.arg('description'),
+    NULL,
+    NULL,
+    sqlc.narg('default_include_components'),
+    sqlc.narg('default_skip_earlier_items'),
+    sqlc.narg('allow_learner_overlays'),
+    sqlc.narg('allow_learner_readings'),
+    sqlc.narg('allow_learner_meanings'),
+    sqlc.narg('allow_learner_mnemonics'),
+    sqlc.arg('created_at'),
+    sqlc.arg('updated_at')
+)
+RETURNING
+    id,
+    public_id,
+    owner_user_id,
+    parent_collection_id,
+    sort_order,
+    title,
+    description,
+    visibility,
+    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
     created_at,
     updated_at;
 
@@ -86,13 +128,18 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.parent_collection_id,
     c.sort_order,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -107,29 +154,58 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.parent_collection_id,
     c.sort_order,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
 JOIN users u ON u.id = c.owner_user_id
 WHERE c.id = ?;
 
--- UpdateCollection intentionally never mutates kind, parent_collection_id, or owner_user_id.
+-- UpdateCollection intentionally never mutates parent_collection_id or owner_user_id.
 -- name: UpdateCollection :execrows
 UPDATE collections
 SET
-    title = ?,
-    description = ?,
-    visibility = ?,
-    published_at = ?,
-    updated_at = ?
-WHERE id = ?;
+    title = sqlc.arg('title'),
+    description = sqlc.arg('description'),
+    visibility = sqlc.narg('visibility'),
+    published_at = sqlc.narg('published_at'),
+    default_include_components = sqlc.narg('default_include_components'),
+    default_skip_earlier_items = sqlc.narg('default_skip_earlier_items'),
+    allow_learner_overlays = sqlc.narg('allow_learner_overlays'),
+    allow_learner_readings = sqlc.narg('allow_learner_readings'),
+    allow_learner_meanings = sqlc.narg('allow_learner_meanings'),
+    allow_learner_mnemonics = sqlc.narg('allow_learner_mnemonics'),
+    updated_at = sqlc.arg('updated_at')
+WHERE id = sqlc.arg('id');
+
+-- UpdateCollectionParent moves a collection within the tree (or promotes/demotes root status)
+-- while updating sort_order, visibility/published_at, and settings to satisfy root/child CHECK constraints.
+-- name: UpdateCollectionParent :execrows
+UPDATE collections
+SET
+    parent_collection_id = sqlc.narg('parent_collection_id'),
+    sort_order = sqlc.narg('sort_order'),
+    visibility = sqlc.narg('visibility'),
+    published_at = sqlc.narg('published_at'),
+    default_include_components = sqlc.narg('default_include_components'),
+    default_skip_earlier_items = sqlc.narg('default_skip_earlier_items'),
+    allow_learner_overlays = sqlc.narg('allow_learner_overlays'),
+    allow_learner_readings = sqlc.narg('allow_learner_readings'),
+    allow_learner_meanings = sqlc.narg('allow_learner_meanings'),
+    allow_learner_mnemonics = sqlc.narg('allow_learner_mnemonics'),
+    updated_at = sqlc.arg('updated_at')
+WHERE id = sqlc.arg('id');
 
 -- name: TouchCollectionUpdatedAt :execrows
 UPDATE collections
@@ -152,21 +228,22 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
 JOIN users u ON u.id = c.owner_user_id
 WHERE c.owner_user_id = sqlc.arg('user_id')
   AND c.parent_collection_id IS NULL
-  AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
   AND (
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
@@ -190,10 +267,6 @@ FROM collections c
 WHERE c.owner_user_id = sqlc.arg('user_id')
   AND c.parent_collection_id IS NULL
   AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
-  AND (
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
@@ -208,11 +281,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -220,10 +298,6 @@ JOIN collection_members cm ON cm.collection_id = c.id
 JOIN users u ON u.id = c.owner_user_id
 WHERE cm.user_id = sqlc.arg('user_id')
   AND c.parent_collection_id IS NULL
-  AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
   AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
@@ -254,10 +328,6 @@ JOIN collection_members cm ON cm.collection_id = c.id
 WHERE cm.user_id = sqlc.arg('user_id')
   AND c.parent_collection_id IS NULL
   AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
-  AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
       OR cm.role = 'editor'
@@ -278,11 +348,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -295,10 +370,6 @@ WHERE cs.user_id = sqlc.arg('user_id')
       c.visibility = 'published'
       OR c.owner_user_id = cs.user_id
       OR cm.user_id IS NOT NULL
-  )
-  AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
   )
   AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
@@ -337,10 +408,6 @@ WHERE cs.user_id = sqlc.arg('user_id')
       OR cm.user_id IS NOT NULL
   )
   AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
-  AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
       OR c.owner_user_id = cs.user_id
@@ -362,11 +429,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -374,10 +446,6 @@ JOIN users u ON u.id = c.owner_user_id
 LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = CAST(sqlc.arg('user_id') AS INTEGER)
 WHERE c.parent_collection_id IS NULL
   AND c.visibility = 'published'
-  AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
   AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
@@ -409,10 +477,6 @@ LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = CAST
 WHERE c.parent_collection_id IS NULL
   AND c.visibility = 'published'
   AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
-  AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
       OR CAST(sqlc.arg('is_admin') AS INTEGER) = 1
@@ -434,11 +498,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -449,10 +518,6 @@ WHERE c.parent_collection_id IS NULL
       c.owner_user_id = sqlc.arg('user_id')
       OR cm.user_id = sqlc.arg('user_id')
       OR c.visibility = 'published'
-  )
-  AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
   )
   AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
@@ -489,10 +554,6 @@ WHERE c.parent_collection_id IS NULL
       OR c.visibility = 'published'
   )
   AND (
-      CAST(sqlc.narg('kind') AS TEXT) IS NULL
-      OR c.kind = CAST(sqlc.narg('kind') AS TEXT)
-  )
-  AND (
       CAST(sqlc.narg('editable_only') AS INTEGER) IS NULL
       OR CAST(sqlc.narg('editable_only') AS INTEGER) = 0
       OR c.owner_user_id = sqlc.arg('user_id')
@@ -507,35 +568,115 @@ WHERE c.parent_collection_id IS NULL
   );
 
 -- =============================================================================
--- Course Units & Batched Rollups (authorized via effective root in service)
+-- Recursive Tree & Child Collections (authorized via effective root in service)
 -- =============================================================================
 
--- name: ListCourseUnits :many
+-- ListCollectionAncestors walks from target collection_id (depth = 0) up to root (max depth 32).
+-- name: ListCollectionAncestors :many
+WITH RECURSIVE ancestors(id, parent_collection_id, depth) AS (
+    SELECT id, parent_collection_id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT p.id, p.parent_collection_id, a.depth + 1
+    FROM collections p
+    JOIN ancestors a ON p.id = a.parent_collection_id
+    WHERE a.depth < 32
+)
+SELECT
+    c.id,
+    c.public_id,
+    c.owner_user_id,
+    c.parent_collection_id,
+    c.sort_order,
+    c.title,
+    c.description,
+    c.visibility,
+    c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
+    c.created_at,
+    c.updated_at,
+    CAST(a.depth AS INTEGER) AS depth
+FROM ancestors a
+JOIN collections c ON c.id = a.id
+ORDER BY a.depth ASC;
+
+-- ListCollectionSubtree walks all nodes under root_collection_id (depth = 0 is the node itself).
+-- name: ListCollectionSubtree :many
+WITH RECURSIVE subtree(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('root_collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.id
+    WHERE s.depth < 32
+)
+SELECT
+    c.id,
+    c.public_id,
+    c.owner_user_id,
+    c.parent_collection_id,
+    c.sort_order,
+    c.title,
+    c.description,
+    c.visibility,
+    c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
+    c.created_at,
+    c.updated_at,
+    CAST(s.depth AS INTEGER) AS depth
+FROM subtree s
+JOIN collections c ON c.id = s.id
+ORDER BY s.depth ASC, c.sort_order ASC, c.public_id ASC;
+
+-- name: ListChildCollections :many
 SELECT
     id,
     public_id,
     owner_user_id,
-    kind,
     CAST(parent_collection_id AS INTEGER) AS parent_collection_id,
     CAST(sort_order AS INTEGER) AS sort_order,
     title,
     description,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
     created_at,
     updated_at
 FROM collections
 WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER)
 ORDER BY sort_order ASC, public_id ASC;
 
--- name: ListCourseUnitsByParentIDs :many
+-- name: ListChildCollectionsByParentIDs :many
 SELECT
     c.id,
     c.public_id,
     c.owner_user_id,
-    c.kind,
     p.id AS parent_collection_id,
     CAST(c.sort_order AS INTEGER) AS sort_order,
     c.title,
     c.description,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -543,99 +684,177 @@ JOIN collections p ON p.id = c.parent_collection_id
 WHERE p.id IN (sqlc.slice('parent_ids'))
 ORDER BY p.id ASC, c.sort_order ASC, c.public_id ASC;
 
--- name: CountCourseUnits :one
+-- name: CountChildCollections :one
 SELECT COUNT(*) AS total
 FROM collections
 WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER);
 
--- name: CountCourseUnitsByParentIDs :many
+-- name: CountChildCollectionsByParentIDs :many
 SELECT
     p.id AS parent_collection_id,
-    COUNT(*) AS unit_count
+    COUNT(*) AS child_count
 FROM collections c
 JOIN collections p ON p.id = c.parent_collection_id
 WHERE p.id IN (sqlc.slice('parent_ids'))
 GROUP BY p.id
 ORDER BY p.id ASC;
 
--- name: GetMaxCourseUnitSortOrder :one
+-- name: GetMaxChildCollectionSortOrder :one
 SELECT CAST(COALESCE(MAX(sort_order), -1) AS INTEGER) AS max_sort_order
 FROM collections
 WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER);
 
--- name: ListEarlierCourseUnits :many
+-- ListEarlierTreeCollections returns all collections that appear strictly before collection_id
+-- in depth-first pre-order traversal from its root (ancestors, earlier siblings, and their subtrees).
+-- name: ListEarlierTreeCollections :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, public_id, title, parent_collection_id, sort_order, depth, tree_path) AS (
+    SELECT
+        c.id,
+        c.public_id,
+        c.title,
+        c.parent_collection_id,
+        c.sort_order,
+        0 AS depth,
+        '' AS tree_path
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        c.public_id,
+        c.title,
+        c.parent_collection_id,
+        c.sort_order,
+        t.depth + 1,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+)
 SELECT
-    id,
-    public_id,
-    title,
-    CAST(sort_order AS INTEGER) AS sort_order
-FROM collections
-WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER)
-  AND sort_order < CAST(sqlc.arg('sort_order') AS INTEGER)
-ORDER BY sort_order ASC, public_id ASC;
+    t.id,
+    t.public_id,
+    t.title,
+    t.parent_collection_id,
+    t.sort_order,
+    CAST(t.depth AS INTEGER) AS depth,
+    CAST(t.tree_path AS TEXT) AS tree_path
+FROM tree t
+CROSS JOIN target
+WHERE t.tree_path < target.target_path
+ORDER BY t.tree_path ASC, t.public_id ASC;
 
--- name: CountCourseTotalItems :one
+-- name: CountCollectionSubtreeItems :one
+WITH RECURSIVE subtree(node_id, depth) AS (
+    SELECT c.id, 0
+    FROM collections c
+    WHERE c.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
 SELECT COUNT(*) AS total
 FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-WHERE c.parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER);
+JOIN subtree s ON s.node_id = ci.collection_id;
 
--- name: CountCourseTotalItemsByParentIDs :many
+-- name: CountCollectionSubtreeItemsByRootIDs :many
+WITH RECURSIVE subtree(root_id, node_id, depth) AS (
+    SELECT c.id AS root_id, c.id AS node_id, 0
+    FROM collections c
+    WHERE c.id IN (sqlc.slice('root_ids'))
+    UNION ALL
+    SELECT s.root_id, c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
 SELECT
-    p.id AS parent_collection_id,
-    COUNT(*) AS total_items
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (sqlc.slice('parent_ids'))
-GROUP BY p.id
-ORDER BY p.id ASC;
+    CAST(s.root_id AS INTEGER) AS collection_id,
+    COUNT(ci.entry_id) AS total_items
+FROM subtree s
+LEFT JOIN collection_items ci ON ci.collection_id = s.node_id
+GROUP BY s.root_id
+ORDER BY s.root_id ASC;
 
--- name: CountUnitItemsByParentIDs :many
-SELECT
-    c.id AS unit_id,
-    p.id AS parent_collection_id,
-    COUNT(ci.entry_id) AS item_count
-FROM collections c
-JOIN collections p ON p.id = c.parent_collection_id
-LEFT JOIN collection_items ci ON ci.collection_id = c.id
-WHERE p.id IN (sqlc.slice('parent_ids'))
-GROUP BY c.id, p.id
-ORDER BY p.id ASC, c.sort_order ASC, c.public_id ASC;
+-- name: ListRootIDsContainingEntry :many
+WITH RECURSIVE subtree(root_id, node_id, depth) AS (
+    SELECT c.id AS root_id, c.id AS node_id, 0
+    FROM collections c
+    WHERE c.id IN (sqlc.slice('root_ids'))
+    UNION ALL
+    SELECT s.root_id, c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
+SELECT DISTINCT CAST(s.root_id AS INTEGER) AS root_id
+FROM subtree s
+JOIN collection_items ci ON ci.collection_id = s.node_id
+WHERE ci.entry_id = ?
+ORDER BY s.root_id ASC;
 
--- name: ListCourseIDsContainingEntry :many
-SELECT DISTINCT p.id AS course_id
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (sqlc.slice('course_ids'))
-  AND ci.entry_id = ?
-ORDER BY p.id ASC;
+-- name: ListChildIDsContainingEntryByParentIDs :many
+WITH RECURSIVE child_subtree(parent_id, child_id, node_id, depth) AS (
+    SELECT p.id AS parent_id, c.id AS child_id, c.id AS node_id, 0
+    FROM collections c
+    JOIN collections p ON p.id = c.parent_collection_id
+    WHERE p.id IN (sqlc.slice('parent_ids'))
+    UNION ALL
+    SELECT cs.parent_id, cs.child_id, c.id, cs.depth + 1
+    FROM collections c
+    JOIN child_subtree cs ON c.parent_collection_id = cs.node_id
+    WHERE cs.depth < 32
+)
+SELECT DISTINCT
+    CAST(cs.child_id AS INTEGER) AS child_id,
+    CAST(cs.parent_id AS INTEGER) AS parent_id
+FROM child_subtree cs
+JOIN collection_items ci ON ci.collection_id = cs.node_id
+WHERE ci.entry_id = ?
+ORDER BY cs.parent_id ASC, cs.child_id ASC;
 
--- name: ListUnitIDsContainingEntryByParentIDs :many
-SELECT
-    ci.collection_id AS unit_id,
-    p.id AS course_id
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (sqlc.slice('parent_ids'))
-  AND ci.entry_id = ?
-ORDER BY p.id ASC, ci.collection_id ASC;
-
--- name: ShiftAllCourseUnitSortOrders :execrows
+-- name: ShiftAllChildCollectionSortOrders :execrows
 UPDATE collections
 SET sort_order = sort_order + CAST(sqlc.arg('delta') AS INTEGER)
 WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER);
 
--- name: ShiftCourseUnitSortOrderRange :execrows
+-- name: ShiftChildCollectionSortOrderRange :execrows
 UPDATE collections
 SET sort_order = sort_order + CAST(sqlc.arg('delta') AS INTEGER)
 WHERE parent_collection_id = CAST(sqlc.arg('parent_collection_id') AS INTEGER)
   AND sort_order >= CAST(sqlc.arg('min_sort_order') AS INTEGER)
   AND sort_order <= CAST(sqlc.arg('max_sort_order') AS INTEGER);
 
--- name: UpdateCourseUnitSortOrder :execrows
+-- name: UpdateChildCollectionSortOrder :execrows
 UPDATE collections
 SET
     sort_order = CAST(sqlc.arg('sort_order') AS INTEGER),
@@ -760,7 +979,7 @@ WHERE collection_subscriptions.collection_id = ?
   );
 
 -- =============================================================================
--- Collection Items (decks & course units; parent-authorized via collection_id)
+-- Collection Items & Deck-Item Overlays (parent-authorized via collection_id)
 -- =============================================================================
 
 -- name: ListCollectionItems :many
@@ -771,13 +990,83 @@ SELECT
     le.kind AS entry_kind,
     ci.sort_order,
     ci.note,
+    ci.reading_selection_mode,
+    ci.meaning_selection_mode,
+    ci.meaning_mnemonic,
+    ci.reading_mnemonic,
     ci.added_by_user_id,
     ci.created_at,
-    ci.updated_at
+    ci.updated_at,
+    k.character AS kanji_character,
+    k.stroke_count AS kanji_stroke_count,
+    k.jlpt_level AS kanji_jlpt_level,
+    k.joyo_grade AS kanji_joyo_grade,
+    CAST(COALESCE(
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
+              AND km.locale = CAST(sqlc.arg('locale') AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
+              AND km.locale = 'en'
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        ''
+    ) AS TEXT) AS kanji_primary_meaning,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.kangxi_number AS radical_kangxi_number,
+    r.stroke_count AS radical_stroke_count,
+    r.japanese_name AS radical_japanese_name,
+    CAST(COALESCE(rt_req.name, rt_en.name, '') AS TEXT) AS radical_name,
+    CAST(COALESCE((
+        SELECT GROUP_CONCAT(rp.position, ',')
+        FROM (
+            SELECT position
+            FROM radical_positions
+            WHERE radical_id = r.id
+            ORDER BY position ASC
+        ) rp
+    ), '') AS TEXT) AS radical_positions,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_synonyms cios
+        WHERE cios.collection_id = ci.collection_id
+          AND cios.entry_id = ci.entry_id
+    ) AS INTEGER) AS synonym_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_reading_rules ciorr
+        WHERE ciorr.collection_id = ci.collection_id
+          AND ciorr.entry_id = ci.entry_id
+    ) AS INTEGER) AS reading_rule_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_custom_readings ciocr
+        WHERE ciocr.collection_id = ci.collection_id
+          AND ciocr.entry_id = ci.entry_id
+    ) AS INTEGER) AS custom_reading_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_meaning_rules ciomr
+        WHERE ciomr.collection_id = ci.collection_id
+          AND ciomr.entry_id = ci.entry_id
+    ) AS INTEGER) AS meaning_rule_count,
+    CAST((ci.meaning_mnemonic != '' OR ci.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
+    CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN radical_translations rt_req ON rt_req.radical_id = r.id AND rt_req.locale = CAST(sqlc.arg('locale') AS TEXT)
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
 WHERE ci.collection_id = sqlc.arg('collection_id')
   AND (
       CAST(sqlc.narg('kind') AS TEXT) IS NULL
@@ -787,6 +1076,8 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -801,6 +1092,13 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
           FROM radical_translations rt
           WHERE rt.radical_id = ci.entry_id
             AND (rt.name LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_synonyms cios
+          WHERE cios.collection_id = ci.collection_id
+            AND cios.entry_id = ci.entry_id
+            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
   AND (
@@ -834,6 +1132,8 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -848,6 +1148,13 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
           FROM radical_translations rt
           WHERE rt.radical_id = ci.entry_id
             AND (rt.name LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_synonyms cios
+          WHERE cios.collection_id = ci.collection_id
+            AND cios.entry_id = ci.entry_id
+            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   );
 
@@ -866,12 +1173,34 @@ SELECT
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 FROM collection_items
 WHERE collection_id = ?
   AND entry_id = ?;
+
+-- name: ListCollectionItemsByEntryIDs :many
+SELECT
+    collection_id,
+    entry_id,
+    sort_order,
+    note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    added_by_user_id,
+    created_at,
+    updated_at
+FROM collection_items
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY sort_order ASC, entry_id ASC;
 
 -- name: ListCollectionItemEntryIDs :many
 SELECT
@@ -883,21 +1212,32 @@ JOIN lexicon_entries le ON le.id = ci.entry_id
 WHERE ci.collection_id = ?
 ORDER BY ci.sort_order ASC, le.public_id ASC;
 
+-- name: ListCollectionEntryPresence :many
+SELECT entry_id
+FROM collection_items
+WHERE collection_id = CAST(sqlc.arg('collection_id') AS INTEGER)
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC;
+
 -- name: ListCollectionItemsForClone :many
 SELECT
     entry_id,
     sort_order,
-    note
+    note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic
 FROM collection_items
 WHERE collection_id = ?
 ORDER BY sort_order ASC, entry_id ASC;
 
--- name: ListCoveredEntriesInEarlierUnits :many
+-- name: ListCoveredEntriesInEarlierCollections :many
 SELECT
     ci.collection_id,
     ci.entry_id
 FROM collection_items ci
-WHERE ci.collection_id IN (sqlc.slice('earlier_unit_ids'))
+WHERE ci.collection_id IN (sqlc.slice('earlier_collection_ids'))
   AND ci.entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY ci.collection_id ASC, ci.entry_id ASC;
 
@@ -916,21 +1256,27 @@ WHERE collection_id = ?;
 -- name: InsertCollectionItem :one
 INSERT INTO collection_items (
     collection_id,
-    collection_kind,
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 )
-VALUES (?, 'deck', ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING
     collection_id,
-    collection_kind,
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at;
@@ -938,6 +1284,18 @@ RETURNING
 -- name: UpdateCollectionItemNote :execrows
 UPDATE collection_items
 SET note = ?, updated_at = ?
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- name: UpdateCollectionItemOverlay :execrows
+UPDATE collection_items
+SET
+    note = ?,
+    reading_selection_mode = ?,
+    meaning_selection_mode = ?,
+    meaning_mnemonic = ?,
+    reading_mnemonic = ?,
+    updated_at = ?
 WHERE collection_id = ?
   AND entry_id = ?;
 
@@ -961,5 +1319,133 @@ WHERE collection_id = sqlc.arg('collection_id')
 
 -- name: DeleteCollectionItem :execrows
 DELETE FROM collection_items
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- =============================================================================
+-- Deck-Item Overlay Child Tables (parent-authorized via collection_items)
+-- =============================================================================
+
+-- name: ListCollectionItemOverlaySynonyms :many
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, synonym_norm ASC;
+
+-- name: ListCollectionItemOverlaySynonymsByEntryIDs :many
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC;
+
+-- name: ListCollectionItemOverlaySynonymsByCollectionID :many
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC;
+
+-- name: InsertCollectionItemOverlaySynonym :exec
+INSERT INTO collection_item_overlay_synonyms (
+    collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: DeleteCollectionItemOverlaySynonyms :execrows
+DELETE FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- name: ListCollectionItemOverlayReadingRules :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: ListCollectionItemOverlayReadingRulesByEntryIDs :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: ListCollectionItemOverlayReadingRulesByCollectionID :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: InsertCollectionItemOverlayReadingRule :exec
+INSERT INTO collection_item_overlay_reading_rules (
+    collection_id, entry_id, reading_type, reading, okurigana, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: DeleteCollectionItemOverlayReadingRules :execrows
+DELETE FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- name: ListCollectionItemOverlayCustomReadings :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: ListCollectionItemOverlayCustomReadingsByEntryIDs :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: ListCollectionItemOverlayCustomReadingsByCollectionID :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: InsertCollectionItemOverlayCustomReading :exec
+INSERT INTO collection_item_overlay_custom_readings (
+    collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: DeleteCollectionItemOverlayCustomReadings :execrows
+DELETE FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- name: ListCollectionItemOverlayMeaningRules :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC, meaning_norm ASC;
+
+-- name: ListCollectionItemOverlayMeaningRulesByEntryIDs :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC;
+
+-- name: ListCollectionItemOverlayMeaningRulesByCollectionID :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC;
+
+-- name: InsertCollectionItemOverlayMeaningRule :exec
+INSERT INTO collection_item_overlay_meaning_rules (
+    collection_id, entry_id, locale, meaning_norm, created_at
+)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: DeleteCollectionItemOverlayMeaningRules :execrows
+DELETE FROM collection_item_overlay_meaning_rules
 WHERE collection_id = ?
   AND entry_id = ?;

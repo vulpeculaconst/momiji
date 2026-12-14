@@ -6,11 +6,30 @@ SELECT
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at
 FROM user_overlays
 WHERE user_id = ?
   AND entry_id = ?;
+
+-- name: ListOwnOverlaysByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    meaning_mnemonic,
+    reading_mnemonic,
+    personal_note,
+    bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
+    created_at,
+    updated_at
+FROM user_overlays
+WHERE user_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC;
 
 -- name: UpsertOwnOverlay :one
 INSERT INTO user_overlays (
@@ -20,15 +39,19 @@ INSERT INTO user_overlays (
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (user_id, entry_id) DO UPDATE SET
     meaning_mnemonic = excluded.meaning_mnemonic,
     reading_mnemonic = excluded.reading_mnemonic,
     personal_note = excluded.personal_note,
     bookmarked = excluded.bookmarked,
+    reading_selection_mode = excluded.reading_selection_mode,
+    meaning_selection_mode = excluded.meaning_selection_mode,
     updated_at = excluded.updated_at
 RETURNING
     user_id,
@@ -37,6 +60,8 @@ RETURNING
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at;
 
@@ -117,7 +142,7 @@ DELETE FROM user_overlay_tags
 WHERE user_id = ?
   AND entry_id = ?;
 
--- name: ListOwnOverlayHiddenReadings :many
+-- name: ListOwnOverlayReadingRules :many
 SELECT
     user_id,
     entry_id,
@@ -125,12 +150,12 @@ SELECT
     reading,
     okurigana,
     created_at
-FROM user_overlay_hidden_readings
+FROM user_overlay_reading_rules
 WHERE user_id = ?
   AND entry_id = ?
 ORDER BY reading_type ASC, reading ASC, okurigana ASC;
 
--- name: ListOwnOverlayHiddenReadingsByEntryIDs :many
+-- name: ListOwnOverlayReadingRulesByEntryIDs :many
 SELECT
     user_id,
     entry_id,
@@ -138,19 +163,95 @@ SELECT
     reading,
     okurigana,
     created_at
-FROM user_overlay_hidden_readings
+FROM user_overlay_reading_rules
 WHERE user_id = ?
   AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC;
 
--- name: InsertOwnOverlayHiddenReading :exec
-INSERT INTO user_overlay_hidden_readings (
+-- name: InsertOwnOverlayReadingRule :exec
+INSERT INTO user_overlay_reading_rules (
     user_id, entry_id, reading_type, reading, okurigana, created_at
 )
 VALUES (?, ?, ?, ?, ?, ?);
 
--- name: DeleteOwnOverlayHiddenReadings :execrows
-DELETE FROM user_overlay_hidden_readings
+-- name: DeleteOwnOverlayReadingRules :execrows
+DELETE FROM user_overlay_reading_rules
+WHERE user_id = ?
+  AND entry_id = ?;
+
+-- name: ListOwnOverlayCustomReadings :many
+SELECT
+    user_id,
+    entry_id,
+    reading_type,
+    reading,
+    okurigana,
+    is_primary,
+    sort_order,
+    created_at
+FROM user_overlay_custom_readings
+WHERE user_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: ListOwnOverlayCustomReadingsByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    reading_type,
+    reading,
+    okurigana,
+    is_primary,
+    sort_order,
+    created_at
+FROM user_overlay_custom_readings
+WHERE user_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
+
+-- name: InsertOwnOverlayCustomReading :exec
+INSERT INTO user_overlay_custom_readings (
+    user_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: DeleteOwnOverlayCustomReadings :execrows
+DELETE FROM user_overlay_custom_readings
+WHERE user_id = ?
+  AND entry_id = ?;
+
+-- name: ListOwnOverlayMeaningRules :many
+SELECT
+    user_id,
+    entry_id,
+    locale,
+    meaning_norm,
+    created_at
+FROM user_overlay_meaning_rules
+WHERE user_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC, meaning_norm ASC;
+
+-- name: ListOwnOverlayMeaningRulesByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    locale,
+    meaning_norm,
+    created_at
+FROM user_overlay_meaning_rules
+WHERE user_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC;
+
+-- name: InsertOwnOverlayMeaningRule :exec
+INSERT INTO user_overlay_meaning_rules (
+    user_id, entry_id, locale, meaning_norm, created_at
+)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: DeleteOwnOverlayMeaningRules :execrows
+DELETE FROM user_overlay_meaning_rules
 WHERE user_id = ?
   AND entry_id = ?;
 
@@ -181,27 +282,49 @@ syn_counts AS (
     WHERE uos.user_id = tu.user_id
     GROUP BY uos.entry_id
 ),
-hidden_counts AS (
-    SELECT uohr.entry_id, COUNT(*) AS hidden_reading_count
-    FROM user_overlay_hidden_readings uohr
-    JOIN target_entries te ON te.id = uohr.entry_id
+reading_rule_counts AS (
+    SELECT uorr.entry_id, COUNT(*) AS reading_rule_count
+    FROM user_overlay_reading_rules uorr
+    JOIN target_entries te ON te.id = uorr.entry_id
     CROSS JOIN target_user tu
-    WHERE uohr.user_id = tu.user_id
-    GROUP BY uohr.entry_id
+    WHERE uorr.user_id = tu.user_id
+    GROUP BY uorr.entry_id
+),
+custom_reading_counts AS (
+    SELECT uocr.entry_id, COUNT(*) AS custom_reading_count
+    FROM user_overlay_custom_readings uocr
+    JOIN target_entries te ON te.id = uocr.entry_id
+    CROSS JOIN target_user tu
+    WHERE uocr.user_id = tu.user_id
+    GROUP BY uocr.entry_id
+),
+meaning_rule_counts AS (
+    SELECT uomr.entry_id, COUNT(*) AS meaning_rule_count
+    FROM user_overlay_meaning_rules uomr
+    JOIN target_entries te ON te.id = uomr.entry_id
+    CROSS JOIN target_user tu
+    WHERE uomr.user_id = tu.user_id
+    GROUP BY uomr.entry_id
 )
 SELECT
     uo.entry_id,
     te.public_id AS entry_public_id,
     uo.bookmarked,
+    uo.reading_selection_mode,
+    uo.meaning_selection_mode,
     CAST((uo.personal_note != '') AS INTEGER) AS has_note,
     CAST((uo.meaning_mnemonic != '' OR uo.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
     CAST(COALESCE(sc.synonym_count, 0) AS INTEGER) AS synonym_count,
-    CAST(COALESCE(hc.hidden_reading_count, 0) AS INTEGER) AS hidden_reading_count
+    CAST(COALESCE(rrc.reading_rule_count, 0) AS INTEGER) AS reading_rule_count,
+    CAST(COALESCE(crc.custom_reading_count, 0) AS INTEGER) AS custom_reading_count,
+    CAST(COALESCE(mrc.meaning_rule_count, 0) AS INTEGER) AS meaning_rule_count
 FROM user_overlays uo
 JOIN target_entries te ON te.id = uo.entry_id
 CROSS JOIN target_user tu
 LEFT JOIN syn_counts sc ON sc.entry_id = uo.entry_id
-LEFT JOIN hidden_counts hc ON hc.entry_id = uo.entry_id
+LEFT JOIN reading_rule_counts rrc ON rrc.entry_id = uo.entry_id
+LEFT JOIN custom_reading_counts crc ON crc.entry_id = uo.entry_id
+LEFT JOIN meaning_rule_counts mrc ON mrc.entry_id = uo.entry_id
 WHERE uo.user_id = tu.user_id
 ORDER BY uo.entry_id ASC;
 
@@ -220,6 +343,8 @@ SELECT
     uo.reading_mnemonic,
     uo.personal_note,
     uo.bookmarked,
+    uo.reading_selection_mode,
+    uo.meaning_selection_mode,
     uo.created_at,
     uo.updated_at
 FROM user_overlays uo
@@ -372,3 +497,39 @@ WHERE uo.user_id = sqlc.arg('user_id')
             AND (rt.name LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   );
+
+-- =============================================================================
+-- User Collection Preferences (strictly user_id-scoped)
+-- =============================================================================
+
+-- name: GetOwnCollectionPreference :one
+SELECT
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at
+FROM user_collection_preferences
+WHERE user_id = ?
+  AND collection_id = ?;
+
+-- name: UpsertOwnCollectionPreference :one
+INSERT INTO user_collection_preferences (
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at
+)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, collection_id) DO UPDATE SET
+    apply_personal_overlays = excluded.apply_personal_overlays,
+    updated_at = excluded.updated_at
+RETURNING
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at;
+
+-- name: DeleteOwnCollectionPreference :execrows
+DELETE FROM user_collection_preferences
+WHERE user_id = ?
+  AND collection_id = ?;

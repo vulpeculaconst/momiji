@@ -9,29 +9,74 @@ import (
 )
 
 type Collection struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	Kind               string
-	ParentCollectionID sql.NullInt64
-	SortOrder          sql.NullInt64
-	Title              string
-	Description        string
-	Visibility         sql.NullString
-	PublishedAt        sql.NullInt64
-	CreatedAt          int64
-	UpdatedAt          int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 type CollectionItem struct {
-	CollectionID   int64
-	CollectionKind string
-	EntryID        int64
-	SortOrder      int64
-	Note           string
-	AddedByUserID  sql.NullInt64
-	CreatedAt      int64
-	UpdatedAt      int64
+	CollectionID         int64
+	EntryID              int64
+	SortOrder            int64
+	Note                 string
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	AddedByUserID        sql.NullInt64
+	CreatedAt            int64
+	UpdatedAt            int64
+}
+
+type CollectionItemOverlayCustomReading struct {
+	CollectionID int64
+	EntryID      int64
+	ReadingType  string
+	Reading      string
+	Okurigana    string
+	IsPrimary    int64
+	SortOrder    int64
+	CreatedAt    int64
+}
+
+type CollectionItemOverlayMeaningRule struct {
+	CollectionID int64
+	EntryID      int64
+	Locale       string
+	MeaningNorm  string
+	CreatedAt    int64
+}
+
+type CollectionItemOverlayReadingRule struct {
+	CollectionID int64
+	EntryID      int64
+	ReadingType  string
+	Reading      string
+	Okurigana    string
+	CreatedAt    int64
+}
+
+type CollectionItemOverlaySynonym struct {
+	CollectionID int64
+	EntryID      int64
+	SynonymNorm  string
+	Synonym      string
+	SortOrder    int64
+	CreatedAt    int64
 }
 
 type CollectionMember struct {
@@ -252,6 +297,13 @@ type User struct {
 	UpdatedAt          int64
 }
 
+type UserCollectionPreference struct {
+	UserID                int64
+	CollectionID          int64
+	ApplyPersonalOverlays int64
+	UpdatedAt             int64
+}
+
 type UserIdentity struct {
 	ID         int64
 	PublicID   string
@@ -264,17 +316,38 @@ type UserIdentity struct {
 }
 
 type UserOverlay struct {
-	UserID          int64
-	EntryID         int64
-	MeaningMnemonic string
-	ReadingMnemonic string
-	PersonalNote    string
-	Bookmarked      int64
-	CreatedAt       int64
-	UpdatedAt       int64
+	UserID               int64
+	EntryID              int64
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	PersonalNote         string
+	Bookmarked           int64
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	CreatedAt            int64
+	UpdatedAt            int64
 }
 
-type UserOverlayHiddenReading struct {
+type UserOverlayCustomReading struct {
+	UserID      int64
+	EntryID     int64
+	ReadingType string
+	Reading     string
+	Okurigana   string
+	IsPrimary   int64
+	SortOrder   int64
+	CreatedAt   int64
+}
+
+type UserOverlayMeaningRule struct {
+	UserID      int64
+	EntryID     int64
+	Locale      string
+	MeaningNorm string
+	CreatedAt   int64
+}
+
+type UserOverlayReadingRule struct {
 	UserID      int64
 	EntryID     int64
 	ReadingType string

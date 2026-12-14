@@ -95,6 +95,25 @@ func (q *Queries) CountOwnOverlays(ctx context.Context, arg CountOwnOverlaysPara
 	return total, err
 }
 
+const deleteOwnCollectionPreference = `-- name: DeleteOwnCollectionPreference :execrows
+DELETE FROM user_collection_preferences
+WHERE user_id = ?
+  AND collection_id = ?
+`
+
+type DeleteOwnCollectionPreferenceParams struct {
+	UserID       int64
+	CollectionID int64
+}
+
+func (q *Queries) DeleteOwnCollectionPreference(ctx context.Context, arg DeleteOwnCollectionPreferenceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOwnCollectionPreference, arg.UserID, arg.CollectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOwnOverlay = `-- name: DeleteOwnOverlay :execrows
 DELETE FROM user_overlays
 WHERE user_id = ?
@@ -114,19 +133,57 @@ func (q *Queries) DeleteOwnOverlay(ctx context.Context, arg DeleteOwnOverlayPara
 	return result.RowsAffected()
 }
 
-const deleteOwnOverlayHiddenReadings = `-- name: DeleteOwnOverlayHiddenReadings :execrows
-DELETE FROM user_overlay_hidden_readings
+const deleteOwnOverlayCustomReadings = `-- name: DeleteOwnOverlayCustomReadings :execrows
+DELETE FROM user_overlay_custom_readings
 WHERE user_id = ?
   AND entry_id = ?
 `
 
-type DeleteOwnOverlayHiddenReadingsParams struct {
+type DeleteOwnOverlayCustomReadingsParams struct {
 	UserID  int64
 	EntryID int64
 }
 
-func (q *Queries) DeleteOwnOverlayHiddenReadings(ctx context.Context, arg DeleteOwnOverlayHiddenReadingsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteOwnOverlayHiddenReadings, arg.UserID, arg.EntryID)
+func (q *Queries) DeleteOwnOverlayCustomReadings(ctx context.Context, arg DeleteOwnOverlayCustomReadingsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOwnOverlayCustomReadings, arg.UserID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteOwnOverlayMeaningRules = `-- name: DeleteOwnOverlayMeaningRules :execrows
+DELETE FROM user_overlay_meaning_rules
+WHERE user_id = ?
+  AND entry_id = ?
+`
+
+type DeleteOwnOverlayMeaningRulesParams struct {
+	UserID  int64
+	EntryID int64
+}
+
+func (q *Queries) DeleteOwnOverlayMeaningRules(ctx context.Context, arg DeleteOwnOverlayMeaningRulesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOwnOverlayMeaningRules, arg.UserID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteOwnOverlayReadingRules = `-- name: DeleteOwnOverlayReadingRules :execrows
+DELETE FROM user_overlay_reading_rules
+WHERE user_id = ?
+  AND entry_id = ?
+`
+
+type DeleteOwnOverlayReadingRulesParams struct {
+	UserID  int64
+	EntryID int64
+}
+
+func (q *Queries) DeleteOwnOverlayReadingRules(ctx context.Context, arg DeleteOwnOverlayReadingRulesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOwnOverlayReadingRules, arg.UserID, arg.EntryID)
 	if err != nil {
 		return 0, err
 	}
@@ -171,6 +228,38 @@ func (q *Queries) DeleteOwnOverlayTags(ctx context.Context, arg DeleteOwnOverlay
 	return result.RowsAffected()
 }
 
+const getOwnCollectionPreference = `-- name: GetOwnCollectionPreference :one
+
+SELECT
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at
+FROM user_collection_preferences
+WHERE user_id = ?
+  AND collection_id = ?
+`
+
+type GetOwnCollectionPreferenceParams struct {
+	UserID       int64
+	CollectionID int64
+}
+
+// =============================================================================
+// User Collection Preferences (strictly user_id-scoped)
+// =============================================================================
+func (q *Queries) GetOwnCollectionPreference(ctx context.Context, arg GetOwnCollectionPreferenceParams) (UserCollectionPreference, error) {
+	row := q.db.QueryRowContext(ctx, getOwnCollectionPreference, arg.UserID, arg.CollectionID)
+	var i UserCollectionPreference
+	err := row.Scan(
+		&i.UserID,
+		&i.CollectionID,
+		&i.ApplyPersonalOverlays,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getOwnOverlayByEntryID = `-- name: GetOwnOverlayByEntryID :one
 SELECT
     user_id,
@@ -179,6 +268,8 @@ SELECT
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at
 FROM user_overlays
@@ -201,20 +292,80 @@ func (q *Queries) GetOwnOverlayByEntryID(ctx context.Context, arg GetOwnOverlayB
 		&i.ReadingMnemonic,
 		&i.PersonalNote,
 		&i.Bookmarked,
+		&i.ReadingSelectionMode,
+		&i.MeaningSelectionMode,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const insertOwnOverlayHiddenReading = `-- name: InsertOwnOverlayHiddenReading :exec
-INSERT INTO user_overlay_hidden_readings (
+const insertOwnOverlayCustomReading = `-- name: InsertOwnOverlayCustomReading :exec
+INSERT INTO user_overlay_custom_readings (
+    user_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertOwnOverlayCustomReadingParams struct {
+	UserID      int64
+	EntryID     int64
+	ReadingType string
+	Reading     string
+	Okurigana   string
+	IsPrimary   int64
+	SortOrder   int64
+	CreatedAt   int64
+}
+
+func (q *Queries) InsertOwnOverlayCustomReading(ctx context.Context, arg InsertOwnOverlayCustomReadingParams) error {
+	_, err := q.db.ExecContext(ctx, insertOwnOverlayCustomReading,
+		arg.UserID,
+		arg.EntryID,
+		arg.ReadingType,
+		arg.Reading,
+		arg.Okurigana,
+		arg.IsPrimary,
+		arg.SortOrder,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertOwnOverlayMeaningRule = `-- name: InsertOwnOverlayMeaningRule :exec
+INSERT INTO user_overlay_meaning_rules (
+    user_id, entry_id, locale, meaning_norm, created_at
+)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertOwnOverlayMeaningRuleParams struct {
+	UserID      int64
+	EntryID     int64
+	Locale      string
+	MeaningNorm string
+	CreatedAt   int64
+}
+
+func (q *Queries) InsertOwnOverlayMeaningRule(ctx context.Context, arg InsertOwnOverlayMeaningRuleParams) error {
+	_, err := q.db.ExecContext(ctx, insertOwnOverlayMeaningRule,
+		arg.UserID,
+		arg.EntryID,
+		arg.Locale,
+		arg.MeaningNorm,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertOwnOverlayReadingRule = `-- name: InsertOwnOverlayReadingRule :exec
+INSERT INTO user_overlay_reading_rules (
     user_id, entry_id, reading_type, reading, okurigana, created_at
 )
 VALUES (?, ?, ?, ?, ?, ?)
 `
 
-type InsertOwnOverlayHiddenReadingParams struct {
+type InsertOwnOverlayReadingRuleParams struct {
 	UserID      int64
 	EntryID     int64
 	ReadingType string
@@ -223,8 +374,8 @@ type InsertOwnOverlayHiddenReadingParams struct {
 	CreatedAt   int64
 }
 
-func (q *Queries) InsertOwnOverlayHiddenReading(ctx context.Context, arg InsertOwnOverlayHiddenReadingParams) error {
-	_, err := q.db.ExecContext(ctx, insertOwnOverlayHiddenReading,
+func (q *Queries) InsertOwnOverlayReadingRule(ctx context.Context, arg InsertOwnOverlayReadingRuleParams) error {
+	_, err := q.db.ExecContext(ctx, insertOwnOverlayReadingRule,
 		arg.UserID,
 		arg.EntryID,
 		arg.ReadingType,
@@ -289,7 +440,229 @@ func (q *Queries) InsertOwnOverlayTag(ctx context.Context, arg InsertOwnOverlayT
 	return err
 }
 
-const listOwnOverlayHiddenReadings = `-- name: ListOwnOverlayHiddenReadings :many
+const listOwnOverlayCustomReadings = `-- name: ListOwnOverlayCustomReadings :many
+SELECT
+    user_id,
+    entry_id,
+    reading_type,
+    reading,
+    okurigana,
+    is_primary,
+    sort_order,
+    created_at
+FROM user_overlay_custom_readings
+WHERE user_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListOwnOverlayCustomReadingsParams struct {
+	UserID  int64
+	EntryID int64
+}
+
+func (q *Queries) ListOwnOverlayCustomReadings(ctx context.Context, arg ListOwnOverlayCustomReadingsParams) ([]UserOverlayCustomReading, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnOverlayCustomReadings, arg.UserID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserOverlayCustomReading{}
+	for rows.Next() {
+		var i UserOverlayCustomReading
+		if err := rows.Scan(
+			&i.UserID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.IsPrimary,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnOverlayCustomReadingsByEntryIDs = `-- name: ListOwnOverlayCustomReadingsByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    reading_type,
+    reading,
+    okurigana,
+    is_primary,
+    sort_order,
+    created_at
+FROM user_overlay_custom_readings
+WHERE user_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListOwnOverlayCustomReadingsByEntryIDsParams struct {
+	UserID   int64
+	EntryIds []int64
+}
+
+func (q *Queries) ListOwnOverlayCustomReadingsByEntryIDs(ctx context.Context, arg ListOwnOverlayCustomReadingsByEntryIDsParams) ([]UserOverlayCustomReading, error) {
+	query := listOwnOverlayCustomReadingsByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserOverlayCustomReading{}
+	for rows.Next() {
+		var i UserOverlayCustomReading
+		if err := rows.Scan(
+			&i.UserID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.IsPrimary,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnOverlayMeaningRules = `-- name: ListOwnOverlayMeaningRules :many
+SELECT
+    user_id,
+    entry_id,
+    locale,
+    meaning_norm,
+    created_at
+FROM user_overlay_meaning_rules
+WHERE user_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC, meaning_norm ASC
+`
+
+type ListOwnOverlayMeaningRulesParams struct {
+	UserID  int64
+	EntryID int64
+}
+
+func (q *Queries) ListOwnOverlayMeaningRules(ctx context.Context, arg ListOwnOverlayMeaningRulesParams) ([]UserOverlayMeaningRule, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnOverlayMeaningRules, arg.UserID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserOverlayMeaningRule{}
+	for rows.Next() {
+		var i UserOverlayMeaningRule
+		if err := rows.Scan(
+			&i.UserID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningNorm,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnOverlayMeaningRulesByEntryIDs = `-- name: ListOwnOverlayMeaningRulesByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    locale,
+    meaning_norm,
+    created_at
+FROM user_overlay_meaning_rules
+WHERE user_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC
+`
+
+type ListOwnOverlayMeaningRulesByEntryIDsParams struct {
+	UserID   int64
+	EntryIds []int64
+}
+
+func (q *Queries) ListOwnOverlayMeaningRulesByEntryIDs(ctx context.Context, arg ListOwnOverlayMeaningRulesByEntryIDsParams) ([]UserOverlayMeaningRule, error) {
+	query := listOwnOverlayMeaningRulesByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserOverlayMeaningRule{}
+	for rows.Next() {
+		var i UserOverlayMeaningRule
+		if err := rows.Scan(
+			&i.UserID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningNorm,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnOverlayReadingRules = `-- name: ListOwnOverlayReadingRules :many
 SELECT
     user_id,
     entry_id,
@@ -297,26 +670,26 @@ SELECT
     reading,
     okurigana,
     created_at
-FROM user_overlay_hidden_readings
+FROM user_overlay_reading_rules
 WHERE user_id = ?
   AND entry_id = ?
 ORDER BY reading_type ASC, reading ASC, okurigana ASC
 `
 
-type ListOwnOverlayHiddenReadingsParams struct {
+type ListOwnOverlayReadingRulesParams struct {
 	UserID  int64
 	EntryID int64
 }
 
-func (q *Queries) ListOwnOverlayHiddenReadings(ctx context.Context, arg ListOwnOverlayHiddenReadingsParams) ([]UserOverlayHiddenReading, error) {
-	rows, err := q.db.QueryContext(ctx, listOwnOverlayHiddenReadings, arg.UserID, arg.EntryID)
+func (q *Queries) ListOwnOverlayReadingRules(ctx context.Context, arg ListOwnOverlayReadingRulesParams) ([]UserOverlayReadingRule, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnOverlayReadingRules, arg.UserID, arg.EntryID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []UserOverlayHiddenReading{}
+	items := []UserOverlayReadingRule{}
 	for rows.Next() {
-		var i UserOverlayHiddenReading
+		var i UserOverlayReadingRule
 		if err := rows.Scan(
 			&i.UserID,
 			&i.EntryID,
@@ -338,7 +711,7 @@ func (q *Queries) ListOwnOverlayHiddenReadings(ctx context.Context, arg ListOwnO
 	return items, nil
 }
 
-const listOwnOverlayHiddenReadingsByEntryIDs = `-- name: ListOwnOverlayHiddenReadingsByEntryIDs :many
+const listOwnOverlayReadingRulesByEntryIDs = `-- name: ListOwnOverlayReadingRulesByEntryIDs :many
 SELECT
     user_id,
     entry_id,
@@ -346,19 +719,19 @@ SELECT
     reading,
     okurigana,
     created_at
-FROM user_overlay_hidden_readings
+FROM user_overlay_reading_rules
 WHERE user_id = ?
   AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC
 `
 
-type ListOwnOverlayHiddenReadingsByEntryIDsParams struct {
+type ListOwnOverlayReadingRulesByEntryIDsParams struct {
 	UserID   int64
 	EntryIds []int64
 }
 
-func (q *Queries) ListOwnOverlayHiddenReadingsByEntryIDs(ctx context.Context, arg ListOwnOverlayHiddenReadingsByEntryIDsParams) ([]UserOverlayHiddenReading, error) {
-	query := listOwnOverlayHiddenReadingsByEntryIDs
+func (q *Queries) ListOwnOverlayReadingRulesByEntryIDs(ctx context.Context, arg ListOwnOverlayReadingRulesByEntryIDsParams) ([]UserOverlayReadingRule, error) {
+	query := listOwnOverlayReadingRulesByEntryIDs
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.UserID)
 	if len(arg.EntryIds) > 0 {
@@ -374,9 +747,9 @@ func (q *Queries) ListOwnOverlayHiddenReadingsByEntryIDs(ctx context.Context, ar
 		return nil, err
 	}
 	defer rows.Close()
-	items := []UserOverlayHiddenReading{}
+	items := []UserOverlayReadingRule{}
 	for rows.Next() {
-		var i UserOverlayHiddenReading
+		var i UserOverlayReadingRule
 		if err := rows.Scan(
 			&i.UserID,
 			&i.EntryID,
@@ -665,6 +1038,8 @@ SELECT
     uo.reading_mnemonic,
     uo.personal_note,
     uo.bookmarked,
+    uo.reading_selection_mode,
+    uo.meaning_selection_mode,
     uo.created_at,
     uo.updated_at
 FROM user_overlays uo
@@ -770,16 +1145,18 @@ type ListOwnOverlaysParams struct {
 }
 
 type ListOwnOverlaysRow struct {
-	UserID          int64
-	EntryID         int64
-	EntryPublicID   string
-	EntryKind       string
-	MeaningMnemonic string
-	ReadingMnemonic string
-	PersonalNote    string
-	Bookmarked      int64
-	CreatedAt       int64
-	UpdatedAt       int64
+	UserID               int64
+	EntryID              int64
+	EntryPublicID        string
+	EntryKind            string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	PersonalNote         string
+	Bookmarked           int64
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	CreatedAt            int64
+	UpdatedAt            int64
 }
 
 // ListOwnOverlays supports sort_by IN ('updated_desc', 'updated_asc').
@@ -812,6 +1189,76 @@ func (q *Queries) ListOwnOverlays(ctx context.Context, arg ListOwnOverlaysParams
 			&i.ReadingMnemonic,
 			&i.PersonalNote,
 			&i.Bookmarked,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnOverlaysByEntryIDs = `-- name: ListOwnOverlaysByEntryIDs :many
+SELECT
+    user_id,
+    entry_id,
+    meaning_mnemonic,
+    reading_mnemonic,
+    personal_note,
+    bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
+    created_at,
+    updated_at
+FROM user_overlays
+WHERE user_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC
+`
+
+type ListOwnOverlaysByEntryIDsParams struct {
+	UserID   int64
+	EntryIds []int64
+}
+
+func (q *Queries) ListOwnOverlaysByEntryIDs(ctx context.Context, arg ListOwnOverlaysByEntryIDsParams) ([]UserOverlay, error) {
+	query := listOwnOverlaysByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserOverlay{}
+	for rows.Next() {
+		var i UserOverlay
+		if err := rows.Scan(
+			&i.UserID,
+			&i.EntryID,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+			&i.PersonalNote,
+			&i.Bookmarked,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -845,27 +1292,49 @@ syn_counts AS (
     WHERE uos.user_id = tu.user_id
     GROUP BY uos.entry_id
 ),
-hidden_counts AS (
-    SELECT uohr.entry_id, COUNT(*) AS hidden_reading_count
-    FROM user_overlay_hidden_readings uohr
-    JOIN target_entries te ON te.id = uohr.entry_id
+reading_rule_counts AS (
+    SELECT uorr.entry_id, COUNT(*) AS reading_rule_count
+    FROM user_overlay_reading_rules uorr
+    JOIN target_entries te ON te.id = uorr.entry_id
     CROSS JOIN target_user tu
-    WHERE uohr.user_id = tu.user_id
-    GROUP BY uohr.entry_id
+    WHERE uorr.user_id = tu.user_id
+    GROUP BY uorr.entry_id
+),
+custom_reading_counts AS (
+    SELECT uocr.entry_id, COUNT(*) AS custom_reading_count
+    FROM user_overlay_custom_readings uocr
+    JOIN target_entries te ON te.id = uocr.entry_id
+    CROSS JOIN target_user tu
+    WHERE uocr.user_id = tu.user_id
+    GROUP BY uocr.entry_id
+),
+meaning_rule_counts AS (
+    SELECT uomr.entry_id, COUNT(*) AS meaning_rule_count
+    FROM user_overlay_meaning_rules uomr
+    JOIN target_entries te ON te.id = uomr.entry_id
+    CROSS JOIN target_user tu
+    WHERE uomr.user_id = tu.user_id
+    GROUP BY uomr.entry_id
 )
 SELECT
     uo.entry_id,
     te.public_id AS entry_public_id,
     uo.bookmarked,
+    uo.reading_selection_mode,
+    uo.meaning_selection_mode,
     CAST((uo.personal_note != '') AS INTEGER) AS has_note,
     CAST((uo.meaning_mnemonic != '' OR uo.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
     CAST(COALESCE(sc.synonym_count, 0) AS INTEGER) AS synonym_count,
-    CAST(COALESCE(hc.hidden_reading_count, 0) AS INTEGER) AS hidden_reading_count
+    CAST(COALESCE(rrc.reading_rule_count, 0) AS INTEGER) AS reading_rule_count,
+    CAST(COALESCE(crc.custom_reading_count, 0) AS INTEGER) AS custom_reading_count,
+    CAST(COALESCE(mrc.meaning_rule_count, 0) AS INTEGER) AS meaning_rule_count
 FROM user_overlays uo
 JOIN target_entries te ON te.id = uo.entry_id
 CROSS JOIN target_user tu
 LEFT JOIN syn_counts sc ON sc.entry_id = uo.entry_id
-LEFT JOIN hidden_counts hc ON hc.entry_id = uo.entry_id
+LEFT JOIN reading_rule_counts rrc ON rrc.entry_id = uo.entry_id
+LEFT JOIN custom_reading_counts crc ON crc.entry_id = uo.entry_id
+LEFT JOIN meaning_rule_counts mrc ON mrc.entry_id = uo.entry_id
 WHERE uo.user_id = tu.user_id
 ORDER BY uo.entry_id ASC
 `
@@ -876,13 +1345,17 @@ type LookupOwnOverlayBadgesByEntryIDsParams struct {
 }
 
 type LookupOwnOverlayBadgesByEntryIDsRow struct {
-	EntryID            int64
-	EntryPublicID      string
-	Bookmarked         int64
-	HasNote            int64
-	HasMnemonic        int64
-	SynonymCount       int64
-	HiddenReadingCount int64
+	EntryID              int64
+	EntryPublicID        string
+	Bookmarked           int64
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	HasNote              int64
+	HasMnemonic          int64
+	SynonymCount         int64
+	ReadingRuleCount     int64
+	CustomReadingCount   int64
+	MeaningRuleCount     int64
 }
 
 func (q *Queries) LookupOwnOverlayBadgesByEntryIDs(ctx context.Context, arg LookupOwnOverlayBadgesByEntryIDsParams) ([]LookupOwnOverlayBadgesByEntryIDsRow, error) {
@@ -909,10 +1382,14 @@ func (q *Queries) LookupOwnOverlayBadgesByEntryIDs(ctx context.Context, arg Look
 			&i.EntryID,
 			&i.EntryPublicID,
 			&i.Bookmarked,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
 			&i.HasNote,
 			&i.HasMnemonic,
 			&i.SynonymCount,
-			&i.HiddenReadingCount,
+			&i.ReadingRuleCount,
+			&i.CustomReadingCount,
+			&i.MeaningRuleCount,
 		); err != nil {
 			return nil, err
 		}
@@ -927,6 +1404,48 @@ func (q *Queries) LookupOwnOverlayBadgesByEntryIDs(ctx context.Context, arg Look
 	return items, nil
 }
 
+const upsertOwnCollectionPreference = `-- name: UpsertOwnCollectionPreference :one
+INSERT INTO user_collection_preferences (
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at
+)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, collection_id) DO UPDATE SET
+    apply_personal_overlays = excluded.apply_personal_overlays,
+    updated_at = excluded.updated_at
+RETURNING
+    user_id,
+    collection_id,
+    apply_personal_overlays,
+    updated_at
+`
+
+type UpsertOwnCollectionPreferenceParams struct {
+	UserID                int64
+	CollectionID          int64
+	ApplyPersonalOverlays int64
+	UpdatedAt             int64
+}
+
+func (q *Queries) UpsertOwnCollectionPreference(ctx context.Context, arg UpsertOwnCollectionPreferenceParams) (UserCollectionPreference, error) {
+	row := q.db.QueryRowContext(ctx, upsertOwnCollectionPreference,
+		arg.UserID,
+		arg.CollectionID,
+		arg.ApplyPersonalOverlays,
+		arg.UpdatedAt,
+	)
+	var i UserCollectionPreference
+	err := row.Scan(
+		&i.UserID,
+		&i.CollectionID,
+		&i.ApplyPersonalOverlays,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const upsertOwnOverlay = `-- name: UpsertOwnOverlay :one
 INSERT INTO user_overlays (
     user_id,
@@ -935,15 +1454,19 @@ INSERT INTO user_overlays (
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (user_id, entry_id) DO UPDATE SET
     meaning_mnemonic = excluded.meaning_mnemonic,
     reading_mnemonic = excluded.reading_mnemonic,
     personal_note = excluded.personal_note,
     bookmarked = excluded.bookmarked,
+    reading_selection_mode = excluded.reading_selection_mode,
+    meaning_selection_mode = excluded.meaning_selection_mode,
     updated_at = excluded.updated_at
 RETURNING
     user_id,
@@ -952,19 +1475,23 @@ RETURNING
     reading_mnemonic,
     personal_note,
     bookmarked,
+    reading_selection_mode,
+    meaning_selection_mode,
     created_at,
     updated_at
 `
 
 type UpsertOwnOverlayParams struct {
-	UserID          int64
-	EntryID         int64
-	MeaningMnemonic string
-	ReadingMnemonic string
-	PersonalNote    string
-	Bookmarked      int64
-	CreatedAt       int64
-	UpdatedAt       int64
+	UserID               int64
+	EntryID              int64
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	PersonalNote         string
+	Bookmarked           int64
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	CreatedAt            int64
+	UpdatedAt            int64
 }
 
 func (q *Queries) UpsertOwnOverlay(ctx context.Context, arg UpsertOwnOverlayParams) (UserOverlay, error) {
@@ -975,6 +1502,8 @@ func (q *Queries) UpsertOwnOverlay(ctx context.Context, arg UpsertOwnOverlayPara
 		arg.ReadingMnemonic,
 		arg.PersonalNote,
 		arg.Bookmarked,
+		arg.ReadingSelectionMode,
+		arg.MeaningSelectionMode,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -986,6 +1515,8 @@ func (q *Queries) UpsertOwnOverlay(ctx context.Context, arg UpsertOwnOverlayPara
 		&i.ReadingMnemonic,
 		&i.PersonalNote,
 		&i.Bookmarked,
+		&i.ReadingSelectionMode,
+		&i.MeaningSelectionMode,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

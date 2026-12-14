@@ -22,27 +22,22 @@ WHERE c.parent_collection_id IS NULL
       OR c.visibility = 'published'
   )
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
       OR c.owner_user_id = ?1
       OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
 `
 
 type CountAccessibleCollectionsParams struct {
 	UserID       int64
-	Kind         sql.NullString
 	EditableOnly sql.NullInt64
 	IsAdmin      int64
 	Q            sql.NullString
@@ -51,7 +46,6 @@ type CountAccessibleCollectionsParams struct {
 func (q *Queries) CountAccessibleCollections(ctx context.Context, arg CountAccessibleCollectionsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countAccessibleCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -59,6 +53,68 @@ func (q *Queries) CountAccessibleCollections(ctx context.Context, arg CountAcces
 	var total int64
 	err := row.Scan(&total)
 	return total, err
+}
+
+const countChildCollections = `-- name: CountChildCollections :one
+SELECT COUNT(*) AS total
+FROM collections
+WHERE parent_collection_id = CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) CountChildCollections(ctx context.Context, parentCollectionID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countChildCollections, parentCollectionID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countChildCollectionsByParentIDs = `-- name: CountChildCollectionsByParentIDs :many
+SELECT
+    p.id AS parent_collection_id,
+    COUNT(*) AS child_count
+FROM collections c
+JOIN collections p ON p.id = c.parent_collection_id
+WHERE p.id IN (/*SLICE:parent_ids*/?)
+GROUP BY p.id
+ORDER BY p.id ASC
+`
+
+type CountChildCollectionsByParentIDsRow struct {
+	ParentCollectionID int64
+	ChildCount         int64
+}
+
+func (q *Queries) CountChildCollectionsByParentIDs(ctx context.Context, parentIds []int64) ([]CountChildCollectionsByParentIDsRow, error) {
+	query := countChildCollectionsByParentIDs
+	var queryParams []interface{}
+	if len(parentIds) > 0 {
+		for _, v := range parentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountChildCollectionsByParentIDsRow{}
+	for rows.Next() {
+		var i CountChildCollectionsByParentIDsRow
+		if err := rows.Scan(&i.ParentCollectionID, &i.ChildCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const countCollectionItems = `-- name: CountCollectionItems :one
@@ -137,6 +193,8 @@ WHERE ci.collection_id = ?1
       CAST(?3 AS TEXT) IS NULL
       OR CAST(?3 AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -151,6 +209,13 @@ WHERE ci.collection_id = ?1
           FROM radical_translations rt
           WHERE rt.radical_id = ci.entry_id
             AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_synonyms cios
+          WHERE cios.collection_id = ci.collection_id
+            AND cios.entry_id = ci.entry_id
+            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
 `
@@ -242,119 +307,74 @@ func (q *Queries) CountCollectionSubscribersByCollectionIDs(ctx context.Context,
 	return items, nil
 }
 
-const countCourseTotalItems = `-- name: CountCourseTotalItems :one
+const countCollectionSubtreeItems = `-- name: CountCollectionSubtreeItems :one
+WITH RECURSIVE subtree(node_id, depth) AS (
+    SELECT c.id, 0
+    FROM collections c
+    WHERE c.id = CAST(?1 AS INTEGER)
+    UNION ALL
+    SELECT c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
 SELECT COUNT(*) AS total
 FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-WHERE c.parent_collection_id = CAST(?1 AS INTEGER)
+JOIN subtree s ON s.node_id = ci.collection_id
 `
 
-func (q *Queries) CountCourseTotalItems(ctx context.Context, parentCollectionID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCourseTotalItems, parentCollectionID)
+func (q *Queries) CountCollectionSubtreeItems(ctx context.Context, collectionID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCollectionSubtreeItems, collectionID)
 	var total int64
 	err := row.Scan(&total)
 	return total, err
 }
 
-const countCourseTotalItemsByParentIDs = `-- name: CountCourseTotalItemsByParentIDs :many
+const countCollectionSubtreeItemsByRootIDs = `-- name: CountCollectionSubtreeItemsByRootIDs :many
+WITH RECURSIVE subtree(root_id, node_id, depth) AS (
+    SELECT c.id AS root_id, c.id AS node_id, 0
+    FROM collections c
+    WHERE c.id IN (/*SLICE:root_ids*/?)
+    UNION ALL
+    SELECT s.root_id, c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
 SELECT
-    p.id AS parent_collection_id,
-    COUNT(*) AS total_items
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (/*SLICE:parent_ids*/?)
-GROUP BY p.id
-ORDER BY p.id ASC
+    CAST(s.root_id AS INTEGER) AS collection_id,
+    COUNT(ci.entry_id) AS total_items
+FROM subtree s
+LEFT JOIN collection_items ci ON ci.collection_id = s.node_id
+GROUP BY s.root_id
+ORDER BY s.root_id ASC
 `
 
-type CountCourseTotalItemsByParentIDsRow struct {
-	ParentCollectionID int64
-	TotalItems         int64
+type CountCollectionSubtreeItemsByRootIDsRow struct {
+	CollectionID int64
+	TotalItems   int64
 }
 
-func (q *Queries) CountCourseTotalItemsByParentIDs(ctx context.Context, parentIds []int64) ([]CountCourseTotalItemsByParentIDsRow, error) {
-	query := countCourseTotalItemsByParentIDs
+func (q *Queries) CountCollectionSubtreeItemsByRootIDs(ctx context.Context, rootIds []int64) ([]CountCollectionSubtreeItemsByRootIDsRow, error) {
+	query := countCollectionSubtreeItemsByRootIDs
 	var queryParams []interface{}
-	if len(parentIds) > 0 {
-		for _, v := range parentIds {
+	if len(rootIds) > 0 {
+		for _, v := range rootIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:root_ids*/?", strings.Repeat(",?", len(rootIds))[1:], 1)
 	} else {
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
+		query = strings.Replace(query, "/*SLICE:root_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CountCourseTotalItemsByParentIDsRow{}
+	items := []CountCollectionSubtreeItemsByRootIDsRow{}
 	for rows.Next() {
-		var i CountCourseTotalItemsByParentIDsRow
-		if err := rows.Scan(&i.ParentCollectionID, &i.TotalItems); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const countCourseUnits = `-- name: CountCourseUnits :one
-SELECT COUNT(*) AS total
-FROM collections
-WHERE parent_collection_id = CAST(?1 AS INTEGER)
-`
-
-func (q *Queries) CountCourseUnits(ctx context.Context, parentCollectionID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCourseUnits, parentCollectionID)
-	var total int64
-	err := row.Scan(&total)
-	return total, err
-}
-
-const countCourseUnitsByParentIDs = `-- name: CountCourseUnitsByParentIDs :many
-SELECT
-    p.id AS parent_collection_id,
-    COUNT(*) AS unit_count
-FROM collections c
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (/*SLICE:parent_ids*/?)
-GROUP BY p.id
-ORDER BY p.id ASC
-`
-
-type CountCourseUnitsByParentIDsRow struct {
-	ParentCollectionID int64
-	UnitCount          int64
-}
-
-func (q *Queries) CountCourseUnitsByParentIDs(ctx context.Context, parentIds []int64) ([]CountCourseUnitsByParentIDsRow, error) {
-	query := countCourseUnitsByParentIDs
-	var queryParams []interface{}
-	if len(parentIds) > 0 {
-		for _, v := range parentIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CountCourseUnitsByParentIDsRow{}
-	for rows.Next() {
-		var i CountCourseUnitsByParentIDsRow
-		if err := rows.Scan(&i.ParentCollectionID, &i.UnitCount); err != nil {
+		var i CountCollectionSubtreeItemsByRootIDsRow
+		if err := rows.Scan(&i.CollectionID, &i.TotalItems); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -375,24 +395,19 @@ WHERE c.owner_user_id = ?1
   AND c.parent_collection_id IS NULL
   AND (
       CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS TEXT) IS NULL
-      OR CAST(?3 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR CAST(?2 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
 `
 
 type CountOwnedCollectionsParams struct {
 	UserID int64
-	Kind   sql.NullString
 	Q      sql.NullString
 }
 
 func (q *Queries) CountOwnedCollections(ctx context.Context, arg CountOwnedCollectionsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countOwnedCollections, arg.UserID, arg.Kind, arg.Q)
+	row := q.db.QueryRowContext(ctx, countOwnedCollections, arg.UserID, arg.Q)
 	var total int64
 	err := row.Scan(&total)
 	return total, err
@@ -419,27 +434,22 @@ LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = CAST
 WHERE c.parent_collection_id IS NULL
   AND c.visibility = 'published'
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
-      OR CAST(?4 AS INTEGER) = 1
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
+      OR CAST(?3 AS INTEGER) = 1
       OR c.owner_user_id = CAST(?1 AS INTEGER)
       OR cm.role = 'editor'
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
 `
 
 type CountPublishedCollectionsParams struct {
 	UserID       int64
-	Kind         sql.NullString
 	EditableOnly sql.NullInt64
 	IsAdmin      int64
 	Q            sql.NullString
@@ -448,7 +458,6 @@ type CountPublishedCollectionsParams struct {
 func (q *Queries) CountPublishedCollections(ctx context.Context, arg CountPublishedCollectionsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countPublishedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -465,26 +474,21 @@ JOIN collection_members cm ON cm.collection_id = c.id
 WHERE cm.user_id = ?1
   AND c.parent_collection_id IS NULL
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
       OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
 `
 
 type CountSharedCollectionsParams struct {
 	UserID       int64
-	Kind         sql.NullString
 	EditableOnly sql.NullInt64
 	IsAdmin      int64
 	Q            sql.NullString
@@ -493,7 +497,6 @@ type CountSharedCollectionsParams struct {
 func (q *Queries) CountSharedCollections(ctx context.Context, arg CountSharedCollectionsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countSharedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -516,27 +519,22 @@ WHERE cs.user_id = ?1
       OR cm.user_id IS NOT NULL
   )
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
       OR c.owner_user_id = cs.user_id
       OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
 `
 
 type CountSubscribedCollectionsParams struct {
 	UserID       int64
-	Kind         sql.NullString
 	EditableOnly sql.NullInt64
 	IsAdmin      int64
 	Q            sql.NullString
@@ -545,7 +543,6 @@ type CountSubscribedCollectionsParams struct {
 func (q *Queries) CountSubscribedCollections(ctx context.Context, arg CountSubscribedCollectionsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countSubscribedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -555,152 +552,28 @@ func (q *Queries) CountSubscribedCollections(ctx context.Context, arg CountSubsc
 	return total, err
 }
 
-const countUnitItemsByParentIDs = `-- name: CountUnitItemsByParentIDs :many
-SELECT
-    c.id AS unit_id,
-    p.id AS parent_collection_id,
-    COUNT(ci.entry_id) AS item_count
-FROM collections c
-JOIN collections p ON p.id = c.parent_collection_id
-LEFT JOIN collection_items ci ON ci.collection_id = c.id
-WHERE p.id IN (/*SLICE:parent_ids*/?)
-GROUP BY c.id, p.id
-ORDER BY p.id ASC, c.sort_order ASC, c.public_id ASC
-`
-
-type CountUnitItemsByParentIDsRow struct {
-	UnitID             int64
-	ParentCollectionID int64
-	ItemCount          int64
-}
-
-func (q *Queries) CountUnitItemsByParentIDs(ctx context.Context, parentIds []int64) ([]CountUnitItemsByParentIDsRow, error) {
-	query := countUnitItemsByParentIDs
-	var queryParams []interface{}
-	if len(parentIds) > 0 {
-		for _, v := range parentIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CountUnitItemsByParentIDsRow{}
-	for rows.Next() {
-		var i CountUnitItemsByParentIDsRow
-		if err := rows.Scan(&i.UnitID, &i.ParentCollectionID, &i.ItemCount); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const createCollection = `-- name: CreateCollection :one
-
+const createChildCollection = `-- name: CreateChildCollection :one
 INSERT INTO collections (
     public_id,
     owner_user_id,
-    kind,
     parent_collection_id,
     sort_order,
     title,
     description,
     visibility,
     published_at,
-    created_at,
-    updated_at
-)
-VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)
-RETURNING
-    id,
-    public_id,
-    owner_user_id,
-    kind,
-    parent_collection_id,
-    sort_order,
-    title,
-    description,
-    visibility,
-    published_at,
-    created_at,
-    updated_at
-`
-
-type CreateCollectionParams struct {
-	PublicID    string
-	OwnerUserID int64
-	Kind        string
-	Title       string
-	Description string
-	Visibility  sql.NullString
-	PublishedAt sql.NullInt64
-	CreatedAt   int64
-	UpdatedAt   int64
-}
-
-// =============================================================================
-// Collections / Courses - Root & Unit Metadata CRUD
-// =============================================================================
-func (q *Queries) CreateCollection(ctx context.Context, arg CreateCollectionParams) (Collection, error) {
-	row := q.db.QueryRowContext(ctx, createCollection,
-		arg.PublicID,
-		arg.OwnerUserID,
-		arg.Kind,
-		arg.Title,
-		arg.Description,
-		arg.Visibility,
-		arg.PublishedAt,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	var i Collection
-	err := row.Scan(
-		&i.ID,
-		&i.PublicID,
-		&i.OwnerUserID,
-		&i.Kind,
-		&i.ParentCollectionID,
-		&i.SortOrder,
-		&i.Title,
-		&i.Description,
-		&i.Visibility,
-		&i.PublishedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const createCollectionUnit = `-- name: CreateCollectionUnit :one
-INSERT INTO collections (
-    public_id,
-    owner_user_id,
-    kind,
-    parent_collection_id,
-    sort_order,
-    title,
-    description,
-    visibility,
-    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
     created_at,
     updated_at
 )
 VALUES (
     ?1,
     ?2,
-    'deck',
     CAST(?3 AS INTEGER),
     CAST(?4 AS INTEGER),
     ?5,
@@ -708,42 +581,65 @@ VALUES (
     NULL,
     NULL,
     ?7,
-    ?8
+    ?8,
+    ?9,
+    ?10,
+    ?11,
+    ?12,
+    ?13,
+    ?14
 )
 RETURNING
     id,
     public_id,
     owner_user_id,
-    kind,
     parent_collection_id,
     sort_order,
     title,
     description,
     visibility,
     published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
     created_at,
     updated_at
 `
 
-type CreateCollectionUnitParams struct {
-	PublicID           string
-	OwnerUserID        int64
-	ParentCollectionID int64
-	SortOrder          int64
-	Title              string
-	Description        string
-	CreatedAt          int64
-	UpdatedAt          int64
+type CreateChildCollectionParams struct {
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       int64
+	SortOrder                int64
+	Title                    string
+	Description              string
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
-func (q *Queries) CreateCollectionUnit(ctx context.Context, arg CreateCollectionUnitParams) (Collection, error) {
-	row := q.db.QueryRowContext(ctx, createCollectionUnit,
+func (q *Queries) CreateChildCollection(ctx context.Context, arg CreateChildCollectionParams) (Collection, error) {
+	row := q.db.QueryRowContext(ctx, createChildCollection,
 		arg.PublicID,
 		arg.OwnerUserID,
 		arg.ParentCollectionID,
 		arg.SortOrder,
 		arg.Title,
 		arg.Description,
+		arg.DefaultIncludeComponents,
+		arg.DefaultSkipEarlierItems,
+		arg.AllowLearnerOverlays,
+		arg.AllowLearnerReadings,
+		arg.AllowLearnerMeanings,
+		arg.AllowLearnerMnemonics,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -752,13 +648,136 @@ func (q *Queries) CreateCollectionUnit(ctx context.Context, arg CreateCollection
 		&i.ID,
 		&i.PublicID,
 		&i.OwnerUserID,
-		&i.Kind,
 		&i.ParentCollectionID,
 		&i.SortOrder,
 		&i.Title,
 		&i.Description,
 		&i.Visibility,
 		&i.PublishedAt,
+		&i.DefaultIncludeComponents,
+		&i.DefaultSkipEarlierItems,
+		&i.AllowLearnerOverlays,
+		&i.AllowLearnerReadings,
+		&i.AllowLearnerMeanings,
+		&i.AllowLearnerMnemonics,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createCollection = `-- name: CreateCollection :one
+
+INSERT INTO collections (
+    public_id,
+    owner_user_id,
+    parent_collection_id,
+    sort_order,
+    title,
+    description,
+    visibility,
+    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
+    created_at,
+    updated_at
+)
+VALUES (
+    ?1,
+    ?2,
+    NULL,
+    NULL,
+    ?3,
+    ?4,
+    ?5,
+    ?6,
+    ?7,
+    ?8,
+    ?9,
+    ?10,
+    ?11,
+    ?12,
+    ?13,
+    ?14
+)
+RETURNING
+    id,
+    public_id,
+    owner_user_id,
+    parent_collection_id,
+    sort_order,
+    title,
+    description,
+    visibility,
+    published_at,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
+    created_at,
+    updated_at
+`
+
+type CreateCollectionParams struct {
+	PublicID                 string
+	OwnerUserID              int64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
+}
+
+// =============================================================================
+// Collections - Unified Arbitrary-Depth Tree Metadata CRUD
+// =============================================================================
+func (q *Queries) CreateCollection(ctx context.Context, arg CreateCollectionParams) (Collection, error) {
+	row := q.db.QueryRowContext(ctx, createCollection,
+		arg.PublicID,
+		arg.OwnerUserID,
+		arg.Title,
+		arg.Description,
+		arg.Visibility,
+		arg.PublishedAt,
+		arg.DefaultIncludeComponents,
+		arg.DefaultSkipEarlierItems,
+		arg.AllowLearnerOverlays,
+		arg.AllowLearnerReadings,
+		arg.AllowLearnerMeanings,
+		arg.AllowLearnerMnemonics,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	var i Collection
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.OwnerUserID,
+		&i.ParentCollectionID,
+		&i.SortOrder,
+		&i.Title,
+		&i.Description,
+		&i.Visibility,
+		&i.PublishedAt,
+		&i.DefaultIncludeComponents,
+		&i.DefaultSkipEarlierItems,
+		&i.AllowLearnerOverlays,
+		&i.AllowLearnerReadings,
+		&i.AllowLearnerMeanings,
+		&i.AllowLearnerMnemonics,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -791,6 +810,82 @@ type DeleteCollectionItemParams struct {
 
 func (q *Queries) DeleteCollectionItem(ctx context.Context, arg DeleteCollectionItemParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteCollectionItem, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlayCustomReadings = `-- name: DeleteCollectionItemOverlayCustomReadings :execrows
+DELETE FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type DeleteCollectionItemOverlayCustomReadingsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) DeleteCollectionItemOverlayCustomReadings(ctx context.Context, arg DeleteCollectionItemOverlayCustomReadingsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayCustomReadings, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlayMeaningRules = `-- name: DeleteCollectionItemOverlayMeaningRules :execrows
+DELETE FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type DeleteCollectionItemOverlayMeaningRulesParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) DeleteCollectionItemOverlayMeaningRules(ctx context.Context, arg DeleteCollectionItemOverlayMeaningRulesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayMeaningRules, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlayReadingRules = `-- name: DeleteCollectionItemOverlayReadingRules :execrows
+DELETE FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type DeleteCollectionItemOverlayReadingRulesParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) DeleteCollectionItemOverlayReadingRules(ctx context.Context, arg DeleteCollectionItemOverlayReadingRulesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayReadingRules, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlaySynonyms = `-- name: DeleteCollectionItemOverlaySynonyms :execrows
+DELETE FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type DeleteCollectionItemOverlaySynonymsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) DeleteCollectionItemOverlaySynonyms(ctx context.Context, arg DeleteCollectionItemOverlaySynonymsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlaySynonyms, arg.CollectionID, arg.EntryID)
 	if err != nil {
 		return 0, err
 	}
@@ -862,13 +957,18 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.parent_collection_id,
     c.sort_order,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -877,21 +977,26 @@ WHERE c.id = ?
 `
 
 type GetCollectionByIDRow struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	OwnerPublicID      string
-	OwnerUsername      string
-	OwnerDisplayName   string
-	Kind               string
-	ParentCollectionID sql.NullInt64
-	SortOrder          sql.NullInt64
-	Title              string
-	Description        string
-	Visibility         sql.NullString
-	PublishedAt        sql.NullInt64
-	CreatedAt          int64
-	UpdatedAt          int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) GetCollectionByID(ctx context.Context, id int64) (GetCollectionByIDRow, error) {
@@ -904,13 +1009,18 @@ func (q *Queries) GetCollectionByID(ctx context.Context, id int64) (GetCollectio
 		&i.OwnerPublicID,
 		&i.OwnerUsername,
 		&i.OwnerDisplayName,
-		&i.Kind,
 		&i.ParentCollectionID,
 		&i.SortOrder,
 		&i.Title,
 		&i.Description,
 		&i.Visibility,
 		&i.PublishedAt,
+		&i.DefaultIncludeComponents,
+		&i.DefaultSkipEarlierItems,
+		&i.AllowLearnerOverlays,
+		&i.AllowLearnerReadings,
+		&i.AllowLearnerMeanings,
+		&i.AllowLearnerMnemonics,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -925,13 +1035,18 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.parent_collection_id,
     c.sort_order,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -940,21 +1055,26 @@ WHERE c.public_id = ?
 `
 
 type GetCollectionByPublicIDRow struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	OwnerPublicID      string
-	OwnerUsername      string
-	OwnerDisplayName   string
-	Kind               string
-	ParentCollectionID sql.NullInt64
-	SortOrder          sql.NullInt64
-	Title              string
-	Description        string
-	Visibility         sql.NullString
-	PublishedAt        sql.NullInt64
-	CreatedAt          int64
-	UpdatedAt          int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) GetCollectionByPublicID(ctx context.Context, publicID string) (GetCollectionByPublicIDRow, error) {
@@ -967,13 +1087,18 @@ func (q *Queries) GetCollectionByPublicID(ctx context.Context, publicID string) 
 		&i.OwnerPublicID,
 		&i.OwnerUsername,
 		&i.OwnerDisplayName,
-		&i.Kind,
 		&i.ParentCollectionID,
 		&i.SortOrder,
 		&i.Title,
 		&i.Description,
 		&i.Visibility,
 		&i.PublishedAt,
+		&i.DefaultIncludeComponents,
+		&i.DefaultSkipEarlierItems,
+		&i.AllowLearnerOverlays,
+		&i.AllowLearnerReadings,
+		&i.AllowLearnerMeanings,
+		&i.AllowLearnerMnemonics,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -986,6 +1111,10 @@ SELECT
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -999,24 +1128,18 @@ type GetCollectionItemParams struct {
 	EntryID      int64
 }
 
-type GetCollectionItemRow struct {
-	CollectionID  int64
-	EntryID       int64
-	SortOrder     int64
-	Note          string
-	AddedByUserID sql.NullInt64
-	CreatedAt     int64
-	UpdatedAt     int64
-}
-
-func (q *Queries) GetCollectionItem(ctx context.Context, arg GetCollectionItemParams) (GetCollectionItemRow, error) {
+func (q *Queries) GetCollectionItem(ctx context.Context, arg GetCollectionItemParams) (CollectionItem, error) {
 	row := q.db.QueryRowContext(ctx, getCollectionItem, arg.CollectionID, arg.EntryID)
-	var i GetCollectionItemRow
+	var i CollectionItem
 	err := row.Scan(
 		&i.CollectionID,
 		&i.EntryID,
 		&i.SortOrder,
 		&i.Note,
+		&i.ReadingSelectionMode,
+		&i.MeaningSelectionMode,
+		&i.MeaningMnemonic,
+		&i.ReadingMnemonic,
 		&i.AddedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1047,6 +1170,19 @@ func (q *Queries) GetCollectionMemberRole(ctx context.Context, arg GetCollection
 	return role, err
 }
 
+const getMaxChildCollectionSortOrder = `-- name: GetMaxChildCollectionSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order), -1) AS INTEGER) AS max_sort_order
+FROM collections
+WHERE parent_collection_id = CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) GetMaxChildCollectionSortOrder(ctx context.Context, parentCollectionID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getMaxChildCollectionSortOrder, parentCollectionID)
+	var max_sort_order int64
+	err := row.Scan(&max_sort_order)
+	return max_sort_order, err
+}
+
 const getMaxCollectionItemSortOrder = `-- name: GetMaxCollectionItemSortOrder :one
 SELECT CAST(COALESCE(MAX(sort_order), -1) AS INTEGER) AS max_sort_order
 FROM collection_items
@@ -1055,19 +1191,6 @@ WHERE collection_id = ?
 
 func (q *Queries) GetMaxCollectionItemSortOrder(ctx context.Context, collectionID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, getMaxCollectionItemSortOrder, collectionID)
-	var max_sort_order int64
-	err := row.Scan(&max_sort_order)
-	return max_sort_order, err
-}
-
-const getMaxCourseUnitSortOrder = `-- name: GetMaxCourseUnitSortOrder :one
-SELECT CAST(COALESCE(MAX(sort_order), -1) AS INTEGER) AS max_sort_order
-FROM collections
-WHERE parent_collection_id = CAST(?1 AS INTEGER)
-`
-
-func (q *Queries) GetMaxCourseUnitSortOrder(ctx context.Context, parentCollectionID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getMaxCourseUnitSortOrder, parentCollectionID)
 	var max_sort_order int64
 	err := row.Scan(&max_sort_order)
 	return max_sort_order, err
@@ -1099,34 +1222,44 @@ func (q *Queries) GetOwnCollectionSubscription(ctx context.Context, arg GetOwnCo
 const insertCollectionItem = `-- name: InsertCollectionItem :one
 INSERT INTO collection_items (
     collection_id,
-    collection_kind,
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 )
-VALUES (?, 'deck', ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING
     collection_id,
-    collection_kind,
     entry_id,
     sort_order,
     note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 `
 
 type InsertCollectionItemParams struct {
-	CollectionID  int64
-	EntryID       int64
-	SortOrder     int64
-	Note          string
-	AddedByUserID sql.NullInt64
-	CreatedAt     int64
-	UpdatedAt     int64
+	CollectionID         int64
+	EntryID              int64
+	SortOrder            int64
+	Note                 string
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	AddedByUserID        sql.NullInt64
+	CreatedAt            int64
+	UpdatedAt            int64
 }
 
 func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollectionItemParams) (CollectionItem, error) {
@@ -1135,6 +1268,10 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		arg.EntryID,
 		arg.SortOrder,
 		arg.Note,
+		arg.ReadingSelectionMode,
+		arg.MeaningSelectionMode,
+		arg.MeaningMnemonic,
+		arg.ReadingMnemonic,
 		arg.AddedByUserID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -1142,15 +1279,132 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 	var i CollectionItem
 	err := row.Scan(
 		&i.CollectionID,
-		&i.CollectionKind,
 		&i.EntryID,
 		&i.SortOrder,
 		&i.Note,
+		&i.ReadingSelectionMode,
+		&i.MeaningSelectionMode,
+		&i.MeaningMnemonic,
+		&i.ReadingMnemonic,
 		&i.AddedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertCollectionItemOverlayCustomReading = `-- name: InsertCollectionItemOverlayCustomReading :exec
+INSERT INTO collection_item_overlay_custom_readings (
+    collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertCollectionItemOverlayCustomReadingParams struct {
+	CollectionID int64
+	EntryID      int64
+	ReadingType  string
+	Reading      string
+	Okurigana    string
+	IsPrimary    int64
+	SortOrder    int64
+	CreatedAt    int64
+}
+
+func (q *Queries) InsertCollectionItemOverlayCustomReading(ctx context.Context, arg InsertCollectionItemOverlayCustomReadingParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionItemOverlayCustomReading,
+		arg.CollectionID,
+		arg.EntryID,
+		arg.ReadingType,
+		arg.Reading,
+		arg.Okurigana,
+		arg.IsPrimary,
+		arg.SortOrder,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertCollectionItemOverlayMeaningRule = `-- name: InsertCollectionItemOverlayMeaningRule :exec
+INSERT INTO collection_item_overlay_meaning_rules (
+    collection_id, entry_id, locale, meaning_norm, created_at
+)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertCollectionItemOverlayMeaningRuleParams struct {
+	CollectionID int64
+	EntryID      int64
+	Locale       string
+	MeaningNorm  string
+	CreatedAt    int64
+}
+
+func (q *Queries) InsertCollectionItemOverlayMeaningRule(ctx context.Context, arg InsertCollectionItemOverlayMeaningRuleParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionItemOverlayMeaningRule,
+		arg.CollectionID,
+		arg.EntryID,
+		arg.Locale,
+		arg.MeaningNorm,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertCollectionItemOverlayReadingRule = `-- name: InsertCollectionItemOverlayReadingRule :exec
+INSERT INTO collection_item_overlay_reading_rules (
+    collection_id, entry_id, reading_type, reading, okurigana, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertCollectionItemOverlayReadingRuleParams struct {
+	CollectionID int64
+	EntryID      int64
+	ReadingType  string
+	Reading      string
+	Okurigana    string
+	CreatedAt    int64
+}
+
+func (q *Queries) InsertCollectionItemOverlayReadingRule(ctx context.Context, arg InsertCollectionItemOverlayReadingRuleParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionItemOverlayReadingRule,
+		arg.CollectionID,
+		arg.EntryID,
+		arg.ReadingType,
+		arg.Reading,
+		arg.Okurigana,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertCollectionItemOverlaySynonym = `-- name: InsertCollectionItemOverlaySynonym :exec
+INSERT INTO collection_item_overlay_synonyms (
+    collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertCollectionItemOverlaySynonymParams struct {
+	CollectionID int64
+	EntryID      int64
+	SynonymNorm  string
+	Synonym      string
+	SortOrder    int64
+	CreatedAt    int64
+}
+
+func (q *Queries) InsertCollectionItemOverlaySynonym(ctx context.Context, arg InsertCollectionItemOverlaySynonymParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionItemOverlaySynonym,
+		arg.CollectionID,
+		arg.EntryID,
+		arg.SynonymNorm,
+		arg.Synonym,
+		arg.SortOrder,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertCollectionMember = `-- name: InsertCollectionMember :one
@@ -1200,11 +1454,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -1217,37 +1476,32 @@ WHERE c.parent_collection_id IS NULL
       OR c.visibility = 'published'
   )
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
       OR c.owner_user_id = ?1
       OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-  )
-  AND (
-      CAST(?6 AS TEXT) IS NULL
-      OR c.updated_at < CAST(?7 AS INTEGER)
+      OR c.updated_at < CAST(?6 AS INTEGER)
       OR (
-          c.updated_at = CAST(?7 AS INTEGER)
-          AND c.public_id > CAST(?6 AS TEXT)
+          c.updated_at = CAST(?6 AS INTEGER)
+          AND c.public_id > CAST(?5 AS TEXT)
       )
   )
 ORDER BY c.updated_at DESC, c.public_id ASC
-LIMIT CAST(?8 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type ListAccessibleCollectionsParams struct {
 	UserID          int64
-	Kind            sql.NullString
 	EditableOnly    sql.NullInt64
 	IsAdmin         int64
 	Q               sql.NullString
@@ -1257,25 +1511,29 @@ type ListAccessibleCollectionsParams struct {
 }
 
 type ListAccessibleCollectionsRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) ListAccessibleCollections(ctx context.Context, arg ListAccessibleCollectionsParams) ([]ListAccessibleCollectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAccessibleCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -1297,17 +1555,406 @@ func (q *Queries) ListAccessibleCollections(ctx context.Context, arg ListAccessi
 			&i.OwnerPublicID,
 			&i.OwnerUsername,
 			&i.OwnerDisplayName,
-			&i.Kind,
 			&i.Title,
 			&i.Description,
 			&i.Visibility,
 			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChildCollections = `-- name: ListChildCollections :many
+SELECT
+    id,
+    public_id,
+    owner_user_id,
+    CAST(parent_collection_id AS INTEGER) AS parent_collection_id,
+    CAST(sort_order AS INTEGER) AS sort_order,
+    title,
+    description,
+    default_include_components,
+    default_skip_earlier_items,
+    allow_learner_overlays,
+    allow_learner_readings,
+    allow_learner_meanings,
+    allow_learner_mnemonics,
+    created_at,
+    updated_at
+FROM collections
+WHERE parent_collection_id = CAST(?1 AS INTEGER)
+ORDER BY sort_order ASC, public_id ASC
+`
+
+type ListChildCollectionsRow struct {
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       int64
+	SortOrder                int64
+	Title                    string
+	Description              string
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
+}
+
+func (q *Queries) ListChildCollections(ctx context.Context, parentCollectionID int64) ([]ListChildCollectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChildCollections, parentCollectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChildCollectionsRow{}
+	for rows.Next() {
+		var i ListChildCollectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.OwnerUserID,
+			&i.ParentCollectionID,
+			&i.SortOrder,
+			&i.Title,
+			&i.Description,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChildCollectionsByParentIDs = `-- name: ListChildCollectionsByParentIDs :many
+SELECT
+    c.id,
+    c.public_id,
+    c.owner_user_id,
+    p.id AS parent_collection_id,
+    CAST(c.sort_order AS INTEGER) AS sort_order,
+    c.title,
+    c.description,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
+    c.created_at,
+    c.updated_at
+FROM collections c
+JOIN collections p ON p.id = c.parent_collection_id
+WHERE p.id IN (/*SLICE:parent_ids*/?)
+ORDER BY p.id ASC, c.sort_order ASC, c.public_id ASC
+`
+
+type ListChildCollectionsByParentIDsRow struct {
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       int64
+	SortOrder                int64
+	Title                    string
+	Description              string
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
+}
+
+func (q *Queries) ListChildCollectionsByParentIDs(ctx context.Context, parentIds []int64) ([]ListChildCollectionsByParentIDsRow, error) {
+	query := listChildCollectionsByParentIDs
+	var queryParams []interface{}
+	if len(parentIds) > 0 {
+		for _, v := range parentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChildCollectionsByParentIDsRow{}
+	for rows.Next() {
+		var i ListChildCollectionsByParentIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.OwnerUserID,
+			&i.ParentCollectionID,
+			&i.SortOrder,
+			&i.Title,
+			&i.Description,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChildIDsContainingEntryByParentIDs = `-- name: ListChildIDsContainingEntryByParentIDs :many
+WITH RECURSIVE child_subtree(parent_id, child_id, node_id, depth) AS (
+    SELECT p.id AS parent_id, c.id AS child_id, c.id AS node_id, 0
+    FROM collections c
+    JOIN collections p ON p.id = c.parent_collection_id
+    WHERE p.id IN (/*SLICE:parent_ids*/?)
+    UNION ALL
+    SELECT cs.parent_id, cs.child_id, c.id, cs.depth + 1
+    FROM collections c
+    JOIN child_subtree cs ON c.parent_collection_id = cs.node_id
+    WHERE cs.depth < 32
+)
+SELECT DISTINCT
+    CAST(cs.child_id AS INTEGER) AS child_id,
+    CAST(cs.parent_id AS INTEGER) AS parent_id
+FROM child_subtree cs
+JOIN collection_items ci ON ci.collection_id = cs.node_id
+WHERE ci.entry_id = ?
+ORDER BY cs.parent_id ASC, cs.child_id ASC
+`
+
+type ListChildIDsContainingEntryByParentIDsParams struct {
+	ParentIds []int64
+	EntryID   int64
+}
+
+type ListChildIDsContainingEntryByParentIDsRow struct {
+	ChildID  int64
+	ParentID int64
+}
+
+func (q *Queries) ListChildIDsContainingEntryByParentIDs(ctx context.Context, arg ListChildIDsContainingEntryByParentIDsParams) ([]ListChildIDsContainingEntryByParentIDsRow, error) {
+	query := listChildIDsContainingEntryByParentIDs
+	var queryParams []interface{}
+	if len(arg.ParentIds) > 0 {
+		for _, v := range arg.ParentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(arg.ParentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.EntryID)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChildIDsContainingEntryByParentIDsRow{}
+	for rows.Next() {
+		var i ListChildIDsContainingEntryByParentIDsRow
+		if err := rows.Scan(&i.ChildID, &i.ParentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionAncestors = `-- name: ListCollectionAncestors :many
+
+WITH RECURSIVE ancestors(id, parent_collection_id, depth) AS (
+    SELECT id, parent_collection_id, 0
+    FROM collections
+    WHERE id = CAST(?1 AS INTEGER)
+    UNION ALL
+    SELECT p.id, p.parent_collection_id, a.depth + 1
+    FROM collections p
+    JOIN ancestors a ON p.id = a.parent_collection_id
+    WHERE a.depth < 32
+)
+SELECT
+    c.id,
+    c.public_id,
+    c.owner_user_id,
+    c.parent_collection_id,
+    c.sort_order,
+    c.title,
+    c.description,
+    c.visibility,
+    c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
+    c.created_at,
+    c.updated_at,
+    CAST(a.depth AS INTEGER) AS depth
+FROM ancestors a
+JOIN collections c ON c.id = a.id
+ORDER BY a.depth ASC
+`
+
+type ListCollectionAncestorsRow struct {
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
+	Depth                    int64
+}
+
+// =============================================================================
+// Recursive Tree & Child Collections (authorized via effective root in service)
+// =============================================================================
+// ListCollectionAncestors walks from target collection_id (depth = 0) up to root (max depth 32).
+func (q *Queries) ListCollectionAncestors(ctx context.Context, collectionID int64) ([]ListCollectionAncestorsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionAncestors, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCollectionAncestorsRow{}
+	for rows.Next() {
+		var i ListCollectionAncestorsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.OwnerUserID,
+			&i.ParentCollectionID,
+			&i.SortOrder,
+			&i.Title,
+			&i.Description,
+			&i.Visibility,
+			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Depth,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionEntryPresence = `-- name: ListCollectionEntryPresence :many
+SELECT entry_id
+FROM collection_items
+WHERE collection_id = CAST(?1 AS INTEGER)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC
+`
+
+type ListCollectionEntryPresenceParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionEntryPresence(ctx context.Context, arg ListCollectionEntryPresenceParams) ([]int64, error) {
+	query := listCollectionEntryPresence
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var entry_id int64
+		if err := rows.Scan(&entry_id); err != nil {
+			return nil, err
+		}
+		items = append(items, entry_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1405,6 +2052,549 @@ func (q *Queries) ListCollectionItemEntryIDs(ctx context.Context, collectionID i
 	return items, nil
 }
 
+const listCollectionItemOverlayCustomReadings = `-- name: ListCollectionItemOverlayCustomReadings :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListCollectionItemOverlayCustomReadingsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) ListCollectionItemOverlayCustomReadings(ctx context.Context, arg ListCollectionItemOverlayCustomReadingsParams) ([]CollectionItemOverlayCustomReading, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayCustomReadings, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayCustomReading{}
+	for rows.Next() {
+		var i CollectionItemOverlayCustomReading
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.IsPrimary,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayCustomReadingsByCollectionID = `-- name: ListCollectionItemOverlayCustomReadingsByCollectionID :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+func (q *Queries) ListCollectionItemOverlayCustomReadingsByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlayCustomReading, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayCustomReadingsByCollectionID, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayCustomReading{}
+	for rows.Next() {
+		var i CollectionItemOverlayCustomReading
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.IsPrimary,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayCustomReadingsByEntryIDs = `-- name: ListCollectionItemOverlayCustomReadingsByEntryIDs :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, is_primary, sort_order, created_at
+FROM collection_item_overlay_custom_readings
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListCollectionItemOverlayCustomReadingsByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemOverlayCustomReadingsByEntryIDs(ctx context.Context, arg ListCollectionItemOverlayCustomReadingsByEntryIDsParams) ([]CollectionItemOverlayCustomReading, error) {
+	query := listCollectionItemOverlayCustomReadingsByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayCustomReading{}
+	for rows.Next() {
+		var i CollectionItemOverlayCustomReading
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.IsPrimary,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayMeaningRules = `-- name: ListCollectionItemOverlayMeaningRules :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC, meaning_norm ASC
+`
+
+type ListCollectionItemOverlayMeaningRulesParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) ListCollectionItemOverlayMeaningRules(ctx context.Context, arg ListCollectionItemOverlayMeaningRulesParams) ([]CollectionItemOverlayMeaningRule, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayMeaningRules, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayMeaningRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayMeaningRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningNorm,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayMeaningRulesByCollectionID = `-- name: ListCollectionItemOverlayMeaningRulesByCollectionID :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC
+`
+
+func (q *Queries) ListCollectionItemOverlayMeaningRulesByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlayMeaningRule, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayMeaningRulesByCollectionID, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayMeaningRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayMeaningRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningNorm,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayMeaningRulesByEntryIDs = `-- name: ListCollectionItemOverlayMeaningRulesByEntryIDs :many
+SELECT collection_id, entry_id, locale, meaning_norm, created_at
+FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, locale ASC, meaning_norm ASC
+`
+
+type ListCollectionItemOverlayMeaningRulesByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemOverlayMeaningRulesByEntryIDs(ctx context.Context, arg ListCollectionItemOverlayMeaningRulesByEntryIDsParams) ([]CollectionItemOverlayMeaningRule, error) {
+	query := listCollectionItemOverlayMeaningRulesByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayMeaningRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayMeaningRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningNorm,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayReadingRules = `-- name: ListCollectionItemOverlayReadingRules :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListCollectionItemOverlayReadingRulesParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) ListCollectionItemOverlayReadingRules(ctx context.Context, arg ListCollectionItemOverlayReadingRulesParams) ([]CollectionItemOverlayReadingRule, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayReadingRules, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayReadingRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayReadingRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayReadingRulesByCollectionID = `-- name: ListCollectionItemOverlayReadingRulesByCollectionID :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+func (q *Queries) ListCollectionItemOverlayReadingRulesByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlayReadingRule, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayReadingRulesByCollectionID, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayReadingRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayReadingRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayReadingRulesByEntryIDs = `-- name: ListCollectionItemOverlayReadingRulesByEntryIDs :many
+SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
+FROM collection_item_overlay_reading_rules
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, reading_type ASC, reading ASC, okurigana ASC
+`
+
+type ListCollectionItemOverlayReadingRulesByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemOverlayReadingRulesByEntryIDs(ctx context.Context, arg ListCollectionItemOverlayReadingRulesByEntryIDsParams) ([]CollectionItemOverlayReadingRule, error) {
+	query := listCollectionItemOverlayReadingRulesByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayReadingRule{}
+	for rows.Next() {
+		var i CollectionItemOverlayReadingRule
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlaySynonyms = `-- name: ListCollectionItemOverlaySynonyms :many
+
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY sort_order ASC, synonym_norm ASC
+`
+
+type ListCollectionItemOverlaySynonymsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+// =============================================================================
+// Deck-Item Overlay Child Tables (parent-authorized via collection_items)
+// =============================================================================
+func (q *Queries) ListCollectionItemOverlaySynonyms(ctx context.Context, arg ListCollectionItemOverlaySynonymsParams) ([]CollectionItemOverlaySynonym, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlaySynonyms, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlaySynonym{}
+	for rows.Next() {
+		var i CollectionItemOverlaySynonym
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.SynonymNorm,
+			&i.Synonym,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlaySynonymsByCollectionID = `-- name: ListCollectionItemOverlaySynonymsByCollectionID :many
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC
+`
+
+func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlaySynonym, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlaySynonymsByCollectionID, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlaySynonym{}
+	for rows.Next() {
+		var i CollectionItemOverlaySynonym
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.SynonymNorm,
+			&i.Synonym,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlaySynonymsByEntryIDs = `-- name: ListCollectionItemOverlaySynonymsByEntryIDs :many
+SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC
+`
+
+type ListCollectionItemOverlaySynonymsByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemOverlaySynonymsByEntryIDs(ctx context.Context, arg ListCollectionItemOverlaySynonymsByEntryIDsParams) ([]CollectionItemOverlaySynonym, error) {
+	query := listCollectionItemOverlaySynonymsByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlaySynonym{}
+	for rows.Next() {
+		var i CollectionItemOverlaySynonym
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.SynonymNorm,
+			&i.Synonym,
+			&i.SortOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCollectionItems = `-- name: ListCollectionItems :many
 
 SELECT
@@ -1414,51 +2604,131 @@ SELECT
     le.kind AS entry_kind,
     ci.sort_order,
     ci.note,
+    ci.reading_selection_mode,
+    ci.meaning_selection_mode,
+    ci.meaning_mnemonic,
+    ci.reading_mnemonic,
     ci.added_by_user_id,
     ci.created_at,
-    ci.updated_at
+    ci.updated_at,
+    k.character AS kanji_character,
+    k.stroke_count AS kanji_stroke_count,
+    k.jlpt_level AS kanji_jlpt_level,
+    k.joyo_grade AS kanji_joyo_grade,
+    CAST(COALESCE(
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
+              AND km.locale = CAST(?1 AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
+              AND km.locale = 'en'
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        ''
+    ) AS TEXT) AS kanji_primary_meaning,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.kangxi_number AS radical_kangxi_number,
+    r.stroke_count AS radical_stroke_count,
+    r.japanese_name AS radical_japanese_name,
+    CAST(COALESCE(rt_req.name, rt_en.name, '') AS TEXT) AS radical_name,
+    CAST(COALESCE((
+        SELECT GROUP_CONCAT(rp.position, ',')
+        FROM (
+            SELECT position
+            FROM radical_positions
+            WHERE radical_id = r.id
+            ORDER BY position ASC
+        ) rp
+    ), '') AS TEXT) AS radical_positions,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_synonyms cios
+        WHERE cios.collection_id = ci.collection_id
+          AND cios.entry_id = ci.entry_id
+    ) AS INTEGER) AS synonym_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_reading_rules ciorr
+        WHERE ciorr.collection_id = ci.collection_id
+          AND ciorr.entry_id = ci.entry_id
+    ) AS INTEGER) AS reading_rule_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_custom_readings ciocr
+        WHERE ciocr.collection_id = ci.collection_id
+          AND ciocr.entry_id = ci.entry_id
+    ) AS INTEGER) AS custom_reading_count,
+    CAST((
+        SELECT COUNT(*)
+        FROM collection_item_overlay_meaning_rules ciomr
+        WHERE ciomr.collection_id = ci.collection_id
+          AND ciomr.entry_id = ci.entry_id
+    ) AS INTEGER) AS meaning_rule_count,
+    CAST((ci.meaning_mnemonic != '' OR ci.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
+    CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
-WHERE ci.collection_id = ?1
-  AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR le.kind = CAST(?2 AS TEXT)
-  )
+LEFT JOIN radical_translations rt_req ON rt_req.radical_id = r.id AND rt_req.locale = CAST(?1 AS TEXT)
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
+WHERE ci.collection_id = ?2
   AND (
       CAST(?3 AS TEXT) IS NULL
-      OR CAST(?3 AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
-      OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
-      OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR le.kind = CAST(?3 AS TEXT)
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM kanji_meanings km
           WHERE km.kanji_id = ci.entry_id
-            AND (km.meaning LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            AND (km.meaning LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
       OR EXISTS (
           SELECT 1
           FROM radical_translations rt
           WHERE rt.radical_id = ci.entry_id
-            AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_synonyms cios
+          WHERE cios.collection_id = ci.collection_id
+            AND cios.entry_id = ci.entry_id
+            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
   AND (
-      CAST(?4 AS TEXT) IS NULL
-      OR ci.sort_order > CAST(?5 AS INTEGER)
+      CAST(?5 AS TEXT) IS NULL
+      OR ci.sort_order > CAST(?6 AS INTEGER)
       OR (
-          ci.sort_order = CAST(?5 AS INTEGER)
-          AND le.public_id > CAST(?4 AS TEXT)
+          ci.sort_order = CAST(?6 AS INTEGER)
+          AND le.public_id > CAST(?5 AS TEXT)
       )
   )
 ORDER BY ci.sort_order ASC, le.public_id ASC
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type ListCollectionItemsParams struct {
+	Locale          string
 	CollectionID    int64
 	Kind            sql.NullString
 	Q               sql.NullString
@@ -1468,22 +2738,45 @@ type ListCollectionItemsParams struct {
 }
 
 type ListCollectionItemsRow struct {
-	CollectionID  int64
-	EntryID       int64
-	EntryPublicID string
-	EntryKind     string
-	SortOrder     int64
-	Note          string
-	AddedByUserID sql.NullInt64
-	CreatedAt     int64
-	UpdatedAt     int64
+	CollectionID         int64
+	EntryID              int64
+	EntryPublicID        string
+	EntryKind            string
+	SortOrder            int64
+	Note                 string
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	AddedByUserID        sql.NullInt64
+	CreatedAt            int64
+	UpdatedAt            int64
+	KanjiCharacter       sql.NullString
+	KanjiStrokeCount     sql.NullInt64
+	KanjiJlptLevel       sql.NullInt64
+	KanjiJoyoGrade       sql.NullInt64
+	KanjiPrimaryMeaning  string
+	RadicalSlug          sql.NullString
+	RadicalCharacter     sql.NullString
+	RadicalKangxiNumber  sql.NullInt64
+	RadicalStrokeCount   sql.NullInt64
+	RadicalJapaneseName  sql.NullString
+	RadicalName          string
+	RadicalPositions     string
+	SynonymCount         int64
+	ReadingRuleCount     int64
+	CustomReadingCount   int64
+	MeaningRuleCount     int64
+	HasMnemonic          int64
+	HasNote              int64
 }
 
 // =============================================================================
-// Collection Items (decks & course units; parent-authorized via collection_id)
+// Collection Items & Deck-Item Overlays (parent-authorized via collection_id)
 // =============================================================================
 func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionItemsParams) ([]ListCollectionItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCollectionItems,
+		arg.Locale,
 		arg.CollectionID,
 		arg.Kind,
 		arg.Q,
@@ -1505,6 +2798,98 @@ func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionIte
 			&i.EntryKind,
 			&i.SortOrder,
 			&i.Note,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+			&i.AddedByUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.KanjiCharacter,
+			&i.KanjiStrokeCount,
+			&i.KanjiJlptLevel,
+			&i.KanjiJoyoGrade,
+			&i.KanjiPrimaryMeaning,
+			&i.RadicalSlug,
+			&i.RadicalCharacter,
+			&i.RadicalKangxiNumber,
+			&i.RadicalStrokeCount,
+			&i.RadicalJapaneseName,
+			&i.RadicalName,
+			&i.RadicalPositions,
+			&i.SynonymCount,
+			&i.ReadingRuleCount,
+			&i.CustomReadingCount,
+			&i.MeaningRuleCount,
+			&i.HasMnemonic,
+			&i.HasNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemsByEntryIDs = `-- name: ListCollectionItemsByEntryIDs :many
+SELECT
+    collection_id,
+    entry_id,
+    sort_order,
+    note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    added_by_user_id,
+    created_at,
+    updated_at
+FROM collection_items
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY sort_order ASC, entry_id ASC
+`
+
+type ListCollectionItemsByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemsByEntryIDs(ctx context.Context, arg ListCollectionItemsByEntryIDsParams) ([]CollectionItem, error) {
+	query := listCollectionItemsByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItem{}
+	for rows.Next() {
+		var i CollectionItem
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.SortOrder,
+			&i.Note,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
 			&i.AddedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -1526,16 +2911,24 @@ const listCollectionItemsForClone = `-- name: ListCollectionItemsForClone :many
 SELECT
     entry_id,
     sort_order,
-    note
+    note,
+    reading_selection_mode,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic
 FROM collection_items
 WHERE collection_id = ?
 ORDER BY sort_order ASC, entry_id ASC
 `
 
 type ListCollectionItemsForCloneRow struct {
-	EntryID   int64
-	SortOrder int64
-	Note      string
+	EntryID              int64
+	SortOrder            int64
+	Note                 string
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
 }
 
 func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID int64) ([]ListCollectionItemsForCloneRow, error) {
@@ -1547,7 +2940,15 @@ func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID 
 	items := []ListCollectionItemsForCloneRow{}
 	for rows.Next() {
 		var i ListCollectionItemsForCloneRow
-		if err := rows.Scan(&i.EntryID, &i.SortOrder, &i.Note); err != nil {
+		if err := rows.Scan(
+			&i.EntryID,
+			&i.SortOrder,
+			&i.Note,
+			&i.ReadingSelectionMode,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1675,184 +3076,91 @@ func (q *Queries) ListCollectionMembers(ctx context.Context, collectionID int64)
 	return items, nil
 }
 
-const listCourseIDsContainingEntry = `-- name: ListCourseIDsContainingEntry :many
-SELECT DISTINCT p.id AS course_id
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (/*SLICE:course_ids*/?)
-  AND ci.entry_id = ?
-ORDER BY p.id ASC
-`
-
-type ListCourseIDsContainingEntryParams struct {
-	CourseIds []int64
-	EntryID   int64
-}
-
-func (q *Queries) ListCourseIDsContainingEntry(ctx context.Context, arg ListCourseIDsContainingEntryParams) ([]int64, error) {
-	query := listCourseIDsContainingEntry
-	var queryParams []interface{}
-	if len(arg.CourseIds) > 0 {
-		for _, v := range arg.CourseIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:course_ids*/?", strings.Repeat(",?", len(arg.CourseIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:course_ids*/?", "NULL", 1)
-	}
-	queryParams = append(queryParams, arg.EntryID)
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var course_id int64
-		if err := rows.Scan(&course_id); err != nil {
-			return nil, err
-		}
-		items = append(items, course_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCourseUnits = `-- name: ListCourseUnits :many
-
-SELECT
-    id,
-    public_id,
-    owner_user_id,
-    kind,
-    CAST(parent_collection_id AS INTEGER) AS parent_collection_id,
-    CAST(sort_order AS INTEGER) AS sort_order,
-    title,
-    description,
-    created_at,
-    updated_at
-FROM collections
-WHERE parent_collection_id = CAST(?1 AS INTEGER)
-ORDER BY sort_order ASC, public_id ASC
-`
-
-type ListCourseUnitsRow struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	Kind               string
-	ParentCollectionID int64
-	SortOrder          int64
-	Title              string
-	Description        string
-	CreatedAt          int64
-	UpdatedAt          int64
-}
-
-// =============================================================================
-// Course Units & Batched Rollups (authorized via effective root in service)
-// =============================================================================
-func (q *Queries) ListCourseUnits(ctx context.Context, parentCollectionID int64) ([]ListCourseUnitsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCourseUnits, parentCollectionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCourseUnitsRow{}
-	for rows.Next() {
-		var i ListCourseUnitsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.PublicID,
-			&i.OwnerUserID,
-			&i.Kind,
-			&i.ParentCollectionID,
-			&i.SortOrder,
-			&i.Title,
-			&i.Description,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCourseUnitsByParentIDs = `-- name: ListCourseUnitsByParentIDs :many
+const listCollectionSubtree = `-- name: ListCollectionSubtree :many
+WITH RECURSIVE subtree(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?1 AS INTEGER)
+    UNION ALL
+    SELECT c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.id
+    WHERE s.depth < 32
+)
 SELECT
     c.id,
     c.public_id,
     c.owner_user_id,
-    c.kind,
-    p.id AS parent_collection_id,
-    CAST(c.sort_order AS INTEGER) AS sort_order,
+    c.parent_collection_id,
+    c.sort_order,
     c.title,
     c.description,
+    c.visibility,
+    c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
-    c.updated_at
-FROM collections c
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (/*SLICE:parent_ids*/?)
-ORDER BY p.id ASC, c.sort_order ASC, c.public_id ASC
+    c.updated_at,
+    CAST(s.depth AS INTEGER) AS depth
+FROM subtree s
+JOIN collections c ON c.id = s.id
+ORDER BY s.depth ASC, c.sort_order ASC, c.public_id ASC
 `
 
-type ListCourseUnitsByParentIDsRow struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	Kind               string
-	ParentCollectionID int64
-	SortOrder          int64
-	Title              string
-	Description        string
-	CreatedAt          int64
-	UpdatedAt          int64
+type ListCollectionSubtreeRow struct {
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
+	Depth                    int64
 }
 
-func (q *Queries) ListCourseUnitsByParentIDs(ctx context.Context, parentIds []int64) ([]ListCourseUnitsByParentIDsRow, error) {
-	query := listCourseUnitsByParentIDs
-	var queryParams []interface{}
-	if len(parentIds) > 0 {
-		for _, v := range parentIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(parentIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+// ListCollectionSubtree walks all nodes under root_collection_id (depth = 0 is the node itself).
+func (q *Queries) ListCollectionSubtree(ctx context.Context, rootCollectionID int64) ([]ListCollectionSubtreeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionSubtree, rootCollectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCourseUnitsByParentIDsRow{}
+	items := []ListCollectionSubtreeRow{}
 	for rows.Next() {
-		var i ListCourseUnitsByParentIDsRow
+		var i ListCollectionSubtreeRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.PublicID,
 			&i.OwnerUserID,
-			&i.Kind,
 			&i.ParentCollectionID,
 			&i.SortOrder,
 			&i.Title,
 			&i.Description,
+			&i.Visibility,
+			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Depth,
 		); err != nil {
 			return nil, err
 		}
@@ -1867,36 +3175,36 @@ func (q *Queries) ListCourseUnitsByParentIDs(ctx context.Context, parentIds []in
 	return items, nil
 }
 
-const listCoveredEntriesInEarlierUnits = `-- name: ListCoveredEntriesInEarlierUnits :many
+const listCoveredEntriesInEarlierCollections = `-- name: ListCoveredEntriesInEarlierCollections :many
 SELECT
     ci.collection_id,
     ci.entry_id
 FROM collection_items ci
-WHERE ci.collection_id IN (/*SLICE:earlier_unit_ids*/?)
+WHERE ci.collection_id IN (/*SLICE:earlier_collection_ids*/?)
   AND ci.entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY ci.collection_id ASC, ci.entry_id ASC
 `
 
-type ListCoveredEntriesInEarlierUnitsParams struct {
-	EarlierUnitIds []int64
-	EntryIds       []int64
+type ListCoveredEntriesInEarlierCollectionsParams struct {
+	EarlierCollectionIds []int64
+	EntryIds             []int64
 }
 
-type ListCoveredEntriesInEarlierUnitsRow struct {
+type ListCoveredEntriesInEarlierCollectionsRow struct {
 	CollectionID int64
 	EntryID      int64
 }
 
-func (q *Queries) ListCoveredEntriesInEarlierUnits(ctx context.Context, arg ListCoveredEntriesInEarlierUnitsParams) ([]ListCoveredEntriesInEarlierUnitsRow, error) {
-	query := listCoveredEntriesInEarlierUnits
+func (q *Queries) ListCoveredEntriesInEarlierCollections(ctx context.Context, arg ListCoveredEntriesInEarlierCollectionsParams) ([]ListCoveredEntriesInEarlierCollectionsRow, error) {
+	query := listCoveredEntriesInEarlierCollections
 	var queryParams []interface{}
-	if len(arg.EarlierUnitIds) > 0 {
-		for _, v := range arg.EarlierUnitIds {
+	if len(arg.EarlierCollectionIds) > 0 {
+		for _, v := range arg.EarlierCollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:earlier_unit_ids*/?", strings.Repeat(",?", len(arg.EarlierUnitIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:earlier_collection_ids*/?", strings.Repeat(",?", len(arg.EarlierCollectionIds))[1:], 1)
 	} else {
-		query = strings.Replace(query, "/*SLICE:earlier_unit_ids*/?", "NULL", 1)
+		query = strings.Replace(query, "/*SLICE:earlier_collection_ids*/?", "NULL", 1)
 	}
 	if len(arg.EntryIds) > 0 {
 		for _, v := range arg.EntryIds {
@@ -1911,9 +3219,9 @@ func (q *Queries) ListCoveredEntriesInEarlierUnits(ctx context.Context, arg List
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCoveredEntriesInEarlierUnitsRow{}
+	items := []ListCoveredEntriesInEarlierCollectionsRow{}
 	for rows.Next() {
-		var i ListCoveredEntriesInEarlierUnitsRow
+		var i ListCoveredEntriesInEarlierCollectionsRow
 		if err := rows.Scan(&i.CollectionID, &i.EntryID); err != nil {
 			return nil, err
 		}
@@ -1928,44 +3236,101 @@ func (q *Queries) ListCoveredEntriesInEarlierUnits(ctx context.Context, arg List
 	return items, nil
 }
 
-const listEarlierCourseUnits = `-- name: ListEarlierCourseUnits :many
+const listEarlierTreeCollections = `-- name: ListEarlierTreeCollections :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?1 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, public_id, title, parent_collection_id, sort_order, depth, tree_path) AS (
+    SELECT
+        c.id,
+        c.public_id,
+        c.title,
+        c.parent_collection_id,
+        c.sort_order,
+        0 AS depth,
+        '' AS tree_path
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        c.public_id,
+        c.title,
+        c.parent_collection_id,
+        c.sort_order,
+        t.depth + 1,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?1 AS INTEGER)
+)
 SELECT
-    id,
-    public_id,
-    title,
-    CAST(sort_order AS INTEGER) AS sort_order
-FROM collections
-WHERE parent_collection_id = CAST(?1 AS INTEGER)
-  AND sort_order < CAST(?2 AS INTEGER)
-ORDER BY sort_order ASC, public_id ASC
+    t.id,
+    t.public_id,
+    t.title,
+    t.parent_collection_id,
+    t.sort_order,
+    CAST(t.depth AS INTEGER) AS depth,
+    CAST(t.tree_path AS TEXT) AS tree_path
+FROM tree t
+CROSS JOIN target
+WHERE t.tree_path < target.target_path
+ORDER BY t.tree_path ASC, t.public_id ASC
 `
 
-type ListEarlierCourseUnitsParams struct {
-	ParentCollectionID int64
-	SortOrder          int64
+type ListEarlierTreeCollectionsRow struct {
+	ID                 int64
+	PublicID           string
+	Title              string
+	ParentCollectionID sql.NullInt64
+	SortOrder          sql.NullInt64
+	Depth              int64
+	TreePath           string
 }
 
-type ListEarlierCourseUnitsRow struct {
-	ID        int64
-	PublicID  string
-	Title     string
-	SortOrder int64
-}
-
-func (q *Queries) ListEarlierCourseUnits(ctx context.Context, arg ListEarlierCourseUnitsParams) ([]ListEarlierCourseUnitsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEarlierCourseUnits, arg.ParentCollectionID, arg.SortOrder)
+// ListEarlierTreeCollections returns all collections that appear strictly before collection_id
+// in depth-first pre-order traversal from its root (ancestors, earlier siblings, and their subtrees).
+func (q *Queries) ListEarlierTreeCollections(ctx context.Context, collectionID int64) ([]ListEarlierTreeCollectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEarlierTreeCollections, collectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListEarlierCourseUnitsRow{}
+	items := []ListEarlierTreeCollectionsRow{}
 	for rows.Next() {
-		var i ListEarlierCourseUnitsRow
+		var i ListEarlierTreeCollectionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.PublicID,
 			&i.Title,
+			&i.ParentCollectionID,
 			&i.SortOrder,
+			&i.Depth,
+			&i.TreePath,
 		); err != nil {
 			return nil, err
 		}
@@ -1989,11 +3354,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -2002,29 +3372,24 @@ WHERE c.owner_user_id = ?1
   AND c.parent_collection_id IS NULL
   AND (
       CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
+      OR CAST(?2 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
   AND (
       CAST(?3 AS TEXT) IS NULL
-      OR CAST(?3 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-  )
-  AND (
-      CAST(?4 AS TEXT) IS NULL
-      OR c.updated_at < CAST(?5 AS INTEGER)
+      OR c.updated_at < CAST(?4 AS INTEGER)
       OR (
-          c.updated_at = CAST(?5 AS INTEGER)
-          AND c.public_id > CAST(?4 AS TEXT)
+          c.updated_at = CAST(?4 AS INTEGER)
+          AND c.public_id > CAST(?3 AS TEXT)
       )
   )
 ORDER BY c.updated_at DESC, c.public_id ASC
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type ListOwnedCollectionsParams struct {
 	UserID          int64
-	Kind            sql.NullString
 	Q               sql.NullString
 	CursorPublicID  sql.NullString
 	CursorUpdatedAt sql.NullInt64
@@ -2032,19 +3397,24 @@ type ListOwnedCollectionsParams struct {
 }
 
 type ListOwnedCollectionsRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 // =============================================================================
@@ -2053,7 +3423,6 @@ type ListOwnedCollectionsRow struct {
 func (q *Queries) ListOwnedCollections(ctx context.Context, arg ListOwnedCollectionsParams) ([]ListOwnedCollectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOwnedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.Q,
 		arg.CursorPublicID,
 		arg.CursorUpdatedAt,
@@ -2073,11 +3442,16 @@ func (q *Queries) ListOwnedCollections(ctx context.Context, arg ListOwnedCollect
 			&i.OwnerPublicID,
 			&i.OwnerUsername,
 			&i.OwnerDisplayName,
-			&i.Kind,
 			&i.Title,
 			&i.Description,
 			&i.Visibility,
 			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -2102,11 +3476,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -2115,37 +3494,32 @@ LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = CAST
 WHERE c.parent_collection_id IS NULL
   AND c.visibility = 'published'
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
-      OR CAST(?4 AS INTEGER) = 1
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
+      OR CAST(?3 AS INTEGER) = 1
       OR c.owner_user_id = CAST(?1 AS INTEGER)
       OR cm.role = 'editor'
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
   AND (
-      CAST(?6 AS TEXT) IS NULL
-      OR c.published_at < CAST(?7 AS INTEGER)
+      CAST(?5 AS TEXT) IS NULL
+      OR c.published_at < CAST(?6 AS INTEGER)
       OR (
-          c.published_at = CAST(?7 AS INTEGER)
-          AND c.public_id > CAST(?6 AS TEXT)
+          c.published_at = CAST(?6 AS INTEGER)
+          AND c.public_id > CAST(?5 AS TEXT)
       )
   )
 ORDER BY c.published_at DESC, c.public_id ASC
-LIMIT CAST(?8 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type ListPublishedCollectionsParams struct {
 	UserID            int64
-	Kind              sql.NullString
 	EditableOnly      sql.NullInt64
 	IsAdmin           int64
 	Q                 sql.NullString
@@ -2155,25 +3529,29 @@ type ListPublishedCollectionsParams struct {
 }
 
 type ListPublishedCollectionsRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) ListPublishedCollections(ctx context.Context, arg ListPublishedCollectionsParams) ([]ListPublishedCollectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listPublishedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -2195,17 +3573,79 @@ func (q *Queries) ListPublishedCollections(ctx context.Context, arg ListPublishe
 			&i.OwnerPublicID,
 			&i.OwnerUsername,
 			&i.OwnerDisplayName,
-			&i.Kind,
 			&i.Title,
 			&i.Description,
 			&i.Visibility,
 			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRootIDsContainingEntry = `-- name: ListRootIDsContainingEntry :many
+WITH RECURSIVE subtree(root_id, node_id, depth) AS (
+    SELECT c.id AS root_id, c.id AS node_id, 0
+    FROM collections c
+    WHERE c.id IN (/*SLICE:root_ids*/?)
+    UNION ALL
+    SELECT s.root_id, c.id, s.depth + 1
+    FROM collections c
+    JOIN subtree s ON c.parent_collection_id = s.node_id
+    WHERE s.depth < 32
+)
+SELECT DISTINCT CAST(s.root_id AS INTEGER) AS root_id
+FROM subtree s
+JOIN collection_items ci ON ci.collection_id = s.node_id
+WHERE ci.entry_id = ?
+ORDER BY s.root_id ASC
+`
+
+type ListRootIDsContainingEntryParams struct {
+	RootIds []int64
+	EntryID int64
+}
+
+func (q *Queries) ListRootIDsContainingEntry(ctx context.Context, arg ListRootIDsContainingEntryParams) ([]int64, error) {
+	query := listRootIDsContainingEntry
+	var queryParams []interface{}
+	if len(arg.RootIds) > 0 {
+		for _, v := range arg.RootIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:root_ids*/?", strings.Repeat(",?", len(arg.RootIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:root_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.EntryID)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var root_id int64
+		if err := rows.Scan(&root_id); err != nil {
+			return nil, err
+		}
+		items = append(items, root_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -2224,11 +3664,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -2237,36 +3682,31 @@ JOIN users u ON u.id = c.owner_user_id
 WHERE cm.user_id = ?1
   AND c.parent_collection_id IS NULL
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
+      OR cm.role = 'editor'
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
   )
   AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
-      OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-  )
-  AND (
-      CAST(?6 AS TEXT) IS NULL
-      OR c.updated_at < CAST(?7 AS INTEGER)
+      OR c.updated_at < CAST(?6 AS INTEGER)
       OR (
-          c.updated_at = CAST(?7 AS INTEGER)
-          AND c.public_id > CAST(?6 AS TEXT)
+          c.updated_at = CAST(?6 AS INTEGER)
+          AND c.public_id > CAST(?5 AS TEXT)
       )
   )
 ORDER BY c.updated_at DESC, c.public_id ASC
-LIMIT CAST(?8 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type ListSharedCollectionsParams struct {
 	UserID          int64
-	Kind            sql.NullString
 	EditableOnly    sql.NullInt64
 	IsAdmin         int64
 	Q               sql.NullString
@@ -2276,25 +3716,29 @@ type ListSharedCollectionsParams struct {
 }
 
 type ListSharedCollectionsRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) ListSharedCollections(ctx context.Context, arg ListSharedCollectionsParams) ([]ListSharedCollectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSharedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -2316,11 +3760,16 @@ func (q *Queries) ListSharedCollections(ctx context.Context, arg ListSharedColle
 			&i.OwnerPublicID,
 			&i.OwnerUsername,
 			&i.OwnerDisplayName,
-			&i.Kind,
 			&i.Title,
 			&i.Description,
 			&i.Visibility,
 			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -2392,11 +3841,16 @@ SELECT
     u.public_id AS owner_public_id,
     u.username AS owner_username,
     u.display_name AS owner_display_name,
-    c.kind,
     c.title,
     c.description,
     c.visibility,
     c.published_at,
+    c.default_include_components,
+    c.default_skip_earlier_items,
+    c.allow_learner_overlays,
+    c.allow_learner_readings,
+    c.allow_learner_meanings,
+    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -2411,37 +3865,32 @@ WHERE cs.user_id = ?1
       OR cm.user_id IS NOT NULL
   )
   AND (
-      CAST(?2 AS TEXT) IS NULL
-      OR c.kind = CAST(?2 AS TEXT)
-  )
-  AND (
-      CAST(?3 AS INTEGER) IS NULL
-      OR CAST(?3 AS INTEGER) = 0
+      CAST(?2 AS INTEGER) IS NULL
+      OR CAST(?2 AS INTEGER) = 0
       OR c.owner_user_id = cs.user_id
       OR cm.role = 'editor'
-      OR (CAST(?4 AS INTEGER) = 1 AND c.visibility = 'published')
+      OR (CAST(?3 AS INTEGER) = 1 AND c.visibility = 'published')
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
-      OR CAST(?5 AS TEXT) = ''
-      OR (c.title LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-  )
-  AND (
-      CAST(?6 AS TEXT) IS NULL
-      OR c.updated_at < CAST(?7 AS INTEGER)
+      OR c.updated_at < CAST(?6 AS INTEGER)
       OR (
-          c.updated_at = CAST(?7 AS INTEGER)
-          AND c.public_id > CAST(?6 AS TEXT)
+          c.updated_at = CAST(?6 AS INTEGER)
+          AND c.public_id > CAST(?5 AS TEXT)
       )
   )
 ORDER BY c.updated_at DESC, c.public_id ASC
-LIMIT CAST(?8 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type ListSubscribedCollectionsParams struct {
 	UserID          int64
-	Kind            sql.NullString
 	EditableOnly    sql.NullInt64
 	IsAdmin         int64
 	Q               sql.NullString
@@ -2451,25 +3900,29 @@ type ListSubscribedCollectionsParams struct {
 }
 
 type ListSubscribedCollectionsRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func (q *Queries) ListSubscribedCollections(ctx context.Context, arg ListSubscribedCollectionsParams) ([]ListSubscribedCollectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSubscribedCollections,
 		arg.UserID,
-		arg.Kind,
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
@@ -2491,70 +3944,19 @@ func (q *Queries) ListSubscribedCollections(ctx context.Context, arg ListSubscri
 			&i.OwnerPublicID,
 			&i.OwnerUsername,
 			&i.OwnerDisplayName,
-			&i.Kind,
 			&i.Title,
 			&i.Description,
 			&i.Visibility,
 			&i.PublishedAt,
+			&i.DefaultIncludeComponents,
+			&i.DefaultSkipEarlierItems,
+			&i.AllowLearnerOverlays,
+			&i.AllowLearnerReadings,
+			&i.AllowLearnerMeanings,
+			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUnitIDsContainingEntryByParentIDs = `-- name: ListUnitIDsContainingEntryByParentIDs :many
-SELECT
-    ci.collection_id AS unit_id,
-    p.id AS course_id
-FROM collection_items ci
-JOIN collections c ON c.id = ci.collection_id
-JOIN collections p ON p.id = c.parent_collection_id
-WHERE p.id IN (/*SLICE:parent_ids*/?)
-  AND ci.entry_id = ?
-ORDER BY p.id ASC, ci.collection_id ASC
-`
-
-type ListUnitIDsContainingEntryByParentIDsParams struct {
-	ParentIds []int64
-	EntryID   int64
-}
-
-type ListUnitIDsContainingEntryByParentIDsRow struct {
-	UnitID   int64
-	CourseID int64
-}
-
-func (q *Queries) ListUnitIDsContainingEntryByParentIDs(ctx context.Context, arg ListUnitIDsContainingEntryByParentIDsParams) ([]ListUnitIDsContainingEntryByParentIDsRow, error) {
-	query := listUnitIDsContainingEntryByParentIDs
-	var queryParams []interface{}
-	if len(arg.ParentIds) > 0 {
-		for _, v := range arg.ParentIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", strings.Repeat(",?", len(arg.ParentIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:parent_ids*/?", "NULL", 1)
-	}
-	queryParams = append(queryParams, arg.EntryID)
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListUnitIDsContainingEntryByParentIDsRow{}
-	for rows.Next() {
-		var i ListUnitIDsContainingEntryByParentIDsRow
-		if err := rows.Scan(&i.UnitID, &i.CourseID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2593,6 +3995,25 @@ func (q *Queries) PruneInaccessibleSubscriptionsOnUnpublish(ctx context.Context,
 	return result.RowsAffected()
 }
 
+const shiftAllChildCollectionSortOrders = `-- name: ShiftAllChildCollectionSortOrders :execrows
+UPDATE collections
+SET sort_order = sort_order + CAST(?1 AS INTEGER)
+WHERE parent_collection_id = CAST(?2 AS INTEGER)
+`
+
+type ShiftAllChildCollectionSortOrdersParams struct {
+	Delta              int64
+	ParentCollectionID int64
+}
+
+func (q *Queries) ShiftAllChildCollectionSortOrders(ctx context.Context, arg ShiftAllChildCollectionSortOrdersParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, shiftAllChildCollectionSortOrders, arg.Delta, arg.ParentCollectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const shiftAllCollectionItemSortOrders = `-- name: ShiftAllCollectionItemSortOrders :execrows
 UPDATE collection_items
 SET sort_order = sort_order + CAST(?1 AS INTEGER)
@@ -2612,19 +4033,28 @@ func (q *Queries) ShiftAllCollectionItemSortOrders(ctx context.Context, arg Shif
 	return result.RowsAffected()
 }
 
-const shiftAllCourseUnitSortOrders = `-- name: ShiftAllCourseUnitSortOrders :execrows
+const shiftChildCollectionSortOrderRange = `-- name: ShiftChildCollectionSortOrderRange :execrows
 UPDATE collections
 SET sort_order = sort_order + CAST(?1 AS INTEGER)
 WHERE parent_collection_id = CAST(?2 AS INTEGER)
+  AND sort_order >= CAST(?3 AS INTEGER)
+  AND sort_order <= CAST(?4 AS INTEGER)
 `
 
-type ShiftAllCourseUnitSortOrdersParams struct {
+type ShiftChildCollectionSortOrderRangeParams struct {
 	Delta              int64
 	ParentCollectionID int64
+	MinSortOrder       int64
+	MaxSortOrder       int64
 }
 
-func (q *Queries) ShiftAllCourseUnitSortOrders(ctx context.Context, arg ShiftAllCourseUnitSortOrdersParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, shiftAllCourseUnitSortOrders, arg.Delta, arg.ParentCollectionID)
+func (q *Queries) ShiftChildCollectionSortOrderRange(ctx context.Context, arg ShiftChildCollectionSortOrderRangeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, shiftChildCollectionSortOrderRange,
+		arg.Delta,
+		arg.ParentCollectionID,
+		arg.MinSortOrder,
+		arg.MaxSortOrder,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -2659,34 +4089,6 @@ func (q *Queries) ShiftCollectionItemSortOrderRange(ctx context.Context, arg Shi
 	return result.RowsAffected()
 }
 
-const shiftCourseUnitSortOrderRange = `-- name: ShiftCourseUnitSortOrderRange :execrows
-UPDATE collections
-SET sort_order = sort_order + CAST(?1 AS INTEGER)
-WHERE parent_collection_id = CAST(?2 AS INTEGER)
-  AND sort_order >= CAST(?3 AS INTEGER)
-  AND sort_order <= CAST(?4 AS INTEGER)
-`
-
-type ShiftCourseUnitSortOrderRangeParams struct {
-	Delta              int64
-	ParentCollectionID int64
-	MinSortOrder       int64
-	MaxSortOrder       int64
-}
-
-func (q *Queries) ShiftCourseUnitSortOrderRange(ctx context.Context, arg ShiftCourseUnitSortOrderRangeParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, shiftCourseUnitSortOrderRange,
-		arg.Delta,
-		arg.ParentCollectionID,
-		arg.MinSortOrder,
-		arg.MaxSortOrder,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const touchCollectionUpdatedAt = `-- name: TouchCollectionUpdatedAt :execrows
 UPDATE collections
 SET updated_at = ?
@@ -2706,33 +4108,80 @@ func (q *Queries) TouchCollectionUpdatedAt(ctx context.Context, arg TouchCollect
 	return result.RowsAffected()
 }
 
+const updateChildCollectionSortOrder = `-- name: UpdateChildCollectionSortOrder :execrows
+UPDATE collections
+SET
+    sort_order = CAST(?1 AS INTEGER),
+    updated_at = CAST(?2 AS INTEGER)
+WHERE id = CAST(?3 AS INTEGER)
+  AND parent_collection_id = CAST(?4 AS INTEGER)
+`
+
+type UpdateChildCollectionSortOrderParams struct {
+	SortOrder          int64
+	UpdatedAt          int64
+	ID                 int64
+	ParentCollectionID int64
+}
+
+func (q *Queries) UpdateChildCollectionSortOrder(ctx context.Context, arg UpdateChildCollectionSortOrderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateChildCollectionSortOrder,
+		arg.SortOrder,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.ParentCollectionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateCollection = `-- name: UpdateCollection :execrows
 UPDATE collections
 SET
-    title = ?,
-    description = ?,
-    visibility = ?,
-    published_at = ?,
-    updated_at = ?
-WHERE id = ?
+    title = ?1,
+    description = ?2,
+    visibility = ?3,
+    published_at = ?4,
+    default_include_components = ?5,
+    default_skip_earlier_items = ?6,
+    allow_learner_overlays = ?7,
+    allow_learner_readings = ?8,
+    allow_learner_meanings = ?9,
+    allow_learner_mnemonics = ?10,
+    updated_at = ?11
+WHERE id = ?12
 `
 
 type UpdateCollectionParams struct {
-	Title       string
-	Description string
-	Visibility  sql.NullString
-	PublishedAt sql.NullInt64
-	UpdatedAt   int64
-	ID          int64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	UpdatedAt                int64
+	ID                       int64
 }
 
-// UpdateCollection intentionally never mutates kind, parent_collection_id, or owner_user_id.
+// UpdateCollection intentionally never mutates parent_collection_id or owner_user_id.
 func (q *Queries) UpdateCollection(ctx context.Context, arg UpdateCollectionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateCollection,
 		arg.Title,
 		arg.Description,
 		arg.Visibility,
 		arg.PublishedAt,
+		arg.DefaultIncludeComponents,
+		arg.DefaultSkipEarlierItems,
+		arg.AllowLearnerOverlays,
+		arg.AllowLearnerReadings,
+		arg.AllowLearnerMeanings,
+		arg.AllowLearnerMnemonics,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -2759,6 +4208,47 @@ type UpdateCollectionItemNoteParams struct {
 func (q *Queries) UpdateCollectionItemNote(ctx context.Context, arg UpdateCollectionItemNoteParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateCollectionItemNote,
 		arg.Note,
+		arg.UpdatedAt,
+		arg.CollectionID,
+		arg.EntryID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateCollectionItemOverlay = `-- name: UpdateCollectionItemOverlay :execrows
+UPDATE collection_items
+SET
+    note = ?,
+    reading_selection_mode = ?,
+    meaning_selection_mode = ?,
+    meaning_mnemonic = ?,
+    reading_mnemonic = ?,
+    updated_at = ?
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type UpdateCollectionItemOverlayParams struct {
+	Note                 string
+	ReadingSelectionMode string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	UpdatedAt            int64
+	CollectionID         int64
+	EntryID              int64
+}
+
+func (q *Queries) UpdateCollectionItemOverlay(ctx context.Context, arg UpdateCollectionItemOverlayParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCollectionItemOverlay,
+		arg.Note,
+		arg.ReadingSelectionMode,
+		arg.MeaningSelectionMode,
+		arg.MeaningMnemonic,
+		arg.ReadingMnemonic,
 		arg.UpdatedAt,
 		arg.CollectionID,
 		arg.EntryID,
@@ -2823,28 +4313,54 @@ func (q *Queries) UpdateCollectionMemberRole(ctx context.Context, arg UpdateColl
 	return result.RowsAffected()
 }
 
-const updateCourseUnitSortOrder = `-- name: UpdateCourseUnitSortOrder :execrows
+const updateCollectionParent = `-- name: UpdateCollectionParent :execrows
 UPDATE collections
 SET
-    sort_order = CAST(?1 AS INTEGER),
-    updated_at = CAST(?2 AS INTEGER)
-WHERE id = CAST(?3 AS INTEGER)
-  AND parent_collection_id = CAST(?4 AS INTEGER)
+    parent_collection_id = ?1,
+    sort_order = ?2,
+    visibility = ?3,
+    published_at = ?4,
+    default_include_components = ?5,
+    default_skip_earlier_items = ?6,
+    allow_learner_overlays = ?7,
+    allow_learner_readings = ?8,
+    allow_learner_meanings = ?9,
+    allow_learner_mnemonics = ?10,
+    updated_at = ?11
+WHERE id = ?12
 `
 
-type UpdateCourseUnitSortOrderParams struct {
-	SortOrder          int64
-	UpdatedAt          int64
-	ID                 int64
-	ParentCollectionID int64
+type UpdateCollectionParentParams struct {
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	UpdatedAt                int64
+	ID                       int64
 }
 
-func (q *Queries) UpdateCourseUnitSortOrder(ctx context.Context, arg UpdateCourseUnitSortOrderParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateCourseUnitSortOrder,
+// UpdateCollectionParent moves a collection within the tree (or promotes/demotes root status)
+// while updating sort_order, visibility/published_at, and settings to satisfy root/child CHECK constraints.
+func (q *Queries) UpdateCollectionParent(ctx context.Context, arg UpdateCollectionParentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCollectionParent,
+		arg.ParentCollectionID,
 		arg.SortOrder,
+		arg.Visibility,
+		arg.PublishedAt,
+		arg.DefaultIncludeComponents,
+		arg.DefaultSkipEarlierItems,
+		arg.AllowLearnerOverlays,
+		arg.AllowLearnerReadings,
+		arg.AllowLearnerMeanings,
+		arg.AllowLearnerMnemonics,
 		arg.UpdatedAt,
 		arg.ID,
-		arg.ParentCollectionID,
 	)
 	if err != nil {
 		return 0, err

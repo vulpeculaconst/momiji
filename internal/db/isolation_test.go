@@ -60,22 +60,24 @@ var collectionReBACAllowlist = map[string]bool{
 	"UpdateCollection":         true,
 	"TouchCollectionUpdatedAt": true,
 	"DeleteCollectionByID":     true,
-	// Course unit reads & batched rollups scoped to parent_collection_id (effective root checked by service).
-	"ListCourseUnits":                       true,
-	"ListCourseUnitsByParentIDs":            true,
-	"CountCourseUnits":                      true,
-	"CountCourseUnitsByParentIDs":           true,
-	"GetMaxCourseUnitSortOrder":             true,
-	"ListEarlierCourseUnits":                true,
-	"CountCourseTotalItems":                 true,
-	"CountCourseTotalItemsByParentIDs":      true,
-	"CountUnitItemsByParentIDs":             true,
-	"ListCourseIDsContainingEntry":          true,
-	"ListUnitIDsContainingEntryByParentIDs": true,
-	// Course unit 2-phase reorder/compaction mutations (:execrows, parent_collection_id scoped, WriteTx authorized).
-	"ShiftAllCourseUnitSortOrders":  true,
-	"ShiftCourseUnitSortOrderRange": true,
-	"UpdateCourseUnitSortOrder":     true,
+	// Tree reads & batched rollups scoped via collection_id / parent_collection_id (effective root checked by service).
+	"ListCollectionAncestors":                true,
+	"ListCollectionSubtree":                  true,
+	"ListChildCollections":                   true,
+	"ListChildCollectionsByParentIDs":        true,
+	"CountChildCollections":                  true,
+	"CountChildCollectionsByParentIDs":       true,
+	"GetMaxChildCollectionSortOrder":         true,
+	"ListEarlierTreeCollections":             true,
+	"CountCollectionSubtreeItems":            true,
+	"CountCollectionSubtreeItemsByRootIDs":   true,
+	"ListRootIDsContainingEntry":             true,
+	"ListChildIDsContainingEntryByParentIDs": true,
+	// Tree reparenting & 2-phase reorder/compaction mutations (:execrows, WriteTx authorized).
+	"UpdateCollectionParent":             true,
+	"ShiftAllChildCollectionSortOrders":  true,
+	"ShiftChildCollectionSortOrderRange": true,
+	"UpdateChildCollectionSortOrder":     true,
 	// Member/subscription manager & lifecycle cleanup queries (authorized in WriteTx / CanManageCollectionMembers).
 	"ListCollectionMembers":                     true,
 	"CountCollectionMembers":                    true,
@@ -140,7 +142,10 @@ func discoverUserOwnedTables(t *testing.T) []string {
 		"user_overlays",
 		"user_overlay_synonyms",
 		"user_overlay_tags",
-		"user_overlay_hidden_readings",
+		"user_overlay_reading_rules",
+		"user_overlay_custom_readings",
+		"user_overlay_meaning_rules",
+		"user_collection_preferences",
 		"collections",
 		"collection_members",
 		"collection_subscriptions",
@@ -150,8 +155,16 @@ func discoverUserOwnedTables(t *testing.T) []string {
 			t.Fatalf("expected user-owned table %q to be discovered (got %v)", required, owned)
 		}
 	}
-	if slices.Contains(owned, "collection_items") {
-		t.Fatalf("expected parent-authorized table collection_items not to be in owned tables (got %v)", owned)
+	for _, parentAuthTbl := range []string{
+		"collection_items",
+		"collection_item_overlay_synonyms",
+		"collection_item_overlay_reading_rules",
+		"collection_item_overlay_custom_readings",
+		"collection_item_overlay_meaning_rules",
+	} {
+		if slices.Contains(owned, parentAuthTbl) {
+			t.Fatalf("expected parent-authorized table %s not to be in owned tables (got %v)", parentAuthTbl, owned)
+		}
 	}
 	return owned
 }

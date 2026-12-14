@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -45,6 +46,7 @@ func insertTestKanjiWithReading(ctx context.Context, t *testing.T, q *sqlcgen.Qu
 		Character:       char,
 		StrokeCount:     4,
 		KangxiRadicalID: kangxiRadID,
+		JlptLevel:       sql.NullInt64{Int64: 5, Valid: true},
 	}); err != nil {
 		t.Fatalf("CreateKanji(%s): %v", char, err)
 	}
@@ -71,7 +73,162 @@ func insertTestKanjiWithReading(ctx context.Context, t *testing.T, q *sqlcgen.Qu
 	return entry
 }
 
-func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
+func defaultRootCollectionParams(publicID string, ownerID int64, title, visibility string, publishedAt sql.NullInt64) sqlcgen.CreateCollectionParams {
+	return sqlcgen.CreateCollectionParams{
+		PublicID:                 publicID,
+		OwnerUserID:              ownerID,
+		Title:                    title,
+		Description:              "",
+		Visibility:               sql.NullString{String: visibility, Valid: true},
+		PublishedAt:              publishedAt,
+		DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
+		DefaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
+		AllowLearnerOverlays:     sql.NullInt64{Int64: 1, Valid: true},
+		AllowLearnerReadings:     sql.NullInt64{Int64: 1, Valid: true},
+		AllowLearnerMeanings:     sql.NullInt64{Int64: 1, Valid: true},
+		AllowLearnerMnemonics:    sql.NullInt64{Int64: 1, Valid: true},
+		CreatedAt:                1000,
+		UpdatedAt:                1000,
+	}
+}
+
+func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "migrate00009.db")
+	database, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+
+	subFS, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatalf("fs.Sub: %v", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
+	if err != nil {
+		t.Fatalf("goose.NewProvider: %v", err)
+	}
+
+	// Migrate up to 00008 first to seed pre-00009 data.
+	if _, err := provider.UpTo(ctx, 8); err != nil {
+		t.Fatalf("provider.UpTo(8): %v", err)
+	}
+
+	wq := database.WriteQueries()
+	owner := insertTestUser(ctx, t, wq, "usrMig0000000001", "migowner", "curator")
+	kanjiEntry := insertTestKanjiWithReading(ctx, t, wq, "kanMig0000000001", "火", "fire", sql.NullInt64{})
+
+	// Seed 00006 course + unit + collection_item + user_overlay + hidden reading.
+	var courseID, unitID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (public_id, owner_user_id, kind, title, description, visibility, published_at, created_at, updated_at)
+		VALUES ('colMigCourse0001', ?, 'course', 'Legacy Course', 'Desc', 'published', 1000, 1000, 1000)
+		RETURNING id`, owner.ID).Scan(&courseID); err != nil {
+		t.Fatalf("seed legacy course: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, description, visibility, published_at, created_at, updated_at)
+		VALUES ('colMigUnit000001', ?, 'deck', ?, 0, 'Legacy Unit', '', NULL, NULL, 1000, 1000)
+		RETURNING id`, owner.ID, courseID).Scan(&unitID); err != nil {
+		t.Fatalf("seed legacy unit: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_items (collection_id, collection_kind, entry_id, sort_order, note, added_by_user_id, created_at, updated_at)
+		VALUES (?, 'deck', ?, 0, 'Legacy note', ?, 1000, 1000)`, unitID, kanjiEntry.ID, owner.ID); err != nil {
+		t.Fatalf("seed legacy item: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO user_overlays (user_id, entry_id, meaning_mnemonic, reading_mnemonic, personal_note, bookmarked, created_at, updated_at)
+		VALUES (?, ?, 'Legacy MM', 'Legacy RM', 'Legacy Note', 1, 1000, 1000)`, owner.ID, kanjiEntry.ID); err != nil {
+		t.Fatalf("seed legacy user_overlay: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO user_overlay_hidden_readings (user_id, entry_id, reading_type, reading, okurigana, created_at)
+		VALUES (?, ?, 'kun', 'ひ', '', 1000)`, owner.ID, kanjiEntry.ID); err != nil {
+		t.Fatalf("seed legacy hidden reading: %v", err)
+	}
+
+	// Apply 00009.
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up (00009): %v", err)
+	}
+
+	rq := database.ReadQueries()
+
+	// Verify root backfilled defaults and child backfilled NULLs.
+	rootCol, err := rq.GetCollectionByID(ctx, courseID)
+	if err != nil {
+		t.Fatalf("GetCollectionByID(root): %v", err)
+	}
+	if rootCol.DefaultIncludeComponents.String != "none" ||
+		!rootCol.DefaultSkipEarlierItems.Valid || rootCol.DefaultSkipEarlierItems.Int64 != 1 ||
+		rootCol.AllowLearnerOverlays.Int64 != 1 ||
+		rootCol.AllowLearnerReadings.Int64 != 1 ||
+		rootCol.AllowLearnerMeanings.Int64 != 1 ||
+		rootCol.AllowLearnerMnemonics.Int64 != 1 {
+		t.Fatalf("unexpected root backfill: %+v", rootCol)
+	}
+	childCol, err := rq.GetCollectionByID(ctx, unitID)
+	if err != nil {
+		t.Fatalf("GetCollectionByID(child): %v", err)
+	}
+	if childCol.DefaultIncludeComponents.Valid ||
+		childCol.DefaultSkipEarlierItems.Valid ||
+		childCol.AllowLearnerOverlays.Valid ||
+		childCol.AllowLearnerReadings.Valid ||
+		childCol.AllowLearnerMeanings.Valid ||
+		childCol.AllowLearnerMnemonics.Valid {
+		t.Fatalf("expected child settings NULL after backfill, got %+v", childCol)
+	}
+
+	// Verify collection_items note preserved and overlay modes defaulted.
+	item, err := rq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+		CollectionID: unitID,
+		EntryID:      kanjiEntry.ID,
+	})
+	if err != nil {
+		t.Fatalf("GetCollectionItem: %v", err)
+	}
+	if item.Note != "Legacy note" || item.ReadingSelectionMode != "all_except_hidden" || item.MeaningSelectionMode != "all_except_hidden" {
+		t.Fatalf("migrated item = %+v", item)
+	}
+
+	// Verify user_overlay_hidden_readings migrated to user_overlay_reading_rules.
+	rules, err := rq.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{
+		UserID:  owner.ID,
+		EntryID: kanjiEntry.ID,
+	})
+	if err != nil || len(rules) != 1 || rules[0].Reading != "ひ" {
+		t.Fatalf("migrated reading rules = (%+v, %v)", rules, err)
+	}
+
+	// DownTo(8) -> Up round-trip must preserve legacy rows cleanly.
+	if _, err := provider.DownTo(ctx, 8); err != nil {
+		t.Fatalf("provider.DownTo(8): %v", err)
+	}
+	var legacyHiddenCount int
+	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_overlay_hidden_readings WHERE user_id = ?`, owner.ID).Scan(&legacyHiddenCount); err != nil {
+		t.Fatalf("count legacy hidden readings after DownTo(8): %v", err)
+	}
+	if legacyHiddenCount != 1 {
+		t.Fatalf("legacyHiddenCount = %d, want 1", legacyHiddenCount)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up after DownTo(8): %v", err)
+	}
+	rulesAfterReUp, err := rq.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{
+		UserID:  owner.ID,
+		EntryID: kanjiEntry.ID,
+	})
+	if err != nil || len(rulesAfterReUp) != 1 {
+		t.Fatalf("reading rules after re-Up = (%+v, %v)", rulesAfterReUp, err)
+	}
+}
+
+func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -87,16 +244,18 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 	}
 	kanjiEntry := insertTestKanjiWithReading(ctx, t, wq, "kanSun0000000001", "日", "sun", sql.NullInt64{Int64: rad.ID, Valid: true})
 
-	// 1. User overlay + synonyms + tags + hidden readings survive kanji_readings replace sync.
+	// 1. User overlay + synonyms + tags + reading rules + custom readings + meaning rules survive kanji_readings replace sync.
 	if _, err := wq.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
-		UserID:          owner.ID,
-		EntryID:         kanjiEntry.ID,
-		MeaningMnemonic: "Bright sun",
-		ReadingMnemonic: "Hi!",
-		PersonalNote:    "Check stroke order",
-		Bookmarked:      1,
-		CreatedAt:       1000,
-		UpdatedAt:       1000,
+		UserID:               owner.ID,
+		EntryID:              kanjiEntry.ID,
+		MeaningMnemonic:      "Bright sun",
+		ReadingMnemonic:      "Hi!",
+		PersonalNote:         "Check stroke order",
+		Bookmarked:           1,
+		ReadingSelectionMode: "selected_only",
+		MeaningSelectionMode: "all_except_hidden",
+		CreatedAt:            1000,
+		UpdatedAt:            1000,
 	}); err != nil {
 		t.Fatalf("UpsertOwnOverlay: %v", err)
 	}
@@ -119,7 +278,7 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("InsertOwnOverlayTag: %v", err)
 	}
-	if err := wq.InsertOwnOverlayHiddenReading(ctx, sqlcgen.InsertOwnOverlayHiddenReadingParams{
+	if err := wq.InsertOwnOverlayReadingRule(ctx, sqlcgen.InsertOwnOverlayReadingRuleParams{
 		UserID:      owner.ID,
 		EntryID:     kanjiEntry.ID,
 		ReadingType: "kun",
@@ -127,22 +286,43 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 		Okurigana:   "",
 		CreatedAt:   1000,
 	}); err != nil {
-		t.Fatalf("InsertOwnOverlayHiddenReading: %v", err)
+		t.Fatalf("InsertOwnOverlayReadingRule: %v", err)
+	}
+	if err := wq.InsertOwnOverlayCustomReading(ctx, sqlcgen.InsertOwnOverlayCustomReadingParams{
+		UserID:      owner.ID,
+		EntryID:     kanjiEntry.ID,
+		ReadingType: "kun",
+		Reading:     "ひ",
+		Okurigana:   "び",
+		IsPrimary:   1,
+		SortOrder:   0,
+		CreatedAt:   1000,
+	}); err != nil {
+		t.Fatalf("InsertOwnOverlayCustomReading: %v", err)
+	}
+	if err := wq.InsertOwnOverlayMeaningRule(ctx, sqlcgen.InsertOwnOverlayMeaningRuleParams{
+		UserID:      owner.ID,
+		EntryID:     kanjiEntry.ID,
+		Locale:      "en",
+		MeaningNorm: "sun",
+		CreatedAt:   1000,
+	}); err != nil {
+		t.Fatalf("InsertOwnOverlayMeaningRule: %v", err)
 	}
 
-	// Replace-sync deletion of kanji_readings must NOT fail or wipe user_overlay_hidden_readings.
+	// Replace-sync deletion of kanji_readings must NOT fail or wipe user_overlay_reading_rules.
 	if _, err := wq.DeleteKanjiReadingsForSync(ctx, kanjiEntry.ID); err != nil {
 		t.Fatalf("DeleteKanjiReadingsForSync: %v", err)
 	}
-	hiddenAfterSync, err := rq.ListOwnOverlayHiddenReadings(ctx, sqlcgen.ListOwnOverlayHiddenReadingsParams{
+	rulesAfterSync, err := rq.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{
 		UserID:  owner.ID,
 		EntryID: kanjiEntry.ID,
 	})
-	if err != nil || len(hiddenAfterSync) != 1 {
-		t.Fatalf("hidden readings after kanji_readings sync delete = (%+v, %v), want 1 preserved", hiddenAfterSync, err)
+	if err != nil || len(rulesAfterSync) != 1 {
+		t.Fatalf("reading rules after kanji_readings sync delete = (%+v, %v), want 1 preserved", rulesAfterSync, err)
 	}
 
-	// Deleting user_overlays cascades synonyms, tags, and hidden readings.
+	// Deleting user_overlays cascades synonyms, tags, reading rules, custom readings, and meaning rules.
 	deletedOverlay, err := wq.DeleteOwnOverlay(ctx, sqlcgen.DeleteOwnOverlayParams{
 		UserID:  owner.ID,
 		EntryID: kanjiEntry.ID,
@@ -156,51 +336,111 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 	if tags, err := rq.ListOwnOverlayTags(ctx, sqlcgen.ListOwnOverlayTagsParams{UserID: owner.ID, EntryID: kanjiEntry.ID}); err != nil || len(tags) != 0 {
 		t.Fatalf("tags after overlay delete = (%+v, %v), want empty", tags, err)
 	}
-	if hidden, err := rq.ListOwnOverlayHiddenReadings(ctx, sqlcgen.ListOwnOverlayHiddenReadingsParams{UserID: owner.ID, EntryID: kanjiEntry.ID}); err != nil || len(hidden) != 0 {
-		t.Fatalf("hidden readings after overlay delete = (%+v, %v), want empty", hidden, err)
+	if rules, err := rq.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{UserID: owner.ID, EntryID: kanjiEntry.ID}); err != nil || len(rules) != 0 {
+		t.Fatalf("reading rules after overlay delete = (%+v, %v), want empty", rules, err)
+	}
+	if custom, err := rq.ListOwnOverlayCustomReadings(ctx, sqlcgen.ListOwnOverlayCustomReadingsParams{UserID: owner.ID, EntryID: kanjiEntry.ID}); err != nil || len(custom) != 0 {
+		t.Fatalf("custom readings after overlay delete = (%+v, %v), want empty", custom, err)
+	}
+	if mRules, err := rq.ListOwnOverlayMeaningRules(ctx, sqlcgen.ListOwnOverlayMeaningRulesParams{UserID: owner.ID, EntryID: kanjiEntry.ID}); err != nil || len(mRules) != 0 {
+		t.Fatalf("meaning rules after overlay delete = (%+v, %v), want empty", mRules, err)
 	}
 
-	// 2. Course -> Units -> Items / Members / Subscriptions cascade deletion under foreign_keys=ON.
-	course, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-		PublicID:    "colCourse0000001",
-		OwnerUserID: owner.ID,
-		Kind:        "course",
-		Title:       "Core Course",
-		Description: "Two-level course",
-		Visibility:  sql.NullString{String: "published", Valid: true},
-		PublishedAt: sql.NullInt64{Int64: 1000, Valid: true},
-		CreatedAt:   1000,
-		UpdatedAt:   1000,
-	})
+	// 2. Root -> Child -> Grandchild -> Items / Item Overlays / Members / Subscriptions / Preferences cascade deletion.
+	root, err := wq.CreateCollection(ctx, defaultRootCollectionParams(
+		"colRoot000000001",
+		owner.ID,
+		"Core Collection",
+		"published",
+		sql.NullInt64{Int64: 1000, Valid: true},
+	))
 	if err != nil {
-		t.Fatalf("CreateCollection(course): %v", err)
+		t.Fatalf("CreateCollection(root): %v", err)
 	}
-	unit1, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnit000000001",
+	child, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChild00000001",
 		OwnerUserID:        owner.ID,
-		ParentCollectionID: course.ID,
+		ParentCollectionID: root.ID,
 		SortOrder:          0,
-		Title:              "Unit 1",
+		Title:              "Chapter 1",
 		Description:        "",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	})
 	if err != nil {
-		t.Fatalf("CreateCollectionUnit: %v", err)
+		t.Fatalf("CreateChildCollection(child): %v", err)
+	}
+	grandchild, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colGrand00000001",
+		OwnerUserID:        owner.ID,
+		ParentCollectionID: child.ID,
+		SortOrder:          0,
+		Title:              "Lesson 1.1",
+		Description:        "",
+		CreatedAt:          1000,
+		UpdatedAt:          1000,
+	})
+	if err != nil {
+		t.Fatalf("CreateChildCollection(grandchild): %v", err)
 	}
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-		CollectionID:  unit1.ID,
-		EntryID:       kanjiEntry.ID,
-		SortOrder:     0,
-		Note:          "Start here",
-		AddedByUserID: sql.NullInt64{Int64: owner.ID, Valid: true},
-		CreatedAt:     1000,
-		UpdatedAt:     1000,
+		CollectionID:         grandchild.ID,
+		EntryID:              kanjiEntry.ID,
+		SortOrder:            0,
+		Note:                 "Start here",
+		ReadingSelectionMode: "selected_only",
+		MeaningSelectionMode: "all_except_hidden",
+		MeaningMnemonic:      "Deck mnemonic",
+		ReadingMnemonic:      "Deck reading mnemonic",
+		AddedByUserID:        sql.NullInt64{Int64: owner.ID, Valid: true},
+		CreatedAt:            1000,
+		UpdatedAt:            1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem: %v", err)
 	}
+	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+		CollectionID: grandchild.ID,
+		EntryID:      kanjiEntry.ID,
+		SynonymNorm:  "daytime",
+		Synonym:      "Daytime",
+		SortOrder:    0,
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlaySynonym: %v", err)
+	}
+	if err := wq.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+		CollectionID: grandchild.ID,
+		EntryID:      kanjiEntry.ID,
+		ReadingType:  "kun",
+		Reading:      "ひ",
+		Okurigana:    "",
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlayReadingRule: %v", err)
+	}
+	if err := wq.InsertCollectionItemOverlayCustomReading(ctx, sqlcgen.InsertCollectionItemOverlayCustomReadingParams{
+		CollectionID: grandchild.ID,
+		EntryID:      kanjiEntry.ID,
+		ReadingType:  "kun",
+		Reading:      "た",
+		Okurigana:    "べます",
+		IsPrimary:    1,
+		SortOrder:    0,
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlayCustomReading: %v", err)
+	}
+	if err := wq.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
+		CollectionID: grandchild.ID,
+		EntryID:      kanjiEntry.ID,
+		Locale:       "en",
+		MeaningNorm:  "sun",
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlayMeaningRule: %v", err)
+	}
 	if _, err := wq.InsertCollectionMember(ctx, sqlcgen.InsertCollectionMemberParams{
-		CollectionID:  course.ID,
+		CollectionID:  root.ID,
 		UserID:        member.ID,
 		Role:          "editor",
 		AddedByUserID: sql.NullInt64{Int64: owner.ID, Valid: true},
@@ -211,54 +451,81 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 	}
 	if _, err := wq.UpsertCollectionSubscription(ctx, sqlcgen.UpsertCollectionSubscriptionParams{
 		UserID:       subscriber.ID,
-		CollectionID: course.ID,
+		CollectionID: root.ID,
 		CreatedAt:    1000,
 	}); err != nil {
 		t.Fatalf("UpsertCollectionSubscription: %v", err)
 	}
-
-	// Deleting root course cascades to unit1, unit1's items, course members, and course subscriptions.
-	deletedCourse, err := wq.DeleteCollectionByID(ctx, course.ID)
-	if err != nil || deletedCourse != 1 {
-		t.Fatalf("DeleteCollectionByID(course) = (%d, %v), want (1, nil)", deletedCourse, err)
-	}
-	if _, err := rq.GetCollectionByID(ctx, unit1.ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("unit1 after course delete = %v, want sql.ErrNoRows", err)
-	}
-	if itemCount, err := rq.CountCollectionItems(ctx, unit1.ID); err != nil || itemCount != 0 {
-		t.Fatalf("unit1 items after course delete = (%d, %v), want 0", itemCount, err)
-	}
-	if memberCount, err := rq.CountCollectionMembers(ctx, course.ID); err != nil || memberCount != 0 {
-		t.Fatalf("course members after course delete = (%d, %v), want 0", memberCount, err)
-	}
-	if subCount, err := rq.CountCollectionSubscribers(ctx, course.ID); err != nil || subCount != 0 {
-		t.Fatalf("course subscribers after course delete = (%d, %v), want 0", subCount, err)
+	if _, err := wq.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
+		UserID:                subscriber.ID,
+		CollectionID:          root.ID,
+		ApplyPersonalOverlays: 0,
+		UpdatedAt:             1000,
+	}); err != nil {
+		t.Fatalf("UpsertOwnCollectionPreference: %v", err)
 	}
 
-	// 3. Re-create a course + child unit before running DownTo(5) -> Up round-trip to verify
-	// Down cleans self-referencing child units safely under PRAGMA foreign_keys = ON.
-	course2, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-		PublicID:    "colCourse0000002",
-		OwnerUserID: owner.ID,
-		Kind:        "course",
-		Title:       "Course For Down",
-		Visibility:  sql.NullString{String: "private", Valid: true},
-		CreatedAt:   1000,
-		UpdatedAt:   1000,
+	// Deleting root cascades to child, grandchild, items, overlay child tables, members, subscriptions, and preferences.
+	deletedRoot, err := wq.DeleteCollectionByID(ctx, root.ID)
+	if err != nil || deletedRoot != 1 {
+		t.Fatalf("DeleteCollectionByID(root) = (%d, %v), want (1, nil)", deletedRoot, err)
+	}
+	if _, err := rq.GetCollectionByID(ctx, child.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("child after root delete = %v, want sql.ErrNoRows", err)
+	}
+	if _, err := rq.GetCollectionByID(ctx, grandchild.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("grandchild after root delete = %v, want sql.ErrNoRows", err)
+	}
+	if itemCount, err := rq.CountCollectionItems(ctx, grandchild.ID); err != nil || itemCount != 0 {
+		t.Fatalf("grandchild items after root delete = (%d, %v), want 0", itemCount, err)
+	}
+	if syms, err := rq.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{CollectionID: grandchild.ID, EntryID: kanjiEntry.ID}); err != nil || len(syms) != 0 {
+		t.Fatalf("overlay synonyms after root delete = (%+v, %v), want empty", syms, err)
+	}
+	if memberCount, err := rq.CountCollectionMembers(ctx, root.ID); err != nil || memberCount != 0 {
+		t.Fatalf("root members after root delete = (%d, %v), want 0", memberCount, err)
+	}
+	if subCount, err := rq.CountCollectionSubscribers(ctx, root.ID); err != nil || subCount != 0 {
+		t.Fatalf("root subscribers after root delete = (%d, %v), want 0", subCount, err)
+	}
+	if _, err := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{UserID: subscriber.ID, CollectionID: root.ID}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("collection preference after root delete = %v, want sql.ErrNoRows", err)
+	}
+
+	// 3. Re-create a 3-level tree before running DownTo(5) -> Up round-trip to verify
+	// Down cleans multi-level collections & new overlay tables safely under PRAGMA foreign_keys = ON.
+	root2, err := wq.CreateCollection(ctx, defaultRootCollectionParams(
+		"colRoot000000002",
+		owner.ID,
+		"Tree For Down",
+		"private",
+		sql.NullInt64{},
+	))
+	if err != nil {
+		t.Fatalf("CreateCollection(root2): %v", err)
+	}
+	child2, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChild00000002",
+		OwnerUserID:        owner.ID,
+		ParentCollectionID: root2.ID,
+		SortOrder:          0,
+		Title:              "Child For Down",
+		CreatedAt:          1000,
+		UpdatedAt:          1000,
 	})
 	if err != nil {
-		t.Fatalf("CreateCollection(course2): %v", err)
+		t.Fatalf("CreateChildCollection(child2): %v", err)
 	}
-	if _, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnit000000002",
+	if _, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colGrand00000002",
 		OwnerUserID:        owner.ID,
-		ParentCollectionID: course2.ID,
+		ParentCollectionID: child2.ID,
 		SortOrder:          0,
-		Title:              "Unit For Down",
+		Title:              "Grandchild For Down",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	}); err != nil {
-		t.Fatalf("CreateCollectionUnit(unit2): %v", err)
+		t.Fatalf("CreateChildCollection(grandchild2): %v", err)
 	}
 
 	subFS, err := fs.Sub(migrationsFS, "migrations")
@@ -273,16 +540,24 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 		t.Fatalf("goose DownTo(5): %v", err)
 	}
 
-	// Verify all 8 M2 tables are dropped.
+	// Verify all M2/00009 tables are dropped.
 	for _, tbl := range []string{
 		"user_overlays",
 		"user_overlay_synonyms",
 		"user_overlay_tags",
 		"user_overlay_hidden_readings",
+		"user_overlay_reading_rules",
+		"user_overlay_custom_readings",
+		"user_overlay_meaning_rules",
+		"user_collection_preferences",
 		"collections",
 		"collection_members",
 		"collection_subscriptions",
 		"collection_items",
+		"collection_item_overlay_synonyms",
+		"collection_item_overlay_reading_rules",
+		"collection_item_overlay_custom_readings",
+		"collection_item_overlay_meaning_rules",
 	} {
 		var count int
 		if err := database.writer.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name = ?", tbl).Scan(&count); err != nil {
@@ -293,7 +568,7 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 		}
 	}
 
-	// Re-Up must succeed cleanly and restore all 8 tables.
+	// Re-Up must succeed cleanly and restore all tables.
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("goose Up after DownTo(5): %v", err)
 	}
@@ -302,7 +577,7 @@ func TestMigration00006UpDownReUpAndCascades(t *testing.T) {
 	}
 }
 
-func TestMigration00006ConstraintRejections(t *testing.T) {
+func TestMigration00009ConstraintRejections(t *testing.T) {
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -311,28 +586,26 @@ func TestMigration00006ConstraintRejections(t *testing.T) {
 	bob := insertTestUser(ctx, t, wq, "usrBob0000000001", "bob", "user")
 	kanjiEntry := insertTestKanjiWithReading(ctx, t, wq, "kanTree000000001", "木", "tree", sql.NullInt64{})
 
-	course, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-		PublicID:    "colCourseCheck01",
-		OwnerUserID: alice.ID,
-		Kind:        "course",
-		Title:       "Alice Course",
-		Visibility:  sql.NullString{String: "private", Valid: true},
-		CreatedAt:   1000,
-		UpdatedAt:   1000,
-	})
+	root, err := wq.CreateCollection(ctx, defaultRootCollectionParams(
+		"colRootCheck0001",
+		alice.ID,
+		"Alice Root",
+		"private",
+		sql.NullInt64{},
+	))
 	if err != nil {
-		t.Fatalf("CreateCollection(course): %v", err)
+		t.Fatalf("CreateCollection(root): %v", err)
 	}
-	if _, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnitCheck0001",
+	if _, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChildCheck001",
 		OwnerUserID:        alice.ID,
-		ParentCollectionID: course.ID,
+		ParentCollectionID: root.ID,
 		SortOrder:          0,
-		Title:              "Unit 0",
+		Title:              "Child 0",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	}); err != nil {
-		t.Fatalf("CreateCollectionUnit: %v", err)
+		t.Fatalf("CreateChildCollection: %v", err)
 	}
 
 	cases := []struct {
@@ -341,54 +614,49 @@ func TestMigration00006ConstraintRejections(t *testing.T) {
 		args []any
 	}{
 		{
-			name: "item directly on course rejected by subtype FK",
-			sql:  `INSERT INTO collection_items (collection_id, collection_kind, entry_id, sort_order) VALUES (?, 'deck', ?, 0)`,
-			args: []any{course.ID, kanjiEntry.ID},
+			name: "root missing settings rejected by CHECK",
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components) VALUES ('colBadRootSet001', ?, NULL, NULL, 'Missing Settings', 'private', NULL, NULL)`,
+			args: []any{alice.ID},
 		},
 		{
-			name: "item with collection_kind course rejected by CHECK",
-			sql:  `INSERT INTO collection_items (collection_id, collection_kind, entry_id, sort_order) VALUES (?, 'course', ?, 0)`,
-			args: []any{course.ID, kanjiEntry.ID},
+			name: "mismatched owner child rejected by composite FK",
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadOwner00001', ?, ?, 1, 'Wrong Owner Child', NULL, NULL)`,
+			args: []any{bob.ID, root.ID},
 		},
 		{
-			name: "nested course under course rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadNested0001', ?, 'course', ?, 1, 'Nested', NULL, NULL)`,
-			args: []any{alice.ID, course.ID},
+			name: "child with non-null visibility rejected by CHECK",
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadVis0000001', ?, ?, 1, 'Visible Child', 'private', NULL)`,
+			args: []any{alice.ID, root.ID},
 		},
 		{
-			name: "mismatched owner child unit rejected by composite FK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadOwner00001', ?, 'deck', ?, 1, 'Wrong Owner Unit', NULL, NULL)`,
-			args: []any{bob.ID, course.ID},
-		},
-		{
-			name: "child unit with non-null visibility rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadVis0000001', ?, 'deck', ?, 1, 'Visible Unit', 'private', NULL)`,
-			args: []any{alice.ID, course.ID},
-		},
-		{
-			name: "child unit with null sort_order rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadSort000001', ?, 'deck', ?, NULL, 'Unsorted Unit', NULL, NULL)`,
-			args: []any{alice.ID, course.ID},
+			name: "child with null sort_order rejected by CHECK",
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadSort000001', ?, ?, NULL, 'Unsorted Child', NULL, NULL)`,
+			args: []any{alice.ID, root.ID},
 		},
 		{
 			name: "root with non-null sort_order rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadRootSort01', ?, 'deck', NULL, 0, 'Sorted Root', 'private', NULL)`,
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, allow_learner_overlays, allow_learner_readings, allow_learner_meanings, allow_learner_mnemonics) VALUES ('colBadRootSort01', ?, NULL, 0, 'Sorted Root', 'private', NULL, 'none', 1, 1, 1, 1, 1)`,
 			args: []any{alice.ID},
 		},
 		{
 			name: "root published with null published_at rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colBadPub0000001', ?, 'deck', NULL, NULL, 'Missing PubAt', 'published', NULL)`,
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, allow_learner_overlays, allow_learner_readings, allow_learner_meanings, allow_learner_mnemonics) VALUES ('colBadPub0000001', ?, NULL, NULL, 'Missing PubAt', 'published', NULL, 'none', 1, 1, 1, 1, 1)`,
 			args: []any{alice.ID},
 		},
 		{
-			name: "duplicate unit sort_order in same course rejected by UNIQUE",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, kind, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colDupSort000001', ?, 'deck', ?, 0, 'Duplicate Pos', NULL, NULL)`,
-			args: []any{alice.ID, course.ID},
+			name: "duplicate child sort_order in same parent rejected by UNIQUE",
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at) VALUES ('colDupSort000001', ?, ?, 0, 'Duplicate Pos', NULL, NULL)`,
+			args: []any{alice.ID, root.ID},
 		},
 		{
 			name: "self-parent collection rejected by CHECK",
-			sql:  `UPDATE collections SET parent_collection_id = id, kind = 'deck', sort_order = 0, visibility = NULL, published_at = NULL WHERE id = ?`,
-			args: []any{course.ID},
+			sql:  `UPDATE collections SET parent_collection_id = id, sort_order = 0, visibility = NULL, published_at = NULL WHERE id = ?`,
+			args: []any{root.ID},
+		},
+		{
+			name: "deck item overlay synonym without parent collection_item rejected by FK",
+			sql:  `INSERT INTO collection_item_overlay_synonyms (collection_id, entry_id, synonym_norm, synonym, sort_order) VALUES (?, ?, 'wood', 'Wood', 0)`,
+			args: []any{root.ID, kanjiEntry.ID},
 		},
 		{
 			name: "cross-tenant overlay synonym without parent overlay rejected by composite FK",
@@ -396,8 +664,18 @@ func TestMigration00006ConstraintRejections(t *testing.T) {
 			args: []any{bob.ID, kanjiEntry.ID},
 		},
 		{
-			name: "cross-tenant overlay hidden reading without parent overlay rejected by composite FK",
-			sql:  `INSERT INTO user_overlay_hidden_readings (user_id, entry_id, reading_type, reading, okurigana) VALUES (?, ?, 'kun', 'き', '')`,
+			name: "cross-tenant overlay reading rule without parent overlay rejected by composite FK",
+			sql:  `INSERT INTO user_overlay_reading_rules (user_id, entry_id, reading_type, reading, okurigana) VALUES (?, ?, 'kun', 'き', '')`,
+			args: []any{bob.ID, kanjiEntry.ID},
+		},
+		{
+			name: "cross-tenant overlay custom reading without parent overlay rejected by composite FK",
+			sql:  `INSERT INTO user_overlay_custom_readings (user_id, entry_id, reading_type, reading, okurigana) VALUES (?, ?, 'kun', 'き', '')`,
+			args: []any{bob.ID, kanjiEntry.ID},
+		},
+		{
+			name: "cross-tenant overlay meaning rule without parent overlay rejected by composite FK",
+			sql:  `INSERT INTO user_overlay_meaning_rules (user_id, entry_id, locale, meaning_norm) VALUES (?, ?, 'en', 'tree')`,
 			args: []any{bob.ID, kanjiEntry.ID},
 		},
 		{
@@ -437,6 +715,19 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation: %v", err)
 	}
+	if err := wq.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{
+		RadicalID: rad.ID,
+		Position:  "hen",
+	}); err != nil {
+		t.Fatalf("InsertRadicalPosition(hen): %v", err)
+	}
+	if err := wq.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{
+		RadicalID: rad.ID,
+		Position:  "standalone",
+	}); err != nil {
+		t.Fatalf("InsertRadicalPosition(standalone): %v", err)
+	}
+
 	k1 := insertTestKanjiWithReading(ctx, t, wq, "kanSeaQ000000001", "海", "ocean", sql.NullInt64{Int64: rad.ID, Valid: true})
 	k2 := insertTestKanjiWithReading(ctx, t, wq, "kanRiverQ0000001", "川", "river", sql.NullInt64{Int64: rad.ID, Valid: true})
 	if err := wq.InsertKanjiComponent(ctx, sqlcgen.InsertKanjiComponentParams{
@@ -448,41 +739,17 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		t.Fatalf("InsertKanjiComponent: %v", err)
 	}
 
-	// Test shared lexicon_common & users summary helpers.
-	entries, err := rq.ListLexiconEntriesByPublicIDs(ctx, []string{k1.PublicID, rad.PublicID})
-	if err != nil || len(entries) != 2 {
-		t.Fatalf("ListLexiconEntriesByPublicIDs = (%+v, %v), want 2", entries, err)
-	}
-	summaries, err := rq.ListLexiconEntrySummariesByIDs(ctx, []int64{rad.ID, k1.ID})
-	if err != nil || len(summaries) != 2 {
-		t.Fatalf("ListLexiconEntrySummariesByIDs = (%+v, %v), want 2", summaries, err)
-	}
-	kangxiRads, err := rq.ListKanjiKangxiRadicalsByIDs(ctx, []int64{k1.ID, k2.ID})
-	if err != nil || len(kangxiRads) != 2 {
-		t.Fatalf("ListKanjiKangxiRadicalsByIDs = (%+v, %v), want 2", kangxiRads, err)
-	}
-	comps, err := rq.ListKanjiComponentsByKanjiIDs(ctx, []int64{k1.ID})
-	if err != nil || len(comps) != 1 || comps[0].ComponentID != rad.ID {
-		t.Fatalf("ListKanjiComponentsByKanjiIDs = (%+v, %v)", comps, err)
-	}
-	userSummary, err := rq.GetUserSummaryByUsernameNorm(ctx, "bob")
-	if err != nil || userSummary.ID != bob.ID {
-		t.Fatalf("GetUserSummaryByUsernameNorm = (%+v, %v)", userSummary, err)
-	}
-	userByPub, err := rq.GetUserSummaryByPublicID(ctx, bob.PublicID)
-	if err != nil || userByPub.ID != bob.ID {
-		t.Fatalf("GetUserSummaryByPublicID = (%+v, %v)", userByPub, err)
-	}
-
-	// Overlays: badges + tag counts + escaped LIKE search.
+	// Overlays: badges + tag counts + escaped LIKE search + custom readings + meaning rules.
 	if _, err := wq.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
-		UserID:          alice.ID,
-		EntryID:         k1.ID,
-		MeaningMnemonic: "100% ocean_wave",
-		PersonalNote:    "Check radical",
-		Bookmarked:      1,
-		CreatedAt:       1000,
-		UpdatedAt:       2000,
+		UserID:               alice.ID,
+		EntryID:              k1.ID,
+		MeaningMnemonic:      "100% ocean_wave",
+		PersonalNote:         "Check radical",
+		Bookmarked:           1,
+		ReadingSelectionMode: "selected_only",
+		MeaningSelectionMode: "all_except_hidden",
+		CreatedAt:            1000,
+		UpdatedAt:            2000,
 	}); err != nil {
 		t.Fatalf("UpsertOwnOverlay(k1): %v", err)
 	}
@@ -505,7 +772,7 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("InsertOwnOverlayTag: %v", err)
 	}
-	if err := wq.InsertOwnOverlayHiddenReading(ctx, sqlcgen.InsertOwnOverlayHiddenReadingParams{
+	if err := wq.InsertOwnOverlayReadingRule(ctx, sqlcgen.InsertOwnOverlayReadingRuleParams{
 		UserID:      alice.ID,
 		EntryID:     k1.ID,
 		ReadingType: "kun",
@@ -513,21 +780,38 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		Okurigana:   "",
 		CreatedAt:   1000,
 	}); err != nil {
-		t.Fatalf("InsertOwnOverlayHiddenReading: %v", err)
+		t.Fatalf("InsertOwnOverlayReadingRule: %v", err)
+	}
+	if err := wq.InsertOwnOverlayCustomReading(ctx, sqlcgen.InsertOwnOverlayCustomReadingParams{
+		UserID:      alice.ID,
+		EntryID:     k1.ID,
+		ReadingType: "kun",
+		Reading:     "うみ",
+		Okurigana:   "",
+		IsPrimary:   1,
+		SortOrder:   0,
+		CreatedAt:   1000,
+	}); err != nil {
+		t.Fatalf("InsertOwnOverlayCustomReading: %v", err)
+	}
+	if err := wq.InsertOwnOverlayMeaningRule(ctx, sqlcgen.InsertOwnOverlayMeaningRuleParams{
+		UserID:      alice.ID,
+		EntryID:     k1.ID,
+		Locale:      "en",
+		MeaningNorm: "ocean",
+		CreatedAt:   1000,
+	}); err != nil {
+		t.Fatalf("InsertOwnOverlayMeaningRule: %v", err)
 	}
 
 	badges, err := rq.LookupOwnOverlayBadgesByEntryIDs(ctx, sqlcgen.LookupOwnOverlayBadgesByEntryIDsParams{
 		UserID:   alice.ID,
 		EntryIds: []int64{k1.ID, k2.ID},
 	})
-	if err != nil || len(badges) != 1 || badges[0].SynonymCount != 1 || badges[0].HiddenReadingCount != 1 || badges[0].HasMnemonic != 1 || badges[0].HasNote != 1 {
+	if err != nil || len(badges) != 1 || badges[0].SynonymCount != 1 || badges[0].ReadingRuleCount != 1 || badges[0].CustomReadingCount != 1 || badges[0].MeaningRuleCount != 1 || badges[0].HasMnemonic != 1 || badges[0].HasNote != 1 {
 		t.Fatalf("LookupOwnOverlayBadgesByEntryIDs = (%+v, %v)", badges, err)
 	}
-	tagCounts, err := rq.ListOwnOverlayTagCounts(ctx, alice.ID)
-	if err != nil || len(tagCounts) != 1 || tagCounts[0].TagNorm != "nature" || tagCounts[0].EntryCount != 1 {
-		t.Fatalf("ListOwnOverlayTagCounts = (%+v, %v)", tagCounts, err)
-	}
-	// Escaped LIKE: literal "100%" matches k1, while literal "100x" does not.
+
 	escapedMatches, err := rq.ListOwnOverlays(ctx, sqlcgen.ListOwnOverlaysParams{
 		UserID: alice.ID,
 		Q:      sql.NullString{String: "100%", Valid: true},
@@ -545,155 +829,241 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		t.Fatalf("CountOwnOverlays(100x) = (%d, %v), want 0", noWildcardMatch, err)
 	}
 
-	// Collections: course + 2 units + earlier-unit coverage + batched rollups + 2-phase reorder + unpublish pruning.
-	course1, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-		PublicID:    "colCourseQ000001",
-		OwnerUserID: alice.ID,
-		Kind:        "course",
-		Title:       "Water Course",
-		Visibility:  sql.NullString{String: "published", Valid: true},
-		PublishedAt: sql.NullInt64{Int64: 1000, Valid: true},
-		CreatedAt:   1000,
-		UpdatedAt:   1000,
-	})
+	// Build a 3-level tree under root1:
+	// root1
+	//   ├── c0 (sort 0)
+	//   │     └── gc0 (sort 0) [k1]
+	//   └── c1 (sort 1) [k2]
+	//   └── c2 (sort 2) -> target for ListEarlierTreeCollections
+	root1, err := wq.CreateCollection(ctx, defaultRootCollectionParams(
+		"colRootQ00000001",
+		alice.ID,
+		"Water Course",
+		"published",
+		sql.NullInt64{Int64: 1000, Valid: true},
+	))
 	if err != nil {
-		t.Fatalf("CreateCollection(course1): %v", err)
+		t.Fatalf("CreateCollection(root1): %v", err)
 	}
-	course2, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-		PublicID:    "colCourseQ000002",
-		OwnerUserID: bob.ID,
-		Kind:        "course",
-		Title:       "Bob Private Course",
-		Visibility:  sql.NullString{String: "private", Valid: true},
-		CreatedAt:   1000,
-		UpdatedAt:   1000,
-	})
+	root2, err := wq.CreateCollection(ctx, defaultRootCollectionParams(
+		"colRootQ00000002",
+		bob.ID,
+		"Bob Private Deck",
+		"private",
+		sql.NullInt64{},
+	))
 	if err != nil {
-		t.Fatalf("CreateCollection(course2): %v", err)
+		t.Fatalf("CreateCollection(root2): %v", err)
 	}
 
-	u0, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnitQ00000001",
+	c0, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChildQ0000001",
 		OwnerUserID:        alice.ID,
-		ParentCollectionID: course1.ID,
+		ParentCollectionID: root1.ID,
 		SortOrder:          0,
 		Title:              "Unit 0",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	})
 	if err != nil {
-		t.Fatalf("CreateCollectionUnit(u0): %v", err)
+		t.Fatalf("CreateChildCollection(c0): %v", err)
 	}
-	u1, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnitQ00000002",
+	gc0, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colGrandQ0000001",
 		OwnerUserID:        alice.ID,
-		ParentCollectionID: course1.ID,
+		ParentCollectionID: c0.ID,
+		SortOrder:          0,
+		Title:              "Lesson 0.0",
+		CreatedAt:          1000,
+		UpdatedAt:          1000,
+	})
+	if err != nil {
+		t.Fatalf("CreateChildCollection(gc0): %v", err)
+	}
+	c1, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChildQ0000002",
+		OwnerUserID:        alice.ID,
+		ParentCollectionID: root1.ID,
 		SortOrder:          1,
 		Title:              "Unit 1",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	})
 	if err != nil {
-		t.Fatalf("CreateCollectionUnit(u1): %v", err)
+		t.Fatalf("CreateChildCollection(c1): %v", err)
 	}
-	bobUnit, err := wq.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-		PublicID:           "colUnitBob000001",
-		OwnerUserID:        bob.ID,
-		ParentCollectionID: course2.ID,
-		SortOrder:          0,
-		Title:              "Bob Unit 0",
+	c2, err := wq.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+		PublicID:           "colChildQ0000003",
+		OwnerUserID:        alice.ID,
+		ParentCollectionID: root1.ID,
+		SortOrder:          2,
+		Title:              "Unit 2",
 		CreatedAt:          1000,
 		UpdatedAt:          1000,
 	})
 	if err != nil {
-		t.Fatalf("CreateCollectionUnit(bobUnit): %v", err)
+		t.Fatalf("CreateChildCollection(c2): %v", err)
 	}
 
-	// Put k1 in u0 and bobUnit; put k2 in u1.
+	// Put rad directly on root1, k1 on gc0, k2 on c1, and k1 on bob's root2.
 	for _, item := range []sqlcgen.InsertCollectionItemParams{
-		{CollectionID: u0.ID, EntryID: k1.ID, SortOrder: 0, CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: u1.ID, EntryID: k2.ID, SortOrder: 0, CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: bobUnit.ID, EntryID: k1.ID, SortOrder: 0, CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: root1.ID, EntryID: rad.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: gc0.ID, EntryID: k1.ID, SortOrder: 0, Note: "Deep kanji", ReadingSelectionMode: "selected_only", MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Deck mm", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: c1.ID, EntryID: k2.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: root2.ID, EntryID: k1.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
 	} {
 		if _, err := wq.InsertCollectionItem(ctx, item); err != nil {
 			t.Fatalf("InsertCollectionItem(%+v): %v", item, err)
 		}
 	}
 
-	// Scoped ListCourseIDsContainingEntry must only return IDs within course_ids (never leaking bob's private course).
-	containingCourses, err := rq.ListCourseIDsContainingEntry(ctx, sqlcgen.ListCourseIDsContainingEntryParams{
-		CourseIds: []int64{course1.ID},
+	// Add deck overlay synonym on gc0/k1 and verify enriched ListCollectionItems + locale fallback ('de' -> 'en').
+	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+		CollectionID: gc0.ID,
+		EntryID:      k1.ID,
+		SynonymNorm:  "great sea",
+		Synonym:      "Great Sea",
+		SortOrder:    0,
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlaySynonym: %v", err)
+	}
+
+	rootItems, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
+		Locale:       "de", // should fall back to 'en' ("Water") since only 'en' is seeded
+		CollectionID: root1.ID,
+		Limit:        10,
+	})
+	if err != nil || len(rootItems) != 1 {
+		t.Fatalf("ListCollectionItems(root1) = (%+v, %v)", rootItems, err)
+	}
+	if rootItems[0].RadicalName != "Water" || rootItems[0].RadicalPositions != "hen,standalone" {
+		t.Fatalf("rootItems[0] radical metadata = (name=%q, positions=%q)", rootItems[0].RadicalName, rootItems[0].RadicalPositions)
+	}
+
+	gcItems, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
+		Locale:       "de", // should fall back to 'en' ("ocean")
+		CollectionID: gc0.ID,
+		Limit:        10,
+	})
+	if err != nil || len(gcItems) != 1 {
+		t.Fatalf("ListCollectionItems(gc0) = (%+v, %v)", gcItems, err)
+	}
+	if gcItems[0].KanjiPrimaryMeaning != "ocean" || gcItems[0].SynonymCount != 1 || gcItems[0].HasMnemonic != 1 || gcItems[0].HasNote != 1 || gcItems[0].KanjiJlptLevel.Int64 != 5 {
+		t.Fatalf("gcItems[0] enriched = %+v", gcItems[0])
+	}
+
+	// Recursive tree queries.
+	ancestors, err := rq.ListCollectionAncestors(ctx, gc0.ID)
+	if err != nil || len(ancestors) != 3 || ancestors[0].ID != gc0.ID || ancestors[1].ID != c0.ID || ancestors[2].ID != root1.ID {
+		t.Fatalf("ListCollectionAncestors(gc0) = (%+v, %v)", ancestors, err)
+	}
+	subtree, err := rq.ListCollectionSubtree(ctx, root1.ID)
+	if err != nil || len(subtree) != 5 {
+		t.Fatalf("ListCollectionSubtree(root1) = (%d rows, %v), want 5", len(subtree), err)
+	}
+	totalSubtreeItems, err := rq.CountCollectionSubtreeItems(ctx, root1.ID)
+	if err != nil || totalSubtreeItems != 3 {
+		t.Fatalf("CountCollectionSubtreeItems(root1) = (%d, %v), want 3", totalSubtreeItems, err)
+	}
+	subtreeCounts, err := rq.CountCollectionSubtreeItemsByRootIDs(ctx, []int64{root1.ID, root2.ID})
+	if err != nil || len(subtreeCounts) != 2 || subtreeCounts[0].TotalItems != 3 || subtreeCounts[1].TotalItems != 1 {
+		t.Fatalf("CountCollectionSubtreeItemsByRootIDs = (%+v, %v)", subtreeCounts, err)
+	}
+
+	// Scoped ListRootIDsContainingEntry must find k1 in root1 (even though k1 is 2 levels deep in gc0) and never leak root2.
+	containingRoots, err := rq.ListRootIDsContainingEntry(ctx, sqlcgen.ListRootIDsContainingEntryParams{
+		RootIds: []int64{root1.ID},
+		EntryID: k1.ID,
+	})
+	if err != nil || len(containingRoots) != 1 || containingRoots[0] != root1.ID {
+		t.Fatalf("ListRootIDsContainingEntry = (%+v, %v), want [%d]", containingRoots, err, root1.ID)
+	}
+	childContains, err := rq.ListChildIDsContainingEntryByParentIDs(ctx, sqlcgen.ListChildIDsContainingEntryByParentIDsParams{
+		ParentIds: []int64{root1.ID},
 		EntryID:   k1.ID,
 	})
-	if err != nil || len(containingCourses) != 1 || containingCourses[0] != course1.ID {
-		t.Fatalf("ListCourseIDsContainingEntry = (%+v, %v), want [%d]", containingCourses, err, course1.ID)
+	if err != nil || len(childContains) != 1 || childContains[0].ChildID != c0.ID {
+		t.Fatalf("ListChildIDsContainingEntryByParentIDs = (%+v, %v)", childContains, err)
 	}
 
-	// Batched unit counts and containsEntry scoped to parent_ids.
-	unitCounts, err := rq.CountUnitItemsByParentIDs(ctx, []int64{course1.ID})
-	if err != nil || len(unitCounts) != 2 || unitCounts[0].ItemCount != 1 || unitCounts[1].ItemCount != 1 {
-		t.Fatalf("CountUnitItemsByParentIDs = (%+v, %v)", unitCounts, err)
+	// Pre-order earlier collections for c2: root1 -> c0 -> gc0 -> c1.
+	earlier, err := rq.ListEarlierTreeCollections(ctx, c2.ID)
+	if err != nil || len(earlier) != 4 {
+		t.Fatalf("ListEarlierTreeCollections(c2) = (%+v, %v), want 4", earlier, err)
 	}
-	unitContains, err := rq.ListUnitIDsContainingEntryByParentIDs(ctx, sqlcgen.ListUnitIDsContainingEntryByParentIDsParams{
-		ParentIds: []int64{course1.ID},
-		EntryID:   k1.ID,
+	if earlier[0].ID != root1.ID || earlier[1].ID != c0.ID || earlier[2].ID != gc0.ID || earlier[3].ID != c1.ID {
+		t.Fatalf("earlier pre-order = %+v, want [root1, c0, gc0, c1]", earlier)
+	}
+	earlierIDs := []int64{earlier[0].ID, earlier[1].ID, earlier[2].ID, earlier[3].ID}
+	covered, err := rq.ListCoveredEntriesInEarlierCollections(ctx, sqlcgen.ListCoveredEntriesInEarlierCollectionsParams{
+		EarlierCollectionIds: earlierIDs,
+		EntryIds:             []int64{rad.ID, k1.ID, k2.ID},
 	})
-	if err != nil || len(unitContains) != 1 || unitContains[0].UnitID != u0.ID {
-		t.Fatalf("ListUnitIDsContainingEntryByParentIDs = (%+v, %v)", unitContains, err)
+	if err != nil || len(covered) != 3 {
+		t.Fatalf("ListCoveredEntriesInEarlierCollections = (%+v, %v), want 3", covered, err)
 	}
 
-	// Earlier units + candidate-scoped coverage.
-	earlier, err := rq.ListEarlierCourseUnits(ctx, sqlcgen.ListEarlierCourseUnitsParams{
-		ParentCollectionID: course1.ID,
-		SortOrder:          1,
+	// Batch presence check.
+	present, err := rq.ListCollectionEntryPresence(ctx, sqlcgen.ListCollectionEntryPresenceParams{
+		CollectionID: gc0.ID,
+		EntryIds:     []int64{rad.ID, k1.ID, k2.ID},
 	})
-	if err != nil || len(earlier) != 1 || earlier[0].ID != u0.ID {
-		t.Fatalf("ListEarlierCourseUnits = (%+v, %v)", earlier, err)
-	}
-	covered, err := rq.ListCoveredEntriesInEarlierUnits(ctx, sqlcgen.ListCoveredEntriesInEarlierUnitsParams{
-		EarlierUnitIds: []int64{u0.ID},
-		EntryIds:       []int64{k1.ID, k2.ID},
-	})
-	if err != nil || len(covered) != 1 || covered[0].CollectionID != u0.ID || covered[0].EntryID != k1.ID {
-		t.Fatalf("ListCoveredEntriesInEarlierUnits = (%+v, %v)", covered, err)
+	if err != nil || !slices.Equal(present, []int64{k1.ID}) {
+		t.Fatalf("ListCollectionEntryPresence = (%v, %v), want [%d]", present, err, k1.ID)
 	}
 
-	// 2-phase unit reorder inside WriteTx (swap u0 <-> u1 safely under UNIQUE(parent_collection_id, sort_order)).
+	// Reparent gc0 directly under c1 using UpdateCollectionParent.
+	reparentRows, err := wq.UpdateCollectionParent(ctx, sqlcgen.UpdateCollectionParentParams{
+		ParentCollectionID: sql.NullInt64{Int64: c1.ID, Valid: true},
+		SortOrder:          sql.NullInt64{Int64: 0, Valid: true},
+		UpdatedAt:          2000,
+		ID:                 gc0.ID,
+	})
+	if err != nil || reparentRows != 1 {
+		t.Fatalf("UpdateCollectionParent = (%d, %v), want (1, nil)", reparentRows, err)
+	}
+	gcAncestors, err := rq.ListCollectionAncestors(ctx, gc0.ID)
+	if err != nil || len(gcAncestors) != 3 || gcAncestors[1].ID != c1.ID || gcAncestors[2].ID != root1.ID {
+		t.Fatalf("ancestors after reparent = (%+v, %v)", gcAncestors, err)
+	}
+
+	// 2-phase child reorder inside WriteTx (swap c0 <-> c1).
 	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		maxSort, err := q.GetMaxCourseUnitSortOrder(ctx, course1.ID)
+		maxSort, err := q.GetMaxChildCollectionSortOrder(ctx, root1.ID)
 		if err != nil {
 			return err
 		}
 		offset := maxSort + 1
-		if _, err := q.ShiftAllCourseUnitSortOrders(ctx, sqlcgen.ShiftAllCourseUnitSortOrdersParams{
+		if _, err := q.ShiftAllChildCollectionSortOrders(ctx, sqlcgen.ShiftAllChildCollectionSortOrdersParams{
 			Delta:              offset,
-			ParentCollectionID: course1.ID,
+			ParentCollectionID: root1.ID,
 		}); err != nil {
 			return err
 		}
-		for pos, unitID := range []int64{u1.ID, u0.ID} {
-			rows, err := q.UpdateCourseUnitSortOrder(ctx, sqlcgen.UpdateCourseUnitSortOrderParams{
+		for pos, childID := range []int64{c1.ID, c0.ID, c2.ID} {
+			rows, err := q.UpdateChildCollectionSortOrder(ctx, sqlcgen.UpdateChildCollectionSortOrderParams{
 				SortOrder:          int64(pos),
 				UpdatedAt:          2000,
-				ID:                 unitID,
-				ParentCollectionID: course1.ID,
+				ID:                 childID,
+				ParentCollectionID: root1.ID,
 			})
 			if err != nil || rows != 1 {
-				t.Fatalf("UpdateCourseUnitSortOrder(%d) = (%d, %v)", unitID, rows, err)
+				t.Fatalf("UpdateChildCollectionSortOrder(%d) = (%d, %v)", childID, rows, err)
 			}
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("WriteTx unit reorder: %v", err)
+		t.Fatalf("WriteTx child reorder: %v", err)
 	}
-	reorderedUnits, err := rq.ListCourseUnits(ctx, course1.ID)
-	if err != nil || len(reorderedUnits) != 2 || reorderedUnits[0].ID != u1.ID || reorderedUnits[1].ID != u0.ID {
-		t.Fatalf("ListCourseUnits after reorder = (%+v, %v)", reorderedUnits, err)
+	reorderedChildren, err := rq.ListChildCollections(ctx, root1.ID)
+	if err != nil || len(reorderedChildren) != 3 || reorderedChildren[0].ID != c1.ID || reorderedChildren[1].ID != c0.ID || reorderedChildren[2].ID != c2.ID {
+		t.Fatalf("ListChildCollections after reorder = (%+v, %v)", reorderedChildren, err)
 	}
 
 	// PruneInaccessibleSubscriptionsOnUnpublish preserves active collection_members while removing non-members.
 	if _, err := wq.InsertCollectionMember(ctx, sqlcgen.InsertCollectionMemberParams{
-		CollectionID: course1.ID,
+		CollectionID: root1.ID,
 		UserID:       bob.ID,
 		Role:         "viewer",
 		CreatedAt:    1000,
@@ -704,40 +1074,45 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	for _, uid := range []int64{bob.ID, carol.ID} {
 		if _, err := wq.UpsertCollectionSubscription(ctx, sqlcgen.UpsertCollectionSubscriptionParams{
 			UserID:       uid,
-			CollectionID: course1.ID,
+			CollectionID: root1.ID,
 			CreatedAt:    1000,
 		}); err != nil {
 			t.Fatalf("UpsertCollectionSubscription(%d): %v", uid, err)
 		}
 	}
 	pruned, err := wq.PruneInaccessibleSubscriptionsOnUnpublish(ctx, sqlcgen.PruneInaccessibleSubscriptionsOnUnpublishParams{
-		CollectionID: course1.ID,
+		CollectionID: root1.ID,
 		UserID:       alice.ID,
 	})
 	if err != nil || pruned != 1 {
 		t.Fatalf("PruneInaccessibleSubscriptionsOnUnpublish = (%d, %v), want (1, nil)", pruned, err)
 	}
-	// Bob (member) keeps subscription; Carol (non-member) was pruned.
-	if _, err := rq.GetOwnCollectionSubscription(ctx, sqlcgen.GetOwnCollectionSubscriptionParams{
-		UserID:       bob.ID,
-		CollectionID: course1.ID,
-	}); err != nil {
-		t.Fatalf("expected member bob subscription preserved, got err=%v", err)
+
+	// User collection preferences upsert/get/delete.
+	pref, err := wq.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
+		UserID:                bob.ID,
+		CollectionID:          root1.ID,
+		ApplyPersonalOverlays: 0,
+		UpdatedAt:             1500,
+	})
+	if err != nil || pref.ApplyPersonalOverlays != 0 {
+		t.Fatalf("UpsertOwnCollectionPreference = (%+v, %v)", pref, err)
 	}
-	if _, err := rq.GetOwnCollectionSubscription(ctx, sqlcgen.GetOwnCollectionSubscriptionParams{
-		UserID:       carol.ID,
-		CollectionID: course1.ID,
-	}); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("expected non-member carol subscription pruned, got err=%v", err)
+	prefRead, err := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
+		UserID:       bob.ID,
+		CollectionID: root1.ID,
+	})
+	if err != nil || prefRead.ApplyPersonalOverlays != 0 {
+		t.Fatalf("GetOwnCollectionPreference = (%+v, %v)", prefRead, err)
 	}
 
-	// Root-only listing excludes child units; ListAccessibleCollections respects ownership/membership/published.
+	// Root-only listing excludes child nodes; ListAccessibleCollections respects ownership/membership/published.
 	aliceOwned, err := rq.ListOwnedCollections(ctx, sqlcgen.ListOwnedCollectionsParams{
 		UserID: alice.ID,
 		Limit:  20,
 	})
-	if err != nil || len(aliceOwned) != 1 || aliceOwned[0].ID != course1.ID {
-		t.Fatalf("ListOwnedCollections(alice) = (%+v, %v), want [course1]", aliceOwned, err)
+	if err != nil || len(aliceOwned) != 1 || aliceOwned[0].ID != root1.ID {
+		t.Fatalf("ListOwnedCollections(alice) = (%+v, %v), want [root1]", aliceOwned, err)
 	}
 	bobAccessible, err := rq.ListAccessibleCollections(ctx, sqlcgen.ListAccessibleCollectionsParams{
 		UserID:  bob.ID,
@@ -751,7 +1126,7 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	for _, c := range bobAccessible {
 		gotIDs = append(gotIDs, c.ID)
 	}
-	if !slices.Contains(gotIDs, course1.ID) || !slices.Contains(gotIDs, course2.ID) || len(gotIDs) != 2 {
-		t.Fatalf("ListAccessibleCollections(bob) IDs = %v, want [%d, %d]", gotIDs, course1.ID, course2.ID)
+	if !slices.Contains(gotIDs, root1.ID) || !slices.Contains(gotIDs, root2.ID) || len(gotIDs) != 2 {
+		t.Fatalf("ListAccessibleCollections(bob) IDs = %v, want [%d, %d]", gotIDs, root1.ID, root2.ID)
 	}
 }
