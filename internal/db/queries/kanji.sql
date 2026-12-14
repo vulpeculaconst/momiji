@@ -502,3 +502,434 @@ ORDER BY r.stroke_count ASC, le.public_id ASC;
 SELECT COUNT(*) AS count
 FROM kanji_components
 WHERE component_id = ?;
+
+-- SearchKanji performs FTS5-backed kanji search with match_tier ranking and keyset pagination.
+-- Supports sort_by IN ('relevance', 'frequency', 'strokes', 'jlpt', 'id').
+-- name: SearchKanji :many
+WITH sort_opt AS (
+    SELECT CAST(sqlc.arg('sort_by') AS TEXT) AS sort_by
+),
+matched AS (
+    SELECT
+        le.id,
+        le.public_id,
+        le.kind,
+        le.created_at,
+        le.updated_at,
+        k.character,
+        k.stroke_count,
+        k.kangxi_radical_id,
+        krle.public_id AS kangxi_radical_public_id,
+        k.jlpt_level,
+        k.joyo_grade,
+        k.frequency_rank,
+        k.composition_type,
+        CAST(CASE
+            WHEN CAST(sqlc.arg('exact_text') AS TEXT) != ''
+                 AND k.character = CAST(sqlc.arg('exact_text') AS TEXT)
+                THEN 0
+            WHEN (
+                    CAST(sqlc.arg('exact_lower') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_meanings km
+                        WHERE km.kanji_id = k.id
+                          AND km.is_primary = 1
+                          AND LOWER(km.meaning) = CAST(sqlc.arg('exact_lower') AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('exact_on_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND kr.is_primary = 1
+                          AND kr.reading = CAST(sqlc.arg('exact_on_kana') AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('exact_kun_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'kun'
+                          AND kr.is_primary = 1
+                          AND (
+                              kr.reading = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                              OR (kr.reading || kr.okurigana) = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                          )
+                    )
+                )
+                THEN 1
+            WHEN (
+                    CAST(sqlc.arg('exact_lower') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_meanings km
+                        WHERE km.kanji_id = k.id
+                          AND LOWER(km.meaning) = CAST(sqlc.arg('exact_lower') AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('exact_on_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND kr.reading = CAST(sqlc.arg('exact_on_kana') AS TEXT)
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('exact_kun_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'kun'
+                          AND (
+                              kr.reading = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                              OR (kr.reading || kr.okurigana) = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                          )
+                    )
+                )
+                THEN 2
+            WHEN (
+                    (
+                        CAST(sqlc.arg('exact_kun_kana') AS TEXT) != ''
+                        OR CAST(sqlc.arg('exact_on_kana') AS TEXT) != ''
+                    )
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'nanori'
+                          AND (
+                              (
+                                  CAST(sqlc.arg('exact_kun_kana') AS TEXT) != ''
+                                  AND (
+                                      kr.reading = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                                      OR (kr.reading || kr.okurigana) = CAST(sqlc.arg('exact_kun_kana') AS TEXT)
+                                  )
+                              )
+                              OR (
+                                  CAST(sqlc.arg('exact_on_kana') AS TEXT) != ''
+                                  AND kr.reading = CAST(sqlc.arg('exact_on_kana') AS TEXT)
+                              )
+                          )
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('prefix_lower') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_meanings km
+                        WHERE km.kanji_id = k.id
+                          AND (LOWER(km.meaning) LIKE (replace(replace(replace(CAST(sqlc.arg('prefix_lower') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('prefix_on_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'on'
+                          AND (kr.reading LIKE (replace(replace(replace(CAST(sqlc.arg('prefix_on_kana') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                    )
+                )
+                OR (
+                    CAST(sqlc.arg('prefix_kun_kana') AS TEXT) != ''
+                    AND EXISTS (
+                        SELECT 1
+                        FROM kanji_readings kr
+                        WHERE kr.kanji_id = k.id
+                          AND kr.reading_type = 'kun'
+                          AND (
+                              (kr.reading LIKE (replace(replace(replace(CAST(sqlc.arg('prefix_kun_kana') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                              OR ((kr.reading || kr.okurigana) LIKE (replace(replace(replace(CAST(sqlc.arg('prefix_kun_kana') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                          )
+                    )
+                )
+                THEN 3
+            ELSE 4
+        END AS INTEGER) AS match_tier
+    FROM kanji k
+    JOIN lexicon_entries le ON le.id = k.id AND le.kind = k.kind
+    JOIN kanji_fts ON kanji_fts.rowid = k.id
+    LEFT JOIN lexicon_entries krle ON krle.id = k.kangxi_radical_id
+    WHERE
+        le.kind = 'kanji'
+        AND kanji_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+        AND (
+            CAST(sqlc.narg('character') AS TEXT) IS NULL
+            OR k.character = CAST(sqlc.narg('character') AS TEXT)
+        )
+        AND (
+            CAST(sqlc.narg('radical_id') AS INTEGER) IS NULL
+            OR k.kangxi_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+            OR EXISTS (
+                SELECT 1
+                FROM radicals rv
+                WHERE rv.id = k.kangxi_radical_id
+                  AND rv.canonical_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM kanji_components kc
+                LEFT JOIN radicals rv ON rv.id = kc.component_id
+                WHERE kc.kanji_id = k.id
+                  AND (
+                      kc.component_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+                      OR rv.canonical_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+                  )
+            )
+        )
+        AND (
+            CAST(sqlc.narg('component_id') AS INTEGER) IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM kanji_components kc
+                WHERE kc.kanji_id = k.id
+                  AND kc.component_id = CAST(sqlc.narg('component_id') AS INTEGER)
+            )
+        )
+        AND (
+            CAST(sqlc.narg('phonetic_id') AS INTEGER) IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM kanji_components kc
+                WHERE kc.kanji_id = k.id
+                  AND kc.component_id = CAST(sqlc.narg('phonetic_id') AS INTEGER)
+                  AND kc.role = 'phonetic'
+            )
+        )
+        AND (
+            CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
+            OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+        )
+        AND (
+            CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL
+            OR k.joyo_grade = CAST(sqlc.narg('joyo_grade') AS INTEGER)
+        )
+        AND (
+            CAST(sqlc.narg('min_strokes') AS INTEGER) IS NULL
+            OR k.stroke_count >= CAST(sqlc.narg('min_strokes') AS INTEGER)
+        )
+        AND (
+            CAST(sqlc.narg('max_strokes') AS INTEGER) IS NULL
+            OR k.stroke_count <= CAST(sqlc.narg('max_strokes') AS INTEGER)
+        )
+        AND (
+            CAST(sqlc.narg('composition_type') AS TEXT) IS NULL
+            OR k.composition_type = CAST(sqlc.narg('composition_type') AS TEXT)
+        )
+        AND (
+            (CAST(sqlc.narg('tag_key') AS TEXT) IS NULL AND CAST(sqlc.narg('tag_value') AS TEXT) IS NULL)
+            OR EXISTS (
+                SELECT 1
+                FROM lexicon_entry_tags let
+                WHERE let.entry_id = k.id
+                  AND (CAST(sqlc.narg('tag_key') AS TEXT) IS NULL OR let.key = CAST(sqlc.narg('tag_key') AS TEXT))
+                  AND (CAST(sqlc.narg('tag_value') AS TEXT) IS NULL OR let.value = CAST(sqlc.narg('tag_value') AS TEXT))
+            )
+        )
+)
+SELECT
+    m.id,
+    m.public_id,
+    m.kind,
+    m.created_at,
+    m.updated_at,
+    m.character,
+    m.stroke_count,
+    m.kangxi_radical_id,
+    m.kangxi_radical_public_id,
+    m.jlpt_level,
+    m.joyo_grade,
+    m.frequency_rank,
+    m.composition_type,
+    m.match_tier
+FROM matched m
+CROSS JOIN sort_opt
+WHERE
+    CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
+    OR (
+        sort_opt.sort_by = 'relevance'
+        AND (
+            m.match_tier > CAST(sqlc.narg('cursor_tier') AS INTEGER)
+            OR (
+                m.match_tier = CAST(sqlc.narg('cursor_tier') AS INTEGER)
+                AND (
+                    (
+                        CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
+                        AND (
+                            m.frequency_rank IS NULL
+                            OR m.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                            OR (
+                                m.frequency_rank = CAST(sqlc.narg('cursor_int') AS INTEGER)
+                                AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+                            )
+                        )
+                    )
+                    OR (
+                        CAST(sqlc.narg('cursor_int') AS INTEGER) IS NULL
+                        AND m.frequency_rank IS NULL
+                        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+                    )
+                )
+            )
+        )
+    )
+    OR (
+        sort_opt.sort_by = 'id'
+        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+    )
+    OR (
+        sort_opt.sort_by = 'strokes'
+        AND (
+            m.stroke_count > CAST(sqlc.narg('cursor_int') AS INTEGER)
+            OR (
+                m.stroke_count = CAST(sqlc.narg('cursor_int') AS INTEGER)
+                AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+            )
+        )
+    )
+    OR (
+        sort_opt.sort_by = 'jlpt'
+        AND (
+            (
+                CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
+                AND (
+                    m.jlpt_level IS NULL
+                    OR m.jlpt_level < CAST(sqlc.narg('cursor_int') AS INTEGER)
+                    OR (
+                        m.jlpt_level = CAST(sqlc.narg('cursor_int') AS INTEGER)
+                        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+                    )
+                )
+            )
+            OR (
+                CAST(sqlc.narg('cursor_int') AS INTEGER) IS NULL
+                AND m.jlpt_level IS NULL
+                AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+            )
+        )
+    )
+    OR (
+        sort_opt.sort_by = 'frequency'
+        AND (
+            (
+                CAST(sqlc.narg('cursor_int') AS INTEGER) IS NOT NULL
+                AND (
+                    m.frequency_rank IS NULL
+                    OR m.frequency_rank > CAST(sqlc.narg('cursor_int') AS INTEGER)
+                    OR (
+                        m.frequency_rank = CAST(sqlc.narg('cursor_int') AS INTEGER)
+                        AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+                    )
+                )
+            )
+            OR (
+                CAST(sqlc.narg('cursor_int') AS INTEGER) IS NULL
+                AND m.frequency_rank IS NULL
+                AND m.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+            )
+        )
+    )
+ORDER BY
+    CASE WHEN sort_opt.sort_by = 'relevance' THEN m.match_tier END ASC,
+    CASE WHEN sort_opt.sort_by = 'relevance' THEN (m.frequency_rank IS NULL) END ASC,
+    CASE WHEN sort_opt.sort_by = 'relevance' THEN m.frequency_rank END ASC,
+    CASE WHEN sort_opt.sort_by = 'strokes' THEN m.stroke_count END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' THEN (m.jlpt_level IS NULL) END ASC,
+    CASE WHEN sort_opt.sort_by = 'jlpt' THEN m.jlpt_level END DESC,
+    CASE WHEN sort_opt.sort_by = 'frequency' THEN (m.frequency_rank IS NULL) END ASC,
+    CASE WHEN sort_opt.sort_by = 'frequency' THEN m.frequency_rank END ASC,
+    m.public_id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: CountSearchKanji :one
+SELECT COUNT(*) AS total
+FROM kanji k
+JOIN lexicon_entries le ON le.id = k.id AND le.kind = k.kind
+JOIN kanji_fts ON kanji_fts.rowid = k.id
+WHERE
+    le.kind = 'kanji'
+    AND kanji_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('character') AS TEXT) IS NULL
+        OR k.character = CAST(sqlc.narg('character') AS TEXT)
+    )
+    AND (
+        CAST(sqlc.narg('radical_id') AS INTEGER) IS NULL
+        OR k.kangxi_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+        OR EXISTS (
+            SELECT 1
+            FROM radicals rv
+            WHERE rv.id = k.kangxi_radical_id
+              AND rv.canonical_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+        )
+        OR EXISTS (
+            SELECT 1
+            FROM kanji_components kc
+            LEFT JOIN radicals rv ON rv.id = kc.component_id
+            WHERE kc.kanji_id = k.id
+              AND (
+                  kc.component_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+                  OR rv.canonical_radical_id = CAST(sqlc.narg('radical_id') AS INTEGER)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('component_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM kanji_components kc
+            WHERE kc.kanji_id = k.id
+              AND kc.component_id = CAST(sqlc.narg('component_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('phonetic_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM kanji_components kc
+            WHERE kc.kanji_id = k.id
+              AND kc.component_id = CAST(sqlc.narg('phonetic_id') AS INTEGER)
+              AND kc.role = 'phonetic'
+        )
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
+        OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+    )
+    AND (
+        CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL
+        OR k.joyo_grade = CAST(sqlc.narg('joyo_grade') AS INTEGER)
+    )
+    AND (
+        CAST(sqlc.narg('min_strokes') AS INTEGER) IS NULL
+        OR k.stroke_count >= CAST(sqlc.narg('min_strokes') AS INTEGER)
+    )
+    AND (
+        CAST(sqlc.narg('max_strokes') AS INTEGER) IS NULL
+        OR k.stroke_count <= CAST(sqlc.narg('max_strokes') AS INTEGER)
+    )
+    AND (
+        CAST(sqlc.narg('composition_type') AS TEXT) IS NULL
+        OR k.composition_type = CAST(sqlc.narg('composition_type') AS TEXT)
+    )
+    AND (
+        (CAST(sqlc.narg('tag_key') AS TEXT) IS NULL AND CAST(sqlc.narg('tag_value') AS TEXT) IS NULL)
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags let
+            WHERE let.entry_id = k.id
+              AND (CAST(sqlc.narg('tag_key') AS TEXT) IS NULL OR let.key = CAST(sqlc.narg('tag_key') AS TEXT))
+              AND (CAST(sqlc.narg('tag_value') AS TEXT) IS NULL OR let.value = CAST(sqlc.narg('tag_value') AS TEXT))
+        )
+    );

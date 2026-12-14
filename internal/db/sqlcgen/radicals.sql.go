@@ -114,6 +114,79 @@ func (q *Queries) CountRadicals(ctx context.Context, arg CountRadicalsParams) (i
 	return total, err
 }
 
+const countSearchRadicals = `-- name: CountSearchRadicals :one
+SELECT COUNT(*) AS total
+FROM radicals r
+JOIN lexicon_entries le ON le.id = r.id AND le.kind = r.kind
+JOIN radicals_fts ON radicals_fts.rowid = r.id
+WHERE
+    le.kind = 'radical'
+    AND radicals_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR r.kangxi_number = CAST(?2 AS INTEGER)
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR CAST(?3 AS INTEGER) = 0
+        OR r.kangxi_number IS NOT NULL
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR r.stroke_count = CAST(?4 AS INTEGER)
+    )
+    AND (
+        CAST(?5 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM radical_positions rp
+            WHERE rp.radical_id = r.id
+              AND rp.position = CAST(?5 AS TEXT)
+        )
+    )
+    AND (
+        CAST(?6 AS INTEGER) IS NULL
+        OR r.canonical_radical_id = CAST(?6 AS INTEGER)
+    )
+    AND (
+        (CAST(?7 AS TEXT) IS NULL AND CAST(?8 AS TEXT) IS NULL)
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags let
+            WHERE let.entry_id = r.id
+              AND (CAST(?7 AS TEXT) IS NULL OR let.key = CAST(?7 AS TEXT))
+              AND (CAST(?8 AS TEXT) IS NULL OR let.value = CAST(?8 AS TEXT))
+        )
+    )
+`
+
+type CountSearchRadicalsParams struct {
+	FtsQuery           string
+	KangxiNumber       sql.NullInt64
+	KangxiOnly         sql.NullInt64
+	StrokeCount        sql.NullInt64
+	Position           sql.NullString
+	CanonicalRadicalID sql.NullInt64
+	TagKey             sql.NullString
+	TagValue           sql.NullString
+}
+
+func (q *Queries) CountSearchRadicals(ctx context.Context, arg CountSearchRadicalsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSearchRadicals,
+		arg.FtsQuery,
+		arg.KangxiNumber,
+		arg.KangxiOnly,
+		arg.StrokeCount,
+		arg.Position,
+		arg.CanonicalRadicalID,
+		arg.TagKey,
+		arg.TagValue,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const createRadical = `-- name: CreateRadical :one
 INSERT INTO radicals (
     id, slug, character, kangxi_number, canonical_radical_id, stroke_count, japanese_name
@@ -703,6 +776,530 @@ func (q *Queries) ListRadicals(ctx context.Context, arg ListRadicalsParams) ([]L
 			&i.CanonicalRadicalPublicID,
 			&i.StrokeCount,
 			&i.JapaneseName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRadicalsSorted = `-- name: ListRadicalsSorted :many
+WITH sort_opt AS (
+    SELECT CAST(?13 AS TEXT) AS sort_by
+)
+SELECT
+    le.id,
+    le.public_id,
+    le.kind,
+    le.created_at,
+    le.updated_at,
+    r.slug,
+    r.character,
+    r.kangxi_number,
+    r.canonical_radical_id,
+    cle.public_id AS canonical_radical_public_id,
+    r.stroke_count,
+    r.japanese_name
+FROM radicals r
+JOIN lexicon_entries le ON le.id = r.id AND le.kind = r.kind
+LEFT JOIN lexicon_entries cle ON cle.id = r.canonical_radical_id
+CROSS JOIN sort_opt
+WHERE
+    le.kind = 'radical'
+    AND (
+        CAST(?1 AS TEXT) IS NULL
+        OR CAST(?1 AS TEXT) = ''
+        OR (r.slug LIKE ('%' || replace(replace(replace(CAST(?1 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+        OR (r.character LIKE ('%' || replace(replace(replace(CAST(?1 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+        OR (r.japanese_name LIKE ('%' || replace(replace(replace(CAST(?1 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+        OR EXISTS (
+            SELECT 1
+            FROM radical_translations rt
+            WHERE rt.radical_id = r.id
+              AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?1 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+        )
+    )
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR r.kangxi_number = CAST(?2 AS INTEGER)
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR CAST(?3 AS INTEGER) = 0
+        OR r.kangxi_number IS NOT NULL
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR r.stroke_count = CAST(?4 AS INTEGER)
+    )
+    AND (
+        CAST(?5 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM radical_positions rp
+            WHERE rp.radical_id = r.id
+              AND rp.position = CAST(?5 AS TEXT)
+        )
+    )
+    AND (
+        CAST(?6 AS INTEGER) IS NULL
+        OR r.canonical_radical_id = CAST(?6 AS INTEGER)
+    )
+    AND (
+        (CAST(?7 AS TEXT) IS NULL AND CAST(?8 AS TEXT) IS NULL)
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags let
+            WHERE let.entry_id = r.id
+              AND (CAST(?7 AS TEXT) IS NULL OR let.key = CAST(?7 AS TEXT))
+              AND (CAST(?8 AS TEXT) IS NULL OR let.value = CAST(?8 AS TEXT))
+        )
+    )
+    AND (
+        CAST(?9 AS TEXT) IS NULL
+        OR (
+            sort_opt.sort_by = 'id'
+            AND le.public_id > CAST(?9 AS TEXT)
+        )
+        OR (
+            sort_opt.sort_by = 'strokes'
+            AND (
+                r.stroke_count > CAST(?10 AS INTEGER)
+                OR (
+                    r.stroke_count = CAST(?10 AS INTEGER)
+                    AND le.public_id > CAST(?9 AS TEXT)
+                )
+            )
+        )
+        OR (
+            sort_opt.sort_by = 'kangxi'
+            AND (
+                (
+                    CAST(?10 AS INTEGER) IS NOT NULL
+                    AND (
+                        r.kangxi_number IS NULL
+                        OR r.kangxi_number > CAST(?10 AS INTEGER)
+                        OR (
+                            r.kangxi_number = CAST(?10 AS INTEGER)
+                            AND (
+                                r.stroke_count > CAST(?11 AS INTEGER)
+                                OR (
+                                    r.stroke_count = CAST(?11 AS INTEGER)
+                                    AND le.public_id > CAST(?9 AS TEXT)
+                                )
+                            )
+                        )
+                    )
+                )
+                OR (
+                    CAST(?10 AS INTEGER) IS NULL
+                    AND r.kangxi_number IS NULL
+                    AND (
+                        r.stroke_count > CAST(?11 AS INTEGER)
+                        OR (
+                            r.stroke_count = CAST(?11 AS INTEGER)
+                            AND le.public_id > CAST(?9 AS TEXT)
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY
+    CASE WHEN sort_opt.sort_by = 'kangxi' THEN (r.kangxi_number IS NULL) END ASC,
+    CASE WHEN sort_opt.sort_by = 'kangxi' THEN r.kangxi_number END ASC,
+    CASE WHEN sort_opt.sort_by IN ('kangxi', 'strokes') THEN r.stroke_count END ASC,
+    le.public_id ASC
+LIMIT CAST(?12 AS INTEGER)
+`
+
+type ListRadicalsSortedParams struct {
+	Q                  sql.NullString
+	KangxiNumber       sql.NullInt64
+	KangxiOnly         sql.NullInt64
+	StrokeCount        sql.NullInt64
+	Position           sql.NullString
+	CanonicalRadicalID sql.NullInt64
+	TagKey             sql.NullString
+	TagValue           sql.NullString
+	CursorPublicID     sql.NullString
+	CursorInt          sql.NullInt64
+	CursorInt2         sql.NullInt64
+	Limit              int64
+	SortBy             string
+}
+
+type ListRadicalsSortedRow struct {
+	ID                       int64
+	PublicID                 string
+	Kind                     string
+	CreatedAt                int64
+	UpdatedAt                int64
+	Slug                     string
+	Character                sql.NullString
+	KangxiNumber             sql.NullInt64
+	CanonicalRadicalID       sql.NullInt64
+	CanonicalRadicalPublicID sql.NullString
+	StrokeCount              int64
+	JapaneseName             string
+}
+
+// ListRadicalsSorted supports sort_by IN ('kangxi', 'strokes', 'id') with keyset cursor pagination.
+func (q *Queries) ListRadicalsSorted(ctx context.Context, arg ListRadicalsSortedParams) ([]ListRadicalsSortedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRadicalsSorted,
+		arg.Q,
+		arg.KangxiNumber,
+		arg.KangxiOnly,
+		arg.StrokeCount,
+		arg.Position,
+		arg.CanonicalRadicalID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorPublicID,
+		arg.CursorInt,
+		arg.CursorInt2,
+		arg.Limit,
+		arg.SortBy,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRadicalsSortedRow{}
+	for rows.Next() {
+		var i ListRadicalsSortedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Slug,
+			&i.Character,
+			&i.KangxiNumber,
+			&i.CanonicalRadicalID,
+			&i.CanonicalRadicalPublicID,
+			&i.StrokeCount,
+			&i.JapaneseName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchRadicals = `-- name: SearchRadicals :many
+WITH sort_opt AS (
+    SELECT CAST(?6 AS TEXT) AS sort_by
+),
+matched AS (
+    SELECT
+        le.id,
+        le.public_id,
+        le.kind,
+        le.created_at,
+        le.updated_at,
+        r.slug,
+        r.character,
+        r.kangxi_number,
+        r.canonical_radical_id,
+        cle.public_id AS canonical_radical_public_id,
+        r.stroke_count,
+        r.japanese_name,
+        CAST(CASE
+            WHEN CAST(?7 AS TEXT) != ''
+                 AND r.character = CAST(?7 AS TEXT)
+                THEN 0
+            WHEN (
+                    CAST(?8 AS TEXT) != ''
+                    AND (
+                        LOWER(r.slug) = CAST(?8 AS TEXT)
+                        OR EXISTS (
+                            SELECT 1
+                            FROM radical_translations rt
+                            WHERE rt.radical_id = r.id
+                              AND LOWER(rt.name) = CAST(?8 AS TEXT)
+                        )
+                    )
+                )
+                OR (
+                    CAST(?9 AS TEXT) != ''
+                    AND r.japanese_name = CAST(?9 AS TEXT)
+                )
+                THEN 1
+            WHEN (
+                    CAST(?10 AS TEXT) != ''
+                    AND (
+                        (LOWER(r.slug) LIKE (replace(replace(replace(CAST(?10 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                        OR EXISTS (
+                            SELECT 1
+                            FROM radical_translations rt
+                            WHERE rt.radical_id = r.id
+                              AND (LOWER(rt.name) LIKE (replace(replace(replace(CAST(?10 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                        )
+                    )
+                )
+                OR (
+                    CAST(?11 AS TEXT) != ''
+                    AND (r.japanese_name LIKE (replace(replace(replace(CAST(?11 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                )
+                THEN 2
+            ELSE 3
+        END AS INTEGER) AS match_tier
+    FROM radicals r
+    JOIN lexicon_entries le ON le.id = r.id AND le.kind = r.kind
+    JOIN radicals_fts ON radicals_fts.rowid = r.id
+    LEFT JOIN lexicon_entries cle ON cle.id = r.canonical_radical_id
+    WHERE
+        le.kind = 'radical'
+        AND radicals_fts MATCH CAST(?12 AS TEXT)
+        AND (
+            CAST(?13 AS INTEGER) IS NULL
+            OR r.kangxi_number = CAST(?13 AS INTEGER)
+        )
+        AND (
+            CAST(?14 AS INTEGER) IS NULL
+            OR CAST(?14 AS INTEGER) = 0
+            OR r.kangxi_number IS NOT NULL
+        )
+        AND (
+            CAST(?15 AS INTEGER) IS NULL
+            OR r.stroke_count = CAST(?15 AS INTEGER)
+        )
+        AND (
+            CAST(?16 AS TEXT) IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM radical_positions rp
+                WHERE rp.radical_id = r.id
+                  AND rp.position = CAST(?16 AS TEXT)
+            )
+        )
+        AND (
+            CAST(?17 AS INTEGER) IS NULL
+            OR r.canonical_radical_id = CAST(?17 AS INTEGER)
+        )
+        AND (
+            (CAST(?18 AS TEXT) IS NULL AND CAST(?19 AS TEXT) IS NULL)
+            OR EXISTS (
+                SELECT 1
+                FROM lexicon_entry_tags let
+                WHERE let.entry_id = r.id
+                  AND (CAST(?18 AS TEXT) IS NULL OR let.key = CAST(?18 AS TEXT))
+                  AND (CAST(?19 AS TEXT) IS NULL OR let.value = CAST(?19 AS TEXT))
+            )
+        )
+)
+SELECT
+    m.id,
+    m.public_id,
+    m.kind,
+    m.created_at,
+    m.updated_at,
+    m.slug,
+    m.character,
+    m.kangxi_number,
+    m.canonical_radical_id,
+    m.canonical_radical_public_id,
+    m.stroke_count,
+    m.japanese_name,
+    m.match_tier
+FROM matched m
+CROSS JOIN sort_opt
+WHERE
+    CAST(?1 AS TEXT) IS NULL
+    OR (
+        sort_opt.sort_by = 'relevance'
+        AND (
+            m.match_tier > CAST(?2 AS INTEGER)
+            OR (
+                m.match_tier = CAST(?2 AS INTEGER)
+                AND (
+                    (
+                        CAST(?3 AS INTEGER) IS NOT NULL
+                        AND (
+                            m.kangxi_number IS NULL
+                            OR m.kangxi_number > CAST(?3 AS INTEGER)
+                            OR (
+                                m.kangxi_number = CAST(?3 AS INTEGER)
+                                AND (
+                                    m.stroke_count > CAST(?4 AS INTEGER)
+                                    OR (
+                                        m.stroke_count = CAST(?4 AS INTEGER)
+                                        AND m.public_id > CAST(?1 AS TEXT)
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    OR (
+                        CAST(?3 AS INTEGER) IS NULL
+                        AND m.kangxi_number IS NULL
+                        AND (
+                            m.stroke_count > CAST(?4 AS INTEGER)
+                            OR (
+                                m.stroke_count = CAST(?4 AS INTEGER)
+                                AND m.public_id > CAST(?1 AS TEXT)
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+    OR (
+        sort_opt.sort_by = 'id'
+        AND m.public_id > CAST(?1 AS TEXT)
+    )
+    OR (
+        sort_opt.sort_by = 'strokes'
+        AND (
+            m.stroke_count > CAST(?3 AS INTEGER)
+            OR (
+                m.stroke_count = CAST(?3 AS INTEGER)
+                AND m.public_id > CAST(?1 AS TEXT)
+            )
+        )
+    )
+    OR (
+        sort_opt.sort_by = 'kangxi'
+        AND (
+            (
+                CAST(?3 AS INTEGER) IS NOT NULL
+                AND (
+                    m.kangxi_number IS NULL
+                    OR m.kangxi_number > CAST(?3 AS INTEGER)
+                    OR (
+                        m.kangxi_number = CAST(?3 AS INTEGER)
+                        AND (
+                            m.stroke_count > CAST(?4 AS INTEGER)
+                            OR (
+                                m.stroke_count = CAST(?4 AS INTEGER)
+                                AND m.public_id > CAST(?1 AS TEXT)
+                            )
+                        )
+                    )
+                )
+            )
+            OR (
+                CAST(?3 AS INTEGER) IS NULL
+                AND m.kangxi_number IS NULL
+                AND (
+                    m.stroke_count > CAST(?4 AS INTEGER)
+                    OR (
+                        m.stroke_count = CAST(?4 AS INTEGER)
+                        AND m.public_id > CAST(?1 AS TEXT)
+                    )
+                )
+            )
+        )
+    )
+ORDER BY
+    CASE WHEN sort_opt.sort_by = 'relevance' THEN m.match_tier END ASC,
+    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi') THEN (m.kangxi_number IS NULL) END ASC,
+    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi') THEN m.kangxi_number END ASC,
+    CASE WHEN sort_opt.sort_by IN ('relevance', 'kangxi', 'strokes') THEN m.stroke_count END ASC,
+    m.public_id ASC
+LIMIT CAST(?5 AS INTEGER)
+`
+
+type SearchRadicalsParams struct {
+	CursorPublicID     sql.NullString
+	CursorTier         sql.NullInt64
+	CursorInt          sql.NullInt64
+	CursorInt2         sql.NullInt64
+	Limit              int64
+	SortBy             string
+	ExactText          string
+	ExactLower         string
+	ExactKunKana       string
+	PrefixLower        string
+	PrefixKunKana      string
+	FtsQuery           string
+	KangxiNumber       sql.NullInt64
+	KangxiOnly         sql.NullInt64
+	StrokeCount        sql.NullInt64
+	Position           sql.NullString
+	CanonicalRadicalID sql.NullInt64
+	TagKey             sql.NullString
+	TagValue           sql.NullString
+}
+
+type SearchRadicalsRow struct {
+	ID                       int64
+	PublicID                 string
+	Kind                     string
+	CreatedAt                int64
+	UpdatedAt                int64
+	Slug                     string
+	Character                sql.NullString
+	KangxiNumber             sql.NullInt64
+	CanonicalRadicalID       sql.NullInt64
+	CanonicalRadicalPublicID sql.NullString
+	StrokeCount              int64
+	JapaneseName             string
+	MatchTier                int64
+}
+
+// SearchRadicals performs FTS5-backed radical search with match_tier ranking and keyset pagination.
+// Supports sort_by IN ('relevance', 'kangxi', 'strokes', 'id').
+func (q *Queries) SearchRadicals(ctx context.Context, arg SearchRadicalsParams) ([]SearchRadicalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchRadicals,
+		arg.CursorPublicID,
+		arg.CursorTier,
+		arg.CursorInt,
+		arg.CursorInt2,
+		arg.Limit,
+		arg.SortBy,
+		arg.ExactText,
+		arg.ExactLower,
+		arg.ExactKunKana,
+		arg.PrefixLower,
+		arg.PrefixKunKana,
+		arg.FtsQuery,
+		arg.KangxiNumber,
+		arg.KangxiOnly,
+		arg.StrokeCount,
+		arg.Position,
+		arg.CanonicalRadicalID,
+		arg.TagKey,
+		arg.TagValue,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchRadicalsRow{}
+	for rows.Next() {
+		var i SearchRadicalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Slug,
+			&i.Character,
+			&i.KangxiNumber,
+			&i.CanonicalRadicalID,
+			&i.CanonicalRadicalPublicID,
+			&i.StrokeCount,
+			&i.JapaneseName,
+			&i.MatchTier,
 		); err != nil {
 			return nil, err
 		}

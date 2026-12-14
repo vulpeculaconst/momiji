@@ -86,6 +86,21 @@ type KanjiComponent struct {
 	SortOrder   int64
 }
 
+type KanjiFt struct {
+	Character         string
+	MeaningsPrimary   string
+	MeaningsSecondary string
+	OnKana            string
+	OnRomaji          string
+	KunKana           string
+	KunRomaji         string
+	NanoriKana        string
+	NanoriRomaji      string
+	Mnemonics         string
+	Etymology         string
+	Tags              string
+}
+
 type KanjiMeaning struct {
 	ID        int64
 	KanjiID   int64
@@ -176,6 +191,16 @@ type RadicalTranslation struct {
 	Locale    string
 	Name      string
 	Mnemonic  string
+}
+
+type RadicalsFt struct {
+	Character          string
+	Slug               string
+	Names              string
+	JapaneseName       string
+	JapaneseNameRomaji string
+	Mnemonics          string
+	Tags               string
 }
 
 type RegistrationInvite struct {
