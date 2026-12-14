@@ -26,6 +26,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
+	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/users"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -303,6 +304,19 @@ func openAndMigrateDB(ctx context.Context, dbPath string, logger *slog.Logger) (
 		//nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on open/migrate failure cleanup.
 		_ = database.Close()
 		return nil, err
+	}
+
+	kanjiSynced, radicalsSynced, err := search.EnsureLexiconFTSPopulated(ctx, database)
+	if err != nil {
+		//nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on open/migrate failure cleanup.
+		_ = database.Close()
+		return nil, err
+	}
+	if kanjiSynced > 0 || radicalsSynced > 0 {
+		logger.InfoContext(ctx, "populated lexicon FTS index",
+			slog.Int("kanji_indexed", kanjiSynced),
+			slog.Int("radicals_indexed", radicalsSynced),
+		)
 	}
 
 	dbAttrs := []slog.Attr{

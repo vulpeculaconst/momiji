@@ -167,7 +167,7 @@ type ListKanjiInput struct {
 	CompositionType string                       `query:"compositionType" enum:"pictograph,ideograph,compound_ideograph,phono_semantic,derivative,borrowing" doc:"Filter by Rikusho composition type"`
 	TagKey          server.OptionalParam[string] `query:"tagKey" doc:"Filter by tag key"`
 	TagValue        server.OptionalParam[string] `query:"tagValue" doc:"Filter by tag value"`
-	Sort            string                       `query:"sort" default:"id" enum:"id,strokes,jlpt,frequency" doc:"Sort order"`
+	Sort            string                       `query:"sort" enum:"relevance,frequency,strokes,jlpt,id" doc:"Sort order"`
 	Limit           int                          `query:"limit" default:"50" minimum:"1" maximum:"100" doc:"Maximum items per page"`
 	Cursor          string                       `query:"cursor" doc:"Opaque keyset pagination cursor"`
 }

@@ -16,10 +16,29 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
-const cursorVersion = "v1"
+const (
+	cursorVersion     = "v2"
+	maxKanjiMatchTier = 4
+)
+
+type kanjiRow struct {
+	ID                    int64
+	PublicID              string
+	CreatedAt             int64
+	UpdatedAt             int64
+	Character             string
+	StrokeCount           int64
+	KangxiRadicalPublicID sql.NullString
+	JlptLevel             sql.NullInt64
+	JoyoGrade             sql.NullInt64
+	FrequencyRank         sql.NullInt64
+	CompositionType       sql.NullString
+	MatchTier             sql.NullInt64
+}
 
 // Service encapsulates kanji domain validation, DAG cycle checks, locale fallback,
 // and SQLite persistence without leaking persistence rows or HTTP transport concerns.
@@ -47,15 +66,30 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		return ListResult{}, &ValidationError{Issues: issues}
 	}
 
+	var compiled search.CompiledKanjiQuery
+	if norm.query.Valid {
+		compiled = search.CompileKanjiQuery(norm.query.String)
+	}
+	resolvedSort := resolveKanjiSort(norm.sort, compiled.FTSQuery != "")
+
 	var cursorPublicID sql.NullString
+	var cursorTier sql.NullInt64
 	var cursorInt sql.NullInt64
 	if norm.cursor != "" {
-		pubID, intVal, err := decodeCursor(norm.cursor, norm.sort)
+		pubID, tierVal, intVal, err := decodeCursor(norm.cursor, resolvedSort)
 		if err != nil {
 			return ListResult{}, err
 		}
 		cursorPublicID = sql.NullString{String: pubID, Valid: true}
+		cursorTier = tierVal
 		cursorInt = intVal
+	}
+
+	if compiled.Impossible {
+		return emptyListResult(), nil
+	}
+	if !intersectKanjiFilters(&norm, compiled) {
+		return emptyListResult(), nil
 	}
 
 	rq := s.db.ReadQueries()
@@ -99,47 +133,106 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		phoneticInternalID = sql.NullInt64{Int64: entry.ID, Valid: true}
 	}
 
-	total, err := rq.CountKanji(ctx, sqlcgen.CountKanjiParams{
-		Q:               norm.query,
-		Character:       norm.character,
-		RadicalID:       radicalInternalID,
-		ComponentID:     componentInternalID,
-		PhoneticID:      phoneticInternalID,
-		JlptLevel:       norm.jlptLevel,
-		JoyoGrade:       norm.joyoGrade,
-		MinStrokes:      norm.minStrokes,
-		MaxStrokes:      norm.maxStrokes,
-		CompositionType: norm.compositionType,
-		TagKey:          norm.tagKey,
-		TagValue:        norm.tagValue,
-	})
-	if err != nil {
-		return ListResult{}, fmt.Errorf("count kanji: %w", err)
-	}
-	if total == 0 {
-		return emptyListResult(), nil
-	}
+	var (
+		total int64
+		rows  []kanjiRow
+	)
+	if compiled.FTSQuery != "" {
+		var err error
+		total, err = rq.CountSearchKanji(ctx, sqlcgen.CountSearchKanjiParams{
+			FtsQuery:        compiled.FTSQuery,
+			Character:       norm.character,
+			RadicalID:       radicalInternalID,
+			ComponentID:     componentInternalID,
+			PhoneticID:      phoneticInternalID,
+			JlptLevel:       norm.jlptLevel,
+			JoyoGrade:       norm.joyoGrade,
+			MinStrokes:      norm.minStrokes,
+			MaxStrokes:      norm.maxStrokes,
+			CompositionType: norm.compositionType,
+			TagKey:          norm.tagKey,
+			TagValue:        norm.tagValue,
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("count search kanji: %w", err)
+		}
+		if total == 0 {
+			return emptyListResult(), nil
+		}
 
-	rows, err := rq.ListKanji(ctx, sqlcgen.ListKanjiParams{
-		Q:               norm.query,
-		Character:       norm.character,
-		RadicalID:       radicalInternalID,
-		ComponentID:     componentInternalID,
-		PhoneticID:      phoneticInternalID,
-		JlptLevel:       norm.jlptLevel,
-		JoyoGrade:       norm.joyoGrade,
-		MinStrokes:      norm.minStrokes,
-		MaxStrokes:      norm.maxStrokes,
-		CompositionType: norm.compositionType,
-		TagKey:          norm.tagKey,
-		TagValue:        norm.tagValue,
-		CursorPublicID:  cursorPublicID,
-		CursorInt:       cursorInt,
-		Limit:           int64(norm.limit + 1),
-		SortBy:          string(norm.sort),
-	})
-	if err != nil {
-		return ListResult{}, fmt.Errorf("list kanji: %w", err)
+		searchRows, err := rq.SearchKanji(ctx, sqlcgen.SearchKanjiParams{
+			CursorPublicID:  cursorPublicID,
+			CursorTier:      cursorTier,
+			CursorInt:       cursorInt,
+			Limit:           int64(norm.limit + 1),
+			SortBy:          string(resolvedSort),
+			ExactText:       compiled.ExactText,
+			ExactLower:      compiled.ExactLower,
+			ExactOnKana:     compiled.ExactOnKana,
+			ExactKunKana:    compiled.ExactKunKana,
+			PrefixLower:     compiled.PrefixLower,
+			PrefixOnKana:    compiled.PrefixOnKana,
+			PrefixKunKana:   compiled.PrefixKunKana,
+			FtsQuery:        compiled.FTSQuery,
+			Character:       norm.character,
+			RadicalID:       radicalInternalID,
+			ComponentID:     componentInternalID,
+			PhoneticID:      phoneticInternalID,
+			JlptLevel:       norm.jlptLevel,
+			JoyoGrade:       norm.joyoGrade,
+			MinStrokes:      norm.minStrokes,
+			MaxStrokes:      norm.maxStrokes,
+			CompositionType: norm.compositionType,
+			TagKey:          norm.tagKey,
+			TagValue:        norm.tagValue,
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("search kanji: %w", err)
+		}
+		rows = kanjiRowsFromSearch(searchRows)
+	} else {
+		var err error
+		total, err = rq.CountKanji(ctx, sqlcgen.CountKanjiParams{
+			Character:       norm.character,
+			RadicalID:       radicalInternalID,
+			ComponentID:     componentInternalID,
+			PhoneticID:      phoneticInternalID,
+			JlptLevel:       norm.jlptLevel,
+			JoyoGrade:       norm.joyoGrade,
+			MinStrokes:      norm.minStrokes,
+			MaxStrokes:      norm.maxStrokes,
+			CompositionType: norm.compositionType,
+			TagKey:          norm.tagKey,
+			TagValue:        norm.tagValue,
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("count kanji: %w", err)
+		}
+		if total == 0 {
+			return emptyListResult(), nil
+		}
+
+		listRows, err := rq.ListKanji(ctx, sqlcgen.ListKanjiParams{
+			Character:       norm.character,
+			RadicalID:       radicalInternalID,
+			ComponentID:     componentInternalID,
+			PhoneticID:      phoneticInternalID,
+			JlptLevel:       norm.jlptLevel,
+			JoyoGrade:       norm.joyoGrade,
+			MinStrokes:      norm.minStrokes,
+			MaxStrokes:      norm.maxStrokes,
+			CompositionType: norm.compositionType,
+			TagKey:          norm.tagKey,
+			TagValue:        norm.tagValue,
+			CursorPublicID:  cursorPublicID,
+			CursorInt:       cursorInt,
+			Limit:           int64(norm.limit + 1),
+			SortBy:          string(resolvedSort),
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("list kanji: %w", err)
+		}
+		rows = kanjiRowsFromList(listRows)
 	}
 
 	hasMore := len(rows) > norm.limit
@@ -227,7 +320,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	var nextCursor string
 	if hasMore {
-		nextCursor = encodeCursor(norm.sort, rows[len(rows)-1])
+		nextCursor = encodeCursor(resolvedSort, rows[len(rows)-1])
 	}
 
 	return ListResult{
@@ -324,6 +417,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 		}
 		if insErr := insertTags(ctx, q, entry.ID, norm.tags); insErr != nil {
 			return insErr
+		}
+		if ftsErr := search.SyncKanjiFTS(ctx, q, entry.ID); ftsErr != nil {
+			return fmt.Errorf("sync kanji fts: %w", ftsErr)
 		}
 
 		preferredLocale := preferredLocaleFromMap(norm.translations)
@@ -491,6 +587,10 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 			}
 		}
 
+		if ftsErr := search.SyncKanjiFTS(ctx, q, existing.ID); ftsErr != nil {
+			return fmt.Errorf("sync kanji fts: %w", ftsErr)
+		}
+
 		preferredLocale := DefaultLocale
 		if norm.translations != nil {
 			preferredLocale = preferredLocaleFromMap(*norm.translations)
@@ -528,6 +628,17 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID st
 	}
 
 	return s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		entry, lookupErr := q.GetLexiconEntryByPublicID(ctx, publicID)
+		if lookupErr != nil {
+			if errors.Is(lookupErr, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lookup kanji for delete: %w", lookupErr)
+		}
+		if entry.Kind != string(EntryKindKanji) {
+			return ErrNotFound
+		}
+
 		rows, err := q.DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
 			PublicID: publicID,
 			Kind:     string(EntryKindKanji),
@@ -540,6 +651,9 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID st
 		}
 		if rows == 0 {
 			return ErrNotFound
+		}
+		if ftsErr := search.DeleteKanjiFTS(ctx, q, entry.ID); ftsErr != nil {
+			return fmt.Errorf("delete kanji fts: %w", ftsErr)
 		}
 		return nil
 	})
@@ -988,10 +1102,7 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 	}
 
 	sortBy := f.Sort
-	if sortBy == "" {
-		sortBy = SortByID
-	}
-	if !sortBy.IsValid() {
+	if sortBy != "" && !sortBy.IsValid() {
 		issues = append(issues, ValidationIssue{Field: "sort", Code: "kanji.sort.invalid"})
 	}
 	out.sort = sortBy
@@ -1609,9 +1720,109 @@ func validateTags(raw []Tag) ([]Tag, []ValidationIssue) {
 	return out, issues
 }
 
+// --- Search Sort & Filter Intersection ---
+
+func resolveKanjiSort(requested SortBy, hasFTS bool) SortBy {
+	if requested == "" {
+		if hasFTS {
+			return SortByRelevance
+		}
+		return SortByFrequency
+	}
+	if requested == SortByRelevance && !hasFTS {
+		return SortByFrequency
+	}
+	return requested
+}
+
+func intersectKanjiFilters(norm *normalizedListFilter, compiled search.CompiledKanjiQuery) bool {
+	if compiled.JLPTLevel != nil {
+		v := int64(*compiled.JLPTLevel)
+		if norm.jlptLevel.Valid && norm.jlptLevel.Int64 != v {
+			return false
+		}
+		norm.jlptLevel = sql.NullInt64{Int64: v, Valid: true}
+	}
+	if compiled.JoyoGrade != nil {
+		v := int64(*compiled.JoyoGrade)
+		if norm.joyoGrade.Valid && norm.joyoGrade.Int64 != v {
+			return false
+		}
+		norm.joyoGrade = sql.NullInt64{Int64: v, Valid: true}
+	}
+	if compiled.CompositionType != nil {
+		if norm.compositionType.Valid && norm.compositionType.String != *compiled.CompositionType {
+			return false
+		}
+		norm.compositionType = sql.NullString{String: *compiled.CompositionType, Valid: true}
+	}
+	if compiled.MinStrokes != nil {
+		v := int64(*compiled.MinStrokes)
+		if !norm.minStrokes.Valid || v > norm.minStrokes.Int64 {
+			norm.minStrokes = sql.NullInt64{Int64: v, Valid: true}
+		}
+	}
+	if compiled.MaxStrokes != nil {
+		v := int64(*compiled.MaxStrokes)
+		if !norm.maxStrokes.Valid || v < norm.maxStrokes.Int64 {
+			norm.maxStrokes = sql.NullInt64{Int64: v, Valid: true}
+		}
+	}
+	if norm.minStrokes.Valid && norm.maxStrokes.Valid && norm.minStrokes.Int64 > norm.maxStrokes.Int64 {
+		return false
+	}
+	return true
+}
+
+func kanjiRowsFromList(in []sqlcgen.ListKanjiRow) []kanjiRow {
+	out := make([]kanjiRow, len(in))
+	for i, r := range in {
+		out[i] = kanjiRow{
+			ID:                    r.ID,
+			PublicID:              r.PublicID,
+			CreatedAt:             r.CreatedAt,
+			UpdatedAt:             r.UpdatedAt,
+			Character:             r.Character,
+			StrokeCount:           r.StrokeCount,
+			KangxiRadicalPublicID: r.KangxiRadicalPublicID,
+			JlptLevel:             r.JlptLevel,
+			JoyoGrade:             r.JoyoGrade,
+			FrequencyRank:         r.FrequencyRank,
+			CompositionType:       r.CompositionType,
+		}
+	}
+	return out
+}
+
+func kanjiRowsFromSearch(in []sqlcgen.SearchKanjiRow) []kanjiRow {
+	out := make([]kanjiRow, len(in))
+	for i, r := range in {
+		out[i] = kanjiRow{
+			ID:                    r.ID,
+			PublicID:              r.PublicID,
+			CreatedAt:             r.CreatedAt,
+			UpdatedAt:             r.UpdatedAt,
+			Character:             r.Character,
+			StrokeCount:           r.StrokeCount,
+			KangxiRadicalPublicID: r.KangxiRadicalPublicID,
+			JlptLevel:             r.JlptLevel,
+			JoyoGrade:             r.JoyoGrade,
+			FrequencyRank:         r.FrequencyRank,
+			CompositionType:       r.CompositionType,
+			MatchTier:             sql.NullInt64{Int64: r.MatchTier, Valid: true},
+		}
+	}
+	return out
+}
+
 // --- Cursor Encoding & Decoding ---
 
-func encodeCursor(sortBy SortBy, row sqlcgen.ListKanjiRow) string {
+func encodeCursor(sortBy SortBy, row kanjiRow) string {
+	var tierPart string
+	if sortBy == SortByRelevance && row.MatchTier.Valid {
+		tierPart = strconv.FormatInt(row.MatchTier.Int64, 10)
+	}
+
 	var intPart string
 	switch sortBy {
 	case SortByStrokes:
@@ -1620,66 +1831,77 @@ func encodeCursor(sortBy SortBy, row sqlcgen.ListKanjiRow) string {
 		if row.JlptLevel.Valid {
 			intPart = strconv.FormatInt(row.JlptLevel.Int64, 10)
 		}
-	case SortByFrequency:
+	case SortByFrequency, SortByRelevance:
 		if row.FrequencyRank.Valid {
 			intPart = strconv.FormatInt(row.FrequencyRank.Int64, 10)
 		}
 	case SortByID:
 		intPart = ""
 	}
-	payload := fmt.Sprintf("%s|%s|%s|%s", cursorVersion, sortBy, intPart, row.PublicID)
+	payload := fmt.Sprintf("%s|%s|%s|%s|%s", cursorVersion, sortBy, tierPart, intPart, row.PublicID)
 	return base64.RawURLEncoding.EncodeToString([]byte(payload))
 }
 
-func decodeCursor(raw string, expectedSort SortBy) (string, sql.NullInt64, error) {
+func decodeCursor(raw string, expectedSort SortBy) (pubID string, cursorTier sql.NullInt64, cursorInt sql.NullInt64, err error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
-		return "", sql.NullInt64{}, ErrInvalidCursor
+		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
 	parts := strings.Split(string(decoded), "|")
-	if len(parts) != 4 || parts[0] != cursorVersion || parts[1] != string(expectedSort) {
-		return "", sql.NullInt64{}, ErrInvalidCursor
+	if len(parts) != 5 || parts[0] != cursorVersion || parts[1] != string(expectedSort) {
+		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	pubID := parts[3]
+	pubID = parts[4]
 	if !publicid.IsValid(pubID) {
-		return "", sql.NullInt64{}, ErrInvalidCursor
+		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 
-	intStr := parts[2]
+	tierStr := parts[2]
+	if expectedSort == SortByRelevance {
+		tier, parseErr := strconv.ParseInt(tierStr, 10, 64)
+		if parseErr != nil || tier < 0 || tier > maxKanjiMatchTier {
+			return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		cursorTier = sql.NullInt64{Int64: tier, Valid: true}
+	} else if tierStr != "" {
+		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+	}
+
+	intStr := parts[3]
 	switch expectedSort {
 	case SortByID:
 		if intStr != "" {
-			return "", sql.NullInt64{}, ErrInvalidCursor
+			return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 		}
-		return pubID, sql.NullInt64{}, nil
+		return pubID, cursorTier, sql.NullInt64{}, nil
 	case SortByStrokes:
 		v, parseErr := strconv.ParseInt(intStr, 10, 64)
 		if parseErr != nil || v < MinStrokeCount || v > MaxStrokeCount {
-			return "", sql.NullInt64{}, ErrInvalidCursor
+			return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 		}
-		return pubID, sql.NullInt64{Int64: v, Valid: true}, nil
+		return pubID, cursorTier, sql.NullInt64{Int64: v, Valid: true}, nil
 	case SortByJLPT:
 		if intStr == "" {
-			return pubID, sql.NullInt64{}, nil
+			return pubID, cursorTier, sql.NullInt64{}, nil
 		}
 		v, parseErr := strconv.ParseInt(intStr, 10, 64)
 		if parseErr != nil || v < MinJLPTLevel || v > MaxJLPTLevel {
-			return "", sql.NullInt64{}, ErrInvalidCursor
+			return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 		}
-		return pubID, sql.NullInt64{Int64: v, Valid: true}, nil
-	case SortByFrequency:
+		return pubID, cursorTier, sql.NullInt64{Int64: v, Valid: true}, nil
+	case SortByFrequency, SortByRelevance:
 		if intStr == "" {
-			return pubID, sql.NullInt64{}, nil
+			return pubID, cursorTier, sql.NullInt64{}, nil
 		}
 		v, parseErr := strconv.ParseInt(intStr, 10, 64)
 		if parseErr != nil || v < MinFrequencyRank {
-			return "", sql.NullInt64{}, ErrInvalidCursor
+			return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 		}
-		return pubID, sql.NullInt64{Int64: v, Valid: true}, nil
+		return pubID, cursorTier, sql.NullInt64{Int64: v, Valid: true}, nil
 	default:
-		return "", sql.NullInt64{}, ErrInvalidCursor
+		return "", sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
 }
 

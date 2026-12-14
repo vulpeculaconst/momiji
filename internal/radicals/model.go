@@ -74,6 +74,26 @@ func (p Position) IsValid() bool {
 	}
 }
 
+// SortBy defines the ordering for radical list queries.
+type SortBy string
+
+const (
+	SortByRelevance SortBy = "relevance"
+	SortByKangxi    SortBy = "kangxi"
+	SortByStrokes   SortBy = "strokes"
+	SortByID        SortBy = "id"
+)
+
+// IsValid reports whether s is a supported radical list sort order.
+func (s SortBy) IsValid() bool {
+	switch s {
+	case SortByRelevance, SortByKangxi, SortByStrokes, SortByID:
+		return true
+	default:
+		return false
+	}
+}
+
 var (
 	// ErrNotFound indicates the target radical does not exist.
 	ErrNotFound = errors.New("radicals: radical not found")
@@ -197,6 +217,7 @@ type ListFilter struct {
 	CanonicalRadicalID *string
 	TagKey             *string
 	TagValue           *string
+	Sort               SortBy
 	Limit              int
 	Cursor             string
 }

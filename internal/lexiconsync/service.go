@@ -15,6 +15,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/search"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -507,17 +508,22 @@ func (s *Service) syncCanonicalRadicals(
 		}
 		created = 0
 		updated = 0
+		syncedIDs := make([]int64, 0, len(canonicals))
 
 		for _, rad := range canonicals {
 			wasCreated, err := upsertRadical(ctx, q, rad, sql.NullInt64{}, slugMap, mergeMode)
 			if err != nil {
 				return err
 			}
+			syncedIDs = append(syncedIDs, slugMap[rad.Slug])
 			if wasCreated {
 				created++
 			} else {
 				updated++
 			}
+		}
+		if err := search.SyncRadicalFTSBatch(ctx, q, syncedIDs); err != nil {
+			return fmt.Errorf("sync canonical radicals fts: %w", err)
 		}
 		return nil
 	})
@@ -546,6 +552,7 @@ func (s *Service) syncVariantRadicals(
 		}
 		created = 0
 		updated = 0
+		syncedIDs := make([]int64, 0, len(variants))
 
 		for _, rad := range variants {
 			canonID, ok := txSlugMap[rad.CanonicalSlug]
@@ -556,6 +563,7 @@ func (s *Service) syncVariantRadicals(
 			if err != nil {
 				return err
 			}
+			syncedIDs = append(syncedIDs, txSlugMap[rad.Slug])
 			if wasCreated {
 				created++
 			} else {
@@ -563,6 +571,9 @@ func (s *Service) syncVariantRadicals(
 			}
 		}
 		maps.Copy(slugMap, txSlugMap)
+		if err := search.SyncRadicalFTSBatch(ctx, q, syncedIDs); err != nil {
+			return fmt.Errorf("sync variant radicals fts: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -747,6 +758,7 @@ func (s *Service) syncKanjiBatches(
 			batchUpdated = 0
 			batchLinked = 0
 			clear(batchNewIDs)
+			syncedIDs := make([]int64, 0, len(batch))
 
 			for _, pk := range batch {
 				wasCreated, linked, err := upsertKanji(
@@ -763,12 +775,20 @@ func (s *Service) syncKanjiBatches(
 				if err != nil {
 					return err
 				}
+				if id, ok := batchNewIDs[pk.Character]; ok {
+					syncedIDs = append(syncedIDs, id)
+				} else if id, ok := kanjiIDByChar[pk.Character]; ok {
+					syncedIDs = append(syncedIDs, id)
+				}
 				if wasCreated {
 					batchCreated++
 				} else {
 					batchUpdated++
 				}
 				batchLinked += linked
+			}
+			if err := search.SyncKanjiFTSBatch(ctx, q, syncedIDs); err != nil {
+				return fmt.Errorf("sync kanji batch fts: %w", err)
 			}
 			return nil
 		})

@@ -6449,7 +6449,7 @@ export interface operations {
                 /** @description Filter by tag value */
                 tagValue?: string;
                 /** @description Sort order */
-                sort?: "id" | "strokes" | "jlpt" | "frequency";
+                sort?: "relevance" | "frequency" | "strokes" | "jlpt" | "id";
                 /** @description Maximum items per page */
                 limit?: number;
                 /** @description Opaque keyset pagination cursor */
@@ -8024,6 +8024,8 @@ export interface operations {
                 tagKey?: string;
                 /** @description Filter by metadata tag value */
                 tagValue?: string;
+                /** @description Sort order */
+                sort?: "relevance" | "kangxi" | "strokes" | "id";
                 /** @description Maximum items per page (1-100) */
                 limit?: number;
                 /** @description Opaque pagination cursor from a previous list response */

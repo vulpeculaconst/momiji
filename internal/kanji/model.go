@@ -200,16 +200,17 @@ func (rt ReadingType) IsValid() bool {
 type SortBy string
 
 const (
-	SortByID        SortBy = "id"
+	SortByRelevance SortBy = "relevance"
+	SortByFrequency SortBy = "frequency"
 	SortByStrokes   SortBy = "strokes"
 	SortByJLPT      SortBy = "jlpt"
-	SortByFrequency SortBy = "frequency"
+	SortByID        SortBy = "id"
 )
 
 // IsValid reports whether s is a supported kanji list sort order.
 func (s SortBy) IsValid() bool {
 	switch s {
-	case SortByID, SortByStrokes, SortByJLPT, SortByFrequency:
+	case SortByRelevance, SortByFrequency, SortByStrokes, SortByJLPT, SortByID:
 		return true
 	default:
 		return false

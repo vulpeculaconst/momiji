@@ -6349,13 +6349,13 @@ paths:
           in: query
           name: sort
           schema:
-            default: id
             description: Sort order
             enum:
-              - id
+              - relevance
+              - frequency
               - strokes
               - jlpt
-              - frequency
+              - id
             type: string
         - description: Maximum items per page
           explode: false
@@ -7693,6 +7693,18 @@ paths:
           name: tagValue
           schema:
             description: Filter by metadata tag value
+            type: string
+        - description: Sort order
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Sort order
+            enum:
+              - relevance
+              - kangxi
+              - strokes
+              - id
             type: string
         - description: Maximum items per page (1-100)
           explode: false

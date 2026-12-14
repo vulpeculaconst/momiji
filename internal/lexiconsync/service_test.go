@@ -24,6 +24,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/search"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -906,5 +907,109 @@ func TestService_ContextCancellation(t *testing.T) {
 	}
 	if run.Status != pkgjobs.StatusCanceled {
 		t.Fatalf("run.Status = %q, want canceled", run.Status)
+	}
+}
+
+func TestService_IndexesSyncedKanjiAndRadicalsInFTS(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	svc := NewService(
+		database,
+		runner,
+		SourceConfig{SourceDir: "/unused"},
+		staticLoader{
+			kanjidic: []byte(syncSampleKANJIDIC2XML),
+			kradfile: []byte(syncSampleKRADFILE),
+		},
+		nil,
+	)
+
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:     ScopeStandard,
+		MergeMode: MergeModeMerge,
+	}); err != nil {
+		t.Fatalf("RunSync: %v", err)
+	}
+
+	rq := database.ReadQueries()
+
+	kanjiCount, err := rq.CountKanjiTotal(ctx)
+	if err != nil {
+		t.Fatalf("CountKanjiTotal: %v", err)
+	}
+	kanjiFTSCount, err := rq.CountKanjiFTS(ctx)
+	if err != nil {
+		t.Fatalf("CountKanjiFTS: %v", err)
+	}
+	if kanjiCount != kanjiFTSCount || kanjiFTSCount != 4 {
+		t.Fatalf("kanji FTS count = %d, total = %d, want both 4", kanjiFTSCount, kanjiCount)
+	}
+
+	radCount, err := rq.CountRadicalsTotal(ctx)
+	if err != nil {
+		t.Fatalf("CountRadicalsTotal: %v", err)
+	}
+	radFTSCount, err := rq.CountRadicalsFTS(ctx)
+	if err != nil {
+		t.Fatalf("CountRadicalsFTS: %v", err)
+	}
+	if radCount != radFTSCount || radFTSCount < 240 {
+		t.Fatalf("radicals FTS count = %d, total = %d, want match >= 240", radFTSCount, radCount)
+	}
+
+	// Verify synced kanji are immediately searchable via romaji (e.g., "yasumu" -> 休, "mizu" -> 水).
+	for _, tc := range []struct {
+		query    string
+		wantChar string
+	}{
+		{"yasumu", "休"},
+		{"mizu", "水"},
+	} {
+		compiled := search.CompileKanjiQuery(tc.query)
+		if compiled.Impossible || compiled.FTSQuery == "" {
+			t.Fatalf("CompileKanjiQuery(%q) invalid: %+v", tc.query, compiled)
+		}
+		rows, err := rq.SearchKanji(ctx, sqlcgen.SearchKanjiParams{
+			Limit:         10,
+			SortBy:        "relevance",
+			ExactText:     compiled.ExactText,
+			ExactLower:    compiled.ExactLower,
+			ExactOnKana:   compiled.ExactOnKana,
+			ExactKunKana:  compiled.ExactKunKana,
+			PrefixLower:   compiled.PrefixLower,
+			PrefixOnKana:  compiled.PrefixOnKana,
+			PrefixKunKana: compiled.PrefixKunKana,
+			FtsQuery:      compiled.FTSQuery,
+		})
+		if err != nil {
+			t.Fatalf("SearchKanji(%q): %v", tc.query, err)
+		}
+		if len(rows) == 0 || rows[0].Character != tc.wantChar {
+			t.Fatalf("SearchKanji(%q) = %+v, want top hit %q", tc.query, rows, tc.wantChar)
+		}
+	}
+
+	// Verify synced radicals are immediately searchable via romaji ("sanzui" -> water-left / 氵).
+	radCompiled := search.CompileRadicalQuery("sanzui")
+	if radCompiled.Impossible || radCompiled.FTSQuery == "" {
+		t.Fatalf("CompileRadicalQuery(sanzui) invalid: %+v", radCompiled)
+	}
+	radRows, err := rq.SearchRadicals(ctx, sqlcgen.SearchRadicalsParams{
+		Limit:         10,
+		SortBy:        "relevance",
+		ExactText:     radCompiled.ExactText,
+		ExactLower:    radCompiled.ExactLower,
+		ExactKunKana:  radCompiled.ExactKunKana,
+		PrefixLower:   radCompiled.PrefixLower,
+		PrefixKunKana: radCompiled.PrefixKunKana,
+		FtsQuery:      radCompiled.FTSQuery,
+	})
+	if err != nil {
+		t.Fatalf("SearchRadicals(sanzui): %v", err)
+	}
+	if len(radRows) == 0 || radRows[0].Slug != "water-left" {
+		t.Fatalf("SearchRadicals(sanzui) = %+v, want water-left", radRows)
 	}
 }

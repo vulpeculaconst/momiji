@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,14 +18,16 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
 const (
-	lexiconKindRadical = "radical"
-	lexiconKindKanji   = "kanji"
-	cursorPrefixV1     = "v1:"
-	maxPublicIDRetries = 3
+	lexiconKindRadical  = "radical"
+	lexiconKindKanji    = "kanji"
+	cursorVersionV2     = "v2"
+	maxRadicalMatchTier = 3
+	maxPublicIDRetries  = 3
 )
 
 // Service encapsulates radical domain validation, locale resolution, cursor
@@ -54,6 +57,7 @@ type radicalRow struct {
 	CanonicalRadicalPublicID sql.NullString
 	StrokeCount              int64
 	JapaneseName             string
+	MatchTier                sql.NullInt64
 }
 
 // List returns a cursor-paginated list of radicals matching filter, batch-loading
@@ -62,9 +66,49 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
 		return ListResult{}, err
 	}
-	locale, limit, cursorPublicID, err := validateListFilter(filter)
+	locale, limit, err := validateListFilter(filter)
 	if err != nil {
 		return ListResult{}, err
+	}
+
+	var compiled search.CompiledRadicalQuery
+	if trimmedQ := normalizeNFC(filter.Q); trimmedQ != "" {
+		compiled = search.CompileRadicalQuery(trimmedQ)
+	}
+	resolvedSort := resolveRadicalSort(filter.Sort, compiled.FTSQuery != "")
+
+	var (
+		cursorPublicID sql.NullString
+		cursorTier     sql.NullInt64
+		cursorInt1     sql.NullInt64
+		cursorInt2     sql.NullInt64
+	)
+	if trimmedCursor := strings.TrimSpace(filter.Cursor); trimmedCursor != "" {
+		pubID, tier, int1, int2, cursorErr := decodeCursor(trimmedCursor, resolvedSort)
+		if cursorErr != nil {
+			return ListResult{}, cursorErr
+		}
+		cursorPublicID = sql.NullString{String: pubID, Valid: true}
+		cursorTier = tier
+		cursorInt1 = int1
+		cursorInt2 = int2
+	}
+
+	if compiled.Impossible {
+		return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+	}
+
+	kangxiNumParam, kangxiOK := intersectIntFilter(filter.KangxiNumber, compiled.KangxiNumber)
+	if !kangxiOK {
+		return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+	}
+	strokesParam, strokesOK := intersectIntFilter(filter.Strokes, compiled.StrokeCount)
+	if !strokesOK {
+		return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+	}
+	posParam, posOK := intersectPositionFilter(filter.Position, compiled.Position)
+	if !posOK {
+		return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
 	}
 
 	q := s.db.ReadQueries()
@@ -81,16 +125,9 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		canonicalID = sql.NullInt64{Int64: canonRow.ID, Valid: true}
 	}
 
-	qParam := nullTrimmedString(filter.Q)
-	kangxiNumParam := nullIntPtr(filter.KangxiNumber)
 	var kangxiOnlyParam sql.NullInt64
 	if filter.KangxiOnly {
 		kangxiOnlyParam = sql.NullInt64{Int64: 1, Valid: true}
-	}
-	strokesParam := nullIntPtr(filter.Strokes)
-	var posParam sql.NullString
-	if filter.Position != nil && *filter.Position != "" {
-		posParam = sql.NullString{String: string(*filter.Position), Valid: true}
 	}
 	var tagKeyParam sql.NullString
 	if filter.TagKey != nil {
@@ -103,39 +140,88 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		tagValueParam = sql.NullString{String: normalizeNFC(*filter.TagValue), Valid: true}
 	}
 
-	total, err := q.CountRadicals(ctx, sqlcgen.CountRadicalsParams{
-		Q:                  qParam,
-		KangxiNumber:       kangxiNumParam,
-		KangxiOnly:         kangxiOnlyParam,
-		StrokeCount:        strokesParam,
-		Position:           posParam,
-		CanonicalRadicalID: canonicalID,
-		TagKey:             tagKeyParam,
-		TagValue:           tagValueParam,
-	})
-	if err != nil {
-		return ListResult{}, fmt.Errorf("count radicals: %w", err)
-	}
+	var (
+		total int64
+		rows  []radicalRow
+	)
+	if compiled.FTSQuery != "" {
+		total, err = q.CountSearchRadicals(ctx, sqlcgen.CountSearchRadicalsParams{
+			FtsQuery:           compiled.FTSQuery,
+			KangxiNumber:       kangxiNumParam,
+			KangxiOnly:         kangxiOnlyParam,
+			StrokeCount:        strokesParam,
+			Position:           posParam,
+			CanonicalRadicalID: canonicalID,
+			TagKey:             tagKeyParam,
+			TagValue:           tagValueParam,
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("count search radicals: %w", err)
+		}
+		if total == 0 {
+			return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+		}
 
-	var cursorParam sql.NullString
-	if cursorPublicID != "" {
-		cursorParam = sql.NullString{String: cursorPublicID, Valid: true}
-	}
+		searchRows, searchErr := q.SearchRadicals(ctx, sqlcgen.SearchRadicalsParams{
+			CursorPublicID:     cursorPublicID,
+			CursorTier:         cursorTier,
+			CursorInt:          cursorInt1,
+			CursorInt2:         cursorInt2,
+			Limit:              int64(limit + 1),
+			SortBy:             string(resolvedSort),
+			ExactText:          compiled.ExactText,
+			ExactLower:         compiled.ExactLower,
+			ExactKunKana:       compiled.ExactKunKana,
+			PrefixLower:        compiled.PrefixLower,
+			PrefixKunKana:      compiled.PrefixKunKana,
+			FtsQuery:           compiled.FTSQuery,
+			KangxiNumber:       kangxiNumParam,
+			KangxiOnly:         kangxiOnlyParam,
+			StrokeCount:        strokesParam,
+			Position:           posParam,
+			CanonicalRadicalID: canonicalID,
+			TagKey:             tagKeyParam,
+			TagValue:           tagValueParam,
+		})
+		if searchErr != nil {
+			return ListResult{}, fmt.Errorf("search radicals: %w", searchErr)
+		}
+		rows = radicalRowsFromSearch(searchRows)
+	} else {
+		total, err = q.CountRadicals(ctx, sqlcgen.CountRadicalsParams{
+			KangxiNumber:       kangxiNumParam,
+			KangxiOnly:         kangxiOnlyParam,
+			StrokeCount:        strokesParam,
+			Position:           posParam,
+			CanonicalRadicalID: canonicalID,
+			TagKey:             tagKeyParam,
+			TagValue:           tagValueParam,
+		})
+		if err != nil {
+			return ListResult{}, fmt.Errorf("count radicals: %w", err)
+		}
+		if total == 0 {
+			return ListResult{Items: []RadicalSummary{}, Total: 0}, nil
+		}
 
-	rows, err := q.ListRadicals(ctx, sqlcgen.ListRadicalsParams{
-		Q:                  qParam,
-		KangxiNumber:       kangxiNumParam,
-		KangxiOnly:         kangxiOnlyParam,
-		StrokeCount:        strokesParam,
-		Position:           posParam,
-		CanonicalRadicalID: canonicalID,
-		TagKey:             tagKeyParam,
-		TagValue:           tagValueParam,
-		CursorPublicID:     cursorParam,
-		Limit:              int64(limit + 1),
-	})
-	if err != nil {
-		return ListResult{}, fmt.Errorf("list radicals: %w", err)
+		sortedRows, listErr := q.ListRadicalsSorted(ctx, sqlcgen.ListRadicalsSortedParams{
+			KangxiNumber:       kangxiNumParam,
+			KangxiOnly:         kangxiOnlyParam,
+			StrokeCount:        strokesParam,
+			Position:           posParam,
+			CanonicalRadicalID: canonicalID,
+			TagKey:             tagKeyParam,
+			TagValue:           tagValueParam,
+			CursorPublicID:     cursorPublicID,
+			CursorInt:          cursorInt1,
+			CursorInt2:         cursorInt2,
+			Limit:              int64(limit + 1),
+			SortBy:             string(resolvedSort),
+		})
+		if listErr != nil {
+			return ListResult{}, fmt.Errorf("list radicals: %w", listErr)
+		}
+		rows = radicalRowsFromSorted(sortedRows)
 	}
 
 	hasMore := len(rows) > limit
@@ -225,7 +311,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	var nextCursor string
 	if hasMore {
-		nextCursor = encodeCursor(rows[len(rows)-1].PublicID)
+		nextCursor = encodeCursor(resolvedSort, rows[len(rows)-1])
 	}
 
 	return ListResult{
@@ -357,6 +443,10 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 			}); originErr != nil {
 				return fmt.Errorf("insert radical origin kanji: %w", originErr)
 			}
+		}
+
+		if ftsErr := search.SyncRadicalFTS(ctx, q, entry.ID); ftsErr != nil {
+			return fmt.Errorf("sync radical fts: %w", ftsErr)
 		}
 
 		row, getErr := q.GetRadicalByID(ctx, entry.ID)
@@ -534,6 +624,10 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 			return fmt.Errorf("touch radical updated_at: %w", touchErr)
 		}
 
+		if ftsErr := search.SyncRadicalFTS(ctx, q, existing.ID); ftsErr != nil {
+			return fmt.Errorf("sync radical fts: %w", ftsErr)
+		}
+
 		reloaded, reloadErr := q.GetRadicalByID(ctx, existing.ID)
 		if reloadErr != nil {
 			return fmt.Errorf("reload patched radical: %w", reloadErr)
@@ -563,6 +657,17 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID st
 	}
 
 	return s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		entry, lookupErr := q.GetLexiconEntryByPublicID(ctx, publicID)
+		if lookupErr != nil {
+			if errors.Is(lookupErr, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lookup radical for delete: %w", lookupErr)
+		}
+		if entry.Kind != lexiconKindRadical {
+			return ErrNotFound
+		}
+
 		rows, err := q.DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
 			PublicID: publicID,
 			Kind:     lexiconKindRadical,
@@ -575,6 +680,9 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID st
 		}
 		if rows == 0 {
 			return ErrNotFound
+		}
+		if ftsErr := search.DeleteRadicalFTS(ctx, q, entry.ID); ftsErr != nil {
+			return fmt.Errorf("delete radical fts: %w", ftsErr)
 		}
 		return nil
 	})
@@ -1039,16 +1147,8 @@ func validatePatchInput(input PatchInput) (normalizedPatch, error) {
 	return out, nil
 }
 
-func validateListFilter(filter ListFilter) (locale string, limit int, cursorPublicID string, err error) {
+func validateListFilter(filter ListFilter) (locale string, limit int, err error) {
 	var issues []ValidationIssue
-
-	if filter.Cursor != "" {
-		pid, cursorErr := decodeCursor(filter.Cursor)
-		if cursorErr != nil {
-			return "", 0, "", ErrInvalidCursor
-		}
-		cursorPublicID = pid
-	}
 
 	loc, locIssue := validateLocale(filter.Locale)
 	if locIssue != nil {
@@ -1069,6 +1169,10 @@ func validateListFilter(filter ListFilter) (locale string, limit int, cursorPubl
 
 	if !utf8.ValidString(filter.Q) {
 		issues = append(issues, ValidationIssue{Field: "q", Code: "radical.query.invalid_utf8"})
+	}
+
+	if filter.Sort != "" && !filter.Sort.IsValid() {
+		issues = append(issues, ValidationIssue{Field: "sort", Code: "radical.sort.invalid"})
 	}
 
 	if filter.KangxiNumber != nil && (*filter.KangxiNumber < MinKangxiNumber || *filter.KangxiNumber > MaxKangxiNumber) {
@@ -1126,9 +1230,9 @@ func validateListFilter(filter ListFilter) (locale string, limit int, cursorPubl
 	}
 
 	if len(issues) > 0 {
-		return "", 0, "", &ValidationError{Issues: issues}
+		return "", 0, &ValidationError{Issues: issues}
 	}
-	return locale, limit, cursorPublicID, nil
+	return locale, limit, nil
 }
 
 func validateLocale(raw string) (string, *ValidationIssue) {
@@ -1417,20 +1521,165 @@ func resolveTranslation(byLocale map[string]Translation, requested string) (reso
 	return requested, "", ""
 }
 
-func encodeCursor(publicID string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(cursorPrefixV1 + publicID))
+func resolveRadicalSort(requested SortBy, hasFTS bool) SortBy {
+	if requested == "" {
+		if hasFTS {
+			return SortByRelevance
+		}
+		return SortByKangxi
+	}
+	if requested == SortByRelevance && !hasFTS {
+		return SortByKangxi
+	}
+	return requested
 }
 
-func decodeCursor(raw string) (string, error) {
+func intersectIntFilter(explicit, compiled *int) (sql.NullInt64, bool) {
+	if explicit != nil && compiled != nil && *explicit != *compiled {
+		return sql.NullInt64{}, false
+	}
+	if explicit != nil {
+		return sql.NullInt64{Int64: int64(*explicit), Valid: true}, true
+	}
+	if compiled != nil {
+		return sql.NullInt64{Int64: int64(*compiled), Valid: true}, true
+	}
+	return sql.NullInt64{}, true
+}
+
+func intersectPositionFilter(explicit *Position, compiled *string) (sql.NullString, bool) {
+	var exp string
+	if explicit != nil && *explicit != "" {
+		exp = string(*explicit)
+	}
+	if exp != "" && compiled != nil && exp != *compiled {
+		return sql.NullString{}, false
+	}
+	if exp != "" {
+		return sql.NullString{String: exp, Valid: true}, true
+	}
+	if compiled != nil {
+		return sql.NullString{String: *compiled, Valid: true}, true
+	}
+	return sql.NullString{}, true
+}
+
+func radicalRowsFromSorted(in []sqlcgen.ListRadicalsSortedRow) []radicalRow {
+	out := make([]radicalRow, len(in))
+	for i, r := range in {
+		out[i] = radicalRow{
+			ID:                       r.ID,
+			PublicID:                 r.PublicID,
+			CreatedAt:                r.CreatedAt,
+			UpdatedAt:                r.UpdatedAt,
+			Slug:                     r.Slug,
+			Character:                r.Character,
+			KangxiNumber:             r.KangxiNumber,
+			CanonicalRadicalID:       r.CanonicalRadicalID,
+			CanonicalRadicalPublicID: r.CanonicalRadicalPublicID,
+			StrokeCount:              r.StrokeCount,
+			JapaneseName:             r.JapaneseName,
+		}
+	}
+	return out
+}
+
+func radicalRowsFromSearch(in []sqlcgen.SearchRadicalsRow) []radicalRow {
+	out := make([]radicalRow, len(in))
+	for i, r := range in {
+		out[i] = radicalRow{
+			ID:                       r.ID,
+			PublicID:                 r.PublicID,
+			CreatedAt:                r.CreatedAt,
+			UpdatedAt:                r.UpdatedAt,
+			Slug:                     r.Slug,
+			Character:                r.Character,
+			KangxiNumber:             r.KangxiNumber,
+			CanonicalRadicalID:       r.CanonicalRadicalID,
+			CanonicalRadicalPublicID: r.CanonicalRadicalPublicID,
+			StrokeCount:              r.StrokeCount,
+			JapaneseName:             r.JapaneseName,
+			MatchTier:                sql.NullInt64{Int64: r.MatchTier, Valid: true},
+		}
+	}
+	return out
+}
+
+func encodeCursor(sortBy SortBy, row radicalRow) string {
+	var tierPart, int1Part, int2Part string
+	if sortBy == SortByRelevance && row.MatchTier.Valid {
+		tierPart = strconv.FormatInt(row.MatchTier.Int64, 10)
+	}
+	switch sortBy {
+	case SortByRelevance, SortByKangxi:
+		if row.KangxiNumber.Valid {
+			int1Part = strconv.FormatInt(row.KangxiNumber.Int64, 10)
+		}
+		int2Part = strconv.FormatInt(row.StrokeCount, 10)
+	case SortByStrokes:
+		int1Part = strconv.FormatInt(row.StrokeCount, 10)
+	case SortByID:
+	}
+	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s", cursorVersionV2, sortBy, tierPart, int1Part, int2Part, row.PublicID)
+	return base64.RawURLEncoding.EncodeToString([]byte(payload))
+}
+
+func decodeCursor(raw string, expectedSort SortBy) (pubID string, tier, int1, int2 sql.NullInt64, err error) {
 	decoded, err := base64.RawURLEncoding.Strict().DecodeString(raw)
 	if err != nil {
-		return "", ErrInvalidCursor
+		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
-	pid, ok := strings.CutPrefix(string(decoded), cursorPrefixV1)
-	if !ok || !publicid.IsValid(pid) {
-		return "", ErrInvalidCursor
+	parts := strings.Split(string(decoded), "|")
+	if len(parts) != 6 || parts[0] != cursorVersionV2 || parts[1] != string(expectedSort) {
+		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
 	}
-	return pid, nil
+	pubID = parts[5]
+	if !publicid.IsValid(pubID) {
+		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+	}
+
+	tierStr, int1Str, int2Str := parts[2], parts[3], parts[4]
+	if expectedSort == SortByRelevance {
+		t, parseErr := strconv.ParseInt(tierStr, 10, 64)
+		if parseErr != nil || t < 0 || t > maxRadicalMatchTier {
+			return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		tier = sql.NullInt64{Int64: t, Valid: true}
+	} else if tierStr != "" {
+		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+	}
+
+	switch expectedSort {
+	case SortByID:
+		if int1Str != "" || int2Str != "" {
+			return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		return pubID, tier, sql.NullInt64{}, sql.NullInt64{}, nil
+	case SortByStrokes:
+		if int2Str != "" {
+			return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		strokes, parseErr := strconv.ParseInt(int1Str, 10, 64)
+		if parseErr != nil || strokes < MinStrokeCount || strokes > MaxStrokeCount {
+			return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		return pubID, tier, sql.NullInt64{Int64: strokes, Valid: true}, sql.NullInt64{}, nil
+	case SortByKangxi, SortByRelevance:
+		if int1Str != "" {
+			kangxi, parseErr := strconv.ParseInt(int1Str, 10, 64)
+			if parseErr != nil || kangxi < MinKangxiNumber || kangxi > MaxKangxiNumber {
+				return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+			}
+			int1 = sql.NullInt64{Int64: kangxi, Valid: true}
+		}
+		strokes, parseErr := strconv.ParseInt(int2Str, 10, 64)
+		if parseErr != nil || strokes < MinStrokeCount || strokes > MaxStrokeCount {
+			return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+		}
+		return pubID, tier, int1, sql.NullInt64{Int64: strokes, Valid: true}, nil
+	default:
+		return "", sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, ErrInvalidCursor
+	}
 }
 
 func classifyUniqueConflict(err error) error {
@@ -1475,21 +1724,6 @@ func radicalRowFromID(r sqlcgen.GetRadicalByIDRow) radicalRow {
 
 func normalizeNFC(s string) string {
 	return norm.NFC.String(strings.TrimSpace(s))
-}
-
-func nullTrimmedString(s string) sql.NullString {
-	trimmed := normalizeNFC(s)
-	if trimmed == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: trimmed, Valid: true}
-}
-
-func nullIntPtr(v *int) sql.NullInt64 {
-	if v == nil {
-		return sql.NullInt64{}
-	}
-	return sql.NullInt64{Int64: int64(*v), Valid: true}
 }
 
 func nullStringToPtr(ns sql.NullString) *string {
