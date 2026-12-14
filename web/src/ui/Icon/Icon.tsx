@@ -6,9 +6,11 @@ import ArrowLeftIcon from "../../icons/arrow-left.svg?react";
 import ArrowRightIcon from "../../icons/arrow-right.svg?react";
 import ArrowUpNarrowWideIcon from "../../icons/arrow-up-narrow-wide.svg?react";
 import BookOpenIcon from "../../icons/book-open.svg?react";
+import BookWahonIcon from "../../icons/book-wahon.svg?react";
 import BookmarkHankoIcon from "../../icons/bookmark-hanko.svg?react";
 import BookmarkHankoEmptyIcon from "../../icons/bookmark-hanko-empty.svg?react";
 import BookmarkHankoStampedIcon from "../../icons/bookmark-hanko-stamped.svg?react";
+import BookmarkShioriIcon from "../../icons/bookmark-shiori.svg?react";
 import BookmarkShubunIcon from "../../icons/bookmark-shubun.svg?react";
 import CheckIcon from "../../icons/check.svg?react";
 import ChevronDownIcon from "../../icons/chevron-down.svg?react";
@@ -65,9 +67,11 @@ const ICONS = {
   "arrow-left": ArrowLeftIcon,
   "arrow-right": ArrowRightIcon,
   "book-open": BookOpenIcon,
+  "book-wahon": BookWahonIcon,
   "bookmark-hanko": BookmarkHankoIcon,
   "bookmark-hanko-empty": BookmarkHankoEmptyIcon,
   "bookmark-hanko-stamped": BookmarkHankoStampedIcon,
+  "bookmark-shiori": BookmarkShioriIcon,
   "bookmark-shubun": BookmarkShubunIcon,
   check: CheckIcon,
   "chevron-down": ChevronDownIcon,

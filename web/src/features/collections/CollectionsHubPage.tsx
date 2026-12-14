@@ -59,9 +59,9 @@ const HUB_TABS: readonly CollectionScope[] = [
 
 const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
   accessible: "layers",
-  mine: "book-open",
+  mine: "book-wahon",
   shared: "users",
-  subscribed: "bookmark-hanko",
+  subscribed: "bookmark-shiori",
   published: "globe",
 };
 

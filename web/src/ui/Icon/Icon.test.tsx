@@ -12,15 +12,25 @@ describe("Icon", () => {
     const { container } = render(
       <>
         <Icon name="search" className="icon-sm" />
+        <Icon name="book-wahon" className="icon-sm" />
+        <Icon name="bookmark-shiori" className="icon-sm" />
         <Icon name="bookmark-hanko-empty" label="No bookmarks" />
       </>,
     );
 
     const svgs = container.querySelectorAll("svg");
-    expect(svgs).toHaveLength(2);
+    expect(svgs).toHaveLength(4);
     expect(svgs[0]).toHaveAttribute("aria-hidden", "true");
     expect(svgs[0]).not.toHaveAttribute("role");
     expect(svgs[0]).toHaveClass("icon-sm");
+
+    expect(svgs[1]).toHaveAttribute("aria-hidden", "true");
+    expect(svgs[1]).toHaveAttribute("viewBox", "0 0 24 24");
+    expect(svgs[1]).toHaveClass("icon-sm");
+
+    expect(svgs[2]).toHaveAttribute("aria-hidden", "true");
+    expect(svgs[2]).toHaveAttribute("viewBox", "0 0 24 24");
+    expect(svgs[2]).toHaveClass("icon-sm");
 
     const labeled = screen.getByRole("img", { name: "No bookmarks" });
     expect(labeled).toHaveAttribute("viewBox", "0 0 80 80");
