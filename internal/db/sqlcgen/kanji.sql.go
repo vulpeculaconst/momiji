@@ -82,7 +82,10 @@ WHERE
     )
     AND (
         CAST(?6 AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(?6 AS INTEGER)
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(?6 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(?7 AS INTEGER) IS NULL
@@ -118,7 +121,7 @@ type CountKanjiParams struct {
 	RadicalID       sql.NullInt64
 	ComponentID     sql.NullInt64
 	PhoneticID      sql.NullInt64
-	JlptLevel       sql.NullInt64
+	JlptMask        sql.NullInt64
 	JoyoGrade       sql.NullInt64
 	MinStrokes      sql.NullInt64
 	MaxStrokes      sql.NullInt64
@@ -134,7 +137,7 @@ func (q *Queries) CountKanji(ctx context.Context, arg CountKanjiParams) (int64, 
 		arg.RadicalID,
 		arg.ComponentID,
 		arg.PhoneticID,
-		arg.JlptLevel,
+		arg.JlptMask,
 		arg.JoyoGrade,
 		arg.MinStrokes,
 		arg.MaxStrokes,
@@ -213,7 +216,10 @@ WHERE
     )
     AND (
         CAST(?6 AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(?6 AS INTEGER)
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(?6 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(?7 AS INTEGER) IS NULL
@@ -249,7 +255,7 @@ type CountSearchKanjiParams struct {
 	RadicalID       sql.NullInt64
 	ComponentID     sql.NullInt64
 	PhoneticID      sql.NullInt64
-	JlptLevel       sql.NullInt64
+	JlptMask        sql.NullInt64
 	JoyoGrade       sql.NullInt64
 	MinStrokes      sql.NullInt64
 	MaxStrokes      sql.NullInt64
@@ -265,7 +271,7 @@ func (q *Queries) CountSearchKanji(ctx context.Context, arg CountSearchKanjiPara
 		arg.RadicalID,
 		arg.ComponentID,
 		arg.PhoneticID,
-		arg.JlptLevel,
+		arg.JlptMask,
 		arg.JoyoGrade,
 		arg.MinStrokes,
 		arg.MaxStrokes,
@@ -732,7 +738,10 @@ WHERE
     )
     AND (
         CAST(?6 AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(?6 AS INTEGER)
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(?6 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(?7 AS INTEGER) IS NULL
@@ -835,7 +844,7 @@ type ListKanjiParams struct {
 	RadicalID       sql.NullInt64
 	ComponentID     sql.NullInt64
 	PhoneticID      sql.NullInt64
-	JlptLevel       sql.NullInt64
+	JlptMask        sql.NullInt64
 	JoyoGrade       sql.NullInt64
 	MinStrokes      sql.NullInt64
 	MaxStrokes      sql.NullInt64
@@ -874,7 +883,7 @@ func (q *Queries) ListKanji(ctx context.Context, arg ListKanjiParams) ([]ListKan
 		arg.RadicalID,
 		arg.ComponentID,
 		arg.PhoneticID,
-		arg.JlptLevel,
+		arg.JlptMask,
 		arg.JoyoGrade,
 		arg.MinStrokes,
 		arg.MaxStrokes,
@@ -1497,7 +1506,10 @@ matched AS (
         )
         AND (
             CAST(?18 AS INTEGER) IS NULL
-            OR k.jlpt_level = CAST(?18 AS INTEGER)
+            OR (
+                k.jlpt_level IS NOT NULL
+                AND (CAST(?18 AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+            )
         )
         AND (
             CAST(?19 AS INTEGER) IS NULL
@@ -1659,7 +1671,7 @@ type SearchKanjiParams struct {
 	RadicalID       sql.NullInt64
 	ComponentID     sql.NullInt64
 	PhoneticID      sql.NullInt64
-	JlptLevel       sql.NullInt64
+	JlptMask        sql.NullInt64
 	JoyoGrade       sql.NullInt64
 	MinStrokes      sql.NullInt64
 	MaxStrokes      sql.NullInt64
@@ -1706,7 +1718,7 @@ func (q *Queries) SearchKanji(ctx context.Context, arg SearchKanjiParams) ([]Sea
 		arg.RadicalID,
 		arg.ComponentID,
 		arg.PhoneticID,
-		arg.JlptLevel,
+		arg.JlptMask,
 		arg.JoyoGrade,
 		arg.MinStrokes,
 		arg.MaxStrokes,

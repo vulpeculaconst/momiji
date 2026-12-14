@@ -1140,6 +1140,29 @@ func TestKanjiErrorsValidationAndOpenAPIContract(t *testing.T) {
 		t.Fatalf("expected OpenAPI 3.1 nullable type array in spec")
 	}
 
+	// Verify GET /api/v1/kanji jlpt query parameter emits exploded integer array with 1..5 item bounds.
+	listOp := api.OpenAPI().Paths["/api/v1/kanji"].Get
+	var jlptParamFound bool
+	for _, p := range listOp.Parameters {
+		if p.Name == "jlpt" && p.In == "query" {
+			jlptParamFound = true
+			if p.Explode == nil || !*p.Explode {
+				t.Fatalf("jlpt param Explode = %v, want true", p.Explode)
+			}
+			if p.Schema == nil || p.Schema.Type != "array" || p.Schema.Nullable || p.Schema.Items == nil {
+				t.Fatalf("jlpt param schema unexpected: %+v", p.Schema)
+			}
+			if p.Schema.Items.Type != "integer" ||
+				p.Schema.Items.Minimum == nil || *p.Schema.Items.Minimum != 1 ||
+				p.Schema.Items.Maximum == nil || *p.Schema.Items.Maximum != 5 {
+				t.Fatalf("jlpt param items schema unexpected: %+v", p.Schema.Items)
+			}
+		}
+	}
+	if !jlptParamFound {
+		t.Fatalf("expected jlpt query param on GET /api/v1/kanji")
+	}
+
 	// Ensure kWater is still reachable.
 	okRec := doJSON(t, handler, http.MethodGet, "/api/v1/kanji/"+kWater.ID, nil)
 	if okRec.Code != http.StatusOK {
@@ -1696,4 +1719,245 @@ func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
 	_ = kMoon
 	_ = kSun
 	_ = kEat
+}
+
+func TestKanjiMultiJLPTFilteringAndPagination(t *testing.T) {
+	handler, database := newKanjiTestServer(t)
+
+	fixtures := []map[string]any{
+		{
+			"character": "水", "strokeCount": 4, "jlptLevel": 5, "frequencyRank": 100,
+			"readings":     []map[string]any{{"type": "kun", "reading": "みず", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "海", "strokeCount": 9, "jlptLevel": 4, "frequencyRank": 150,
+			"readings":     []map[string]any{{"type": "kun", "reading": "うみ", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "林", "strokeCount": 8, "jlptLevel": 3, "frequencyRank": 180,
+			"readings":     []map[string]any{{"type": "kun", "reading": "はやし", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "木", "strokeCount": 4, "jlptLevel": 5, "frequencyRank": 200,
+			"readings":     []map[string]any{{"type": "kun", "reading": "き", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "湖", "strokeCount": 12, "jlptLevel": 2, "frequencyRank": 220,
+			"readings":     []map[string]any{{"type": "kun", "reading": "みずうみ", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "森", "strokeCount": 12, "jlptLevel": 4, "frequencyRank": 250,
+			"readings":     []map[string]any{{"type": "kun", "reading": "もり", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "火", "strokeCount": 4, "jlptLevel": 5, "frequencyRank": 300,
+			"readings":     []map[string]any{{"type": "kun", "reading": "ひ", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "曖", "strokeCount": 17, "frequencyRank": 400, // NULL JLPT
+			"readings":     []map[string]any{{"type": "on", "reading": "アイ", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+		{
+			"character": "響", "strokeCount": 20, "jlptLevel": 1, "frequencyRank": 500,
+			"readings":     []map[string]any{{"type": "on", "reading": "キョウ", "isPrimary": true}},
+			"translations": map[string]any{"en": map[string]any{"meanings": []map[string]any{{"text": "element", "isPrimary": true}}}},
+		},
+	}
+	for _, f := range fixtures {
+		_ = mustCreateKanji(t, handler, f)
+	}
+
+	// 1. Single, repeated multi, deduplicated repeated, FTS+multi, q-only multi, and intersections.
+	for _, tc := range []struct {
+		name      string
+		target    string
+		wantChars []string
+	}{
+		{
+			name:      "single jlpt=5",
+			target:    "/api/v1/kanji?jlpt=5",
+			wantChars: []string{"水", "木", "火"},
+		},
+		{
+			name:      "repeated multi jlpt=5&jlpt=4",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4",
+			wantChars: []string{"水", "海", "木", "森", "火"},
+		},
+		{
+			name:      "deduplicated repeated jlpt=5&jlpt=4&jlpt=5",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4&jlpt=5",
+			wantChars: []string{"水", "海", "木", "森", "火"},
+		},
+		{
+			name:      "multi jlpt in q without FTS",
+			target:    "/api/v1/kanji?q=" + url.QueryEscape("jlpt:n5 jlpt:n4"),
+			wantChars: []string{"水", "海", "木", "森", "火"},
+		},
+		{
+			name:      "multi jlpt in q with FTS text",
+			target:    "/api/v1/kanji?q=" + url.QueryEscape("element jlpt:n5 jlpt:n3"),
+			wantChars: []string{"水", "林", "木", "火"},
+		},
+		{
+			name:      "HTTP multi jlpt with FTS text",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4&q=element",
+			wantChars: []string{"水", "海", "木", "森", "火"},
+		},
+		{
+			name:      "intersection of HTTP multi jlpt and q multi jlpt",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4&q=" + url.QueryEscape("jlpt:n4 jlpt:n3"),
+			wantChars: []string{"海", "森"},
+		},
+		{
+			name:      "intersection with FTS text",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4&q=" + url.QueryEscape("element jlpt:n4 jlpt:n2"),
+			wantChars: []string{"海", "森"},
+		},
+		{
+			name:      "conflicting single jlpt=4 and q=jlpt:n5",
+			target:    "/api/v1/kanji?jlpt=4&q=" + url.QueryEscape("jlpt:n5"),
+			wantChars: []string{},
+		},
+		{
+			name:      "conflicting multi jlpt=5&jlpt=4 and q=jlpt:n1",
+			target:    "/api/v1/kanji?jlpt=5&jlpt=4&q=" + url.QueryEscape("jlpt:n1"),
+			wantChars: []string{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doJSON(t, handler, http.MethodGet, tc.target, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200; body=%s", tc.target, rec.Code, rec.Body.String())
+			}
+			var list kanji.KanjiListDTO
+			if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+				t.Fatalf("unmarshal list: %v", err)
+			}
+			if list.Total != len(tc.wantChars) {
+				t.Fatalf("GET %s total = %d, want %d (items=%v)", tc.target, list.Total, len(tc.wantChars), extractChars(list.Items))
+			}
+			if got := extractChars(list.Items); !slices.Equal(got, tc.wantChars) {
+				t.Fatalf("GET %s chars = %v, want %v", tc.target, got, tc.wantChars)
+			}
+		})
+	}
+
+	// 2. Cursor pagination with multi-JLPT across browse (sort=jlpt) and FTS (sort=relevance).
+	for _, tc := range []struct {
+		name      string
+		baseQuery string
+		wantTotal int
+		check     func(t *testing.T, items []kanji.KanjiListItemDTO)
+	}{
+		{
+			name:      "browse multi-jlpt sort=jlpt",
+			baseQuery: "/api/v1/kanji?jlpt=5&jlpt=4&sort=jlpt&limit=2",
+			wantTotal: 5,
+			check: func(t *testing.T, items []kanji.KanjiListItemDTO) {
+				t.Helper()
+				// First 3 items must be N5, next 2 items must be N4.
+				for i := range 3 {
+					if items[i].JLPTLevel == nil || *items[i].JLPTLevel != 5 {
+						t.Fatalf("items[%d] JLPTLevel = %v, want 5", i, items[i].JLPTLevel)
+					}
+				}
+				for i := 3; i < 5; i++ {
+					if items[i].JLPTLevel == nil || *items[i].JLPTLevel != 4 {
+						t.Fatalf("items[%d] JLPTLevel = %v, want 4", i, items[i].JLPTLevel)
+					}
+				}
+			},
+		},
+		{
+			name:      "fts multi-jlpt relevance pagination",
+			baseQuery: "/api/v1/kanji?jlpt=5&jlpt=3&q=element&limit=2",
+			wantTotal: 4,
+			check: func(t *testing.T, items []kanji.KanjiListItemDTO) {
+				t.Helper()
+				if got := extractChars(items); !slices.Equal(got, []string{"水", "林", "木", "火"}) {
+					t.Fatalf("fts multi-jlpt paged chars = %v, want [水 林 木 火]", got)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var all []kanji.KanjiListItemDTO
+			seen := map[string]bool{}
+			cursor := ""
+			for range 10 {
+				target := tc.baseQuery
+				if cursor != "" {
+					target += "&cursor=" + url.QueryEscape(cursor)
+				}
+				rec := doJSON(t, handler, http.MethodGet, target, nil)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("GET %s status = %d; body=%s", target, rec.Code, rec.Body.String())
+				}
+				var page kanji.KanjiListDTO
+				if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+					t.Fatalf("unmarshal page: %v", err)
+				}
+				if page.Total != tc.wantTotal {
+					t.Fatalf("GET %s total = %d, want %d", target, page.Total, tc.wantTotal)
+				}
+				for _, it := range page.Items {
+					if seen[it.ID] {
+						t.Fatalf("duplicate item %q across pages", it.ID)
+					}
+					seen[it.ID] = true
+					all = append(all, it)
+				}
+				if page.NextCursor == "" {
+					break
+				}
+				cursor = page.NextCursor
+			}
+			if len(all) != tc.wantTotal {
+				t.Fatalf("collected %d items, want %d", len(all), tc.wantTotal)
+			}
+			tc.check(t, all)
+		})
+	}
+
+	// 3. Invalid JLPT values rejected by Huma schema validation (422 validation.failed).
+	// Note: with explode:true, comma-separated ?jlpt=5,4 is also rejected as a non-integer.
+	for _, target := range []string{
+		"/api/v1/kanji?jlpt=0",
+		"/api/v1/kanji?jlpt=6",
+		"/api/v1/kanji?jlpt=5&jlpt=6",
+		"/api/v1/kanji?jlpt=5,4",
+		"/api/v1/kanji?jlpt=abc",
+	} {
+		rec := doJSON(t, handler, http.MethodGet, target, nil)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("GET %s status = %d, want 422; body=%s", target, rec.Code, rec.Body.String())
+		}
+		var errResp apiErrorResp
+		if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+			t.Fatalf("unmarshal error for %s: %v", target, err)
+		}
+		if errResp.Code != "validation.failed" {
+			t.Fatalf("GET %s code = %q, want validation.failed; body=%s", target, errResp.Code, rec.Body.String())
+		}
+	}
+
+	// 4. Service-layer bounds validation returns kanji.jlpt_level.out_of_range directly.
+	svc := kanji.NewService(database, true)
+	for _, bad := range [][]int{{0}, {6}, {5, 6}} {
+		_, err := svc.List(t.Context(), authz.Anonymous(), kanji.ListFilter{JLPTLevels: bad})
+		if err == nil {
+			t.Fatalf("svc.List(JLPTLevels=%v) unexpectedly succeeded", bad)
+		}
+		if !strings.Contains(err.Error(), "kanji.jlpt_level.out_of_range") {
+			t.Fatalf("svc.List(JLPTLevels=%v) err = %v, want kanji.jlpt_level.out_of_range", bad, err)
+		}
+	}
 }

@@ -1,6 +1,7 @@
 package kanji
 
 import (
+	"slices"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/server"
@@ -160,7 +161,7 @@ type ListKanjiInput struct {
 	RadicalID       string                       `query:"radicalId" doc:"Filter by Kangxi radical, direct component, or canonical radical (matches variants)"`
 	ComponentID     string                       `query:"componentId" doc:"Filter by direct component public ID (radical or kanji)"`
 	PhoneticID      string                       `query:"phoneticId" doc:"Filter by phonetic component public ID"`
-	JLPT            server.OptionalParam[int]    `query:"jlpt" minimum:"1" maximum:"5" doc:"Filter by JLPT level (1=N1 to 5=N5)"`
+	JLPT            []int                        `query:"jlpt,explode" minimum:"1" maximum:"5" nullable:"false" doc:"Filter by JLPT levels (1=N1 to 5=N5); repeat parameter for multiple levels"`
 	Grade           server.OptionalParam[int]    `query:"grade" minimum:"1" maximum:"8" doc:"Filter by Joyo school grade (1-8)"`
 	MinStrokes      server.OptionalParam[int]    `query:"minStrokes" minimum:"1" maximum:"64" doc:"Minimum stroke count"`
 	MaxStrokes      server.OptionalParam[int]    `query:"maxStrokes" minimum:"1" maximum:"64" doc:"Maximum stroke count"`
@@ -262,9 +263,8 @@ func toListFilter(in *ListKanjiInput) ListFilter {
 		Limit:       in.Limit,
 		Cursor:      in.Cursor,
 	}
-	if in.JLPT.IsSet {
-		v := in.JLPT.Value
-		f.JLPTLevel = &v
+	if len(in.JLPT) > 0 {
+		f.JLPTLevels = slices.Clone(in.JLPT)
 	}
 	if in.Grade.IsSet {
 		v := in.Grade.Value

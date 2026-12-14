@@ -6276,16 +6276,18 @@ paths:
           schema:
             description: Filter by phonetic component public ID
             type: string
-        - description: Filter by JLPT level (1=N1 to 5=N5)
-          explode: false
+        - description: Filter by JLPT levels (1=N1 to 5=N5); repeat parameter for multiple levels
+          explode: true
           in: query
           name: jlpt
           schema:
-            description: Filter by JLPT level (1=N1 to 5=N5)
-            format: int64
-            maximum: 5
-            minimum: 1
-            type: integer
+            description: Filter by JLPT levels (1=N1 to 5=N5); repeat parameter for multiple levels
+            items:
+              format: int64
+              maximum: 5
+              minimum: 1
+              type: integer
+            type: array
         - description: Filter by Joyo school grade (1-8)
           explode: false
           in: query

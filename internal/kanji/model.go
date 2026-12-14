@@ -331,7 +331,7 @@ type ListFilter struct {
 	RadicalID       string
 	ComponentID     string
 	PhoneticID      string
-	JLPTLevel       *int
+	JLPTLevels      []int
 	JoyoGrade       *int
 	MinStrokes      *int
 	MaxStrokes      *int

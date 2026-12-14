@@ -1,6 +1,7 @@
 package search_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/search"
@@ -250,8 +251,8 @@ func TestCompileKanjiQuery(t *testing.T) {
 		if got.FTSQuery != "" {
 			t.Fatalf("FTSQuery = %q, want empty", got.FTSQuery)
 		}
-		if got.JLPTLevel == nil || *got.JLPTLevel != 5 {
-			t.Fatalf("JLPTLevel = %v, want 5", got.JLPTLevel)
+		if !slices.Equal(got.JLPTLevels, []int{5}) {
+			t.Fatalf("JLPTLevels = %v, want [5]", got.JLPTLevels)
 		}
 		if got.JoyoGrade == nil || *got.JoyoGrade != 8 {
 			t.Fatalf("JoyoGrade = %v, want 8", got.JoyoGrade)
@@ -264,6 +265,20 @@ func TestCompileKanjiQuery(t *testing.T) {
 		}
 	})
 
+	t.Run("multiple jlpt clauses form deduplicated sorted union", func(t *testing.T) {
+		t.Parallel()
+		got := search.CompileKanjiQuery(`jlpt:n5 jlpt:n4 jlpt:5 jlpt:N2`)
+		if got.Impossible {
+			t.Fatal("unexpected Impossible")
+		}
+		if got.FTSQuery != "" {
+			t.Fatalf("FTSQuery = %q, want empty", got.FTSQuery)
+		}
+		if !slices.Equal(got.JLPTLevels, []int{2, 4, 5}) {
+			t.Fatalf("JLPTLevels = %v, want [2 4 5]", got.JLPTLevels)
+		}
+	})
+
 	t.Run("impossible on foreign, invalid, and conflicting filters", func(t *testing.T) {
 		t.Parallel()
 		cases := []string{
@@ -273,11 +288,12 @@ func TestCompileKanjiQuery(t *testing.T) {
 			"slug:water",
 			"ja:みず",
 			"jlpt:n6",
+			"jlpt:n5 jlpt:n6",
+			"jlpt:0",
 			"grade:7",
 			"strokes:0",
 			"strokes:65",
 			"type:bogus",
-			"jlpt:n5 jlpt:n4",
 			"grade:1 grade:2",
 			"type:pictograph type:ideograph",
 			"strokes:>=9 strokes:<=8",

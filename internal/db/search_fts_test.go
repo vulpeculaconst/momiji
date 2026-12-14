@@ -474,7 +474,7 @@ func TestSearchKanjiTiersFiltersAndPagination(t *testing.T) {
 		RadicalID:       sql.NullInt64{Int64: radCanon.ID, Valid: true}, // matches canonical AND variant radicals
 		ComponentID:     sql.NullInt64{Int64: radVar.ID, Valid: true},
 		PhoneticID:      sql.NullInt64{Int64: kExactChar.ID, Valid: true},
-		JlptLevel:       sql.NullInt64{Int64: 4, Valid: true},
+		JlptMask:        sql.NullInt64{Int64: 1 << (4 - 1), Valid: true},
 		JoyoGrade:       sql.NullInt64{Int64: 5, Valid: true},
 		MinStrokes:      sql.NullInt64{Int64: 8, Valid: true},
 		MaxStrokes:      sql.NullInt64{Int64: 8, Valid: true},
@@ -492,7 +492,7 @@ func TestSearchKanjiTiersFiltersAndPagination(t *testing.T) {
 		RadicalID:       sql.NullInt64{Int64: radCanon.ID, Valid: true},
 		ComponentID:     sql.NullInt64{Int64: radVar.ID, Valid: true},
 		PhoneticID:      sql.NullInt64{Int64: kExactChar.ID, Valid: true},
-		JlptLevel:       sql.NullInt64{Int64: 4, Valid: true},
+		JlptMask:        sql.NullInt64{Int64: 1 << (4 - 1), Valid: true},
 		JoyoGrade:       sql.NullInt64{Int64: 5, Valid: true},
 		MinStrokes:      sql.NullInt64{Int64: 8, Valid: true},
 		MaxStrokes:      sql.NullInt64{Int64: 8, Valid: true},

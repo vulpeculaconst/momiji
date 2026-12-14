@@ -145,7 +145,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			RadicalID:       radicalInternalID,
 			ComponentID:     componentInternalID,
 			PhoneticID:      phoneticInternalID,
-			JlptLevel:       norm.jlptLevel,
+			JlptMask:        norm.jlptMask,
 			JoyoGrade:       norm.joyoGrade,
 			MinStrokes:      norm.minStrokes,
 			MaxStrokes:      norm.maxStrokes,
@@ -178,7 +178,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			RadicalID:       radicalInternalID,
 			ComponentID:     componentInternalID,
 			PhoneticID:      phoneticInternalID,
-			JlptLevel:       norm.jlptLevel,
+			JlptMask:        norm.jlptMask,
 			JoyoGrade:       norm.joyoGrade,
 			MinStrokes:      norm.minStrokes,
 			MaxStrokes:      norm.maxStrokes,
@@ -197,7 +197,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			RadicalID:       radicalInternalID,
 			ComponentID:     componentInternalID,
 			PhoneticID:      phoneticInternalID,
-			JlptLevel:       norm.jlptLevel,
+			JlptMask:        norm.jlptMask,
 			JoyoGrade:       norm.joyoGrade,
 			MinStrokes:      norm.minStrokes,
 			MaxStrokes:      norm.maxStrokes,
@@ -217,7 +217,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			RadicalID:       radicalInternalID,
 			ComponentID:     componentInternalID,
 			PhoneticID:      phoneticInternalID,
-			JlptLevel:       norm.jlptLevel,
+			JlptMask:        norm.jlptMask,
 			JoyoGrade:       norm.joyoGrade,
 			MinStrokes:      norm.minStrokes,
 			MaxStrokes:      norm.maxStrokes,
@@ -927,7 +927,7 @@ type normalizedListFilter struct {
 	radicalID       string
 	componentID     string
 	phoneticID      string
-	jlptLevel       sql.NullInt64
+	jlptMask        sql.NullInt64
 	joyoGrade       sql.NullInt64
 	minStrokes      sql.NullInt64
 	maxStrokes      sql.NullInt64
@@ -997,15 +997,23 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 		}
 	}
 
-	if f.JLPTLevel != nil {
-		if *f.JLPTLevel < MinJLPTLevel || *f.JLPTLevel > MaxJLPTLevel {
-			issues = append(issues, ValidationIssue{
-				Field:  "jlpt",
-				Code:   "kanji.jlpt_level.out_of_range",
-				Params: map[string]any{"min": MinJLPTLevel, "max": MaxJLPTLevel},
-			})
-		} else {
-			out.jlptLevel = sql.NullInt64{Int64: int64(*f.JLPTLevel), Valid: true}
+	if len(f.JLPTLevels) > 0 {
+		var mask int64
+		valid := true
+		for _, lvl := range f.JLPTLevels {
+			if lvl < MinJLPTLevel || lvl > MaxJLPTLevel {
+				issues = append(issues, ValidationIssue{
+					Field:  "jlpt",
+					Code:   "kanji.jlpt_level.out_of_range",
+					Params: map[string]any{"min": MinJLPTLevel, "max": MaxJLPTLevel},
+				})
+				valid = false
+				break
+			}
+			mask |= int64(1) << (lvl - 1)
+		}
+		if valid && mask != 0 {
+			out.jlptMask = sql.NullInt64{Int64: mask, Valid: true}
 		}
 	}
 
@@ -1736,12 +1744,18 @@ func resolveKanjiSort(requested SortBy, hasFTS bool) SortBy {
 }
 
 func intersectKanjiFilters(norm *normalizedListFilter, compiled search.CompiledKanjiQuery) bool {
-	if compiled.JLPTLevel != nil {
-		v := int64(*compiled.JLPTLevel)
-		if norm.jlptLevel.Valid && norm.jlptLevel.Int64 != v {
-			return false
+	if len(compiled.JLPTLevels) > 0 {
+		var mask int64
+		for _, lvl := range compiled.JLPTLevels {
+			mask |= int64(1) << (lvl - 1)
 		}
-		norm.jlptLevel = sql.NullInt64{Int64: v, Valid: true}
+		if norm.jlptMask.Valid {
+			mask &= norm.jlptMask.Int64
+			if mask == 0 {
+				return false
+			}
+		}
+		norm.jlptMask = sql.NullInt64{Int64: mask, Valid: true}
 	}
 	if compiled.JoyoGrade != nil {
 		v := int64(*compiled.JoyoGrade)

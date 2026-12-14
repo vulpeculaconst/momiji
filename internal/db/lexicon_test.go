@@ -745,6 +745,45 @@ func TestListKanjiSortingPaginationVariantLookupAndResolvedComponents(t *testing
 		t.Fatalf("CountKanji(radical_id) = (%d, %v), want 2", totalKanji, err)
 	}
 
+	// Bitmask JLPT filtering: single bit (N4), multi-bit (N5|N4), unmatched bit (N1), excluding NULL jlpt_level.
+	const (
+		maskN1 = int64(1 << 0)
+		maskN4 = int64(1 << 3)
+		maskN5 = int64(1 << 4)
+	)
+	byJLPTN4, err := rq.ListKanji(ctx, sqlcgen.ListKanjiParams{
+		JlptMask: sql.NullInt64{Int64: maskN4, Valid: true},
+		SortBy:   "id",
+		Limit:    10,
+	})
+	if err != nil || len(byJLPTN4) != 1 || byJLPTN4[0].PublicID != "k_03" {
+		t.Fatalf("ListKanji(jlpt_mask=N4) = (%+v, %v), want [k_03]", byJLPTN4, err)
+	}
+	byJLPTMulti, err := rq.ListKanji(ctx, sqlcgen.ListKanjiParams{
+		JlptMask: sql.NullInt64{Int64: maskN5 | maskN4, Valid: true},
+		SortBy:   "id",
+		Limit:    10,
+	})
+	if err != nil || len(byJLPTMulti) != 4 ||
+		byJLPTMulti[0].PublicID != "k_01" ||
+		byJLPTMulti[1].PublicID != "k_02" ||
+		byJLPTMulti[2].PublicID != "k_03" ||
+		byJLPTMulti[3].PublicID != "k_05" {
+		t.Fatalf("ListKanji(jlpt_mask=N5|N4) = (%+v, %v), want [k_01 k_02 k_03 k_05]", byJLPTMulti, err)
+	}
+	countJLPTMulti, err := rq.CountKanji(ctx, sqlcgen.CountKanjiParams{
+		JlptMask: sql.NullInt64{Int64: maskN5 | maskN4, Valid: true},
+	})
+	if err != nil || countJLPTMulti != 4 {
+		t.Fatalf("CountKanji(jlpt_mask=N5|N4) = (%d, %v), want 4", countJLPTMulti, err)
+	}
+	countJLPTNone, err := rq.CountKanji(ctx, sqlcgen.CountKanjiParams{
+		JlptMask: sql.NullInt64{Int64: maskN1, Valid: true},
+	})
+	if err != nil || countJLPTNone != 0 {
+		t.Fatalf("CountKanji(jlpt_mask=N1) = (%d, %v), want 0", countJLPTNone, err)
+	}
+
 	// Resolved components and kangxi radical on k3 (tests NULL-safe COALESCE for missing de meanings & radical vs kanji components).
 	kangxiRad, err := rq.GetKanjiKangxiRadicalResolved(ctx, k3.ID)
 	if err != nil {

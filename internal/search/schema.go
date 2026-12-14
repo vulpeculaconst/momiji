@@ -2,6 +2,7 @@ package search
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -116,7 +117,7 @@ type CompiledKanjiQuery struct {
 	PrefixLower     string
 	PrefixOnKana    string
 	PrefixKunKana   string
-	JLPTLevel       *int
+	JLPTLevels      []int
 	JoyoGrade       *int
 	MinStrokes      *int
 	MaxStrokes      *int
@@ -158,10 +159,7 @@ func CompileKanjiQuery(raw string) CompiledKanjiQuery {
 		return CompiledKanjiQuery{Impossible: true}
 	}
 
-	jlpt, ok := collapseUnique(kanjiJLPTField.All(q))
-	if !ok {
-		return CompiledKanjiQuery{Impossible: true}
-	}
+	jlpt := uniqueSortedInts(kanjiJLPTField.All(q))
 	grade, ok := collapseUnique(kanjiGradeField.All(q))
 	if !ok {
 		return CompiledKanjiQuery{Impossible: true}
@@ -176,7 +174,7 @@ func CompileKanjiQuery(raw string) CompiledKanjiQuery {
 	}
 
 	out := CompiledKanjiQuery{
-		JLPTLevel:       jlpt,
+		JLPTLevels:      jlpt,
 		JoyoGrade:       grade,
 		MinStrokes:      strokeRange.Min,
 		MaxStrokes:      strokeRange.Max,
@@ -632,6 +630,15 @@ func collapseUnique[T comparable](vals []T) (*T, bool) {
 		}
 	}
 	return &first, true
+}
+
+func uniqueSortedInts(vals []int) []int {
+	if len(vals) == 0 {
+		return nil
+	}
+	out := slices.Clone(vals)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func collapseRanges(ranges []pkgsearch.Range) (pkgsearch.Range, bool) {

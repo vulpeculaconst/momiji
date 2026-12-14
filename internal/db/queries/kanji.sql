@@ -148,8 +148,11 @@ WHERE
         )
     )
     AND (
-        CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL
@@ -315,8 +318,11 @@ WHERE
         )
     )
     AND (
-        CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL
@@ -708,8 +714,11 @@ matched AS (
             )
         )
         AND (
-            CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
-            OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+            CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+            OR (
+                k.jlpt_level IS NOT NULL
+                AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+            )
         )
         AND (
             CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL
@@ -904,8 +913,11 @@ WHERE
         )
     )
     AND (
-        CAST(sqlc.narg('jlpt_level') AS INTEGER) IS NULL
-        OR k.jlpt_level = CAST(sqlc.narg('jlpt_level') AS INTEGER)
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            k.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (k.jlpt_level - 1))) != 0
+        )
     )
     AND (
         CAST(sqlc.narg('joyo_grade') AS INTEGER) IS NULL

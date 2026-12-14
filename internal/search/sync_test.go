@@ -110,7 +110,7 @@ func execCompiledKanjiSearch(t *testing.T, rq *sqlcgen.Queries, raw string) []sq
 		PrefixOnKana:    compiled.PrefixOnKana,
 		PrefixKunKana:   compiled.PrefixKunKana,
 		FtsQuery:        compiled.FTSQuery,
-		JlptLevel:       toNullInt64(compiled.JLPTLevel),
+		JlptMask:        toJLPTMask(compiled.JLPTLevels),
 		JoyoGrade:       toNullInt64(compiled.JoyoGrade),
 		MinStrokes:      toNullInt64(compiled.MinStrokes),
 		MaxStrokes:      toNullInt64(compiled.MaxStrokes),
@@ -154,6 +154,17 @@ func toNullInt64(p *int) sql.NullInt64 {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(*p), Valid: true}
+}
+
+func toJLPTMask(levels []int) sql.NullInt64 {
+	if len(levels) == 0 {
+		return sql.NullInt64{}
+	}
+	var mask int64
+	for _, lvl := range levels {
+		mask |= int64(1) << (lvl - 1)
+	}
+	return sql.NullInt64{Int64: mask, Valid: true}
 }
 
 func toNullString(p *string) sql.NullString {
@@ -299,6 +310,7 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		{query: "ety:Sonnenscheibe", wantFirst: "kan_hi", wantTier: 4},
 		{query: "tag:theme=nature", wantFirst: "kan_mizu", wantTier: 4},
 		{query: "Wasser jlpt:n5 strokes:4..8", wantFirst: "kan_mizu", wantTier: 1},
+		{query: "ichi jlpt:n5 jlpt:n4", wantFirst: "kan_ichi", wantTier: 1},
 	}
 
 	for _, tc := range kanjiTests {
@@ -312,6 +324,16 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		if rows[0].MatchTier != tc.wantTier {
 			t.Errorf("query %q first tier = %d, want %d", tc.query, rows[0].MatchTier, tc.wantTier)
 		}
+	}
+
+	// Verify multi-JLPT FTS union matches N5 (kan_hito, kan_ichi via ひとつ) + N2 (kan_nanori_hito) while excluding N3 (kan_on_hito).
+	multiJLPTRows := execCompiledKanjiSearch(t, rq, "hito jlpt:n5 jlpt:n2")
+	gotMultiIDs := make([]string, len(multiJLPTRows))
+	for i, r := range multiJLPTRows {
+		gotMultiIDs[i] = r.PublicID
+	}
+	if len(gotMultiIDs) != 3 || gotMultiIDs[0] != "kan_hito" || gotMultiIDs[1] != "kan_ichi" || gotMultiIDs[2] != "kan_nanori_hito" {
+		t.Fatalf("query %q got %v, want [kan_hito kan_ichi kan_nanori_hito]", "hito jlpt:n5 jlpt:n2", gotMultiIDs)
 	}
 
 	// Script-preserving kana separation & character-column scoping.
