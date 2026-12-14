@@ -82,12 +82,13 @@ type syncParamsWire struct {
 }
 
 type syncResultWire struct {
-	RadicalsCreated  int  `json:"radicalsCreated"`
-	RadicalsUpdated  int  `json:"radicalsUpdated"`
-	KanjiCreated     int  `json:"kanjiCreated"`
-	KanjiUpdated     int  `json:"kanjiUpdated"`
-	ComponentsLinked int  `json:"componentsLinked"`
-	SkippedUnchanged bool `json:"skippedUnchanged"`
+	RadicalsCreated      int  `json:"radicalsCreated"`
+	RadicalsUpdated      int  `json:"radicalsUpdated"`
+	KanjiCreated         int  `json:"kanjiCreated"`
+	KanjiUpdated         int  `json:"kanjiUpdated"`
+	ComponentsLinked     int  `json:"componentsLinked"`
+	GermanMeaningsLinked int  `json:"germanMeaningsLinked"`
+	SkippedUnchanged     bool `json:"skippedUnchanged"`
 }
 
 // RunSync validates opts and runs a lexicon synchronization synchronously under runner.
@@ -149,6 +150,10 @@ func (s *Service) ListAttributions(ctx context.Context) ([]Attribution, error) {
 		buildBuiltinAttribution(byKey[SourceKeyRadicalsBuiltin]),
 		buildKanjidicAttribution(byKey[SourceKeyKanjidic2]),
 		buildKradfileAttribution(byKey[SourceKeyKradfile]),
+		buildJMdictAttribution(byKey[SourceKeyJMdict]),
+	}
+	if overlayRow, ok := byKey[SourceKeyKanjiDEOverlay]; ok {
+		items = append(items, buildKanjiDEOverlayAttribution(overlayRow))
 	}
 	return items, nil
 }
@@ -205,6 +210,53 @@ func buildKradfileAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 			"KRADFILE stand-in glyph aliasing to canonical and positional radical slugs",
 		},
 		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildJMdictAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyJMdict
+	return Attribution{
+		Key:        SourceKeyJMdict,
+		Name:       "JMdict (German Glosses)",
+		Holder:     "Electronic Dictionary Research and Development Group (EDRDG) & Ulrich Apel / WaDokuJT contributors",
+		License:    edrdgLicenseName,
+		LicenseURL: edrdgLicenseURL,
+		SourceURL:  edrdgSourceURL,
+		Notice:     "Uses optional German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence (CC BY-SA 4.0).",
+		Adaptations: []string{
+			"Single-kanji entry filtering and KANJIDIC2 reading cross-matching",
+			"Priority ranking by common-word tags and exclusion of archaic/obscure/irregular forms",
+			"Unicode NFC normalization and case-insensitive gloss deduplication",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildKanjiDEOverlayAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	meta, ok := decodeOverlayAttributionMetadata(row.MetadataJson)
+	if !ok {
+		meta = KanjiDEOverlaySource{
+			Name:    "German Kanji Gloss Overlay",
+			Holder:  "Operator-supplied overlay",
+			License: "Custom",
+			Notice:  "Optional curated German kanji gloss overlay.",
+		}
+	}
+	return Attribution{
+		Key:        SourceKeyKanjiDEOverlay,
+		Name:       meta.Name,
+		Holder:     meta.Holder,
+		License:    meta.License,
+		LicenseURL: meta.LicenseURL,
+		SourceURL:  meta.SourceURL,
+		Notice:     meta.Notice,
+		Adaptations: []string{
+			"Strict JSON schema validation and verified-entry filtering",
+			"Unicode NFC normalization",
+		},
+		Active:   true,
 		SyncedAt: syncedAtPtr(row.SyncedAt),
 	}
 }
@@ -345,7 +397,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", fmt.Errorf("count kanji: %w", err)
 	}
 
-	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, radCount, kanjiCount) {
+	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, s.cfg.AllowUnverifiedGlosses, radCount, kanjiCount) {
 		s.logger.InfoContext(ctx, "lexicon sync skipped unchanged sources",
 			slog.String("scope", string(params.Scope)),
 			slog.String("merge_mode", string(params.MergeMode)),
@@ -376,6 +428,36 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", fmt.Errorf("parse kanjidic2: %w", err)
 	}
 
+	var jmdictMeanings map[string][]ParsedMeaning
+	if jmdictSrc, ok := fetched[SourceKeyJMdict]; ok {
+		readingIndex := BuildKanjiReadingIndex(parsedKanji)
+		jmdictMeanings, err = ParseJMdictGermanKanji(jmdictSrc.Data, readingIndex)
+		if err != nil {
+			return "", fmt.Errorf("parse jmdict: %w", err)
+		}
+	}
+
+	var overlayMeanings map[string][]ParsedMeaning
+	var overlayMetaJSON string
+	if overlaySrc, ok := fetched[SourceKeyKanjiDEOverlay]; ok {
+		parsedOverlay, ovErr := ParseKanjiDEOverlay(overlaySrc.Data, s.cfg.AllowUnverifiedGlosses)
+		if ovErr != nil {
+			return "", fmt.Errorf("parse kanji_de_overlay: %w", ovErr)
+		}
+		overlayMeanings = parsedOverlay.MeaningsByChar
+		overlayMetaJSON, err = encodeOverlayAttributionMetadata(parsedOverlay.Source)
+		if err != nil {
+			return "", err
+		}
+		s.logger.InfoContext(ctx, "parsed German kanji gloss overlay",
+			slog.Int("imported_kanji", parsedOverlay.ImportedCount),
+			slog.Int("skipped_unverified", parsedOverlay.SkippedUnverified),
+			slog.Bool("allow_unverified", s.cfg.AllowUnverifiedGlosses),
+		)
+	}
+
+	germanLinked := mergeGermanMeanings(parsedKanji, jmdictMeanings, overlayMeanings)
+
 	kradMap, err := ParseKRADFILE(fetched[SourceKeyKradfile].Data, catalog, kradAliases)
 	if err != nil {
 		return "", fmt.Errorf("parse kradfile: %w", err)
@@ -394,6 +476,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 	}
 
 	var stats SyncResult
+	stats.GermanMeaningsLinked = germanLinked
 	radicalIDBySlug, err := s.syncCanonicalRadicals(ctx, canonicalRadicals, params.MergeMode, &stats)
 	if err != nil {
 		return "", err
@@ -434,7 +517,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", err
 	}
 
-	if err := s.syncOriginLinksAndSources(ctx, allRadicals, radicalIDBySlug, kanjiIDByChar, builtinSHA, params.Scope, fetched); err != nil {
+	if err := s.syncOriginLinksAndSources(ctx, allRadicals, radicalIDBySlug, kanjiIDByChar, builtinSHA, params.Scope, params.MergeMode, overlayMetaJSON, fetched); err != nil {
 		return "", err
 	}
 
@@ -446,22 +529,36 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		slog.Int("kanji_created", stats.KanjiCreated),
 		slog.Int("kanji_updated", stats.KanjiUpdated),
 		slog.Int("components_linked", stats.ComponentsLinked),
+		slog.Int("german_meanings_linked", stats.GermanMeaningsLinked),
 	)
 
 	return marshalSyncResult(stats)
 }
 
 func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]FetchedSource) error {
-	kd := fetched[SourceKeyKanjidic2]
-	kr := fetched[SourceKeyKradfile]
-	if !kd.NotModified && len(kd.Data) > 0 && !kr.NotModified && len(kr.Data) > 0 {
+	keysToCheck := []string{SourceKeyKanjidic2, SourceKeyKradfile}
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+		if _, present := fetched[optKey]; present {
+			keysToCheck = append(keysToCheck, optKey)
+		}
+	}
+
+	needsReload := false
+	for _, key := range keysToCheck {
+		src := fetched[key]
+		if src.NotModified || len(src.Data) == 0 {
+			needsReload = true
+			break
+		}
+	}
+	if !needsReload {
 		return nil
 	}
 
 	// Only pass cached validators for sources that already gave us fresh Data,
 	// so any source that returned 304 is fetched unconditionally.
-	retryPrev := make(map[string]CachedSource, 2)
-	for _, key := range []string{SourceKeyKanjidic2, SourceKeyKradfile} {
+	retryPrev := make(map[string]CachedSource, len(keysToCheck))
+	for _, key := range keysToCheck {
 		src := fetched[key]
 		if !src.NotModified && len(src.Data) > 0 {
 			retryPrev[key] = CachedSource{
@@ -479,7 +576,7 @@ func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]
 		return fmt.Errorf("reload uncached lexicon sources: %w", err)
 	}
 
-	for _, key := range []string{SourceKeyKanjidic2, SourceKeyKradfile} {
+	for _, key := range keysToCheck {
 		if fetched[key].NotModified || len(fetched[key].Data) == 0 {
 			rf, ok := retryFetched[key]
 			if !ok || rf.NotModified || len(rf.Data) == 0 {
@@ -1015,6 +1112,8 @@ func (s *Service) syncOriginLinksAndSources(
 	kanjiIDByChar map[string]int64,
 	builtinSHA string,
 	scope Scope,
+	mergeMode MergeMode,
+	overlayMetaJSON string,
 	fetched map[string]FetchedSource,
 ) error {
 	return s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
@@ -1038,7 +1137,7 @@ func (s *Service) syncOriginLinksAndSources(
 		if err := q.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
 			SourceKey:     SourceKeyRadicalsBuiltin,
 			SourceUrl:     builtinCatalogSourceURL,
-			Etag:          builtinScopeTagPrefix + string(scope),
+			Etag:          formatBuiltinTag(scope, s.cfg.AllowUnverifiedGlosses),
 			LastModified:  "",
 			ContentSha256: builtinSHA,
 		}); err != nil {
@@ -1055,6 +1154,32 @@ func (s *Service) syncOriginLinksAndSources(
 				ContentSha256: src.SHA256,
 			}); err != nil {
 				return fmt.Errorf("upsert %s sync source: %w", key, err)
+			}
+		}
+
+		for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+			src, present := fetched[optKey]
+			if !present {
+				if mergeMode == MergeModeOverwrite {
+					if _, err := q.DeleteSyncSource(ctx, optKey); err != nil {
+						return fmt.Errorf("delete stale %s sync source: %w", optKey, err)
+					}
+				}
+				continue
+			}
+			metaJSON := ""
+			if optKey == SourceKeyKanjiDEOverlay {
+				metaJSON = overlayMetaJSON
+			}
+			if err := q.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+				SourceKey:     optKey,
+				SourceUrl:     src.URL,
+				Etag:          src.ETag,
+				LastModified:  src.LastModified,
+				ContentSha256: src.SHA256,
+				MetadataJson:  metaJSON,
+			}); err != nil {
+				return fmt.Errorf("upsert %s sync source: %w", optKey, err)
 			}
 		}
 
@@ -1082,6 +1207,7 @@ func canShortCircuitSync(
 	fetched map[string]FetchedSource,
 	prev map[string]CachedSource,
 	builtinSHA string,
+	allowUnverified bool,
 	radCount int64,
 	kanjiCount int64,
 ) bool {
@@ -1095,11 +1221,25 @@ func canShortCircuitSync(
 	if !ok || prevBuiltin.SHA256 != builtinSHA {
 		return false
 	}
-	if !scopeCovers(parseScopeTag(prevBuiltin.ETag), params.Scope) {
+	prevScope, prevAllowUnverified := parseBuiltinTag(prevBuiltin.ETag)
+	if !scopeCovers(prevScope, params.Scope) || prevAllowUnverified != allowUnverified {
 		return false
 	}
-	return isSourceUnchanged(fetched[SourceKeyKanjidic2], prev[SourceKeyKanjidic2]) &&
-		isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile])
+	if !isSourceUnchanged(fetched[SourceKeyKanjidic2], prev[SourceKeyKanjidic2]) ||
+		!isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile]) {
+		return false
+	}
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay} {
+		src, hasFetched := fetched[optKey]
+		prevSrc, hasPrev := prev[optKey]
+		if hasFetched != hasPrev {
+			return false
+		}
+		if hasFetched && !isSourceUnchanged(src, prevSrc) {
+			return false
+		}
+	}
+	return true
 }
 
 func isSourceUnchanged(src FetchedSource, prev CachedSource) bool {
@@ -1109,16 +1249,66 @@ func isSourceUnchanged(src FetchedSource, prev CachedSource) bool {
 	return prev.SHA256 != "" && src.SHA256 != "" && src.SHA256 == prev.SHA256
 }
 
-func parseScopeTag(etag string) Scope {
+func formatBuiltinTag(scope Scope, allowUnverified bool) string {
+	tag := builtinScopeTagPrefix + string(scope)
+	if allowUnverified {
+		tag += "|unverified"
+	}
+	return tag
+}
+
+func parseBuiltinTag(etag string) (Scope, bool) {
 	raw, ok := strings.CutPrefix(etag, builtinScopeTagPrefix)
 	if !ok {
-		return ""
+		return "", false
 	}
-	s := Scope(raw)
+	scopeRaw, suffix, hasSep := strings.Cut(raw, "|")
+	s := Scope(scopeRaw)
 	if !s.IsValid() {
-		return ""
+		return "", false
 	}
-	return s
+	return s, hasSep && suffix == "unverified"
+}
+
+func mergeGermanMeanings(
+	parsedKanji []ParsedKanji,
+	jmdictMeanings map[string][]ParsedMeaning,
+	overlayMeanings map[string][]ParsedMeaning,
+) int {
+	linked := 0
+	for i := range parsedKanji {
+		char := parsedKanji[i].Character
+		var otherMeanings []ParsedMeaning
+		var kdDEMeanings []ParsedMeaning
+		for _, m := range parsedKanji[i].Meanings {
+			if m.Locale == "de" {
+				kdDEMeanings = append(kdDEMeanings, m)
+			} else {
+				otherMeanings = append(otherMeanings, m)
+			}
+		}
+
+		var winningDE []ParsedMeaning
+		switch {
+		case len(overlayMeanings[char]) > 0:
+			winningDE = overlayMeanings[char]
+		case len(kdDEMeanings) > 0:
+			winningDE = kdDEMeanings
+		case len(jmdictMeanings[char]) > 0:
+			winningDE = jmdictMeanings[char]
+		}
+
+		if len(winningDE) > 0 {
+			linked++
+			combined := make([]ParsedMeaning, 0, len(otherMeanings)+len(winningDE))
+			combined = append(combined, otherMeanings...)
+			combined = append(combined, winningDE...)
+			parsedKanji[i].Meanings = combined
+		} else {
+			parsedKanji[i].Meanings = otherMeanings
+		}
+	}
+	return linked
 }
 
 func scopeCovers(prev, req Scope) bool {

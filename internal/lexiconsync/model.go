@@ -22,6 +22,10 @@ const (
 	SourceKeyKradfile = "kradfile"
 	// SourceKeyRadicalsBuiltin identifies the embedded curated radical catalog.
 	SourceKeyRadicalsBuiltin = "radicals_builtin"
+	// SourceKeyJMdict identifies the optional EDRDG JMdict German gloss source.
+	SourceKeyJMdict = "jmdict"
+	// SourceKeyKanjiDEOverlay identifies an optional curated German kanji gloss overlay.
+	SourceKeyKanjiDEOverlay = "kanji_de_overlay"
 )
 
 // Scope selects which subset of kanji entries to import during synchronization.
@@ -99,20 +103,24 @@ type SyncParams struct {
 
 // SyncResult summarizes the outcome and mutations performed during a lexicon sync run.
 type SyncResult struct {
-	RadicalsCreated  int
-	RadicalsUpdated  int
-	KanjiCreated     int
-	KanjiUpdated     int
-	ComponentsLinked int
-	SkippedUnchanged bool
+	RadicalsCreated      int
+	RadicalsUpdated      int
+	KanjiCreated         int
+	KanjiUpdated         int
+	ComponentsLinked     int
+	GermanMeaningsLinked int
+	SkippedUnchanged     bool
 }
 
 // SourceConfig specifies where external lexicon files are loaded from.
 type SourceConfig struct {
-	SourceDir   string
-	KanjidicURL string
-	KradfileURL string
-	UserAgent   string
+	SourceDir              string
+	KanjidicURL            string
+	KradfileURL            string
+	JMdictURL              string
+	KanjiDEURL             string
+	AllowUnverifiedGlosses bool
+	UserAgent              string
 }
 
 // CachedSource holds previously recorded source cache metadata from the database.

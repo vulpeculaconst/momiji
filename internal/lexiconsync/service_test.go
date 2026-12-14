@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1011,5 +1012,254 @@ func TestService_IndexesSyncedKanjiAndRadicalsInFTS(t *testing.T) {
 	}
 	if len(radRows) == 0 || radRows[0].Slug != "water-left" {
 		t.Fatalf("SearchRadicals(sanzui) = %+v, want water-left", radRows)
+	}
+}
+
+func TestService_GermanJMdictAndOverlaySyncAndAttributions(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	kanjidicXML := `<?xml version="1.0" encoding="UTF-8"?>
+<kanjidic2>
+  <character>
+    <literal>水</literal>
+    <radical><rad_value rad_type="classical">85</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>4</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_on">スイ</reading>
+        <reading r_type="ja_kun">みず</reading>
+        <meaning>water</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+  <character>
+    <literal>学</literal>
+    <radical><rad_value rad_type="classical">39</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>8</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_on">ガク</reading>
+        <reading r_type="ja_kun">まな.ぶ</reading>
+        <meaning>study</meaning>
+        <meaning>learning</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+  <character>
+    <literal>曜</literal>
+    <radical><rad_value rad_type="classical">72</rad_value></radical>
+    <misc><grade>2</grade><stroke_count>18</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_on">ヨウ</reading>
+        <meaning>weekday</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+</kanjidic2>`
+
+	jmdictXML := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun (common) (futsuumeishi)">
+]>
+<JMdict>
+<entry>
+  <ent_seq>100</ent_seq>
+  <k_ele><keb>水</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>みず</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss>water</gloss>
+    <gloss xml:lang="ger">Wasser</gloss>
+    <gloss xml:lang="ger">Trinkwasser</gloss>
+  </sense>
+</entry>
+</JMdict>`
+
+	overlayJSON := `{
+  "schemaVersion": 1,
+  "source": {
+    "name": "Course German Kanji Glossary",
+    "holder": "Example University",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://example.edu/kanji-de",
+    "notice": "University curated German kanji glosses."
+  },
+  "entries": [
+    {
+      "character": "学",
+      "meanings": ["lernen", "Wissenschaft"],
+      "origin": "human",
+      "verified": true
+    },
+    {
+      "character": "曜",
+      "meanings": ["Wochentag"],
+      "origin": "ai_assisted",
+      "verified": false
+    }
+  ]
+}`
+
+	srcDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(srcDir, "kanjidic2.xml.gz"), gzipBytes(t, []byte(kanjidicXML)), 0o600); err != nil {
+		t.Fatalf("write kanjidic2: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "kradfile.gz"), gzipBytes(t, []byte("水 : 水\n学 : 子\n曜 : 日\n")), 0o600); err != nil {
+		t.Fatalf("write kradfile: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "JMdict.gz"), gzipBytes(t, []byte(jmdictXML)), 0o600); err != nil {
+		t.Fatalf("write JMdict.gz: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "kanji_glosses_de.json"), []byte(overlayJSON), 0o600); err != nil {
+		t.Fatalf("write overlay: %v", err)
+	}
+
+	// 1. First sync with AllowUnverifiedGlosses=false: 水 gets JMdict German, 学 gets verified overlay, 曜 is skipped.
+	svc := NewService(database, runner, SourceConfig{
+		SourceDir:              srcDir,
+		AllowUnverifiedGlosses: false,
+	}, &HTTPSourceLoader{}, nil)
+
+	run1, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("first German sync: %v", err)
+	}
+	var res1 syncResultWire
+	if err := json.Unmarshal([]byte(run1.ResultJSON), &res1); err != nil {
+		t.Fatalf("unmarshal res1: %v", err)
+	}
+	if res1.GermanMeaningsLinked != 2 {
+		t.Fatalf("GermanMeaningsLinked = %d, want 2 (水 + 学)", res1.GermanMeaningsLinked)
+	}
+
+	rq := database.ReadQueries()
+	kanjiRows, err := rq.ListAllKanjiCharIDs(ctx)
+	if err != nil {
+		t.Fatalf("ListAllKanjiCharIDs: %v", err)
+	}
+	idByChar := make(map[string]int64, len(kanjiRows))
+	for _, k := range kanjiRows {
+		idByChar[k.Character] = k.ID
+	}
+
+	assertDEMeanings := func(char string, want []string) {
+		t.Helper()
+		rows, err := rq.ListKanjiMeanings(ctx, idByChar[char])
+		if err != nil {
+			t.Fatalf("ListKanjiMeanings(%s): %v", char, err)
+		}
+		var got []string
+		for _, r := range rows {
+			if r.Locale == "de" {
+				got = append(got, r.Meaning)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s de meanings = %v, want %v", char, got, want)
+		}
+	}
+
+	assertDEMeanings("水", []string{"Wasser", "Trinkwasser"})
+	assertDEMeanings("学", []string{"lernen", "Wissenschaft"})
+	assertDEMeanings("曜", nil)
+
+	// Verify German FTS search hits 水 ("Trinkwasser") and 学 ("Wissenschaft").
+	for _, tc := range []struct {
+		query    string
+		wantChar string
+	}{
+		{"Trinkwasser", "水"},
+		{"Wissenschaft", "学"},
+	} {
+		compiled := search.CompileKanjiQuery(tc.query)
+		rows, err := rq.SearchKanji(ctx, sqlcgen.SearchKanjiParams{
+			Limit:         10,
+			SortBy:        "relevance",
+			ExactText:     compiled.ExactText,
+			ExactLower:    compiled.ExactLower,
+			ExactOnKana:   compiled.ExactOnKana,
+			ExactKunKana:  compiled.ExactKunKana,
+			PrefixLower:   compiled.PrefixLower,
+			PrefixOnKana:  compiled.PrefixOnKana,
+			PrefixKunKana: compiled.PrefixKunKana,
+			FtsQuery:      compiled.FTSQuery,
+		})
+		if err != nil || len(rows) == 0 || rows[0].Character != tc.wantChar {
+			t.Fatalf("SearchKanji(%q) = (%+v, %v), want top hit %q", tc.query, rows, err, tc.wantChar)
+		}
+	}
+
+	// Verify attributions include active JMdict and dynamic overlay attribution.
+	attrs, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions: %v", err)
+	}
+	attrByKey := make(map[string]Attribution, len(attrs))
+	for _, a := range attrs {
+		attrByKey[a.Key] = a
+	}
+	if !attrByKey[SourceKeyJMdict].Active || attrByKey[SourceKeyJMdict].SyncedAt == nil {
+		t.Fatalf("expected active jmdict attribution, got %+v", attrByKey[SourceKeyJMdict])
+	}
+	if !attrByKey[SourceKeyKanjiDEOverlay].Active || attrByKey[SourceKeyKanjiDEOverlay].Name != "Course German Kanji Glossary" || attrByKey[SourceKeyKanjiDEOverlay].Holder != "Example University" {
+		t.Fatalf("unexpected overlay attribution: %+v", attrByKey[SourceKeyKanjiDEOverlay])
+	}
+
+	// 2. Repeating sync with identical config short-circuits cleanly.
+	run2, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("second German sync: %v", err)
+	}
+	var res2 syncResultWire
+	if err := json.Unmarshal([]byte(run2.ResultJSON), &res2); err != nil {
+		t.Fatalf("unmarshal res2: %v", err)
+	}
+	if !res2.SkippedUnchanged {
+		t.Fatalf("expected unchanged German sync to short-circuit, got %+v", res2)
+	}
+
+	// 3. Toggling AllowUnverifiedGlosses=true invalidates short-circuit and imports 曜.
+	svcUnverified := NewService(database, runner, SourceConfig{
+		SourceDir:              srcDir,
+		AllowUnverifiedGlosses: true,
+	}, &HTTPSourceLoader{}, nil)
+	run3, err := svcUnverified.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeMerge})
+	if err != nil {
+		t.Fatalf("allow-unverified sync: %v", err)
+	}
+	var res3 syncResultWire
+	if err := json.Unmarshal([]byte(run3.ResultJSON), &res3); err != nil {
+		t.Fatalf("unmarshal res3: %v", err)
+	}
+	if res3.SkippedUnchanged || res3.GermanMeaningsLinked != 3 {
+		t.Fatalf("expected full sync with GermanMeaningsLinked=3, got %+v", res3)
+	}
+	assertDEMeanings("曜", []string{"Wochentag"})
+
+	// 4. Removing optional files and running MergeModeOverwrite clears stale jmdict/overlay attribution rows.
+	if err := os.Remove(filepath.Join(srcDir, "JMdict.gz")); err != nil {
+		t.Fatalf("remove JMdict.gz: %v", err)
+	}
+	if err := os.Remove(filepath.Join(srcDir, "kanji_glosses_de.json")); err != nil {
+		t.Fatalf("remove overlay: %v", err)
+	}
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{Scope: ScopeStandard, MergeMode: MergeModeOverwrite}); err != nil {
+		t.Fatalf("overwrite sync after removing optional files: %v", err)
+	}
+	attrsAfter, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions after removal: %v", err)
+	}
+	for _, a := range attrsAfter {
+		if a.Key == SourceKeyJMdict && a.Active {
+			t.Fatalf("expected jmdict inactive after overwrite without JMdict.gz: %+v", a)
+		}
+		if a.Key == SourceKeyKanjiDEOverlay {
+			t.Fatalf("expected kanji_de_overlay removed after overwrite without overlay file: %+v", a)
+		}
 	}
 }

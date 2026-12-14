@@ -17,6 +17,8 @@ import (
 
 const (
 	maxCompressedDownloadBytes int64 = 25 << 20
+	maxJMdictCompressedBytes   int64 = 64 << 20
+	maxJMdictDecompressedBytes int64 = 400 << 20
 	defaultFetchTimeout              = 60 * time.Second
 	defaultUserAgent                 = "momiji-lexicon-sync/1.0"
 )
@@ -65,16 +67,37 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 	}()
 
 	specs := []struct {
-		key        string
-		candidates []string
+		key             string
+		candidates      []string
+		optional        bool
+		maxCompressed   int64
+		maxUncompressed int64
 	}{
 		{
-			key:        SourceKeyKanjidic2,
-			candidates: []string{"kanjidic2.xml.gz", "kanjidic2.xml"},
+			key:             SourceKeyKanjidic2,
+			candidates:      []string{"kanjidic2.xml.gz", "kanjidic2.xml"},
+			maxCompressed:   maxCompressedDownloadBytes,
+			maxUncompressed: maxDecompressedBytes,
 		},
 		{
-			key:        SourceKeyKradfile,
-			candidates: []string{"kradfile.gz", "kradfile"},
+			key:             SourceKeyKradfile,
+			candidates:      []string{"kradfile.gz", "kradfile"},
+			maxCompressed:   maxCompressedDownloadBytes,
+			maxUncompressed: maxDecompressedBytes,
+		},
+		{
+			key:             SourceKeyJMdict,
+			candidates:      []string{"JMdict.gz", "JMdict", "jmdict.xml.gz", "jmdict.xml"},
+			optional:        true,
+			maxCompressed:   maxJMdictCompressedBytes,
+			maxUncompressed: maxJMdictDecompressedBytes,
+		},
+		{
+			key:             SourceKeyKanjiDEOverlay,
+			candidates:      []string{"kanji_glosses_de.json.gz", "kanji_glosses_de.json"},
+			optional:        true,
+			maxCompressed:   maxCompressedDownloadBytes,
+			maxUncompressed: maxDecompressedBytes,
 		},
 	}
 
@@ -83,9 +106,15 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		fetched, err := readLocalSource(root, spec.key, spec.candidates)
+		fetched, found, err := readLocalSource(root, spec.key, spec.candidates, spec.maxCompressed, spec.maxUncompressed)
 		if err != nil {
 			return nil, err
+		}
+		if !found {
+			if spec.optional {
+				continue
+			}
+			return nil, fmt.Errorf("local %s source not found (tried %s)", spec.key, strings.Join(spec.candidates, ", "))
 		}
 		out[spec.key] = fetched
 	}
@@ -93,32 +122,38 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 	return out, nil
 }
 
-func readLocalSource(root *os.Root, key string, candidates []string) (FetchedSource, error) {
+func readLocalSource(
+	root *os.Root,
+	key string,
+	candidates []string,
+	maxCompressed int64,
+	maxUncompressed int64,
+) (FetchedSource, bool, error) {
 	for _, name := range candidates {
 		f, err := root.Open(name)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
-			return FetchedSource{}, fmt.Errorf("open local %s (%s): %w", key, name, err)
+			return FetchedSource{}, false, fmt.Errorf("open local %s (%s): %w", key, name, err)
 		}
 
-		limit := maxDecompressedBytes
+		limit := maxUncompressed
 		if strings.HasSuffix(name, ".gz") {
-			limit = maxCompressedDownloadBytes
+			limit = maxCompressed
 		}
 
 		data, readErr := readLimited(f, limit)
 		closeErr := f.Close()
 		if readErr != nil {
-			return FetchedSource{}, fmt.Errorf("read local %s (%s): %w", key, name, readErr)
+			return FetchedSource{}, false, fmt.Errorf("read local %s (%s): %w", key, name, readErr)
 		}
 		if closeErr != nil {
-			return FetchedSource{}, fmt.Errorf("close local %s (%s): %w", key, name, closeErr)
+			return FetchedSource{}, false, fmt.Errorf("close local %s (%s): %w", key, name, closeErr)
 		}
 
-		if isGzipData(data) && int64(len(data)) > maxCompressedDownloadBytes {
-			return FetchedSource{}, fmt.Errorf("local %s (%s) exceeds %d bytes compressed limit", key, name, maxCompressedDownloadBytes)
+		if isGzipData(data) && int64(len(data)) > maxCompressed {
+			return FetchedSource{}, false, fmt.Errorf("local %s (%s) exceeds %d bytes compressed limit", key, name, maxCompressed)
 		}
 
 		return FetchedSource{
@@ -126,10 +161,10 @@ func readLocalSource(root *os.Root, key string, candidates []string) (FetchedSou
 			URL:    name,
 			SHA256: sha256Hex(data),
 			Data:   data,
-		}, nil
+		}, true, nil
 	}
 
-	return FetchedSource{}, fmt.Errorf("local %s source not found (tried %s)", key, strings.Join(candidates, ", "))
+	return FetchedSource{}, false, nil
 }
 
 func (l *HTTPSourceLoader) loadRemote(
@@ -154,12 +189,37 @@ func (l *HTTPSourceLoader) loadRemote(
 
 	client := l.effectiveClient()
 
-	specs := []struct {
-		key       string
-		parsedURL *url.URL
-	}{
-		{key: SourceKeyKanjidic2, parsedURL: kanjidicURL},
-		{key: SourceKeyKradfile, parsedURL: kradfileURL},
+	type remoteSpec struct {
+		key           string
+		parsedURL     *url.URL
+		maxCompressed int64
+	}
+	specs := []remoteSpec{
+		{key: SourceKeyKanjidic2, parsedURL: kanjidicURL, maxCompressed: maxCompressedDownloadBytes},
+		{key: SourceKeyKradfile, parsedURL: kradfileURL, maxCompressed: maxCompressedDownloadBytes},
+	}
+
+	if rawJMdict := strings.TrimSpace(cfg.JMdictURL); rawJMdict != "" {
+		jmdictURL, urlErr := l.validateRemoteURL(SourceKeyJMdict, rawJMdict)
+		if urlErr != nil {
+			return nil, urlErr
+		}
+		specs = append(specs, remoteSpec{
+			key:           SourceKeyJMdict,
+			parsedURL:     jmdictURL,
+			maxCompressed: maxJMdictCompressedBytes,
+		})
+	}
+	if rawOverlay := strings.TrimSpace(cfg.KanjiDEURL); rawOverlay != "" {
+		overlayURL, urlErr := l.validateRemoteURL(SourceKeyKanjiDEOverlay, rawOverlay)
+		if urlErr != nil {
+			return nil, urlErr
+		}
+		specs = append(specs, remoteSpec{
+			key:           SourceKeyKanjiDEOverlay,
+			parsedURL:     overlayURL,
+			maxCompressed: maxCompressedDownloadBytes,
+		})
 	}
 
 	out := make(map[string]FetchedSource, len(specs))
@@ -168,7 +228,7 @@ func (l *HTTPSourceLoader) loadRemote(
 		if prev != nil {
 			cached = prev[spec.key]
 		}
-		fetched, err := fetchRemoteSource(ctx, client, spec.key, spec.parsedURL.String(), userAgent, cached, force)
+		fetched, err := fetchRemoteSource(ctx, client, spec.key, spec.parsedURL.String(), userAgent, cached, force, spec.maxCompressed)
 		if err != nil {
 			return nil, err
 		}
@@ -230,6 +290,7 @@ func fetchRemoteSource(
 	userAgent string,
 	cached CachedSource,
 	force bool,
+	maxBytes int64,
 ) (FetchedSource, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
@@ -268,7 +329,7 @@ func fetchRemoteSource(
 		return FetchedSource{}, fmt.Errorf("fetch %s: unexpected HTTP status %d", key, resp.StatusCode)
 	}
 
-	data, err := readLimited(resp.Body, maxCompressedDownloadBytes)
+	data, err := readLimited(resp.Body, maxBytes)
 	if err != nil {
 		return FetchedSource{}, fmt.Errorf("read %s response: %w", key, err)
 	}

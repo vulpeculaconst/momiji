@@ -43,6 +43,32 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 	if kr.NotModified || !bytes.Equal(kr.Data, kradBytes) || kr.SHA256 != sha256Hex(kradBytes) {
 		t.Errorf("unexpected local kradfile result: %+v", kr)
 	}
+	if _, ok := got[SourceKeyJMdict]; ok {
+		t.Errorf("expected optional jmdict to be absent when file does not exist")
+	}
+	if _, ok := got[SourceKeyKanjiDEOverlay]; ok {
+		t.Errorf("expected optional kanji_de_overlay to be absent when file does not exist")
+	}
+
+	// Add optional local JMdict and German overlay files.
+	jmdictBytes := []byte("<JMdict/>")
+	overlayBytes := []byte(`{"schemaVersion":1}`)
+	if err := os.WriteFile(filepath.Join(dir, "JMdict"), jmdictBytes, 0o600); err != nil {
+		t.Fatalf("write JMdict: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kanji_glosses_de.json"), overlayBytes, 0o600); err != nil {
+		t.Fatalf("write kanji_glosses_de.json: %v", err)
+	}
+	gotWithOpt, err := loader.Load(t.Context(), SourceConfig{SourceDir: dir}, nil, false)
+	if err != nil {
+		t.Fatalf("Load(local with optional) failed: %v", err)
+	}
+	if !bytes.Equal(gotWithOpt[SourceKeyJMdict].Data, jmdictBytes) {
+		t.Errorf("unexpected local jmdict data: %+v", gotWithOpt[SourceKeyJMdict])
+	}
+	if !bytes.Equal(gotWithOpt[SourceKeyKanjiDEOverlay].Data, overlayBytes) {
+		t.Errorf("unexpected local overlay data: %+v", gotWithOpt[SourceKeyKanjiDEOverlay])
+	}
 }
 
 func TestHTTPSourceLoader_LocalModeMissingAndOversized(t *testing.T) {
@@ -100,6 +126,16 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 			}
 			w.Header().Set("ETag", `"etag-r"`)
 			_, _ = w.Write(kradPayload)
+		case "/jmdict.gz":
+			if r.Header.Get("If-None-Match") == `"etag-jm"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"etag-jm"`)
+			_, _ = w.Write([]byte("<JMdict/>"))
+		case "/overlay.json":
+			w.Header().Set("ETag", `"etag-ov"`)
+			_, _ = w.Write([]byte(`{"schemaVersion":1,"entries":[]}`))
 		case "/huge.gz":
 			w.WriteHeader(http.StatusOK)
 			chunk := bytes.Repeat([]byte("x"), 1<<20)
@@ -185,6 +221,32 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 	if _, err := loader.Load(t.Context(), hugeCfg, nil, true); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Errorf("expected download size limit error, got %v", err)
 	}
+
+	// Optional remote JMdict and overlay URLs
+	optCfg := cfg
+	optCfg.JMdictURL = srv.URL + "/jmdict.gz"
+	optCfg.KanjiDEURL = srv.URL + "/overlay.json"
+	withOpt, err := loader.Load(t.Context(), optCfg, nil, false)
+	if err != nil {
+		t.Fatalf("remote Load with optional sources failed: %v", err)
+	}
+	if string(withOpt[SourceKeyJMdict].Data) != "<JMdict/>" || withOpt[SourceKeyJMdict].ETag != `"etag-jm"` {
+		t.Errorf("unexpected optional jmdict result: %+v", withOpt[SourceKeyJMdict])
+	}
+	if string(withOpt[SourceKeyKanjiDEOverlay].Data) != `{"schemaVersion":1,"entries":[]}` {
+		t.Errorf("unexpected optional overlay result: %+v", withOpt[SourceKeyKanjiDEOverlay])
+	}
+
+	prevOpt := map[string]CachedSource{
+		SourceKeyJMdict: {Key: SourceKeyJMdict, ETag: `"etag-jm"`, SHA256: withOpt[SourceKeyJMdict].SHA256},
+	}
+	withOpt304, err := loader.Load(t.Context(), optCfg, prevOpt, false)
+	if err != nil {
+		t.Fatalf("remote Load conditional optional jmdict failed: %v", err)
+	}
+	if !withOpt304[SourceKeyJMdict].NotModified || withOpt304[SourceKeyJMdict].SHA256 != prevOpt[SourceKeyJMdict].SHA256 {
+		t.Errorf("expected optional jmdict NotModified=true, got %+v", withOpt304[SourceKeyJMdict])
+	}
 }
 
 func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
@@ -203,5 +265,23 @@ func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
 	}, nil, false)
 	if err == nil {
 		t.Fatalf("expected error rejecting file:// URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		JMdictURL:   "http://example.com/JMdict.gz",
+	}, nil, false)
+	if err == nil {
+		t.Fatalf("expected error rejecting http:// jmdict URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		KanjiDEURL:  "http://example.com/de.json",
+	}, nil, false)
+	if err == nil {
+		t.Fatalf("expected error rejecting http:// kanji_de_overlay URL")
 	}
 }

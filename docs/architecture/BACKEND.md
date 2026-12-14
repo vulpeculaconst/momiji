@@ -27,12 +27,12 @@ internal/
   authz/              -> Pure-Go Principal, GlobalRole (`user|curator|admin`), Capabilities, and authorization policy predicates
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
   config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00001`..`00005`), sqlc queries, `UserID`, & `isolation_test.go`
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00008`), sqlc queries, `UserID`, & `isolation_test.go`
   identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
   radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   kanji/              -> Kanji vertical slice
-  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
+  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/opt-in JMdict & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
   server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF/Authenticate), Huma setup, /healthz, SPA/PWA handler
   users/              -> Self-service (`/api/v1/me/*`) and admin (`/api/v1/admin/{users,invites}/*`) user management slice
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)
@@ -123,6 +123,7 @@ Every server instance and response enforces these hardened defaults:
 - **UI Chrome Translations (`en` / `de`)**: Owned exclusively by the client in `packages/core/src/i18n/` (`i18next` + parity tests) so installed PWAs and future mobile clients switch languages offline without server round-trips. Go returns machine-readable `code` + `params` in `APIError`.
 - **Domain Content Translations (Database-Backed per Feature Slice)**:
   - User/instructor-authored content (Kanji meanings, Radical names, mnemonics, deck descriptions) belongs in typed SQLite `STRICT` translation tables per entity (e.g., `kanji_translations(kanji_id, locale, meaning, mnemonic, PRIMARY KEY (kanji_id, locale))`), queried via explicit locale fallback chains (`["de", "en"]`).
+  - `lexiconsync` supports opt-in German kanji meanings from EDRDG `JMdict.gz` (`MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, reading-matched single-kanji extraction) and verifiable curated overlays (`MOMIJI_SYNC_KANJI_DE_URL` / `--kanji-de-url` or `kanji_glosses_de.json(.gz)` in `--source-dir`, gated by `verified: true` unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES` / `--allow-unverified-glosses` is set).
 
 ---
 

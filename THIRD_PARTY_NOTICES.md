@@ -28,6 +28,22 @@ Momiji does **not** redistribute upstream EDRDG dictionary files inside this rep
   - KRADFILE stand-in glyph aliasing (e.g., `汁`→`氵`, `化`→`亻`, `込`→`⻌`) to Momiji's canonical and positional radical slugs.
   - Relational normalization into `kanji_components` (`role = 'component'`) while preserving curated `phonetic` and `semantic` component annotations.
 
+### JMdict (Optional German Glosses)
+
+- **Copyright / Attribution**: Compiled by the **Electronic Dictionary Research and Development Group (EDRDG)**, incorporating German translations originating from **Ulrich Apel / WaDokuJT** contributors.
+- **Acknowledgement**: *"Uses optional German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence."*
+- **License**: [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) in accordance with the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html).
+- **Opt-In Upstream Source**: `https://www.edrdg.org/pub/Nihongo/JMdict.gz` (configured via `MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, or placed in `--source-dir` as `JMdict.gz`).
+- **Momiji Adaptations**:
+  - Single-kanji `<keb>` filtering and KANJIDIC2 reading cross-matching (`on`/`kun`).
+  - Priority ranking by common-word tags (`ichi1`/`news1`/`spec1` first) and exclusion of archaic, obscure, vulgar, and irregular/search-only forms.
+  - Unicode NFC normalization and case-insensitive gloss deduplication (capped at 8 glosses per kanji).
+
+### Optional German Kanji Gloss Overlay (`kanji_glosses_de.json`)
+
+- Operators may optionally supply a curated German kanji gloss overlay via `MOMIJI_SYNC_KANJI_DE_URL` / `--kanji-de-url` or `kanji_glosses_de.json(.gz)` inside `--source-dir`.
+- Declared `source` attribution metadata (`name`, `holder`, `license`, `licenseUrl`, `sourceUrl`, `notice`) is persisted in `lexicon_sync_sources.metadata_json` and surfaced via `GET /api/v1/lexicon/attributions`.
+
 ## Note for Self-Hosters (ShareAlike & UI Attribution)
 
 - **User-Facing Attribution**: Any Momiji deployment serving synced EDRDG lexicon entries to end users should surface the active attribution notices returned by `GET /api/v1/lexicon/attributions` (where `active == true`), including links to the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html) and [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

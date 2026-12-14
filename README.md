@@ -85,7 +85,7 @@ Run `make help` to list all available targets (including `fmt`, `lint`, `test`, 
 | `internal/jobs/` | SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport |
 | `internal/radicals/` | Kangxi radical & positional-variant domain slice and `/api/v1/radicals` API |
 | `internal/kanji/` | Kanji domain slice and `/api/v1/kanji` API |
-| `internal/lexiconsync/` | EDRDG KANJIDIC2/KRADFILE fetcher, parsers, built-in radical catalog, sync orchestrator, and `/api/v1/lexicon` API |
+| `internal/lexiconsync/` | EDRDG KANJIDIC2/KRADFILE & opt-in JMdict/German overlay fetcher, parsers, built-in radical catalog, sync orchestrator, and `/api/v1/lexicon` API |
 | `internal/server/` | Security/CSP/CSRF/observability middleware, Huma v2 setup, `/healthz`, SPA/PWA static serving |
 | `internal/smoke/` | End-to-end 3-layer vertical slice template (`model`, `service`, `dto`, `handler`) |
 | `packages/tsconfig/` | Shared layered TypeScript presets (`@momiji/tsconfig`: `base.json` → `core.json` / `react.json`) |
@@ -107,6 +107,37 @@ Once you are ready to replace the smoke demo with real SRS domain slices (e.g., 
 3. Remove `smokeHandler` wiring from `cmd/momiji/main.go` and `cmd/openapi/main.go`.
 4. Delete `web/src/features/smoke/`, `packages/core/src/i18n/locales/{en,de}/smoke.json`, and smoke helpers from `packages/core/src/api/client.ts` & `App.tsx`.
 5. Create your domain migration via `make migrate-create NAME=init_srs`, regenerate code with `make generate`, and verify with `make check`.
+
+## Lexicon Sync & Optional German Kanji Meanings
+
+`momiji sync` imports KANJIDIC2 (`en` meanings, readings, grades/JLPT), KRADFILE decompositions, and the built-in bilingual (`ja`/`en`/`de`) Kangxi radical catalog. German (`de`) kanji meanings are **opt-in** and can be supplied from two complementary sources:
+
+1. **EDRDG `JMdict.gz` (human-curated standalone words)**: Set `MOMIJI_SYNC_JMDICT_URL=https://www.edrdg.org/pub/Nihongo/JMdict.gz` (or `--jmdict-url` / server `--sync-jmdict-url`), or place `JMdict.gz` / `JMdict` in `--source-dir` (`MOMIJI_SYNC_SOURCE_DIR`). Momiji extracts single-kanji entries whose readings match KANJIDIC2 `on`/`kun` readings.
+2. **Curated German Overlay (`kanji_glosses_de.json` / `.json.gz`)**: Set `MOMIJI_SYNC_KANJI_DE_URL` (or `--kanji-de-url` / server `--sync-kanji-de-url`), or place `kanji_glosses_de.json(.gz)` in `--source-dir`. Overlay entries take precedence over `JMdict.gz` and fill bound-morpheme kanji; unverified entries (`"verified": false`) are skipped by default unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES=true` (`--allow-unverified-glosses`) is set.
+
+```json
+{
+  "schemaVersion": 1,
+  "source": {
+    "name": "Course German Kanji Glossary",
+    "holder": "Example University",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://example.edu/kanji-de",
+    "notice": "Attribution text surfaced in /api/v1/lexicon/attributions."
+  },
+  "entries": [
+    {
+      "character": "学",
+      "meanings": ["lernen", "Wissenschaft", "Schule"],
+      "origin": "human",
+      "verified": true
+    }
+  ]
+}
+```
+
+(`origin` must be `"human"`, `"external"`, or `"ai_assisted"`.)
 
 ## Documentation
 

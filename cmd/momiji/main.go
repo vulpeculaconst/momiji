@@ -105,10 +105,13 @@ func runSync(ctx context.Context, args []string) error {
 	// Do not call jobRunner.RecoverStale from CLI sync so live server jobs are untouched.
 
 	sourceCfg := lexiconsync.SourceConfig{
-		SourceDir:   syncCfg.SourceDir,
-		KanjidicURL: syncCfg.KanjidicURL,
-		KradfileURL: syncCfg.KradfileURL,
-		UserAgent:   "Momiji/" + buildinfo.Current().Version,
+		SourceDir:              syncCfg.SourceDir,
+		KanjidicURL:            syncCfg.KanjidicURL,
+		KradfileURL:            syncCfg.KradfileURL,
+		JMdictURL:              syncCfg.JMdictURL,
+		KanjiDEURL:             syncCfg.KanjiDEURL,
+		AllowUnverifiedGlosses: syncCfg.AllowUnverifiedGlosses,
+		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}
 	syncService := lexiconsync.NewService(database, jobRunner, sourceCfg, &lexiconsync.HTTPSourceLoader{}, logger)
 
@@ -177,10 +180,13 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	collectionSvc := collections.NewService(database, logger)
 
 	sourceCfg := lexiconsync.SourceConfig{
-		SourceDir:   cfg.Sync.SourceDir,
-		KanjidicURL: cfg.Sync.KanjidicURL,
-		KradfileURL: cfg.Sync.KradfileURL,
-		UserAgent:   "Momiji/" + buildinfo.Current().Version,
+		SourceDir:              cfg.Sync.SourceDir,
+		KanjidicURL:            cfg.Sync.KanjidicURL,
+		KradfileURL:            cfg.Sync.KradfileURL,
+		JMdictURL:              cfg.Sync.JMdictURL,
+		KanjiDEURL:             cfg.Sync.KanjiDEURL,
+		AllowUnverifiedGlosses: cfg.Sync.AllowUnverifiedGlosses,
+		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}
 	syncService := lexiconsync.NewService(database, jobRunner, sourceCfg, &lexiconsync.HTTPSourceLoader{}, logger)
 

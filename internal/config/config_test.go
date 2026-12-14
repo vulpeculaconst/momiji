@@ -18,6 +18,9 @@ func clearSyncEnv(t *testing.T) {
 		"MOMIJI_SYNC_SOURCE_DIR",
 		"MOMIJI_SYNC_KANJIDIC_URL",
 		"MOMIJI_SYNC_KRADFILE_URL",
+		"MOMIJI_SYNC_JMDICT_URL",
+		"MOMIJI_SYNC_KANJI_DE_URL",
+		"MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES",
 	} {
 		t.Setenv(key, "")
 	}
@@ -96,6 +99,9 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	if cfg.Sync.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
 		t.Errorf("default Sync.KradfileURL = %q", cfg.Sync.KradfileURL)
 	}
+	if cfg.Sync.JMdictURL != "" || cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
+		t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg.Sync)
+	}
 
 	custom, err := config.Load([]string{"-log-format", "text", "-static-dir", "/tmp/dist", "-expose-openapi"})
 	if err != nil {
@@ -140,13 +146,16 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	t.Setenv("MOMIJI_SYNC_SOURCE_DIR", " /var/lib/momiji/lexicon ")
 	t.Setenv("MOMIJI_SYNC_KANJIDIC_URL", " https://mirror.example/kanjidic2.xml.gz ")
 	t.Setenv("MOMIJI_SYNC_KRADFILE_URL", " https://mirror.example/kradfile.gz ")
+	t.Setenv("MOMIJI_SYNC_JMDICT_URL", " https://mirror.example/JMdict.gz ")
+	t.Setenv("MOMIJI_SYNC_KANJI_DE_URL", " https://mirror.example/kanji_glosses_de.json ")
+	t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "true")
 
 	cfg, err := config.Load(nil)
 	if err != nil {
 		t.Fatalf("config.Load(sync env): %v", err)
 	}
-	if !cfg.Sync.EnableJobsAPI || !cfg.Sync.SyncOnStartup {
-		t.Errorf("expected EnableJobsAPI and SyncOnStartup true, got %+v", cfg.Sync)
+	if !cfg.Sync.EnableJobsAPI || !cfg.Sync.SyncOnStartup || !cfg.Sync.AllowUnverifiedGlosses {
+		t.Errorf("expected EnableJobsAPI, SyncOnStartup, AllowUnverifiedGlosses true, got %+v", cfg.Sync)
 	}
 	if cfg.Sync.Scope != "joyo" || cfg.Sync.Mode != "overwrite" {
 		t.Errorf("unexpected Scope/Mode: %+v", cfg.Sync)
@@ -160,6 +169,9 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	if cfg.Sync.KradfileURL != "https://mirror.example/kradfile.gz" {
 		t.Errorf("KradfileURL = %q", cfg.Sync.KradfileURL)
 	}
+	if cfg.Sync.JMdictURL != "https://mirror.example/JMdict.gz" || cfg.Sync.KanjiDEURL != "https://mirror.example/kanji_glosses_de.json" {
+		t.Errorf("unexpected German sync URLs: %+v", cfg.Sync)
+	}
 
 	flagCfg, err := config.Load([]string{
 		"--enable-jobs-api=false",
@@ -169,17 +181,21 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 		"--sync-source-dir", "",
 		"--sync-kanjidic-url", " https://cdn.example/k.xml.gz ",
 		"--sync-kradfile-url", " https://cdn.example/krad.gz ",
+		"--sync-jmdict-url", " https://cdn.example/JMdict.gz ",
+		"--sync-kanji-de-url", " https://cdn.example/de.json.gz ",
+		"--sync-allow-unverified-glosses=false",
 	})
 	if err != nil {
 		t.Fatalf("config.Load(sync flags): %v", err)
 	}
-	if flagCfg.Sync.EnableJobsAPI || flagCfg.Sync.SyncOnStartup {
-		t.Errorf("expected EnableJobsAPI and SyncOnStartup false, got %+v", flagCfg.Sync)
+	if flagCfg.Sync.EnableJobsAPI || flagCfg.Sync.SyncOnStartup || flagCfg.Sync.AllowUnverifiedGlosses {
+		t.Errorf("expected EnableJobsAPI, SyncOnStartup, AllowUnverifiedGlosses false, got %+v", flagCfg.Sync)
 	}
 	if flagCfg.Sync.Scope != "all" || flagCfg.Sync.Mode != "merge" || flagCfg.Sync.SourceDir != "" {
 		t.Errorf("unexpected sync flag overrides: %+v", flagCfg.Sync)
 	}
-	if flagCfg.Sync.KanjidicURL != "https://cdn.example/k.xml.gz" || flagCfg.Sync.KradfileURL != "https://cdn.example/krad.gz" {
+	if flagCfg.Sync.KanjidicURL != "https://cdn.example/k.xml.gz" || flagCfg.Sync.KradfileURL != "https://cdn.example/krad.gz" ||
+		flagCfg.Sync.JMdictURL != "https://cdn.example/JMdict.gz" || flagCfg.Sync.KanjiDEURL != "https://cdn.example/de.json.gz" {
 		t.Errorf("unexpected sync URL overrides: %+v", flagCfg.Sync)
 	}
 }
@@ -212,6 +228,19 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 		}
 		if cfg.Sync.SyncOnStartup {
 			t.Error("expected SyncOnStartup=false when flag overrides invalid env")
+		}
+
+		clearSyncEnv(t)
+		t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "notabool")
+		if _, err := config.Load(nil); err == nil {
+			t.Fatal("expected error for invalid MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES")
+		}
+		cfg, err = config.Load([]string{"--sync-allow-unverified-glosses"})
+		if err != nil {
+			t.Fatalf("config.Load(--sync-allow-unverified-glosses override): %v", err)
+		}
+		if !cfg.Sync.AllowUnverifiedGlosses {
+			t.Error("expected AllowUnverifiedGlosses=true when flag overrides invalid env")
 		}
 	})
 
@@ -268,6 +297,14 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 			}
 			if _, err := config.Load([]string{"--sync-kradfile-url", u}); err == nil {
 				t.Errorf("expected error for kradfile URL %q when SourceDir is empty", u)
+			}
+			if u != "" {
+				if _, err := config.Load([]string{"--sync-jmdict-url", u}); err == nil {
+					t.Errorf("expected error for jmdict URL %q when SourceDir is empty", u)
+				}
+				if _, err := config.Load([]string{"--sync-kanji-de-url", u}); err == nil {
+					t.Errorf("expected error for kanji-de URL %q when SourceDir is empty", u)
+				}
 			}
 		}
 
@@ -334,6 +371,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if cfg.KradfileURL != "https://www.edrdg.org/pub/Nihongo/kradfile.gz" {
 			t.Errorf("KradfileURL = %q", cfg.KradfileURL)
 		}
+		if cfg.JMdictURL != "" || cfg.KanjiDEURL != "" || cfg.AllowUnverifiedGlosses {
+			t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg)
+		}
 		if cfg.Force {
 			t.Error("default Force = true, want false")
 		}
@@ -351,6 +391,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		t.Setenv("MOMIJI_SYNC_SOURCE_DIR", "/tmp/src")
 		t.Setenv("MOMIJI_SYNC_KANJIDIC_URL", "https://env.example/k.xml.gz")
 		t.Setenv("MOMIJI_SYNC_KRADFILE_URL", "https://env.example/krad.gz")
+		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "https://env.example/JMdict.gz")
+		t.Setenv("MOMIJI_SYNC_KANJI_DE_URL", "https://env.example/de.json")
+		t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "true")
 
 		envCfg, err := config.LoadSync(nil)
 		if err != nil {
@@ -362,6 +405,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if envCfg.Scope != "joyo" || envCfg.Mode != "overwrite" || envCfg.SourceDir != "/tmp/src" {
 			t.Errorf("unexpected env sync config: %+v", envCfg)
 		}
+		if envCfg.JMdictURL != "https://env.example/JMdict.gz" || envCfg.KanjiDEURL != "https://env.example/de.json" || !envCfg.AllowUnverifiedGlosses {
+			t.Errorf("unexpected env German sync config: %+v", envCfg)
+		}
 
 		flagCfg, err := config.LoadSync([]string{
 			"--db", "/tmp/flag.db",
@@ -372,6 +418,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			"--source-dir", "",
 			"--kanjidic-url", "https://flag.example/k.xml.gz",
 			"--kradfile-url", "https://flag.example/krad.gz",
+			"--jmdict-url", "https://flag.example/JMdict.gz",
+			"--kanji-de-url", "https://flag.example/de.json.gz",
+			"--allow-unverified-glosses=false",
 			"--force",
 		})
 		if err != nil {
@@ -383,8 +432,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if flagCfg.Scope != "all" || flagCfg.Mode != "merge" || flagCfg.SourceDir != "" || !flagCfg.Force {
 			t.Errorf("unexpected flag sync config: %+v", flagCfg)
 		}
-		if flagCfg.KanjidicURL != "https://flag.example/k.xml.gz" || flagCfg.KradfileURL != "https://flag.example/krad.gz" {
-			t.Errorf("unexpected flag URLs: %+v", flagCfg)
+		if flagCfg.KanjidicURL != "https://flag.example/k.xml.gz" || flagCfg.KradfileURL != "https://flag.example/krad.gz" ||
+			flagCfg.JMdictURL != "https://flag.example/JMdict.gz" || flagCfg.KanjiDEURL != "https://flag.example/de.json.gz" || flagCfg.AllowUnverifiedGlosses {
+			t.Errorf("unexpected flag URLs/flags: %+v", flagCfg)
 		}
 	})
 
@@ -402,6 +452,8 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			{"--kanjidic-url", "file:///etc/passwd"},
 			{"--kradfile-url", "http://example.com/krad.gz"},
 			{"--kradfile-url", "file:///etc/passwd"},
+			{"--jmdict-url", "http://example.com/JMdict.gz"},
+			{"--kanji-de-url", "http://example.com/de.json"},
 		}
 		for _, args := range invalidArgs {
 			if _, err := config.LoadSync(args); err == nil {

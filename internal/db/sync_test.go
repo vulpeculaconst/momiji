@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"testing"
 
@@ -33,6 +34,13 @@ func TestJobsAndSyncMigrationUpDownWithPopulatedData(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertSyncSource: %v", err)
 	}
+	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+		SourceKey:     "jmdict",
+		SourceUrl:     "https://example.test/JMdict.gz",
+		ContentSha256: "jm123",
+	}); err != nil {
+		t.Fatalf("UpsertSyncSource(jmdict): %v", err)
+	}
 
 	subFS, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
@@ -41,6 +49,20 @@ func TestJobsAndSyncMigrationUpDownWithPopulatedData(t *testing.T) {
 	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
 	if err != nil {
 		t.Fatalf("goose.NewProvider: %v", err)
+	}
+
+	// Roll back 00008 first and verify kanjidic2 survives while jmdict is filtered out.
+	if _, err := provider.DownTo(ctx, 7); err != nil {
+		t.Fatalf("provider.DownTo(7): %v", err)
+	}
+	var sourceCount int
+	if err := database.writer.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM lexicon_sync_sources",
+	).Scan(&sourceCount); err != nil {
+		t.Fatalf("count lexicon_sync_sources after DownTo(7): %v", err)
+	}
+	if sourceCount != 1 {
+		t.Fatalf("lexicon_sync_sources count after DownTo(7) = %d, want 1", sourceCount)
 	}
 
 	// Roll back 00004 (lexicon_sync_sources) first, verifying 00003 (job_runs) remains intact.
@@ -360,12 +382,53 @@ func TestSyncSourcesUpsertAndList(t *testing.T) {
 		t.Fatalf("unexpected updated sync source: %+v", got)
 	}
 
+	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+		SourceKey:     "jmdict",
+		SourceUrl:     "https://example.test/JMdict.gz",
+		ContentSha256: "jm-sha",
+	}); err != nil {
+		t.Fatalf("UpsertSyncSource(jmdict): %v", err)
+	}
+
+	overlayMeta := `{"name":"Course DE","holder":"Uni","license":"CC BY-SA 4.0","notice":"Attr"}`
+	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+		SourceKey:     "kanji_de_overlay",
+		SourceUrl:     "kanji_glosses_de.json",
+		ContentSha256: "ov-sha",
+		MetadataJson:  overlayMeta,
+	}); err != nil {
+		t.Fatalf("UpsertSyncSource(kanji_de_overlay): %v", err)
+	}
+
+	gotOverlay, err := rq.GetSyncSource(ctx, "kanji_de_overlay")
+	if err != nil {
+		t.Fatalf("GetSyncSource(kanji_de_overlay): %v", err)
+	}
+	if gotOverlay.MetadataJson != overlayMeta {
+		t.Fatalf("MetadataJson = %q, want %q", gotOverlay.MetadataJson, overlayMeta)
+	}
+
 	sources, err := rq.ListSyncSources(ctx)
 	if err != nil {
 		t.Fatalf("ListSyncSources: %v", err)
 	}
-	if len(sources) != 2 || sources[0].SourceKey != "kanjidic2" || sources[1].SourceKey != "kradfile" {
-		t.Fatalf("ListSyncSources = %+v, want [kanjidic2, kradfile]", sources)
+	if len(sources) != 4 ||
+		sources[0].SourceKey != "jmdict" ||
+		sources[1].SourceKey != "kanji_de_overlay" ||
+		sources[2].SourceKey != "kanjidic2" ||
+		sources[3].SourceKey != "kradfile" {
+		t.Fatalf("ListSyncSources = %+v, want [jmdict, kanji_de_overlay, kanjidic2, kradfile]", sources)
+	}
+
+	deletedRows, err := wq.DeleteSyncSource(ctx, "jmdict")
+	if err != nil {
+		t.Fatalf("DeleteSyncSource(jmdict): %v", err)
+	}
+	if deletedRows != 1 {
+		t.Fatalf("DeleteSyncSource(jmdict) rows = %d, want 1", deletedRows)
+	}
+	if _, err := rq.GetSyncSource(ctx, "jmdict"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("GetSyncSource(jmdict) after delete err = %v, want sql.ErrNoRows", err)
 	}
 
 	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{

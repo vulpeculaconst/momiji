@@ -96,8 +96,21 @@ func (q *Queries) DeleteRadicalPositionsForSync(ctx context.Context, radicalID i
 	return result.RowsAffected()
 }
 
+const deleteSyncSource = `-- name: DeleteSyncSource :execrows
+DELETE FROM lexicon_sync_sources
+WHERE source_key = ?
+`
+
+func (q *Queries) DeleteSyncSource(ctx context.Context, sourceKey string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSyncSource, sourceKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getSyncSource = `-- name: GetSyncSource :one
-SELECT source_key, source_url, etag, last_modified, content_sha256, synced_at
+SELECT source_key, source_url, etag, last_modified, content_sha256, metadata_json, synced_at
 FROM lexicon_sync_sources
 WHERE source_key = ?
 `
@@ -111,6 +124,7 @@ func (q *Queries) GetSyncSource(ctx context.Context, sourceKey string) (LexiconS
 		&i.Etag,
 		&i.LastModified,
 		&i.ContentSha256,
+		&i.MetadataJson,
 		&i.SyncedAt,
 	)
 	return i, err
@@ -333,7 +347,7 @@ func (q *Queries) ListAllRadicalSlugIDs(ctx context.Context) ([]ListAllRadicalSl
 }
 
 const listSyncSources = `-- name: ListSyncSources :many
-SELECT source_key, source_url, etag, last_modified, content_sha256, synced_at
+SELECT source_key, source_url, etag, last_modified, content_sha256, metadata_json, synced_at
 FROM lexicon_sync_sources
 ORDER BY source_key ASC
 `
@@ -353,6 +367,7 @@ func (q *Queries) ListSyncSources(ctx context.Context) ([]LexiconSyncSource, err
 			&i.Etag,
 			&i.LastModified,
 			&i.ContentSha256,
+			&i.MetadataJson,
 			&i.SyncedAt,
 		); err != nil {
 			return nil, err
@@ -463,14 +478,16 @@ INSERT INTO lexicon_sync_sources (
     etag,
     last_modified,
     content_sha256,
+    metadata_json,
     synced_at
 )
-VALUES (?, ?, ?, ?, ?, unixepoch())
+VALUES (?, ?, ?, ?, ?, ?, unixepoch())
 ON CONFLICT (source_key) DO UPDATE SET
     source_url = excluded.source_url,
     etag = excluded.etag,
     last_modified = excluded.last_modified,
     content_sha256 = excluded.content_sha256,
+    metadata_json = excluded.metadata_json,
     synced_at = unixepoch()
 `
 
@@ -480,6 +497,7 @@ type UpsertSyncSourceParams struct {
 	Etag          string
 	LastModified  string
 	ContentSha256 string
+	MetadataJson  string
 }
 
 func (q *Queries) UpsertSyncSource(ctx context.Context, arg UpsertSyncSourceParams) error {
@@ -489,6 +507,7 @@ func (q *Queries) UpsertSyncSource(ctx context.Context, arg UpsertSyncSourcePara
 		arg.Etag,
 		arg.LastModified,
 		arg.ContentSha256,
+		arg.MetadataJson,
 	)
 	return err
 }

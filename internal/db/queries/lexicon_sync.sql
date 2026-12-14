@@ -1,10 +1,10 @@
 -- name: GetSyncSource :one
-SELECT source_key, source_url, etag, last_modified, content_sha256, synced_at
+SELECT source_key, source_url, etag, last_modified, content_sha256, metadata_json, synced_at
 FROM lexicon_sync_sources
 WHERE source_key = ?;
 
 -- name: ListSyncSources :many
-SELECT source_key, source_url, etag, last_modified, content_sha256, synced_at
+SELECT source_key, source_url, etag, last_modified, content_sha256, metadata_json, synced_at
 FROM lexicon_sync_sources
 ORDER BY source_key ASC;
 
@@ -15,15 +15,21 @@ INSERT INTO lexicon_sync_sources (
     etag,
     last_modified,
     content_sha256,
+    metadata_json,
     synced_at
 )
-VALUES (?, ?, ?, ?, ?, unixepoch())
+VALUES (?, ?, ?, ?, ?, ?, unixepoch())
 ON CONFLICT (source_key) DO UPDATE SET
     source_url = excluded.source_url,
     etag = excluded.etag,
     last_modified = excluded.last_modified,
     content_sha256 = excluded.content_sha256,
+    metadata_json = excluded.metadata_json,
     synced_at = unixepoch();
+
+-- name: DeleteSyncSource :execrows
+DELETE FROM lexicon_sync_sources
+WHERE source_key = ?;
 
 -- name: ListAllRadicalSlugIDs :many
 SELECT r.id, le.public_id, r.slug

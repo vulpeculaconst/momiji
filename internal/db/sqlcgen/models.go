@@ -149,6 +149,7 @@ type LexiconSyncSource struct {
 	Etag          string
 	LastModified  string
 	ContentSha256 string
+	MetadataJson  string
 	SyncedAt      int64
 }
 

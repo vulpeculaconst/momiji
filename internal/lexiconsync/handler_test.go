@@ -201,10 +201,10 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	if err := json.Unmarshal(attrRec.Body.Bytes(), &beforeAttr); err != nil {
 		t.Fatalf("unmarshal attributions before sync: %v", err)
 	}
-	if beforeAttr.Total != 3 || len(beforeAttr.Items) != 3 {
-		t.Fatalf("expected 3 attributions, got %+v", beforeAttr)
+	if beforeAttr.Total != 4 || len(beforeAttr.Items) != 4 {
+		t.Fatalf("expected 4 attributions, got %+v", beforeAttr)
 	}
-	byKey := make(map[string]AttributionDTO, 3)
+	byKey := make(map[string]AttributionDTO, 4)
 	for _, item := range beforeAttr.Items {
 		byKey[item.Key] = item
 	}
@@ -216,6 +216,9 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	}
 	if byKey[SourceKeyKradfile].Active || byKey[SourceKeyKradfile].SyncedAt != nil {
 		t.Fatalf("unexpected kradfile attribution before sync: %+v", byKey[SourceKeyKradfile])
+	}
+	if byKey[SourceKeyJMdict].Active || byKey[SourceKeyJMdict].SyncedAt != nil || byKey[SourceKeyJMdict].License != "CC BY-SA 4.0" {
+		t.Fatalf("unexpected jmdict attribution before sync: %+v", byKey[SourceKeyJMdict])
 	}
 
 	// 2. POST /api/v1/lexicon/sync -> 202 Accepted + Location: /api/v1/jobs/{jobId}.
@@ -291,7 +294,7 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 		t.Fatalf("final job state = (%+v, %v), want succeeded", finalRun, err)
 	}
 
-	// 4. GET /api/v1/lexicon/attributions after sync: all 3 Active=true with SyncedAt populated.
+	// 4. GET /api/v1/lexicon/attributions after sync: builtin/kanjidic2/kradfile Active=true; opt-in jmdict stays Active=false.
 	afterReq := httptest.NewRequest(http.MethodGet, "/api/v1/lexicon/attributions", nil)
 	afterRec := httptest.NewRecorder()
 	httpHandler.ServeHTTP(afterRec, afterReq)
@@ -303,6 +306,12 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 		t.Fatalf("unmarshal attributions after sync: %v", err)
 	}
 	for _, item := range afterAttr.Items {
+		if item.Key == SourceKeyJMdict {
+			if item.Active || item.SyncedAt != nil {
+				t.Fatalf("expected opt-in jmdict to stay inactive when not synced: %+v", item)
+			}
+			continue
+		}
 		if !item.Active || item.SyncedAt == nil || item.SyncedAt.IsZero() {
 			t.Fatalf("expected active attribution with SyncedAt after sync: %+v", item)
 		}
