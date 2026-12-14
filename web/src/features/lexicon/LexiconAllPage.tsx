@@ -2,10 +2,14 @@ import "./shared.css";
 import "./LexiconAllPage.css";
 import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
 import {
+  buildLexiconPath,
+  buildLexiconSearchEntries,
   countActiveLexiconAllFilters,
   type LexiconAllFilterState,
   parseLexiconAllFilters,
+  serializeKanjiFilters,
   serializeLexiconAllFilters,
+  serializeRadicalFilters,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -49,28 +53,24 @@ function parseIntInBounds(raw: string, min: number, max: number): number | undef
 }
 
 function buildKanjiScopeHref(filters: LexiconAllFilterState): string {
-  const params = new URLSearchParams();
-  if (filters.q) {
-    params.set("q", filters.q);
-  }
-  if (filters.strokes !== undefined) {
-    params.set("minStrokes", String(filters.strokes));
-    params.set("maxStrokes", String(filters.strokes));
-  }
-  const search = params.toString();
-  return search ? `/lexicon/kanji?${search}` : "/lexicon/kanji";
+  return buildLexiconPath(
+    "kanji",
+    serializeKanjiFilters({
+      q: filters.q,
+      minStrokes: filters.strokes,
+      maxStrokes: filters.strokes,
+    }),
+  );
 }
 
 function buildRadicalsScopeHref(filters: LexiconAllFilterState): string {
-  const params = new URLSearchParams();
-  if (filters.q) {
-    params.set("q", filters.q);
-  }
-  if (filters.strokes !== undefined && filters.strokes <= 32) {
-    params.set("strokes", String(filters.strokes));
-  }
-  const search = params.toString();
-  return search ? `/lexicon/radicals?${search}` : "/lexicon/radicals";
+  return buildLexiconPath(
+    "radicals",
+    serializeRadicalFilters({
+      q: filters.q,
+      strokes: filters.strokes,
+    }),
+  );
 }
 
 export function LexiconAllPage() {
@@ -93,7 +93,9 @@ export function LexiconAllPage() {
 
   const updateFilters = useCallback(
     (next: LexiconAllFilterState, replace = false) => {
-      setSearchParams(serializeLexiconAllFilters(next), { replace });
+      setSearchParams(buildLexiconSearchEntries("all", serializeLexiconAllFilters(next)), {
+        replace,
+      });
     },
     [setSearchParams],
   );
@@ -200,7 +202,7 @@ export function LexiconAllPage() {
 
   const clearAllFilters = useCallback(() => {
     setStrokesDraft("");
-    setSearchParams([], { replace: false });
+    setSearchParams(buildLexiconSearchEntries("all"), { replace: false });
   }, [setSearchParams]);
 
   const firstError = kanjiQuery.error ?? (radicalsEnabled ? radicalsQuery.error : null);

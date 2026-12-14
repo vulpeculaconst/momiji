@@ -66,6 +66,10 @@ describe("AppShell", () => {
       "Bookmarks",
     ]);
     expect(primaryNav.querySelector("svg")).toBeNull();
+    expect(within(primaryNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(
+      "href",
+      "/lexicon",
+    );
     expect(within(primaryNav).getByRole("link", { name: "Collections" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -100,6 +104,10 @@ describe("AppShell", () => {
       "Collections",
       "Bookmarks",
     ]);
+    expect(within(mobileNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(
+      "href",
+      "/lexicon",
+    );
     const mobileSearch = within(mobileNav).getByRole("button", { name: "Search" });
     expect(mobileSearch).toBeInTheDocument();
     expect(mobileNav.querySelectorAll("svg")).toHaveLength(5);
@@ -205,5 +213,33 @@ describe("AppShell", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("marks Lexicon nav active across /lexicon, ?kind=kanji, and detail routes", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    for (const entry of ["/lexicon", "/lexicon?kind=kanji", "/lexicon/kanji/k_hibiki"]) {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter initialEntries={[entry]}>
+            <AppShell>
+              <p>Lexicon body</p>
+            </AppShell>
+          </MemoryRouter>
+        </I18nextProvider>,
+      );
+
+      const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
+      const mobileNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+      expect(within(primaryNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(within(mobileNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      cleanup();
+    }
   });
 });

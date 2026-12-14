@@ -8,7 +8,13 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, LexiconAccessGate, RequireAuth } from "../auth";
-import { KanjiDetailPage, KanjiListPage, LexiconLayout, RadicalDetailPage } from "../lexicon";
+import {
+  KanjiDetailPage,
+  LexiconLayout,
+  LexiconListRedirect,
+  LexiconPage,
+  RadicalDetailPage,
+} from "../lexicon";
 import { BookmarksPage } from "./index";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -149,8 +155,10 @@ async function renderWithAuth(initialEntry: string) {
               <Routes>
                 <Route element={<LexiconAccessGate />}>
                   <Route path="/lexicon" element={<LexiconLayout />}>
-                    <Route path="kanji" element={<KanjiListPage />} />
+                    <Route index element={<LexiconPage />} />
+                    <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
                     <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                    <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
                     <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
                   </Route>
                 </Route>
@@ -449,7 +457,7 @@ describe("Overlays & Bookmarks UI", () => {
       ),
     ).toBe(true);
     const browseLink = screen.getByRole("link", { name: "Browse lexicon" });
-    expect(browseLink).toHaveAttribute("href", "/lexicon/kanji");
+    expect(browseLink).toHaveAttribute("href", "/lexicon");
     expect(emptyActions?.contains(browseLink)).toBe(true);
 
     // Empty state on "Bookmarks & notes" (?view=all) uses empty_title
@@ -861,7 +869,7 @@ describe("Overlays & Bookmarks UI", () => {
       }),
     );
 
-    await renderWithAuth("/lexicon/kanji");
+    await renderWithAuth("/lexicon?kind=kanji");
     expect(await screen.findByText("cherry blossom")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getAllByRole("img", { name: "Bookmarked" })).toHaveLength(1);
@@ -953,7 +961,7 @@ describe("Overlays & Bookmarks UI", () => {
     );
 
     localStorage.setItem("momiji_lexicon_view_mode", "grid");
-    await renderWithAuth("/lexicon/kanji");
+    await renderWithAuth("/lexicon?kind=kanji");
     expect(await screen.findByText("meaning 120")).toBeInTheDocument();
 
     await waitFor(() => {

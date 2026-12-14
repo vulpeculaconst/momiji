@@ -1,7 +1,7 @@
 import "./shared.css";
 import "./RadicalDetailPage.css";
 import { ApiError } from "@momiji/core/api";
-import { isLocaleFallback, splitKanjiMeanings } from "@momiji/core/lexicon";
+import { buildLexiconPath, isLocaleFallback, splitKanjiMeanings } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,7 +70,7 @@ export function RadicalDetailPage() {
   const errorMessage = useLexiconErrorMessage(detailQuery.error);
 
   const backLink = (
-    <Link className="lexicon-back-link" to="/lexicon/radicals">
+    <Link className="lexicon-back-link" to={buildLexiconPath("radicals")}>
       <Icon name="arrow-left" className="icon-sm" />
       <span>{t("radical_detail.back_to_index")}</span>
     </Link>
@@ -255,7 +255,7 @@ export function RadicalDetailPage() {
               </div>
               <Link
                 className="radical-view-all-link"
-                to={`/lexicon/radicals?canonicalRadicalId=${encodeURIComponent(radical.id)}`}
+                to={buildLexiconPath("radicals", [["canonicalRadicalId", radical.id]])}
               >
                 <span>{t("radical_detail.variants_heading")}</span>
                 <Icon name="arrow-right" className="icon-sm" />
@@ -320,7 +320,7 @@ export function RadicalDetailPage() {
               </div>
               <Link
                 className="radical-view-all-link"
-                to={`/lexicon/kanji?radicalId=${encodeURIComponent(radical.id)}`}
+                to={buildLexiconPath("kanji", [["radicalId", radical.id]])}
               >
                 <span>{t("radical_detail.used_in_view_all")}</span>
                 <Icon name="arrow-right" className="icon-sm" />

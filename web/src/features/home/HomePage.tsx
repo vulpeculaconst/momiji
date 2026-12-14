@@ -1,5 +1,5 @@
 import "./HomePage.css";
-import { JLPT_LEVELS } from "@momiji/core/lexicon";
+import { buildLexiconPath, JLPT_LEVELS } from "@momiji/core/lexicon";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
@@ -56,7 +56,7 @@ export function HomePage() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = query.trim();
-    const target = trimmed ? `/lexicon?q=${encodeURIComponent(trimmed)}` : "/lexicon";
+    const target = buildLexiconPath("all", trimmed ? [["q", trimmed]] : []);
     void navigate(target);
   };
 
@@ -106,7 +106,10 @@ export function HomePage() {
             <ul className="home-jump-list">
               {JLPT_LEVELS.map((level) => (
                 <li key={level}>
-                  <Link className="home-jump-link" to={`/lexicon/kanji?jlpt=${level}`}>
+                  <Link
+                    className="home-jump-link"
+                    to={buildLexiconPath("kanji", [["jlpt", String(level)]])}
+                  >
                     {t("lexicon:jlpt.short", { level })}
                   </Link>
                 </li>
@@ -121,7 +124,10 @@ export function HomePage() {
                 <li key={band.id}>
                   <Link
                     className="home-jump-link home-jump-link-wide"
-                    to={`/lexicon/kanji?minStrokes=${band.min}&maxStrokes=${band.max}`}
+                    to={buildLexiconPath("kanji", [
+                      ["minStrokes", String(band.min)],
+                      ["maxStrokes", String(band.max)],
+                    ])}
                   >
                     {t("home.jumps.strokes_label", { range: band.range })}
                   </Link>
@@ -169,10 +175,10 @@ export function HomePage() {
             )}
 
             <div className="home-ledger-actions">
-              <Link className="btn btn-secondary" to="/lexicon/kanji">
+              <Link className="btn btn-secondary" to={buildLexiconPath("kanji")}>
                 {t("home.jumps.browse_kanji")}
               </Link>
-              <Link className="btn btn-secondary" to="/lexicon/radicals">
+              <Link className="btn btn-secondary" to={buildLexiconPath("radicals")}>
                 {t("home.jumps.browse_radicals")}
               </Link>
             </div>

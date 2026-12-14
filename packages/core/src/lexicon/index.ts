@@ -19,6 +19,7 @@ export const RIKU_SHO_TYPES = [
 export const KANJI_SORT_OPTIONS = ["relevance", "frequency", "strokes", "jlpt", "id"] as const;
 export const RADICAL_SORT_OPTIONS = ["relevance", "kangxi", "strokes", "id"] as const;
 export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
+export const LEXICON_KIND_PARAMS = ["kanji", "radical"] as const;
 export const RADICAL_POSITIONS = [
   "hen",
   "tsukuri",
@@ -47,6 +48,7 @@ export type RikushoType = (typeof RIKU_SHO_TYPES)[number];
 export type KanjiSortOption = (typeof KANJI_SORT_OPTIONS)[number];
 export type RadicalSortOption = (typeof RADICAL_SORT_OPTIONS)[number];
 export type LexiconScope = (typeof LEXICON_SCOPES)[number];
+export type LexiconKindParam = (typeof LEXICON_KIND_PARAMS)[number];
 export type RadicalPosition = (typeof RADICAL_POSITIONS)[number];
 export type ComponentPosition = (typeof COMPONENT_POSITIONS)[number];
 export type LexiconViewMode = (typeof LEXICON_VIEW_MODES)[number];
@@ -634,4 +636,162 @@ export function isLocaleFallback(requestedLocale: LocaleCode, resolvedLocale: st
     return false;
   }
   return requestedLocale.trim().toLowerCase() !== resolved;
+}
+
+/** Converts a LexiconScope into the canonical `kind` query param value (omitted for `"all"`). */
+export function toLexiconKindParam(scope: LexiconScope): LexiconKindParam | undefined {
+  switch (scope) {
+    case "kanji":
+      return "kanji";
+    case "radicals":
+      return "radical";
+    default:
+      return undefined;
+  }
+}
+
+function parseKindValue(raw: string | undefined): LexiconScope {
+  switch (trimNonEmpty(raw)?.toLowerCase()) {
+    case "kanji":
+      return "kanji";
+    case "radical":
+      return "radicals";
+    default:
+      return "all";
+  }
+}
+
+/**
+ * Resolves the active LexiconScope from either a raw `kind` string or URL query entries.
+ * Only canonical `kind=kanji` and `kind=radical` map to sub-scopes; missing or unknown values resolve to `"all"`.
+ */
+export function parseLexiconScope(
+  input: string | null | undefined | Iterable<readonly [string, string]>,
+): LexiconScope {
+  if (input == null) {
+    return "all";
+  }
+  if (typeof input === "string") {
+    return parseKindValue(input);
+  }
+  let resolved: LexiconScope = "all";
+  for (const [key, rawValue] of input) {
+    if (key === "kind") {
+      resolved = parseKindValue(rawValue);
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Builds `/lexicon` query entries with canonical `kind` first for `kanji` / `radicals`,
+ * omitting `kind` for `"all"` and stripping any existing `kind` entries from `entries`.
+ */
+export function buildLexiconSearchEntries(
+  scope: LexiconScope,
+  entries: Iterable<readonly [string, string]> = [],
+): Array<[string, string]> {
+  const result: Array<[string, string]> = [];
+  const kind = toLexiconKindParam(scope);
+  if (kind !== undefined) {
+    result.push(["kind", kind]);
+  }
+  for (const [key, value] of entries) {
+    if (key !== "kind") {
+      result.push([key, value]);
+    }
+  }
+  return result;
+}
+
+/** Formats a canonical `/lexicon` URL path with optional query entries for the given scope. */
+export function buildLexiconPath(
+  scope: LexiconScope,
+  entries: Iterable<readonly [string, string]> = [],
+): string {
+  const searchEntries = buildLexiconSearchEntries(scope, entries);
+  if (searchEntries.length === 0) {
+    return "/lexicon";
+  }
+  const search = searchEntries
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
+  return `/lexicon?${search}`;
+}
+
+function resolveSingleStrokeFromEntries(
+  currentScope: LexiconScope,
+  entries: Iterable<readonly [string, string]>,
+): { q?: string; singleStroke?: number } {
+  let q: string | undefined;
+  let strokes: number | undefined;
+  let minStrokes: number | undefined;
+  let maxStrokes: number | undefined;
+
+  for (const [key, rawValue] of entries) {
+    switch (key) {
+      case "q": {
+        const trimmed = trimNonEmpty(rawValue);
+        if (trimmed !== undefined) {
+          q = trimmed;
+        }
+        break;
+      }
+      case "strokes":
+        strokes = parseIntInRange(rawValue, 1, 64);
+        break;
+      case "minStrokes":
+        minStrokes = parseIntInRange(rawValue, 1, 64);
+        break;
+      case "maxStrokes":
+        maxStrokes = parseIntInRange(rawValue, 1, 64);
+        break;
+      default:
+        break;
+    }
+  }
+
+  const singleStroke =
+    currentScope === "kanji"
+      ? minStrokes !== undefined && maxStrokes !== undefined && minStrokes === maxStrokes
+        ? minStrokes
+        : undefined
+      : strokes;
+
+  return { q, singleStroke };
+}
+
+/** Builds the target `/lexicon` path when switching scope, preserving `q` and exact single-stroke filters. */
+export function buildLexiconScopeSwitchPath(
+  currentScope: LexiconScope,
+  nextScope: LexiconScope,
+  entries: Iterable<readonly [string, string]>,
+): string {
+  const { q, singleStroke } = resolveSingleStrokeFromEntries(currentScope, entries);
+  if (nextScope === "kanji") {
+    return buildLexiconPath(
+      "kanji",
+      serializeKanjiFilters({
+        q,
+        minStrokes: singleStroke,
+        maxStrokes: singleStroke,
+      }),
+    );
+  }
+  if (nextScope === "radicals") {
+    return buildLexiconPath(
+      "radicals",
+      serializeRadicalFilters({
+        q,
+        strokes: singleStroke,
+      }),
+    );
+  }
+  return buildLexiconPath(
+    "all",
+    serializeLexiconAllFilters({
+      q,
+      strokes: singleStroke,
+    }),
+  );
 }

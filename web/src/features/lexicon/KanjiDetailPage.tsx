@@ -2,6 +2,7 @@ import "./shared.css";
 import "./KanjiDetailPage.css";
 import { ApiError, type KanjiReading } from "@momiji/core/api";
 import {
+  buildLexiconPath,
   formatReadingDisplay,
   groupKanjiReadings,
   isLocaleFallback,
@@ -131,7 +132,7 @@ export function KanjiDetailPage() {
   );
 
   const backLink = (
-    <Link className="lexicon-back-link" to="/lexicon/kanji">
+    <Link className="lexicon-back-link" to={buildLexiconPath("kanji")}>
       <Icon name="arrow-left" className="icon-sm" />
       <span>{t("kanji_detail.back_to_index")}</span>
     </Link>
@@ -524,7 +525,7 @@ export function KanjiDetailPage() {
                         {isPhonetic && (
                           <Link
                             className="kanji-phonetic-filter-link"
-                            to={`/lexicon/kanji?phoneticId=${encodeURIComponent(comp.componentId)}`}
+                            to={buildLexiconPath("kanji", [["phoneticId", comp.componentId]])}
                           >
                             <span>{t("kanji_detail.filter_by_phonetic")}</span>
                             <Icon name="arrow-right" className="icon-sm" />
@@ -621,7 +622,7 @@ export function KanjiDetailPage() {
               </div>
               <Link
                 className="kanji-view-all-link"
-                to={`/lexicon/kanji?componentId=${encodeURIComponent(kanji.id)}`}
+                to={buildLexiconPath("kanji", [["componentId", kanji.id]])}
               >
                 <span>{t("kanji_detail.used_in_view_all", { character: kanji.character })}</span>
                 <Icon name="arrow-right" className="icon-sm" />

@@ -61,7 +61,7 @@ export function AttributionsPage() {
             </p>
           )}
         </div>
-        <Link className="btn btn-ghost" to="/lexicon/kanji">
+        <Link className="btn btn-ghost" to="/lexicon">
           <Icon name="arrow-left" className="icon-sm" />
           <span>{t("attributions.back_lexicon")}</span>
         </Link>

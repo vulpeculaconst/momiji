@@ -1,6 +1,7 @@
 import "./shared.css";
 import type { KanjiListItem } from "@momiji/core/api";
 import {
+  buildLexiconSearchEntries,
   countActiveKanjiFilters,
   countSecondaryKanjiFilters,
   getEffectiveKanjiSort,
@@ -79,7 +80,9 @@ export function KanjiListPage() {
 
   const updateFilters = useCallback(
     (next: KanjiFilterState, replace = false) => {
-      setSearchParams(serializeKanjiFilters(next), { replace });
+      setSearchParams(buildLexiconSearchEntries("kanji", serializeKanjiFilters(next)), {
+        replace,
+      });
     },
     [setSearchParams],
   );
@@ -129,7 +132,7 @@ export function KanjiListPage() {
   const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
 
   const clearAllFilters = useCallback(() => {
-    setSearchParams([], { replace: false });
+    setSearchParams(buildLexiconSearchEntries("kanji"), { replace: false });
   }, [setSearchParams]);
 
   const sortOptions = useMemo<readonly ThemedSelectOption<KanjiSortOption>[]>(

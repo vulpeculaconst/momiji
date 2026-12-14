@@ -1,7 +1,12 @@
 import "./SpotlightDialog.css";
 import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
-import { formatReadingDisplay, groupKanjiReadings, splitKanjiMeanings } from "@momiji/core/lexicon";
+import {
+  buildLexiconPath,
+  formatReadingDisplay,
+  groupKanjiReadings,
+  splitKanjiMeanings,
+} from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
@@ -268,11 +273,10 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       });
     }
 
-    const encodedQuery = trimmedQuery.length > 0 ? encodeURIComponent(trimmedQuery) : "";
-    const kanjiTarget = encodedQuery ? `/lexicon/kanji?q=${encodedQuery}` : "/lexicon/kanji";
-    const radicalsTarget = encodedQuery
-      ? `/lexicon/radicals?q=${encodedQuery}`
-      : "/lexicon/radicals";
+    const queryEntries: Array<[string, string]> =
+      trimmedQuery.length > 0 ? [["q", trimmedQuery]] : [];
+    const kanjiTarget = buildLexiconPath("kanji", queryEntries);
+    const radicalsTarget = buildLexiconPath("radicals", queryEntries);
 
     if (kanjiTotal > kanjiItems.length) {
       list.push({
@@ -296,7 +300,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       list.push({
         id: "spotlight-open-all-lexicon",
         kind: "action",
-        to: `/lexicon?q=${encodedQuery}`,
+        to: buildLexiconPath("all", queryEntries),
         label: t("spotlight.open_all_lexicon"),
       });
     } else if (
@@ -308,13 +312,13 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       list.push({
         id: "spotlight-browse-kanji",
         kind: "action",
-        to: "/lexicon/kanji",
+        to: buildLexiconPath("kanji"),
         label: t("home.jumps.browse_kanji"),
       });
       list.push({
         id: "spotlight-browse-radicals",
         kind: "action",
-        to: "/lexicon/radicals",
+        to: buildLexiconPath("radicals"),
         label: t("home.jumps.browse_radicals"),
       });
     }

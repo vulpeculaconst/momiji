@@ -88,7 +88,7 @@ export function AppShell({
                   </Link>
                   <Link
                     className="mode-tab"
-                    to="/lexicon/kanji"
+                    to="/lexicon"
                     aria-current={isLexicon ? "page" : undefined}
                   >
                     {t("nav.lexicon")}
@@ -231,7 +231,7 @@ export function AppShell({
               <li>
                 <Link
                   className="mobile-nav-item"
-                  to="/lexicon/kanji"
+                  to="/lexicon"
                   aria-current={isLexicon ? "page" : undefined}
                 >
                   <Icon name="book-open" className="icon-md" />

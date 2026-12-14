@@ -8,11 +8,10 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KanjiDetailPage,
-  KanjiListPage,
-  LexiconAllPage,
   LexiconLayout,
+  LexiconListRedirect,
+  LexiconPage,
   RadicalDetailPage,
-  RadicalsListPage,
 } from "./index";
 
 function LocationDisplay() {
@@ -71,10 +70,10 @@ async function renderLexicon(initialEntry: string, locale: "en" | "de" = "en") {
           <MemoryRouter initialEntries={[initialEntry]}>
             <Routes>
               <Route path="/lexicon" element={<LexiconLayout />}>
-                <Route index element={<LexiconAllPage />} />
-                <Route path="kanji" element={<KanjiListPage />} />
+                <Route index element={<LexiconPage />} />
+                <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
                 <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
-                <Route path="radicals" element={<RadicalsListPage />} />
+                <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
                 <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
               </Route>
             </Routes>
@@ -403,7 +402,7 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon/kanji?radicalId=rad_sanzui&phoneticId=k_kyo");
+    await renderLexicon("/lexicon?kind=kanji&radicalId=rad_sanzui&phoneticId=k_kyo");
 
     // Cross-filter chips resolve human-readable labels instead of raw IDs.
     const radicalPill = await screen.findByRole("button", {
@@ -511,7 +510,7 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon/kanji");
+    await renderLexicon("/lexicon?kind=kanji");
     await screen.findByText("Lexicon not synced yet");
 
     vi.useFakeTimers();
@@ -559,7 +558,7 @@ describe("Lexicon Browser", () => {
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    await renderLexicon("/lexicon/kanji?q=water&jlpt=5");
+    await renderLexicon("/lexicon?kind=kanji&q=water&jlpt=5");
 
     // Search header and scope control remain visible outside the collapsed mobile <aside> drawer.
     const filterAside = screen.getByRole("complementary", { name: "Filters" });
@@ -574,7 +573,7 @@ describe("Lexicon Browser", () => {
     // Mobile filter <details> drawer counts only rail filters (jlpt=5 -> 1, excluding header q).
     expect(screen.getByText("Filters (1)")).toBeInTheDocument();
 
-    // Clearing filters clears both rail filters and search query, transitioning to unsynced empty state.
+    // Clearing filters clears both rail filters and search query while preserving kind=kanji, transitioning to unsynced empty state.
     const railClearBtn = screen.getByRole("button", { name: "Clear filters" });
     expect(railClearBtn).toHaveTextContent("Clear");
     const emptyClearBtn = screen.getByRole("button", { name: "Clear all filters" });
@@ -584,6 +583,7 @@ describe("Lexicon Browser", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("momiji sync").tagName).toBe("CODE");
     expect(screen.getByLabelText("Search kanji")).toHaveValue("");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=kanji");
   });
 
   it("renders KanjiDetailPage with unboxed readings, visible Readings heading, bottom Unicode colophon, phonetic link, and used-in preview", async () => {
@@ -695,7 +695,7 @@ describe("Lexicon Browser", () => {
     // Phonetic chip & quick filter link.
     expect(screen.getByText("Phonetic")).toBeInTheDocument();
     const phoneticFilterLink = screen.getByRole("link", { name: "Kanji with this phonetic" });
-    expect(phoneticFilterLink).toHaveAttribute("href", "/lexicon/kanji?phoneticId=k_kyo");
+    expect(phoneticFilterLink).toHaveAttribute("href", "/lexicon?kind=kanji&phoneticId=k_kyo");
 
     // Component position badges include position diagram SVGs.
     const kanmuriBadge = screen.getByText("Top").closest(".badge");
@@ -707,7 +707,7 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByText("banquet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Browse all kanji containing 響" })).toHaveAttribute(
       "href",
-      "/lexicon/kanji?componentId=k_hibiki",
+      "/lexicon?kind=kanji&componentId=k_hibiki",
     );
 
     // NO Klee One font toggle.
@@ -781,7 +781,7 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon/radicals");
+    await renderLexicon("/lexicon?kind=radical");
 
     expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
@@ -891,7 +891,7 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByText("sea")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Browse all kanji with this radical" }),
-    ).toHaveAttribute("href", "/lexicon/kanji?radicalId=rad_sanzui");
+    ).toHaveAttribute("href", "/lexicon?kind=kanji&radicalId=rad_sanzui");
 
     cleanup();
 
@@ -902,7 +902,7 @@ describe("Lexicon Browser", () => {
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
     expect(screen.getByRole("link", { name: "Back to Radicals" })).toHaveAttribute(
       "href",
-      "/lexicon/radicals",
+      "/lexicon?kind=radical",
     );
 
     cleanup();
@@ -919,7 +919,7 @@ describe("Lexicon Browser", () => {
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    await renderLexicon("/lexicon/kanji");
+    await renderLexicon("/lexicon?kind=kanji");
     await screen.findByText("Lexicon not synced yet");
 
     fireEvent.click(screen.getByText("More filters"));
@@ -1053,14 +1053,14 @@ describe("Lexicon Browser", () => {
     expect(await screen.findByRole("heading", { name: "Kanji (1)" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Filter in Kanji" })).toHaveAttribute(
       "href",
-      "/lexicon/kanji?q=on%3Aichi&minStrokes=1&maxStrokes=1",
+      "/lexicon?kind=kanji&q=on%3Aichi&minStrokes=1&maxStrokes=1",
     );
 
-    // Switching scope via LexiconScopeControl preserves q and stroke filter.
+    // Switching scope via LexiconScopeControl preserves q and stroke filter using ?kind=.
     const scopeGroup = screen.getByRole("radiogroup", { name: "Scope" });
     fireEvent.click(within(scopeGroup).getByRole("radio", { name: "Kanji" }));
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
-      "/lexicon/kanji?q=on%3Aichi&minStrokes=1&maxStrokes=1",
+      "/lexicon?kind=kanji&q=on%3Aichi&minStrokes=1&maxStrokes=1",
     );
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Relevance");
 
@@ -1070,9 +1070,18 @@ describe("Lexicon Browser", () => {
       }),
     );
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
-      "/lexicon/radicals?q=on%3Aichi&strokes=1",
+      "/lexicon?kind=radical&q=on%3Aichi&strokes=1",
     );
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Relevance");
+
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "All",
+      }),
+    );
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?q=on%3Aichi&strokes=1",
+    );
   });
 
   it("supports RadicalsListPage sort selector and preserves explicit id sort in KanjiListPage", async () => {
@@ -1087,7 +1096,7 @@ describe("Lexicon Browser", () => {
       }),
     );
 
-    await renderLexicon("/lexicon/radicals");
+    await renderLexicon("/lexicon?kind=radical");
     await screen.findByText("Lexicon not synced yet");
 
     const sortBox = screen.getByRole("combobox", { name: "Sort by" });
@@ -1100,7 +1109,44 @@ describe("Lexicon Browser", () => {
         requestedUrls.some((u) => u.includes("/api/v1/radicals") && u.includes("sort=id")),
       ).toBe(true);
     });
-    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon/radicals?sort=id");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=radical&sort=id",
+    );
+
+    // Clearing Radicals filters preserves kind=radical.
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=radical");
+  });
+
+  it("redirects legacy /lexicon/kanji and /lexicon/radicals URLs while preserving all query params", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    await renderLexicon("/lexicon/kanji?jlpt=N5&q=water");
+    await screen.findByRole("heading", { name: "No matching kanji" });
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=kanji&jlpt=N5&q=water",
+    );
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "Kanji",
+      }),
+    ).toBeChecked();
+
+    cleanup();
+
+    await renderLexicon("/lexicon/radicals?minStrokes=3");
+    await screen.findByText("Lexicon not synced yet");
+    expect(screen.getByTestId("lexicon-location")).toHaveTextContent(
+      "/lexicon?kind=radical&minStrokes=3",
+    );
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "Radicals",
+      }),
+    ).toBeChecked();
   });
 
   it("scopes SearchSyntaxHelp examples accurately per route (omits meaning: on radicals and includes ja:sanzui)", async () => {
@@ -1110,7 +1156,7 @@ describe("Lexicon Browser", () => {
     );
 
     // Radicals route: shows ja:sanzui, omits meaning:"rising sun".
-    await renderLexicon("/lexicon/radicals");
+    await renderLexicon("/lexicon?kind=radical");
     await screen.findByText("Lexicon not synced yet");
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
     expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
@@ -1119,7 +1165,7 @@ describe("Lexicon Browser", () => {
     cleanup();
 
     // Kanji route: shows meaning:"rising sun", omits ja:sanzui.
-    await renderLexicon("/lexicon/kanji");
+    await renderLexicon("/lexicon?kind=kanji");
     await screen.findByText("Lexicon not synced yet");
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
     expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
@@ -1141,7 +1187,7 @@ describe("Lexicon Browser", () => {
       vi.fn(async () => jsonResponse({ items: [], total: 0 })),
     );
 
-    const { container } = await renderLexicon("/lexicon/kanji?q=zzzzzz");
+    const { container } = await renderLexicon("/lexicon?kind=kanji&q=zzzzzz");
 
     expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
     const emptySection = container.querySelector(".lexicon-empty-state--horizontal");

@@ -211,10 +211,12 @@ describe("SpotlightDialog", () => {
     ).toBe(true);
 
     // Open-all navigation options appear when total > shown plus Open all in Lexicon.
-    expect(within(dialog).getByRole("option", { name: "Open all 8 in Kanji" })).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("option", { name: "Open all 7 in Radicals" }),
-    ).toBeInTheDocument();
+    const openKanjiOption = within(dialog).getByRole("option", { name: "Open all 8 in Kanji" });
+    const openRadicalsOption = within(dialog).getByRole("option", {
+      name: "Open all 7 in Radicals",
+    });
+    expect(openKanjiOption).toBeInTheDocument();
+    expect(openRadicalsOption).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Open all in Lexicon" })).toBeInTheDocument();
 
     // Clicking "Show more kanji" fetches cursor page with limit=10 and keeps Spotlight open.
@@ -309,6 +311,84 @@ describe("SpotlightDialog", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("location-echo")).toHaveTextContent("/lexicon?q=on%3Aichi");
+    });
+  });
+
+  it("navigates to ?kind=kanji&q=..., ?kind=radical&q=..., and browse links with ?kind= query params", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/kanji") && url.includes("q=water")) {
+          return jsonResponse(
+            makeKanjiPage(["k_1", "k_2", "k_3", "k_4", "k_5", "k_6"], 8, "k_cur2"),
+          );
+        }
+        if (url.includes("/api/v1/radicals") && url.includes("q=water")) {
+          return jsonResponse(
+            makeRadicalsPage(["r_1", "r_2", "r_3", "r_4", "r_5", "r_6"], 7, "r_cur2"),
+          );
+        }
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+
+    // Empty lexicon offers Browse all kanji (/lexicon?kind=kanji) and Browse all radicals (/lexicon?kind=radical).
+    const browseRadicals = await within(dialog).findByRole("option", {
+      name: "Browse all radicals",
+    });
+    expect(within(dialog).getByRole("option", { name: "Browse all kanji" })).toBeInTheDocument();
+    fireEvent.click(browseRadicals);
+    await waitFor(() => {
+      expect(screen.getByTestId("location-echo")).toHaveTextContent("/lexicon?kind=radical");
+    });
+
+    // Re-open Spotlight, search, and select Open all 8 in Kanji.
+    fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
+    const kanjiDialog = await screen.findByRole("dialog");
+    const kanjiCombobox = within(kanjiDialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+    vi.useFakeTimers();
+    fireEvent.change(kanjiCombobox, { target: { value: "water" } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    vi.useRealTimers();
+
+    const openKanji = await within(kanjiDialog).findByRole("option", {
+      name: "Open all 8 in Kanji",
+    });
+    fireEvent.click(openKanji);
+    await waitFor(() => {
+      expect(screen.getByTestId("location-echo")).toHaveTextContent("/lexicon?kind=kanji&q=water");
+    });
+
+    // Re-open Spotlight, search, and select Open all 7 in Radicals.
+    fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
+    const radicalsDialog = await screen.findByRole("dialog");
+    const radicalsCombobox = within(radicalsDialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+    vi.useFakeTimers();
+    fireEvent.change(radicalsCombobox, { target: { value: "water" } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    vi.useRealTimers();
+
+    const openRadicals = await within(radicalsDialog).findByRole("option", {
+      name: "Open all 7 in Radicals",
+    });
+    fireEvent.click(openRadicals);
+    await waitFor(() => {
+      expect(screen.getByTestId("location-echo")).toHaveTextContent(
+        "/lexicon?kind=radical&q=water",
+      );
     });
   });
 });

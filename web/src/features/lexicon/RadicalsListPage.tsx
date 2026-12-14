@@ -2,6 +2,7 @@ import "./shared.css";
 import "./RadicalsListPage.css";
 import type { RadicalListItem } from "@momiji/core/api";
 import {
+  buildLexiconSearchEntries,
   countActiveRadicalFilters,
   countSecondaryRadicalFilters,
   getEffectiveRadicalSort,
@@ -91,7 +92,9 @@ export function RadicalsListPage() {
 
   const updateFilters = useCallback(
     (next: RadicalFilterState, replace = false) => {
-      setSearchParams(serializeRadicalFilters(next), { replace });
+      setSearchParams(buildLexiconSearchEntries("radicals", serializeRadicalFilters(next)), {
+        replace,
+      });
     },
     [setSearchParams],
   );
@@ -160,7 +163,7 @@ export function RadicalsListPage() {
   const clearAllFilters = useCallback(() => {
     setStrokesDraft("");
     setKangxiNumDraft("");
-    setSearchParams([], { replace: false });
+    setSearchParams(buildLexiconSearchEntries("radicals"), { replace: false });
   }, [setSearchParams]);
 
   const sortOptions = useMemo<readonly ThemedSelectOption<RadicalSortOption>[]>(

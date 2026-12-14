@@ -23,11 +23,10 @@ import { CollectionEditPage, CollectionsHubPage, CollectionViewPage } from "./fe
 import { HomePage } from "./features/home/HomePage";
 import {
   KanjiDetailPage,
-  KanjiListPage,
-  LexiconAllPage,
   LexiconLayout,
+  LexiconListRedirect,
+  LexiconPage,
   RadicalDetailPage,
-  RadicalsListPage,
 } from "./features/lexicon";
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
@@ -96,10 +95,10 @@ function AppContent() {
             <Route element={<LexiconAccessGate />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/lexicon" element={<LexiconLayout />}>
-                <Route index element={<LexiconAllPage />} />
-                <Route path="kanji" element={<KanjiListPage />} />
+                <Route index element={<LexiconPage />} />
+                <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
                 <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
-                <Route path="radicals" element={<RadicalsListPage />} />
+                <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
                 <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
               </Route>
             </Route>

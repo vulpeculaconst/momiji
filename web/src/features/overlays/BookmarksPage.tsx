@@ -315,7 +315,7 @@ export function BookmarksPage() {
                   {t("bookmarks_page.clear_filters")}
                 </button>
               ) : (
-                <Link className="btn btn-primary" to="/lexicon/kanji">
+                <Link className="btn btn-primary" to="/lexicon">
                   {t("bookmarks_page.browse_lexicon")}
                 </Link>
               )}

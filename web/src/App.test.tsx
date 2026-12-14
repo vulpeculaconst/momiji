@@ -3,7 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ToastProvider } from "./ui";
@@ -25,7 +25,12 @@ vi.mock("virtual:pwa-register/react", () => ({
   },
 }));
 
-async function renderApp(initialEntries: string[] = ["/"]) {
+function LocationEcho() {
+  const location = useLocation();
+  return <div data-testid="app-location">{`${location.pathname}${location.search}`}</div>;
+}
+
+async function renderApp(initialEntries: string[] = ["/"], showLocation = false) {
   const i18n = await createI18nInstance({
     lng: "en",
     plugins: [initReactI18next],
@@ -43,6 +48,7 @@ async function renderApp(initialEntries: string[] = ["/"]) {
         <MemoryRouter initialEntries={initialEntries}>
           <ToastProvider>
             <App />
+            {showLocation && <LocationEcho />}
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>
@@ -297,9 +303,13 @@ describe("Momiji React App", () => {
     const homeLink = within(primaryNav).getByRole("link", { name: "Home" });
     const lexiconLink = within(primaryNav).getByRole("link", { name: "Lexicon" });
     expect(homeLink).toHaveAttribute("aria-current", "page");
+    expect(lexiconLink).toHaveAttribute("href", "/lexicon");
 
     fireEvent.click(lexiconLink);
-    expect(await screen.findByText("Showing 1 of 2136")).toBeInTheDocument();
+    expect(await screen.findByText("2136 kanji · 214 radicals")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", { name: "All" }),
+    ).toBeChecked();
     expect(lexiconLink).toHaveAttribute("aria-current", "page");
 
     const footerLink = within(screen.getByRole("contentinfo")).getByRole("link", {
@@ -308,6 +318,10 @@ describe("Momiji React App", () => {
     fireEvent.click(footerLink);
 
     expect(await screen.findByRole("heading", { name: "Sources & Licenses" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Lexicon" })).toHaveAttribute(
+      "href",
+      "/lexicon",
+    );
     expect(await screen.findByRole("heading", { name: "KANJIDIC2" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "KRADFILE" })).not.toBeInTheDocument();
     expect(screen.queryByText("KRADFILE")).not.toBeInTheDocument();
@@ -330,6 +344,22 @@ describe("Momiji React App", () => {
 
     expect(await screen.findByText("2,136")).toBeInTheDocument();
     expect(screen.getByText("214")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse all kanji" })).toHaveAttribute(
+      "href",
+      "/lexicon?kind=kanji",
+    );
+    expect(screen.getByRole("link", { name: "Browse all radicals" })).toHaveAttribute(
+      "href",
+      "/lexicon?kind=radical",
+    );
+    expect(screen.getByRole("link", { name: "N5" })).toHaveAttribute(
+      "href",
+      "/lexicon?kind=kanji&jlpt=5",
+    );
+    expect(screen.getByRole("link", { name: "1–8 strokes" })).toHaveAttribute(
+      "href",
+      "/lexicon?kind=kanji&minStrokes=1&maxStrokes=8",
+    );
 
     const searchInput = screen.getByLabelText("Quick lexicon lookup");
     fireEvent.change(searchInput, { target: { value: "響" } });
@@ -456,5 +486,37 @@ describe("Momiji React App", () => {
     window.dispatchEvent(new Event("online"));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("redirects legacy /lexicon/kanji and /lexicon/radicals routes while preserving query params", async () => {
+    vi.stubGlobal("fetch", mockLexiconFetch());
+
+    await renderApp(["/lexicon/kanji?jlpt=N5&q=water"], true);
+    await waitFor(() => {
+      expect(screen.getByTestId("app-location")).toHaveTextContent(
+        "/lexicon?kind=kanji&jlpt=N5&q=water",
+      );
+    });
+    expect(await screen.findByText("Showing 1 of 2136")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "Kanji",
+      }),
+    ).toBeChecked();
+
+    cleanup();
+
+    await renderApp(["/lexicon/radicals?minStrokes=3"], true);
+    await waitFor(() => {
+      expect(screen.getByTestId("app-location")).toHaveTextContent(
+        "/lexicon?kind=radical&minStrokes=3",
+      );
+    });
+    expect(await screen.findByText("Showing 1 of 214")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Scope" })).getByRole("radio", {
+        name: "Radicals",
+      }),
+    ).toBeChecked();
   });
 });

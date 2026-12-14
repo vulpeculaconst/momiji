@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { KanjiMeaning, KanjiReading } from "../api/client.js";
 import {
+  buildLexiconPath,
+  buildLexiconScopeSwitchPath,
+  buildLexiconSearchEntries,
   COMPONENT_POSITIONS,
   countActiveKanjiFilters,
   countActiveLexiconAllFilters,
@@ -15,10 +18,12 @@ import {
   JLPT_LEVELS,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
+  LEXICON_KIND_PARAMS,
   LEXICON_SCOPES,
   LEXICON_VIEW_MODES,
   parseKanjiFilters,
   parseLexiconAllFilters,
+  parseLexiconScope,
   parseRadicalFilters,
   RADICAL_POSITIONS,
   RADICAL_SORT_OPTIONS,
@@ -28,6 +33,7 @@ import {
   serializeRadicalFilters,
   splitKanjiMeanings,
   toKanjiListParams,
+  toLexiconKindParam,
   toRadicalListParams,
 } from "./index.js";
 
@@ -46,6 +52,7 @@ describe("lexicon constants", () => {
     expect(KANJI_SORT_OPTIONS).toEqual(["relevance", "frequency", "strokes", "jlpt", "id"]);
     expect(RADICAL_SORT_OPTIONS).toEqual(["relevance", "kangxi", "strokes", "id"]);
     expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals"]);
+    expect(LEXICON_KIND_PARAMS).toEqual(["kanji", "radical"]);
     expect(RADICAL_POSITIONS).toEqual([
       "hen",
       "tsukuri",
@@ -333,5 +340,123 @@ describe("display helpers", () => {
     expect(isLocaleFallback("de", "de")).toBe(false);
     expect(isLocaleFallback("en", "EN")).toBe(false);
     expect(isLocaleFallback("de", "")).toBe(false);
+  });
+});
+
+describe("lexicon scope and URL helpers", () => {
+  it("parses canonical kind values and query entry iterables safely", () => {
+    expect(parseLexiconScope(undefined)).toBe("all");
+    expect(parseLexiconScope(null)).toBe("all");
+    expect(parseLexiconScope("")).toBe("all");
+    expect(parseLexiconScope("all")).toBe("all");
+    expect(parseLexiconScope("kanji")).toBe("kanji");
+    expect(parseLexiconScope("  KANJI  ")).toBe("kanji");
+    expect(parseLexiconScope("radical")).toBe("radicals");
+    expect(parseLexiconScope("radicals")).toBe("all");
+    expect(parseLexiconScope("unknown")).toBe("all");
+
+    expect(parseLexiconScope([["q", "water"]])).toBe("all");
+    expect(
+      parseLexiconScope([
+        ["kind", "kanji"],
+        ["jlpt", "5"],
+      ]),
+    ).toBe("kanji");
+    expect(
+      parseLexiconScope([
+        ["kind", "radical"],
+        ["strokes", "3"],
+      ]),
+    ).toBe("radicals");
+    expect(parseLexiconScope([["kind", "bogus"]])).toBe("all");
+  });
+
+  it("maps scopes to canonical kind params, query entries, and /lexicon paths", () => {
+    expect(toLexiconKindParam("all")).toBeUndefined();
+    expect(toLexiconKindParam("kanji")).toBe("kanji");
+    expect(toLexiconKindParam("radicals")).toBe("radical");
+
+    expect(buildLexiconSearchEntries("all")).toEqual([]);
+    expect(
+      buildLexiconSearchEntries("all", [
+        ["kind", "kanji"],
+        ["q", "water"],
+      ]),
+    ).toEqual([["q", "water"]]);
+    expect(
+      buildLexiconSearchEntries("kanji", [
+        ["kind", "radical"],
+        ["q", "water"],
+        ["jlpt", "5"],
+      ]),
+    ).toEqual([
+      ["kind", "kanji"],
+      ["q", "water"],
+      ["jlpt", "5"],
+    ]);
+    expect(buildLexiconSearchEntries("radicals", [["strokes", "3"]])).toEqual([
+      ["kind", "radical"],
+      ["strokes", "3"],
+    ]);
+
+    expect(buildLexiconPath("all")).toBe("/lexicon");
+    expect(buildLexiconPath("kanji")).toBe("/lexicon?kind=kanji");
+    expect(buildLexiconPath("radicals")).toBe("/lexicon?kind=radical");
+    expect(
+      buildLexiconPath(
+        "kanji",
+        serializeKanjiFilters({ q: "on:ichi", minStrokes: 1, maxStrokes: 1 }),
+      ),
+    ).toBe("/lexicon?kind=kanji&q=on%3Aichi&minStrokes=1&maxStrokes=1");
+    expect(buildLexiconPath("radicals", serializeRadicalFilters({ q: "water", strokes: 3 }))).toBe(
+      "/lexicon?kind=radical&q=water&strokes=3",
+    );
+    expect(buildLexiconPath("all", serializeLexiconAllFilters({ q: "on:ichi" }))).toBe(
+      "/lexicon?q=on%3Aichi",
+    );
+  });
+
+  it("switches scopes while preserving q and compatible exact stroke filters", () => {
+    expect(
+      buildLexiconScopeSwitchPath("all", "kanji", [
+        ["q", "on:ichi"],
+        ["strokes", "1"],
+      ]),
+    ).toBe("/lexicon?kind=kanji&q=on%3Aichi&minStrokes=1&maxStrokes=1");
+
+    expect(
+      buildLexiconScopeSwitchPath("kanji", "radicals", [
+        ["kind", "kanji"],
+        ["q", "on:ichi"],
+        ["minStrokes", "1"],
+        ["maxStrokes", "1"],
+      ]),
+    ).toBe("/lexicon?kind=radical&q=on%3Aichi&strokes=1");
+
+    expect(
+      buildLexiconScopeSwitchPath("kanji", "radicals", [
+        ["kind", "kanji"],
+        ["q", "complex"],
+        ["minStrokes", "35"],
+        ["maxStrokes", "35"],
+      ]),
+    ).toBe("/lexicon?kind=radical&q=complex");
+
+    expect(
+      buildLexiconScopeSwitchPath("radicals", "all", [
+        ["kind", "radical"],
+        ["q", "water"],
+        ["strokes", "3"],
+      ]),
+    ).toBe("/lexicon?q=water&strokes=3");
+
+    expect(
+      buildLexiconScopeSwitchPath("kanji", "all", [
+        ["kind", "kanji"],
+        ["jlpt", "5"],
+        ["minStrokes", "4"],
+        ["maxStrokes", "8"],
+      ]),
+    ).toBe("/lexicon");
   });
 });
