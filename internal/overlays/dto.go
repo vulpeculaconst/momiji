@@ -3,30 +3,55 @@ package overlays
 import (
 	"time"
 
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
 
-// OverlayReadingRefDTO identifies a canonical kanji reading by its natural key.
-type OverlayReadingRefDTO struct {
-	Type      string `json:"type" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
-	Reading   string `json:"reading" doc:"Kana reading stem"`
-	Okurigana string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+// ReadingRuleDTO identifies a canonical kanji reading rule by its natural key.
+type ReadingRuleDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+}
+
+// CustomReadingDTO represents an overlay-added custom reading.
+type CustomReadingDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is highlighted as primary"`
+	SortOrder   int    `json:"sortOrder" minimum:"0" doc:"Display sort order"`
+}
+
+// MeaningRuleDTO identifies a canonical meaning rule by locale and normalized text.
+type MeaningRuleDTO struct {
+	Locale      string `json:"locale" enum:"en,de" doc:"Meaning locale (en or de)"`
+	MeaningNorm string `json:"meaningNorm" doc:"Normalized lowercase meaning text"`
+}
+
+// ContentOverlayDTO is the shared content overlay shape used across personal overlays.
+type ContentOverlayDTO struct {
+	ReadingSelectionMode string             `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []ReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
+	CustomReadings       []CustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
+	MeaningSelectionMode string             `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
+	MeaningRules         []MeaningRuleDTO   `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
+	Synonyms             []string           `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
+	MeaningMnemonic      string             `json:"meaningMnemonic" doc:"Meaning mnemonic"`
+	ReadingMnemonic      string             `json:"readingMnemonic" doc:"Reading mnemonic (kanji only)"`
+	Note                 string             `json:"note" doc:"Study note"`
 }
 
 // OverlayDTO is the public HTTP JSON representation of a user's private overlay for a lexicon entry.
 type OverlayDTO struct {
-	EntryID         string                 `json:"entryId" doc:"Canonical lexicon entry public identifier"`
-	EntryKind       string                 `json:"entryKind" enum:"kanji,radical" doc:"Kind of canonical lexicon entry"`
-	Exists          bool                   `json:"exists" doc:"Whether a persisted overlay currently exists for this entry"`
-	MeaningMnemonic string                 `json:"meaningMnemonic" doc:"Personal meaning mnemonic"`
-	ReadingMnemonic string                 `json:"readingMnemonic" doc:"Personal reading mnemonic (kanji only)"`
-	PersonalNote    string                 `json:"personalNote" doc:"Personal study note"`
-	Bookmarked      bool                   `json:"bookmarked" doc:"Whether the entry is bookmarked"`
-	Synonyms        []string               `json:"synonyms" nullable:"false" doc:"Personal custom synonyms"`
-	Tags            []string               `json:"tags" nullable:"false" doc:"Personal organizational tags"`
-	HiddenReadings  []OverlayReadingRefDTO `json:"hiddenReadings" nullable:"false" doc:"Hidden canonical readings (kanji only)"`
-	CreatedAt       *time.Time             `json:"createdAt" nullable:"true" doc:"Creation timestamp in UTC ISO-8601 format (null when not saved)"`
-	UpdatedAt       *time.Time             `json:"updatedAt" nullable:"true" doc:"Last update timestamp in UTC ISO-8601 format (null when not saved)"`
+	EntryID   string `json:"entryId" doc:"Canonical lexicon entry public identifier"`
+	EntryKind string `json:"entryKind" enum:"kanji,radical" doc:"Kind of canonical lexicon entry"`
+	Exists    bool   `json:"exists" doc:"Whether a persisted overlay currently exists for this entry"`
+	ContentOverlayDTO
+	Bookmarked bool       `json:"bookmarked" doc:"Whether the entry is bookmarked"`
+	Tags       []string   `json:"tags" nullable:"false" doc:"Personal organizational tags"`
+	CreatedAt  *time.Time `json:"createdAt" nullable:"true" doc:"Creation timestamp in UTC ISO-8601 format (null when not saved)"`
+	UpdatedAt  *time.Time `json:"updatedAt" nullable:"true" doc:"Last update timestamp in UTC ISO-8601 format (null when not saved)"`
 }
 
 // OverlayEntrySummaryDTO is a concise canonical entry preview attached to overlay list items.
@@ -46,16 +71,12 @@ type OverlayEntrySummaryDTO struct {
 
 // OverlayListItemDTO pairs a user's overlay with its canonical lexicon entry summary.
 type OverlayListItemDTO struct {
-	Entry           OverlayEntrySummaryDTO `json:"entry" doc:"Canonical lexicon entry preview"`
-	MeaningMnemonic string                 `json:"meaningMnemonic" doc:"Personal meaning mnemonic"`
-	ReadingMnemonic string                 `json:"readingMnemonic" doc:"Personal reading mnemonic"`
-	PersonalNote    string                 `json:"personalNote" doc:"Personal study note"`
-	Bookmarked      bool                   `json:"bookmarked" doc:"Whether the entry is bookmarked"`
-	Synonyms        []string               `json:"synonyms" nullable:"false" doc:"Personal custom synonyms"`
-	Tags            []string               `json:"tags" nullable:"false" doc:"Personal organizational tags"`
-	HiddenReadings  []OverlayReadingRefDTO `json:"hiddenReadings" nullable:"false" doc:"Hidden canonical readings"`
-	CreatedAt       time.Time              `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt       time.Time              `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	Entry OverlayEntrySummaryDTO `json:"entry" doc:"Canonical lexicon entry preview"`
+	ContentOverlayDTO
+	Bookmarked bool      `json:"bookmarked" doc:"Whether the entry is bookmarked"`
+	Tags       []string  `json:"tags" nullable:"false" doc:"Personal organizational tags"`
+	CreatedAt  time.Time `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt  time.Time `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // OverlayListDTO wraps a paginated list of user overlays.
@@ -79,13 +100,17 @@ type OverlayTagListDTO struct {
 
 // OverlayBadgeDTO summarizes lightweight overlay indicators for lexicon grids and lists.
 type OverlayBadgeDTO struct {
-	EntryID            string   `json:"entryId" doc:"Canonical lexicon entry public identifier"`
-	Bookmarked         bool     `json:"bookmarked" doc:"Whether the entry is bookmarked"`
-	HasNote            bool     `json:"hasNote" doc:"Whether the entry has a personal note"`
-	HasMnemonic        bool     `json:"hasMnemonic" doc:"Whether the entry has a personal meaning or reading mnemonic"`
-	SynonymCount       int      `json:"synonymCount" doc:"Number of custom synonyms"`
-	HiddenReadingCount int      `json:"hiddenReadingCount" doc:"Number of hidden canonical readings"`
-	Tags               []string `json:"tags" nullable:"false" doc:"Personal tags attached to this entry"`
+	EntryID              string   `json:"entryId" doc:"Canonical lexicon entry public identifier"`
+	Bookmarked           bool     `json:"bookmarked" doc:"Whether the entry is bookmarked"`
+	HasNote              bool     `json:"hasNote" doc:"Whether the entry has a personal note"`
+	HasMnemonic          bool     `json:"hasMnemonic" doc:"Whether the entry has a personal meaning or reading mnemonic"`
+	ReadingSelectionMode string   `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
+	MeaningSelectionMode string   `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
+	SynonymCount         int      `json:"synonymCount" doc:"Number of custom synonyms"`
+	ReadingRuleCount     int      `json:"readingRuleCount" doc:"Number of canonical reading rules"`
+	CustomReadingCount   int      `json:"customReadingCount" doc:"Number of custom readings"`
+	MeaningRuleCount     int      `json:"meaningRuleCount" doc:"Number of canonical meaning rules"`
+	Tags                 []string `json:"tags" nullable:"false" doc:"Personal tags attached to this entry"`
 }
 
 // OverlayBadgeListDTO wraps badge lookup results.
@@ -123,13 +148,17 @@ type OverlayOutput struct {
 
 // PutOverlayBody is the JSON request payload for PUT /api/v1/me/overlays/{entryId}.
 type PutOverlayBody struct {
-	MeaningMnemonic string                 `json:"meaningMnemonic,omitempty" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic string                 `json:"readingMnemonic,omitempty" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
-	PersonalNote    string                 `json:"personalNote,omitempty" doc:"Personal study note (max 8000 characters)"`
-	Bookmarked      bool                   `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
-	Synonyms        []string               `json:"synonyms,omitempty" nullable:"false" doc:"Personal custom synonyms (max 20)"`
-	Tags            []string               `json:"tags,omitempty" nullable:"false" doc:"Personal organizational tags (max 20)"`
-	HiddenReadings  []OverlayReadingRefDTO `json:"hiddenReadings,omitempty" nullable:"false" doc:"Hidden canonical readings (kanji only, max 50)"`
+	ReadingSelectionMode string             `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
+	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" doc:"Canonical reading rules (kanji only, max 50)"`
+	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" doc:"Custom readings (kanji only, max 20)"`
+	MeaningSelectionMode string             `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
+	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" doc:"Canonical meaning rules (max 50)"`
+	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" doc:"Personal custom synonyms (max 20)"`
+	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" doc:"Personal meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 string             `json:"note,omitempty" doc:"Personal study note (max 8000 characters)"`
+	Bookmarked           bool               `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
+	Tags                 []string           `json:"tags,omitempty" nullable:"false" doc:"Personal organizational tags (max 20)"`
 }
 
 // PutOverlayInput is the Huma request wrapper for PUT /api/v1/me/overlays/{entryId}.
@@ -140,13 +169,17 @@ type PutOverlayInput struct {
 
 // PatchOverlayBody is the JSON request payload for PATCH /api/v1/me/overlays/{entryId}.
 type PatchOverlayBody struct {
-	MeaningMnemonic server.PatchValue[string]                 `json:"meaningMnemonic,omitzero" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic server.PatchValue[string]                 `json:"readingMnemonic,omitzero" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
-	PersonalNote    server.PatchValue[string]                 `json:"personalNote,omitzero" doc:"Personal study note (max 8000 characters)"`
-	Bookmarked      server.PatchValue[bool]                   `json:"bookmarked,omitzero" doc:"Whether the entry is bookmarked"`
-	Synonyms        server.PatchValue[[]string]               `json:"synonyms,omitzero" doc:"Atomic replacement list of custom synonyms (max 20)"`
-	Tags            server.PatchValue[[]string]               `json:"tags,omitzero" doc:"Atomic replacement list of personal tags (max 20)"`
-	HiddenReadings  server.PatchValue[[]OverlayReadingRefDTO] `json:"hiddenReadings,omitzero" doc:"Atomic replacement list of hidden canonical readings (kanji only, max 50)"`
+	ReadingSelectionMode server.PatchValue[string]             `json:"readingSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
+	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" doc:"Atomic replacement list of canonical reading rules (kanji only, max 50)"`
+	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" doc:"Atomic replacement list of custom readings (kanji only, max 20)"`
+	MeaningSelectionMode server.PatchValue[string]             `json:"meaningSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
+	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" doc:"Atomic replacement list of canonical meaning rules (max 50)"`
+	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" doc:"Atomic replacement list of custom synonyms (max 20)"`
+	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" doc:"Personal meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 server.PatchValue[string]             `json:"note,omitzero" doc:"Personal study note (max 8000 characters)"`
+	Bookmarked           server.PatchValue[bool]               `json:"bookmarked,omitzero" doc:"Whether the entry is bookmarked"`
+	Tags                 server.PatchValue[[]string]           `json:"tags,omitzero" doc:"Atomic replacement list of personal tags (max 20)"`
 }
 
 // PatchOverlayInput is the Huma request wrapper for PATCH /api/v1/me/overlays/{entryId}.
@@ -195,7 +228,7 @@ func toListFilter(in *ListOverlaysInput) ListFilter {
 		Cursor: in.Cursor,
 	}
 	if in.Kind != "" {
-		k := EntryKind(in.Kind)
+		k := entryoverlay.EntryKind(in.Kind)
 		f.EntryKind = &k
 	}
 	if in.Bookmarked.IsSet {
@@ -207,85 +240,155 @@ func toListFilter(in *ListOverlaysInput) ListFilter {
 
 func toPutInput(b PutOverlayBody) PutInput {
 	return PutInput{
-		MeaningMnemonic: b.MeaningMnemonic,
-		ReadingMnemonic: b.ReadingMnemonic,
-		PersonalNote:    b.PersonalNote,
-		Bookmarked:      b.Bookmarked,
-		Synonyms:        b.Synonyms,
-		Tags:            b.Tags,
-		HiddenReadings:  toDomainHiddenReadings(b.HiddenReadings),
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionMode(b.ReadingSelectionMode),
+			ReadingRules:         toDomainReadingRules(b.ReadingRules),
+			CustomReadings:       toDomainCustomReadings(b.CustomReadings),
+			MeaningSelectionMode: entryoverlay.SelectionMode(b.MeaningSelectionMode),
+			MeaningRules:         toDomainMeaningRules(b.MeaningRules),
+			Synonyms:             b.Synonyms,
+			MeaningMnemonic:      b.MeaningMnemonic,
+			ReadingMnemonic:      b.ReadingMnemonic,
+			Note:                 b.Note,
+		},
+		Bookmarked: b.Bookmarked,
+		Tags:       b.Tags,
 	}
 }
 
 func toPatchInput(b PatchOverlayBody) PatchInput {
 	in := PatchInput{
-		HasMeaningMnemonic: b.MeaningMnemonic.Set,
-		MeaningMnemonic:    b.MeaningMnemonic.Value,
-		HasReadingMnemonic: b.ReadingMnemonic.Set,
-		ReadingMnemonic:    b.ReadingMnemonic.Value,
-		HasPersonalNote:    b.PersonalNote.Set,
-		PersonalNote:       b.PersonalNote.Value,
-		HasBookmarked:      b.Bookmarked.Set,
-		Bookmarked:         b.Bookmarked.Value,
-		HasCustomSynonyms:  b.Synonyms.Set,
-		CustomSynonyms:     b.Synonyms.Value,
-		HasTags:            b.Tags.Set,
-		Tags:               b.Tags.Value,
-		HasHiddenReadings:  b.HiddenReadings.Set,
+		HasReadingSelectionMode: b.ReadingSelectionMode.Set,
+		ReadingSelectionMode:    entryoverlay.SelectionMode(b.ReadingSelectionMode.Value),
+		HasReadingRules:         b.ReadingRules.Set,
+		HasCustomReadings:       b.CustomReadings.Set,
+		HasMeaningSelectionMode: b.MeaningSelectionMode.Set,
+		MeaningSelectionMode:    entryoverlay.SelectionMode(b.MeaningSelectionMode.Value),
+		HasMeaningRules:         b.MeaningRules.Set,
+		HasSynonyms:             b.Synonyms.Set,
+		Synonyms:                b.Synonyms.Value,
+		HasMeaningMnemonic:      b.MeaningMnemonic.Set,
+		MeaningMnemonic:         b.MeaningMnemonic.Value,
+		HasReadingMnemonic:      b.ReadingMnemonic.Set,
+		ReadingMnemonic:         b.ReadingMnemonic.Value,
+		HasNote:                 b.Note.Set,
+		Note:                    b.Note.Value,
+		HasBookmarked:           b.Bookmarked.Set,
+		Bookmarked:              b.Bookmarked.Value,
+		HasTags:                 b.Tags.Set,
+		Tags:                    b.Tags.Value,
 	}
-	if b.HiddenReadings.Set {
-		in.HiddenReadings = toDomainHiddenReadings(b.HiddenReadings.Value)
+	if b.ReadingRules.Set {
+		in.ReadingRules = toDomainReadingRules(b.ReadingRules.Value)
+	}
+	if b.CustomReadings.Set {
+		in.CustomReadings = toDomainCustomReadings(b.CustomReadings.Value)
+	}
+	if b.MeaningRules.Set {
+		in.MeaningRules = toDomainMeaningRules(b.MeaningRules.Value)
 	}
 	return in
 }
 
-func toDomainHiddenReadings(raw []OverlayReadingRefDTO) []HiddenReading {
-	out := make([]HiddenReading, 0, len(raw))
+func toDomainReadingRules(raw []ReadingRuleDTO) []entryoverlay.ReadingKey {
+	out := make([]entryoverlay.ReadingKey, 0, len(raw))
 	for _, r := range raw {
-		out = append(out, HiddenReading{
-			Type:      ReadingType(r.Type),
-			Reading:   r.Reading,
-			Okurigana: r.Okurigana,
+		out = append(out, entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
 		})
 	}
 	return out
+}
+
+func toDomainCustomReadings(raw []CustomReadingDTO) []entryoverlay.CustomReading {
+	out := make([]entryoverlay.CustomReading, 0, len(raw))
+	for _, r := range raw {
+		out = append(out, entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary,
+			SortOrder:   r.SortOrder,
+		})
+	}
+	return out
+}
+
+func toDomainMeaningRules(raw []MeaningRuleDTO) []entryoverlay.MeaningRule {
+	out := make([]entryoverlay.MeaningRule, 0, len(raw))
+	for _, m := range raw {
+		out = append(out, entryoverlay.MeaningRule{
+			Locale:      m.Locale,
+			MeaningNorm: m.MeaningNorm,
+		})
+	}
+	return out
+}
+
+func toContentOverlayDTO(c entryoverlay.ContentOverlay) ContentOverlayDTO {
+	rMode := c.ReadingSelectionMode
+	if rMode == "" {
+		rMode = entryoverlay.SelectionAllExceptHidden
+	}
+	mMode := c.MeaningSelectionMode
+	if mMode == "" {
+		mMode = entryoverlay.SelectionAllExceptHidden
+	}
+	readingRules := make([]ReadingRuleDTO, 0, len(c.ReadingRules))
+	for _, rr := range c.ReadingRules {
+		readingRules = append(readingRules, ReadingRuleDTO{
+			ReadingType: string(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
+	}
+	customReadings := make([]CustomReadingDTO, 0, len(c.CustomReadings))
+	for _, cr := range c.CustomReadings {
+		customReadings = append(customReadings, CustomReadingDTO{
+			ReadingType: string(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary,
+			SortOrder:   cr.SortOrder,
+		})
+	}
+	meaningRules := make([]MeaningRuleDTO, 0, len(c.MeaningRules))
+	for _, mr := range c.MeaningRules {
+		meaningRules = append(meaningRules, MeaningRuleDTO{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
+		})
+	}
+	syns := make([]string, 0, len(c.Synonyms))
+	syns = append(syns, c.Synonyms...)
+	return ContentOverlayDTO{
+		ReadingSelectionMode: string(rMode),
+		ReadingRules:         readingRules,
+		CustomReadings:       customReadings,
+		MeaningSelectionMode: string(mMode),
+		MeaningRules:         meaningRules,
+		Synonyms:             syns,
+		MeaningMnemonic:      c.MeaningMnemonic,
+		ReadingMnemonic:      c.ReadingMnemonic,
+		Note:                 c.Note,
+	}
 }
 
 func toOverlayDTO(o Overlay) OverlayDTO {
-	syns := o.Synonyms
-	if syns == nil {
-		syns = make([]string, 0)
-	}
-	tags := o.Tags
-	if tags == nil {
-		tags = make([]string, 0)
-	}
+	tags := make([]string, 0, len(o.Tags))
+	tags = append(tags, o.Tags...)
 	return OverlayDTO{
-		EntryID:         o.EntryID,
-		EntryKind:       string(o.EntryKind),
-		Exists:          o.Exists,
-		MeaningMnemonic: o.MeaningMnemonic,
-		ReadingMnemonic: o.ReadingMnemonic,
-		PersonalNote:    o.PersonalNote,
-		Bookmarked:      o.Bookmarked,
-		Synonyms:        syns,
-		Tags:            tags,
-		HiddenReadings:  toHiddenReadingDTOs(o.HiddenReadings),
-		CreatedAt:       o.CreatedAt,
-		UpdatedAt:       o.UpdatedAt,
+		EntryID:           o.EntryID,
+		EntryKind:         string(o.EntryKind),
+		Exists:            o.Exists,
+		ContentOverlayDTO: toContentOverlayDTO(o.Content),
+		Bookmarked:        o.Bookmarked,
+		Tags:              tags,
+		CreatedAt:         o.CreatedAt,
+		UpdatedAt:         o.UpdatedAt,
 	}
-}
-
-func toHiddenReadingDTOs(hrs []HiddenReading) []OverlayReadingRefDTO {
-	out := make([]OverlayReadingRefDTO, 0, len(hrs))
-	for _, hr := range hrs {
-		out = append(out, OverlayReadingRefDTO{
-			Type:      string(hr.Type),
-			Reading:   hr.Reading,
-			Okurigana: hr.Okurigana,
-		})
-	}
-	return out
 }
 
 func toEntrySummaryDTO(s EntrySummary) OverlayEntrySummaryDTO {
@@ -307,25 +410,15 @@ func toEntrySummaryDTO(s EntrySummary) OverlayEntrySummaryDTO {
 func toOverlayListDTO(res ListResult) OverlayListDTO {
 	items := make([]OverlayListItemDTO, 0, len(res.Items))
 	for _, item := range res.Items {
-		syns := item.Synonyms
-		if syns == nil {
-			syns = make([]string, 0)
-		}
-		tags := item.Tags
-		if tags == nil {
-			tags = make([]string, 0)
-		}
+		tags := make([]string, 0, len(item.Tags))
+		tags = append(tags, item.Tags...)
 		items = append(items, OverlayListItemDTO{
-			Entry:           toEntrySummaryDTO(item.Entry),
-			MeaningMnemonic: item.MeaningMnemonic,
-			ReadingMnemonic: item.ReadingMnemonic,
-			PersonalNote:    item.PersonalNote,
-			Bookmarked:      item.Bookmarked,
-			Synonyms:        syns,
-			Tags:            tags,
-			HiddenReadings:  toHiddenReadingDTOs(item.HiddenReadings),
-			CreatedAt:       item.CreatedAt,
-			UpdatedAt:       item.UpdatedAt,
+			Entry:             toEntrySummaryDTO(item.Entry),
+			ContentOverlayDTO: toContentOverlayDTO(item.Content),
+			Bookmarked:        item.Bookmarked,
+			Tags:              tags,
+			CreatedAt:         item.CreatedAt,
+			UpdatedAt:         item.UpdatedAt,
 		})
 	}
 	return OverlayListDTO{
@@ -349,18 +442,20 @@ func toOverlayTagListDTO(tags []TagCount) OverlayTagListDTO {
 func toOverlayBadgeListDTO(badges []OverlayBadge) OverlayBadgeListDTO {
 	items := make([]OverlayBadgeDTO, 0, len(badges))
 	for _, b := range badges {
-		tags := b.Tags
-		if tags == nil {
-			tags = make([]string, 0)
-		}
+		tags := make([]string, 0, len(b.Tags))
+		tags = append(tags, b.Tags...)
 		items = append(items, OverlayBadgeDTO{
-			EntryID:            b.EntryID,
-			Bookmarked:         b.Bookmarked,
-			HasNote:            b.HasNote,
-			HasMnemonic:        b.HasMnemonic,
-			SynonymCount:       b.SynonymCount,
-			HiddenReadingCount: b.HiddenReadingCount,
-			Tags:               tags,
+			EntryID:              b.EntryID,
+			Bookmarked:           b.Bookmarked,
+			HasNote:              b.HasNote,
+			HasMnemonic:          b.HasMnemonic,
+			ReadingSelectionMode: string(b.ReadingSelectionMode),
+			MeaningSelectionMode: string(b.MeaningSelectionMode),
+			SynonymCount:         b.SynonymCount,
+			ReadingRuleCount:     b.ReadingRuleCount,
+			CustomReadingCount:   b.CustomReadingCount,
+			MeaningRuleCount:     b.MeaningRuleCount,
+			Tags:                 tags,
 		})
 	}
 	return OverlayBadgeListDTO{

@@ -745,3 +745,69 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 		t.Fatalf("cursor past end = %+v, want 0 items & total 8", dto)
 	}
 }
+
+func TestListLexiconEntriesKindFilter(t *testing.T) {
+	srv, database := newTestServer(t, true)
+	seedLexiconFixtures(t, database)
+
+	// kind=kanji returns only kanji entries both for browse and search.
+	rec := doGet(t, srv, "/api/v1/lexicon/entries?kind=kanji", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("kind=kanji browse status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var dto lexicon.LexiconEntryListDTO
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if dto.KanjiTotal != 4 || dto.RadicalTotal != 0 || dto.Total != 4 || len(dto.Items) != 4 {
+		t.Fatalf("kind=kanji browse = (kanji=%d radical=%d total=%d items=%d), want (4, 0, 4, 4)",
+			dto.KanjiTotal, dto.RadicalTotal, dto.Total, len(dto.Items))
+	}
+	for _, it := range dto.Items {
+		if it.Kind != string(lexicon.EntryKindKanji) {
+			t.Fatalf("kind=kanji returned non-kanji item: %+v", it)
+		}
+	}
+
+	// kind=radical returns only radical entries both for browse and FTS search.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=radical&q=water", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("kind=radical search status = %d: %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if dto.KanjiTotal != 0 || dto.RadicalTotal != 3 || dto.Total != 3 || len(dto.Items) != 3 {
+		t.Fatalf("kind=radical search = (kanji=%d radical=%d total=%d items=%d), want (0, 3, 3, 3)",
+			dto.KanjiTotal, dto.RadicalTotal, dto.Total, len(dto.Items))
+	}
+	for _, it := range dto.Items {
+		if it.Kind != string(lexicon.EntryKindRadical) {
+			t.Fatalf("kind=radical returned non-radical item: %+v", it)
+		}
+	}
+
+	// kind=kanji with FTS search excludes matching radicals.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=kanji&q=water", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("kind=kanji search status = %d: %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if dto.KanjiTotal != 2 || dto.RadicalTotal != 0 || dto.Total != 2 || len(dto.Items) != 2 || dto.Items[0].ID != "kan00002" {
+		t.Fatalf("kind=kanji search = %+v, want 2 kanji starting with kan00002", dto)
+	}
+	for _, it := range dto.Items {
+		if it.Kind != string(lexicon.EntryKindKanji) {
+			t.Fatalf("kind=kanji search returned non-kanji item: %+v", it)
+		}
+	}
+
+	// Invalid kind returns 422 both via HTTP and directly on service.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=vocab", "")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid kind status = %d, want 422: %s", rec.Code, rec.Body.String())
+	}
+
+	svc := lexicon.NewService(database, true)
+	_, err := svc.List(t.Context(), authz.Anonymous(), lexicon.ListFilter{Kind: "vocab"})
+	var valErr *lexicon.ValidationError
+	if !errors.As(err, &valErr) || len(valErr.Issues) == 0 || valErr.Issues[0].Code != "lexicon.kind.invalid" {
+		t.Fatalf("invalid kind service error = %v, want lexicon.kind.invalid", err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -224,37 +225,56 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 		t.Fatalf("Get(bad-id) = %v, want ErrInvalidEntryID", err)
 	}
 
-	// Zero-state Get returns Exists=false and non-nil slices.
+	// Zero-state Get returns Exists=false, default selection modes, and non-nil slices.
 	emptyRes, err := svc.Get(ctx, alice, kSun.publicID)
 	if err != nil {
 		t.Fatalf("Get(empty): %v", err)
 	}
-	if emptyRes.Exists || emptyRes.EntryKind != overlays.EntryKindKanji || emptyRes.CreatedAt != nil || emptyRes.UpdatedAt != nil {
+	if emptyRes.Exists || emptyRes.EntryKind != entryoverlay.EntryKindKanji || emptyRes.CreatedAt != nil || emptyRes.UpdatedAt != nil {
 		t.Fatalf("unexpected zero-state overlay: %+v", emptyRes)
 	}
-	if emptyRes.Synonyms == nil || emptyRes.Tags == nil || emptyRes.HiddenReadings == nil {
-		t.Fatalf("expected non-nil slices on zero-state overlay: %+v", emptyRes)
+	if emptyRes.Content.ReadingSelectionMode != entryoverlay.SelectionAllExceptHidden ||
+		emptyRes.Content.MeaningSelectionMode != entryoverlay.SelectionAllExceptHidden ||
+		emptyRes.Content.ReadingRules == nil || emptyRes.Content.CustomReadings == nil ||
+		emptyRes.Content.MeaningRules == nil || emptyRes.Content.Synonyms == nil || emptyRes.Tags == nil {
+		t.Fatalf("expected non-nil slices and default modes on zero-state overlay: %+v", emptyRes)
+	}
+	if contentPtr, err := svc.GetUserContentOverlay(ctx, alice, kSun.publicID); err != nil || contentPtr != nil {
+		t.Fatalf("GetUserContentOverlay(empty) = (%+v, %v), want (nil, nil)", contentPtr, err)
 	}
 
-	// Alice patches kanji overlay with bookmark, mnemonics, note, deduped synonyms/tags, and hidden reading.
+	// Alice patches kanji overlay with bookmark, mnemonics, note, rules, custom readings, synonyms, and tags.
 	patched, err := svc.Patch(ctx, alice, kSun.publicID, overlays.PatchInput{
+		HasReadingSelectionMode: true,
+		ReadingSelectionMode:    entryoverlay.SelectionSelectedOnly,
+		HasReadingRules:         true,
+		ReadingRules: []entryoverlay.ReadingKey{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "ひ"},
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "ひ"},
+		},
+		HasCustomReadings: true,
+		CustomReadings: []entryoverlay.CustomReading{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "か", Okurigana: "", IsPrimary: false, SortOrder: 1},
+		},
+		HasMeaningSelectionMode: true,
+		MeaningSelectionMode:    entryoverlay.SelectionSelectedOnly,
+		HasMeaningRules:         true,
+		MeaningRules: []entryoverlay.MeaningRule{
+			{Locale: "en", MeaningNorm: "Sun"},
+			{Locale: "de", MeaningNorm: "sonne"},
+		},
 		HasMeaningMnemonic: true,
 		MeaningMnemonic:    "  Bright sun\r\nover the horizon  ",
 		HasReadingMnemonic: true,
 		ReadingMnemonic:    "Hi!",
-		HasPersonalNote:    true,
-		PersonalNote:       "Check stroke\torder",
+		HasNote:            true,
+		Note:               "Check stroke\torder",
 		HasBookmarked:      true,
 		Bookmarked:         true,
-		HasCustomSynonyms:  true,
-		CustomSynonyms:     []string{"Day", "day", "Solar"},
+		HasSynonyms:        true,
+		Synonyms:           []string{"Day", "day", "Solar"},
 		HasTags:            true,
 		Tags:               []string{"JLPT-N5", "jlpt-n5", "Core"},
-		HasHiddenReadings:  true,
-		HiddenReadings: []overlays.HiddenReading{
-			{Type: overlays.ReadingTypeKun, Reading: "ひ"},
-			{Type: overlays.ReadingTypeKun, Reading: "ひ"},
-		},
 	})
 	if err != nil {
 		t.Fatalf("Patch(alice): %v", err)
@@ -262,17 +282,30 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	if !patched.Exists || !patched.Bookmarked {
 		t.Fatalf("patched overlay expected Exists=true, Bookmarked=true, got %+v", patched)
 	}
-	if patched.MeaningMnemonic != "Bright sun\nover the horizon" {
-		t.Fatalf("MeaningMnemonic = %q, want normalized LF", patched.MeaningMnemonic)
+	if patched.Content.MeaningMnemonic != "Bright sun\nover the horizon" {
+		t.Fatalf("MeaningMnemonic = %q, want normalized LF", patched.Content.MeaningMnemonic)
 	}
-	if !slices.Equal(patched.Synonyms, []string{"Day", "Solar"}) {
-		t.Fatalf("Synonyms = %v, want [Day Solar]", patched.Synonyms)
+	if patched.Content.ReadingSelectionMode != entryoverlay.SelectionSelectedOnly ||
+		patched.Content.MeaningSelectionMode != entryoverlay.SelectionSelectedOnly {
+		t.Fatalf("selection modes = (%q, %q)", patched.Content.ReadingSelectionMode, patched.Content.MeaningSelectionMode)
+	}
+	if !slices.Equal(patched.Content.Synonyms, []string{"Day", "Solar"}) {
+		t.Fatalf("Synonyms = %v, want [Day Solar]", patched.Content.Synonyms)
 	}
 	if !slices.Equal(patched.Tags, []string{"Core", "JLPT-N5"}) {
 		t.Fatalf("Tags = %v, want [Core JLPT-N5]", patched.Tags)
 	}
-	if len(patched.HiddenReadings) != 1 || patched.HiddenReadings[0].Reading != "ひ" {
-		t.Fatalf("HiddenReadings = %+v, want [kun ひ]", patched.HiddenReadings)
+	if len(patched.Content.ReadingRules) != 1 || patched.Content.ReadingRules[0].Reading != "ひ" {
+		t.Fatalf("ReadingRules = %+v, want [kun ひ]", patched.Content.ReadingRules)
+	}
+	if len(patched.Content.CustomReadings) != 1 || patched.Content.CustomReadings[0].Reading != "か" {
+		t.Fatalf("CustomReadings = %+v, want [kun か]", patched.Content.CustomReadings)
+	}
+	if len(patched.Content.MeaningRules) != 2 {
+		t.Fatalf("MeaningRules = %+v, want 2", patched.Content.MeaningRules)
+	}
+	if contentPtr, err := svc.GetUserContentOverlay(ctx, alice, kSun.publicID); err != nil || contentPtr == nil || contentPtr.Note != "Check stroke\torder" {
+		t.Fatalf("GetUserContentOverlay(saved) = (%+v, %v)", contentPtr, err)
 	}
 
 	// Cross-user isolation: Bob still sees Exists=false, empty List, empty ListTags, empty LookupBadges,
@@ -301,25 +334,33 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 		t.Fatalf("Alice overlay affected by Bob delete: (%+v, %v)", aliceAfterBobDelete, err)
 	}
 
-	// Radical accepts meaningMnemonic/note/bookmark, rejects non-empty readingMnemonic and hiddenReadings,
-	// and allows empty readingMnemonic/hiddenReadings.
+	// Radical rejects readingMnemonic, readingSelectionMode=selected_only, readingRules, customReadings;
+	// accepts meaningRules matching radical translations.
 	_, err = svc.Patch(ctx, alice, radFirePub, overlays.PatchInput{
-		HasReadingMnemonic: true,
-		ReadingMnemonic:    "not allowed",
-		HasHiddenReadings:  true,
-		HiddenReadings:     []overlays.HiddenReading{{Type: overlays.ReadingTypeOn, Reading: "カ"}},
+		HasReadingSelectionMode: true,
+		ReadingSelectionMode:    entryoverlay.SelectionSelectedOnly,
+		HasReadingMnemonic:      true,
+		ReadingMnemonic:         "not allowed",
+		HasReadingRules:         true,
+		ReadingRules:            []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "カ"}},
+		HasCustomReadings:       true,
+		CustomReadings:          []entryoverlay.CustomReading{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "カ"}},
 	})
 	if !hasValidationCode(err, "readingMnemonic", "overlay.reading_mnemonic.kanji_only") ||
-		!hasValidationCode(err, "hiddenReadings", "overlay.hidden_readings.kanji_only") {
+		!hasValidationCode(err, "readingSelectionMode", "overlay.reading_selection_mode.kanji_only") ||
+		!hasValidationCode(err, "readingRules", "overlay.reading_rules.kanji_only") ||
+		!hasValidationCode(err, "customReadings", "overlay.custom_readings.kanji_only") {
 		t.Fatalf("expected kanji_only issues on radical, got %v", err)
 	}
+
 	radOverlay, err := svc.Put(ctx, alice, radFirePub, overlays.PutInput{
-		MeaningMnemonic: "Roaring flames",
-		ReadingMnemonic: "",
-		HiddenReadings:  nil,
-		Bookmarked:      false,
+		Content: entryoverlay.ContentOverlay{
+			MeaningMnemonic: "Roaring flames",
+			MeaningRules:    []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "fire"}},
+		},
+		Bookmarked: false,
 	})
-	if err != nil || !radOverlay.Exists || radOverlay.EntryKind != overlays.EntryKindRadical {
+	if err != nil || !radOverlay.Exists || radOverlay.EntryKind != entryoverlay.EntryKindRadical || len(radOverlay.Content.MeaningRules) != 1 {
 		t.Fatalf("Put(radical) = (%+v, %v)", radOverlay, err)
 	}
 
@@ -327,6 +368,8 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	pruned, err := svc.Patch(ctx, alice, radFirePub, overlays.PatchInput{
 		HasMeaningMnemonic: true,
 		MeaningMnemonic:    "   ",
+		HasMeaningRules:    true,
+		MeaningRules:       nil,
 	})
 	if err != nil {
 		t.Fatalf("Patch(prune radical): %v", err)
@@ -334,16 +377,12 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	if pruned.Exists || pruned.CreatedAt != nil || pruned.UpdatedAt != nil {
 		t.Fatalf("expected pruned overlay Exists=false, got %+v", pruned)
 	}
-	// Verify DB row actually removed.
 	rowCount, err := database.ReadQueries().CountOwnOverlays(ctx, sqlcgen.CountOwnOverlaysParams{
 		UserID: alice.UserID.Int64(),
 		Kind:   sql.NullString{String: "radical", Valid: true},
 	})
-	if err != nil {
-		t.Fatalf("CountOwnOverlays: %v", err)
-	}
-	if rowCount != 0 {
-		t.Fatalf("CountOwnOverlays after prune = %d, want 0", rowCount)
+	if err != nil || rowCount != 0 {
+		t.Fatalf("CountOwnOverlays after prune = (%d, %v), want (0, nil)", rowCount, err)
 	}
 
 	// Idempotent Delete on Alice's kanji overlay.
@@ -359,7 +398,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	}
 }
 
-func TestServiceHiddenReadingsReplaceSyncSurvival(t *testing.T) {
+func TestServiceReadingAndMeaningRulesReplaceSyncSurvival(t *testing.T) {
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -370,55 +409,74 @@ func TestServiceHiddenReadingsReplaceSyncSurvival(t *testing.T) {
 		{ReadingType: "kun", Reading: "うみ", IsPrimary: 1, IsJoyo: 1, SortOrder: 1},
 	})
 
-	// Attempting to hide a non-existent canonical reading fails with 422 overlay.hidden_reading.not_found.
+	// Non-existent canonical reading rule fails with 422 overlay.reading_rule.not_found.
 	_, err := svc.Patch(ctx, alice, k.publicID, overlays.PatchInput{
-		HasHiddenReadings: true,
-		HiddenReadings:    []overlays.HiddenReading{{Type: overlays.ReadingTypeKun, Reading: "やま"}},
+		HasReadingRules: true,
+		ReadingRules:    []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeKun, Reading: "やま"}},
 	})
-	if !hasValidationCode(err, "hiddenReadings[0]", "overlay.hidden_reading.not_found") {
-		t.Fatalf("expected overlay.hidden_reading.not_found, got %v", err)
+	if !hasValidationCode(err, "readingRules[0]", "overlay.reading_rule.not_found") {
+		t.Fatalf("expected overlay.reading_rule.not_found, got %v", err)
 	}
 
-	// Hide valid reading "うみ".
+	// Non-existent canonical meaning rule fails with 422 overlay.meaning_rule.not_found.
+	_, err = svc.Patch(ctx, alice, k.publicID, overlays.PatchInput{
+		HasMeaningRules: true,
+		MeaningRules:    []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "mountain"}},
+	})
+	if !hasValidationCode(err, "meaningRules[0]", "overlay.meaning_rule.not_found") {
+		t.Fatalf("expected overlay.meaning_rule.not_found, got %v", err)
+	}
+
+	// Save valid reading rule and meaning rule.
 	saved, err := svc.Patch(ctx, alice, k.publicID, overlays.PatchInput{
-		HasHiddenReadings: true,
-		HiddenReadings:    []overlays.HiddenReading{{Type: overlays.ReadingTypeKun, Reading: "うみ"}},
+		HasReadingRules: true,
+		ReadingRules:    []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeKun, Reading: "うみ"}},
+		HasMeaningRules: true,
+		MeaningRules:    []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "ocean"}},
 	})
-	if err != nil || len(saved.HiddenReadings) != 1 {
-		t.Fatalf("save hidden reading = (%+v, %v)", saved, err)
+	if err != nil || len(saved.Content.ReadingRules) != 1 || len(saved.Content.MeaningRules) != 1 {
+		t.Fatalf("save rules = (%+v, %v)", saved, err)
 	}
 
-	// Simulate lexicon replace-sync removing canonical kanji_readings!
-	if _, err := database.WriteQueries().DeleteKanjiReadingsForSync(ctx, k.id); err != nil {
-		t.Fatalf("DeleteKanjiReadingsForSync: %v", err)
+	// Simulate lexicon replace-sync removing canonical kanji_readings & kanji_meanings!
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		if _, err := q.DeleteKanjiReadingsForSync(ctx, k.id); err != nil {
+			return err
+		}
+		_, err := q.DeleteKanjiMeanings(ctx, k.id)
+		return err
+	}); err != nil {
+		t.Fatalf("delete canonical readings/meanings: %v", err)
 	}
 
-	// #46 Guardrail: Patching bookmark/note/synonyms/tags (HasHiddenReadings == false) MUST succeed
-	// without failing on the now-stale hidden reading, and MUST preserve the hidden reading!
+	// #46 Guardrail: Patching bookmark/note without touching rules MUST succeed and preserve existing rules!
 	updated, err := svc.Patch(ctx, alice, k.publicID, overlays.PatchInput{
-		HasBookmarked:   true,
-		Bookmarked:      true,
-		HasPersonalNote: true,
-		PersonalNote:    "Still works after replace sync",
+		HasBookmarked: true,
+		Bookmarked:    true,
+		HasNote:       true,
+		Note:          "Still works after replace sync",
 	})
 	if err != nil {
 		t.Fatalf("Patch note/bookmark after replace sync failed: %v", err)
 	}
-	if !updated.Bookmarked || updated.PersonalNote != "Still works after replace sync" || len(updated.HiddenReadings) != 1 {
+	if !updated.Bookmarked || updated.Content.Note != "Still works after replace sync" ||
+		len(updated.Content.ReadingRules) != 1 || len(updated.Content.MeaningRules) != 1 {
 		t.Fatalf("unexpected overlay after replace sync patch: %+v", updated)
 	}
 
-	// Clearing hiddenReadings (HasHiddenReadings == true, empty slice) also succeeds.
+	// Clearing rules explicitly also succeeds.
 	cleared, err := svc.Patch(ctx, alice, k.publicID, overlays.PatchInput{
-		HasHiddenReadings: true,
-		HiddenReadings:    nil,
+		HasReadingRules: true,
+		ReadingRules:    nil,
+		HasMeaningRules: true,
+		MeaningRules:    nil,
 	})
-	if err != nil || len(cleared.HiddenReadings) != 0 || !cleared.Bookmarked {
-		t.Fatalf("clear hiddenReadings = (%+v, %v)", cleared, err)
+	if err != nil || len(cleared.Content.ReadingRules) != 0 || len(cleared.Content.MeaningRules) != 0 || !cleared.Bookmarked {
+		t.Fatalf("clear rules = (%+v, %v)", cleared, err)
 	}
 }
 
-func TestServiceValidationCapsAndUnicodeExpansion(t *testing.T) {
+func TestServiceValidationCaps(t *testing.T) {
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -447,38 +505,26 @@ func TestServiceValidationCapsAndUnicodeExpansion(t *testing.T) {
 			code:  "overlay.reading_mnemonic.too_long",
 		},
 		{
-			name:  "personalNote too long",
-			in:    overlays.PatchInput{HasPersonalNote: true, PersonalNote: strings.Repeat("a", 8001)},
-			field: "personalNote",
-			code:  "overlay.personal_note.too_long",
-		},
-		{
-			name:  "bidi override rejected",
-			in:    overlays.PatchInput{HasPersonalNote: true, PersonalNote: "hello\u202Eworld"},
-			field: "personalNote",
-			code:  "overlay.text.invalid",
+			name:  "note too long",
+			in:    overlays.PatchInput{HasNote: true, Note: strings.Repeat("a", 8001)},
+			field: "note",
+			code:  "overlay.note.too_long",
 		},
 		{
 			name:  "newline in synonym rejected",
-			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{"line1\nline2"}},
+			in:    overlays.PatchInput{HasSynonyms: true, Synonyms: []string{"line1\nline2"}},
 			field: "synonyms[0]",
-			code:  "overlay.text.invalid",
-		},
-		{
-			name:  "leading tab in synonym rejected",
-			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{"\tflow"}},
-			field: "synonyms[0]",
-			code:  "overlay.text.invalid",
+			code:  "overlay.text.control_characters",
 		},
 		{
 			name:  "empty synonym rejected",
-			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{"   "}},
+			in:    overlays.PatchInput{HasSynonyms: true, Synonyms: []string{"   "}},
 			field: "synonyms[0]",
 			code:  "overlay.synonym.empty",
 		},
 		{
 			name:  "synonym too long",
-			in:    overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: []string{strings.Repeat("x", 81)}},
+			in:    overlays.PatchInput{HasSynonyms: true, Synonyms: []string{strings.Repeat("x", 81)}},
 			field: "synonyms[0]",
 			code:  "overlay.synonym.too_long",
 		},
@@ -489,7 +535,7 @@ func TestServiceValidationCapsAndUnicodeExpansion(t *testing.T) {
 				for i := range syns {
 					syns[i] = string(rune('a' + i))
 				}
-				return overlays.PatchInput{HasCustomSynonyms: true, CustomSynonyms: syns}
+				return overlays.PatchInput{HasSynonyms: true, Synonyms: syns}
 			}(),
 			field: "synonyms",
 			code:  "overlay.synonyms.too_many",
@@ -513,55 +559,31 @@ func TestServiceValidationCapsAndUnicodeExpansion(t *testing.T) {
 			code:  "overlay.tags.too_many",
 		},
 		{
-			name: "invalid hidden reading type",
+			name: "invalid reading rule type",
 			in: overlays.PatchInput{
-				HasHiddenReadings: true,
-				HiddenReadings:    []overlays.HiddenReading{{Type: "other", Reading: "やま"}},
+				HasReadingRules: true,
+				ReadingRules:    []entryoverlay.ReadingKey{{ReadingType: "other", Reading: "やま"}},
 			},
-			field: "hiddenReadings[0].type",
-			code:  "overlay.hidden_reading.invalid_type",
+			field: "readingRules[0].readingType",
+			code:  "overlay.reading_rule.invalid_type",
 		},
 		{
-			name: "missing hidden reading stem",
+			name: "invalid custom reading script",
 			in: overlays.PatchInput{
-				HasHiddenReadings: true,
-				HiddenReadings:    []overlays.HiddenReading{{Type: overlays.ReadingTypeKun, Reading: "  "}},
+				HasCustomReadings: true,
+				CustomReadings:    []entryoverlay.CustomReading{{ReadingType: entryoverlay.ReadingTypeKun, Reading: "yama"}},
 			},
-			field: "hiddenReadings[0].reading",
-			code:  "overlay.hidden_reading.reading_required",
+			field: "customReadings[0].reading",
+			code:  "overlay.custom_reading.invalid_script",
 		},
 		{
-			name: "hidden reading stem > 64 runes",
+			name: "invalid meaning rule locale",
 			in: overlays.PatchInput{
-				HasHiddenReadings: true,
-				HiddenReadings:    []overlays.HiddenReading{{Type: overlays.ReadingTypeKun, Reading: strings.Repeat("あ", 65)}},
+				HasMeaningRules: true,
+				MeaningRules:    []entryoverlay.MeaningRule{{Locale: "fr", MeaningNorm: "montagne"}},
 			},
-			field: "hiddenReadings[0].reading",
-			code:  "overlay.hidden_reading.reading_too_long",
-		},
-		{
-			name: "hidden reading okurigana > 64 runes",
-			in: overlays.PatchInput{
-				HasHiddenReadings: true,
-				HiddenReadings:    []overlays.HiddenReading{{Type: overlays.ReadingTypeKun, Reading: "やま", Okurigana: strings.Repeat("る", 65)}},
-			},
-			field: "hiddenReadings[0].okurigana",
-			code:  "overlay.hidden_reading.okurigana_too_long",
-		},
-		{
-			name: "too many hidden readings",
-			in: func() overlays.PatchInput {
-				hrs := make([]overlays.HiddenReading, 51)
-				for i := range hrs {
-					hrs[i] = overlays.HiddenReading{
-						Type:    overlays.ReadingTypeKun,
-						Reading: "あ" + string(rune('a'+i%26)) + string(rune('0'+i/26)),
-					}
-				}
-				return overlays.PatchInput{HasHiddenReadings: true, HiddenReadings: hrs}
-			}(),
-			field: "hiddenReadings",
-			code:  "overlay.hidden_readings.too_many",
+			field: "meaningRules[0].locale",
+			code:  "overlay.meaning_rule.invalid_locale",
 		},
 	}
 
@@ -585,8 +607,6 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 	k2 := seedKanji(t, database, "水", "water", "Wasser", nil)
 	_, r1Pub := seedRadical(t, database, "tree", "木", "Tree", "Baum")
 
-	// Control updated_at timestamps for deterministic sorting & cursor pagination.
-	// Note: timestamps are stored directly in Patch via time.Unix(..., 0).
 	if _, err := svc.Patch(ctx, alice, k1.publicID, overlays.PatchInput{
 		HasMeaningMnemonic: true,
 		MeaningMnemonic:    "100% flame_burst",
@@ -598,12 +618,12 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 		t.Fatalf("Patch k1: %v", err)
 	}
 	if _, err := svc.Patch(ctx, alice, k2.publicID, overlays.PatchInput{
-		HasPersonalNote: true,
-		PersonalNote:    "Flows downhill",
-		HasBookmarked:   true,
-		Bookmarked:      false,
-		HasTags:         true,
-		Tags:            []string{"elements"},
+		HasNote:       true,
+		Note:          "Flows downhill",
+		HasBookmarked: true,
+		Bookmarked:    false,
+		HasTags:       true,
+		Tags:          []string{"elements"},
 	}); err != nil {
 		t.Fatalf("Patch k2: %v", err)
 	}
@@ -616,7 +636,6 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 		t.Fatalf("Patch r1: %v", err)
 	}
 
-	// Set deterministic updated_at values for cursor tests.
 	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		for _, pair := range []struct {
 			id int64
@@ -633,14 +652,16 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 				return err
 			}
 			if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
-				UserID:          row.UserID,
-				EntryID:         row.EntryID,
-				MeaningMnemonic: row.MeaningMnemonic,
-				ReadingMnemonic: row.ReadingMnemonic,
-				PersonalNote:    row.PersonalNote,
-				Bookmarked:      row.Bookmarked,
-				CreatedAt:       row.CreatedAt,
-				UpdatedAt:       pair.ts,
+				UserID:               row.UserID,
+				EntryID:              row.EntryID,
+				MeaningMnemonic:      row.MeaningMnemonic,
+				ReadingMnemonic:      row.ReadingMnemonic,
+				PersonalNote:         row.PersonalNote,
+				Bookmarked:           row.Bookmarked,
+				ReadingSelectionMode: row.ReadingSelectionMode,
+				MeaningSelectionMode: row.MeaningSelectionMode,
+				CreatedAt:            row.CreatedAt,
+				UpdatedAt:            pair.ts,
 			}); err != nil {
 				return err
 			}
@@ -658,7 +679,7 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 	}
 
 	// Filter by kind=radical + locale=de.
-	radKind := overlays.EntryKindRadical
+	radKind := entryoverlay.EntryKindRadical
 	radList, err := svc.List(ctx, alice, overlays.ListFilter{EntryKind: &radKind, Locale: "de"})
 	if err != nil || radList.Total != 1 || radList.Items[0].Entry.PrimaryMeaning != "Baum" {
 		t.Fatalf("List(kind=radical, de) = (%+v, %v), want Baum", radList, err)
@@ -685,7 +706,6 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 	if err != nil || len(p1.Items) != 1 || p1.Items[0].Entry.EntryID != k1.publicID || p1.NextCursor == "" {
 		t.Fatalf("page 1 = (%+v, %v)", p1, err)
 	}
-	// Cursor mismatch with sort order fails.
 	if _, err := svc.List(ctx, alice, overlays.ListFilter{Sort: overlays.SortByUpdatedDesc, Cursor: p1.NextCursor}); !errors.Is(err, overlays.ErrInvalidCursor) {
 		t.Fatalf("mismatched cursor = %v, want ErrInvalidCursor", err)
 	}

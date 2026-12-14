@@ -291,7 +291,7 @@ export interface paths {
         put?: never;
         /**
          * Create collection
-         * @description Creates a new root deck or course owned by the authenticated user.
+         * @description Creates a new root collection or, when parentId is supplied, a child collection.
          */
         post: operations["createCollection"];
         delete?: never;
@@ -309,23 +309,83 @@ export interface paths {
         };
         /**
          * Get collection detail
-         * @description Returns details for a deck, course, or child course unit.
+         * @description Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.
          */
         get: operations["getCollection"];
         put?: never;
         post?: never;
         /**
-         * Delete collection or unit
-         * @description Deletes a root collection (cascading units/items/members/subscriptions) or a child unit.
+         * Delete collection
+         * @description Deletes a collection and cascades its descendant subtree, items, overlays, members, and subscriptions.
          */
         delete: operations["deleteCollection"];
         options?: never;
         head?: never;
         /**
-         * Update collection or unit
-         * @description Partially updates metadata, visibility (root only), or position (child unit only).
+         * Update collection
+         * @description Partially updates metadata, visibility (root only), position (child only), or settings overrides.
          */
         patch: operations["patchCollection"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create child collection
+         * @description Appends a new ordered child collection under the target collection.
+         */
+        post: operations["createChildCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/children/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach child collection
+         * @description Moves or clones an existing collection subtree as a child of the target collection.
+         */
+        post: operations["attachChildCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/children/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder child collections
+         * @description Atomically reorders all direct children of a collection to match the supplied permutation.
+         */
+        put: operations["reorderChildCollections"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/collections/{collectionId}/clone": {
@@ -338,8 +398,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Clone collection or unit
-         * @description Deep-clones a deck, course, or single child unit into a new private root collection.
+         * Clone collection subtree
+         * @description Deep-clones a collection subtree (items and item overlays) into a new private root collection.
          */
         post: operations["cloneCollection"];
         delete?: never;
@@ -357,13 +417,13 @@ export interface paths {
         };
         /**
          * List collection items
-         * @description Returns a filtered, cursor-paginated page of items inside a deck or course unit.
+         * @description Returns a filtered, cursor-paginated page of enriched items inside a collection.
          */
         get: operations["listCollectionItems"];
         put?: never;
         /**
-         * Add items to deck or unit
-         * @description Batch-adds entries with optional direct or recursive component pre-insertion and earlier-unit deduplication.
+         * Add items to collection
+         * @description Batch-adds entries using effectiveSettings defaults with optional component expansion overrides and pre-order tree deduplication.
          */
         post: operations["addCollectionItems"];
         delete?: never;
@@ -382,10 +442,30 @@ export interface paths {
         get?: never;
         /**
          * Reorder collection items
-         * @description Atomically reorders all items in a deck or course unit to match the supplied permutation.
+         * @description Atomically reorders all items in a collection to match the supplied permutation.
          */
         put: operations["reorderCollectionItems"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check item presence in deck and earlier tree
+         * @description Batch-checks up to 500 entry IDs for presence in the target collection and coverage by earlier tree collections.
+         */
+        post: operations["checkCollectionItemPresence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -404,16 +484,76 @@ export interface paths {
         post?: never;
         /**
          * Remove collection item
-         * @description Removes an entry from a deck or course unit and compacts item positions.
+         * @description Removes an entry from a collection and compacts item positions.
          */
         delete: operations["removeCollectionItem"];
         options?: never;
         head?: never;
         /**
          * Update collection item
-         * @description Updates the shared note and/or position of an item in a deck or course unit.
+         * @description Updates the shared note and/or position of an item in a collection.
          */
         patch: operations["patchCollectionItem"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/{entryId}/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get effective resolved collection item
+         * @description Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.
+         */
+        get: operations["getCollectionItemEffective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/{entryId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move collection item
+         * @description Atomically moves a collection item and its deck-item overlay to another editable collection.
+         */
+        post: operations["moveCollectionItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/items/{entryId}/overlay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace deck-item overlay
+         * @description Validates and replaces the deck-item overlay for an entry in a collection.
+         */
+        put: operations["putCollectionItemOverlay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/collections/{collectionId}/members": {
@@ -464,6 +604,26 @@ export interface paths {
         patch: operations["patchCollectionMember"];
         trace?: never;
     };
+    "/api/v1/collections/{collectionId}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update collection preferences
+         * @description Updates the caller's personal overlay preference for a viewable collection.
+         */
+        patch: operations["patchCollectionPreferences"];
+        trace?: never;
+    };
     "/api/v1/collections/{collectionId}/subscription": {
         parameters: {
             query?: never;
@@ -483,46 +643,6 @@ export interface paths {
          * @description Removes the caller's subscription from a root collection.
          */
         delete: operations["unsubscribeCollection"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/collections/{courseId}/units": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create course unit
-         * @description Appends a new ordered unit deck inside a root course.
-         */
-        post: operations["createCourseUnit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/collections/{courseId}/units/order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reorder course units
-         * @description Atomically reorders all units of a course to match the supplied permutation.
-         */
-        put: operations["reorderCourseUnits"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -965,31 +1085,35 @@ export interface components {
         AddCollectionItemEntryDTO: {
             /** @description Opaque lexicon entry public ID */
             entryId: string;
-            /** @description Optional shared note (0-2000 characters) */
+            /**
+             * @description Optional per-entry override for component expansion
+             * @enum {string}
+             */
+            includeComponents?: "none" | "direct" | "recursive";
+            /** @description Optional shared note (0-8000 characters) */
             note?: string;
         };
         AddCollectionItemsBody: {
             /** @description Target entries to add */
             entries: components["schemas"]["AddCollectionItemEntryDTO"][];
             /**
-             * @description Component expansion mode
-             * @default none
+             * @description Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
              * @enum {string}
              */
-            includeComponents: "none" | "direct" | "recursive";
-            /** @description Skip entries already covered by earlier units in the same course (defaults to true) */
-            skipEarlierUnits?: boolean;
+            includeComponents?: "none" | "direct" | "recursive";
+            /** @description Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems) */
+            skipEarlierItems?: boolean;
         };
         AddCollectionItemsResultDTO: {
             /** @description Newly inserted items */
             added: components["schemas"]["AddedCollectionItemDTO"][];
-            /** @description Items already present in this deck/unit */
+            /** @description Items already present in this collection */
             skippedAlreadyPresent: components["schemas"]["SkippedCollectionItemDTO"][];
-            /** @description Items skipped because an earlier unit in the course covers them */
-            skippedCoveredByEarlierUnits: components["schemas"]["CoveredCollectionItemDTO"][];
+            /** @description Items skipped because an earlier collection in the tree covers them */
+            skippedCoveredByEarlierItems: components["schemas"]["CoveredCollectionItemDTO"][];
             /**
              * Format: int64
-             * @description Total items in the deck/unit after insertion
+             * @description Total items in the collection after insertion
              */
             totalItems: number;
         };
@@ -1133,6 +1257,15 @@ export interface components {
             /** @description Display username */
             username: string;
         };
+        AttachChildCollectionBody: {
+            /**
+             * @description Attachment mode (move or clone)
+             * @enum {string}
+             */
+            mode: "move" | "clone";
+            /** @description Opaque public ID of the source collection subtree to move or clone */
+            sourceCollectionId: string;
+        };
         AttributionDTO: {
             /** @description Whether this source is active in the database */
             active: boolean;
@@ -1208,6 +1341,39 @@ export interface components {
             /** @description Display username */
             username: string;
         };
+        CanonicalMeaningDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary: boolean;
+            /** @description Meaning locale */
+            locale: string;
+            /** @description Meaning text */
+            meaning: string;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+        };
+        CanonicalReadingDTO: {
+            /** @description Whether this is an official Joyo reading */
+            isJoyo: boolean;
+            /** @description Whether this reading is primary */
+            isPrimary: boolean;
+            /** @description Okurigana suffix */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+        };
         ChangePasswordDTO: {
             /** @description Rotated bearer token when using bearer auth */
             accessToken?: string;
@@ -1225,6 +1391,47 @@ export interface components {
             /** @description New account password */
             newPassword: string;
         };
+        CheckCollectionItemPresenceBody: {
+            /** @description Lexicon entry public IDs to check (1-500) */
+            entryIds: string[];
+        };
+        ChildCollectionSummaryDTO: {
+            /**
+             * Format: int64
+             * @description Number of direct children under this node
+             */
+            childCount: number;
+            /** @description Child collection description */
+            description: string;
+            /** @description Resolved effective settings */
+            effectiveSettings: components["schemas"]["EffectiveCollectionSettingsDTO"];
+            /** @description Opaque child collection public ID */
+            id: string;
+            /**
+             * Format: int64
+             * @description Number of direct items in this child
+             */
+            itemCount: number;
+            /**
+             * Format: int64
+             * @description Zero-based position within parent
+             */
+            position: number;
+            /** @description Explicit setting overrides on this child */
+            settings: components["schemas"]["CollectionSettingsDTO"];
+            /** @description Child collection title */
+            title: string;
+            /**
+             * Format: int64
+             * @description Recursive item count across this child's subtree
+             */
+            totalItemCount: number;
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
         CloneCollectionBody: {
             /** @description Optional replacement description */
             description?: string;
@@ -1233,58 +1440,128 @@ export interface components {
             /** @description Optional replacement title */
             title?: string;
         };
+        CollectionAncestorRefDTO: {
+            /**
+             * Format: int64
+             * @description Zero-based depth from root (root is 0)
+             */
+            depth: number;
+            /** @description Opaque ancestor collection public ID */
+            id: string;
+            /** @description Ancestor collection title */
+            title: string;
+        };
+        CollectionContentOverlayDTO: {
+            /** @description Overlay-added custom readings (kanji only) */
+            customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Canonical meaning rules */
+            meaningRules: components["schemas"]["CollectionMeaningRuleDTO"][];
+            /**
+             * @description How canonical meanings are selected
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Study note */
+            note: string;
+            /** @description Reading mnemonic (kanji only) */
+            readingMnemonic: string;
+            /** @description Canonical reading rules (kanji only) */
+            readingRules: components["schemas"]["CollectionReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Custom synonyms */
+            synonyms: string[];
+        };
+        CollectionCustomReadingDTO: {
+            /** @description Whether this reading is highlighted as primary */
+            isPrimary: boolean;
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+        };
         CollectionDetailDTO: {
+            /** @description Ancestors ordered from root down to immediate parent */
+            ancestors: components["schemas"]["CollectionAncestorRefDTO"][];
+            /** @description Caller's personal overlay preference for this collection */
+            applyPersonalOverlays: boolean;
+            /**
+             * Format: int64
+             * @description Number of direct child collections
+             */
+            childCount: number;
+            /** @description Ordered direct child collections */
+            children: components["schemas"]["ChildCollectionSummaryDTO"][];
             /**
              * Format: date-time
              * @description Creation timestamp in UTC ISO-8601 format
              */
             createdAt: string;
+            /**
+             * Format: int64
+             * @description Zero-based tree depth (0 for root)
+             */
+            depth: number;
             /** @description Description */
             description: string;
             /**
              * Format: int64
-             * @description Number of earlier units in parent course
+             * @description Number of collections strictly before this node in pre-order traversal
              */
-            earlierUnitCount: number;
-            /** @description Opaque collection or unit public ID */
+            earlierCollectionCount: number;
+            /** @description Resolved effective settings walked from root */
+            effectiveSettings: components["schemas"]["EffectiveCollectionSettingsDTO"];
+            /** @description Opaque collection public ID */
             id: string;
             /** @description Whether the caller is subscribed to effective root */
             isSubscribed: boolean;
             /**
              * Format: int64
-             * @description Number of items (across all units for a course)
+             * @description Number of direct items in this collection
              */
             itemCount: number;
-            /**
-             * @description Collection kind
-             * @enum {string}
-             */
-            kind: "deck" | "course";
             /**
              * @description Caller's explicit role on effective root
              * @enum {string}
              */
             myRole: "" | "viewer" | "editor";
-            /** @description Next unit in parent course */
-            nextUnit?: components["schemas"]["CourseUnitNavRefDTO"];
+            /** @description Next sibling collection */
+            nextSibling?: components["schemas"]["CollectionNavRefDTO"];
             /** @description Owner of effective root */
             owner: components["schemas"]["CollectionOwnerDTO"];
-            /** @description Parent course summary (present for child units) */
-            parent?: components["schemas"]["CollectionParentRefDTO"];
+            /** @description Opaque parent collection public ID (null on root) */
+            parentId?: string | null;
             /** @description Effective ReBAC permissions for the caller */
             permissions: components["schemas"]["CollectionPermissionsDTO"];
             /**
              * Format: int64
-             * @description Zero-based unit slot inside parent course
+             * @description Zero-based slot inside parent (null on root)
              */
             position?: number | null;
-            /** @description Previous unit in parent course */
-            prevUnit?: components["schemas"]["CourseUnitNavRefDTO"];
+            /** @description Previous sibling collection */
+            prevSibling?: components["schemas"]["CollectionNavRefDTO"];
             /**
              * Format: date-time
              * @description Publish timestamp of effective root
              */
             publishedAt?: string | null;
+            /** @description Explicit setting overrides on this node */
+            settings: components["schemas"]["CollectionSettingsDTO"];
             /**
              * Format: int64
              * @description Subscriber count (for root collections)
@@ -1294,18 +1571,21 @@ export interface components {
             title: string;
             /**
              * Format: int64
-             * @description Number of units (for a root course)
+             * @description Recursive descendant collection count
              */
-            unitCount: number;
-            /** @description Ordered course units (for root courses) */
-            units: components["schemas"]["CourseUnitSummaryDTO"][];
+            totalChildCount: number;
+            /**
+             * Format: int64
+             * @description Recursive item count across this collection's subtree
+             */
+            totalItemCount: number;
             /**
              * Format: date-time
              * @description Last update timestamp in UTC ISO-8601 format
              */
             updatedAt: string;
             /**
-             * @description Effective visibility (inherited from parent course for units)
+             * @description Effective visibility (inherited from root)
              * @enum {string}
              */
             visibility: "private" | "published";
@@ -1317,21 +1597,34 @@ export interface components {
             displayName: string;
             /** @description Opaque lexicon entry public ID */
             id: string;
+            /** @description Japanese radical name (radicals only) */
+            japaneseName?: string | null;
             /**
              * Format: int64
-             * @description Optional JLPT level (1-5)
+             * @description Optional JLPT level (1-5, kanji only)
              */
             jlptLevel?: number | null;
             /**
              * Format: int64
-             * @description Optional Joyo grade (1-8)
+             * @description Optional Joyo grade (1-8, kanji only)
              */
             joyoGrade?: number | null;
+            /**
+             * Format: int64
+             * @description Kangxi radical number (radicals only)
+             */
+            kangxiNumber?: number | null;
             /**
              * @description Entry kind
              * @enum {string}
              */
             kind: "radical" | "kanji";
+            /** @description Locale-resolved kanji meanings (empty for radicals) */
+            meanings: components["schemas"]["CollectionKanjiMeaningDTO"][];
+            /** @description Radical structural positions (empty for kanji) */
+            positions: string[];
+            /** @description Canonical kanji readings (empty for radicals) */
+            readings: components["schemas"]["CollectionKanjiReadingDTO"][];
             /** @description Radical ASCII slug if radical */
             slug?: string | null;
             /**
@@ -1350,9 +1643,11 @@ export interface components {
             entry: components["schemas"]["CollectionEntrySummaryDTO"];
             /** @description Shared collection-specific study note */
             note: string;
+            /** @description Compact deck-item overlay summary */
+            overlaySummary: components["schemas"]["CollectionItemOverlaySummaryDTO"];
             /**
              * Format: int64
-             * @description Zero-based position in the deck or unit
+             * @description Zero-based position in the collection
              */
             position: number;
             /**
@@ -1372,16 +1667,84 @@ export interface components {
              */
             total: number;
         };
+        CollectionItemOverlaySummaryDTO: {
+            /**
+             * Format: int64
+             * @description Number of active readings after applying the deck overlay
+             */
+            activeReadingCount: number;
+            /** @description Overlay-added custom readings */
+            customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Whether the item has a deck meaning or reading mnemonic */
+            hasMnemonic: boolean;
+            /** @description Whether the item has a deck note */
+            hasNote: boolean;
+            /** @description Whether the item carries any non-default deck overlay customizations */
+            hasOverlay: boolean;
+            /**
+             * Format: int64
+             * @description Total canonical plus custom readings
+             */
+            totalReadingCount: number;
+        };
+        CollectionItemPresenceDTO: {
+            /** @description Map from entry public ID to earliest covering collection in the tree */
+            coveredByEarlier: {
+                [key: string]: components["schemas"]["CollectionNavRefDTO"];
+            };
+            /** @description Entry public IDs already present in this collection */
+            presentIds: string[];
+        };
+        CollectionKanjiMeaningDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary: boolean;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Localized kanji meaning */
+            text: string;
+        };
+        CollectionKanjiReadingDTO: {
+            /** @description Whether this is an official Joyo reading */
+            isJoyo: boolean;
+            /** @description Whether this is a primary reading */
+            isPrimary: boolean;
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            type: "on" | "kun" | "nanori";
+        };
         CollectionListDTO: {
-            /** @description Matching collections */
+            /** @description Matching root collections */
             items: components["schemas"]["CollectionSummaryDTO"][];
             /** @description Opaque cursor for fetching the next page */
             nextCursor?: string;
             /**
              * Format: int64
-             * @description Total matching collections across all pages
+             * @description Total matching root collections across all pages
              */
             total: number;
+        };
+        CollectionMeaningRuleDTO: {
+            /**
+             * @description Meaning locale (en or de)
+             * @enum {string}
+             */
+            locale: "en" | "de";
+            /** @description Normalized lowercase meaning text */
+            meaningNorm: string;
         };
         CollectionMemberDTO: {
             /**
@@ -1415,6 +1778,22 @@ export interface components {
              */
             total: number;
         };
+        CollectionNavRefDTO: {
+            /**
+             * Format: int64
+             * @description Zero-based tree depth from root
+             */
+            depth: number;
+            /** @description Opaque collection public ID */
+            id: string;
+            /**
+             * Format: int64
+             * @description Zero-based sibling position (null on root)
+             */
+            position?: number | null;
+            /** @description Collection title */
+            title: string;
+        };
         CollectionOwnerDTO: {
             /** @description Owner display name */
             displayName: string;
@@ -1423,35 +1802,52 @@ export interface components {
             /** @description Owner username */
             username: string;
         };
-        CollectionParentRefDTO: {
-            /** @description Opaque parent course public ID */
-            id: string;
-            /** @description Parent course title */
-            title: string;
-            /**
-             * Format: int64
-             * @description Total number of units in the parent course
-             */
-            unitCount: number;
-            /**
-             * @description Effective parent course visibility
-             * @enum {string}
-             */
-            visibility: "private" | "published";
-        };
         CollectionPermissionsDTO: {
-            /** @description Caller can toggle collection visibility */
+            /** @description Caller can toggle root collection visibility */
             canChangeVisibility: boolean;
-            /** @description Caller can clone this collection or unit */
+            /** @description Caller can clone this collection subtree */
             canClone: boolean;
-            /** @description Caller can delete this collection or unit */
+            /** @description Caller can delete this collection */
             canDelete: boolean;
-            /** @description Caller can edit metadata, units, or items */
+            /** @description Caller can edit metadata, child collections, or items */
             canEdit: boolean;
             /** @description Caller can view and manage sharing members */
             canManageMembers: boolean;
             /** @description Caller can subscribe to this root collection */
             canSubscribe: boolean;
+        };
+        CollectionPreferencesDTO: {
+            /** @description Whether personal overlays are applied */
+            applyPersonalOverlays: boolean;
+            /** @description Opaque collection public ID */
+            collectionId: string;
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        CollectionReadingRuleDTO: {
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+        };
+        CollectionSettingsDTO: {
+            /**
+             * @description Explicit override for default component expansion (null inherits parent)
+             * @enum {string|null}
+             */
+            defaultIncludeComponents: "none" | "direct" | "recursive" | null;
+            /** @description Explicit override for skipping earlier items (null inherits parent) */
+            defaultSkipEarlierItems: boolean | null;
+            /** @description Explicit learner overlay policy overrides */
+            learnerOverlayPolicy: components["schemas"]["LearnerOverlayPolicyOverrideDTO"];
         };
         CollectionSubscriptionDTO: {
             /** @description Opaque collection public ID */
@@ -1463,7 +1859,12 @@ export interface components {
             subscribedAt: string;
         };
         CollectionSummaryDTO: {
-            /** @description Whether this collection contains the queried entry */
+            /**
+             * Format: int64
+             * @description Number of direct child collections
+             */
+            childCount: number;
+            /** @description Whether this collection subtree contains the queried entry */
             containsEntry?: boolean | null;
             /**
              * Format: date-time
@@ -1472,20 +1873,17 @@ export interface components {
             createdAt: string;
             /** @description Collection description */
             description: string;
+            /** @description Effective settings */
+            effectiveSettings: components["schemas"]["EffectiveCollectionSettingsDTO"];
             /** @description Opaque collection public ID */
             id: string;
             /** @description Whether the caller is subscribed */
             isSubscribed: boolean;
             /**
              * Format: int64
-             * @description Total items (across all units for courses)
+             * @description Recursive total items across the collection subtree
              */
             itemCount: number;
-            /**
-             * @description Collection kind (deck or course)
-             * @enum {string}
-             */
-            kind: "deck" | "course";
             /**
              * @description Caller's explicit membership role if any
              * @enum {string}
@@ -1497,9 +1895,11 @@ export interface components {
             permissions: components["schemas"]["CollectionPermissionsDTO"];
             /**
              * Format: date-time
-             * @description Timestamp when first/last published
+             * @description Timestamp when published
              */
             publishedAt?: string | null;
+            /** @description Explicit settings on this root collection */
+            settings: components["schemas"]["CollectionSettingsDTO"];
             /**
              * Format: int64
              * @description Total subscribers
@@ -1507,13 +1907,6 @@ export interface components {
             subscriberCount: number;
             /** @description Collection title */
             title: string;
-            /**
-             * Format: int64
-             * @description Number of ordered units (0 for standalone decks)
-             */
-            unitCount: number;
-            /** @description Ordered course units when includeUnits=true */
-            units: components["schemas"]["CourseUnitSummaryDTO"][];
             /**
              * Format: date-time
              * @description Last update timestamp in UTC ISO-8601 format
@@ -1531,47 +1924,11 @@ export interface components {
             /** @description Single-use password reset token */
             token: string;
         };
-        CourseUnitNavRefDTO: {
-            /** @description Opaque unit public ID */
-            id: string;
-            /**
-             * Format: int64
-             * @description Zero-based unit position inside the course
-             */
-            position: number;
-            /** @description Unit title */
-            title: string;
-        };
-        CourseUnitSummaryDTO: {
-            /** @description Whether this unit contains the queried entry */
-            containsEntry?: boolean;
-            /** @description Unit description (omitted in collection list) */
-            description?: string;
-            /** @description Opaque unit public ID */
-            id: string;
-            /**
-             * Format: int64
-             * @description Number of items in this unit
-             */
-            itemCount: number;
-            /**
-             * Format: int64
-             * @description Zero-based unit position inside the course
-             */
-            position: number;
-            /** @description Unit title */
-            title: string;
-            /**
-             * Format: date-time
-             * @description Last update timestamp in UTC ISO-8601 format
-             */
-            updatedAt: string;
-        };
         CoveredCollectionItemDTO: {
             /** @description Unicode character if present */
             character?: string | null;
-            /** @description Earliest covering sibling unit */
-            coveredByUnit: components["schemas"]["CourseUnitNavRefDTO"];
+            /** @description Earliest covering collection in tree pre-order */
+            coveredByCollection: components["schemas"]["CollectionNavRefDTO"];
             /** @description Locale-resolved display name or primary meaning */
             displayName: string;
             /** @description Opaque lexicon entry public ID */
@@ -1584,29 +1941,39 @@ export interface components {
             /** @description Radical slug if radical */
             slug?: string | null;
         };
+        CreateChildCollectionBody: {
+            /** @description Optional description (0-2000 characters) */
+            description?: string;
+            /** @description Optional setting overrides (omitted fields inherit from parent) */
+            settings?: components["schemas"]["CreateCollectionSettingsBody"];
+            /** @description Child collection title (1-120 characters) */
+            title: string;
+        };
         CreateCollectionBody: {
             /** @description Optional description (0-2000 characters) */
             description?: string;
-            /**
-             * @description Collection kind (deck or course, immutable)
-             * @default deck
-             * @enum {string}
-             */
-            kind: "deck" | "course";
+            /** @description Optional parent collection public ID to create a child collection */
+            parentId?: string;
+            /** @description Optional default and overlay policy settings */
+            settings?: components["schemas"]["CreateCollectionSettingsBody"];
             /** @description Collection title (1-120 characters) */
             title: string;
             /**
-             * @description Initial visibility (publishing requires curator/admin)
-             * @default private
+             * @description Initial visibility for root collections (defaults to private; publishing requires curator/admin)
              * @enum {string}
              */
-            visibility: "private" | "published";
+            visibility?: "private" | "published";
         };
-        CreateCourseUnitBody: {
-            /** @description Optional unit description (0-2000 characters) */
-            description?: string;
-            /** @description Unit title (1-120 characters) */
-            title: string;
+        CreateCollectionSettingsBody: {
+            /**
+             * @description Default component expansion mode
+             * @enum {string}
+             */
+            defaultIncludeComponents?: "none" | "direct" | "recursive";
+            /** @description Default skip-earlier-items setting */
+            defaultSkipEarlierItems?: boolean;
+            /** @description Learner overlay policy */
+            learnerOverlayPolicy?: components["schemas"]["CreateLearnerOverlayPolicyBody"];
         };
         CreateInviteInputDTOBody: {
             /**
@@ -1676,6 +2043,16 @@ export interface components {
                 [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
             };
         };
+        CreateLearnerOverlayPolicyBody: {
+            /** @description Allow learners to customize meanings and synonyms */
+            allowMeanings?: boolean;
+            /** @description Allow learners to customize mnemonics */
+            allowMnemonics?: boolean;
+            /** @description Master toggle allowing learners to apply personal overlays */
+            allowOverlays?: boolean;
+            /** @description Allow learners to customize readings */
+            allowReadings?: boolean;
+        };
         CreateRadicalBody: {
             /** @description Optional canonical radical public identifier */
             canonicalRadicalId?: string | null;
@@ -1713,6 +2090,24 @@ export interface components {
              */
             ttlSeconds?: number;
         };
+        CustomReadingDTO: {
+            /** @description Whether this reading is highlighted as primary */
+            isPrimary: boolean;
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+        };
         DerivedRadicalRefDTO: {
             /** @description Optional Unicode character */
             character?: string | null;
@@ -1722,6 +2117,106 @@ export interface components {
             name: string;
             /** @description Radical ASCII slug */
             slug: string;
+        };
+        EffectiveCollectionItemDTO: {
+            /** @description Caller's applyPersonalOverlays preference for this deck */
+            applyPersonalOverlays: boolean;
+            /** @description Deck-layer meaning mnemonic */
+            courseMeaningMnemonic: string;
+            /** @description Deck-layer reading mnemonic */
+            courseReadingMnemonic: string;
+            /** @description Deck-item study note */
+            deckNote: string;
+            /** @description Raw deck-item overlay */
+            deckOverlay: components["schemas"]["CollectionContentOverlayDTO"];
+            /** @description Effective learner overlay policy clamped from root to deck */
+            effectivePolicy: components["schemas"]["LearnerOverlayPolicyDTO"];
+            /** @description Canonical lexicon entry summary */
+            entry: components["schemas"]["CollectionEntrySummaryDTO"];
+            /** @description Canonical meanings hidden by active overlays */
+            hiddenCanonicalMeanings: components["schemas"]["CanonicalMeaningDTO"][];
+            /** @description Canonical readings hidden by active overlays */
+            hiddenCanonicalReadings: components["schemas"]["CanonicalReadingDTO"][];
+            /** @description Title of the deck in the ancestor chain that locked categories */
+            lockedByDeckTitle?: string;
+            /** @description Learner overlay categories locked by deck policy */
+            lockedCategories: string[];
+            /** @description Resolved meaning mnemonic */
+            meaningMnemonic: string;
+            /**
+             * @description Originating layer of meaningMnemonic
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection" | "user";
+            /** @description Resolved visible meanings and synonyms */
+            meanings: components["schemas"]["EffectiveMeaningDTO"][];
+            /** @description Active personal note */
+            personalNote: string;
+            /** @description Resolved reading mnemonic */
+            readingMnemonic: string;
+            /**
+             * @description Originating layer of readingMnemonic
+             * @enum {string}
+             */
+            readingMnemonicSource: "base" | "collection" | "user";
+            /** @description Resolved visible readings */
+            readings: components["schemas"]["EffectiveReadingDTO"][];
+            /** @description Raw personal user overlay (omitted when none exists) */
+            userOverlay?: components["schemas"]["CollectionContentOverlayDTO"];
+        };
+        EffectiveCollectionSettingsDTO: {
+            /**
+             * @description Effective default component expansion mode
+             * @enum {string}
+             */
+            defaultIncludeComponents: "none" | "direct" | "recursive";
+            /** @description Effective default for skipping earlier items in the tree */
+            defaultSkipEarlierItems: boolean;
+            /** @description Effective learner overlay policy */
+            learnerOverlayPolicy: components["schemas"]["LearnerOverlayPolicyDTO"];
+        };
+        EffectiveMeaningDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary: boolean;
+            /** @description Meaning locale (empty string for custom synonyms) */
+            locale: string;
+            /** @description Meaning or synonym text */
+            meaning: string;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /**
+             * @description Originating overlay layer
+             * @enum {string}
+             */
+            source: "base" | "collection" | "user";
+        };
+        EffectiveReadingDTO: {
+            /** @description Whether this is a canonical Joyo reading */
+            isJoyo: boolean;
+            /** @description Whether this reading is primary */
+            isPrimary: boolean;
+            /** @description Okurigana suffix */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /**
+             * @description Originating overlay layer
+             * @enum {string}
+             */
+            source: "base" | "collection" | "user";
         };
         GeneratedTokenLinkDTO: {
             /**
@@ -2130,6 +2625,26 @@ export interface components {
             /** @description Optional reading mnemonic */
             readingMnemonic?: string;
         };
+        LearnerOverlayPolicyDTO: {
+            /** @description Allow learners to customize meanings and synonyms */
+            allowMeanings: boolean;
+            /** @description Allow learners to customize mnemonics */
+            allowMnemonics: boolean;
+            /** @description Master toggle allowing learners to apply personal overlays */
+            allowOverlays: boolean;
+            /** @description Allow learners to customize readings */
+            allowReadings: boolean;
+        };
+        LearnerOverlayPolicyOverrideDTO: {
+            /** @description Explicit meaning overlay override (null inherits parent) */
+            allowMeanings: boolean | null;
+            /** @description Explicit mnemonic overlay override (null inherits parent) */
+            allowMnemonics: boolean | null;
+            /** @description Explicit master overlay override (null inherits parent) */
+            allowOverlays: boolean | null;
+            /** @description Explicit reading overlay override (null inherits parent) */
+            allowReadings: boolean | null;
+        };
         LexiconEntryListDTO: {
             /** @description Matching kanji and radical entries */
             items: components["schemas"]["LexiconEntryListItemDTO"][];
@@ -2356,9 +2871,27 @@ export interface components {
             /** @description Display username */
             username: string;
         };
+        MeaningRuleDTO: {
+            /**
+             * @description Meaning locale (en or de)
+             * @enum {string}
+             */
+            locale: "en" | "de";
+            /** @description Normalized lowercase meaning text */
+            meaningNorm: string;
+        };
+        MoveCollectionItemBody: {
+            /** @description Opaque public ID of the destination editable collection */
+            targetCollectionId: string;
+        };
         OverlayBadgeDTO: {
             /** @description Whether the entry is bookmarked */
             bookmarked: boolean;
+            /**
+             * Format: int64
+             * @description Number of custom readings
+             */
+            customReadingCount: number;
             /** @description Canonical lexicon entry public identifier */
             entryId: string;
             /** @description Whether the entry has a personal meaning or reading mnemonic */
@@ -2367,9 +2900,24 @@ export interface components {
             hasNote: boolean;
             /**
              * Format: int64
-             * @description Number of hidden canonical readings
+             * @description Number of canonical meaning rules
              */
-            hiddenReadingCount: number;
+            meaningRuleCount: number;
+            /**
+             * @description Canonical meaning selection mode
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /**
+             * Format: int64
+             * @description Number of canonical reading rules
+             */
+            readingRuleCount: number;
+            /**
+             * @description Canonical reading selection mode
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
             /**
              * Format: int64
              * @description Number of custom synonyms
@@ -2395,6 +2943,8 @@ export interface components {
              * @description Creation timestamp in UTC ISO-8601 format (null when not saved)
              */
             createdAt: string | null;
+            /** @description Overlay-added custom readings (kanji only) */
+            customReadings: components["schemas"]["CustomReadingDTO"][];
             /** @description Canonical lexicon entry public identifier */
             entryId: string;
             /**
@@ -2404,15 +2954,27 @@ export interface components {
             entryKind: "kanji" | "radical";
             /** @description Whether a persisted overlay currently exists for this entry */
             exists: boolean;
-            /** @description Hidden canonical readings (kanji only) */
-            hiddenReadings: components["schemas"]["OverlayReadingRefDTO"][];
-            /** @description Personal meaning mnemonic */
+            /** @description Meaning mnemonic */
             meaningMnemonic: string;
-            /** @description Personal study note */
-            personalNote: string;
-            /** @description Personal reading mnemonic (kanji only) */
+            /** @description Canonical meaning rules */
+            meaningRules: components["schemas"]["MeaningRuleDTO"][];
+            /**
+             * @description How canonical meanings are selected
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Study note */
+            note: string;
+            /** @description Reading mnemonic (kanji only) */
             readingMnemonic: string;
-            /** @description Personal custom synonyms */
+            /** @description Canonical reading rules (kanji only) */
+            readingRules: components["schemas"]["ReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Custom synonyms */
             synonyms: string[];
             /** @description Personal organizational tags */
             tags: string[];
@@ -2480,17 +3042,31 @@ export interface components {
              * @description Creation timestamp in UTC ISO-8601 format
              */
             createdAt: string;
+            /** @description Overlay-added custom readings (kanji only) */
+            customReadings: components["schemas"]["CustomReadingDTO"][];
             /** @description Canonical lexicon entry preview */
             entry: components["schemas"]["OverlayEntrySummaryDTO"];
-            /** @description Hidden canonical readings */
-            hiddenReadings: components["schemas"]["OverlayReadingRefDTO"][];
-            /** @description Personal meaning mnemonic */
+            /** @description Meaning mnemonic */
             meaningMnemonic: string;
-            /** @description Personal study note */
-            personalNote: string;
-            /** @description Personal reading mnemonic */
+            /** @description Canonical meaning rules */
+            meaningRules: components["schemas"]["MeaningRuleDTO"][];
+            /**
+             * @description How canonical meanings are selected
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Study note */
+            note: string;
+            /** @description Reading mnemonic (kanji only) */
             readingMnemonic: string;
-            /** @description Personal custom synonyms */
+            /** @description Canonical reading rules (kanji only) */
+            readingRules: components["schemas"]["ReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Custom synonyms */
             synonyms: string[];
             /** @description Personal organizational tags */
             tags: string[];
@@ -2499,17 +3075,6 @@ export interface components {
              * @description Last update timestamp in UTC ISO-8601 format
              */
             updatedAt: string;
-        };
-        OverlayReadingRefDTO: {
-            /** @description Okurigana suffix (empty if none) */
-            okurigana: string;
-            /** @description Kana reading stem */
-            reading: string;
-            /**
-             * @description Reading classification (on, kun, or nanori)
-             * @enum {string}
-             */
-            type: "on" | "kun" | "nanori";
         };
         OverlayTagCountDTO: {
             /**
@@ -2534,9 +3099,11 @@ export interface components {
             description?: string;
             /**
              * Format: int64
-             * @description Updated zero-based unit position (child units only)
+             * @description Updated zero-based sibling position (child collections only)
              */
             position?: number;
+            /** @description Partial updates to settings overrides */
+            settings?: components["schemas"]["PatchCollectionSettingsBody"];
             /** @description Updated title (1-120 characters) */
             title?: string;
             /**
@@ -2560,6 +3127,21 @@ export interface components {
              * @enum {string}
              */
             role: "viewer" | "editor";
+        };
+        PatchCollectionPreferencesBody: {
+            /** @description Whether to layer personal lexicon overlays onto items in this collection */
+            applyPersonalOverlays: boolean;
+        };
+        PatchCollectionSettingsBody: {
+            /**
+             * @description Set or clear (null) default component expansion mode
+             * @enum {string|null}
+             */
+            defaultIncludeComponents?: "none" | "direct" | "recursive" | null;
+            /** @description Set or clear (null) default skip-earlier-items toggle */
+            defaultSkipEarlierItems?: boolean | null;
+            /** @description Partial learner overlay policy overrides */
+            learnerOverlayPolicy?: components["schemas"]["PatchLearnerOverlayPolicyBody"];
         };
         PatchKanjiBody: {
             /** @description Single UTF-8 kanji character */
@@ -2602,6 +3184,16 @@ export interface components {
                 [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
             };
         };
+        PatchLearnerOverlayPolicyBody: {
+            /** @description Set or clear (null) meaning customization toggle */
+            allowMeanings?: boolean | null;
+            /** @description Set or clear (null) mnemonic customization toggle */
+            allowMnemonics?: boolean | null;
+            /** @description Set or clear (null) master personal overlay toggle */
+            allowOverlays?: boolean | null;
+            /** @description Set or clear (null) reading customization toggle */
+            allowReadings?: boolean | null;
+        };
         PatchMeInputDTOBody: {
             /** @description Optional display name */
             displayName?: string;
@@ -2611,14 +3203,28 @@ export interface components {
         PatchOverlayBody: {
             /** @description Whether the entry is bookmarked */
             bookmarked?: boolean;
-            /** @description Atomic replacement list of hidden canonical readings (kanji only, max 50) */
-            hiddenReadings?: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Atomic replacement list of custom readings (kanji only, max 20) */
+            customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
+            /** @description Atomic replacement list of canonical meaning rules (max 50) */
+            meaningRules?: components["schemas"]["MeaningRuleDTO"][];
+            /**
+             * @description Canonical meaning selection mode
+             * @enum {string}
+             */
+            meaningSelectionMode?: "all_except_hidden" | "selected_only";
             /** @description Personal study note (max 8000 characters) */
-            personalNote?: string;
+            note?: string;
             /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
             readingMnemonic?: string;
+            /** @description Atomic replacement list of canonical reading rules (kanji only, max 50) */
+            readingRules?: components["schemas"]["ReadingRuleDTO"][];
+            /**
+             * @description Canonical reading selection mode
+             * @enum {string}
+             */
+            readingSelectionMode?: "all_except_hidden" | "selected_only";
             /** @description Atomic replacement list of custom synonyms (max 20) */
             synonyms?: string[];
             /** @description Atomic replacement list of personal tags (max 20) */
@@ -2654,17 +3260,61 @@ export interface components {
                 [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
             };
         };
+        PutCollectionItemOverlayBody: {
+            /** @description Custom readings (kanji only, max 20) */
+            customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Meaning mnemonic (max 4000 characters) */
+            meaningMnemonic?: string;
+            /** @description Canonical meaning rules (max 50) */
+            meaningRules?: components["schemas"]["CollectionMeaningRuleDTO"][];
+            /**
+             * @description How canonical meanings are selected
+             * @default all_except_hidden
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Deck-item study note (max 8000 characters) */
+            note?: string;
+            /** @description Reading mnemonic (kanji only, max 4000 characters) */
+            readingMnemonic?: string;
+            /** @description Canonical reading rules (kanji only, max 50) */
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected
+             * @default all_except_hidden
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Custom synonyms (max 20) */
+            synonyms?: string[];
+        };
         PutOverlayBody: {
             /** @description Whether the entry is bookmarked */
             bookmarked?: boolean;
-            /** @description Hidden canonical readings (kanji only, max 50) */
-            hiddenReadings?: components["schemas"]["OverlayReadingRefDTO"][];
+            /** @description Custom readings (kanji only, max 20) */
+            customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
+            /** @description Canonical meaning rules (max 50) */
+            meaningRules?: components["schemas"]["MeaningRuleDTO"][];
+            /**
+             * @description Canonical meaning selection mode
+             * @default all_except_hidden
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Personal study note (max 8000 characters) */
-            personalNote?: string;
+            note?: string;
             /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
             readingMnemonic?: string;
+            /** @description Canonical reading rules (kanji only, max 50) */
+            readingRules?: components["schemas"]["ReadingRuleDTO"][];
+            /**
+             * @description Canonical reading selection mode
+             * @default all_except_hidden
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Personal custom synonyms (max 20) */
             synonyms?: string[];
             /** @description Personal organizational tags (max 20) */
@@ -2834,6 +3484,17 @@ export interface components {
              */
             strokeCount: number;
         };
+        ReadingRuleDTO: {
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+        };
         RegisterInputDTOBody: {
             /**
              * @description Session transport type (web cookie default, or bearer)
@@ -2853,18 +3514,18 @@ export interface components {
             /** @description Desired username */
             username: string;
         };
-        ReorderCollectionItemsBody: {
-            /** @description Exact permutation of all entry public IDs in the deck or unit */
-            entryIds: string[];
+        ReorderChildCollectionsBody: {
+            /** @description Exact permutation of all direct child public IDs */
+            childIds: string[];
         };
-        ReorderCourseUnitsBody: {
-            /** @description Exact permutation of all unit public IDs in the course */
-            unitIds: string[];
+        ReorderCollectionItemsBody: {
+            /** @description Exact permutation of all entry public IDs in the collection */
+            entryIds: string[];
         };
         ReorderResultDTO: {
             /**
              * Format: int64
-             * @description Total reordered items or units
+             * @description Total reordered items or child collections
              */
             total: number;
         };
@@ -4281,19 +4942,17 @@ export interface operations {
             query?: {
                 /** @description Listing scope */
                 scope?: "mine" | "shared" | "subscribed" | "published" | "accessible";
-                /** @description Optional root collection kind filter */
-                kind?: "deck" | "course";
                 /** @description Search across title and description */
                 q?: string;
                 /** @description Optional lexicon entry public ID to annotate containsEntry */
                 containsEntryId?: string;
+                /** @description Optional collection public ID whose subtree root should be excluded */
+                excludeSubtreeOf?: string;
                 /** @description Restrict to collections the caller can edit */
                 editableOnly?: boolean;
-                /** @description Include ordered units for courses (caps limit at 50) */
-                includeUnits?: boolean;
                 /** @description Opaque keyset pagination cursor */
                 cursor?: string;
-                /** @description Page size (1-100, capped at 50 when includeUnits=true) */
+                /** @description Page size (1-100) */
                 limit?: number;
             };
             header?: never;
@@ -4481,7 +5140,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Opaque collection or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -4558,7 +5217,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Opaque collection or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -4669,7 +5328,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Opaque collection or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -4781,12 +5440,364 @@ export interface operations {
             };
         };
     };
+    createChildCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque parent collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChildCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    attachChildCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque target parent collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachChildCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    reorderChildCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque parent collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderChildCollectionsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderResultDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     cloneCollection: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Opaque collection or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -4915,7 +5926,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Opaque deck or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -4995,7 +6006,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Opaque deck or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -5112,7 +6123,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Opaque deck or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
             };
             cookie?: never;
@@ -5224,12 +6235,93 @@ export interface operations {
             };
         };
     };
+    checkCollectionItemPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckCollectionItemPresenceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemPresenceDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     removeCollectionItem: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Opaque deck or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
                 /** @description Opaque lexicon entry public ID */
                 entryId: string;
@@ -5345,7 +6437,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Opaque deck or unit public ID */
+                /** @description Opaque collection public ID */
                 collectionId: string;
                 /** @description Opaque lexicon entry public ID */
                 entryId: string;
@@ -5365,6 +6457,329 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionItemDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCollectionItemEffective: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveCollectionItemDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    moveCollectionItem: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Opaque source collection public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveCollectionItemBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    putCollectionItemOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutCollectionItemOverlayBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionContentOverlayDTO"];
                 };
             };
             /** @description Bad Request */
@@ -5886,6 +7301,123 @@ export interface operations {
             };
         };
     };
+    patchCollectionPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCollectionPreferencesBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionPreferencesDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     subscribeCollection: {
         parameters: {
             query?: never;
@@ -6017,241 +7549,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    createCourseUnit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Opaque parent course public ID */
-                courseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateCourseUnitBody"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CollectionDetailDTO"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    reorderCourseUnits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Opaque parent course public ID */
-                courseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReorderCourseUnitsBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReorderResultDTO"];
-                };
             };
             /** @description Bad Request */
             400: {
@@ -7083,6 +8380,8 @@ export interface operations {
             query?: {
                 /** @description Display locale (de falls back to en) */
                 locale?: "en" | "de";
+                /** @description Optional entry kind filter (kanji or radical) */
+                kind?: "kanji" | "radical";
                 /** @description Search across kanji and radicals using shared or scoped search syntax */
                 q?: string;
                 /** @description Minimum stroke count */

@@ -72,6 +72,11 @@ const (
 	EntryKindRadical EntryKind = "radical"
 )
 
+// IsValid reports whether k is a supported lexicon entry kind.
+func (k EntryKind) IsValid() bool {
+	return k == EntryKindKanji || k == EntryKindRadical
+}
+
 // SortBy defines ordering for unified lexicon list queries.
 type SortBy string
 
@@ -118,6 +123,7 @@ func (o SortOrder) IsValid() bool {
 // ListFilter configures unified kanji + radical listing and search.
 type ListFilter struct {
 	Locale     string
+	Kind       EntryKind
 	Query      string
 	MinStrokes *int
 	MaxStrokes *int

@@ -6,49 +6,63 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
-// Service implements domain logic, effective-root ReBAC enforcement, and SQLite
-// persistence for unified collections, courses, units, items, cloning, and sharing.
+// UserOverlayReader reads the authenticated user's global personal overlay for a lexicon entry.
+type UserOverlayReader interface {
+	GetUserContentOverlay(ctx context.Context, actor authz.Principal, entryPublicID string) (*entryoverlay.ContentOverlay, error)
+}
+
+// Service implements domain logic, effective-root ReBAC enforcement, recursive tree
+// management, inherited settings, layered overlays, cloning, and sharing.
 type Service struct {
-	db     *db.DB
-	logger *slog.Logger
-	nowFn  func() time.Time
+	db           *db.DB
+	userOverlays UserOverlayReader
+	logger       *slog.Logger
+	nowFn        func() time.Time
 }
 
 // NewService constructs a collections Service backed by database.
-func NewService(database *db.DB, logger *slog.Logger) *Service {
+func NewService(database *db.DB, userOverlays UserOverlayReader, logger *slog.Logger) *Service {
 	return &Service{
-		db:     database,
-		logger: server.EnsureContextLogger(logger),
-		nowFn:  time.Now,
+		db:           database,
+		userOverlays: userOverlays,
+		logger:       server.EnsureContextLogger(logger),
+		nowFn:        time.Now,
 	}
 }
 
 type collectionRecord struct {
-	ID                 int64
-	PublicID           string
-	OwnerUserID        int64
-	OwnerPublicID      string
-	OwnerUsername      string
-	OwnerDisplayName   string
-	Kind               string
-	ParentCollectionID sql.NullInt64
-	SortOrder          sql.NullInt64
-	Title              string
-	Description        string
-	Visibility         sql.NullString
-	PublishedAt        sql.NullInt64
-	CreatedAt          int64
-	UpdatedAt          int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	ParentCollectionID       sql.NullInt64
+	SortOrder                sql.NullInt64
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func recordFromPublicRow(r sqlcgen.GetCollectionByPublicIDRow) collectionRecord {
@@ -57,6 +71,28 @@ func recordFromPublicRow(r sqlcgen.GetCollectionByPublicIDRow) collectionRecord 
 
 func recordFromIDRow(r sqlcgen.GetCollectionByIDRow) collectionRecord {
 	return collectionRecord(r)
+}
+
+func recordFromAncestorRow(r sqlcgen.ListCollectionAncestorsRow) collectionRecord {
+	return collectionRecord{
+		ID:                       r.ID,
+		PublicID:                 r.PublicID,
+		OwnerUserID:              r.OwnerUserID,
+		ParentCollectionID:       r.ParentCollectionID,
+		SortOrder:                r.SortOrder,
+		Title:                    r.Title,
+		Description:              r.Description,
+		Visibility:               r.Visibility,
+		PublishedAt:              r.PublishedAt,
+		DefaultIncludeComponents: r.DefaultIncludeComponents,
+		DefaultSkipEarlierItems:  r.DefaultSkipEarlierItems,
+		AllowLearnerOverlays:     r.AllowLearnerOverlays,
+		AllowLearnerReadings:     r.AllowLearnerReadings,
+		AllowLearnerMeanings:     r.AllowLearnerMeanings,
+		AllowLearnerMnemonics:    r.AllowLearnerMnemonics,
+		CreatedAt:                r.CreatedAt,
+		UpdatedAt:                r.UpdatedAt,
+	}
 }
 
 func (r collectionRecord) toAuthzNode() authz.CollectionNode {
@@ -68,10 +104,37 @@ func (r collectionRecord) toAuthzNode() authz.CollectionNode {
 	}
 	return authz.CollectionNode{
 		OwnerUserID:        ownerID,
-		Kind:               authz.CollectionKind(r.Kind),
 		Visibility:         authz.CollectionVisibility(r.Visibility.String),
 		ParentCollectionID: parentPtr,
 	}
+}
+
+func (r collectionRecord) toSettings() CollectionSettings {
+	var incPtr *IncludeComponentsMode
+	if r.DefaultIncludeComponents.Valid {
+		m := IncludeComponentsMode(r.DefaultIncludeComponents.String)
+		incPtr = &m
+	}
+	return CollectionSettings{
+		DefaultIncludeComponents: incPtr,
+		DefaultSkipEarlierItems:  nullBoolPtr(r.DefaultSkipEarlierItems),
+		LearnerOverlayPolicy: LearnerOverlayPolicyOverride{
+			AllowOverlays:  nullBoolPtr(r.AllowLearnerOverlays),
+			AllowReadings:  nullBoolPtr(r.AllowLearnerReadings),
+			AllowMeanings:  nullBoolPtr(r.AllowLearnerMeanings),
+			AllowMnemonics: nullBoolPtr(r.AllowLearnerMnemonics),
+		},
+	}
+}
+
+type resolvedCollection struct {
+	target            collectionRecord
+	root              collectionRecord
+	chain             []collectionRecord // root [0] .. target [len-1]
+	depth             int
+	effective         EffectiveCollectionSettings
+	lockedByDeckTitle string
+	access            authz.CollectionAccess
 }
 
 func resolveCollectionAccess(
@@ -79,29 +142,53 @@ func resolveCollectionAccess(
 	q *sqlcgen.Queries,
 	actor authz.Principal,
 	publicID string,
-) (target, root collectionRecord, access authz.CollectionAccess, err error) {
+) (resolvedCollection, error) {
 	row, err := q.GetCollectionByPublicID(ctx, publicID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return collectionRecord{}, collectionRecord{}, authz.CollectionAccess{}, authz.ErrNotFound
+			return resolvedCollection{}, authz.ErrNotFound
 		}
-		return collectionRecord{}, collectionRecord{}, authz.CollectionAccess{}, fmt.Errorf("collections: get by public id: %w", err)
+		return resolvedCollection{}, fmt.Errorf("collections: get by public id: %w", err)
 	}
-	target = recordFromPublicRow(row)
-	root = target
+	target := recordFromPublicRow(row)
 
-	var parentNodePtr *authz.CollectionNode
-	if target.ParentCollectionID.Valid {
-		parentRow, pErr := q.GetCollectionByID(ctx, target.ParentCollectionID.Int64)
-		if pErr != nil {
-			if errors.Is(pErr, sql.ErrNoRows) {
-				return collectionRecord{}, collectionRecord{}, authz.CollectionAccess{}, authz.ErrNotFound
-			}
-			return collectionRecord{}, collectionRecord{}, authz.CollectionAccess{}, fmt.Errorf("collections: get parent by id: %w", pErr)
+	var chain []collectionRecord
+	var root collectionRecord
+	var rootNodePtr *authz.CollectionNode
+
+	if !target.ParentCollectionID.Valid {
+		root = target
+		chain = []collectionRecord{target}
+	} else {
+		ancRows, aErr := q.ListCollectionAncestors(ctx, target.ID)
+		if aErr != nil {
+			return resolvedCollection{}, fmt.Errorf("collections: list ancestors: %w", aErr)
 		}
-		root = recordFromIDRow(parentRow)
-		pn := root.toAuthzNode()
-		parentNodePtr = &pn
+		if len(ancRows) == 0 {
+			return resolvedCollection{}, authz.ErrNotFound
+		}
+		rootAnc := ancRows[len(ancRows)-1]
+		if rootAnc.ParentCollectionID.Valid {
+			// Tree exceeded recursion cap or has an orphan ancestor; fail closed.
+			return resolvedCollection{}, authz.ErrNotFound
+		}
+		rootRow, rErr := q.GetCollectionByID(ctx, rootAnc.ID)
+		if rErr != nil {
+			if errors.Is(rErr, sql.ErrNoRows) {
+				return resolvedCollection{}, authz.ErrNotFound
+			}
+			return resolvedCollection{}, fmt.Errorf("collections: get root by id: %w", rErr)
+		}
+		root = recordFromIDRow(rootRow)
+		rn := root.toAuthzNode()
+		rootNodePtr = &rn
+
+		chain = make([]collectionRecord, 0, len(ancRows))
+		chain = append(chain, root)
+		for i := len(ancRows) - 2; i >= 1; i-- {
+			chain = append(chain, recordFromAncestorRow(ancRows[i]))
+		}
+		chain = append(chain, target)
 	}
 
 	memberRole := authz.CollectionRoleNone
@@ -113,12 +200,112 @@ func resolveCollectionAccess(
 		if rErr == nil {
 			memberRole = authz.CollectionMemberRole(roleStr)
 		} else if !errors.Is(rErr, sql.ErrNoRows) {
-			return collectionRecord{}, collectionRecord{}, authz.CollectionAccess{}, fmt.Errorf("collections: get member role: %w", rErr)
+			return resolvedCollection{}, fmt.Errorf("collections: get member role: %w", rErr)
 		}
 	}
 
-	access = authz.ResolveEffectiveRoot(target.toAuthzNode(), parentNodePtr, memberRole)
-	return target, root, access, nil
+	access := authz.ResolveEffectiveRoot(target.toAuthzNode(), rootNodePtr, memberRole)
+	eff, lockedBy := resolveEffectiveSettings(chain)
+
+	return resolvedCollection{
+		target:            target,
+		root:              root,
+		chain:             chain,
+		depth:             len(chain) - 1,
+		effective:         eff,
+		lockedByDeckTitle: lockedBy,
+		access:            access,
+	}, nil
+}
+
+func resolveEffectiveSettings(chain []collectionRecord) (EffectiveCollectionSettings, string) {
+	eff := EffectiveCollectionSettings{
+		DefaultIncludeComponents: IncludeComponentsNone,
+		DefaultSkipEarlierItems:  true,
+		LearnerOverlayPolicy:     entryoverlay.DefaultLearnerOverlayPolicy(),
+	}
+	var overlaysLocker, readingsLocker, meaningsLocker, mnemonicsLocker string
+
+	for _, node := range chain {
+		if node.DefaultIncludeComponents.Valid {
+			eff.DefaultIncludeComponents = IncludeComponentsMode(node.DefaultIncludeComponents.String)
+		}
+		if node.DefaultSkipEarlierItems.Valid {
+			eff.DefaultSkipEarlierItems = node.DefaultSkipEarlierItems.Int64 != 0
+		}
+		if node.AllowLearnerOverlays.Valid {
+			v := node.AllowLearnerOverlays.Int64 != 0
+			eff.LearnerOverlayPolicy.AllowOverlays = v
+			if !v {
+				overlaysLocker = node.Title
+			} else {
+				overlaysLocker = ""
+			}
+		}
+		if node.AllowLearnerReadings.Valid {
+			v := node.AllowLearnerReadings.Int64 != 0
+			eff.LearnerOverlayPolicy.AllowReadings = v
+			if !v {
+				readingsLocker = node.Title
+			} else {
+				readingsLocker = ""
+			}
+		}
+		if node.AllowLearnerMeanings.Valid {
+			v := node.AllowLearnerMeanings.Int64 != 0
+			eff.LearnerOverlayPolicy.AllowMeanings = v
+			if !v {
+				meaningsLocker = node.Title
+			} else {
+				meaningsLocker = ""
+			}
+		}
+		if node.AllowLearnerMnemonics.Valid {
+			v := node.AllowLearnerMnemonics.Int64 != 0
+			eff.LearnerOverlayPolicy.AllowMnemonics = v
+			if !v {
+				mnemonicsLocker = node.Title
+			} else {
+				mnemonicsLocker = ""
+			}
+		}
+	}
+
+	var lockedBy string
+	switch {
+	case !eff.LearnerOverlayPolicy.AllowOverlays:
+		lockedBy = overlaysLocker
+	case !eff.LearnerOverlayPolicy.AllowReadings:
+		lockedBy = readingsLocker
+	case !eff.LearnerOverlayPolicy.AllowMeanings:
+		lockedBy = meaningsLocker
+	case !eff.LearnerOverlayPolicy.AllowMnemonics:
+		lockedBy = mnemonicsLocker
+	}
+	return eff, lockedBy
+}
+
+func applyNodeSettings(base EffectiveCollectionSettings, s CollectionSettings) EffectiveCollectionSettings {
+	out := base
+	if s.DefaultIncludeComponents != nil {
+		out.DefaultIncludeComponents = *s.DefaultIncludeComponents
+	}
+	if s.DefaultSkipEarlierItems != nil {
+		out.DefaultSkipEarlierItems = *s.DefaultSkipEarlierItems
+	}
+	if s.LearnerOverlayPolicy.AllowOverlays != nil {
+		out.LearnerOverlayPolicy.AllowOverlays = *s.LearnerOverlayPolicy.AllowOverlays
+	}
+	if s.LearnerOverlayPolicy.AllowReadings != nil {
+		out.LearnerOverlayPolicy.AllowReadings = *s.LearnerOverlayPolicy.AllowReadings
+	}
+	if s.LearnerOverlayPolicy.AllowMeanings != nil {
+		out.LearnerOverlayPolicy.AllowMeanings = *s.LearnerOverlayPolicy.AllowMeanings
+	}
+	if s.LearnerOverlayPolicy.AllowMnemonics != nil {
+		out.LearnerOverlayPolicy.AllowMnemonics = *s.LearnerOverlayPolicy.AllowMnemonics
+	}
+	return out
 }
 
 // List returns a filtered, cursor-paginated page of root collections visible to actor.
@@ -144,6 +331,22 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	rq := s.db.ReadQueries()
 
+	var excludedRootID int64
+	var excludedMatchesFilter bool
+	if normFilter.excludeSubtreeOf != "" {
+		exRes, exErr := resolveCollectionAccess(ctx, rq, actor, normFilter.excludeSubtreeOf)
+		if exErr != nil && !errors.Is(exErr, authz.ErrNotFound) {
+			return ListResult{}, exErr
+		}
+		if exErr == nil && authz.CanViewCollection(actor, exRes.access) == nil && !exRes.target.ParentCollectionID.Valid {
+			excludedRootID = exRes.target.ID
+			excludedMatchesFilter, exErr = rootMatchesListFilter(ctx, rq, actor, exRes.target, exRes.access, normFilter)
+			if exErr != nil {
+				return ListResult{}, exErr
+			}
+		}
+	}
+
 	var containsEntryInternalID sql.NullInt64
 	hasContainsFilter := normFilter.containsEntryID != ""
 	if hasContainsFilter {
@@ -156,10 +359,29 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		}
 	}
 
-	rows, total, err := queryRootCollectionPage(ctx, rq, actor, normFilter, cursorPub, cursorTS)
+	fetchExtra := 1
+	if excludedRootID != 0 {
+		fetchExtra = 2
+	}
+	rows, total, err := queryRootCollectionPage(ctx, rq, actor, normFilter, cursorPub, cursorTS, normFilter.limit+fetchExtra)
 	if err != nil {
 		return ListResult{}, err
 	}
+
+	if excludedRootID != 0 {
+		filtered := make([]rootListRow, 0, len(rows))
+		for _, r := range rows {
+			if r.ID == excludedRootID {
+				continue
+			}
+			filtered = append(filtered, r)
+		}
+		rows = filtered
+		if excludedMatchesFilter && total > 0 {
+			total--
+		}
+	}
+
 	if total == 0 || len(rows) == 0 {
 		return ListResult{Items: make([]CollectionSummary, 0), Total: total}, nil
 	}
@@ -169,7 +391,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		rows = rows[:normFilter.limit]
 	}
 
-	items, err := s.hydrateRootSummaries(ctx, rq, actor, rows, hasContainsFilter, containsEntryInternalID, normFilter.includeUnits)
+	items, err := s.hydrateRootSummaries(ctx, rq, actor, rows, hasContainsFilter, containsEntryInternalID)
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -191,20 +413,70 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	}, nil
 }
 
+func rootMatchesListFilter(
+	ctx context.Context,
+	rq *sqlcgen.Queries,
+	actor authz.Principal,
+	root collectionRecord,
+	access authz.CollectionAccess,
+	f normalizedListFilter,
+) (bool, error) {
+	if f.editableOnly && authz.CanEditCollection(actor, access) != nil {
+		return false, nil //nolint:nilerr // Filter excludes uneditable roots instead of failing the list query.
+	}
+	if f.query.Valid && f.query.String != "" {
+		needle := strings.ToLower(f.query.String)
+		if !strings.Contains(strings.ToLower(root.Title), needle) &&
+			!strings.Contains(strings.ToLower(root.Description), needle) {
+			return false, nil
+		}
+	}
+
+	switch f.scope {
+	case ScopeMine:
+		return actor.UserID.Valid() && root.OwnerUserID == actor.UserID.Int64(), nil
+	case ScopeShared:
+		return access.MemberRole.Valid(), nil
+	case ScopeSubscribed:
+		if !actor.UserID.Valid() {
+			return false, nil
+		}
+		_, err := rq.GetOwnCollectionSubscription(ctx, sqlcgen.GetOwnCollectionSubscriptionParams{
+			UserID: actor.UserID.Int64(), CollectionID: root.ID,
+		})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return false, fmt.Errorf("collections: check excluded root subscription: %w", err)
+		}
+		return true, nil
+	case ScopePublished:
+		return access.Visibility == authz.VisibilityPublished, nil
+	default:
+		return authz.CanViewCollection(actor, access) == nil, nil
+	}
+}
+
 type rootListRow struct {
-	ID               int64
-	PublicID         string
-	OwnerUserID      int64
-	OwnerPublicID    string
-	OwnerUsername    string
-	OwnerDisplayName string
-	Kind             string
-	Title            string
-	Description      string
-	Visibility       sql.NullString
-	PublishedAt      sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                       int64
+	PublicID                 string
+	OwnerUserID              int64
+	OwnerPublicID            string
+	OwnerUsername            string
+	OwnerDisplayName         string
+	Title                    string
+	Description              string
+	Visibility               sql.NullString
+	PublishedAt              sql.NullInt64
+	DefaultIncludeComponents sql.NullString
+	DefaultSkipEarlierItems  sql.NullInt64
+	AllowLearnerOverlays     sql.NullInt64
+	AllowLearnerReadings     sql.NullInt64
+	AllowLearnerMeanings     sql.NullInt64
+	AllowLearnerMnemonics    sql.NullInt64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 func queryRootCollectionPage(
@@ -214,6 +486,7 @@ func queryRootCollectionPage(
 	f normalizedListFilter,
 	cursorPub sql.NullString,
 	cursorTS sql.NullInt64,
+	fetchLimit int,
 ) ([]rootListRow, int, error) {
 	isAdminInt := int64(0)
 	if actor.IsSystem || actor.GlobalRole == authz.RoleAdmin {
@@ -224,12 +497,12 @@ func queryRootCollectionPage(
 		editableNull = sql.NullInt64{Int64: 1, Valid: true}
 	}
 	userID := actor.UserID.Int64()
-	fetchLimit := int64(f.limit + 1)
+	limit64 := int64(fetchLimit)
 
 	switch f.scope {
 	case ScopeMine:
 		total, err := rq.CountOwnedCollections(ctx, sqlcgen.CountOwnedCollectionsParams{
-			UserID: userID, Kind: f.kind, Q: f.query,
+			UserID: userID, Q: f.query,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: count owned: %w", err)
@@ -238,8 +511,8 @@ func queryRootCollectionPage(
 			return nil, 0, nil
 		}
 		raw, err := rq.ListOwnedCollections(ctx, sqlcgen.ListOwnedCollectionsParams{
-			UserID: userID, Kind: f.kind, Q: f.query,
-			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: fetchLimit,
+			UserID: userID, Q: f.query,
+			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: limit64,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: list owned: %w", err)
@@ -252,7 +525,7 @@ func queryRootCollectionPage(
 
 	case ScopeShared:
 		total, err := rq.CountSharedCollections(ctx, sqlcgen.CountSharedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: count shared: %w", err)
@@ -261,8 +534,8 @@ func queryRootCollectionPage(
 			return nil, 0, nil
 		}
 		raw, err := rq.ListSharedCollections(ctx, sqlcgen.ListSharedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
-			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: fetchLimit,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: limit64,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: list shared: %w", err)
@@ -275,7 +548,7 @@ func queryRootCollectionPage(
 
 	case ScopeSubscribed:
 		total, err := rq.CountSubscribedCollections(ctx, sqlcgen.CountSubscribedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: count subscribed: %w", err)
@@ -284,8 +557,8 @@ func queryRootCollectionPage(
 			return nil, 0, nil
 		}
 		raw, err := rq.ListSubscribedCollections(ctx, sqlcgen.ListSubscribedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
-			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: fetchLimit,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: limit64,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: list subscribed: %w", err)
@@ -298,7 +571,7 @@ func queryRootCollectionPage(
 
 	case ScopePublished:
 		total, err := rq.CountPublishedCollections(ctx, sqlcgen.CountPublishedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: count published: %w", err)
@@ -307,8 +580,8 @@ func queryRootCollectionPage(
 			return nil, 0, nil
 		}
 		raw, err := rq.ListPublishedCollections(ctx, sqlcgen.ListPublishedCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
-			CursorPublicID: cursorPub, CursorPublishedAt: cursorTS, Limit: fetchLimit,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			CursorPublicID: cursorPub, CursorPublishedAt: cursorTS, Limit: limit64,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: list published: %w", err)
@@ -321,7 +594,7 @@ func queryRootCollectionPage(
 
 	default:
 		total, err := rq.CountAccessibleCollections(ctx, sqlcgen.CountAccessibleCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: count accessible: %w", err)
@@ -330,8 +603,8 @@ func queryRootCollectionPage(
 			return nil, 0, nil
 		}
 		raw, err := rq.ListAccessibleCollections(ctx, sqlcgen.ListAccessibleCollectionsParams{
-			UserID: userID, Kind: f.kind, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
-			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: fetchLimit,
+			UserID: userID, EditableOnly: editableNull, IsAdmin: isAdminInt, Q: f.query,
+			CursorPublicID: cursorPub, CursorUpdatedAt: cursorTS, Limit: limit64,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("collections: list accessible: %w", err)
@@ -351,18 +624,10 @@ func (s *Service) hydrateRootSummaries(
 	rows []rootListRow,
 	hasContainsFilter bool,
 	containsEntryID sql.NullInt64,
-	includeUnits bool,
 ) ([]CollectionSummary, error) {
 	rootIDs := make([]int64, 0, len(rows))
-	deckIDs := make([]int64, 0, len(rows))
-	courseIDs := make([]int64, 0, len(rows))
 	for _, r := range rows {
 		rootIDs = append(rootIDs, r.ID)
-		if r.Kind == string(authz.CollectionKindCourse) {
-			courseIDs = append(courseIDs, r.ID)
-		} else {
-			deckIDs = append(deckIDs, r.ID)
-		}
 	}
 
 	roleByID := make(map[int64]authz.CollectionMemberRole, len(rootIDs))
@@ -398,183 +663,119 @@ func (s *Service) hydrateRootSummaries(
 		subCountByID[sc.CollectionID] = int(sc.SubscriberCount)
 	}
 
-	deckItemCountByID := make(map[int64]int, len(deckIDs))
-	if len(deckIDs) > 0 {
-		itemRows, err := rq.CountCollectionItemsByCollectionIDs(ctx, deckIDs)
-		if err != nil {
-			return nil, fmt.Errorf("collections: batch count deck items: %w", err)
-		}
-		for _, ir := range itemRows {
-			deckItemCountByID[ir.CollectionID] = int(ir.ItemCount)
-		}
+	itemCountRows, err := rq.CountCollectionSubtreeItemsByRootIDs(ctx, rootIDs)
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch count subtree items: %w", err)
+	}
+	itemCountByID := make(map[int64]int, len(itemCountRows))
+	for _, ir := range itemCountRows {
+		itemCountByID[ir.CollectionID] = int(ir.TotalItems)
 	}
 
-	unitCountByID := make(map[int64]int, len(courseIDs))
-	courseItemCountByID := make(map[int64]int, len(courseIDs))
-	unitsByCourseID := make(map[int64][]sqlcgen.ListCourseUnitsByParentIDsRow, len(courseIDs))
-	unitItemCountByID := make(map[int64]int)
-	if len(courseIDs) > 0 {
-		ucRows, err := rq.CountCourseUnitsByParentIDs(ctx, courseIDs)
-		if err != nil {
-			return nil, fmt.Errorf("collections: batch count course units: %w", err)
-		}
-		for _, uc := range ucRows {
-			unitCountByID[uc.ParentCollectionID] = int(uc.UnitCount)
-		}
-
-		ciRows, err := rq.CountCourseTotalItemsByParentIDs(ctx, courseIDs)
-		if err != nil {
-			return nil, fmt.Errorf("collections: batch count course items: %w", err)
-		}
-		for _, ci := range ciRows {
-			courseItemCountByID[ci.ParentCollectionID] = int(ci.TotalItems)
-		}
-
-		if includeUnits {
-			uRows, err := rq.ListCourseUnitsByParentIDs(ctx, courseIDs)
-			if err != nil {
-				return nil, fmt.Errorf("collections: batch list course units: %w", err)
-			}
-			for _, u := range uRows {
-				unitsByCourseID[u.ParentCollectionID] = append(unitsByCourseID[u.ParentCollectionID], u)
-			}
-
-			uiRows, err := rq.CountUnitItemsByParentIDs(ctx, courseIDs)
-			if err != nil {
-				return nil, fmt.Errorf("collections: batch count unit items: %w", err)
-			}
-			for _, ui := range uiRows {
-				unitItemCountByID[ui.UnitID] = int(ui.ItemCount)
-			}
-		}
+	childCountRows, err := rq.CountChildCollectionsByParentIDs(ctx, rootIDs)
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch count direct children: %w", err)
+	}
+	childCountByID := make(map[int64]int, len(childCountRows))
+	for _, cc := range childCountRows {
+		childCountByID[cc.ParentCollectionID] = int(cc.ChildCount)
 	}
 
-	deckContainsSet := make(map[int64]bool)
-	courseContainsSet := make(map[int64]bool)
-	unitContainsSet := make(map[int64]bool)
+	containsSet := make(map[int64]bool)
 	if hasContainsFilter && containsEntryID.Valid {
-		if len(deckIDs) > 0 {
-			ids, err := rq.ListCollectionIDsContainingEntry(ctx, sqlcgen.ListCollectionIDsContainingEntryParams{
-				CollectionIds: deckIDs, EntryID: containsEntryID.Int64,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("collections: batch check deck contains entry: %w", err)
-			}
-			for _, id := range ids {
-				deckContainsSet[id] = true
-			}
+		ids, err := rq.ListRootIDsContainingEntry(ctx, sqlcgen.ListRootIDsContainingEntryParams{
+			RootIds: rootIDs, EntryID: containsEntryID.Int64,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("collections: batch check subtree contains entry: %w", err)
 		}
-		if len(courseIDs) > 0 {
-			cIDs, err := rq.ListCourseIDsContainingEntry(ctx, sqlcgen.ListCourseIDsContainingEntryParams{
-				CourseIds: courseIDs, EntryID: containsEntryID.Int64,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("collections: batch check course contains entry: %w", err)
-			}
-			for _, id := range cIDs {
-				courseContainsSet[id] = true
-			}
-			if includeUnits {
-				uIDs, err := rq.ListUnitIDsContainingEntryByParentIDs(ctx, sqlcgen.ListUnitIDsContainingEntryByParentIDsParams{
-					ParentIds: courseIDs, EntryID: containsEntryID.Int64,
-				})
-				if err != nil {
-					return nil, fmt.Errorf("collections: batch check unit contains entry: %w", err)
-				}
-				for _, u := range uIDs {
-					unitContainsSet[u.UnitID] = true
-				}
-			}
+		for _, id := range ids {
+			containsSet[id] = true
 		}
 	}
 
 	out := make([]CollectionSummary, 0, len(rows))
 	for _, r := range rows {
 		ownerID, _ := db.NewUserID(r.OwnerUserID)
-		kind := authz.CollectionKind(r.Kind)
 		vis := authz.CollectionVisibility(r.Visibility.String)
 		role := roleByID[r.ID]
 		access := authz.CollectionAccess{
 			OwnerUserID: ownerID,
 			Visibility:  vis,
 			MemberRole:  role,
-			Kind:        kind,
 			IsChildUnit: false,
-		}
-
-		itemCount := deckItemCountByID[r.ID]
-		if kind == authz.CollectionKindCourse {
-			itemCount = courseItemCountByID[r.ID]
 		}
 
 		var containsPtr *bool
 		if hasContainsFilter {
-			v := deckContainsSet[r.ID]
-			if kind == authz.CollectionKindCourse {
-				v = courseContainsSet[r.ID]
-			}
+			v := containsSet[r.ID]
 			containsPtr = &v
 		}
 
-		units := make([]CourseUnitSummary, 0)
-		if includeUnits && kind == authz.CollectionKindCourse {
-			rawUnits := unitsByCourseID[r.ID]
-			units = make([]CourseUnitSummary, 0, len(rawUnits))
-			for _, u := range rawUnits {
-				var uContains *bool
-				if hasContainsFilter {
-					uv := unitContainsSet[u.ID]
-					uContains = &uv
-				}
-				units = append(units, CourseUnitSummary{
-					ID:            u.PublicID,
-					Title:         u.Title,
-					Position:      int(u.SortOrder),
-					ItemCount:     unitItemCountByID[u.ID],
-					ContainsEntry: uContains,
-					UpdatedAt:     time.Unix(u.UpdatedAt, 0).UTC(),
-				})
-			}
+		rec := collectionRecord{
+			Title:                    r.Title,
+			DefaultIncludeComponents: r.DefaultIncludeComponents,
+			DefaultSkipEarlierItems:  r.DefaultSkipEarlierItems,
+			AllowLearnerOverlays:     r.AllowLearnerOverlays,
+			AllowLearnerReadings:     r.AllowLearnerReadings,
+			AllowLearnerMeanings:     r.AllowLearnerMeanings,
+			AllowLearnerMnemonics:    r.AllowLearnerMnemonics,
 		}
+		settings := rec.toSettings()
+		effective, _ := resolveEffectiveSettings([]collectionRecord{rec})
 
 		out = append(out, CollectionSummary{
-			ID:              r.PublicID,
-			Kind:            kind,
-			Title:           r.Title,
-			Description:     r.Description,
-			Visibility:      vis,
-			PublishedAt:     nullUnixPtr(r.PublishedAt),
-			Owner:           OwnerSummary{ID: r.OwnerPublicID, Username: r.OwnerUsername, DisplayName: r.OwnerDisplayName},
-			MyRole:          role,
-			IsSubscribed:    subSet[r.ID],
-			ItemCount:       itemCount,
-			UnitCount:       unitCountByID[r.ID],
-			SubscriberCount: subCountByID[r.ID],
-			ContainsEntry:   containsPtr,
-			Units:           units,
-			Permissions:     authz.EffectiveCollectionPermissions(actor, access),
-			CreatedAt:       time.Unix(r.CreatedAt, 0).UTC(),
-			UpdatedAt:       time.Unix(r.UpdatedAt, 0).UTC(),
+			ID:                r.PublicID,
+			Title:             r.Title,
+			Description:       r.Description,
+			Visibility:        vis,
+			PublishedAt:       nullUnixPtr(r.PublishedAt),
+			Owner:             OwnerSummary{ID: r.OwnerPublicID, Username: r.OwnerUsername, DisplayName: r.OwnerDisplayName},
+			MyRole:            role,
+			IsSubscribed:      subSet[r.ID],
+			ItemCount:         itemCountByID[r.ID],
+			ChildCount:        childCountByID[r.ID],
+			SubscriberCount:   subCountByID[r.ID],
+			ContainsEntry:     containsPtr,
+			Settings:          settings,
+			EffectiveSettings: effective,
+			Permissions:       authz.EffectiveCollectionPermissions(actor, access),
+			CreatedAt:         time.Unix(r.CreatedAt, 0).UTC(),
+			UpdatedAt:         time.Unix(r.UpdatedAt, 0).UTC(),
 		})
 	}
 	return out, nil
 }
 
-// Create creates a new root deck or course owned by actor.
+// Create creates a new root collection or, when input.ParentID is set, a child collection.
 func (s *Service) Create(ctx context.Context, actor authz.Principal, input CreateInput) (CollectionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionDetail{}, err
 	}
 
-	kind := input.Kind
-	if kind == "" {
-		kind = authz.CollectionKindDeck
+	if input.ParentID != nil && strings.TrimSpace(*input.ParentID) != "" {
+		parentPubID := strings.TrimSpace(*input.ParentID)
+		if !publicid.IsValid(parentPubID) {
+			return CollectionDetail{}, &ValidationError{
+				Issues: []ValidationIssue{{Field: "parentId", Code: "collection.invalid_id"}},
+			}
+		}
+		if input.Visibility != "" {
+			return CollectionDetail{}, &ValidationError{
+				Issues: []ValidationIssue{{Field: "visibility", Code: "collection.visibility.root_only"}},
+			}
+		}
+		return s.CreateChild(ctx, actor, parentPubID, CreateChildInput{
+			Title:       input.Title,
+			Description: input.Description,
+			Settings:    input.Settings,
+		})
 	}
+
 	vis := input.Visibility
 	if vis == "" {
 		vis = authz.VisibilityPrivate
 	}
-
 	if vis.Valid() {
 		if err := authz.CanCreateCollection(actor, vis); err != nil {
 			return CollectionDetail{}, err
@@ -582,9 +783,6 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 	}
 
 	var issues []ValidationIssue
-	if !kind.Valid() {
-		issues = append(issues, ValidationIssue{Field: "kind", Code: "collection.kind.invalid"})
-	}
 	if !vis.Valid() {
 		issues = append(issues, ValidationIssue{Field: "visibility", Code: "collection.visibility.invalid"})
 	}
@@ -592,6 +790,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 	issues = append(issues, titleIssues...)
 	desc, descIssues := validateDescription(input.Description)
 	issues = append(issues, descIssues...)
+
+	rootSettings, settingsIssues := resolveRootCreateSettings(input.Settings)
+	issues = append(issues, settingsIssues...)
 	if len(issues) > 0 {
 		return CollectionDetail{}, &ValidationError{Issues: issues}
 	}
@@ -620,25 +821,30 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 		}
 
 		created, err := q.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-			PublicID:    pubID,
-			OwnerUserID: actor.UserID.Int64(),
-			Kind:        string(kind),
-			Title:       title,
-			Description: desc,
-			Visibility:  sql.NullString{String: string(vis), Valid: true},
-			PublishedAt: publishedAt,
-			CreatedAt:   nowUnix,
-			UpdatedAt:   nowUnix,
+			PublicID:                 pubID,
+			OwnerUserID:              actor.UserID.Int64(),
+			Title:                    title,
+			Description:              desc,
+			Visibility:               sql.NullString{String: string(vis), Valid: true},
+			PublishedAt:              publishedAt,
+			DefaultIncludeComponents: rootSettings.defaultIncludeComponents,
+			DefaultSkipEarlierItems:  rootSettings.defaultSkipEarlierItems,
+			AllowLearnerOverlays:     rootSettings.allowLearnerOverlays,
+			AllowLearnerReadings:     rootSettings.allowLearnerReadings,
+			AllowLearnerMeanings:     rootSettings.allowLearnerMeanings,
+			AllowLearnerMnemonics:    rootSettings.allowLearnerMnemonics,
+			CreatedAt:                nowUnix,
+			UpdatedAt:                nowUnix,
 		})
 		if err != nil {
 			return fmt.Errorf("collections: insert root collection: %w", err)
 		}
 
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, created.PublicID)
+		res, err := resolveCollectionAccess(ctx, q, actor, created.PublicID)
 		if err != nil {
 			return err
 		}
-		detail, err = s.hydrateDetail(ctx, q, actor, target, root, access)
+		detail, err = s.hydrateDetail(ctx, q, actor, res)
 		return err
 	})
 	if err != nil {
@@ -647,13 +853,96 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 
 	s.logger.InfoContext(ctx, "collection created",
 		slog.String("collection_id", detail.ID),
-		slog.String("kind", string(detail.Kind)),
 		slog.String("visibility", string(detail.Visibility)),
 	)
 	return detail, nil
 }
 
-// Get returns full details for a root deck, root course, or child course unit.
+type sqlSettingsValues struct {
+	defaultIncludeComponents sql.NullString
+	defaultSkipEarlierItems  sql.NullInt64
+	allowLearnerOverlays     sql.NullInt64
+	allowLearnerReadings     sql.NullInt64
+	allowLearnerMeanings     sql.NullInt64
+	allowLearnerMnemonics    sql.NullInt64
+}
+
+func resolveRootCreateSettings(in *CreateSettingsInput) (sqlSettingsValues, []ValidationIssue) {
+	out := sqlSettingsValues{
+		defaultIncludeComponents: sql.NullString{String: string(IncludeComponentsNone), Valid: true},
+		defaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
+		allowLearnerOverlays:     sql.NullInt64{Int64: 1, Valid: true},
+		allowLearnerReadings:     sql.NullInt64{Int64: 1, Valid: true},
+		allowLearnerMeanings:     sql.NullInt64{Int64: 1, Valid: true},
+		allowLearnerMnemonics:    sql.NullInt64{Int64: 1, Valid: true},
+	}
+	if in == nil {
+		return out, nil
+	}
+	var issues []ValidationIssue
+	if in.DefaultIncludeComponents != nil {
+		if !in.DefaultIncludeComponents.Valid() {
+			issues = append(issues, ValidationIssue{
+				Field: "settings.defaultIncludeComponents",
+				Code:  "collection.settings.include_components_invalid",
+			})
+		} else {
+			out.defaultIncludeComponents = sql.NullString{String: string(*in.DefaultIncludeComponents), Valid: true}
+		}
+	}
+	if in.DefaultSkipEarlierItems != nil {
+		out.defaultSkipEarlierItems = sql.NullInt64{Int64: boolToInt64(*in.DefaultSkipEarlierItems), Valid: true}
+	}
+	if in.AllowLearnerOverlays != nil {
+		out.allowLearnerOverlays = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerOverlays), Valid: true}
+	}
+	if in.AllowLearnerReadings != nil {
+		out.allowLearnerReadings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerReadings), Valid: true}
+	}
+	if in.AllowLearnerMeanings != nil {
+		out.allowLearnerMeanings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMeanings), Valid: true}
+	}
+	if in.AllowLearnerMnemonics != nil {
+		out.allowLearnerMnemonics = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMnemonics), Valid: true}
+	}
+	return out, issues
+}
+
+func resolveChildCreateSettings(in *CreateSettingsInput) (sqlSettingsValues, []ValidationIssue) {
+	var out sqlSettingsValues
+	if in == nil {
+		return out, nil
+	}
+	var issues []ValidationIssue
+	if in.DefaultIncludeComponents != nil {
+		if !in.DefaultIncludeComponents.Valid() {
+			issues = append(issues, ValidationIssue{
+				Field: "settings.defaultIncludeComponents",
+				Code:  "collection.settings.include_components_invalid",
+			})
+		} else {
+			out.defaultIncludeComponents = sql.NullString{String: string(*in.DefaultIncludeComponents), Valid: true}
+		}
+	}
+	if in.DefaultSkipEarlierItems != nil {
+		out.defaultSkipEarlierItems = sql.NullInt64{Int64: boolToInt64(*in.DefaultSkipEarlierItems), Valid: true}
+	}
+	if in.AllowLearnerOverlays != nil {
+		out.allowLearnerOverlays = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerOverlays), Valid: true}
+	}
+	if in.AllowLearnerReadings != nil {
+		out.allowLearnerReadings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerReadings), Valid: true}
+	}
+	if in.AllowLearnerMeanings != nil {
+		out.allowLearnerMeanings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMeanings), Valid: true}
+	}
+	if in.AllowLearnerMnemonics != nil {
+		out.allowLearnerMnemonics = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMnemonics), Valid: true}
+	}
+	return out, issues
+}
+
+// Get returns full details for any collection node in the tree.
 func (s *Service) Get(ctx context.Context, actor authz.Principal, collectionID, locale string) (CollectionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionDetail{}, err
@@ -666,24 +955,28 @@ func (s *Service) Get(ctx context.Context, actor authz.Principal, collectionID, 
 	}
 
 	rq := s.db.ReadQueries()
-	target, root, access, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
 	if err != nil {
 		return CollectionDetail{}, err
 	}
-	if err := authz.CanViewCollection(actor, access); err != nil {
+	if err := authz.CanViewCollection(actor, res.access); err != nil {
 		return CollectionDetail{}, err
 	}
-	return s.hydrateDetail(ctx, rq, actor, target, root, access)
+	return s.hydrateDetail(ctx, rq, actor, res)
 }
 
 func (s *Service) hydrateDetail(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	actor authz.Principal,
-	target, root collectionRecord,
-	access authz.CollectionAccess,
+	res resolvedCollection,
 ) (CollectionDetail, error) {
+	target := res.target
+	root := res.root
+	access := res.access
+
 	isSubscribed := false
+	applyPersonal := true
 	if actor.UserID.Valid() {
 		if _, err := q.GetOwnCollectionSubscription(ctx, sqlcgen.GetOwnCollectionSubscriptionParams{
 			UserID: actor.UserID.Int64(), CollectionID: root.ID,
@@ -691,6 +984,15 @@ func (s *Service) hydrateDetail(
 			isSubscribed = true
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return CollectionDetail{}, fmt.Errorf("collections: get subscription: %w", err)
+		}
+
+		pref, pErr := q.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
+			UserID: actor.UserID.Int64(), CollectionID: target.ID,
+		})
+		if pErr == nil {
+			applyPersonal = pref.ApplyPersonalOverlays != 0
+		} else if !errors.Is(pErr, sql.ErrNoRows) {
+			return CollectionDetail{}, fmt.Errorf("collections: get user collection preference: %w", pErr)
 		}
 	}
 
@@ -703,121 +1005,176 @@ func (s *Service) hydrateDetail(
 		subscriberCount = int(sc)
 	}
 
-	units := make([]CourseUnitSummary, 0)
-	var itemCount int
-	var unitCount int
-	var parentRef *ParentCourseRef
-	var position *int
-	var prevUnit *UnitNavRef
-	var nextUnit *UnitNavRef
-	var earlierUnitCount int
+	itemCount64, err := q.CountCollectionItems(ctx, target.ID)
+	if err != nil {
+		return CollectionDetail{}, fmt.Errorf("collections: count items: %w", err)
+	}
+	totalItemCount64, err := q.CountCollectionSubtreeItems(ctx, target.ID)
+	if err != nil {
+		return CollectionDetail{}, fmt.Errorf("collections: count subtree items: %w", err)
+	}
+	subtreeRows, err := q.ListCollectionSubtree(ctx, target.ID)
+	if err != nil {
+		return CollectionDetail{}, fmt.Errorf("collections: list subtree: %w", err)
+	}
+	totalChildCount := max(0, len(subtreeRows)-1)
 
-	switch {
-	case target.Kind == string(authz.CollectionKindCourse) && !access.IsChildUnit:
-		rawUnits, err := q.ListCourseUnits(ctx, target.ID)
+	rawChildren, err := q.ListChildCollections(ctx, target.ID)
+	if err != nil {
+		return CollectionDetail{}, fmt.Errorf("collections: list direct children: %w", err)
+	}
+	children := make([]ChildCollectionSummary, 0, len(rawChildren))
+	if len(rawChildren) > 0 {
+		childIDs := make([]int64, 0, len(rawChildren))
+		for _, ch := range rawChildren {
+			childIDs = append(childIDs, ch.ID)
+		}
+
+		directItemRows, err := q.CountCollectionItemsByCollectionIDs(ctx, childIDs)
 		if err != nil {
-			return CollectionDetail{}, fmt.Errorf("collections: list course units: %w", err)
+			return CollectionDetail{}, fmt.Errorf("collections: batch count child items: %w", err)
 		}
-		unitCount = len(rawUnits)
+		directItemCounts := make(map[int64]int, len(directItemRows))
+		for _, r := range directItemRows {
+			directItemCounts[r.CollectionID] = int(r.ItemCount)
+		}
 
-		uiRows, err := q.CountUnitItemsByParentIDs(ctx, []int64{target.ID})
+		subtreeItemRows, err := q.CountCollectionSubtreeItemsByRootIDs(ctx, childIDs)
 		if err != nil {
-			return CollectionDetail{}, fmt.Errorf("collections: count unit items: %w", err)
+			return CollectionDetail{}, fmt.Errorf("collections: batch count child subtree items: %w", err)
 		}
-		unitItemCounts := make(map[int64]int, len(uiRows))
-		for _, ui := range uiRows {
-			unitItemCounts[ui.UnitID] = int(ui.ItemCount)
-			itemCount += int(ui.ItemCount)
+		subtreeItemCounts := make(map[int64]int, len(subtreeItemRows))
+		for _, r := range subtreeItemRows {
+			subtreeItemCounts[r.CollectionID] = int(r.TotalItems)
 		}
 
-		units = make([]CourseUnitSummary, 0, len(rawUnits))
-		for _, u := range rawUnits {
-			units = append(units, CourseUnitSummary{
-				ID:          u.PublicID,
-				Title:       u.Title,
-				Description: u.Description,
-				Position:    int(u.SortOrder),
-				ItemCount:   unitItemCounts[u.ID],
-				UpdatedAt:   time.Unix(u.UpdatedAt, 0).UTC(),
+		grandchildRows, err := q.CountChildCollectionsByParentIDs(ctx, childIDs)
+		if err != nil {
+			return CollectionDetail{}, fmt.Errorf("collections: batch count grandchildren: %w", err)
+		}
+		grandchildCounts := make(map[int64]int, len(grandchildRows))
+		for _, r := range grandchildRows {
+			grandchildCounts[r.ParentCollectionID] = int(r.ChildCount)
+		}
+
+		for _, ch := range rawChildren {
+			chRec := collectionRecord{
+				Title:                    ch.Title,
+				DefaultIncludeComponents: ch.DefaultIncludeComponents,
+				DefaultSkipEarlierItems:  ch.DefaultSkipEarlierItems,
+				AllowLearnerOverlays:     ch.AllowLearnerOverlays,
+				AllowLearnerReadings:     ch.AllowLearnerReadings,
+				AllowLearnerMeanings:     ch.AllowLearnerMeanings,
+				AllowLearnerMnemonics:    ch.AllowLearnerMnemonics,
+			}
+			chSettings := chRec.toSettings()
+			chEffective := applyNodeSettings(res.effective, chSettings)
+			children = append(children, ChildCollectionSummary{
+				ID:                ch.PublicID,
+				Title:             ch.Title,
+				Description:       ch.Description,
+				Position:          int(ch.SortOrder),
+				ItemCount:         directItemCounts[ch.ID],
+				TotalItemCount:    subtreeItemCounts[ch.ID],
+				ChildCount:        grandchildCounts[ch.ID],
+				Settings:          chSettings,
+				EffectiveSettings: chEffective,
+				UpdatedAt:         time.Unix(ch.UpdatedAt, 0).UTC(),
 			})
 		}
+	}
 
-	case access.IsChildUnit:
-		cnt, err := q.CountCollectionItems(ctx, target.ID)
-		if err != nil {
-			return CollectionDetail{}, fmt.Errorf("collections: count unit items: %w", err)
-		}
-		itemCount = int(cnt)
+	ancestors := make([]CollectionAncestorRef, 0, max(0, len(res.chain)-1))
+	for i := 0; i+1 < len(res.chain); i++ {
+		anc := res.chain[i]
+		ancestors = append(ancestors, CollectionAncestorRef{
+			ID:    anc.PublicID,
+			Title: anc.Title,
+			Depth: i,
+		})
+	}
 
-		siblings, err := q.ListCourseUnits(ctx, root.ID)
-		if err != nil {
-			return CollectionDetail{}, fmt.Errorf("collections: list sibling units: %w", err)
-		}
-		parentRef = &ParentCourseRef{
-			ID:         root.PublicID,
-			Title:      root.Title,
-			Visibility: access.Visibility,
-			UnitCount:  len(siblings),
-		}
+	var parentID *string
+	var position *int
+	var prevSibling *CollectionNavRef
+	var nextSibling *CollectionNavRef
+	var earlierCount int
+
+	if target.ParentCollectionID.Valid && len(res.chain) >= 2 {
+		pid := res.chain[len(res.chain)-2].PublicID
+		parentID = &pid
 		if target.SortOrder.Valid {
 			pos := int(target.SortOrder.Int64)
 			position = &pos
 		}
+
+		siblings, err := q.ListChildCollections(ctx, target.ParentCollectionID.Int64)
+		if err != nil {
+			return CollectionDetail{}, fmt.Errorf("collections: list sibling collections: %w", err)
+		}
 		for i, sib := range siblings {
 			if sib.ID == target.ID {
-				earlierUnitCount = i
 				if i > 0 {
-					prevUnit = &UnitNavRef{
+					pos := int(siblings[i-1].SortOrder)
+					prevSibling = &CollectionNavRef{
 						ID:       siblings[i-1].PublicID,
 						Title:    siblings[i-1].Title,
-						Position: int(siblings[i-1].SortOrder),
+						Depth:    res.depth,
+						Position: &pos,
 					}
 				}
 				if i+1 < len(siblings) {
-					nextUnit = &UnitNavRef{
+					pos := int(siblings[i+1].SortOrder)
+					nextSibling = &CollectionNavRef{
 						ID:       siblings[i+1].PublicID,
 						Title:    siblings[i+1].Title,
-						Position: int(siblings[i+1].SortOrder),
+						Depth:    res.depth,
+						Position: &pos,
 					}
 				}
 				break
 			}
 		}
 
-	default:
-		cnt, err := q.CountCollectionItems(ctx, target.ID)
+		earlierRows, err := q.ListEarlierTreeCollections(ctx, target.ID)
 		if err != nil {
-			return CollectionDetail{}, fmt.Errorf("collections: count deck items: %w", err)
+			return CollectionDetail{}, fmt.Errorf("collections: list earlier tree collections: %w", err)
 		}
-		itemCount = int(cnt)
+		earlierCount = len(earlierRows)
 	}
 
 	return CollectionDetail{
-		ID:               target.PublicID,
-		Kind:             authz.CollectionKind(target.Kind),
-		Title:            target.Title,
-		Description:      target.Description,
-		Visibility:       access.Visibility,
-		PublishedAt:      nullUnixPtr(root.PublishedAt),
-		Owner:            OwnerSummary{ID: root.OwnerPublicID, Username: root.OwnerUsername, DisplayName: root.OwnerDisplayName},
-		MyRole:           access.MemberRole,
-		IsSubscribed:     isSubscribed,
-		ItemCount:        itemCount,
-		UnitCount:        unitCount,
-		SubscriberCount:  subscriberCount,
-		Units:            units,
-		Parent:           parentRef,
-		Position:         position,
-		PrevUnit:         prevUnit,
-		NextUnit:         nextUnit,
-		EarlierUnitCount: earlierUnitCount,
-		Permissions:      authz.EffectiveCollectionPermissions(actor, access),
-		CreatedAt:        time.Unix(target.CreatedAt, 0).UTC(),
-		UpdatedAt:        time.Unix(target.UpdatedAt, 0).UTC(),
+		ID:                     target.PublicID,
+		ParentID:               parentID,
+		Title:                  target.Title,
+		Description:            target.Description,
+		Visibility:             access.Visibility,
+		PublishedAt:            nullUnixPtr(root.PublishedAt),
+		Owner:                  OwnerSummary{ID: root.OwnerPublicID, Username: root.OwnerUsername, DisplayName: root.OwnerDisplayName},
+		MyRole:                 access.MemberRole,
+		IsSubscribed:           isSubscribed,
+		Depth:                  res.depth,
+		Position:               position,
+		ItemCount:              int(itemCount64),
+		TotalItemCount:         int(totalItemCount64),
+		ChildCount:             len(children),
+		TotalChildCount:        totalChildCount,
+		SubscriberCount:        subscriberCount,
+		EarlierCollectionCount: earlierCount,
+		Ancestors:              ancestors,
+		Children:               children,
+		PrevSibling:            prevSibling,
+		NextSibling:            nextSibling,
+		Settings:               target.toSettings(),
+		EffectiveSettings:      res.effective,
+		ApplyPersonalOverlays:  applyPersonal,
+		Permissions:            authz.EffectiveCollectionPermissions(actor, access),
+		CreatedAt:              time.Unix(target.CreatedAt, 0).UTC(),
+		UpdatedAt:              time.Unix(target.UpdatedAt, 0).UTC(),
 	}, nil
 }
 
-// Patch updates metadata, visibility (root only), or position (child unit only).
+// Patch updates metadata, visibility (root only), position (child only), or settings overrides.
 func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID string, input PatchInput) (CollectionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionDetail{}, err
@@ -828,11 +1185,15 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 
 	var detail CollectionDetail
 	var unpublishedPruned int64
+	var mutated bool
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
+		target := res.target
+		access := res.access
+
 		if err := authz.CanViewCollection(actor, access); err != nil {
 			return err
 		}
@@ -843,10 +1204,11 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 			if err := authz.CanEditCollection(actor, access); err != nil {
 				return err
 			}
-			return ErrPositionUnitOnly
+			return ErrPositionChildOnly
 		}
 
-		if input.HasTitle || input.HasDescription || input.HasPosition || !input.HasVisibility {
+		hasSettingsChange := input.Settings != nil && hasAnySettingPatch(input.Settings)
+		if input.HasTitle || input.HasDescription || input.HasPosition || hasSettingsChange || !input.HasVisibility {
 			if err := authz.CanEditCollection(actor, access); err != nil {
 				return err
 			}
@@ -900,8 +1262,12 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 		}
 
 		if input.HasPosition && input.PositionNull {
-			issues = append(issues, ValidationIssue{Field: "position", Code: "collection.unit.position_invalid"})
+			issues = append(issues, ValidationIssue{Field: "position", Code: "collection.child.position_invalid"})
 		}
+
+		nextSettings, sIssues := patchSQLSettings(target, !access.IsChildUnit, input.Settings)
+		issues = append(issues, sIssues...)
+
 		if len(issues) > 0 {
 			return &ValidationError{Issues: issues}
 		}
@@ -910,11 +1276,11 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 
 		if access.IsChildUnit && input.HasPosition {
 			if err := moveSortOrderPosition(
-				unitSortOrderOps(ctx, q, root.ID, nowUnix),
+				childSortOrderOps(ctx, q, target.ParentCollectionID.Int64, nowUnix),
 				target.ID,
 				input.Position,
 				authz.ErrNotFound,
-				"collection.unit.position_invalid",
+				"collection.child.position_invalid",
 			); err != nil {
 				return err
 			}
@@ -941,38 +1307,41 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 			}
 		}
 
-		if input.HasTitle || input.HasDescription || input.HasVisibility || input.HasPosition {
+		mutated = input.HasTitle || input.HasDescription || input.HasVisibility || input.HasPosition || hasSettingsChange
+		if mutated {
 			if _, err := q.UpdateCollection(ctx, sqlcgen.UpdateCollectionParams{
-				Title:       nextTitle,
-				Description: nextDesc,
-				Visibility:  nextVis,
-				PublishedAt: nextPublishedAt,
-				UpdatedAt:   nowUnix,
-				ID:          target.ID,
+				Title:                    nextTitle,
+				Description:              nextDesc,
+				Visibility:               nextVis,
+				PublishedAt:              nextPublishedAt,
+				DefaultIncludeComponents: nextSettings.defaultIncludeComponents,
+				DefaultSkipEarlierItems:  nextSettings.defaultSkipEarlierItems,
+				AllowLearnerOverlays:     nextSettings.allowLearnerOverlays,
+				AllowLearnerReadings:     nextSettings.allowLearnerReadings,
+				AllowLearnerMeanings:     nextSettings.allowLearnerMeanings,
+				AllowLearnerMnemonics:    nextSettings.allowLearnerMnemonics,
+				UpdatedAt:                nowUnix,
+				ID:                       target.ID,
 			}); err != nil {
 				return fmt.Errorf("collections: update collection: %w", err)
 			}
-			if access.IsChildUnit {
-				if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-					UpdatedAt: nowUnix, ID: root.ID,
-				}); err != nil {
-					return fmt.Errorf("collections: touch course updated_at: %w", err)
-				}
+			if err := touchAncestorsUpdatedAt(ctx, q, res.chain[:len(res.chain)-1], nowUnix); err != nil {
+				return err
 			}
 		}
 
-		updatedTarget, updatedRoot, updatedAccess, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		updatedRes, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		detail, err = s.hydrateDetail(ctx, q, actor, updatedTarget, updatedRoot, updatedAccess)
+		detail, err = s.hydrateDetail(ctx, q, actor, updatedRes)
 		return err
 	})
 	if err != nil {
 		return CollectionDetail{}, err
 	}
 
-	if input.HasTitle || input.HasDescription || input.HasVisibility || input.HasPosition {
+	if mutated {
 		s.logger.InfoContext(ctx, "collection updated",
 			slog.String("collection_id", detail.ID),
 			slog.String("visibility", string(detail.Visibility)),
@@ -982,7 +1351,86 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 	return detail, nil
 }
 
-// Delete removes a root collection (cascading units/items/members/subscriptions) or a child unit.
+func hasAnySettingPatch(s *PatchSettingsInput) bool {
+	if s == nil {
+		return false
+	}
+	return s.HasDefaultIncludeComponents ||
+		s.HasDefaultSkipEarlierItems ||
+		s.HasAllowOverlays ||
+		s.HasAllowReadings ||
+		s.HasAllowMeanings ||
+		s.HasAllowMnemonics
+}
+
+func patchSQLSettings(target collectionRecord, isRoot bool, s *PatchSettingsInput) (sqlSettingsValues, []ValidationIssue) {
+	out := sqlSettingsValues{
+		defaultIncludeComponents: target.DefaultIncludeComponents,
+		defaultSkipEarlierItems:  target.DefaultSkipEarlierItems,
+		allowLearnerOverlays:     target.AllowLearnerOverlays,
+		allowLearnerReadings:     target.AllowLearnerReadings,
+		allowLearnerMeanings:     target.AllowLearnerMeanings,
+		allowLearnerMnemonics:    target.AllowLearnerMnemonics,
+	}
+	if s == nil {
+		return out, nil
+	}
+
+	var issues []ValidationIssue
+	if s.HasDefaultIncludeComponents {
+		switch {
+		case s.DefaultIncludeComponentsNull:
+			if isRoot {
+				issues = append(issues, ValidationIssue{
+					Field: "settings.defaultIncludeComponents",
+					Code:  "collection.settings.root_cannot_inherit",
+				})
+			} else {
+				out.defaultIncludeComponents = sql.NullString{}
+			}
+		case !s.DefaultIncludeComponents.Valid():
+			issues = append(issues, ValidationIssue{
+				Field: "settings.defaultIncludeComponents",
+				Code:  "collection.settings.include_components_invalid",
+			})
+		default:
+			out.defaultIncludeComponents = sql.NullString{String: string(s.DefaultIncludeComponents), Valid: true}
+		}
+	}
+
+	applyBoolPatch := func(has, isNull, val bool, field string, dst *sql.NullInt64) {
+		if !has {
+			return
+		}
+		if isNull {
+			if isRoot {
+				issues = append(issues, ValidationIssue{
+					Field: field,
+					Code:  "collection.settings.root_cannot_inherit",
+				})
+			} else {
+				*dst = sql.NullInt64{}
+			}
+			return
+		}
+		*dst = sql.NullInt64{Int64: boolToInt64(val), Valid: true}
+	}
+
+	applyBoolPatch(s.HasDefaultSkipEarlierItems, s.DefaultSkipEarlierItemsNull, s.DefaultSkipEarlierItems,
+		"settings.defaultSkipEarlierItems", &out.defaultSkipEarlierItems)
+	applyBoolPatch(s.HasAllowOverlays, s.AllowOverlaysNull, s.AllowOverlays,
+		"settings.learnerOverlayPolicy.allowOverlays", &out.allowLearnerOverlays)
+	applyBoolPatch(s.HasAllowReadings, s.AllowReadingsNull, s.AllowReadings,
+		"settings.learnerOverlayPolicy.allowReadings", &out.allowLearnerReadings)
+	applyBoolPatch(s.HasAllowMeanings, s.AllowMeaningsNull, s.AllowMeanings,
+		"settings.learnerOverlayPolicy.allowMeanings", &out.allowLearnerMeanings)
+	applyBoolPatch(s.HasAllowMnemonics, s.AllowMnemonicsNull, s.AllowMnemonics,
+		"settings.learnerOverlayPolicy.allowMnemonics", &out.allowLearnerMnemonics)
+
+	return out, issues
+}
+
+// Delete removes a root or child collection (cascading descendants/items/overlays/members/subscriptions).
 func (s *Service) Delete(ctx context.Context, actor authz.Principal, collectionID string) error {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return err
@@ -991,18 +1439,18 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, collectionI
 		return ErrInvalidID
 	}
 
-	var isUnit bool
+	var isChild bool
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanDeleteCollection(actor, access); err != nil {
+		if err := authz.CanDeleteCollection(actor, res.access); err != nil {
 			return err
 		}
-		isUnit = access.IsChildUnit
+		isChild = res.access.IsChildUnit
 
-		affected, err := q.DeleteCollectionByID(ctx, target.ID)
+		affected, err := q.DeleteCollectionByID(ctx, res.target.ID)
 		if err != nil {
 			return fmt.Errorf("collections: delete collection: %w", err)
 		}
@@ -1010,15 +1458,13 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, collectionI
 			return authz.ErrNotFound
 		}
 
-		if access.IsChildUnit {
+		if res.target.ParentCollectionID.Valid {
 			nowUnix := s.nowFn().UTC().Unix()
-			if _, err := compactSortOrdersIfNeeded(unitSortOrderOps(ctx, q, root.ID, nowUnix)); err != nil {
+			if _, err := compactSortOrdersIfNeeded(childSortOrderOps(ctx, q, res.target.ParentCollectionID.Int64, nowUnix)); err != nil {
 				return err
 			}
-			if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-				UpdatedAt: nowUnix, ID: root.ID,
-			}); err != nil {
-				return fmt.Errorf("collections: touch course on unit delete: %w", err)
+			if err := touchAncestorsUpdatedAt(ctx, q, res.chain[:len(res.chain)-1], nowUnix); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -1029,12 +1475,12 @@ func (s *Service) Delete(ctx context.Context, actor authz.Principal, collectionI
 
 	s.logger.InfoContext(ctx, "collection deleted",
 		slog.String("collection_id", collectionID),
-		slog.Bool("is_unit", isUnit),
+		slog.Bool("is_child", isChild),
 	)
 	return nil
 }
 
-// Clone deep-clones a deck, course (with all units and items), or single child unit into a new private root collection.
+// Clone deep-clones a collection subtree (and all items + item overlays) into a new private root collection.
 func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID string, input CloneInput) (CollectionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionDetail{}, err
@@ -1045,11 +1491,11 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 
 	var detail CollectionDetail
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		source, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanCloneCollection(actor, access); err != nil {
+		if err := authz.CanCloneCollection(actor, res.access); err != nil {
 			return err
 		}
 
@@ -1062,13 +1508,13 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 		}
 
 		var issues []ValidationIssue
-		title := source.Title
+		title := res.target.Title
 		if input.Title != nil {
 			cleanTitle, tIssues := validateTitle(*input.Title)
 			issues = append(issues, tIssues...)
 			title = cleanTitle
 		}
-		desc := source.Description
+		desc := res.target.Description
 		if input.Description != nil {
 			cleanDesc, dIssues := validateDescription(*input.Description)
 			issues = append(issues, dIssues...)
@@ -1078,75 +1524,23 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 			return &ValidationError{Issues: issues}
 		}
 
-		newKind := authz.CollectionKindDeck
-		if source.Kind == string(authz.CollectionKindCourse) && !source.ParentCollectionID.Valid {
-			newKind = authz.CollectionKindCourse
-		}
-
-		newPubID, err := publicid.New()
-		if err != nil {
-			return fmt.Errorf("collections: generate clone public id: %w", err)
-		}
 		nowUnix := s.nowFn().UTC().Unix()
-
-		clonedRoot, err := q.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-			PublicID:    newPubID,
-			OwnerUserID: actor.UserID.Int64(),
-			Kind:        string(newKind),
-			Title:       title,
-			Description: desc,
-			Visibility:  sql.NullString{String: string(authz.VisibilityPrivate), Valid: true},
-			PublishedAt: sql.NullInt64{},
-			CreatedAt:   nowUnix,
-			UpdatedAt:   nowUnix,
-		})
-		if err != nil {
-			return fmt.Errorf("collections: insert cloned root: %w", err)
-		}
-
 		var addedBy sql.NullInt64
 		if actor.UserID.Valid() {
 			addedBy = sql.NullInt64{Int64: actor.UserID.Int64(), Valid: true}
 		}
 
-		if newKind == authz.CollectionKindCourse {
-			units, err := q.ListCourseUnits(ctx, source.ID)
-			if err != nil {
-				return fmt.Errorf("collections: list source course units: %w", err)
-			}
-			for unitIdx, su := range units {
-				unitPubID, err := publicid.New()
-				if err != nil {
-					return fmt.Errorf("collections: generate cloned unit public id: %w", err)
-				}
-				clonedUnit, err := q.CreateCollectionUnit(ctx, sqlcgen.CreateCollectionUnitParams{
-					PublicID:           unitPubID,
-					OwnerUserID:        actor.UserID.Int64(),
-					ParentCollectionID: clonedRoot.ID,
-					SortOrder:          int64(unitIdx),
-					Title:              su.Title,
-					Description:        su.Description,
-					CreatedAt:          nowUnix,
-					UpdatedAt:          nowUnix,
-				})
-				if err != nil {
-					return fmt.Errorf("collections: insert cloned unit: %w", err)
-				}
-				if err := cloneDeckItems(ctx, q, su.ID, clonedUnit.ID, addedBy, input.IncludeNotes, nowUnix); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := cloneDeckItems(ctx, q, source.ID, clonedRoot.ID, addedBy, input.IncludeNotes, nowUnix); err != nil {
-				return err
-			}
-		}
-
-		target, root, clonedAccess, err := resolveCollectionAccess(ctx, q, actor, clonedRoot.PublicID)
+		clonedRootPubID, err := cloneSubtree(ctx, q, res.target.ID, nil, actor.UserID.Int64(), 0,
+			&title, &desc, &res.effective, addedBy, input.IncludeNotes, nowUnix)
 		if err != nil {
 			return err
 		}
-		detail, err = s.hydrateDetail(ctx, q, actor, target, root, clonedAccess)
+
+		clonedRes, err := resolveCollectionAccess(ctx, q, actor, clonedRootPubID)
+		if err != nil {
+			return err
+		}
+		detail, err = s.hydrateDetail(ctx, q, actor, clonedRes)
 		return err
 	})
 	if err != nil {
@@ -1156,41 +1550,55 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 	s.logger.InfoContext(ctx, "collection cloned",
 		slog.String("source_id", collectionID),
 		slog.String("collection_id", detail.ID),
-		slog.String("kind", string(detail.Kind)),
 	)
 	return detail, nil
 }
 
-func cloneDeckItems(
-	ctx context.Context,
-	q *sqlcgen.Queries,
-	srcCollectionID, dstCollectionID int64,
-	addedBy sql.NullInt64,
-	includeNotes bool,
-	nowUnix int64,
-) error {
-	items, err := q.ListCollectionItemsForClone(ctx, srcCollectionID)
+// PatchPreferences updates the authenticated user's applyPersonalOverlays preference for a viewable collection.
+func (s *Service) PatchPreferences(ctx context.Context, actor authz.Principal, collectionID string, applyPersonalOverlays bool) (CollectionPreference, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return CollectionPreference{}, err
+	}
+	if !publicid.IsValid(collectionID) {
+		return CollectionPreference{}, ErrInvalidID
+	}
+
+	var out CollectionPreference
+	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		if err != nil {
+			return err
+		}
+		if err := authz.CanViewCollection(actor, res.access); err != nil {
+			return err
+		}
+
+		nowUnix := s.nowFn().UTC().Unix()
+		pref, err := q.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
+			UserID:                actor.UserID.Int64(),
+			CollectionID:          res.target.ID,
+			ApplyPersonalOverlays: boolToInt64(applyPersonalOverlays),
+			UpdatedAt:             nowUnix,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: upsert user preference: %w", err)
+		}
+		out = CollectionPreference{
+			CollectionID:          res.target.PublicID,
+			ApplyPersonalOverlays: pref.ApplyPersonalOverlays != 0,
+			UpdatedAt:             time.Unix(pref.UpdatedAt, 0).UTC(),
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("collections: list items for clone: %w", err)
+		return CollectionPreference{}, err
 	}
-	for i, it := range items {
-		note := ""
-		if includeNotes {
-			note = it.Note
-		}
-		if _, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-			CollectionID:  dstCollectionID,
-			EntryID:       it.EntryID,
-			SortOrder:     int64(i),
-			Note:          note,
-			AddedByUserID: addedBy,
-			CreatedAt:     nowUnix,
-			UpdatedAt:     nowUnix,
-		}); err != nil {
-			return fmt.Errorf("collections: insert cloned item: %w", err)
-		}
-	}
-	return nil
+
+	s.logger.InfoContext(ctx, "collection preference updated",
+		slog.String("collection_id", collectionID),
+		slog.Bool("apply_personal_overlays", out.ApplyPersonalOverlays),
+	)
+	return out, nil
 }
 
 // Subscribe idempotently subscribes actor to a root collection.
@@ -1204,27 +1612,27 @@ func (s *Service) Subscribe(ctx context.Context, actor authz.Principal, collecti
 
 	var out Subscription
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanSubscribeCollection(actor, access); err != nil {
+		if err := authz.CanSubscribeCollection(actor, res.access); err != nil {
 			return err
 		}
-		if access.OwnerUserID.Valid() && actor.UserID == access.OwnerUserID {
+		if res.access.OwnerUserID.Valid() && actor.UserID == res.access.OwnerUserID {
 			return ErrCannotSubscribeOwn
 		}
 
 		sub, err := q.UpsertCollectionSubscription(ctx, sqlcgen.UpsertCollectionSubscriptionParams{
 			UserID:       actor.UserID.Int64(),
-			CollectionID: target.ID,
+			CollectionID: res.target.ID,
 			CreatedAt:    s.nowFn().UTC().Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("collections: upsert subscription: %w", err)
 		}
 		out = Subscription{
-			CollectionID: target.PublicID,
+			CollectionID: res.target.PublicID,
 			SubscribedAt: time.Unix(sub.CreatedAt, 0).UTC(),
 		}
 		return nil
@@ -1249,16 +1657,16 @@ func (s *Service) Unsubscribe(ctx context.Context, actor authz.Principal, collec
 	}
 
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanSubscribeCollection(actor, access); err != nil {
+		if err := authz.CanSubscribeCollection(actor, res.access); err != nil {
 			return err
 		}
 
 		affected, err := q.DeleteOwnCollectionSubscription(ctx, sqlcgen.DeleteOwnCollectionSubscriptionParams{
-			UserID: actor.UserID.Int64(), CollectionID: target.ID,
+			UserID: actor.UserID.Int64(), CollectionID: res.target.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("collections: delete subscription: %w", err)
@@ -1275,5 +1683,21 @@ func (s *Service) Unsubscribe(ctx context.Context, actor authz.Principal, collec
 	s.logger.InfoContext(ctx, "collection unsubscribed",
 		slog.String("collection_id", collectionID),
 	)
+	return nil
+}
+
+func touchAncestorsUpdatedAt(ctx context.Context, q *sqlcgen.Queries, nodes []collectionRecord, nowUnix int64) error {
+	seen := make(map[int64]struct{}, len(nodes))
+	for _, n := range slices.Backward(nodes) {
+		if _, dup := seen[n.ID]; dup {
+			continue
+		}
+		seen[n.ID] = struct{}{}
+		if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
+			UpdatedAt: nowUnix, ID: n.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: touch updated_at: %w", err)
+		}
+	}
 	return nil
 }

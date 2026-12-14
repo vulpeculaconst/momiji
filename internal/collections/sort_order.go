@@ -22,29 +22,29 @@ type sortOrderOps struct {
 	updateOne  func(id, sortOrder int64) error
 }
 
-func unitSortOrderOps(ctx context.Context, q *sqlcgen.Queries, parentID, nowUnix int64) sortOrderOps {
+func childSortOrderOps(ctx context.Context, q *sqlcgen.Queries, parentID, nowUnix int64) sortOrderOps {
 	return sortOrderOps{
-		entity: "unit",
+		entity: "child",
 		list: func() ([]sortOrderItem, error) {
-			units, err := q.ListCourseUnits(ctx, parentID)
+			children, err := q.ListChildCollections(ctx, parentID)
 			if err != nil {
-				return nil, fmt.Errorf("collections: list course units: %w", err)
+				return nil, fmt.Errorf("collections: list child collections: %w", err)
 			}
-			out := make([]sortOrderItem, 0, len(units))
-			for _, u := range units {
-				out = append(out, sortOrderItem{id: u.ID, pubID: u.PublicID, sortOrder: u.SortOrder})
+			out := make([]sortOrderItem, 0, len(children))
+			for _, c := range children {
+				out = append(out, sortOrderItem{id: c.ID, pubID: c.PublicID, sortOrder: c.SortOrder})
 			}
 			return out, nil
 		},
 		shiftAll: func(delta int64) error {
-			_, err := q.ShiftAllCourseUnitSortOrders(ctx, sqlcgen.ShiftAllCourseUnitSortOrdersParams{
+			_, err := q.ShiftAllChildCollectionSortOrders(ctx, sqlcgen.ShiftAllChildCollectionSortOrdersParams{
 				Delta:              delta,
 				ParentCollectionID: parentID,
 			})
 			return err
 		},
 		shiftRange: func(delta, minSort, maxSort int64) error {
-			_, err := q.ShiftCourseUnitSortOrderRange(ctx, sqlcgen.ShiftCourseUnitSortOrderRangeParams{
+			_, err := q.ShiftChildCollectionSortOrderRange(ctx, sqlcgen.ShiftChildCollectionSortOrderRangeParams{
 				Delta:              delta,
 				ParentCollectionID: parentID,
 				MinSortOrder:       minSort,
@@ -53,7 +53,7 @@ func unitSortOrderOps(ctx context.Context, q *sqlcgen.Queries, parentID, nowUnix
 			return err
 		},
 		updateOne: func(id, sortOrder int64) error {
-			_, err := q.UpdateCourseUnitSortOrder(ctx, sqlcgen.UpdateCourseUnitSortOrderParams{
+			_, err := q.UpdateChildCollectionSortOrder(ctx, sqlcgen.UpdateChildCollectionSortOrderParams{
 				SortOrder:          sortOrder,
 				UpdatedAt:          nowUnix,
 				ID:                 id,

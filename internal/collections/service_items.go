@@ -6,14 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
-// ListItems returns a filtered, cursor-paginated list of items inside a deck or course unit.
+// ListItems returns a filtered, cursor-paginated list of enriched items inside a collection.
 func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collectionID string, filter ListItemsFilter) (ListItemsResult, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return ListItemsResult{}, err
@@ -39,19 +41,16 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 	}
 
 	rq := s.db.ReadQueries()
-	target, _, access, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
 	if err != nil {
 		return ListItemsResult{}, err
 	}
-	if err := authz.CanViewCollection(actor, access); err != nil {
+	if err := authz.CanViewCollection(actor, res.access); err != nil {
 		return ListItemsResult{}, err
-	}
-	if target.Kind != string(authz.CollectionKindDeck) {
-		return ListItemsResult{}, ErrItemsDeckOnly
 	}
 
 	total, err := rq.CountCollectionItemsFiltered(ctx, sqlcgen.CountCollectionItemsFilteredParams{
-		CollectionID: target.ID,
+		CollectionID: res.target.ID,
 		Kind:         normFilter.kind,
 		Q:            normFilter.query,
 	})
@@ -63,7 +62,8 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 	}
 
 	rows, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
-		CollectionID:    target.ID,
+		Locale:          normFilter.locale,
+		CollectionID:    res.target.ID,
 		Kind:            normFilter.kind,
 		Q:               normFilter.query,
 		CursorPublicID:  cursorPub,
@@ -79,26 +79,9 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 		rows = rows[:normFilter.limit]
 	}
 
-	entryIDs := make([]int64, 0, len(rows))
-	for _, r := range rows {
-		entryIDs = append(entryIDs, r.EntryID)
-	}
-
-	summariesByID, err := loadLexiconSummariesByID(ctx, rq, entryIDs, normFilter.locale)
+	items, err := hydrateCollectionItemRows(ctx, rq, res.target.ID, rows, normFilter.locale)
 	if err != nil {
 		return ListItemsResult{}, err
-	}
-
-	items := make([]CollectionItem, 0, len(rows))
-	for _, r := range rows {
-		summary := summariesByID[r.EntryID]
-		items = append(items, CollectionItem{
-			Entry:     summary,
-			Note:      r.Note,
-			Position:  int(r.SortOrder),
-			CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
-			UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC(),
-		})
 	}
 
 	var nextCursor string
@@ -114,7 +97,8 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 	}, nil
 }
 
-// AddItems batch-adds entries (with optional direct/recursive component pre-insertion and earlier-unit coverage skipping).
+// AddItems batch-adds entries with effectiveSettings defaults, optional request/per-entry
+// component expansion overrides, and pre-order earlier-tree coverage skipping.
 func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectionID string, input AddItemsInput) (AddItemsResult, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return AddItemsResult{}, err
@@ -125,18 +109,15 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 
 	var result AddItemsResult
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanEditCollection(actor, access); err != nil {
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
 			return err
 		}
-		if target.Kind != string(authz.CollectionKindDeck) {
-			return ErrItemsDeckOnly
-		}
 
-		normIn, issues := validateAddItemsInput(input)
+		normIn, issues := validateAddItemsInput(input, res.effective)
 		if len(issues) > 0 {
 			return &ValidationError{Issues: issues}
 		}
@@ -149,12 +130,12 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			return &ValidationError{Issues: missingIssues}
 		}
 
-		ordered, err := expandComponentClosure(ctx, q, submitted, normIn.includeComponents)
+		ordered, err := expandComponentClosure(ctx, q, submitted)
 		if err != nil {
 			return err
 		}
 
-		existingRows, err := q.ListCollectionItemEntryIDs(ctx, target.ID)
+		existingRows, err := q.ListCollectionItemEntryIDs(ctx, res.target.ID)
 		if err != nil {
 			return fmt.Errorf("collections: list existing item ids: %w", err)
 		}
@@ -167,7 +148,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			}
 		}
 
-		coveredBy, err := loadEarlierUnitCoverage(ctx, q, target, ordered, existingSet, normIn.skipEarlierUnits)
+		coveredBy, err := loadEarlierTreeCoverage(ctx, q, res.target.ID, ordered, existingSet, normIn.skipEarlierItems)
 		if err != nil {
 			return err
 		}
@@ -176,7 +157,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		var skippedPresentIDs []int64
 		type coveredItemPair struct {
 			entryID int64
-			unit    UnitNavRef
+			col     CollectionNavRef
 		}
 		var skippedCovered []coveredItemPair
 
@@ -185,8 +166,8 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				skippedPresentIDs = append(skippedPresentIDs, cand.EntryID)
 				continue
 			}
-			if unitRef, covered := coveredBy[cand.EntryID]; covered {
-				skippedCovered = append(skippedCovered, coveredItemPair{entryID: cand.EntryID, unit: unitRef})
+			if colRef, covered := coveredBy[cand.EntryID]; covered {
+				skippedCovered = append(skippedCovered, coveredItemPair{entryID: cand.EntryID, col: colRef})
 				continue
 			}
 			toInsert = append(toInsert, cand)
@@ -195,15 +176,6 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		totalAfter := len(existingRows) + len(toInsert)
 		if totalAfter > MaxCollectionItems {
 			return ErrItemsLimitReached
-		}
-		if target.ParentCollectionID.Valid {
-			courseTotal, err := q.CountCourseTotalItems(ctx, root.ID)
-			if err != nil {
-				return fmt.Errorf("collections: count course total items: %w", err)
-			}
-			if int(courseTotal)+len(toInsert) > MaxTotalItemsPerCourse {
-				return ErrCourseItemsLimitReached
-			}
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
@@ -221,13 +193,17 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		nextSort := maxSort + 1
 		for _, item := range toInsert {
 			row, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-				CollectionID:  target.ID,
-				EntryID:       item.EntryID,
-				SortOrder:     nextSort,
-				Note:          item.Note,
-				AddedByUserID: addedBy,
-				CreatedAt:     nowUnix,
-				UpdatedAt:     nowUnix,
+				CollectionID:         res.target.ID,
+				EntryID:              item.EntryID,
+				SortOrder:            nextSort,
+				Note:                 item.Note,
+				ReadingSelectionMode: string(entryoverlay.SelectionAllExceptHidden),
+				MeaningSelectionMode: string(entryoverlay.SelectionAllExceptHidden),
+				MeaningMnemonic:      "",
+				ReadingMnemonic:      "",
+				AddedByUserID:        addedBy,
+				CreatedAt:            nowUnix,
+				UpdatedAt:            nowUnix,
 			})
 			if err != nil {
 				return fmt.Errorf("collections: insert collection item: %w", err)
@@ -241,17 +217,8 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		}
 
 		if len(inserted) > 0 {
-			if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-				UpdatedAt: nowUnix, ID: target.ID,
-			}); err != nil {
-				return fmt.Errorf("collections: touch collection updated_at: %w", err)
-			}
-			if target.ParentCollectionID.Valid {
-				if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-					UpdatedAt: nowUnix, ID: root.ID,
-				}); err != nil {
-					return fmt.Errorf("collections: touch parent course updated_at: %w", err)
-				}
+			if err := touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix); err != nil {
+				return err
 			}
 		}
 
@@ -294,19 +261,19 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		for _, cov := range skippedCovered {
 			sm := summariesByID[cov.entryID]
 			coveredDTOs = append(coveredDTOs, CoveredCollectionItem{
-				EntryID:       sm.ID,
-				Kind:          sm.Kind,
-				Character:     sm.Character,
-				Slug:          sm.Slug,
-				DisplayName:   sm.DisplayName,
-				CoveredByUnit: cov.unit,
+				EntryID:             sm.ID,
+				Kind:                sm.Kind,
+				Character:           sm.Character,
+				Slug:                sm.Slug,
+				DisplayName:         sm.DisplayName,
+				CoveredByCollection: cov.col,
 			})
 		}
 
 		result = AddItemsResult{
 			Added:                        addedDTOs,
 			SkippedAlreadyPresent:        presentDTOs,
-			SkippedCoveredByEarlierUnits: coveredDTOs,
+			SkippedCoveredByEarlierItems: coveredDTOs,
 			TotalItems:                   totalAfter,
 		}
 		return nil
@@ -319,12 +286,331 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		slog.String("collection_id", collectionID),
 		slog.Int("added_count", len(result.Added)),
 		slog.Int("skipped_present_count", len(result.SkippedAlreadyPresent)),
-		slog.Int("skipped_earlier_units_count", len(result.SkippedCoveredByEarlierUnits)),
+		slog.Int("skipped_earlier_items_count", len(result.SkippedCoveredByEarlierItems)),
 	)
 	return result, nil
 }
 
-// PatchItem updates a collection item's note and/or position inside its deck or unit.
+// CheckItemPresence batch-checks which entryIDs are present in collectionID and which are covered
+// by earlier collections in pre-order traversal of the collection's tree.
+func (s *Service) CheckItemPresence(ctx context.Context, actor authz.Principal, collectionID string, entryIDs []string) (ItemPresenceResult, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return ItemPresenceResult{}, err
+	}
+	if !publicid.IsValid(collectionID) {
+		return ItemPresenceResult{}, ErrInvalidID
+	}
+	if len(entryIDs) == 0 {
+		return ItemPresenceResult{}, &ValidationError{
+			Issues: []ValidationIssue{{Field: "entryIds", Code: "collection.presence.empty"}},
+		}
+	}
+
+	var issues []ValidationIssue
+	seen := make(map[string]struct{}, len(entryIDs))
+	deduped := make([]string, 0, len(entryIDs))
+	for i, raw := range entryIDs {
+		id := strings.TrimSpace(raw)
+		if !publicid.IsValid(id) {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("entryIds[%d]", i),
+				Code:  "collection.item.invalid_entry_id",
+			})
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		deduped = append(deduped, id)
+	}
+	if len(deduped) > MaxPresenceEntryIDs {
+		issues = append(issues, ValidationIssue{
+			Field:  "entryIds",
+			Code:   "collection.presence.too_many",
+			Params: map[string]any{"max": MaxPresenceEntryIDs},
+		})
+	}
+	if len(issues) > 0 {
+		return ItemPresenceResult{}, &ValidationError{Issues: issues}
+	}
+
+	rq := s.db.ReadQueries()
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	if err != nil {
+		return ItemPresenceResult{}, err
+	}
+	if err := authz.CanViewCollection(actor, res.access); err != nil {
+		return ItemPresenceResult{}, err
+	}
+
+	entries, err := rq.ListLexiconEntriesByPublicIDs(ctx, deduped)
+	if err != nil {
+		return ItemPresenceResult{}, fmt.Errorf("collections: lookup presence entries: %w", err)
+	}
+	if len(entries) == 0 {
+		return ItemPresenceResult{
+			PresentIDs:       make([]string, 0),
+			CoveredByEarlier: make(map[string]CollectionNavRef),
+		}, nil
+	}
+
+	pubByInternal := make(map[int64]string, len(entries))
+	internalIDs := make([]int64, 0, len(entries))
+	for _, e := range entries {
+		pubByInternal[e.ID] = e.PublicID
+		internalIDs = append(internalIDs, e.ID)
+	}
+
+	presentInternal, err := rq.ListCollectionEntryPresence(ctx, sqlcgen.ListCollectionEntryPresenceParams{
+		CollectionID: res.target.ID,
+		EntryIds:     internalIDs,
+	})
+	if err != nil {
+		return ItemPresenceResult{}, fmt.Errorf("collections: list entry presence: %w", err)
+	}
+	presentSet := make(map[int64]bool, len(presentInternal))
+	presentIDs := make([]string, 0, len(presentInternal))
+	for _, id := range presentInternal {
+		presentSet[id] = true
+		if pub, ok := pubByInternal[id]; ok {
+			presentIDs = append(presentIDs, pub)
+		}
+	}
+
+	candidates := make([]expandedCandidate, 0, len(internalIDs))
+	for _, id := range internalIDs {
+		candidates = append(candidates, expandedCandidate{EntryID: id})
+	}
+	covByInternal, err := loadEarlierTreeCoverage(ctx, rq, res.target.ID, candidates, presentSet, true)
+	if err != nil {
+		return ItemPresenceResult{}, err
+	}
+	coveredMap := make(map[string]CollectionNavRef, len(covByInternal))
+	for id, ref := range covByInternal {
+		if pub, ok := pubByInternal[id]; ok {
+			coveredMap[pub] = ref
+		}
+	}
+
+	return ItemPresenceResult{
+		PresentIDs:       presentIDs,
+		CoveredByEarlier: coveredMap,
+	}, nil
+}
+
+// MoveItem atomically moves an item and all of its deck-item overlay rows to targetCollectionID.
+// Returns 404 concealment if targetCollectionID is unviewable or uneditable, and 409 if already present.
+func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectionID, entryID, targetCollectionID, locale string) (CollectionItem, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return CollectionItem{}, err
+	}
+	if !publicid.IsValid(collectionID) || !publicid.IsValid(entryID) {
+		return CollectionItem{}, ErrInvalidID
+	}
+	targetPubID := strings.TrimSpace(targetCollectionID)
+	if !publicid.IsValid(targetPubID) {
+		return CollectionItem{}, &ValidationError{
+			Issues: []ValidationIssue{{Field: "targetCollectionId", Code: "collection.invalid_id"}},
+		}
+	}
+	loc, err := normalizeLocale(locale)
+	if err != nil {
+		return CollectionItem{}, err
+	}
+
+	var moved CollectionItem
+	err = s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		sourceRes, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		if err != nil {
+			return err
+		}
+		if err := authz.CanEditCollection(actor, sourceRes.access); err != nil {
+			return err
+		}
+
+		targetRes, err := resolveCollectionAccess(ctx, q, actor, targetPubID)
+		if err != nil {
+			return err
+		}
+		// 404 concealment if target is unviewable OR uneditable.
+		if err := authz.CanEditCollection(actor, targetRes.access); err != nil {
+			return authz.ErrNotFound
+		}
+
+		entryRow, err := q.GetLexiconEntryByPublicID(ctx, entryID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get entry by public id: %w", err)
+		}
+		srcItem, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+			CollectionID: sourceRes.target.ID,
+			EntryID:      entryRow.ID,
+		})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get source collection item: %w", err)
+		}
+
+		if sourceRes.target.ID == targetRes.target.ID {
+			return ErrItemAlreadyPresent
+		}
+
+		if _, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+			CollectionID: targetRes.target.ID,
+			EntryID:      entryRow.ID,
+		}); err == nil {
+			return ErrItemAlreadyPresent
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("collections: check target item existence: %w", err)
+		}
+
+		targetCount, err := q.CountCollectionItems(ctx, targetRes.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: count target collection items: %w", err)
+		}
+		if targetCount >= MaxCollectionItems {
+			return ErrItemsLimitReached
+		}
+
+		targetMaxSort, err := q.GetMaxCollectionItemSortOrder(ctx, targetRes.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: get target max item sort_order: %w", err)
+		}
+
+		syns, err := q.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
+			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: list item overlay synonyms: %w", err)
+		}
+		readingRules, err := q.ListCollectionItemOverlayReadingRules(ctx, sqlcgen.ListCollectionItemOverlayReadingRulesParams{
+			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: list item overlay reading rules: %w", err)
+		}
+		customReadings, err := q.ListCollectionItemOverlayCustomReadings(ctx, sqlcgen.ListCollectionItemOverlayCustomReadingsParams{
+			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: list item overlay custom readings: %w", err)
+		}
+		meaningRules, err := q.ListCollectionItemOverlayMeaningRules(ctx, sqlcgen.ListCollectionItemOverlayMeaningRulesParams{
+			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: list item overlay meaning rules: %w", err)
+		}
+
+		nowUnix := s.nowFn().UTC().Unix()
+		if _, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+			CollectionID:         targetRes.target.ID,
+			EntryID:              entryRow.ID,
+			SortOrder:            targetMaxSort + 1,
+			Note:                 srcItem.Note,
+			ReadingSelectionMode: srcItem.ReadingSelectionMode,
+			MeaningSelectionMode: srcItem.MeaningSelectionMode,
+			MeaningMnemonic:      srcItem.MeaningMnemonic,
+			ReadingMnemonic:      srcItem.ReadingMnemonic,
+			AddedByUserID:        srcItem.AddedByUserID,
+			CreatedAt:            srcItem.CreatedAt,
+			UpdatedAt:            nowUnix,
+		}); err != nil {
+			return fmt.Errorf("collections: insert moved item: %w", err)
+		}
+
+		for _, syn := range syns {
+			if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+				CollectionID: targetRes.target.ID,
+				EntryID:      entryRow.ID,
+				SynonymNorm:  syn.SynonymNorm,
+				Synonym:      syn.Synonym,
+				SortOrder:    syn.SortOrder,
+				CreatedAt:    syn.CreatedAt,
+			}); err != nil {
+				return fmt.Errorf("collections: move overlay synonym: %w", err)
+			}
+		}
+		for _, rr := range readingRules {
+			if err := q.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+				CollectionID: targetRes.target.ID,
+				EntryID:      entryRow.ID,
+				ReadingType:  rr.ReadingType,
+				Reading:      rr.Reading,
+				Okurigana:    rr.Okurigana,
+				CreatedAt:    rr.CreatedAt,
+			}); err != nil {
+				return fmt.Errorf("collections: move overlay reading rule: %w", err)
+			}
+		}
+		for _, cr := range customReadings {
+			if err := q.InsertCollectionItemOverlayCustomReading(ctx, sqlcgen.InsertCollectionItemOverlayCustomReadingParams{
+				CollectionID: targetRes.target.ID,
+				EntryID:      entryRow.ID,
+				ReadingType:  cr.ReadingType,
+				Reading:      cr.Reading,
+				Okurigana:    cr.Okurigana,
+				IsPrimary:    cr.IsPrimary,
+				SortOrder:    cr.SortOrder,
+				CreatedAt:    cr.CreatedAt,
+			}); err != nil {
+				return fmt.Errorf("collections: move overlay custom reading: %w", err)
+			}
+		}
+		for _, mr := range meaningRules {
+			if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
+				CollectionID: targetRes.target.ID,
+				EntryID:      entryRow.ID,
+				Locale:       mr.Locale,
+				MeaningNorm:  mr.MeaningNorm,
+				CreatedAt:    mr.CreatedAt,
+			}); err != nil {
+				return fmt.Errorf("collections: move overlay meaning rule: %w", err)
+			}
+		}
+
+		affected, err := q.DeleteCollectionItem(ctx, sqlcgen.DeleteCollectionItemParams{
+			CollectionID: sourceRes.target.ID,
+			EntryID:      entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: delete moved source item: %w", err)
+		}
+		if affected == 0 {
+			return ErrItemNotFound
+		}
+
+		if _, err := compactSortOrdersIfNeeded(itemSortOrderOps(ctx, q, sourceRes.target.ID, nowUnix)); err != nil {
+			return err
+		}
+		if err := touchAncestorsUpdatedAt(ctx, q, sourceRes.chain, nowUnix); err != nil {
+			return err
+		}
+		if err := touchAncestorsUpdatedAt(ctx, q, targetRes.chain, nowUnix); err != nil {
+			return err
+		}
+
+		moved, err = loadCollectionItemByEntry(ctx, q, targetRes.target.ID, entryRow, loc)
+		return err
+	})
+	if err != nil {
+		return CollectionItem{}, err
+	}
+
+	s.logger.InfoContext(ctx, "collection item moved",
+		slog.String("source_collection_id", collectionID),
+		slog.String("target_collection_id", targetPubID),
+		slog.String("entry_id", entryID),
+	)
+	return moved, nil
+}
+
+// PatchItem updates a collection item's note and/or position inside its collection.
 func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collectionID, entryID string, input PatchItemInput) (CollectionItem, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionItem{}, err
@@ -339,15 +625,12 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 
 	var out CollectionItem
 	err = s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanEditCollection(actor, access); err != nil {
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
 			return err
-		}
-		if target.Kind != string(authz.CollectionKindDeck) {
-			return ErrItemsDeckOnly
 		}
 
 		entryRow, err := q.GetLexiconEntryByPublicID(ctx, entryID)
@@ -358,7 +641,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 			return fmt.Errorf("collections: get entry by public id: %w", err)
 		}
 		itemRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
-			CollectionID: target.ID, EntryID: entryRow.ID,
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
 		})
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -389,7 +672,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 
 		if input.HasPosition {
 			if err := moveSortOrderPosition(
-				itemSortOrderOps(ctx, q, target.ID, nowUnix),
+				itemSortOrderOps(ctx, q, res.target.ID, nowUnix),
 				entryRow.ID,
 				input.Position,
 				ErrItemNotFound,
@@ -401,45 +684,20 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 
 		if input.HasNote {
 			if _, err := q.UpdateCollectionItemNote(ctx, sqlcgen.UpdateCollectionItemNoteParams{
-				Note: nextNote, UpdatedAt: nowUnix, CollectionID: target.ID, EntryID: entryRow.ID,
+				Note: nextNote, UpdatedAt: nowUnix, CollectionID: res.target.ID, EntryID: entryRow.ID,
 			}); err != nil {
 				return fmt.Errorf("collections: update item note: %w", err)
 			}
 		}
 
 		if input.HasNote || input.HasPosition {
-			if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-				UpdatedAt: nowUnix, ID: target.ID,
-			}); err != nil {
-				return fmt.Errorf("collections: touch collection updated_at: %w", err)
-			}
-			if target.ParentCollectionID.Valid {
-				if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-					UpdatedAt: nowUnix, ID: root.ID,
-				}); err != nil {
-					return fmt.Errorf("collections: touch parent course updated_at: %w", err)
-				}
+			if err := touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix); err != nil {
+				return err
 			}
 		}
 
-		updatedRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
-			CollectionID: target.ID, EntryID: entryRow.ID,
-		})
-		if err != nil {
-			return fmt.Errorf("collections: reload collection item: %w", err)
-		}
-		summaries, err := loadLexiconSummariesByID(ctx, q, []int64{entryRow.ID}, loc)
-		if err != nil {
-			return err
-		}
-		out = CollectionItem{
-			Entry:     summaries[entryRow.ID],
-			Note:      updatedRow.Note,
-			Position:  int(updatedRow.SortOrder),
-			CreatedAt: time.Unix(updatedRow.CreatedAt, 0).UTC(),
-			UpdatedAt: time.Unix(updatedRow.UpdatedAt, 0).UTC(),
-		}
-		return nil
+		out, err = loadCollectionItemByEntry(ctx, q, res.target.ID, entryRow, loc)
+		return err
 	})
 	if err != nil {
 		return CollectionItem{}, err
@@ -454,7 +712,265 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 	return out, nil
 }
 
-// RemoveItem removes an entry from a deck or course unit and compacts remaining sort orders.
+// PutItemOverlay validates and replaces a deck-item's ContentOverlay atomically inside WriteTx.
+func (s *Service) PutItemOverlay(
+	ctx context.Context,
+	actor authz.Principal,
+	collectionID string,
+	entryID string,
+	input entryoverlay.ContentOverlay,
+) (entryoverlay.ContentOverlay, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return entryoverlay.ContentOverlay{}, err
+	}
+	if !publicid.IsValid(collectionID) || !publicid.IsValid(entryID) {
+		return entryoverlay.ContentOverlay{}, ErrInvalidID
+	}
+
+	var validated entryoverlay.ContentOverlay
+	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		if err != nil {
+			return err
+		}
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
+			return err
+		}
+
+		entryRow, err := q.GetLexiconEntryByPublicID(ctx, entryID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get entry by public id: %w", err)
+		}
+		if _, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		}); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get collection item: %w", err)
+		}
+
+		canonical, err := loadCanonicalEntryForOverlay(ctx, q, entryRow, DefaultLocale)
+		if err != nil {
+			return err
+		}
+
+		var valErr error
+		validated, valErr = entryoverlay.NormalizeAndValidate(input, canonical)
+		if valErr != nil {
+			if ve, ok := errors.AsType[*entryoverlay.ValidationError](valErr); ok {
+				issues := make([]ValidationIssue, 0, len(ve.Issues))
+				for _, iss := range ve.Issues {
+					issues = append(issues, ValidationIssue(iss))
+				}
+				return &ValidationError{Issues: issues}
+			}
+			return valErr
+		}
+
+		nowUnix := s.nowFn().UTC().Unix()
+		if _, err := q.UpdateCollectionItemOverlay(ctx, sqlcgen.UpdateCollectionItemOverlayParams{
+			Note:                 validated.Note,
+			ReadingSelectionMode: string(validated.ReadingSelectionMode),
+			MeaningSelectionMode: string(validated.MeaningSelectionMode),
+			MeaningMnemonic:      validated.MeaningMnemonic,
+			ReadingMnemonic:      validated.ReadingMnemonic,
+			UpdatedAt:            nowUnix,
+			CollectionID:         res.target.ID,
+			EntryID:              entryRow.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: update collection item overlay: %w", err)
+		}
+
+		if _, err := q.DeleteCollectionItemOverlaySynonyms(ctx, sqlcgen.DeleteCollectionItemOverlaySynonymsParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: delete item overlay synonyms: %w", err)
+		}
+		for i, syn := range validated.Synonyms {
+			if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+				CollectionID: res.target.ID,
+				EntryID:      entryRow.ID,
+				SynonymNorm:  entryoverlay.NormalizeKey(syn),
+				Synonym:      syn,
+				SortOrder:    int64(i),
+				CreatedAt:    nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert item overlay synonym: %w", err)
+			}
+		}
+
+		if _, err := q.DeleteCollectionItemOverlayReadingRules(ctx, sqlcgen.DeleteCollectionItemOverlayReadingRulesParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: delete item overlay reading rules: %w", err)
+		}
+		for _, rr := range validated.ReadingRules {
+			if err := q.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+				CollectionID: res.target.ID,
+				EntryID:      entryRow.ID,
+				ReadingType:  string(rr.ReadingType),
+				Reading:      rr.Reading,
+				Okurigana:    rr.Okurigana,
+				CreatedAt:    nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert item overlay reading rule: %w", err)
+			}
+		}
+
+		if _, err := q.DeleteCollectionItemOverlayCustomReadings(ctx, sqlcgen.DeleteCollectionItemOverlayCustomReadingsParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: delete item overlay custom readings: %w", err)
+		}
+		for _, cr := range validated.CustomReadings {
+			if err := q.InsertCollectionItemOverlayCustomReading(ctx, sqlcgen.InsertCollectionItemOverlayCustomReadingParams{
+				CollectionID: res.target.ID,
+				EntryID:      entryRow.ID,
+				ReadingType:  string(cr.ReadingType),
+				Reading:      cr.Reading,
+				Okurigana:    cr.Okurigana,
+				IsPrimary:    boolToInt64(cr.IsPrimary),
+				SortOrder:    int64(cr.SortOrder),
+				CreatedAt:    nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert item overlay custom reading: %w", err)
+			}
+		}
+
+		if _, err := q.DeleteCollectionItemOverlayMeaningRules(ctx, sqlcgen.DeleteCollectionItemOverlayMeaningRulesParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		}); err != nil {
+			return fmt.Errorf("collections: delete item overlay meaning rules: %w", err)
+		}
+		for _, mr := range validated.MeaningRules {
+			if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
+				CollectionID: res.target.ID,
+				EntryID:      entryRow.ID,
+				Locale:       mr.Locale,
+				MeaningNorm:  mr.MeaningNorm,
+				CreatedAt:    nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert item overlay meaning rule: %w", err)
+			}
+		}
+
+		return touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix)
+	})
+	if err != nil {
+		return entryoverlay.ContentOverlay{}, err
+	}
+
+	s.logger.InfoContext(ctx, "collection item overlay updated",
+		slog.String("collection_id", collectionID),
+		slog.String("entry_id", entryID),
+		slog.Int("synonym_count", len(validated.Synonyms)),
+		slog.Int("reading_rule_count", len(validated.ReadingRules)),
+		slog.Int("custom_reading_count", len(validated.CustomReadings)),
+		slog.Int("meaning_rule_count", len(validated.MeaningRules)),
+	)
+	return validated, nil
+}
+
+// GetItemEffective returns the 3-layer resolved view (Base -> Deck -> User) for a collection item,
+// subject to effectiveSettings.learnerOverlayPolicy and user_collection_preferences.apply_personal_overlays.
+func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, collectionID, entryID, locale string) (EffectiveCollectionItem, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+	if !publicid.IsValid(collectionID) || !publicid.IsValid(entryID) {
+		return EffectiveCollectionItem{}, ErrInvalidID
+	}
+	loc, err := normalizeLocale(locale)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
+	rq := s.db.ReadQueries()
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+	if err := authz.CanViewCollection(actor, res.access); err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
+	entryRow, err := rq.GetLexiconEntryByPublicID(ctx, entryID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return EffectiveCollectionItem{}, ErrItemNotFound
+		}
+		return EffectiveCollectionItem{}, fmt.Errorf("collections: get entry by public id: %w", err)
+	}
+	itemRow, err := rq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+		CollectionID: res.target.ID, EntryID: entryRow.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return EffectiveCollectionItem{}, ErrItemNotFound
+		}
+		return EffectiveCollectionItem{}, fmt.Errorf("collections: get collection item: %w", err)
+	}
+
+	deckOverlay, err := loadDeckContentOverlay(ctx, rq, res.target.ID, itemRow)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
+	canonical, err := loadCanonicalEntryForOverlay(ctx, rq, entryRow, loc)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
+	applyPersonal := true
+	if actor.UserID.Valid() {
+		pref, pErr := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
+			UserID: actor.UserID.Int64(), CollectionID: res.target.ID,
+		})
+		if pErr == nil {
+			applyPersonal = pref.ApplyPersonalOverlays != 0
+		} else if !errors.Is(pErr, sql.ErrNoRows) {
+			return EffectiveCollectionItem{}, fmt.Errorf("collections: get collection preference: %w", pErr)
+		}
+	}
+
+	var userOverlay *entryoverlay.ContentOverlay
+	if s.userOverlays != nil {
+		uo, uErr := s.userOverlays.GetUserContentOverlay(ctx, actor, entryRow.PublicID)
+		if uErr != nil {
+			return EffectiveCollectionItem{}, fmt.Errorf("collections: load user overlay: %w", uErr)
+		}
+		userOverlay = uo
+	}
+
+	resolved := entryoverlay.Resolve(
+		canonical,
+		&deckOverlay,
+		userOverlay,
+		res.effective.LearnerOverlayPolicy,
+		applyPersonal,
+	)
+
+	summaries, err := loadLexiconSummariesByID(ctx, rq, []int64{entryRow.ID}, loc)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
+	return EffectiveCollectionItem{
+		Entry:                 summaries[entryRow.ID],
+		Resolved:              resolved,
+		DeckOverlay:           deckOverlay,
+		UserOverlay:           userOverlay,
+		ApplyPersonalOverlays: applyPersonal,
+		EffectivePolicy:       res.effective.LearnerOverlayPolicy,
+		LockedByDeckTitle:     res.lockedByDeckTitle,
+	}, nil
+}
+
+// RemoveItem removes an entry from a collection and compacts remaining sort orders.
 func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collectionID, entryID string) error {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return err
@@ -464,15 +980,12 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 	}
 
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanEditCollection(actor, access); err != nil {
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
 			return err
-		}
-		if target.Kind != string(authz.CollectionKindDeck) {
-			return ErrItemsDeckOnly
 		}
 
 		entryRow, err := q.GetLexiconEntryByPublicID(ctx, entryID)
@@ -484,7 +997,7 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 		}
 
 		affected, err := q.DeleteCollectionItem(ctx, sqlcgen.DeleteCollectionItemParams{
-			CollectionID: target.ID, EntryID: entryRow.ID,
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("collections: delete collection item: %w", err)
@@ -494,22 +1007,10 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
-		if _, err := compactSortOrdersIfNeeded(itemSortOrderOps(ctx, q, target.ID, nowUnix)); err != nil {
+		if _, err := compactSortOrdersIfNeeded(itemSortOrderOps(ctx, q, res.target.ID, nowUnix)); err != nil {
 			return err
 		}
-		if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-			UpdatedAt: nowUnix, ID: target.ID,
-		}); err != nil {
-			return fmt.Errorf("collections: touch collection updated_at: %w", err)
-		}
-		if target.ParentCollectionID.Valid {
-			if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-				UpdatedAt: nowUnix, ID: root.ID,
-			}); err != nil {
-				return fmt.Errorf("collections: touch parent course updated_at: %w", err)
-			}
-		}
-		return nil
+		return touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix)
 	})
 	if err != nil {
 		return err
@@ -522,7 +1023,7 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 	return nil
 }
 
-// ReorderItems atomically reorders all items in a deck or course unit to match entryIDs.
+// ReorderItems atomically reorders all items in a collection to match entryIDs.
 func (s *Service) ReorderItems(ctx context.Context, actor authz.Principal, collectionID string, entryIDs []string) (int, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return 0, err
@@ -533,39 +1034,24 @@ func (s *Service) ReorderItems(ctx context.Context, actor authz.Principal, colle
 
 	var total int
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, root, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanEditCollection(actor, access); err != nil {
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
 			return err
-		}
-		if target.Kind != string(authz.CollectionKindDeck) {
-			return ErrItemsDeckOnly
 		}
 		if len(entryIDs) > MaxCollectionItems {
 			return ErrReorderMismatch
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
-		total, err = reorderSortOrders(itemSortOrderOps(ctx, q, target.ID, nowUnix), entryIDs, ErrReorderMismatch)
+		total, err = reorderSortOrders(itemSortOrderOps(ctx, q, res.target.ID, nowUnix), entryIDs, ErrReorderMismatch)
 		if err != nil {
 			return err
 		}
 
-		if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-			UpdatedAt: nowUnix, ID: target.ID,
-		}); err != nil {
-			return fmt.Errorf("collections: touch collection updated_at: %w", err)
-		}
-		if target.ParentCollectionID.Valid {
-			if _, err := q.TouchCollectionUpdatedAt(ctx, sqlcgen.TouchCollectionUpdatedAtParams{
-				UpdatedAt: nowUnix, ID: root.ID,
-			}); err != nil {
-				return fmt.Errorf("collections: touch parent course updated_at: %w", err)
-			}
-		}
-		return nil
+		return touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix)
 	})
 	if err != nil {
 		return 0, err
@@ -578,7 +1064,7 @@ func (s *Service) ReorderItems(ctx context.Context, actor authz.Principal, colle
 	return total, nil
 }
 
-// --- Item Helpers ---
+// --- Item & Overlay Helpers ---
 
 func resolveSubmittedEntries(
 	ctx context.Context,
@@ -625,39 +1111,51 @@ func resolveSubmittedEntries(
 			if deduped[idx].Note == "" && e.note != "" {
 				deduped[idx].Note = e.note
 			}
+			if componentRank(e.includeComponents) > componentRank(deduped[idx].IncludeComponents) {
+				deduped[idx].IncludeComponents = e.includeComponents
+			}
 			continue
 		}
 		added[row.ID] = len(deduped)
 		deduped = append(deduped, resolvedTarget{
-			EntryID: row.ID,
-			Kind:    EntryKind(row.Kind),
-			Note:    e.note,
+			EntryID:           row.ID,
+			Kind:              EntryKind(row.Kind),
+			Note:              e.note,
+			IncludeComponents: e.includeComponents,
 		})
 	}
 	return deduped, nil, nil
 }
 
-func loadEarlierUnitCoverage(
+func componentRank(m IncludeComponentsMode) int {
+	switch m {
+	case IncludeComponentsRecursive:
+		return 2
+	case IncludeComponentsDirect:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func loadEarlierTreeCoverage(
 	ctx context.Context,
 	q *sqlcgen.Queries,
-	target collectionRecord,
+	targetID int64,
 	ordered []expandedCandidate,
 	existingSet map[int64]bool,
-	skipEarlierUnits bool,
-) (map[int64]UnitNavRef, error) {
-	coveredBy := make(map[int64]UnitNavRef)
-	if !skipEarlierUnits || !target.ParentCollectionID.Valid || !target.SortOrder.Valid {
+	skipEarlierItems bool,
+) (map[int64]CollectionNavRef, error) {
+	coveredBy := make(map[int64]CollectionNavRef)
+	if !skipEarlierItems {
 		return coveredBy, nil
 	}
 
-	earlierUnits, err := q.ListEarlierCourseUnits(ctx, sqlcgen.ListEarlierCourseUnitsParams{
-		ParentCollectionID: target.ParentCollectionID.Int64,
-		SortOrder:          target.SortOrder.Int64,
-	})
+	earlierCols, err := q.ListEarlierTreeCollections(ctx, targetID)
 	if err != nil {
-		return nil, fmt.Errorf("collections: list earlier course units: %w", err)
+		return nil, fmt.Errorf("collections: list earlier tree collections: %w", err)
 	}
-	if len(earlierUnits) == 0 {
+	if len(earlierCols) == 0 {
 		return coveredBy, nil
 	}
 
@@ -671,29 +1169,461 @@ func loadEarlierUnitCoverage(
 		return coveredBy, nil
 	}
 
-	unitIDs := make([]int64, 0, len(earlierUnits))
-	unitByID := make(map[int64]sqlcgen.ListEarlierCourseUnitsRow, len(earlierUnits))
-	for _, u := range earlierUnits {
-		unitIDs = append(unitIDs, u.ID)
-		unitByID[u.ID] = u
+	earlierIDs := make([]int64, 0, len(earlierCols))
+	orderByColID := make(map[int64]int, len(earlierCols))
+	refByColID := make(map[int64]CollectionNavRef, len(earlierCols))
+	for idx, ec := range earlierCols {
+		earlierIDs = append(earlierIDs, ec.ID)
+		orderByColID[ec.ID] = idx
+		refByColID[ec.ID] = CollectionNavRef{
+			ID:       ec.PublicID,
+			Title:    ec.Title,
+			Depth:    int(ec.Depth),
+			Position: nullIntPtr(ec.SortOrder),
+		}
 	}
 
-	covRows, err := q.ListCoveredEntriesInEarlierUnits(ctx, sqlcgen.ListCoveredEntriesInEarlierUnitsParams{
-		EarlierUnitIds: unitIDs,
-		EntryIds:       candidateIDs,
+	covRows, err := q.ListCoveredEntriesInEarlierCollections(ctx, sqlcgen.ListCoveredEntriesInEarlierCollectionsParams{
+		EarlierCollectionIds: earlierIDs,
+		EntryIds:             candidateIDs,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("collections: list covered entries in earlier units: %w", err)
+		return nil, fmt.Errorf("collections: list covered entries in earlier collections: %w", err)
 	}
+
+	bestOrder := make(map[int64]int, len(covRows))
 	for _, cr := range covRows {
-		u := unitByID[cr.CollectionID]
-		ref := UnitNavRef{ID: u.PublicID, Title: u.Title, Position: int(u.SortOrder)}
-		prev, exists := coveredBy[cr.EntryID]
-		if !exists || ref.Position < prev.Position || (ref.Position == prev.Position && ref.ID < prev.ID) {
-			coveredBy[cr.EntryID] = ref
+		ord := orderByColID[cr.CollectionID]
+		prevOrd, exists := bestOrder[cr.EntryID]
+		if !exists || ord < prevOrd {
+			bestOrder[cr.EntryID] = ord
+			coveredBy[cr.EntryID] = refByColID[cr.CollectionID]
 		}
 	}
 	return coveredBy, nil
+}
+
+func hydrateCollectionItemRows(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	collectionID int64,
+	rows []sqlcgen.ListCollectionItemsRow,
+	locale string,
+) ([]CollectionItem, error) {
+	if len(rows) == 0 {
+		return make([]CollectionItem, 0), nil
+	}
+
+	allIDs := make([]int64, 0, len(rows))
+	kanjiIDs := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		allIDs = append(allIDs, r.EntryID)
+		if EntryKind(r.EntryKind) == EntryKindKanji {
+			kanjiIDs = append(kanjiIDs, r.EntryID)
+		}
+	}
+
+	meaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
+	if err != nil {
+		return nil, err
+	}
+
+	rrRows, err := q.ListCollectionItemOverlayReadingRulesByEntryIDs(ctx, sqlcgen.ListCollectionItemOverlayReadingRulesByEntryIDsParams{
+		CollectionID: collectionID,
+		EntryIds:     allIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch list item overlay reading rules: %w", err)
+	}
+	rrByID := make(map[int64][]entryoverlay.ReadingKey, len(rows))
+	for _, rr := range rrRows {
+		rrByID[rr.EntryID] = append(rrByID[rr.EntryID], entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
+	}
+
+	crRows, err := q.ListCollectionItemOverlayCustomReadingsByEntryIDs(ctx, sqlcgen.ListCollectionItemOverlayCustomReadingsByEntryIDsParams{
+		CollectionID: collectionID,
+		EntryIds:     allIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch list item overlay custom readings: %w", err)
+	}
+	crByID := make(map[int64][]entryoverlay.CustomReading, len(rows))
+	for _, cr := range crRows {
+		crByID[cr.EntryID] = append(crByID[cr.EntryID], entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary != 0,
+			SortOrder:   int(cr.SortOrder),
+		})
+	}
+
+	items := make([]CollectionItem, 0, len(rows))
+	for _, r := range rows {
+		kind := EntryKind(r.EntryKind)
+		var entry LexiconEntrySummary
+		var activeReadingCount, totalReadingCount int
+		customReadings := crByID[r.EntryID]
+		if customReadings == nil {
+			customReadings = make([]entryoverlay.CustomReading, 0)
+		}
+
+		if kind == EntryKindRadical {
+			fallback := r.RadicalSlug.String
+			if fallback == "" {
+				fallback = r.RadicalCharacter.String
+			}
+			if fallback == "" {
+				fallback = r.RadicalJapaneseName.String
+			}
+			displayName := r.RadicalName
+			if displayName == "" {
+				displayName = fallback
+			}
+			var strokeCount int
+			if r.RadicalStrokeCount.Valid {
+				strokeCount = int(r.RadicalStrokeCount.Int64)
+			}
+			positions := make([]string, 0)
+			if r.RadicalPositions != "" {
+				positions = strings.Split(r.RadicalPositions, ",")
+			}
+			entry = LexiconEntrySummary{
+				ID:           r.EntryPublicID,
+				Kind:         EntryKindRadical,
+				Character:    nullStringPtr(r.RadicalCharacter),
+				Slug:         nullStringPtr(r.RadicalSlug),
+				DisplayName:  displayName,
+				StrokeCount:  strokeCount,
+				Meanings:     make([]KanjiMeaning, 0),
+				Readings:     make([]KanjiReading, 0),
+				JapaneseName: nullStringPtr(r.RadicalJapaneseName),
+				KangxiNumber: nullIntPtr(r.RadicalKangxiNumber),
+				Positions:    positions,
+			}
+		} else {
+			displayName := r.KanjiPrimaryMeaning
+			if displayName == "" {
+				displayName = r.KanjiCharacter.String
+			}
+			var strokeCount int
+			if r.KanjiStrokeCount.Valid {
+				strokeCount = int(r.KanjiStrokeCount.Int64)
+			}
+			meanings := meaningsByID[r.EntryID]
+			if meanings == nil {
+				meanings = make([]KanjiMeaning, 0)
+			}
+			readings := readingsByID[r.EntryID]
+			if readings == nil {
+				readings = make([]KanjiReading, 0)
+			}
+			entry = LexiconEntrySummary{
+				ID:          r.EntryPublicID,
+				Kind:        EntryKindKanji,
+				Character:   nullStringPtr(r.KanjiCharacter),
+				DisplayName: displayName,
+				StrokeCount: strokeCount,
+				JLPTLevel:   nullIntPtr(r.KanjiJlptLevel),
+				JoyoGrade:   nullIntPtr(r.KanjiJoyoGrade),
+				Meanings:    meanings,
+				Readings:    readings,
+				Positions:   make([]string, 0),
+			}
+
+			canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(readings))
+			for _, rd := range readings {
+				canonicalReadings = append(canonicalReadings, entryoverlay.CanonicalReading{
+					ReadingType: entryoverlay.ReadingType(rd.Type),
+					Reading:     rd.Reading,
+					Okurigana:   rd.Okurigana,
+					IsPrimary:   rd.IsPrimary,
+					IsJoyo:      rd.IsJoyo,
+					SortOrder:   rd.SortOrder,
+				})
+			}
+			deckOverlay := entryoverlay.ContentOverlay{
+				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
+				ReadingRules:         rrByID[r.EntryID],
+				CustomReadings:       customReadings,
+			}
+			resolved := entryoverlay.Resolve(
+				entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
+				&deckOverlay,
+				nil,
+				entryoverlay.DefaultLearnerOverlayPolicy(),
+				false,
+			)
+			activeReadingCount = len(resolved.Readings)
+			totalReadingCount = len(resolved.Readings) + len(resolved.HiddenCanonicalReadings)
+		}
+
+		hasNote := r.HasNote != 0
+		hasMnemonic := r.HasMnemonic != 0
+		hasOverlay := r.ReadingSelectionMode != string(entryoverlay.SelectionAllExceptHidden) ||
+			r.MeaningSelectionMode != string(entryoverlay.SelectionAllExceptHidden) ||
+			r.ReadingRuleCount > 0 ||
+			r.CustomReadingCount > 0 ||
+			r.MeaningRuleCount > 0 ||
+			r.SynonymCount > 0 ||
+			hasNote ||
+			hasMnemonic
+
+		items = append(items, CollectionItem{
+			Entry:    entry,
+			Note:     r.Note,
+			Position: int(r.SortOrder),
+			OverlaySummary: ItemOverlaySummary{
+				HasOverlay:         hasOverlay,
+				ActiveReadingCount: activeReadingCount,
+				TotalReadingCount:  totalReadingCount,
+				CustomReadings:     customReadings,
+				HasNote:            hasNote,
+				HasMnemonic:        hasMnemonic,
+			},
+			CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
+			UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC(),
+		})
+	}
+
+	return items, nil
+}
+
+func loadCollectionItemByEntry(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	collectionID int64,
+	entryRow sqlcgen.LexiconEntry,
+	locale string,
+) (CollectionItem, error) {
+	itemRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+		CollectionID: collectionID, EntryID: entryRow.ID,
+	})
+	if err != nil {
+		return CollectionItem{}, fmt.Errorf("collections: reload collection item: %w", err)
+	}
+	summaries, err := loadLexiconSummariesByID(ctx, q, []int64{entryRow.ID}, locale)
+	if err != nil {
+		return CollectionItem{}, err
+	}
+	summary := summaries[entryRow.ID]
+
+	deckOverlay, err := loadDeckContentOverlay(ctx, q, collectionID, itemRow)
+	if err != nil {
+		return CollectionItem{}, err
+	}
+
+	var activeReadingCount, totalReadingCount int
+	if summary.Kind == EntryKindKanji {
+		canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(summary.Readings))
+		for _, rd := range summary.Readings {
+			canonicalReadings = append(canonicalReadings, entryoverlay.CanonicalReading{
+				ReadingType: entryoverlay.ReadingType(rd.Type),
+				Reading:     rd.Reading,
+				Okurigana:   rd.Okurigana,
+				IsPrimary:   rd.IsPrimary,
+				IsJoyo:      rd.IsJoyo,
+				SortOrder:   rd.SortOrder,
+			})
+		}
+		resolved := entryoverlay.Resolve(
+			entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
+			&deckOverlay,
+			nil,
+			entryoverlay.DefaultLearnerOverlayPolicy(),
+			false,
+		)
+		activeReadingCount = len(resolved.Readings)
+		totalReadingCount = len(resolved.Readings) + len(resolved.HiddenCanonicalReadings)
+	}
+
+	return CollectionItem{
+		Entry:    summary,
+		Note:     itemRow.Note,
+		Position: int(itemRow.SortOrder),
+		OverlaySummary: ItemOverlaySummary{
+			HasOverlay:         !deckOverlay.IsEmpty(),
+			ActiveReadingCount: activeReadingCount,
+			TotalReadingCount:  totalReadingCount,
+			CustomReadings:     deckOverlay.CustomReadings,
+			HasNote:            itemRow.Note != "",
+			HasMnemonic:        itemRow.MeaningMnemonic != "" || itemRow.ReadingMnemonic != "",
+		},
+		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
+		UpdatedAt: time.Unix(itemRow.UpdatedAt, 0).UTC(),
+	}, nil
+}
+
+func loadDeckContentOverlay(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	collectionID int64,
+	itemRow sqlcgen.CollectionItem,
+) (entryoverlay.ContentOverlay, error) {
+	synRows, err := q.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
+		CollectionID: collectionID, EntryID: itemRow.EntryID,
+	})
+	if err != nil {
+		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay synonyms: %w", err)
+	}
+	rrRows, err := q.ListCollectionItemOverlayReadingRules(ctx, sqlcgen.ListCollectionItemOverlayReadingRulesParams{
+		CollectionID: collectionID, EntryID: itemRow.EntryID,
+	})
+	if err != nil {
+		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay reading rules: %w", err)
+	}
+	crRows, err := q.ListCollectionItemOverlayCustomReadings(ctx, sqlcgen.ListCollectionItemOverlayCustomReadingsParams{
+		CollectionID: collectionID, EntryID: itemRow.EntryID,
+	})
+	if err != nil {
+		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay custom readings: %w", err)
+	}
+	mrRows, err := q.ListCollectionItemOverlayMeaningRules(ctx, sqlcgen.ListCollectionItemOverlayMeaningRulesParams{
+		CollectionID: collectionID, EntryID: itemRow.EntryID,
+	})
+	if err != nil {
+		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay meaning rules: %w", err)
+	}
+
+	syns := make([]string, 0, len(synRows))
+	for _, s := range synRows {
+		syns = append(syns, s.Synonym)
+	}
+	readingRules := make([]entryoverlay.ReadingKey, 0, len(rrRows))
+	for _, rr := range rrRows {
+		readingRules = append(readingRules, entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
+	}
+	customReadings := make([]entryoverlay.CustomReading, 0, len(crRows))
+	for _, cr := range crRows {
+		customReadings = append(customReadings, entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary != 0,
+			SortOrder:   int(cr.SortOrder),
+		})
+	}
+	meaningRules := make([]entryoverlay.MeaningRule, 0, len(mrRows))
+	for _, mr := range mrRows {
+		meaningRules = append(meaningRules, entryoverlay.MeaningRule{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
+		})
+	}
+
+	return entryoverlay.ContentOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionMode(itemRow.ReadingSelectionMode),
+		ReadingRules:         readingRules,
+		CustomReadings:       customReadings,
+		MeaningSelectionMode: entryoverlay.SelectionMode(itemRow.MeaningSelectionMode),
+		MeaningRules:         meaningRules,
+		Synonyms:             syns,
+		MeaningMnemonic:      itemRow.MeaningMnemonic,
+		ReadingMnemonic:      itemRow.ReadingMnemonic,
+		Note:                 itemRow.Note,
+	}, nil
+}
+
+func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entryRow sqlcgen.LexiconEntry, locale string) (entryoverlay.CanonicalEntry, error) {
+	kind := entryoverlay.EntryKind(entryRow.Kind)
+	if kind == entryoverlay.EntryKindRadical {
+		trRows, err := q.ListRadicalTranslations(ctx, entryRow.ID)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list radical translations: %w", err)
+		}
+		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(trRows))
+		byLoc := make(map[string]string, len(trRows))
+		for i, tr := range trRows {
+			byLoc[tr.Locale] = tr.Mnemonic
+			if tr.Name == "" {
+				continue
+			}
+			meanings = append(meanings, entryoverlay.CanonicalMeaning{
+				Locale:    tr.Locale,
+				Meaning:   tr.Name,
+				IsPrimary: true,
+				SortOrder: i,
+			})
+		}
+		var meaningMnemonic string
+		for _, loc := range localeFallbackChain(locale) {
+			if mm := byLoc[loc]; mm != "" {
+				meaningMnemonic = mm
+				break
+			}
+		}
+		return entryoverlay.CanonicalEntry{
+			Kind:            kind,
+			Meanings:        meanings,
+			MeaningMnemonic: meaningMnemonic,
+		}, nil
+	}
+
+	rRows, err := q.ListKanjiReadings(ctx, entryRow.ID)
+	if err != nil {
+		return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list kanji readings: %w", err)
+	}
+	readings := make([]entryoverlay.CanonicalReading, 0, len(rRows))
+	for _, r := range rRows {
+		readings = append(readings, entryoverlay.CanonicalReading{
+			ReadingType: entryoverlay.ReadingType(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary != 0,
+			IsJoyo:      r.IsJoyo != 0,
+			SortOrder:   int(r.SortOrder),
+		})
+	}
+
+	mRows, err := q.ListKanjiMeanings(ctx, entryRow.ID)
+	if err != nil {
+		return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list kanji meanings: %w", err)
+	}
+	meanings := make([]entryoverlay.CanonicalMeaning, 0, len(mRows))
+	for _, m := range mRows {
+		meanings = append(meanings, entryoverlay.CanonicalMeaning{
+			Locale:    m.Locale,
+			Meaning:   m.Meaning,
+			IsPrimary: m.IsPrimary != 0,
+			SortOrder: int(m.SortOrder),
+		})
+	}
+
+	trRows, err := q.ListKanjiTranslations(ctx, entryRow.ID)
+	if err != nil {
+		return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list kanji translations: %w", err)
+	}
+	trByLoc := make(map[string]sqlcgen.KanjiTranslation, len(trRows))
+	for _, tr := range trRows {
+		trByLoc[tr.Locale] = tr
+	}
+	var meaningMnemonic, readingMnemonic string
+	for _, loc := range localeFallbackChain(locale) {
+		if tr, ok := trByLoc[loc]; ok {
+			if meaningMnemonic == "" && tr.MeaningMnemonic != "" {
+				meaningMnemonic = tr.MeaningMnemonic
+			}
+			if readingMnemonic == "" && tr.ReadingMnemonic != "" {
+				readingMnemonic = tr.ReadingMnemonic
+			}
+		}
+	}
+
+	return entryoverlay.CanonicalEntry{
+		Kind:            kind,
+		Readings:        readings,
+		Meanings:        meanings,
+		MeaningMnemonic: meaningMnemonic,
+		ReadingMnemonic: readingMnemonic,
+	}, nil
 }
 
 func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs []int64, locale string) (map[int64]LexiconEntrySummary, error) {
@@ -704,19 +1634,37 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 	if err != nil {
 		return nil, fmt.Errorf("collections: batch list lexicon summaries: %w", err)
 	}
+
+	kanjiIDs := make([]int64, 0, len(rows))
+	radicalIDs := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if EntryKind(r.Kind) == EntryKindKanji {
+			kanjiIDs = append(kanjiIDs, r.ID)
+		} else {
+			radicalIDs = append(radicalIDs, r.ID)
+		}
+	}
+
+	meaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
+	if err != nil {
+		return nil, err
+	}
+
+	positionsByID := make(map[int64][]string, len(radicalIDs))
+	if len(radicalIDs) > 0 {
+		posRows, err := q.ListRadicalPositionsByIDs(ctx, radicalIDs)
+		if err != nil {
+			return nil, fmt.Errorf("collections: batch list radical positions: %w", err)
+		}
+		for _, pr := range posRows {
+			positionsByID[pr.RadicalID] = append(positionsByID[pr.RadicalID], pr.Position)
+		}
+	}
+
 	out := make(map[int64]LexiconEntrySummary, len(rows))
 	for _, r := range rows {
 		kind := EntryKind(r.Kind)
-		var character *string
-		var slug *string
-		var displayName string
-		var strokeCount int
-		var jlptLevel *int
-		var joyoGrade *int
-
 		if kind == EntryKindRadical {
-			character = nullStringPtr(r.RadicalCharacter)
-			slug = nullStringPtr(r.RadicalSlug)
 			fallback := r.RadicalSlug.String
 			if fallback == "" {
 				fallback = r.RadicalCharacter.String
@@ -724,32 +1672,122 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			if fallback == "" {
 				fallback = r.RadicalJapaneseName.String
 			}
-			displayName = resolvePairName(locale, r.RadicalNameDe, r.RadicalNameEn, fallback)
+			displayName := resolvePairName(locale, r.RadicalNameDe, r.RadicalNameEn, fallback)
+			var strokeCount int
 			if r.RadicalStrokeCount.Valid {
 				strokeCount = int(r.RadicalStrokeCount.Int64)
 			}
-		} else {
-			character = nullStringPtr(r.KanjiCharacter)
-			deMeaning := sql.NullString{String: r.KanjiPrimaryMeaningDe, Valid: r.KanjiPrimaryMeaningDe != ""}
-			enMeaning := sql.NullString{String: r.KanjiPrimaryMeaningEn, Valid: r.KanjiPrimaryMeaningEn != ""}
-			displayName = resolvePairName(locale, deMeaning, enMeaning, r.KanjiCharacter.String)
-			if r.KanjiStrokeCount.Valid {
-				strokeCount = int(r.KanjiStrokeCount.Int64)
+			positions := positionsByID[r.ID]
+			if positions == nil {
+				positions = make([]string, 0)
 			}
-			jlptLevel = nullIntPtr(r.KanjiJlptLevel)
-			joyoGrade = nullIntPtr(r.KanjiJoyoGrade)
+			out[r.ID] = LexiconEntrySummary{
+				ID:           r.PublicID,
+				Kind:         EntryKindRadical,
+				Character:    nullStringPtr(r.RadicalCharacter),
+				Slug:         nullStringPtr(r.RadicalSlug),
+				DisplayName:  displayName,
+				StrokeCount:  strokeCount,
+				Meanings:     make([]KanjiMeaning, 0),
+				Readings:     make([]KanjiReading, 0),
+				JapaneseName: nullStringPtr(r.RadicalJapaneseName),
+				KangxiNumber: nullIntPtr(r.RadicalKangxiNumber),
+				Positions:    positions,
+			}
+			continue
 		}
 
+		deMeaning := sql.NullString{String: r.KanjiPrimaryMeaningDe, Valid: r.KanjiPrimaryMeaningDe != ""}
+		enMeaning := sql.NullString{String: r.KanjiPrimaryMeaningEn, Valid: r.KanjiPrimaryMeaningEn != ""}
+		displayName := resolvePairName(locale, deMeaning, enMeaning, r.KanjiCharacter.String)
+		var strokeCount int
+		if r.KanjiStrokeCount.Valid {
+			strokeCount = int(r.KanjiStrokeCount.Int64)
+		}
+		meanings := meaningsByID[r.ID]
+		if meanings == nil {
+			meanings = make([]KanjiMeaning, 0)
+		}
+		readings := readingsByID[r.ID]
+		if readings == nil {
+			readings = make([]KanjiReading, 0)
+		}
 		out[r.ID] = LexiconEntrySummary{
 			ID:          r.PublicID,
-			Kind:        kind,
-			Character:   character,
-			Slug:        slug,
+			Kind:        EntryKindKanji,
+			Character:   nullStringPtr(r.KanjiCharacter),
 			DisplayName: displayName,
 			StrokeCount: strokeCount,
-			JLPTLevel:   jlptLevel,
-			JoyoGrade:   joyoGrade,
+			JLPTLevel:   nullIntPtr(r.KanjiJlptLevel),
+			JoyoGrade:   nullIntPtr(r.KanjiJoyoGrade),
+			Meanings:    meanings,
+			Readings:    readings,
+			Positions:   make([]string, 0),
 		}
 	}
 	return out, nil
+}
+
+func loadKanjiMeaningsAndReadingsByID(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	kanjiIDs []int64,
+	locale string,
+) (map[int64][]KanjiMeaning, map[int64][]KanjiReading, error) {
+	meaningsByID := make(map[int64][]KanjiMeaning, len(kanjiIDs))
+	readingsByID := make(map[int64][]KanjiReading, len(kanjiIDs))
+	if len(kanjiIDs) == 0 {
+		return meaningsByID, readingsByID, nil
+	}
+
+	mRows, err := q.ListKanjiMeaningsByKanjiIDs(ctx, kanjiIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("collections: batch list kanji meanings: %w", err)
+	}
+	byIDLocale := make(map[int64]map[string][]KanjiMeaning, len(kanjiIDs))
+	for _, mr := range mRows {
+		byLoc := byIDLocale[mr.KanjiID]
+		if byLoc == nil {
+			byLoc = make(map[string][]KanjiMeaning, 2)
+			byIDLocale[mr.KanjiID] = byLoc
+		}
+		byLoc[mr.Locale] = append(byLoc[mr.Locale], KanjiMeaning{
+			Text:      mr.Meaning,
+			IsPrimary: mr.IsPrimary != 0,
+			SortOrder: int(mr.SortOrder),
+		})
+	}
+	chain := localeFallbackChain(locale)
+	for id, byLoc := range byIDLocale {
+		for _, loc := range chain {
+			if ms := byLoc[loc]; len(ms) > 0 {
+				meaningsByID[id] = ms
+				break
+			}
+		}
+	}
+
+	rRows, err := q.ListKanjiReadingsByKanjiIDs(ctx, kanjiIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("collections: batch list kanji readings: %w", err)
+	}
+	for _, rr := range rRows {
+		readingsByID[rr.KanjiID] = append(readingsByID[rr.KanjiID], KanjiReading{
+			Type:      rr.ReadingType,
+			Reading:   rr.Reading,
+			Okurigana: rr.Okurigana,
+			IsPrimary: rr.IsPrimary != 0,
+			IsJoyo:    rr.IsJoyo != 0,
+			SortOrder: int(rr.SortOrder),
+		})
+	}
+
+	return meaningsByID, readingsByID, nil
+}
+
+func localeFallbackChain(locale string) []string {
+	if locale == "de" {
+		return []string{"de", "en"}
+	}
+	return []string{"en"}
 }

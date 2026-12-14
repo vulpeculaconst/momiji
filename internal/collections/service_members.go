@@ -25,15 +25,15 @@ func (s *Service) ListMembers(ctx context.Context, actor authz.Principal, collec
 	}
 
 	rq := s.db.ReadQueries()
-	target, _, access, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.CanManageCollectionMembers(actor, access); err != nil {
+	if err := authz.CanManageCollectionMembers(actor, res.access); err != nil {
 		return nil, err
 	}
 
-	rows, err := rq.ListCollectionMembers(ctx, target.ID)
+	rows, err := rq.ListCollectionMembers(ctx, res.target.ID)
 	if err != nil {
 		return nil, fmt.Errorf("collections: list members: %w", err)
 	}
@@ -62,11 +62,12 @@ func (s *Service) AddMember(ctx context.Context, actor authz.Principal, collecti
 
 	var out CollectionMember
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanManageCollectionMembers(actor, access); err != nil {
+		target := res.target
+		if err := authz.CanManageCollectionMembers(actor, res.access); err != nil {
 			return err
 		}
 
@@ -179,11 +180,12 @@ func (s *Service) PatchMemberRole(ctx context.Context, actor authz.Principal, co
 
 	var out CollectionMember
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
-		if err := authz.CanManageCollectionMembers(actor, access); err != nil {
+		target := res.target
+		if err := authz.CanManageCollectionMembers(actor, res.access); err != nil {
 			return err
 		}
 
@@ -263,10 +265,12 @@ func (s *Service) RemoveMember(ctx context.Context, actor authz.Principal, colle
 	}
 
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		target, _, access, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
 		}
+		target := res.target
+		access := res.access
 
 		if !actor.IsSystem && actor.PublicID != "" && userPublicID == actor.PublicID {
 			if err := authz.CanLeaveCollection(actor, access); err != nil {

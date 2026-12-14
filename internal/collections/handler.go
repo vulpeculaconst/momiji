@@ -92,7 +92,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodPost,
 		Path:          "",
 		Summary:       "Create collection",
-		Description:   "Creates a new root deck or course owned by the authenticated user.",
+		Description:   "Creates a new root collection or, when parentId is supplied, a child collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusCreated,
 		Security:      sec,
@@ -104,7 +104,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodGet,
 		Path:          "/{collectionId}",
 		Summary:       "Get collection detail",
-		Description:   "Returns details for a deck, course, or child course unit.",
+		Description:   "Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -115,8 +115,8 @@ func (h *Handler) Register(api huma.API) {
 		OperationID:   "patchCollection",
 		Method:        http.MethodPatch,
 		Path:          "/{collectionId}",
-		Summary:       "Update collection or unit",
-		Description:   "Partially updates metadata, visibility (root only), or position (child unit only).",
+		Summary:       "Update collection",
+		Description:   "Partially updates metadata, visibility (root only), position (child only), or settings overrides.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -127,8 +127,8 @@ func (h *Handler) Register(api huma.API) {
 		OperationID:   "deleteCollection",
 		Method:        http.MethodDelete,
 		Path:          "/{collectionId}",
-		Summary:       "Delete collection or unit",
-		Description:   "Deletes a root collection (cascading units/items/members/subscriptions) or a child unit.",
+		Summary:       "Delete collection",
+		Description:   "Deletes a collection and cascades its descendant subtree, items, overlays, members, and subscriptions.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusNoContent,
 		Security:      sec,
@@ -136,35 +136,59 @@ func (h *Handler) Register(api huma.API) {
 	}, h.deleteCollection)
 
 	huma.Register(grp, huma.Operation{
-		OperationID:   "createCourseUnit",
+		OperationID:   "createChildCollection",
 		Method:        http.MethodPost,
-		Path:          "/{courseId}/units",
-		Summary:       "Create course unit",
-		Description:   "Appends a new ordered unit deck inside a root course.",
+		Path:          "/{collectionId}/children",
+		Summary:       "Create child collection",
+		Description:   "Appends a new ordered child collection under the target collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusCreated,
 		Security:      sec,
 		Errors:        writeErrors,
-	}, h.createCourseUnit)
+	}, h.createChildCollection)
 
 	huma.Register(grp, huma.Operation{
-		OperationID:   "reorderCourseUnits",
-		Method:        http.MethodPut,
-		Path:          "/{courseId}/units/order",
-		Summary:       "Reorder course units",
-		Description:   "Atomically reorders all units of a course to match the supplied permutation.",
+		OperationID:   "attachChildCollection",
+		Method:        http.MethodPost,
+		Path:          "/{collectionId}/children/attach",
+		Summary:       "Attach child collection",
+		Description:   "Moves or clones an existing collection subtree as a child of the target collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
 		Errors:        writeErrors,
-	}, h.reorderCourseUnits)
+	}, h.attachChildCollection)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "reorderChildCollections",
+		Method:        http.MethodPut,
+		Path:          "/{collectionId}/children/order",
+		Summary:       "Reorder child collections",
+		Description:   "Atomically reorders all direct children of a collection to match the supplied permutation.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.reorderChildCollections)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "patchCollectionPreferences",
+		Method:        http.MethodPatch,
+		Path:          "/{collectionId}/preferences",
+		Summary:       "Update collection preferences",
+		Description:   "Updates the caller's personal overlay preference for a viewable collection.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.patchCollectionPreferences)
 
 	huma.Register(grp, huma.Operation{
 		OperationID:   "listCollectionItems",
 		Method:        http.MethodGet,
 		Path:          "/{collectionId}/items",
 		Summary:       "List collection items",
-		Description:   "Returns a filtered, cursor-paginated page of items inside a deck or course unit.",
+		Description:   "Returns a filtered, cursor-paginated page of enriched items inside a collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -175,8 +199,8 @@ func (h *Handler) Register(api huma.API) {
 		OperationID:   "addCollectionItems",
 		Method:        http.MethodPost,
 		Path:          "/{collectionId}/items",
-		Summary:       "Add items to deck or unit",
-		Description:   "Batch-adds entries with optional direct or recursive component pre-insertion and earlier-unit deduplication.",
+		Summary:       "Add items to collection",
+		Description:   "Batch-adds entries using effectiveSettings defaults with optional component expansion overrides and pre-order tree deduplication.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -184,11 +208,35 @@ func (h *Handler) Register(api huma.API) {
 	}, h.addCollectionItems)
 
 	huma.Register(grp, huma.Operation{
+		OperationID:   "checkCollectionItemPresence",
+		Method:        http.MethodPost,
+		Path:          "/{collectionId}/items/presence",
+		Summary:       "Check item presence in deck and earlier tree",
+		Description:   "Batch-checks up to 500 entry IDs for presence in the target collection and coverage by earlier tree collections.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        readErrors,
+	}, h.checkCollectionItemPresence)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "reorderCollectionItems",
+		Method:        http.MethodPut,
+		Path:          "/{collectionId}/items/order",
+		Summary:       "Reorder collection items",
+		Description:   "Atomically reorders all items in a collection to match the supplied permutation.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.reorderCollectionItems)
+
+	huma.Register(grp, huma.Operation{
 		OperationID:   "patchCollectionItem",
 		Method:        http.MethodPatch,
 		Path:          "/{collectionId}/items/{entryId}",
 		Summary:       "Update collection item",
-		Description:   "Updates the shared note and/or position of an item in a deck or course unit.",
+		Description:   "Updates the shared note and/or position of an item in a collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -200,7 +248,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodDelete,
 		Path:          "/{collectionId}/items/{entryId}",
 		Summary:       "Remove collection item",
-		Description:   "Removes an entry from a deck or course unit and compacts item positions.",
+		Description:   "Removes an entry from a collection and compacts item positions.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusNoContent,
 		Security:      sec,
@@ -208,23 +256,47 @@ func (h *Handler) Register(api huma.API) {
 	}, h.removeCollectionItem)
 
 	huma.Register(grp, huma.Operation{
-		OperationID:   "reorderCollectionItems",
-		Method:        http.MethodPut,
-		Path:          "/{collectionId}/items/order",
-		Summary:       "Reorder collection items",
-		Description:   "Atomically reorders all items in a deck or course unit to match the supplied permutation.",
+		OperationID:   "moveCollectionItem",
+		Method:        http.MethodPost,
+		Path:          "/{collectionId}/items/{entryId}/move",
+		Summary:       "Move collection item",
+		Description:   "Atomically moves a collection item and its deck-item overlay to another editable collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
 		Errors:        writeErrors,
-	}, h.reorderCollectionItems)
+	}, h.moveCollectionItem)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "putCollectionItemOverlay",
+		Method:        http.MethodPut,
+		Path:          "/{collectionId}/items/{entryId}/overlay",
+		Summary:       "Replace deck-item overlay",
+		Description:   "Validates and replaces the deck-item overlay for an entry in a collection.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.putCollectionItemOverlay)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "getCollectionItemEffective",
+		Method:        http.MethodGet,
+		Path:          "/{collectionId}/items/{entryId}/effective",
+		Summary:       "Get effective resolved collection item",
+		Description:   "Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        readErrors,
+	}, h.getCollectionItemEffective)
 
 	huma.Register(grp, huma.Operation{
 		OperationID:   "cloneCollection",
 		Method:        http.MethodPost,
 		Path:          "/{collectionId}/clone",
-		Summary:       "Clone collection or unit",
-		Description:   "Deep-clones a deck, course, or single child unit into a new private root collection.",
+		Summary:       "Clone collection subtree",
+		Description:   "Deep-clones a collection subtree (items and item overlays) into a new private root collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusCreated,
 		Security:      sec,
@@ -305,20 +377,14 @@ func (h *Handler) Register(api huma.API) {
 }
 
 func (h *Handler) listCollections(ctx context.Context, input *ListCollectionsInput) (*ListCollectionsOutput, error) {
-	var kindPtr *authz.CollectionKind
-	if input.Kind != "" {
-		k := authz.CollectionKind(input.Kind)
-		kindPtr = &k
-	}
 	res, err := h.service.List(ctx, authz.PrincipalFromContext(ctx), ListFilter{
-		Scope:           ListScope(input.Scope),
-		Kind:            kindPtr,
-		Query:           input.Query,
-		ContainsEntryID: input.ContainsEntryID,
-		EditableOnly:    input.EditableOnly,
-		IncludeUnits:    input.IncludeUnits,
-		Cursor:          input.Cursor,
-		Limit:           input.Limit,
+		Scope:            ListScope(input.Scope),
+		Query:            input.Query,
+		ContainsEntryID:  input.ContainsEntryID,
+		ExcludeSubtreeOf: input.ExcludeSubtreeOf,
+		EditableOnly:     input.EditableOnly,
+		Cursor:           input.Cursor,
+		Limit:            input.Limit,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "listCollections", err)
@@ -342,10 +408,11 @@ func (h *Handler) createCollection(ctx context.Context, input *CreateCollectionI
 		return nil, err
 	}
 	created, err := h.service.Create(ctx, actor, CreateInput{
-		Kind:        authz.CollectionKind(input.Body.Kind),
+		ParentID:    input.Body.ParentID,
 		Title:       input.Body.Title,
 		Description: input.Body.Description,
 		Visibility:  authz.CollectionVisibility(input.Body.Visibility),
+		Settings:    toCreateSettingsInput(input.Body.Settings),
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "createCollection", err)
@@ -384,6 +451,7 @@ func (h *Handler) patchCollection(ctx context.Context, input *PatchCollectionInp
 		HasPosition:     input.Body.Position.Set,
 		PositionNull:    input.Body.Position.Null,
 		Position:        input.Body.Position.Value,
+		Settings:        toPatchSettingsInput(input.Body.Settings),
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "patchCollection", err)
@@ -404,35 +472,71 @@ func (h *Handler) deleteCollection(ctx context.Context, input *DeleteCollectionI
 	return &DeleteCollectionOutput{}, nil
 }
 
-func (h *Handler) createCourseUnit(ctx context.Context, input *CreateCourseUnitInput) (*CreateCourseUnitOutput, error) {
+func (h *Handler) createChildCollection(ctx context.Context, input *CreateChildCollectionInput) (*CreateChildCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.authorizeAndRateLimitWrite(ctx, "createCourseUnit", actor); err != nil {
+	if err := h.authorizeAndRateLimitWrite(ctx, "createChildCollection", actor); err != nil {
 		return nil, err
 	}
-	created, err := h.service.CreateUnit(ctx, actor, input.CourseID, CreateUnitInput{
+	created, err := h.service.CreateChild(ctx, actor, input.CollectionID, CreateChildInput{
 		Title:       input.Body.Title,
 		Description: input.Body.Description,
+		Settings:    toCreateSettingsInput(input.Body.Settings),
 	})
 	if err != nil {
-		return nil, h.mapError(ctx, "createCourseUnit", err)
+		return nil, h.mapError(ctx, "createChildCollection", err)
 	}
-	return &CreateCourseUnitOutput{
+	return &CreateChildCollectionOutput{
 		Location: fmt.Sprintf("/api/v1/collections/%s", created.ID),
 		Body:     toCollectionDetailDTO(created),
 	}, nil
 }
 
-func (h *Handler) reorderCourseUnits(ctx context.Context, input *ReorderCourseUnitsInput) (*ReorderOutput, error) {
+func (h *Handler) attachChildCollection(ctx context.Context, input *AttachChildCollectionInput) (*AttachChildCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
-	if err := h.authorizeAndRateLimitWrite(ctx, "reorderCourseUnits", actor); err != nil {
+	if err := h.authorizeAndRateLimitWrite(ctx, "attachChildCollection", actor); err != nil {
 		return nil, err
 	}
-	total, err := h.service.ReorderUnits(ctx, actor, input.CourseID, input.Body.UnitIDs)
+	attached, err := h.service.AttachChild(ctx, actor, input.CollectionID, AttachChildInput{
+		SourceCollectionID: input.Body.SourceCollectionID,
+		Mode:               AttachMode(input.Body.Mode),
+	})
 	if err != nil {
-		return nil, h.mapError(ctx, "reorderCourseUnits", err)
+		return nil, h.mapError(ctx, "attachChildCollection", err)
+	}
+	return &AttachChildCollectionOutput{
+		Body: toCollectionDetailDTO(attached),
+	}, nil
+}
+
+func (h *Handler) reorderChildCollections(ctx context.Context, input *ReorderChildCollectionsInput) (*ReorderOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := h.authorizeAndRateLimitWrite(ctx, "reorderChildCollections", actor); err != nil {
+		return nil, err
+	}
+	total, err := h.service.ReorderChildren(ctx, actor, input.CollectionID, input.Body.ChildIDs)
+	if err != nil {
+		return nil, h.mapError(ctx, "reorderChildCollections", err)
 	}
 	return &ReorderOutput{
 		Body: ReorderResultDTO{Total: total},
+	}, nil
+}
+
+func (h *Handler) patchCollectionPreferences(ctx context.Context, input *PatchCollectionPreferencesInput) (*CollectionPreferencesOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionPreferences", actor); err != nil {
+		return nil, err
+	}
+	pref, err := h.service.PatchPreferences(ctx, actor, input.CollectionID, input.Body.ApplyPersonalOverlays)
+	if err != nil {
+		return nil, h.mapError(ctx, "patchCollectionPreferences", err)
+	}
+	return &CollectionPreferencesOutput{
+		Body: CollectionPreferencesDTO{
+			CollectionID:          pref.CollectionID,
+			ApplyPersonalOverlays: pref.ApplyPersonalOverlays,
+			UpdatedAt:             pref.UpdatedAt.UTC(),
+		},
 	}, nil
 }
 
@@ -470,25 +574,68 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 	if err := h.authorizeAndRateLimitWrite(ctx, "addCollectionItems", actor); err != nil {
 		return nil, err
 	}
-	skipEarlier := true
-	if input.Body.SkipEarlierUnits != nil {
-		skipEarlier = *input.Body.SkipEarlierUnits
+	var reqInclude *IncludeComponentsMode
+	if input.Body.IncludeComponents != nil {
+		m := IncludeComponentsMode(*input.Body.IncludeComponents)
+		reqInclude = &m
 	}
 	entries := make([]AddItemEntryInput, 0, len(input.Body.Entries))
 	for _, e := range input.Body.Entries {
-		entries = append(entries, AddItemEntryInput(e))
+		var entryInc *IncludeComponentsMode
+		if e.IncludeComponents != nil {
+			m := IncludeComponentsMode(*e.IncludeComponents)
+			entryInc = &m
+		}
+		entries = append(entries, AddItemEntryInput{
+			EntryID:           e.EntryID,
+			Note:              e.Note,
+			IncludeComponents: entryInc,
+		})
 	}
 	res, err := h.service.AddItems(ctx, actor, input.CollectionID, AddItemsInput{
 		Locale:            input.Locale,
 		Entries:           entries,
-		IncludeComponents: IncludeComponentsMode(input.Body.IncludeComponents),
-		SkipEarlierUnits:  skipEarlier,
+		IncludeComponents: reqInclude,
+		SkipEarlierItems:  input.Body.SkipEarlierItems,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "addCollectionItems", err)
 	}
 	return &AddCollectionItemsOutput{
 		Body: toAddCollectionItemsResultDTO(res),
+	}, nil
+}
+
+func (h *Handler) checkCollectionItemPresence(ctx context.Context, input *CheckCollectionItemPresenceInput) (*CheckCollectionItemPresenceOutput, error) {
+	res, err := h.service.CheckItemPresence(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, input.Body.EntryIDs)
+	if err != nil {
+		return nil, h.mapError(ctx, "checkCollectionItemPresence", err)
+	}
+	present := make([]string, 0, len(res.PresentIDs))
+	present = append(present, res.PresentIDs...)
+	covered := make(map[string]CollectionNavRefDTO, len(res.CoveredByEarlier))
+	for id, ref := range res.CoveredByEarlier {
+		covered[id] = toCollectionNavRefDTO(ref)
+	}
+	return &CheckCollectionItemPresenceOutput{
+		Body: CollectionItemPresenceDTO{
+			PresentIDs:       present,
+			CoveredByEarlier: covered,
+		},
+	}, nil
+}
+
+func (h *Handler) moveCollectionItem(ctx context.Context, input *MoveCollectionItemInput) (*MoveCollectionItemOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := h.authorizeAndRateLimitWrite(ctx, "moveCollectionItem", actor); err != nil {
+		return nil, err
+	}
+	moved, err := h.service.MoveItem(ctx, actor, input.CollectionID, input.EntryID, input.Body.TargetCollectionID, input.Locale)
+	if err != nil {
+		return nil, h.mapError(ctx, "moveCollectionItem", err)
+	}
+	return &MoveCollectionItemOutput{
+		Body: toCollectionItemDTO(moved),
 	}, nil
 }
 
@@ -511,6 +658,30 @@ func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectio
 	}
 	return &PatchCollectionItemOutput{
 		Body: toCollectionItemDTO(updated),
+	}, nil
+}
+
+func (h *Handler) putCollectionItemOverlay(ctx context.Context, input *PutCollectionItemOverlayInput) (*PutCollectionItemOverlayOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := h.authorizeAndRateLimitWrite(ctx, "putCollectionItemOverlay", actor); err != nil {
+		return nil, err
+	}
+	updated, err := h.service.PutItemOverlay(ctx, actor, input.CollectionID, input.EntryID, toDomainContentOverlay(input.Body))
+	if err != nil {
+		return nil, h.mapError(ctx, "putCollectionItemOverlay", err)
+	}
+	return &PutCollectionItemOverlayOutput{
+		Body: toContentOverlayDTO(updated),
+	}, nil
+}
+
+func (h *Handler) getCollectionItemEffective(ctx context.Context, input *GetCollectionItemEffectiveInput) (*GetCollectionItemEffectiveOutput, error) {
+	res, err := h.service.GetItemEffective(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, input.EntryID, input.Locale)
+	if err != nil {
+		return nil, h.mapError(ctx, "getCollectionItemEffective", err)
+	}
+	return &GetCollectionItemEffectiveOutput{
+		Body: toEffectiveCollectionItemDTO(res),
 	}, nil
 }
 
@@ -739,6 +910,8 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.New(http.StatusBadRequest, "pagination.invalid_cursor", "Invalid pagination cursor.")
 	case errors.Is(err, ErrItemNotFound):
 		apiErr = apierr.New(http.StatusNotFound, "collection.item.not_found", "Collection item not found.")
+	case errors.Is(err, ErrItemAlreadyPresent):
+		apiErr = apierr.New(http.StatusConflict, "collection.item.already_present", "Item is already present in the target collection.")
 	case errors.Is(err, ErrMemberNotFound):
 		apiErr = apierr.New(http.StatusNotFound, "collection.member.not_found", "Collection member not found.")
 	case errors.Is(err, ErrSubscriptionNotFound):
@@ -749,39 +922,34 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.New(http.StatusConflict, "collection.member.already_exists", "User is already a member of this collection.")
 	case errors.Is(err, ErrCollectionLimitReached):
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.limit_reached", "Maximum number of owned collections reached.")
-	case errors.Is(err, ErrUnitsCourseOnly):
-		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.units.course_only", "Units can only be managed on a root course.")
-	case errors.Is(err, ErrUnitsLimitReached):
-		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.units.limit_reached", "Maximum number of units per course reached.")
-	case errors.Is(err, ErrItemsDeckOnly):
-		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.items.deck_only", "Items can only belong to a deck or course unit.")
+	case errors.Is(err, ErrChildrenLimitReached):
+		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.children.limit_reached", "Maximum number of child collections reached.")
+	case errors.Is(err, ErrMaxDepthExceeded):
+		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.tree.max_depth_exceeded", "Maximum collection tree depth exceeded.")
+	case errors.Is(err, ErrCycleDetected):
+		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.tree.cycle_detected", "Cannot attach a collection under itself or its descendant.")
+	case errors.Is(err, ErrMoveRequiresSameOwner):
+		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.tree.different_owner", "Moving a collection requires the same owner.")
 	case errors.Is(err, ErrItemsLimitReached):
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.items.limit_reached", "Maximum number of items in collection reached.")
-	case errors.Is(err, ErrCourseItemsLimitReached):
-		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.course.items_limit_reached", "Maximum total number of items in course reached.")
 	case errors.Is(err, ErrExpansionLimitExceeded):
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.items.expansion_limit_exceeded", "Component expansion exceeded the per-request limit.")
 	case errors.Is(err, ErrMembersLimitReached):
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.members.limit_reached", "Maximum number of members reached.")
-	case errors.Is(err, ErrPositionUnitOnly):
+	case errors.Is(err, ErrPositionChildOnly):
 		apiErr = apierr.Validation(apierr.ValidationIssue{
 			Field: "position",
-			Code:  "collection.position.unit_only",
+			Code:  "collection.position.child_only",
 		})
-	case errors.Is(err, ErrUnitsReorderMismatch):
+	case errors.Is(err, ErrChildrenReorderMismatch):
 		apiErr = apierr.Validation(apierr.ValidationIssue{
-			Field: "unitIds",
-			Code:  "collection.units.reorder_mismatch",
+			Field: "childIds",
+			Code:  "collection.children.reorder_mismatch",
 		})
 	case errors.Is(err, ErrReorderMismatch):
 		apiErr = apierr.Validation(apierr.ValidationIssue{
 			Field: "entryIds",
 			Code:  "collection.reorder.mismatch",
-		})
-	case errors.Is(err, ErrUnitPositionInvalid):
-		apiErr = apierr.Validation(apierr.ValidationIssue{
-			Field: "position",
-			Code:  "collection.unit.position_invalid",
 		})
 	case errors.Is(err, ErrItemPositionInvalid):
 		apiErr = apierr.Validation(apierr.ValidationIssue{

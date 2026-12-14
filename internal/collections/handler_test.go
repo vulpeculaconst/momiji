@@ -16,6 +16,8 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/collections"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
 
@@ -82,7 +84,8 @@ func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter b
 		limiter = rl
 	}
 
-	svc := collections.NewService(database, logger)
+	overlaySvc := overlays.NewService(database, logger)
+	svc := collections.NewService(database, overlaySvc, logger)
 	h := collections.NewHandler(svc, limiter, logger)
 
 	authMap := tokenAuth{
@@ -106,15 +109,16 @@ func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter b
 	}
 
 	return srv, &testFixture{
-		database: database,
-		svc:      svc,
-		owner:    owner,
-		editor:   editor,
-		viewer:   viewer,
-		stranger: stranger,
-		curator:  curator,
-		admin:    admin,
-		disabled: disabled,
+		database:   database,
+		overlaySvc: overlaySvc,
+		svc:        svc,
+		owner:      owner,
+		editor:     editor,
+		viewer:     viewer,
+		stranger:   stranger,
+		curator:    curator,
+		admin:      admin,
+		disabled:   disabled,
 	}
 }
 
@@ -157,10 +161,16 @@ func TestOpenAPIExportNilSafe(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/collections:",
 		"/api/v1/collections/{collectionId}:",
-		"/api/v1/collections/{courseId}/units:",
-		"/api/v1/collections/{courseId}/units/order:",
+		"/api/v1/collections/{collectionId}/children:",
+		"/api/v1/collections/{collectionId}/children/attach:",
+		"/api/v1/collections/{collectionId}/children/order:",
+		"/api/v1/collections/{collectionId}/preferences:",
 		"/api/v1/collections/{collectionId}/items:",
+		"/api/v1/collections/{collectionId}/items/presence:",
 		"/api/v1/collections/{collectionId}/items/{entryId}:",
+		"/api/v1/collections/{collectionId}/items/{entryId}/move:",
+		"/api/v1/collections/{collectionId}/items/{entryId}/overlay:",
+		"/api/v1/collections/{collectionId}/items/{entryId}/effective:",
 		"/api/v1/collections/{collectionId}/items/order:",
 		"/api/v1/collections/{collectionId}/clone:",
 		"/api/v1/collections/{collectionId}/subscription:",
@@ -175,11 +185,12 @@ func TestOpenAPIExportNilSafe(t *testing.T) {
 
 func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	var logBuf bytes.Buffer
-	srv, fx := newHTTPTestEnv(t, &logBuf)
+	srv, fx := newHTTPTestEnvWithLimiter(t, &logBuf, false)
 
 	_, radPub := seedRadical(t, fx.database, "tree", "木", "tree")
 	radRow, _ := fx.database.ReadQueries().GetLexiconEntryByPublicID(t.Context(), radPub)
-	_, kanjiPub := seedKanji(t, fx.database, "林", "woods", &radRow.ID)
+	kanjiID, kanjiPub := seedKanji(t, fx.database, "林", "woods", &radRow.ID)
+	seedKanjiReading(t, fx.database, kanjiID, "on", "リン", "", true, true, 0)
 
 	// 1. Unauthenticated -> 401; MustChangePassword -> 403 auth.password_change_required.
 	if rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections", "", "", ""); rec.Code != http.StatusUnauthorized {
@@ -189,47 +200,63 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 		t.Fatalf("mustChangePassword GET /collections = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. Create course (201 + Location) & unit (201 + Location).
-	createCourseRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{
-		"kind":"course",
-		"title":"Sensitive Secret Course Title",
-		"description":"Private Secret Description"
+	// 2. Create root deck with settings (201 + Location) & child deck (201 + Location).
+	createRootRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{
+		"title":"Sensitive Secret Deck Title",
+		"description":"Private Secret Description",
+		"settings":{
+			"defaultIncludeComponents":"direct",
+			"defaultSkipEarlierItems":true,
+			"learnerOverlayPolicy":{"allowMnemonics":false}
+		}
 	}`, "owner-tok", "")
-	if createCourseRec.Code != http.StatusCreated {
-		t.Fatalf("POST /collections = %d %s", createCourseRec.Code, createCourseRec.Body.String())
+	if createRootRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", createRootRec.Code, createRootRec.Body.String())
 	}
-	var courseDTO collections.CollectionDetailDTO
-	if err := json.Unmarshal(createCourseRec.Body.Bytes(), &courseDTO); err != nil {
-		t.Fatalf("unmarshal course: %v", err)
+	var rootDTO collections.CollectionDetailDTO
+	if err := json.Unmarshal(createRootRec.Body.Bytes(), &rootDTO); err != nil {
+		t.Fatalf("unmarshal root: %v", err)
 	}
-	if gotLoc := createCourseRec.Header().Get("Location"); gotLoc != "/api/v1/collections/"+courseDTO.ID {
-		t.Fatalf("Location = %q, want /api/v1/collections/%s", gotLoc, courseDTO.ID)
+	if gotLoc := createRootRec.Header().Get("Location"); gotLoc != "/api/v1/collections/"+rootDTO.ID {
+		t.Fatalf("Location = %q, want /api/v1/collections/%s", gotLoc, rootDTO.ID)
+	}
+	if rootDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || !rootDTO.EffectiveSettings.DefaultSkipEarlierItems || rootDTO.EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+		t.Fatalf("unexpected effectiveSettings on root: %+v", rootDTO.EffectiveSettings)
 	}
 
-	createUnitRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+courseDTO.ID+"/units", `{
-		"title":"Unit 01 Secret"
+	createChildRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+rootDTO.ID+"/children", `{
+		"title":"Child 01 Secret"
 	}`, "owner-tok", "")
-	if createUnitRec.Code != http.StatusCreated {
-		t.Fatalf("POST /units = %d %s", createUnitRec.Code, createUnitRec.Body.String())
+	if createChildRec.Code != http.StatusCreated {
+		t.Fatalf("POST /children = %d %s", createChildRec.Code, createChildRec.Body.String())
 	}
-	var unitDTO collections.CollectionDetailDTO
-	_ = json.Unmarshal(createUnitRec.Body.Bytes(), &unitDTO)
+	var childDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(createChildRec.Body.Bytes(), &childDTO)
+	if childDTO.ParentID == nil || *childDTO.ParentID != rootDTO.ID || childDTO.Depth != 1 || len(childDTO.Ancestors) != 1 {
+		t.Fatalf("unexpected child tree metadata: %+v", childDTO)
+	}
+	if childDTO.Settings.DefaultIncludeComponents != nil || childDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || childDTO.EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+		t.Fatalf("expected child to inherit effectiveSettings with nil overrides: %+v / %+v", childDTO.Settings, childDTO.EffectiveSettings)
+	}
 
-	// 3. Patch visibility on child unit -> 422 collection.root_only_operation; position on root -> 422 collection.position.unit_only.
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+unitDTO.ID, `{"visibility":"private"}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "collection.root_only_operation") {
-		t.Fatalf("PATCH unit visibility = %d %s", rec.Code, rec.Body.String())
+	// 3. Patch visibility on child -> 422 collection.root_only_operation; position on root -> 422 collection.position.child_only.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID, `{"visibility":"private"}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "collection.root_only_operation") {
+		t.Fatalf("PATCH child visibility = %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+courseDTO.ID, `{"position":0}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "collection.position.unit_only") {
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"position":0}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "collection.position.child_only") {
 		t.Fatalf("PATCH root position = %d %s", rec.Code, rec.Body.String())
 	}
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"defaultIncludeComponents":null}}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("PATCH root setting null = %d %s, want 422", rec.Code, rec.Body.String())
+	}
 
-	// Stranger gets 404 concealment on private course & unit.
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+unitDTO.ID, `{"visibility":"private"}`, "stranger-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
-		t.Fatalf("stranger PATCH private unit = %d %s", rec.Code, rec.Body.String())
+	// Stranger gets 404 concealment on private root & child.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID, `{"visibility":"private"}`, "stranger-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
+		t.Fatalf("stranger PATCH private child = %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 4. Add items with includeComponents=recursive.
-	addItemsRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+unitDTO.ID+"/items", fmt.Sprintf(`{
+	addItemsRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items", fmt.Sprintf(`{
 		"entries":[{"entryId":%q,"note":"Sensitive Item Note"}],
 		"includeComponents":"recursive"
 	}`, kanjiPub), "owner-tok", "")
@@ -242,29 +269,104 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 		t.Fatalf("unexpected recursive add result: %+v", addOut)
 	}
 
-	// 5. List collections with includeUnits=true & containsEntryId.
-	listRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections?scope=mine&includeUnits=true&containsEntryId="+radPub, "", "owner-tok", "")
+	// 5. Presence check on child deck.
+	presRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items/presence", fmt.Sprintf(`{"entryIds":[%q,%q]}`, radPub, kanjiPub), "owner-tok", "")
+	if presRec.Code != http.StatusOK {
+		t.Fatalf("POST /items/presence = %d %s", presRec.Code, presRec.Body.String())
+	}
+	var presOut collections.CollectionItemPresenceDTO
+	_ = json.Unmarshal(presRec.Body.Bytes(), &presOut)
+	if len(presOut.PresentIDs) != 2 {
+		t.Fatalf("expected 2 presentIds, got %+v", presOut)
+	}
+
+	// 6. Overlay CRUD + Effective view + Preferences.
+	putOverlayRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/overlay", `{
+		"readingSelectionMode":"all_except_hidden",
+		"customReadings":[{"readingType":"kun","reading":"はやし","okurigana":"","isPrimary":true,"sortOrder":0}],
+		"synonyms":["forest"],
+		"meaningMnemonic":"Deck Sensitive Mnemonic",
+		"note":"Deck Sensitive Overlay Note"
+	}`, "owner-tok", "")
+	if putOverlayRec.Code != http.StatusOK {
+		t.Fatalf("PUT /items/{entryId}/overlay = %d %s", putOverlayRec.Code, putOverlayRec.Body.String())
+	}
+	if _, err := fx.overlaySvc.Put(t.Context(), fx.owner.principal, kanjiPub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			MeaningMnemonic: "Personal Secret Mnemonic",
+			Note:            "Personal Secret Note",
+		},
+	}); err != nil {
+		t.Fatalf("seed personal overlay: %v", err)
+	}
+	effRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/effective?locale=en", "", "owner-tok", "")
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective = %d %s", effRec.Code, effRec.Body.String())
+	}
+	var effOut collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effRec.Body.Bytes(), &effOut)
+	if effOut.MeaningMnemonic != "Deck Sensitive Mnemonic" || len(effOut.LockedCategories) != 1 || effOut.LockedCategories[0] != "mnemonics" || effOut.LockedByDeckTitle != "Sensitive Secret Deck Title" {
+		t.Fatalf("unexpected effective view with locked mnemonics: %+v", effOut)
+	}
+	prefRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":false}`, "owner-tok", "")
+	if prefRec.Code != http.StatusOK {
+		t.Fatalf("PATCH /preferences = %d %s", prefRec.Code, prefRec.Body.String())
+	}
+
+	// 7. Item move + 409 duplicate + 404 concealment for uneditable/unviewable target.
+	destRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Destination Deck"}`, "owner-tok", "")
+	if destRec.Code != http.StatusCreated {
+		t.Fatalf("create dest deck = %d", destRec.Code)
+	}
+	var destDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(destRec.Body.Bytes(), &destDTO)
+
+	strangerRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"Stranger Private Deck"}`, "stranger-tok", "")
+	var strangerDTO collections.CollectionDetailDTO
+	_ = json.Unmarshal(strangerRec.Body.Bytes(), &strangerDTO)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items/"+radPub+"/move", fmt.Sprintf(`{"targetCollectionId":%q}`, strangerDTO.ID), "owner-tok", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("move to unviewable target = %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	moveRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items/"+radPub+"/move", fmt.Sprintf(`{"targetCollectionId":%q}`, destDTO.ID), "owner-tok", "")
+	if moveRec.Code != http.StatusOK {
+		t.Fatalf("POST /items/{entryId}/move = %d %s", moveRec.Code, moveRec.Body.String())
+	}
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/move", fmt.Sprintf(`{"targetCollectionId":%q}`, childDTO.ID), "owner-tok", ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "collection.item.already_present") {
+		t.Fatalf("move onto self = %d %s, want 409", rec.Code, rec.Body.String())
+	}
+
+	// 8. List collections with containsEntryId & excludeSubtreeOf.
+	listRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections?scope=mine&containsEntryId="+radPub+"&excludeSubtreeOf="+rootDTO.ID, "", "owner-tok", "")
 	if listRec.Code != http.StatusOK {
 		t.Fatalf("GET /collections = %d %s", listRec.Code, listRec.Body.String())
 	}
 	var listOut collections.CollectionListDTO
 	_ = json.Unmarshal(listRec.Body.Bytes(), &listOut)
-	if listOut.Total != 1 || len(listOut.Items[0].Units) != 1 || listOut.Items[0].Units[0].ContainsEntry == nil || !*listOut.Items[0].Units[0].ContainsEntry {
-		t.Fatalf("unexpected list output: %+v", listOut)
+	if listOut.Total != 1 || listOut.Items[0].ID != destDTO.ID || listOut.Items[0].ContainsEntry == nil || !*listOut.Items[0].ContainsEntry {
+		t.Fatalf("unexpected filtered list output: %+v", listOut)
 	}
 
-	// 6. Add member by username (201), verify logs contain ZERO PII (no username, title, description, or note).
-	addMemRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+courseDTO.ID+"/members", `{"username":"kenji","role":"editor"}`, "owner-tok", "198.51.100.5:1234")
+	// 9. Attach destDTO under rootDTO (move mode).
+	attachRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+rootDTO.ID+"/children/attach", fmt.Sprintf(`{"sourceCollectionId":%q,"mode":"move"}`, destDTO.ID), "owner-tok", "")
+	if attachRec.Code != http.StatusOK {
+		t.Fatalf("POST /children/attach = %d %s", attachRec.Code, attachRec.Body.String())
+	}
+
+	// 10. Add member by username (201), verify logs contain ZERO PII (no username, title, description, note, or mnemonic).
+	addMemRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+rootDTO.ID+"/members", `{"username":"kenji","role":"editor"}`, "owner-tok", "198.51.100.5:1234")
 	if addMemRec.Code != http.StatusCreated {
 		t.Fatalf("POST /members = %d %s", addMemRec.Code, addMemRec.Body.String())
 	}
 
 	logs := logBuf.String()
 	for _, forbidden := range []string{
-		"Sensitive Secret Course Title",
+		"Sensitive Secret Deck Title",
 		"Private Secret Description",
-		"Unit 01 Secret",
+		"Child 01 Secret",
 		"Sensitive Item Note",
+		"Deck Sensitive Mnemonic",
+		"Deck Sensitive Overlay Note",
 		"kenji",
 		"hana",
 	} {
@@ -279,9 +381,9 @@ func TestHTTPWriteAndShareRateLimiting(t *testing.T) {
 	srv, fx := newHTTPTestEnv(t, &logBuf)
 
 	// 1. Create a deck as owner, share with viewer so we can test unauthorized viewer on POST /members.
-	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"RL Course"}`, "owner-tok", "198.51.100.10:1111")
+	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"RL Deck"}`, "owner-tok", "198.51.100.10:1111")
 	if cRec.Code != http.StatusCreated {
-		t.Fatalf("create course = %d", cRec.Code)
+		t.Fatalf("create deck = %d", cRec.Code)
 	}
 	var cDTO collections.CollectionDetailDTO
 	_ = json.Unmarshal(cRec.Body.Bytes(), &cDTO)
@@ -347,27 +449,27 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	_, radPub := seedRadical(t, fx.database, "water", "水", "water")
 	_, kanjiPub := seedKanji(t, fx.database, "泉", "spring", nil)
 
-	// Create course & 2 units via HTTP.
-	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"kind":"course","title":"E2E Course","visibility":"private"}`, "owner-tok", "")
+	// Create root deck & 2 children via HTTP.
+	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"E2E Deck","visibility":"private"}`, "owner-tok", "")
 	if cRec.Code != http.StatusCreated {
-		t.Fatalf("create course = %d %s", cRec.Code, cRec.Body.String())
+		t.Fatalf("create deck = %d %s", cRec.Code, cRec.Body.String())
 	}
 	var cDTO collections.CollectionDetailDTO
 	_ = json.Unmarshal(cRec.Body.Bytes(), &cDTO)
 
-	u1Rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/units", `{"title":"Unit 1"}`, "owner-tok", "")
-	u2Rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/units", `{"title":"Unit 2"}`, "owner-tok", "")
+	u1Rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/children", `{"title":"Child 1"}`, "owner-tok", "")
+	u2Rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/children", `{"title":"Child 2"}`, "owner-tok", "")
 	var u1DTO, u2DTO collections.CollectionDetailDTO
 	_ = json.Unmarshal(u1Rec.Body.Bytes(), &u1DTO)
 	_ = json.Unmarshal(u2Rec.Body.Bytes(), &u2DTO)
 
-	// Reorder units via PUT .../units/order.
-	reordU := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+cDTO.ID+"/units/order", fmt.Sprintf(`{"unitIds":[%q,%q]}`, u2DTO.ID, u1DTO.ID), "owner-tok", "")
-	if reordU.Code != http.StatusOK {
-		t.Fatalf("PUT /units/order = %d %s", reordU.Code, reordU.Body.String())
+	// Reorder children via PUT .../children/order.
+	reordC := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+cDTO.ID+"/children/order", fmt.Sprintf(`{"childIds":[%q,%q]}`, u2DTO.ID, u1DTO.ID), "owner-tok", "")
+	if reordC.Code != http.StatusOK {
+		t.Fatalf("PUT /children/order = %d %s", reordC.Code, reordC.Body.String())
 	}
 
-	// Add 2 items to u2, patch item, reorder items, remove item.
+	// Add 2 items to u2, patch item, list items (checking enrichment), reorder items, remove item.
 	addRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+u2DTO.ID+"/items", fmt.Sprintf(`{"entries":[{"entryId":%q},{"entryId":%q}]}`, radPub, kanjiPub), "owner-tok", "")
 	if addRec.Code != http.StatusOK {
 		t.Fatalf("POST /items = %d %s", addRec.Code, addRec.Body.String())
@@ -375,6 +477,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	patchItem := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+u2DTO.ID+"/items/"+kanjiPub, `{"note":"updated note","position":0}`, "owner-tok", "")
 	if patchItem.Code != http.StatusOK {
 		t.Fatalf("PATCH /items/{entryId} = %d %s", patchItem.Code, patchItem.Body.String())
+	}
+	listItems := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+u2DTO.ID+"/items?locale=en", "", "owner-tok", "")
+	if listItems.Code != http.StatusOK {
+		t.Fatalf("GET /items = %d %s", listItems.Code, listItems.Body.String())
+	}
+	var itemsOut collections.CollectionItemListDTO
+	_ = json.Unmarshal(listItems.Body.Bytes(), &itemsOut)
+	if len(itemsOut.Items) != 2 || !itemsOut.Items[0].OverlaySummary.HasNote || itemsOut.Items[1].Entry.JapaneseName == nil {
+		t.Fatalf("unexpected enriched items list: %+v", itemsOut)
 	}
 	reordItems := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+u2DTO.ID+"/items/order", fmt.Sprintf(`{"entryIds":[%q,%q]}`, radPub, kanjiPub), "owner-tok", "")
 	if reordItems.Code != http.StatusOK {
@@ -402,7 +513,7 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if subRec.Code != http.StatusOK {
 		t.Fatalf("PUT /subscription = %d %s", subRec.Code, subRec.Body.String())
 	}
-	cloneRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/clone", `{"title":"Cloned Course"}`, "editor-tok", "")
+	cloneRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+cDTO.ID+"/clone", `{"title":"Cloned Deck"}`, "editor-tok", "")
 	if cloneRec.Code != http.StatusCreated {
 		t.Fatalf("POST /clone = %d %s", cloneRec.Code, cloneRec.Body.String())
 	}
@@ -414,8 +525,8 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if leaveRec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /members/{userId} self-leave = %d %s", leaveRec.Code, leaveRec.Body.String())
 	}
-	delCourse := doHTTP(t, srv, http.MethodDelete, "/api/v1/collections/"+cDTO.ID, "", "owner-tok", "")
-	if delCourse.Code != http.StatusNoContent {
-		t.Fatalf("DELETE /collections/{id} = %d %s", delCourse.Code, delCourse.Body.String())
+	delDeck := doHTTP(t, srv, http.MethodDelete, "/api/v1/collections/"+cDTO.ID, "", "owner-tok", "")
+	if delDeck.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /collections/{id} = %d %s", delDeck.Code, delDeck.Body.String())
 	}
 }

@@ -211,9 +211,9 @@ func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
 
 	// Alice creates overlay; Bob cannot see or delete it.
 	patchRec := doReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k.publicID, map[string]any{
-		"bookmarked":   true,
-		"personalNote": "Alice secret note",
-		"tags":         []string{"AliceTag"},
+		"bookmarked": true,
+		"note":       "Alice secret note",
+		"tags":       []string{"AliceTag"},
 	}, "alice-token")
 	if patchRec.Code != http.StatusOK {
 		t.Fatalf("Alice PATCH = %d, want 200; body=%s", patchRec.Code, patchRec.Body.String())
@@ -224,7 +224,7 @@ func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
 		t.Fatalf("Bob GET = %d, want 200", bobGet.Code)
 	}
 	var bobDTO overlays.OverlayDTO
-	if err := json.Unmarshal(bobGet.Body.Bytes(), &bobDTO); err != nil || bobDTO.Exists || bobDTO.PersonalNote != "" {
+	if err := json.Unmarshal(bobGet.Body.Bytes(), &bobDTO); err != nil || bobDTO.Exists || bobDTO.Note != "" {
 		t.Fatalf("Bob leaked Alice overlay: %+v (err=%v)", bobDTO, err)
 	}
 
@@ -235,7 +235,7 @@ func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
 
 	aliceGet := doReq(t, srv, http.MethodGet, "/api/v1/me/overlays/"+k.publicID, nil, "alice-token")
 	var aliceDTO overlays.OverlayDTO
-	if err := json.Unmarshal(aliceGet.Body.Bytes(), &aliceDTO); err != nil || !aliceDTO.Exists || aliceDTO.PersonalNote != "Alice secret note" {
+	if err := json.Unmarshal(aliceGet.Body.Bytes(), &aliceDTO); err != nil || !aliceDTO.Exists || aliceDTO.Note != "Alice secret note" {
 		t.Fatalf("Alice overlay unexpectedly changed: %+v (err=%v)", aliceDTO, err)
 	}
 }
@@ -257,11 +257,15 @@ func TestHandlerValidationNullRejectionAndRateLimit(t *testing.T) {
 		t.Fatalf("explicit null issues = (%+v, %v)", errResp, err)
 	}
 
-	// Radical rejects readingMnemonic & hiddenReadings.
+	// Radical rejects readingMnemonic, readingSelectionMode=selected_only, readingRules, and customReadings.
 	radErrRec := doReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+radPub, map[string]any{
-		"readingMnemonic": "forbidden",
-		"hiddenReadings": []map[string]any{
-			{"type": "on", "reading": "スイ", "okurigana": ""},
+		"readingMnemonic":      "forbidden",
+		"readingSelectionMode": "selected_only",
+		"readingRules": []map[string]any{
+			{"readingType": "on", "reading": "スイ", "okurigana": ""},
+		},
+		"customReadings": []map[string]any{
+			{"readingType": "kun", "reading": "みず", "okurigana": "", "isPrimary": true, "sortOrder": 0},
 		},
 	}, "bob-token")
 	if radErrRec.Code != http.StatusUnprocessableEntity {
@@ -271,8 +275,8 @@ func TestHandlerValidationNullRejectionAndRateLimit(t *testing.T) {
 	// Write rate limit: CheckUserWrite allows burst 10, rejects 11th with 429 rate_limited + Retry-After.
 	for i := range 10 {
 		rec := doReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k.publicID, map[string]any{
-			"bookmarked":   i%2 == 0,
-			"personalNote": "SensitiveNoteSecretXYZ",
+			"bookmarked": i%2 == 0,
+			"note":       "SensitiveNoteSecretXYZ",
 		}, "alice-token")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("burst write %d = %d, want 200; body=%s", i+1, rec.Code, rec.Body.String())
@@ -321,13 +325,21 @@ func TestHandlerListLookupAndTagsEndpoints(t *testing.T) {
 
 	// Patch k1 with all fields.
 	rec1 := doReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k1.publicID, map[string]any{
-		"bookmarked":      true,
-		"meaningMnemonic": "Spring petals",
-		"personalNote":    "Classic kanji",
-		"synonyms":        []string{"Sakura"},
-		"tags":            []string{"Spring", "Favorite"},
-		"hiddenReadings": []map[string]any{
-			{"type": "kun", "reading": "さくら", "okurigana": ""},
+		"bookmarked":           true,
+		"meaningMnemonic":      "Spring petals",
+		"note":                 "Classic kanji",
+		"synonyms":             []string{"Sakura"},
+		"tags":                 []string{"Spring", "Favorite"},
+		"readingSelectionMode": "selected_only",
+		"readingRules": []map[string]any{
+			{"readingType": "kun", "reading": "さくら", "okurigana": ""},
+		},
+		"customReadings": []map[string]any{
+			{"readingType": "kun", "reading": "はな", "okurigana": "み", "isPrimary": false, "sortOrder": 0},
+		},
+		"meaningSelectionMode": "all_except_hidden",
+		"meaningRules": []map[string]any{
+			{"locale": "en", "meaningNorm": "cherry blossom"},
 		},
 	}, "alice-token")
 	if rec1.Code != http.StatusOK {
@@ -369,7 +381,9 @@ func TestHandlerListLookupAndTagsEndpoints(t *testing.T) {
 		t.Fatalf("badgesDTO = (%+v, %v)", badgesDTO, err)
 	}
 	b := badgesDTO.Items[0]
-	if b.EntryID != k1.publicID || !b.Bookmarked || !b.HasNote || !b.HasMnemonic || b.SynonymCount != 1 || b.HiddenReadingCount != 1 || len(b.Tags) != 2 {
+	if b.EntryID != k1.publicID || !b.Bookmarked || !b.HasNote || !b.HasMnemonic ||
+		b.ReadingSelectionMode != "selected_only" || b.MeaningSelectionMode != "all_except_hidden" ||
+		b.SynonymCount != 1 || b.ReadingRuleCount != 1 || b.CustomReadingCount != 1 || b.MeaningRuleCount != 1 || len(b.Tags) != 2 {
 		t.Fatalf("unexpected badge: %+v", b)
 	}
 

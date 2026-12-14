@@ -18,14 +18,13 @@ import (
 const cursorVersion = "v1"
 
 type normalizedListFilter struct {
-	scope           ListScope
-	kind            sql.NullString
-	query           sql.NullString
-	containsEntryID string
-	editableOnly    bool
-	includeUnits    bool
-	cursor          string
-	limit           int
+	scope            ListScope
+	query            sql.NullString
+	containsEntryID  string
+	excludeSubtreeOf string
+	editableOnly     bool
+	cursor           string
+	limit            int
 }
 
 func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) {
@@ -40,14 +39,6 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 		issues = append(issues, ValidationIssue{Field: "scope", Code: "collection.scope.invalid"})
 	}
 	out.scope = scope
-
-	if f.Kind != nil {
-		if !f.Kind.Valid() {
-			issues = append(issues, ValidationIssue{Field: "kind", Code: "collection.kind.invalid"})
-		} else {
-			out.kind = sql.NullString{String: string(*f.Kind), Valid: true}
-		}
-	}
 
 	if f.Query != "" {
 		q, qIssues := validateQueryString(f.Query)
@@ -65,8 +56,15 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 		}
 	}
 
+	if exID := strings.TrimSpace(f.ExcludeSubtreeOf); exID != "" {
+		if !publicid.IsValid(exID) {
+			issues = append(issues, ValidationIssue{Field: "excludeSubtreeOf", Code: "collection.invalid_id"})
+		} else {
+			out.excludeSubtreeOf = exID
+		}
+	}
+
 	out.editableOnly = f.EditableOnly
-	out.includeUnits = f.IncludeUnits
 	out.cursor = strings.TrimSpace(f.Cursor)
 
 	limit := f.Limit
@@ -80,9 +78,6 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 			Params: map[string]any{"min": MinLimit, "max": MaxCollectionsLimit},
 		})
 	} else {
-		if out.includeUnits && limit > MaxCollectionsLimitWithUnits {
-			limit = MaxCollectionsLimitWithUnits
-		}
 		out.limit = limit
 	}
 
@@ -142,19 +137,19 @@ func validateListItemsFilter(f ListItemsFilter) (normalizedListItemsFilter, []Va
 }
 
 type normalizedAddItemEntry struct {
-	origIndex int
-	entryID   string
-	note      string
+	origIndex         int
+	entryID           string
+	note              string
+	includeComponents IncludeComponentsMode
 }
 
 type normalizedAddItemsInput struct {
-	locale            string
-	entries           []normalizedAddItemEntry
-	includeComponents IncludeComponentsMode
-	skipEarlierUnits  bool
+	locale           string
+	entries          []normalizedAddItemEntry
+	skipEarlierItems bool
 }
 
-func validateAddItemsInput(in AddItemsInput) (normalizedAddItemsInput, []ValidationIssue) {
+func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (normalizedAddItemsInput, []ValidationIssue) {
 	var out normalizedAddItemsInput
 	var issues []ValidationIssue
 
@@ -164,15 +159,23 @@ func validateAddItemsInput(in AddItemsInput) (normalizedAddItemsInput, []Validat
 	}
 	out.locale = loc
 
-	mode := in.IncludeComponents
-	if mode == "" {
-		mode = IncludeComponentsNone
+	defaultMode := eff.DefaultIncludeComponents
+	if !defaultMode.Valid() {
+		defaultMode = IncludeComponentsNone
 	}
-	if !mode.Valid() {
-		issues = append(issues, ValidationIssue{Field: "includeComponents", Code: "collection.items.include_components_invalid"})
+	if in.IncludeComponents != nil && *in.IncludeComponents != "" {
+		if !in.IncludeComponents.Valid() {
+			issues = append(issues, ValidationIssue{Field: "includeComponents", Code: "collection.items.include_components_invalid"})
+		} else {
+			defaultMode = *in.IncludeComponents
+		}
 	}
-	out.includeComponents = mode
-	out.skipEarlierUnits = in.SkipEarlierUnits
+
+	if in.SkipEarlierItems != nil {
+		out.skipEarlierItems = *in.SkipEarlierItems
+	} else {
+		out.skipEarlierItems = eff.DefaultSkipEarlierItems
+	}
 
 	if len(in.Entries) == 0 {
 		issues = append(issues, ValidationIssue{Field: "entries", Code: "collection.items.empty"})
@@ -198,10 +201,24 @@ func validateAddItemsInput(in AddItemsInput) (normalizedAddItemsInput, []Validat
 		}
 		note, nIssues := validateItemNote(fmt.Sprintf("entries[%d].note", i), e.Note)
 		issues = append(issues, nIssues...)
+
+		entryMode := defaultMode
+		if e.IncludeComponents != nil && *e.IncludeComponents != "" {
+			if !e.IncludeComponents.Valid() {
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("entries[%d].includeComponents", i),
+					Code:  "collection.items.include_components_invalid",
+				})
+			} else {
+				entryMode = *e.IncludeComponents
+			}
+		}
+
 		out.entries = append(out.entries, normalizedAddItemEntry{
-			origIndex: i,
-			entryID:   eid,
-			note:      note,
+			origIndex:         i,
+			entryID:           eid,
+			note:              note,
+			includeComponents: entryMode,
 		})
 	}
 
@@ -370,6 +387,13 @@ func resolvePairName(locale string, de, en sql.NullString, fallback string) stri
 	return fallback
 }
 
+func boolToInt64(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func nullUnixPtr(ni sql.NullInt64) *time.Time {
 	if !ni.Valid {
 		return nil
@@ -391,5 +415,13 @@ func nullIntPtr(ni sql.NullInt64) *int {
 		return nil
 	}
 	v := int(ni.Int64)
+	return &v
+}
+
+func nullBoolPtr(ni sql.NullInt64) *bool {
+	if !ni.Valid {
+		return nil
+	}
+	v := ni.Int64 != 0
 	return &v
 }

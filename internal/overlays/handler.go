@@ -306,9 +306,11 @@ func (h *Handler) logOverlayWrite(ctx context.Context, op string, updated Overla
 		slog.String("entry_kind", string(updated.EntryKind)),
 		slog.Bool("exists", updated.Exists),
 		slog.Bool("bookmarked", updated.Bookmarked),
-		slog.Int("synonym_count", len(updated.Synonyms)),
+		slog.Int("synonym_count", len(updated.Content.Synonyms)),
 		slog.Int("tag_count", len(updated.Tags)),
-		slog.Int("hidden_reading_count", len(updated.HiddenReadings)),
+		slog.Int("reading_rule_count", len(updated.Content.ReadingRules)),
+		slog.Int("custom_reading_count", len(updated.Content.CustomReadings)),
+		slog.Int("meaning_rule_count", len(updated.Content.MeaningRules)),
 	)
 }
 
@@ -317,13 +319,17 @@ func validatePatchNonNullFields(b PatchOverlayBody) []apierr.ValidationIssue {
 		field  string
 		isNull bool
 	}{
+		{"readingSelectionMode", b.ReadingSelectionMode.Set && b.ReadingSelectionMode.Null},
+		{"readingRules", b.ReadingRules.Set && b.ReadingRules.Null},
+		{"customReadings", b.CustomReadings.Set && b.CustomReadings.Null},
+		{"meaningSelectionMode", b.MeaningSelectionMode.Set && b.MeaningSelectionMode.Null},
+		{"meaningRules", b.MeaningRules.Set && b.MeaningRules.Null},
+		{"synonyms", b.Synonyms.Set && b.Synonyms.Null},
 		{"meaningMnemonic", b.MeaningMnemonic.Set && b.MeaningMnemonic.Null},
 		{"readingMnemonic", b.ReadingMnemonic.Set && b.ReadingMnemonic.Null},
-		{"personalNote", b.PersonalNote.Set && b.PersonalNote.Null},
+		{"note", b.Note.Set && b.Note.Null},
 		{"bookmarked", b.Bookmarked.Set && b.Bookmarked.Null},
-		{"synonyms", b.Synonyms.Set && b.Synonyms.Null},
 		{"tags", b.Tags.Set && b.Tags.Null},
-		{"hiddenReadings", b.HiddenReadings.Set && b.HiddenReadings.Null},
 	}
 	var issues []apierr.ValidationIssue
 	for _, c := range checks {

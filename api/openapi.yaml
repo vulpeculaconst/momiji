@@ -27,9 +27,16 @@ components:
         entryId:
           description: Opaque lexicon entry public ID
           type: string
+        includeComponents:
+          description: Optional per-entry override for component expansion
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
         note:
-          description: Optional shared note (0-2000 characters)
-          maxLength: 2000
+          description: Optional shared note (0-8000 characters)
+          maxLength: 8000
           type: string
       required:
         - entryId
@@ -45,15 +52,14 @@ components:
           minItems: 1
           type: array
         includeComponents:
-          default: none
-          description: Component expansion mode
+          description: Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
           enum:
             - none
             - direct
             - recursive
           type: string
-        skipEarlierUnits:
-          description: Skip entries already covered by earlier units in the same course (defaults to true)
+        skipEarlierItems:
+          description: Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)
           type: boolean
       required:
         - entries
@@ -67,23 +73,23 @@ components:
             $ref: "#/components/schemas/AddedCollectionItemDTO"
           type: array
         skippedAlreadyPresent:
-          description: Items already present in this deck/unit
+          description: Items already present in this collection
           items:
             $ref: "#/components/schemas/SkippedCollectionItemDTO"
           type: array
-        skippedCoveredByEarlierUnits:
-          description: Items skipped because an earlier unit in the course covers them
+        skippedCoveredByEarlierItems:
+          description: Items skipped because an earlier collection in the tree covers them
           items:
             $ref: "#/components/schemas/CoveredCollectionItemDTO"
           type: array
         totalItems:
-          description: Total items in the deck/unit after insertion
+          description: Total items in the collection after insertion
           format: int64
           type: integer
       required:
         - added
         - skippedAlreadyPresent
-        - skippedCoveredByEarlierUnits
+        - skippedCoveredByEarlierItems
         - totalItems
       type: object
     AddCollectionMemberBody:
@@ -305,6 +311,22 @@ components:
         - createdAt
         - updatedAt
       type: object
+    AttachChildCollectionBody:
+      additionalProperties: false
+      properties:
+        mode:
+          description: Attachment mode (move or clone)
+          enum:
+            - move
+            - clone
+          type: string
+        sourceCollectionId:
+          description: Opaque public ID of the source collection subtree to move or clone
+          type: string
+      required:
+        - sourceCollectionId
+        - mode
+      type: object
     AttributionDTO:
       additionalProperties: false
       properties:
@@ -446,6 +468,62 @@ components:
         - mustChangePassword
         - capabilities
       type: object
+    CanonicalMeaningDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        locale:
+          description: Meaning locale
+          type: string
+        meaning:
+          description: Meaning text
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+      required:
+        - locale
+        - meaning
+        - isPrimary
+        - sortOrder
+      type: object
+    CanonicalReadingDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is an official Joyo reading
+          type: boolean
+        isPrimary:
+          description: Whether this reading is primary
+          type: boolean
+        okurigana:
+          description: Okurigana suffix
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+      required:
+        - readingType
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - sortOrder
+      type: object
     ChangePasswordDTO:
       additionalProperties: false
       properties:
@@ -480,6 +558,69 @@ components:
         - currentPassword
         - newPassword
       type: object
+    CheckCollectionItemPresenceBody:
+      additionalProperties: false
+      properties:
+        entryIds:
+          description: Lexicon entry public IDs to check (1-500)
+          items:
+            type: string
+          maxItems: 500
+          minItems: 1
+          type: array
+      required:
+        - entryIds
+      type: object
+    ChildCollectionSummaryDTO:
+      additionalProperties: false
+      properties:
+        childCount:
+          description: Number of direct children under this node
+          format: int64
+          type: integer
+        description:
+          description: Child collection description
+          type: string
+        effectiveSettings:
+          $ref: "#/components/schemas/EffectiveCollectionSettingsDTO"
+          description: Resolved effective settings
+        id:
+          description: Opaque child collection public ID
+          type: string
+        itemCount:
+          description: Number of direct items in this child
+          format: int64
+          type: integer
+        position:
+          description: Zero-based position within parent
+          format: int64
+          type: integer
+        settings:
+          $ref: "#/components/schemas/CollectionSettingsDTO"
+          description: Explicit setting overrides on this child
+        title:
+          description: Child collection title
+          type: string
+        totalItemCount:
+          description: Recursive item count across this child's subtree
+          format: int64
+          type: integer
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - id
+        - title
+        - description
+        - position
+        - itemCount
+        - totalItemCount
+        - childCount
+        - settings
+        - effectiveSettings
+        - updatedAt
+      type: object
     CloneCollectionBody:
       additionalProperties: false
       properties:
@@ -495,36 +636,158 @@ components:
           maxLength: 120
           type: string
       type: object
+    CollectionAncestorRefDTO:
+      additionalProperties: false
+      properties:
+        depth:
+          description: Zero-based depth from root (root is 0)
+          format: int64
+          type: integer
+        id:
+          description: Opaque ancestor collection public ID
+          type: string
+        title:
+          description: Ancestor collection title
+          type: string
+      required:
+        - id
+        - title
+        - depth
+      type: object
+    CollectionContentOverlayDTO:
+      additionalProperties: false
+      properties:
+        customReadings:
+          description: Overlay-added custom readings (kanji only)
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          type: array
+        meaningMnemonic:
+          description: Meaning mnemonic
+          type: string
+        meaningRules:
+          description: Canonical meaning rules
+          items:
+            $ref: "#/components/schemas/CollectionMeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
+          description: Study note
+          type: string
+        readingMnemonic:
+          description: Reading mnemonic (kanji only)
+          type: string
+        readingRules:
+          description: Canonical reading rules (kanji only)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          description: How canonical readings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        synonyms:
+          description: Custom synonyms
+          items:
+            type: string
+          type: array
+      required:
+        - readingSelectionMode
+        - readingRules
+        - customReadings
+        - meaningSelectionMode
+        - meaningRules
+        - synonyms
+        - meaningMnemonic
+        - readingMnemonic
+        - note
+      type: object
+    CollectionCustomReadingDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this reading is highlighted as primary
+          type: boolean
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - readingType
+        - reading
+        - okurigana
+        - isPrimary
+        - sortOrder
+      type: object
     CollectionDetailDTO:
       additionalProperties: false
       properties:
+        ancestors:
+          description: Ancestors ordered from root down to immediate parent
+          items:
+            $ref: "#/components/schemas/CollectionAncestorRefDTO"
+          type: array
+        applyPersonalOverlays:
+          description: Caller's personal overlay preference for this collection
+          type: boolean
+        childCount:
+          description: Number of direct child collections
+          format: int64
+          type: integer
+        children:
+          description: Ordered direct child collections
+          items:
+            $ref: "#/components/schemas/ChildCollectionSummaryDTO"
+          type: array
         createdAt:
           description: Creation timestamp in UTC ISO-8601 format
           format: date-time
           type: string
+        depth:
+          description: Zero-based tree depth (0 for root)
+          format: int64
+          type: integer
         description:
           description: Description
           type: string
-        earlierUnitCount:
-          description: Number of earlier units in parent course
+        earlierCollectionCount:
+          description: Number of collections strictly before this node in pre-order traversal
           format: int64
           type: integer
+        effectiveSettings:
+          $ref: "#/components/schemas/EffectiveCollectionSettingsDTO"
+          description: Resolved effective settings walked from root
         id:
-          description: Opaque collection or unit public ID
+          description: Opaque collection public ID
           type: string
         isSubscribed:
           description: Whether the caller is subscribed to effective root
           type: boolean
         itemCount:
-          description: Number of items (across all units for a course)
+          description: Number of direct items in this collection
           format: int64
           type: integer
-        kind:
-          description: Collection kind
-          enum:
-            - deck
-            - course
-          type: string
         myRole:
           description: Caller's explicit role on effective root
           enum:
@@ -532,33 +795,38 @@ components:
             - viewer
             - editor
           type: string
-        nextUnit:
-          $ref: "#/components/schemas/CourseUnitNavRefDTO"
-          description: Next unit in parent course
+        nextSibling:
+          $ref: "#/components/schemas/CollectionNavRefDTO"
+          description: Next sibling collection
         owner:
           $ref: "#/components/schemas/CollectionOwnerDTO"
           description: Owner of effective root
-        parent:
-          $ref: "#/components/schemas/CollectionParentRefDTO"
-          description: Parent course summary (present for child units)
+        parentId:
+          description: Opaque parent collection public ID (null on root)
+          type:
+            - string
+            - "null"
         permissions:
           $ref: "#/components/schemas/CollectionPermissionsDTO"
           description: Effective ReBAC permissions for the caller
         position:
-          description: Zero-based unit slot inside parent course
+          description: Zero-based slot inside parent (null on root)
           format: int64
           type:
             - integer
             - "null"
-        prevUnit:
-          $ref: "#/components/schemas/CourseUnitNavRefDTO"
-          description: Previous unit in parent course
+        prevSibling:
+          $ref: "#/components/schemas/CollectionNavRefDTO"
+          description: Previous sibling collection
         publishedAt:
           description: Publish timestamp of effective root
           format: date-time
           type:
             - string
             - "null"
+        settings:
+          $ref: "#/components/schemas/CollectionSettingsDTO"
+          description: Explicit setting overrides on this node
         subscriberCount:
           description: Subscriber count (for root collections)
           format: int64
@@ -566,39 +834,44 @@ components:
         title:
           description: Title
           type: string
-        unitCount:
-          description: Number of units (for a root course)
+        totalChildCount:
+          description: Recursive descendant collection count
           format: int64
           type: integer
-        units:
-          description: Ordered course units (for root courses)
-          items:
-            $ref: "#/components/schemas/CourseUnitSummaryDTO"
-          type: array
+        totalItemCount:
+          description: Recursive item count across this collection's subtree
+          format: int64
+          type: integer
         updatedAt:
           description: Last update timestamp in UTC ISO-8601 format
           format: date-time
           type: string
         visibility:
-          description: Effective visibility (inherited from parent course for units)
+          description: Effective visibility (inherited from root)
           enum:
             - private
             - published
           type: string
       required:
         - id
-        - kind
         - title
         - description
         - visibility
         - owner
         - myRole
         - isSubscribed
+        - depth
         - itemCount
-        - unitCount
+        - totalItemCount
+        - childCount
+        - totalChildCount
         - subscriberCount
-        - units
-        - earlierUnitCount
+        - earlierCollectionCount
+        - ancestors
+        - children
+        - settings
+        - effectiveSettings
+        - applyPersonalOverlays
         - permissions
         - createdAt
         - updatedAt
@@ -617,14 +890,25 @@ components:
         id:
           description: Opaque lexicon entry public ID
           type: string
+        japaneseName:
+          description: Japanese radical name (radicals only)
+          type:
+            - string
+            - "null"
         jlptLevel:
-          description: Optional JLPT level (1-5)
+          description: Optional JLPT level (1-5, kanji only)
           format: int64
           type:
             - integer
             - "null"
         joyoGrade:
-          description: Optional Joyo grade (1-8)
+          description: Optional Joyo grade (1-8, kanji only)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kangxiNumber:
+          description: Kangxi radical number (radicals only)
           format: int64
           type:
             - integer
@@ -635,6 +919,21 @@ components:
             - radical
             - kanji
           type: string
+        meanings:
+          description: Locale-resolved kanji meanings (empty for radicals)
+          items:
+            $ref: "#/components/schemas/CollectionKanjiMeaningDTO"
+          type: array
+        positions:
+          description: Radical structural positions (empty for kanji)
+          items:
+            type: string
+          type: array
+        readings:
+          description: Canonical kanji readings (empty for radicals)
+          items:
+            $ref: "#/components/schemas/CollectionKanjiReadingDTO"
+          type: array
         slug:
           description: Radical ASCII slug if radical
           type:
@@ -649,6 +948,9 @@ components:
         - kind
         - displayName
         - strokeCount
+        - meanings
+        - readings
+        - positions
       type: object
     CollectionItemDTO:
       additionalProperties: false
@@ -663,8 +965,11 @@ components:
         note:
           description: Shared collection-specific study note
           type: string
+        overlaySummary:
+          $ref: "#/components/schemas/CollectionItemOverlaySummaryDTO"
+          description: Compact deck-item overlay summary
         position:
-          description: Zero-based position in the deck or unit
+          description: Zero-based position in the collection
           format: int64
           type: integer
         updatedAt:
@@ -675,6 +980,7 @@ components:
         - entry
         - note
         - position
+        - overlaySummary
         - createdAt
         - updatedAt
       type: object
@@ -697,11 +1003,113 @@ components:
         - items
         - total
       type: object
+    CollectionItemOverlaySummaryDTO:
+      additionalProperties: false
+      properties:
+        activeReadingCount:
+          description: Number of active readings after applying the deck overlay
+          format: int64
+          type: integer
+        customReadings:
+          description: Overlay-added custom readings
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          type: array
+        hasMnemonic:
+          description: Whether the item has a deck meaning or reading mnemonic
+          type: boolean
+        hasNote:
+          description: Whether the item has a deck note
+          type: boolean
+        hasOverlay:
+          description: Whether the item carries any non-default deck overlay customizations
+          type: boolean
+        totalReadingCount:
+          description: Total canonical plus custom readings
+          format: int64
+          type: integer
+      required:
+        - hasOverlay
+        - activeReadingCount
+        - totalReadingCount
+        - customReadings
+        - hasNote
+        - hasMnemonic
+      type: object
+    CollectionItemPresenceDTO:
+      additionalProperties: false
+      properties:
+        coveredByEarlier:
+          additionalProperties:
+            $ref: "#/components/schemas/CollectionNavRefDTO"
+          description: Map from entry public ID to earliest covering collection in the tree
+          type: object
+        presentIds:
+          description: Entry public IDs already present in this collection
+          items:
+            type: string
+          type: array
+      required:
+        - presentIds
+        - coveredByEarlier
+      type: object
+    CollectionKanjiMeaningDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        text:
+          description: Localized kanji meaning
+          type: string
+      required:
+        - text
+        - isPrimary
+        - sortOrder
+      type: object
+    CollectionKanjiReadingDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is an official Joyo reading
+          type: boolean
+        isPrimary:
+          description: Whether this is a primary reading
+          type: boolean
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        type:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - type
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - sortOrder
+      type: object
     CollectionListDTO:
       additionalProperties: false
       properties:
         items:
-          description: Matching collections
+          description: Matching root collections
           items:
             $ref: "#/components/schemas/CollectionSummaryDTO"
           type: array
@@ -709,12 +1117,28 @@ components:
           description: Opaque cursor for fetching the next page
           type: string
         total:
-          description: Total matching collections across all pages
+          description: Total matching root collections across all pages
           format: int64
           type: integer
       required:
         - items
         - total
+      type: object
+    CollectionMeaningRuleDTO:
+      additionalProperties: false
+      properties:
+        locale:
+          description: Meaning locale (en or de)
+          enum:
+            - en
+            - de
+          type: string
+        meaningNorm:
+          description: Normalized lowercase meaning text
+          type: string
+      required:
+        - locale
+        - meaningNorm
       type: object
     CollectionMemberDTO:
       additionalProperties: false
@@ -766,6 +1190,30 @@ components:
         - items
         - total
       type: object
+    CollectionNavRefDTO:
+      additionalProperties: false
+      properties:
+        depth:
+          description: Zero-based tree depth from root
+          format: int64
+          type: integer
+        id:
+          description: Opaque collection public ID
+          type: string
+        position:
+          description: Zero-based sibling position (null on root)
+          format: int64
+          type:
+            - integer
+            - "null"
+        title:
+          description: Collection title
+          type: string
+      required:
+        - id
+        - title
+        - depth
+      type: object
     CollectionOwnerDTO:
       additionalProperties: false
       properties:
@@ -783,45 +1231,20 @@ components:
         - username
         - displayName
       type: object
-    CollectionParentRefDTO:
-      additionalProperties: false
-      properties:
-        id:
-          description: Opaque parent course public ID
-          type: string
-        title:
-          description: Parent course title
-          type: string
-        unitCount:
-          description: Total number of units in the parent course
-          format: int64
-          type: integer
-        visibility:
-          description: Effective parent course visibility
-          enum:
-            - private
-            - published
-          type: string
-      required:
-        - id
-        - title
-        - visibility
-        - unitCount
-      type: object
     CollectionPermissionsDTO:
       additionalProperties: false
       properties:
         canChangeVisibility:
-          description: Caller can toggle collection visibility
+          description: Caller can toggle root collection visibility
           type: boolean
         canClone:
-          description: Caller can clone this collection or unit
+          description: Caller can clone this collection subtree
           type: boolean
         canDelete:
-          description: Caller can delete this collection or unit
+          description: Caller can delete this collection
           type: boolean
         canEdit:
-          description: Caller can edit metadata, units, or items
+          description: Caller can edit metadata, child collections, or items
           type: boolean
         canManageMembers:
           description: Caller can view and manage sharing members
@@ -836,6 +1259,70 @@ components:
         - canChangeVisibility
         - canSubscribe
         - canClone
+      type: object
+    CollectionPreferencesDTO:
+      additionalProperties: false
+      properties:
+        applyPersonalOverlays:
+          description: Whether personal overlays are applied
+          type: boolean
+        collectionId:
+          description: Opaque collection public ID
+          type: string
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - collectionId
+        - applyPersonalOverlays
+        - updatedAt
+      type: object
+    CollectionReadingRuleDTO:
+      additionalProperties: false
+      properties:
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - readingType
+        - reading
+        - okurigana
+      type: object
+    CollectionSettingsDTO:
+      additionalProperties: false
+      properties:
+        defaultIncludeComponents:
+          description: Explicit override for default component expansion (null inherits parent)
+          enum:
+            - none
+            - direct
+            - recursive
+          type:
+            - string
+            - "null"
+        defaultSkipEarlierItems:
+          description: Explicit override for skipping earlier items (null inherits parent)
+          type:
+            - boolean
+            - "null"
+        learnerOverlayPolicy:
+          $ref: "#/components/schemas/LearnerOverlayPolicyOverrideDTO"
+          description: Explicit learner overlay policy overrides
+      required:
+        - defaultIncludeComponents
+        - defaultSkipEarlierItems
+        - learnerOverlayPolicy
       type: object
     CollectionSubscriptionDTO:
       additionalProperties: false
@@ -854,8 +1341,12 @@ components:
     CollectionSummaryDTO:
       additionalProperties: false
       properties:
+        childCount:
+          description: Number of direct child collections
+          format: int64
+          type: integer
         containsEntry:
-          description: Whether this collection contains the queried entry
+          description: Whether this collection subtree contains the queried entry
           type:
             - boolean
             - "null"
@@ -866,6 +1357,9 @@ components:
         description:
           description: Collection description
           type: string
+        effectiveSettings:
+          $ref: "#/components/schemas/EffectiveCollectionSettingsDTO"
+          description: Effective settings
         id:
           description: Opaque collection public ID
           type: string
@@ -873,15 +1367,9 @@ components:
           description: Whether the caller is subscribed
           type: boolean
         itemCount:
-          description: Total items (across all units for courses)
+          description: Recursive total items across the collection subtree
           format: int64
           type: integer
-        kind:
-          description: Collection kind (deck or course)
-          enum:
-            - deck
-            - course
-          type: string
         myRole:
           description: Caller's explicit membership role if any
           enum:
@@ -896,11 +1384,14 @@ components:
           $ref: "#/components/schemas/CollectionPermissionsDTO"
           description: Effective ReBAC permissions for the caller
         publishedAt:
-          description: Timestamp when first/last published
+          description: Timestamp when published
           format: date-time
           type:
             - string
             - "null"
+        settings:
+          $ref: "#/components/schemas/CollectionSettingsDTO"
+          description: Explicit settings on this root collection
         subscriberCount:
           description: Total subscribers
           format: int64
@@ -908,15 +1399,6 @@ components:
         title:
           description: Collection title
           type: string
-        unitCount:
-          description: Number of ordered units (0 for standalone decks)
-          format: int64
-          type: integer
-        units:
-          description: Ordered course units when includeUnits=true
-          items:
-            $ref: "#/components/schemas/CourseUnitSummaryDTO"
-          type: array
         updatedAt:
           description: Last update timestamp in UTC ISO-8601 format
           format: date-time
@@ -929,7 +1411,6 @@ components:
           type: string
       required:
         - id
-        - kind
         - title
         - description
         - visibility
@@ -937,9 +1418,10 @@ components:
         - myRole
         - isSubscribed
         - itemCount
-        - unitCount
+        - childCount
         - subscriberCount
-        - units
+        - settings
+        - effectiveSettings
         - permissions
         - createdAt
         - updatedAt
@@ -961,58 +1443,6 @@ components:
         - token
         - newPassword
       type: object
-    CourseUnitNavRefDTO:
-      additionalProperties: false
-      properties:
-        id:
-          description: Opaque unit public ID
-          type: string
-        position:
-          description: Zero-based unit position inside the course
-          format: int64
-          type: integer
-        title:
-          description: Unit title
-          type: string
-      required:
-        - id
-        - title
-        - position
-      type: object
-    CourseUnitSummaryDTO:
-      additionalProperties: false
-      properties:
-        containsEntry:
-          description: Whether this unit contains the queried entry
-          type: boolean
-        description:
-          description: Unit description (omitted in collection list)
-          type: string
-        id:
-          description: Opaque unit public ID
-          type: string
-        itemCount:
-          description: Number of items in this unit
-          format: int64
-          type: integer
-        position:
-          description: Zero-based unit position inside the course
-          format: int64
-          type: integer
-        title:
-          description: Unit title
-          type: string
-        updatedAt:
-          description: Last update timestamp in UTC ISO-8601 format
-          format: date-time
-          type: string
-      required:
-        - id
-        - title
-        - position
-        - itemCount
-        - updatedAt
-      type: object
     CoveredCollectionItemDTO:
       additionalProperties: false
       properties:
@@ -1021,9 +1451,9 @@ components:
           type:
             - string
             - "null"
-        coveredByUnit:
-          $ref: "#/components/schemas/CourseUnitNavRefDTO"
-          description: Earliest covering sibling unit
+        coveredByCollection:
+          $ref: "#/components/schemas/CollectionNavRefDTO"
+          description: Earliest covering collection in tree pre-order
         displayName:
           description: Locale-resolved display name or primary meaning
           type: string
@@ -1045,7 +1475,25 @@ components:
         - entryId
         - kind
         - displayName
-        - coveredByUnit
+        - coveredByCollection
+      type: object
+    CreateChildCollectionBody:
+      additionalProperties: false
+      properties:
+        description:
+          description: Optional description (0-2000 characters)
+          maxLength: 2000
+          type: string
+        settings:
+          $ref: "#/components/schemas/CreateCollectionSettingsBody"
+          description: Optional setting overrides (omitted fields inherit from parent)
+        title:
+          description: Child collection title (1-120 characters)
+          maxLength: 120
+          minLength: 1
+          type: string
+      required:
+        - title
       type: object
     CreateCollectionBody:
       additionalProperties: false
@@ -1054,21 +1502,19 @@ components:
           description: Optional description (0-2000 characters)
           maxLength: 2000
           type: string
-        kind:
-          default: deck
-          description: Collection kind (deck or course, immutable)
-          enum:
-            - deck
-            - course
+        parentId:
+          description: Optional parent collection public ID to create a child collection
           type: string
+        settings:
+          $ref: "#/components/schemas/CreateCollectionSettingsBody"
+          description: Optional default and overlay policy settings
         title:
           description: Collection title (1-120 characters)
           maxLength: 120
           minLength: 1
           type: string
         visibility:
-          default: private
-          description: Initial visibility (publishing requires curator/admin)
+          description: Initial visibility for root collections (defaults to private; publishing requires curator/admin)
           enum:
             - private
             - published
@@ -1076,20 +1522,22 @@ components:
       required:
         - title
       type: object
-    CreateCourseUnitBody:
+    CreateCollectionSettingsBody:
       additionalProperties: false
       properties:
-        description:
-          description: Optional unit description (0-2000 characters)
-          maxLength: 2000
+        defaultIncludeComponents:
+          description: Default component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
           type: string
-        title:
-          description: Unit title (1-120 characters)
-          maxLength: 120
-          minLength: 1
-          type: string
-      required:
-        - title
+        defaultSkipEarlierItems:
+          description: Default skip-earlier-items setting
+          type: boolean
+        learnerOverlayPolicy:
+          $ref: "#/components/schemas/CreateLearnerOverlayPolicyBody"
+          description: Learner overlay policy
       type: object
     CreateInviteInputDTOBody:
       additionalProperties: false
@@ -1210,6 +1658,22 @@ components:
         - readings
         - translations
       type: object
+    CreateLearnerOverlayPolicyBody:
+      additionalProperties: false
+      properties:
+        allowMeanings:
+          description: Allow learners to customize meanings and synonyms
+          type: boolean
+        allowMnemonics:
+          description: Allow learners to customize mnemonics
+          type: boolean
+        allowOverlays:
+          description: Master toggle allowing learners to apply personal overlays
+          type: boolean
+        allowReadings:
+          description: Allow learners to customize readings
+          type: boolean
+      type: object
     CreateRadicalBody:
       additionalProperties: false
       properties:
@@ -1273,6 +1737,37 @@ components:
           minimum: 1
           type: integer
       type: object
+    CustomReadingDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this reading is highlighted as primary
+          type: boolean
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - readingType
+        - reading
+        - okurigana
+        - isPrimary
+        - sortOrder
+      type: object
     DerivedRadicalRefDTO:
       additionalProperties: false
       properties:
@@ -1294,6 +1789,196 @@ components:
         - id
         - slug
         - name
+      type: object
+    EffectiveCollectionItemDTO:
+      additionalProperties: false
+      properties:
+        applyPersonalOverlays:
+          description: Caller's applyPersonalOverlays preference for this deck
+          type: boolean
+        courseMeaningMnemonic:
+          description: Deck-layer meaning mnemonic
+          type: string
+        courseReadingMnemonic:
+          description: Deck-layer reading mnemonic
+          type: string
+        deckNote:
+          description: Deck-item study note
+          type: string
+        deckOverlay:
+          $ref: "#/components/schemas/CollectionContentOverlayDTO"
+          description: Raw deck-item overlay
+        effectivePolicy:
+          $ref: "#/components/schemas/LearnerOverlayPolicyDTO"
+          description: Effective learner overlay policy clamped from root to deck
+        entry:
+          $ref: "#/components/schemas/CollectionEntrySummaryDTO"
+          description: Canonical lexicon entry summary
+        hiddenCanonicalMeanings:
+          description: Canonical meanings hidden by active overlays
+          items:
+            $ref: "#/components/schemas/CanonicalMeaningDTO"
+          type: array
+        hiddenCanonicalReadings:
+          description: Canonical readings hidden by active overlays
+          items:
+            $ref: "#/components/schemas/CanonicalReadingDTO"
+          type: array
+        lockedByDeckTitle:
+          description: Title of the deck in the ancestor chain that locked categories
+          type: string
+        lockedCategories:
+          description: Learner overlay categories locked by deck policy
+          items:
+            type: string
+          type: array
+        meaningMnemonic:
+          description: Resolved meaning mnemonic
+          type: string
+        meaningMnemonicSource:
+          description: Originating layer of meaningMnemonic
+          enum:
+            - base
+            - collection
+            - user
+          type: string
+        meanings:
+          description: Resolved visible meanings and synonyms
+          items:
+            $ref: "#/components/schemas/EffectiveMeaningDTO"
+          type: array
+        personalNote:
+          description: Active personal note
+          type: string
+        readingMnemonic:
+          description: Resolved reading mnemonic
+          type: string
+        readingMnemonicSource:
+          description: Originating layer of readingMnemonic
+          enum:
+            - base
+            - collection
+            - user
+          type: string
+        readings:
+          description: Resolved visible readings
+          items:
+            $ref: "#/components/schemas/EffectiveReadingDTO"
+          type: array
+        userOverlay:
+          $ref: "#/components/schemas/CollectionContentOverlayDTO"
+          description: Raw personal user overlay (omitted when none exists)
+      required:
+        - entry
+        - readings
+        - hiddenCanonicalReadings
+        - meanings
+        - hiddenCanonicalMeanings
+        - meaningMnemonic
+        - meaningMnemonicSource
+        - readingMnemonic
+        - readingMnemonicSource
+        - courseMeaningMnemonic
+        - courseReadingMnemonic
+        - deckNote
+        - personalNote
+        - deckOverlay
+        - applyPersonalOverlays
+        - effectivePolicy
+        - lockedCategories
+      type: object
+    EffectiveCollectionSettingsDTO:
+      additionalProperties: false
+      properties:
+        defaultIncludeComponents:
+          description: Effective default component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+        defaultSkipEarlierItems:
+          description: Effective default for skipping earlier items in the tree
+          type: boolean
+        learnerOverlayPolicy:
+          $ref: "#/components/schemas/LearnerOverlayPolicyDTO"
+          description: Effective learner overlay policy
+      required:
+        - defaultIncludeComponents
+        - defaultSkipEarlierItems
+        - learnerOverlayPolicy
+      type: object
+    EffectiveMeaningDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        locale:
+          description: Meaning locale (empty string for custom synonyms)
+          type: string
+        meaning:
+          description: Meaning or synonym text
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        source:
+          description: Originating overlay layer
+          enum:
+            - base
+            - collection
+            - user
+          type: string
+      required:
+        - locale
+        - meaning
+        - isPrimary
+        - sortOrder
+        - source
+      type: object
+    EffectiveReadingDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is a canonical Joyo reading
+          type: boolean
+        isPrimary:
+          description: Whether this reading is primary
+          type: boolean
+        okurigana:
+          description: Okurigana suffix
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        source:
+          description: Originating overlay layer
+          enum:
+            - base
+            - collection
+            - user
+          type: string
+      required:
+        - readingType
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - sortOrder
+        - source
       type: object
     GeneratedTokenLinkDTO:
       additionalProperties: false
@@ -1971,6 +2656,56 @@ components:
       required:
         - meanings
       type: object
+    LearnerOverlayPolicyDTO:
+      additionalProperties: false
+      properties:
+        allowMeanings:
+          description: Allow learners to customize meanings and synonyms
+          type: boolean
+        allowMnemonics:
+          description: Allow learners to customize mnemonics
+          type: boolean
+        allowOverlays:
+          description: Master toggle allowing learners to apply personal overlays
+          type: boolean
+        allowReadings:
+          description: Allow learners to customize readings
+          type: boolean
+      required:
+        - allowOverlays
+        - allowReadings
+        - allowMeanings
+        - allowMnemonics
+      type: object
+    LearnerOverlayPolicyOverrideDTO:
+      additionalProperties: false
+      properties:
+        allowMeanings:
+          description: Explicit meaning overlay override (null inherits parent)
+          type:
+            - boolean
+            - "null"
+        allowMnemonics:
+          description: Explicit mnemonic overlay override (null inherits parent)
+          type:
+            - boolean
+            - "null"
+        allowOverlays:
+          description: Explicit master overlay override (null inherits parent)
+          type:
+            - boolean
+            - "null"
+        allowReadings:
+          description: Explicit reading overlay override (null inherits parent)
+          type:
+            - boolean
+            - "null"
+      required:
+        - allowOverlays
+        - allowReadings
+        - allowMeanings
+        - allowMnemonics
+      type: object
     LexiconEntryListDTO:
       additionalProperties: false
       properties:
@@ -2356,12 +3091,41 @@ components:
         - createdAt
         - updatedAt
       type: object
+    MeaningRuleDTO:
+      additionalProperties: false
+      properties:
+        locale:
+          description: Meaning locale (en or de)
+          enum:
+            - en
+            - de
+          type: string
+        meaningNorm:
+          description: Normalized lowercase meaning text
+          type: string
+      required:
+        - locale
+        - meaningNorm
+      type: object
+    MoveCollectionItemBody:
+      additionalProperties: false
+      properties:
+        targetCollectionId:
+          description: Opaque public ID of the destination editable collection
+          type: string
+      required:
+        - targetCollectionId
+      type: object
     OverlayBadgeDTO:
       additionalProperties: false
       properties:
         bookmarked:
           description: Whether the entry is bookmarked
           type: boolean
+        customReadingCount:
+          description: Number of custom readings
+          format: int64
+          type: integer
         entryId:
           description: Canonical lexicon entry public identifier
           type: string
@@ -2371,10 +3135,26 @@ components:
         hasNote:
           description: Whether the entry has a personal note
           type: boolean
-        hiddenReadingCount:
-          description: Number of hidden canonical readings
+        meaningRuleCount:
+          description: Number of canonical meaning rules
           format: int64
           type: integer
+        meaningSelectionMode:
+          description: Canonical meaning selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        readingRuleCount:
+          description: Number of canonical reading rules
+          format: int64
+          type: integer
+        readingSelectionMode:
+          description: Canonical reading selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
         synonymCount:
           description: Number of custom synonyms
           format: int64
@@ -2389,8 +3169,12 @@ components:
         - bookmarked
         - hasNote
         - hasMnemonic
+        - readingSelectionMode
+        - meaningSelectionMode
         - synonymCount
-        - hiddenReadingCount
+        - readingRuleCount
+        - customReadingCount
+        - meaningRuleCount
         - tags
       type: object
     OverlayBadgeListDTO:
@@ -2421,6 +3205,11 @@ components:
           type:
             - string
             - "null"
+        customReadings:
+          description: Overlay-added custom readings (kanji only)
+          items:
+            $ref: "#/components/schemas/CustomReadingDTO"
+          type: array
         entryId:
           description: Canonical lexicon entry public identifier
           type: string
@@ -2433,22 +3222,39 @@ components:
         exists:
           description: Whether a persisted overlay currently exists for this entry
           type: boolean
-        hiddenReadings:
-          description: Hidden canonical readings (kanji only)
-          items:
-            $ref: "#/components/schemas/OverlayReadingRefDTO"
-          type: array
         meaningMnemonic:
-          description: Personal meaning mnemonic
+          description: Meaning mnemonic
           type: string
-        personalNote:
-          description: Personal study note
+        meaningRules:
+          description: Canonical meaning rules
+          items:
+            $ref: "#/components/schemas/MeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
+          description: Study note
           type: string
         readingMnemonic:
-          description: Personal reading mnemonic (kanji only)
+          description: Reading mnemonic (kanji only)
+          type: string
+        readingRules:
+          description: Canonical reading rules (kanji only)
+          items:
+            $ref: "#/components/schemas/ReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          description: How canonical readings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
           type: string
         synonyms:
-          description: Personal custom synonyms
+          description: Custom synonyms
           items:
             type: string
           type: array
@@ -2467,15 +3273,19 @@ components:
         - entryId
         - entryKind
         - exists
-        - meaningMnemonic
-        - readingMnemonic
-        - personalNote
         - bookmarked
-        - synonyms
         - tags
-        - hiddenReadings
         - createdAt
         - updatedAt
+        - readingSelectionMode
+        - readingRules
+        - customReadings
+        - meaningSelectionMode
+        - meaningRules
+        - synonyms
+        - meaningMnemonic
+        - readingMnemonic
+        - note
       type: object
     OverlayEntrySummaryDTO:
       additionalProperties: false
@@ -2569,25 +3379,47 @@ components:
           description: Creation timestamp in UTC ISO-8601 format
           format: date-time
           type: string
+        customReadings:
+          description: Overlay-added custom readings (kanji only)
+          items:
+            $ref: "#/components/schemas/CustomReadingDTO"
+          type: array
         entry:
           $ref: "#/components/schemas/OverlayEntrySummaryDTO"
           description: Canonical lexicon entry preview
-        hiddenReadings:
-          description: Hidden canonical readings
-          items:
-            $ref: "#/components/schemas/OverlayReadingRefDTO"
-          type: array
         meaningMnemonic:
-          description: Personal meaning mnemonic
+          description: Meaning mnemonic
           type: string
-        personalNote:
-          description: Personal study note
+        meaningRules:
+          description: Canonical meaning rules
+          items:
+            $ref: "#/components/schemas/MeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
+          description: Study note
           type: string
         readingMnemonic:
-          description: Personal reading mnemonic
+          description: Reading mnemonic (kanji only)
+          type: string
+        readingRules:
+          description: Canonical reading rules (kanji only)
+          items:
+            $ref: "#/components/schemas/ReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          description: How canonical readings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
           type: string
         synonyms:
-          description: Personal custom synonyms
+          description: Custom synonyms
           items:
             type: string
           type: array
@@ -2602,36 +3434,19 @@ components:
           type: string
       required:
         - entry
-        - meaningMnemonic
-        - readingMnemonic
-        - personalNote
         - bookmarked
-        - synonyms
         - tags
-        - hiddenReadings
         - createdAt
         - updatedAt
-      type: object
-    OverlayReadingRefDTO:
-      additionalProperties: false
-      properties:
-        okurigana:
-          description: Okurigana suffix (empty if none)
-          type: string
-        reading:
-          description: Kana reading stem
-          type: string
-        type:
-          description: Reading classification (on, kun, or nanori)
-          enum:
-            - "on"
-            - kun
-            - nanori
-          type: string
-      required:
-        - type
-        - reading
-        - okurigana
+        - readingSelectionMode
+        - readingRules
+        - customReadings
+        - meaningSelectionMode
+        - meaningRules
+        - synonyms
+        - meaningMnemonic
+        - readingMnemonic
+        - note
       type: object
     OverlayTagCountDTO:
       additionalProperties: false
@@ -2671,10 +3486,13 @@ components:
           maxLength: 2000
           type: string
         position:
-          description: Updated zero-based unit position (child units only)
+          description: Updated zero-based sibling position (child collections only)
           format: int64
           minimum: 0
           type: integer
+        settings:
+          $ref: "#/components/schemas/PatchCollectionSettingsBody"
+          description: Partial updates to settings overrides
         title:
           description: Updated title (1-120 characters)
           maxLength: 120
@@ -2691,7 +3509,7 @@ components:
       properties:
         note:
           description: Updated shared note
-          maxLength: 2000
+          maxLength: 8000
           type: string
         position:
           description: Updated zero-based position
@@ -2710,6 +3528,36 @@ components:
           type: string
       required:
         - role
+      type: object
+    PatchCollectionPreferencesBody:
+      additionalProperties: false
+      properties:
+        applyPersonalOverlays:
+          description: Whether to layer personal lexicon overlays onto items in this collection
+          type: boolean
+      required:
+        - applyPersonalOverlays
+      type: object
+    PatchCollectionSettingsBody:
+      additionalProperties: false
+      properties:
+        defaultIncludeComponents:
+          description: Set or clear (null) default component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
+          type:
+            - string
+            - "null"
+        defaultSkipEarlierItems:
+          description: Set or clear (null) default skip-earlier-items toggle
+          type:
+            - boolean
+            - "null"
+        learnerOverlayPolicy:
+          $ref: "#/components/schemas/PatchLearnerOverlayPolicyBody"
+          description: Partial learner overlay policy overrides
       type: object
     PatchKanjiBody:
       additionalProperties: false
@@ -2784,6 +3632,30 @@ components:
           description: Atomic replacement map of translations
           type: object
       type: object
+    PatchLearnerOverlayPolicyBody:
+      additionalProperties: false
+      properties:
+        allowMeanings:
+          description: Set or clear (null) meaning customization toggle
+          type:
+            - boolean
+            - "null"
+        allowMnemonics:
+          description: Set or clear (null) mnemonic customization toggle
+          type:
+            - boolean
+            - "null"
+        allowOverlays:
+          description: Set or clear (null) master personal overlay toggle
+          type:
+            - boolean
+            - "null"
+        allowReadings:
+          description: Set or clear (null) reading customization toggle
+          type:
+            - boolean
+            - "null"
+      type: object
     PatchMeInputDTOBody:
       additionalProperties: false
       properties:
@@ -2804,19 +3676,41 @@ components:
         bookmarked:
           description: Whether the entry is bookmarked
           type: boolean
-        hiddenReadings:
-          description: Atomic replacement list of hidden canonical readings (kanji only, max 50)
+        customReadings:
+          description: Atomic replacement list of custom readings (kanji only, max 20)
           items:
-            $ref: "#/components/schemas/OverlayReadingRefDTO"
+            $ref: "#/components/schemas/CustomReadingDTO"
           type: array
         meaningMnemonic:
           description: Personal meaning mnemonic (max 4000 characters)
           type: string
-        personalNote:
+        meaningRules:
+          description: Atomic replacement list of canonical meaning rules (max 50)
+          items:
+            $ref: "#/components/schemas/MeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          description: Canonical meaning selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
           description: Personal study note (max 8000 characters)
           type: string
         readingMnemonic:
           description: Personal reading mnemonic (kanji only, max 4000 characters)
+          type: string
+        readingRules:
+          description: Atomic replacement list of canonical reading rules (kanji only, max 50)
+          items:
+            $ref: "#/components/schemas/ReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          description: Canonical reading selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
           type: string
         synonyms:
           description: Atomic replacement list of custom synonyms (max 20)
@@ -2879,25 +3773,96 @@ components:
           description: Replaces all localized translations when provided
           type: object
       type: object
+    PutCollectionItemOverlayBody:
+      additionalProperties: false
+      properties:
+        customReadings:
+          description: Custom readings (kanji only, max 20)
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          type: array
+        meaningMnemonic:
+          description: Meaning mnemonic (max 4000 characters)
+          type: string
+        meaningRules:
+          description: Canonical meaning rules (max 50)
+          items:
+            $ref: "#/components/schemas/CollectionMeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          default: all_except_hidden
+          description: How canonical meanings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
+          description: Deck-item study note (max 8000 characters)
+          type: string
+        readingMnemonic:
+          description: Reading mnemonic (kanji only, max 4000 characters)
+          type: string
+        readingRules:
+          description: Canonical reading rules (kanji only, max 50)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          default: all_except_hidden
+          description: How canonical readings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        synonyms:
+          description: Custom synonyms (max 20)
+          items:
+            type: string
+          type: array
+      type: object
     PutOverlayBody:
       additionalProperties: false
       properties:
         bookmarked:
           description: Whether the entry is bookmarked
           type: boolean
-        hiddenReadings:
-          description: Hidden canonical readings (kanji only, max 50)
+        customReadings:
+          description: Custom readings (kanji only, max 20)
           items:
-            $ref: "#/components/schemas/OverlayReadingRefDTO"
+            $ref: "#/components/schemas/CustomReadingDTO"
           type: array
         meaningMnemonic:
           description: Personal meaning mnemonic (max 4000 characters)
           type: string
-        personalNote:
+        meaningRules:
+          description: Canonical meaning rules (max 50)
+          items:
+            $ref: "#/components/schemas/MeaningRuleDTO"
+          type: array
+        meaningSelectionMode:
+          default: all_except_hidden
+          description: Canonical meaning selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        note:
           description: Personal study note (max 8000 characters)
           type: string
         readingMnemonic:
           description: Personal reading mnemonic (kanji only, max 4000 characters)
+          type: string
+        readingRules:
+          description: Canonical reading rules (kanji only, max 50)
+          items:
+            $ref: "#/components/schemas/ReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          default: all_except_hidden
+          description: Canonical reading selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
           type: string
         synonyms:
           description: Personal custom synonyms (max 20)
@@ -3209,6 +4174,27 @@ components:
         - name
         - positions
       type: object
+    ReadingRuleDTO:
+      additionalProperties: false
+      properties:
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - readingType
+        - reading
+        - okurigana
+      type: object
     RegisterInputDTOBody:
       additionalProperties: false
       properties:
@@ -3248,11 +4234,23 @@ components:
         - username
         - password
       type: object
+    ReorderChildCollectionsBody:
+      additionalProperties: false
+      properties:
+        childIds:
+          description: Exact permutation of all direct child public IDs
+          items:
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - childIds
+      type: object
     ReorderCollectionItemsBody:
       additionalProperties: false
       properties:
         entryIds:
-          description: Exact permutation of all entry public IDs in the deck or unit
+          description: Exact permutation of all entry public IDs in the collection
           items:
             type: string
           maxItems: 2500
@@ -3260,23 +4258,11 @@ components:
       required:
         - entryIds
       type: object
-    ReorderCourseUnitsBody:
-      additionalProperties: false
-      properties:
-        unitIds:
-          description: Exact permutation of all unit public IDs in the course
-          items:
-            type: string
-          maxItems: 50
-          type: array
-      required:
-        - unitIds
-      type: object
     ReorderResultDTO:
       additionalProperties: false
       properties:
         total:
-          description: Total reordered items or units
+          description: Total reordered items or child collections
           format: int64
           type: integer
       required:
@@ -4543,16 +5529,6 @@ paths:
               - published
               - accessible
             type: string
-        - description: Optional root collection kind filter
-          explode: false
-          in: query
-          name: kind
-          schema:
-            description: Optional root collection kind filter
-            enum:
-              - deck
-              - course
-            type: string
         - description: Search across title and description
           explode: false
           in: query
@@ -4568,6 +5544,13 @@ paths:
           schema:
             description: Optional lexicon entry public ID to annotate containsEntry
             type: string
+        - description: Optional collection public ID whose subtree root should be excluded
+          explode: false
+          in: query
+          name: excludeSubtreeOf
+          schema:
+            description: Optional collection public ID whose subtree root should be excluded
+            type: string
         - description: Restrict to collections the caller can edit
           explode: false
           in: query
@@ -4576,14 +5559,6 @@ paths:
             default: false
             description: Restrict to collections the caller can edit
             type: boolean
-        - description: Include ordered units for courses (caps limit at 50)
-          explode: false
-          in: query
-          name: includeUnits
-          schema:
-            default: false
-            description: Include ordered units for courses (caps limit at 50)
-            type: boolean
         - description: Opaque keyset pagination cursor
           explode: false
           in: query
@@ -4591,13 +5566,13 @@ paths:
           schema:
             description: Opaque keyset pagination cursor
             type: string
-        - description: Page size (1-100, capped at 50 when includeUnits=true)
+        - description: Page size (1-100)
           explode: false
           in: query
           name: limit
           schema:
             default: 24
-            description: Page size (1-100, capped at 50 when includeUnits=true)
+            description: Page size (1-100)
             format: int64
             maximum: 100
             minimum: 1
@@ -4646,7 +5621,7 @@ paths:
       tags:
         - collections
     post:
-      description: Creates a new root deck or course owned by the authenticated user.
+      description: Creates a new root collection or, when parentId is supplied, a child collection.
       operationId: createCollection
       requestBody:
         content:
@@ -4734,15 +5709,15 @@ paths:
         - collections
   /api/v1/collections/{collectionId}:
     delete:
-      description: Deletes a root collection (cascading units/items/members/subscriptions) or a child unit.
+      description: Deletes a collection and cascades its descendant subtree, items, overlays, members, and subscriptions.
       operationId: deleteCollection
       parameters:
-        - description: Opaque collection or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque collection or unit public ID
+            description: Opaque collection public ID
             type: string
       responses:
         "204":
@@ -4810,19 +5785,19 @@ paths:
       security:
         - sessionCookie: []
         - bearerAuth: []
-      summary: Delete collection or unit
+      summary: Delete collection
       tags:
         - collections
     get:
-      description: Returns details for a deck, course, or child course unit.
+      description: Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.
       operationId: getCollection
       parameters:
-        - description: Opaque collection or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque collection or unit public ID
+            description: Opaque collection public ID
             type: string
         - description: Display locale
           explode: false
@@ -4885,15 +5860,15 @@ paths:
       tags:
         - collections
     patch:
-      description: Partially updates metadata, visibility (root only), or position (child unit only).
+      description: Partially updates metadata, visibility (root only), position (child only), or settings overrides.
       operationId: patchCollection
       parameters:
-        - description: Opaque collection or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque collection or unit public ID
+            description: Opaque collection public ID
             type: string
       requestBody:
         content:
@@ -4971,20 +5946,298 @@ paths:
       security:
         - sessionCookie: []
         - bearerAuth: []
-      summary: Update collection or unit
+      summary: Update collection
       tags:
         - collections
-  /api/v1/collections/{collectionId}/clone:
+  /api/v1/collections/{collectionId}/children:
     post:
-      description: Deep-clones a deck, course, or single child unit into a new private root collection.
-      operationId: cloneCollection
+      description: Appends a new ordered child collection under the target collection.
+      operationId: createChildCollection
       parameters:
-        - description: Opaque collection or unit public ID
+        - description: Opaque parent collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque collection or unit public ID
+            description: Opaque parent collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChildCollectionBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the created child collection
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Create child collection
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/children/attach:
+    post:
+      description: Moves or clones an existing collection subtree as a child of the target collection.
+      operationId: attachChildCollection
+      parameters:
+        - description: Opaque target parent collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque target parent collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachChildCollectionBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Attach child collection
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/children/order:
+    put:
+      description: Atomically reorders all direct children of a collection to match the supplied permutation.
+      operationId: reorderChildCollections
+      parameters:
+        - description: Opaque parent collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque parent collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderChildCollectionsBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReorderResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Reorder child collections
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/clone:
+    post:
+      description: Deep-clones a collection subtree (items and item overlays) into a new private root collection.
+      operationId: cloneCollection
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
             type: string
       requestBody:
         content:
@@ -5067,20 +6320,20 @@ paths:
       security:
         - sessionCookie: []
         - bearerAuth: []
-      summary: Clone collection or unit
+      summary: Clone collection subtree
       tags:
         - collections
   /api/v1/collections/{collectionId}/items:
     get:
-      description: Returns a filtered, cursor-paginated page of items inside a deck or course unit.
+      description: Returns a filtered, cursor-paginated page of enriched items inside a collection.
       operationId: listCollectionItems
       parameters:
-        - description: Opaque deck or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque deck or unit public ID
+            description: Opaque collection public ID
             type: string
         - description: Display locale
           explode: false
@@ -5179,15 +6432,15 @@ paths:
       tags:
         - collections
     post:
-      description: Batch-adds entries with optional direct or recursive component pre-insertion and earlier-unit deduplication.
+      description: Batch-adds entries using effectiveSettings defaults with optional component expansion overrides and pre-order tree deduplication.
       operationId: addCollectionItems
       parameters:
-        - description: Opaque deck or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque deck or unit public ID
+            description: Opaque collection public ID
             type: string
         - description: Display locale
           explode: false
@@ -5276,20 +6529,20 @@ paths:
       security:
         - sessionCookie: []
         - bearerAuth: []
-      summary: Add items to deck or unit
+      summary: Add items to collection
       tags:
         - collections
   /api/v1/collections/{collectionId}/items/order:
     put:
-      description: Atomically reorders all items in a deck or course unit to match the supplied permutation.
+      description: Atomically reorders all items in a collection to match the supplied permutation.
       operationId: reorderCollectionItems
       parameters:
-        - description: Opaque deck or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque deck or unit public ID
+            description: Opaque collection public ID
             type: string
       requestBody:
         content:
@@ -5370,17 +6623,84 @@ paths:
       summary: Reorder collection items
       tags:
         - collections
-  /api/v1/collections/{collectionId}/items/{entryId}:
-    delete:
-      description: Removes an entry from a deck or course unit and compacts item positions.
-      operationId: removeCollectionItem
+  /api/v1/collections/{collectionId}/items/presence:
+    post:
+      description: Batch-checks up to 500 entry IDs for presence in the target collection and coverage by earlier tree collections.
+      operationId: checkCollectionItemPresence
       parameters:
-        - description: Opaque deck or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque deck or unit public ID
+            description: Opaque collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckCollectionItemPresenceBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionItemPresenceDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Check item presence in deck and earlier tree
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/{entryId}:
+    delete:
+      description: Removes an entry from a collection and compacts item positions.
+      operationId: removeCollectionItem
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
             type: string
         - description: Opaque lexicon entry public ID
           in: path
@@ -5459,15 +6779,15 @@ paths:
       tags:
         - collections
     patch:
-      description: Updates the shared note and/or position of an item in a deck or course unit.
+      description: Updates the shared note and/or position of an item in a collection.
       operationId: patchCollectionItem
       parameters:
-        - description: Opaque deck or unit public ID
+        - description: Opaque collection public ID
           in: path
           name: collectionId
           required: true
           schema:
-            description: Opaque deck or unit public ID
+            description: Opaque collection public ID
             type: string
         - description: Opaque lexicon entry public ID
           in: path
@@ -5564,6 +6884,292 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Update collection item
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/{entryId}/effective:
+    get:
+      description: Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.
+      operationId: getCollectionItemEffective
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EffectiveCollectionItemDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get effective resolved collection item
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/{entryId}/move:
+    post:
+      description: Atomically moves a collection item and its deck-item overlay to another editable collection.
+      operationId: moveCollectionItem
+      parameters:
+        - description: Opaque source collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque source collection public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            enum:
+              - en
+              - de
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveCollectionItemBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionItemDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Move collection item
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/{entryId}/overlay:
+    put:
+      description: Validates and replaces the deck-item overlay for an entry in a collection.
+      operationId: putCollectionItemOverlay
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutCollectionItemOverlayBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionContentOverlayDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Replace deck-item overlay
       tags:
         - collections
   /api/v1/collections/{collectionId}/members:
@@ -5907,6 +7513,97 @@ paths:
       summary: Update member role
       tags:
         - collections
+  /api/v1/collections/{collectionId}/preferences:
+    patch:
+      description: Updates the caller's personal overlay preference for a viewable collection.
+      operationId: patchCollectionPreferences
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCollectionPreferencesBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionPreferencesDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update collection preferences
+      tags:
+        - collections
   /api/v1/collections/{collectionId}/subscription:
     delete:
       description: Removes the caller's subscription from a root collection.
@@ -6070,193 +7767,6 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Subscribe to collection
-      tags:
-        - collections
-  /api/v1/collections/{courseId}/units:
-    post:
-      description: Appends a new ordered unit deck inside a root course.
-      operationId: createCourseUnit
-      parameters:
-        - description: Opaque parent course public ID
-          in: path
-          name: courseId
-          required: true
-          schema:
-            description: Opaque parent course public ID
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCourseUnitBody"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CollectionDetailDTO"
-          description: Created
-          headers:
-            Location:
-              schema:
-                description: Canonical URI of the created unit
-                type: string
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Conflict
-        "413":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Request Entity Too Large
-        "415":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unsupported Media Type
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unprocessable Entity
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Too Many Requests
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Internal Server Error
-      security:
-        - sessionCookie: []
-        - bearerAuth: []
-      summary: Create course unit
-      tags:
-        - collections
-  /api/v1/collections/{courseId}/units/order:
-    put:
-      description: Atomically reorders all units of a course to match the supplied permutation.
-      operationId: reorderCourseUnits
-      parameters:
-        - description: Opaque parent course public ID
-          in: path
-          name: courseId
-          required: true
-          schema:
-            description: Opaque parent course public ID
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReorderCourseUnitsBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReorderResultDTO"
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Conflict
-        "413":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Request Entity Too Large
-        "415":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unsupported Media Type
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unprocessable Entity
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Too Many Requests
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Internal Server Error
-      security:
-        - sessionCookie: []
-        - bearerAuth: []
-      summary: Reorder course units
       tags:
         - collections
   /api/v1/jobs:
@@ -6992,6 +8502,16 @@ paths:
             enum:
               - en
               - de
+            type: string
+        - description: Optional entry kind filter (kanji or radical)
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: Optional entry kind filter (kanji or radical)
+            enum:
+              - kanji
+              - radical
             type: string
         - description: Search across kanji and radicals using shared or scoped search syntax
           explode: false

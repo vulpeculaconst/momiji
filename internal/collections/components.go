@@ -8,9 +8,10 @@ import (
 )
 
 type resolvedTarget struct {
-	EntryID int64
-	Kind    EntryKind
-	Note    string
+	EntryID           int64
+	Kind              EntryKind
+	Note              string
+	IncludeComponents IncludeComponentsMode
 }
 
 type expandedCandidate struct {
@@ -19,59 +20,60 @@ type expandedCandidate struct {
 	AddedAsComponent bool
 }
 
-// expandComponentClosure resolves direct or recursive component dependencies for submitted
-// targets with immediate per-frontier node capping and deterministic post-order DFS emission
-// (components always precede their parent kanji; cycle-safe via inStack). Self-radical edges
-// (linked via radical_origin_kanji or matching character) are excluded by the component queries.
+// expandComponentClosure resolves per-entry direct or recursive component dependencies
+// with immediate node capping and deterministic post-order DFS emission (components
+// precede their parent kanji; cycle-safe via inStack). Self-radical edges are excluded
+// by the component queries.
 func expandComponentClosure(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	submitted []resolvedTarget,
-	mode IncludeComponentsMode,
 ) ([]expandedCandidate, error) {
 	if len(submitted) == 0 {
 		return make([]expandedCandidate, 0), nil
 	}
-	if mode == IncludeComponentsNone {
-		out := make([]expandedCandidate, 0, len(submitted))
-		for _, t := range submitted {
-			out = append(out, expandedCandidate{
-				EntryID:          t.EntryID,
-				Note:             t.Note,
-				AddedAsComponent: false,
-			})
-		}
-		return out, nil
-	}
-
-	maxDepth := 1
-	if mode == IncludeComponentsRecursive {
-		maxDepth = MaxComponentDepth
-	}
 
 	discovered := make(map[int64]struct{}, len(submitted))
-	frontier := make([]int64, 0, len(submitted))
+	maxBudget := make(map[int64]int, len(submitted))
+	var frontier []int64
+
 	for _, t := range submitted {
 		discovered[t.EntryID] = struct{}{}
 		if len(discovered) > MaxExpandedEntriesPerRequest {
 			return nil, ErrExpansionLimitExceeded
 		}
-		if t.Kind == EntryKindKanji {
+		if t.Kind != EntryKindKanji {
+			continue
+		}
+		budget := 0
+		switch t.IncludeComponents {
+		case IncludeComponentsDirect:
+			budget = 1
+		case IncludeComponentsRecursive:
+			budget = MaxComponentDepth
+		}
+		if budget > maxBudget[t.EntryID] {
+			maxBudget[t.EntryID] = budget
 			frontier = append(frontier, t.EntryID)
 		}
 	}
 
-	expandedKanji := make(map[int64]bool, len(frontier))
+	expandedBudget := make(map[int64]int, len(frontier))
 	childrenOf := make(map[int64][]int64, len(frontier))
 
-	for depth := 0; depth < maxDepth && len(frontier) > 0; depth++ {
+	for len(frontier) > 0 {
+		batchSet := make(map[int64]int, len(frontier))
 		batch := make([]int64, 0, len(frontier))
 		for _, id := range frontier {
-			if expandedKanji[id] {
+			b := maxBudget[id]
+			if b <= 0 || b <= expandedBudget[id] {
 				continue
 			}
-			expandedKanji[id] = true
-			batch = append(batch, id)
+			if _, seen := batchSet[id]; !seen {
+				batch = append(batch, id)
+			}
+			batchSet[id] = b
+			expandedBudget[id] = b
 		}
 		if len(batch) == 0 {
 			break
@@ -100,6 +102,9 @@ func expandComponentClosure(
 
 		var nextFrontier []int64
 		for _, kID := range batch {
+			parentBudget := batchSet[kID]
+			childBudget := parentBudget - 1
+
 			seenChild := make(map[int64]struct{})
 			var children []int64
 
@@ -116,7 +121,8 @@ func expandComponentClosure(
 						return ErrExpansionLimitExceeded
 					}
 				}
-				if childKind == EntryKindKanji && !expandedKanji[childID] {
+				if childKind == EntryKindKanji && childBudget > maxBudget[childID] {
+					maxBudget[childID] = childBudget
 					nextFrontier = append(nextFrontier, childID)
 				}
 				return nil

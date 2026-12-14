@@ -78,6 +78,7 @@ type LexiconEntryListDTO struct {
 // ListLexiconEntriesInput is the Huma request wrapper for GET /api/v1/lexicon/entries.
 type ListLexiconEntriesInput struct {
 	Locale     string                    `query:"locale" default:"en" enum:"en,de" doc:"Display locale (de falls back to en)"`
+	Kind       string                    `query:"kind" enum:"kanji,radical" doc:"Optional entry kind filter (kanji or radical)"`
 	Query      string                    `query:"q" maxLength:"128" doc:"Search across kanji and radicals using shared or scoped search syntax"`
 	MinStrokes server.OptionalParam[int] `query:"minStrokes" minimum:"1" maximum:"64" doc:"Minimum stroke count"`
 	MaxStrokes server.OptionalParam[int] `query:"maxStrokes" minimum:"1" maximum:"64" doc:"Maximum stroke count"`
@@ -95,6 +96,7 @@ type ListLexiconEntriesOutput struct {
 func toListFilter(in *ListLexiconEntriesInput) ListFilter {
 	f := ListFilter{
 		Locale: in.Locale,
+		Kind:   EntryKind(in.Kind),
 		Query:  in.Query,
 		Sort:   SortBy(in.Sort),
 		Order:  SortOrder(in.Order),

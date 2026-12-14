@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
 
@@ -16,103 +17,141 @@ type CollectionOwnerDTO struct {
 
 // CollectionPermissionsDTO surfaces effective ReBAC action flags for the current caller.
 type CollectionPermissionsDTO struct {
-	CanEdit             bool `json:"canEdit" doc:"Caller can edit metadata, units, or items"`
-	CanDelete           bool `json:"canDelete" doc:"Caller can delete this collection or unit"`
+	CanEdit             bool `json:"canEdit" doc:"Caller can edit metadata, child collections, or items"`
+	CanDelete           bool `json:"canDelete" doc:"Caller can delete this collection"`
 	CanManageMembers    bool `json:"canManageMembers" doc:"Caller can view and manage sharing members"`
-	CanChangeVisibility bool `json:"canChangeVisibility" doc:"Caller can toggle collection visibility"`
+	CanChangeVisibility bool `json:"canChangeVisibility" doc:"Caller can toggle root collection visibility"`
 	CanSubscribe        bool `json:"canSubscribe" doc:"Caller can subscribe to this root collection"`
-	CanClone            bool `json:"canClone" doc:"Caller can clone this collection or unit"`
+	CanClone            bool `json:"canClone" doc:"Caller can clone this collection subtree"`
 }
 
-// CourseUnitSummaryDTO summarizes an ordered child unit inside a course.
-type CourseUnitSummaryDTO struct {
-	ID            string    `json:"id" doc:"Opaque unit public ID"`
-	Title         string    `json:"title" doc:"Unit title"`
-	Description   string    `json:"description,omitempty" doc:"Unit description (omitted in collection list)"`
-	Position      int       `json:"position" doc:"Zero-based unit position inside the course"`
-	ItemCount     int       `json:"itemCount" doc:"Number of items in this unit"`
-	ContainsEntry *bool     `json:"containsEntry,omitempty" doc:"Whether this unit contains the queried entry"`
-	UpdatedAt     time.Time `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+// LearnerOverlayPolicyDTO holds resolved boolean flags for learner overlay customization.
+type LearnerOverlayPolicyDTO struct {
+	AllowOverlays  bool `json:"allowOverlays" doc:"Master toggle allowing learners to apply personal overlays"`
+	AllowReadings  bool `json:"allowReadings" doc:"Allow learners to customize readings"`
+	AllowMeanings  bool `json:"allowMeanings" doc:"Allow learners to customize meanings and synonyms"`
+	AllowMnemonics bool `json:"allowMnemonics" doc:"Allow learners to customize mnemonics"`
 }
 
-// CollectionParentRefDTO summarizes the parent course of a child unit.
-type CollectionParentRefDTO struct {
-	ID         string `json:"id" doc:"Opaque parent course public ID"`
-	Title      string `json:"title" doc:"Parent course title"`
-	Visibility string `json:"visibility" enum:"private,published" doc:"Effective parent course visibility"`
-	UnitCount  int    `json:"unitCount" doc:"Total number of units in the parent course"`
+// LearnerOverlayPolicyOverrideDTO holds nullable per-node overrides for learner overlay policy.
+type LearnerOverlayPolicyOverrideDTO struct {
+	AllowOverlays  *bool `json:"allowOverlays" nullable:"true" doc:"Explicit master overlay override (null inherits parent)"`
+	AllowReadings  *bool `json:"allowReadings" nullable:"true" doc:"Explicit reading overlay override (null inherits parent)"`
+	AllowMeanings  *bool `json:"allowMeanings" nullable:"true" doc:"Explicit meaning overlay override (null inherits parent)"`
+	AllowMnemonics *bool `json:"allowMnemonics" nullable:"true" doc:"Explicit mnemonic overlay override (null inherits parent)"`
 }
 
-// CourseUnitNavRefDTO identifies an adjacent or covering sibling unit inside a course.
-type CourseUnitNavRefDTO struct {
-	ID       string `json:"id" doc:"Opaque unit public ID"`
-	Title    string `json:"title" doc:"Unit title"`
-	Position int    `json:"position" doc:"Zero-based unit position inside the course"`
+// CollectionSettingsDTO captures explicit per-node settings (null fields inherit from parent).
+type CollectionSettingsDTO struct {
+	DefaultIncludeComponents *string                         `json:"defaultIncludeComponents" nullable:"true" enum:"none,direct,recursive" doc:"Explicit override for default component expansion (null inherits parent)"`
+	DefaultSkipEarlierItems  *bool                           `json:"defaultSkipEarlierItems" nullable:"true" doc:"Explicit override for skipping earlier items (null inherits parent)"`
+	LearnerOverlayPolicy     LearnerOverlayPolicyOverrideDTO `json:"learnerOverlayPolicy" doc:"Explicit learner overlay policy overrides"`
+}
+
+// EffectiveCollectionSettingsDTO holds effective settings inherited from root down to the target node.
+type EffectiveCollectionSettingsDTO struct {
+	DefaultIncludeComponents string                  `json:"defaultIncludeComponents" enum:"none,direct,recursive" doc:"Effective default component expansion mode"`
+	DefaultSkipEarlierItems  bool                    `json:"defaultSkipEarlierItems" doc:"Effective default for skipping earlier items in the tree"`
+	LearnerOverlayPolicy     LearnerOverlayPolicyDTO `json:"learnerOverlayPolicy" doc:"Effective learner overlay policy"`
+}
+
+// CollectionAncestorRefDTO summarizes an ancestor node along the path from root to a collection.
+type CollectionAncestorRefDTO struct {
+	ID    string `json:"id" doc:"Opaque ancestor collection public ID"`
+	Title string `json:"title" doc:"Ancestor collection title"`
+	Depth int    `json:"depth" doc:"Zero-based depth from root (root is 0)"`
+}
+
+// CollectionNavRefDTO identifies a sibling or earlier-tree collection.
+type CollectionNavRefDTO struct {
+	ID       string `json:"id" doc:"Opaque collection public ID"`
+	Title    string `json:"title" doc:"Collection title"`
+	Depth    int    `json:"depth" doc:"Zero-based tree depth from root"`
+	Position *int   `json:"position,omitempty" nullable:"true" doc:"Zero-based sibling position (null on root)"`
+}
+
+// ChildCollectionSummaryDTO summarizes an ordered direct child collection.
+type ChildCollectionSummaryDTO struct {
+	ID                string                         `json:"id" doc:"Opaque child collection public ID"`
+	Title             string                         `json:"title" doc:"Child collection title"`
+	Description       string                         `json:"description" doc:"Child collection description"`
+	Position          int                            `json:"position" doc:"Zero-based position within parent"`
+	ItemCount         int                            `json:"itemCount" doc:"Number of direct items in this child"`
+	TotalItemCount    int                            `json:"totalItemCount" doc:"Recursive item count across this child's subtree"`
+	ChildCount        int                            `json:"childCount" doc:"Number of direct children under this node"`
+	Settings          CollectionSettingsDTO          `json:"settings" doc:"Explicit setting overrides on this child"`
+	EffectiveSettings EffectiveCollectionSettingsDTO `json:"effectiveSettings" doc:"Resolved effective settings"`
+	UpdatedAt         time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // CollectionSummaryDTO is the HTTP JSON representation of a root collection in list responses.
 type CollectionSummaryDTO struct {
-	ID              string                   `json:"id" doc:"Opaque collection public ID"`
-	Kind            string                   `json:"kind" enum:"deck,course" doc:"Collection kind (deck or course)"`
-	Title           string                   `json:"title" doc:"Collection title"`
-	Description     string                   `json:"description" doc:"Collection description"`
-	Visibility      string                   `json:"visibility" enum:"private,published" doc:"Collection visibility"`
-	PublishedAt     *time.Time               `json:"publishedAt,omitempty" nullable:"true" doc:"Timestamp when first/last published"`
-	Owner           CollectionOwnerDTO       `json:"owner" doc:"Collection owner"`
-	MyRole          string                   `json:"myRole" enum:",viewer,editor" doc:"Caller's explicit membership role if any"`
-	IsSubscribed    bool                     `json:"isSubscribed" doc:"Whether the caller is subscribed"`
-	ItemCount       int                      `json:"itemCount" doc:"Total items (across all units for courses)"`
-	UnitCount       int                      `json:"unitCount" doc:"Number of ordered units (0 for standalone decks)"`
-	SubscriberCount int                      `json:"subscriberCount" doc:"Total subscribers"`
-	ContainsEntry   *bool                    `json:"containsEntry,omitempty" nullable:"true" doc:"Whether this collection contains the queried entry"`
-	Units           []CourseUnitSummaryDTO   `json:"units" nullable:"false" doc:"Ordered course units when includeUnits=true"`
-	Permissions     CollectionPermissionsDTO `json:"permissions" doc:"Effective ReBAC permissions for the caller"`
-	CreatedAt       time.Time                `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt       time.Time                `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	ID                string                         `json:"id" doc:"Opaque collection public ID"`
+	Title             string                         `json:"title" doc:"Collection title"`
+	Description       string                         `json:"description" doc:"Collection description"`
+	Visibility        string                         `json:"visibility" enum:"private,published" doc:"Collection visibility"`
+	PublishedAt       *time.Time                     `json:"publishedAt,omitempty" nullable:"true" doc:"Timestamp when published"`
+	Owner             CollectionOwnerDTO             `json:"owner" doc:"Collection owner"`
+	MyRole            string                         `json:"myRole" enum:",viewer,editor" doc:"Caller's explicit membership role if any"`
+	IsSubscribed      bool                           `json:"isSubscribed" doc:"Whether the caller is subscribed"`
+	ItemCount         int                            `json:"itemCount" doc:"Recursive total items across the collection subtree"`
+	ChildCount        int                            `json:"childCount" doc:"Number of direct child collections"`
+	SubscriberCount   int                            `json:"subscriberCount" doc:"Total subscribers"`
+	ContainsEntry     *bool                          `json:"containsEntry,omitempty" nullable:"true" doc:"Whether this collection subtree contains the queried entry"`
+	Settings          CollectionSettingsDTO          `json:"settings" doc:"Explicit settings on this root collection"`
+	EffectiveSettings EffectiveCollectionSettingsDTO `json:"effectiveSettings" doc:"Effective settings"`
+	Permissions       CollectionPermissionsDTO       `json:"permissions" doc:"Effective ReBAC permissions for the caller"`
+	CreatedAt         time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt         time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
-// CollectionDetailDTO is the full HTTP JSON representation of a deck, course, or child unit.
+// CollectionDetailDTO is the full HTTP JSON representation of any collection node in the tree.
 type CollectionDetailDTO struct {
-	ID               string                   `json:"id" doc:"Opaque collection or unit public ID"`
-	Kind             string                   `json:"kind" enum:"deck,course" doc:"Collection kind"`
-	Title            string                   `json:"title" doc:"Title"`
-	Description      string                   `json:"description" doc:"Description"`
-	Visibility       string                   `json:"visibility" enum:"private,published" doc:"Effective visibility (inherited from parent course for units)"`
-	PublishedAt      *time.Time               `json:"publishedAt,omitempty" nullable:"true" doc:"Publish timestamp of effective root"`
-	Owner            CollectionOwnerDTO       `json:"owner" doc:"Owner of effective root"`
-	MyRole           string                   `json:"myRole" enum:",viewer,editor" doc:"Caller's explicit role on effective root"`
-	IsSubscribed     bool                     `json:"isSubscribed" doc:"Whether the caller is subscribed to effective root"`
-	ItemCount        int                      `json:"itemCount" doc:"Number of items (across all units for a course)"`
-	UnitCount        int                      `json:"unitCount" doc:"Number of units (for a root course)"`
-	SubscriberCount  int                      `json:"subscriberCount" doc:"Subscriber count (for root collections)"`
-	Units            []CourseUnitSummaryDTO   `json:"units" nullable:"false" doc:"Ordered course units (for root courses)"`
-	Parent           *CollectionParentRefDTO  `json:"parent,omitempty" doc:"Parent course summary (present for child units)"`
-	Position         *int                     `json:"position,omitempty" nullable:"true" doc:"Zero-based unit slot inside parent course"`
-	PrevUnit         *CourseUnitNavRefDTO     `json:"prevUnit,omitempty" doc:"Previous unit in parent course"`
-	NextUnit         *CourseUnitNavRefDTO     `json:"nextUnit,omitempty" doc:"Next unit in parent course"`
-	EarlierUnitCount int                      `json:"earlierUnitCount" doc:"Number of earlier units in parent course"`
-	Permissions      CollectionPermissionsDTO `json:"permissions" doc:"Effective ReBAC permissions for the caller"`
-	CreatedAt        time.Time                `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt        time.Time                `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	ID                     string                         `json:"id" doc:"Opaque collection public ID"`
+	ParentID               *string                        `json:"parentId,omitempty" nullable:"true" doc:"Opaque parent collection public ID (null on root)"`
+	Title                  string                         `json:"title" doc:"Title"`
+	Description            string                         `json:"description" doc:"Description"`
+	Visibility             string                         `json:"visibility" enum:"private,published" doc:"Effective visibility (inherited from root)"`
+	PublishedAt            *time.Time                     `json:"publishedAt,omitempty" nullable:"true" doc:"Publish timestamp of effective root"`
+	Owner                  CollectionOwnerDTO             `json:"owner" doc:"Owner of effective root"`
+	MyRole                 string                         `json:"myRole" enum:",viewer,editor" doc:"Caller's explicit role on effective root"`
+	IsSubscribed           bool                           `json:"isSubscribed" doc:"Whether the caller is subscribed to effective root"`
+	Depth                  int                            `json:"depth" doc:"Zero-based tree depth (0 for root)"`
+	Position               *int                           `json:"position,omitempty" nullable:"true" doc:"Zero-based slot inside parent (null on root)"`
+	ItemCount              int                            `json:"itemCount" doc:"Number of direct items in this collection"`
+	TotalItemCount         int                            `json:"totalItemCount" doc:"Recursive item count across this collection's subtree"`
+	ChildCount             int                            `json:"childCount" doc:"Number of direct child collections"`
+	TotalChildCount        int                            `json:"totalChildCount" doc:"Recursive descendant collection count"`
+	SubscriberCount        int                            `json:"subscriberCount" doc:"Subscriber count (for root collections)"`
+	EarlierCollectionCount int                            `json:"earlierCollectionCount" doc:"Number of collections strictly before this node in pre-order traversal"`
+	Ancestors              []CollectionAncestorRefDTO     `json:"ancestors" nullable:"false" doc:"Ancestors ordered from root down to immediate parent"`
+	Children               []ChildCollectionSummaryDTO    `json:"children" nullable:"false" doc:"Ordered direct child collections"`
+	PrevSibling            *CollectionNavRefDTO           `json:"prevSibling,omitempty" doc:"Previous sibling collection"`
+	NextSibling            *CollectionNavRefDTO           `json:"nextSibling,omitempty" doc:"Next sibling collection"`
+	Settings               CollectionSettingsDTO          `json:"settings" doc:"Explicit setting overrides on this node"`
+	EffectiveSettings      EffectiveCollectionSettingsDTO `json:"effectiveSettings" doc:"Resolved effective settings walked from root"`
+	ApplyPersonalOverlays  bool                           `json:"applyPersonalOverlays" doc:"Caller's personal overlay preference for this collection"`
+	Permissions            CollectionPermissionsDTO       `json:"permissions" doc:"Effective ReBAC permissions for the caller"`
+	CreatedAt              time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt              time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // CollectionListDTO wraps a cursor-paginated page of root collections.
 type CollectionListDTO struct {
-	Items      []CollectionSummaryDTO `json:"items" nullable:"false" doc:"Matching collections"`
-	Total      int                    `json:"total" doc:"Total matching collections across all pages"`
+	Items      []CollectionSummaryDTO `json:"items" nullable:"false" doc:"Matching root collections"`
+	Total      int                    `json:"total" doc:"Total matching root collections across all pages"`
 	NextCursor string                 `json:"nextCursor,omitempty" doc:"Opaque cursor for fetching the next page"`
 }
 
 // ListCollectionsInput is the Huma request wrapper for GET /api/v1/collections.
 type ListCollectionsInput struct {
-	Scope           string `query:"scope" default:"accessible" enum:"mine,shared,subscribed,published,accessible" doc:"Listing scope"`
-	Kind            string `query:"kind" enum:"deck,course" doc:"Optional root collection kind filter"`
-	Query           string `query:"q" maxLength:"128" doc:"Search across title and description"`
-	ContainsEntryID string `query:"containsEntryId" doc:"Optional lexicon entry public ID to annotate containsEntry"`
-	EditableOnly    bool   `query:"editableOnly" default:"false" doc:"Restrict to collections the caller can edit"`
-	IncludeUnits    bool   `query:"includeUnits" default:"false" doc:"Include ordered units for courses (caps limit at 50)"`
-	Cursor          string `query:"cursor" doc:"Opaque keyset pagination cursor"`
-	Limit           int    `query:"limit" default:"24" minimum:"1" maximum:"100" doc:"Page size (1-100, capped at 50 when includeUnits=true)"`
+	Scope            string `query:"scope" default:"accessible" enum:"mine,shared,subscribed,published,accessible" doc:"Listing scope"`
+	Query            string `query:"q" maxLength:"128" doc:"Search across title and description"`
+	ContainsEntryID  string `query:"containsEntryId" doc:"Optional lexicon entry public ID to annotate containsEntry"`
+	ExcludeSubtreeOf string `query:"excludeSubtreeOf" doc:"Optional collection public ID whose subtree root should be excluded"`
+	EditableOnly     bool   `query:"editableOnly" default:"false" doc:"Restrict to collections the caller can edit"`
+	Cursor           string `query:"cursor" doc:"Opaque keyset pagination cursor"`
+	Limit            int    `query:"limit" default:"24" minimum:"1" maximum:"100" doc:"Page size (1-100)"`
 }
 
 // ListCollectionsOutput is the Huma response for GET /api/v1/collections.
@@ -120,12 +159,28 @@ type ListCollectionsOutput struct {
 	Body CollectionListDTO
 }
 
+// CreateLearnerOverlayPolicyBody carries optional learner overlay policy fields on create.
+type CreateLearnerOverlayPolicyBody struct {
+	AllowOverlays  *bool `json:"allowOverlays,omitempty" doc:"Master toggle allowing learners to apply personal overlays"`
+	AllowReadings  *bool `json:"allowReadings,omitempty" doc:"Allow learners to customize readings"`
+	AllowMeanings  *bool `json:"allowMeanings,omitempty" doc:"Allow learners to customize meanings and synonyms"`
+	AllowMnemonics *bool `json:"allowMnemonics,omitempty" doc:"Allow learners to customize mnemonics"`
+}
+
+// CreateCollectionSettingsBody carries optional settings on collection creation.
+type CreateCollectionSettingsBody struct {
+	DefaultIncludeComponents *string                         `json:"defaultIncludeComponents,omitempty" enum:"none,direct,recursive" doc:"Default component expansion mode"`
+	DefaultSkipEarlierItems  *bool                           `json:"defaultSkipEarlierItems,omitempty" doc:"Default skip-earlier-items setting"`
+	LearnerOverlayPolicy     *CreateLearnerOverlayPolicyBody `json:"learnerOverlayPolicy,omitempty" doc:"Learner overlay policy"`
+}
+
 // CreateCollectionBody is the JSON request body for POST /api/v1/collections.
 type CreateCollectionBody struct {
-	Kind        string `json:"kind,omitempty" default:"deck" enum:"deck,course" doc:"Collection kind (deck or course, immutable)"`
-	Title       string `json:"title" minLength:"1" maxLength:"120" doc:"Collection title (1-120 characters)"`
-	Description string `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
-	Visibility  string `json:"visibility,omitempty" default:"private" enum:"private,published" doc:"Initial visibility (publishing requires curator/admin)"`
+	ParentID    *string                       `json:"parentId,omitempty" doc:"Optional parent collection public ID to create a child collection"`
+	Title       string                        `json:"title" minLength:"1" maxLength:"120" doc:"Collection title (1-120 characters)"`
+	Description string                        `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
+	Visibility  string                        `json:"visibility,omitempty" enum:"private,published" doc:"Initial visibility for root collections (defaults to private; publishing requires curator/admin)"`
+	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional default and overlay policy settings"`
 }
 
 // CreateCollectionInput is the Huma request wrapper for POST /api/v1/collections.
@@ -141,7 +196,7 @@ type CreateCollectionOutput struct {
 
 // GetCollectionInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}.
 type GetCollectionInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque collection or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
 }
 
@@ -150,17 +205,33 @@ type GetCollectionOutput struct {
 	Body CollectionDetailDTO
 }
 
+// PatchLearnerOverlayPolicyBody carries partial updates (including null to clear on children) for overlay policy.
+type PatchLearnerOverlayPolicyBody struct {
+	AllowOverlays  server.Optional[bool] `json:"allowOverlays,omitzero" doc:"Set or clear (null) master personal overlay toggle"`
+	AllowReadings  server.Optional[bool] `json:"allowReadings,omitzero" doc:"Set or clear (null) reading customization toggle"`
+	AllowMeanings  server.Optional[bool] `json:"allowMeanings,omitzero" doc:"Set or clear (null) meaning customization toggle"`
+	AllowMnemonics server.Optional[bool] `json:"allowMnemonics,omitzero" doc:"Set or clear (null) mnemonic customization toggle"`
+}
+
+// PatchCollectionSettingsBody carries partial updates (including null to clear on children) for collection settings.
+type PatchCollectionSettingsBody struct {
+	DefaultIncludeComponents server.Optional[string]        `json:"defaultIncludeComponents,omitzero" enum:"none,direct,recursive" doc:"Set or clear (null) default component expansion mode"`
+	DefaultSkipEarlierItems  server.Optional[bool]          `json:"defaultSkipEarlierItems,omitzero" doc:"Set or clear (null) default skip-earlier-items toggle"`
+	LearnerOverlayPolicy     *PatchLearnerOverlayPolicyBody `json:"learnerOverlayPolicy,omitempty" doc:"Partial learner overlay policy overrides"`
+}
+
 // PatchCollectionBody is the JSON request body for PATCH /api/v1/collections/{collectionId}.
 type PatchCollectionBody struct {
-	Title       server.PatchValue[string] `json:"title,omitzero" maxLength:"120" doc:"Updated title (1-120 characters)"`
-	Description server.PatchValue[string] `json:"description,omitzero" maxLength:"2000" doc:"Updated description (0-2000 characters)"`
-	Visibility  server.PatchValue[string] `json:"visibility,omitzero" enum:"private,published" doc:"Updated visibility (root collections only)"`
-	Position    server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based unit position (child units only)"`
+	Title       server.PatchValue[string]    `json:"title,omitzero" maxLength:"120" doc:"Updated title (1-120 characters)"`
+	Description server.PatchValue[string]    `json:"description,omitzero" maxLength:"2000" doc:"Updated description (0-2000 characters)"`
+	Visibility  server.PatchValue[string]    `json:"visibility,omitzero" enum:"private,published" doc:"Updated visibility (root collections only)"`
+	Position    server.PatchValue[int]       `json:"position,omitzero" minimum:"0" doc:"Updated zero-based sibling position (child collections only)"`
+	Settings    *PatchCollectionSettingsBody `json:"settings,omitempty" doc:"Partial updates to settings overrides"`
 }
 
 // PatchCollectionInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}.
 type PatchCollectionInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque collection or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Body         PatchCollectionBody
 }
 
@@ -171,44 +242,62 @@ type PatchCollectionOutput struct {
 
 // DeleteCollectionInput is the Huma request wrapper for DELETE /api/v1/collections/{collectionId}.
 type DeleteCollectionInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque collection or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 }
 
 // DeleteCollectionOutput is the Huma 204 No Content response.
 type DeleteCollectionOutput struct{}
 
-// CreateCourseUnitBody is the JSON request body for POST /api/v1/collections/{courseId}/units.
-type CreateCourseUnitBody struct {
-	Title       string `json:"title" minLength:"1" maxLength:"120" doc:"Unit title (1-120 characters)"`
-	Description string `json:"description,omitempty" maxLength:"2000" doc:"Optional unit description (0-2000 characters)"`
+// CreateChildCollectionBody is the JSON request body for POST /api/v1/collections/{collectionId}/children.
+type CreateChildCollectionBody struct {
+	Title       string                        `json:"title" minLength:"1" maxLength:"120" doc:"Child collection title (1-120 characters)"`
+	Description string                        `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
+	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional setting overrides (omitted fields inherit from parent)"`
 }
 
-// CreateCourseUnitInput is the Huma request wrapper for POST /api/v1/collections/{courseId}/units.
-type CreateCourseUnitInput struct {
-	CourseID string `path:"courseId" doc:"Opaque parent course public ID"`
-	Body     CreateCourseUnitBody
+// CreateChildCollectionInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/children.
+type CreateChildCollectionInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque parent collection public ID"`
+	Body         CreateChildCollectionBody
 }
 
-// CreateCourseUnitOutput is the Huma 201 Created response for POST /api/v1/collections/{courseId}/units.
-type CreateCourseUnitOutput struct {
-	Location string `header:"Location" doc:"Canonical URI of the created unit"`
+// CreateChildCollectionOutput is the Huma 201 Created response for POST /api/v1/collections/{collectionId}/children.
+type CreateChildCollectionOutput struct {
+	Location string `header:"Location" doc:"Canonical URI of the created child collection"`
 	Body     CollectionDetailDTO
 }
 
-// ReorderCourseUnitsBody is the JSON request body for PUT /api/v1/collections/{courseId}/units/order.
-type ReorderCourseUnitsBody struct {
-	UnitIDs []string `json:"unitIds" nullable:"false" maxItems:"50" doc:"Exact permutation of all unit public IDs in the course"`
+// AttachChildCollectionBody is the JSON request body for POST /api/v1/collections/{collectionId}/children/attach.
+type AttachChildCollectionBody struct {
+	SourceCollectionID string `json:"sourceCollectionId" doc:"Opaque public ID of the source collection subtree to move or clone"`
+	Mode               string `json:"mode" enum:"move,clone" doc:"Attachment mode (move or clone)"`
 }
 
-// ReorderCourseUnitsInput is the Huma request wrapper for PUT /api/v1/collections/{courseId}/units/order.
-type ReorderCourseUnitsInput struct {
-	CourseID string `path:"courseId" doc:"Opaque parent course public ID"`
-	Body     ReorderCourseUnitsBody
+// AttachChildCollectionInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/children/attach.
+type AttachChildCollectionInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque target parent collection public ID"`
+	Body         AttachChildCollectionBody
+}
+
+// AttachChildCollectionOutput is the Huma 200 OK response for POST /api/v1/collections/{collectionId}/children/attach.
+type AttachChildCollectionOutput struct {
+	Body CollectionDetailDTO
+}
+
+// ReorderChildCollectionsBody is the JSON request body for PUT /api/v1/collections/{collectionId}/children/order.
+type ReorderChildCollectionsBody struct {
+	ChildIDs []string `json:"childIds" nullable:"false" maxItems:"100" doc:"Exact permutation of all direct child public IDs"`
+}
+
+// ReorderChildCollectionsInput is the Huma request wrapper for PUT /api/v1/collections/{collectionId}/children/order.
+type ReorderChildCollectionsInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque parent collection public ID"`
+	Body         ReorderChildCollectionsBody
 }
 
 // ReorderResultDTO reports the total count after a full reorder.
 type ReorderResultDTO struct {
-	Total int `json:"total" doc:"Total reordered items or units"`
+	Total int `json:"total" doc:"Total reordered items or child collections"`
 }
 
 // ReorderOutput is the Huma response for reorder endpoints.
@@ -216,25 +305,116 @@ type ReorderOutput struct {
 	Body ReorderResultDTO
 }
 
-// CollectionEntrySummaryDTO summarizes a radical or kanji inside collection items.
-type CollectionEntrySummaryDTO struct {
-	ID          string  `json:"id" doc:"Opaque lexicon entry public ID"`
-	Kind        string  `json:"kind" enum:"radical,kanji" doc:"Entry kind"`
-	Character   *string `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
-	Slug        *string `json:"slug,omitempty" nullable:"true" doc:"Radical ASCII slug if radical"`
-	DisplayName string  `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
-	StrokeCount int     `json:"strokeCount" doc:"Stroke count"`
-	JLPTLevel   *int    `json:"jlptLevel,omitempty" nullable:"true" doc:"Optional JLPT level (1-5)"`
-	JoyoGrade   *int    `json:"joyoGrade,omitempty" nullable:"true" doc:"Optional Joyo grade (1-8)"`
+// PatchCollectionPreferencesBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/preferences.
+type PatchCollectionPreferencesBody struct {
+	ApplyPersonalOverlays bool `json:"applyPersonalOverlays" doc:"Whether to layer personal lexicon overlays onto items in this collection"`
 }
 
-// CollectionItemDTO represents a single ordered entry inside a deck or course unit.
+// PatchCollectionPreferencesInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/preferences.
+type PatchCollectionPreferencesInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	Body         PatchCollectionPreferencesBody
+}
+
+// CollectionPreferencesDTO represents the user's preferences on a collection.
+type CollectionPreferencesDTO struct {
+	CollectionID          string    `json:"collectionId" doc:"Opaque collection public ID"`
+	ApplyPersonalOverlays bool      `json:"applyPersonalOverlays" doc:"Whether personal overlays are applied"`
+	UpdatedAt             time.Time `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+}
+
+// CollectionPreferencesOutput is the Huma response for PATCH /api/v1/collections/{collectionId}/preferences.
+type CollectionPreferencesOutput struct {
+	Body CollectionPreferencesDTO
+}
+
+// CollectionKanjiReadingDTO represents a canonical reading on a kanji item summary.
+type CollectionKanjiReadingDTO struct {
+	Type      string `json:"type" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	Reading   string `json:"reading" doc:"Kana reading stem"`
+	Okurigana string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+	IsPrimary bool   `json:"isPrimary" doc:"Whether this is a primary reading"`
+	IsJoyo    bool   `json:"isJoyo" doc:"Whether this is an official Joyo reading"`
+	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
+}
+
+// CollectionKanjiMeaningDTO represents a localized meaning on a kanji item summary.
+type CollectionKanjiMeaningDTO struct {
+	Text      string `json:"text" doc:"Localized kanji meaning"`
+	IsPrimary bool   `json:"isPrimary" doc:"Whether this is a primary meaning"`
+	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
+}
+
+// CollectionEntrySummaryDTO summarizes an enriched radical or kanji inside collection items.
+type CollectionEntrySummaryDTO struct {
+	ID           string                      `json:"id" doc:"Opaque lexicon entry public ID"`
+	Kind         string                      `json:"kind" enum:"radical,kanji" doc:"Entry kind"`
+	Character    *string                     `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
+	Slug         *string                     `json:"slug,omitempty" nullable:"true" doc:"Radical ASCII slug if radical"`
+	DisplayName  string                      `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
+	StrokeCount  int                         `json:"strokeCount" doc:"Stroke count"`
+	JLPTLevel    *int                        `json:"jlptLevel,omitempty" nullable:"true" doc:"Optional JLPT level (1-5, kanji only)"`
+	JoyoGrade    *int                        `json:"joyoGrade,omitempty" nullable:"true" doc:"Optional Joyo grade (1-8, kanji only)"`
+	Meanings     []CollectionKanjiMeaningDTO `json:"meanings" nullable:"false" doc:"Locale-resolved kanji meanings (empty for radicals)"`
+	Readings     []CollectionKanjiReadingDTO `json:"readings" nullable:"false" doc:"Canonical kanji readings (empty for radicals)"`
+	JapaneseName *string                     `json:"japaneseName,omitempty" nullable:"true" doc:"Japanese radical name (radicals only)"`
+	KangxiNumber *int                        `json:"kangxiNumber,omitempty" nullable:"true" doc:"Kangxi radical number (radicals only)"`
+	Positions    []string                    `json:"positions" nullable:"false" doc:"Radical structural positions (empty for kanji)"`
+}
+
+// CollectionReadingRuleDTO identifies a canonical kanji reading rule by its natural key.
+type CollectionReadingRuleDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+}
+
+// CollectionCustomReadingDTO represents an overlay-added custom reading.
+type CollectionCustomReadingDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
+	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is highlighted as primary"`
+	SortOrder   int    `json:"sortOrder" minimum:"0" doc:"Display sort order"`
+}
+
+// CollectionMeaningRuleDTO identifies a canonical meaning rule by locale and normalized text.
+type CollectionMeaningRuleDTO struct {
+	Locale      string `json:"locale" enum:"en,de" doc:"Meaning locale (en or de)"`
+	MeaningNorm string `json:"meaningNorm" doc:"Normalized lowercase meaning text"`
+}
+
+// CollectionContentOverlayDTO is the deck-item content overlay payload.
+type CollectionContentOverlayDTO struct {
+	ReadingSelectionMode string                       `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
+	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
+	MeaningSelectionMode string                       `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
+	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
+	Synonyms             []string                     `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
+	MeaningMnemonic      string                       `json:"meaningMnemonic" doc:"Meaning mnemonic"`
+	ReadingMnemonic      string                       `json:"readingMnemonic" doc:"Reading mnemonic (kanji only)"`
+	Note                 string                       `json:"note" doc:"Study note"`
+}
+
+// CollectionItemOverlaySummaryDTO summarizes a collection item's deck overlay state.
+type CollectionItemOverlaySummaryDTO struct {
+	HasOverlay         bool                         `json:"hasOverlay" doc:"Whether the item carries any non-default deck overlay customizations"`
+	ActiveReadingCount int                          `json:"activeReadingCount" doc:"Number of active readings after applying the deck overlay"`
+	TotalReadingCount  int                          `json:"totalReadingCount" doc:"Total canonical plus custom readings"`
+	CustomReadings     []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings"`
+	HasNote            bool                         `json:"hasNote" doc:"Whether the item has a deck note"`
+	HasMnemonic        bool                         `json:"hasMnemonic" doc:"Whether the item has a deck meaning or reading mnemonic"`
+}
+
+// CollectionItemDTO represents a single ordered entry inside a collection.
 type CollectionItemDTO struct {
-	Entry     CollectionEntrySummaryDTO `json:"entry" doc:"Resolved canonical lexicon entry summary"`
-	Note      string                    `json:"note" doc:"Shared collection-specific study note"`
-	Position  int                       `json:"position" doc:"Zero-based position in the deck or unit"`
-	CreatedAt time.Time                 `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt time.Time                 `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	Entry          CollectionEntrySummaryDTO       `json:"entry" doc:"Resolved canonical lexicon entry summary"`
+	Note           string                          `json:"note" doc:"Shared collection-specific study note"`
+	Position       int                             `json:"position" doc:"Zero-based position in the collection"`
+	OverlaySummary CollectionItemOverlaySummaryDTO `json:"overlaySummary" doc:"Compact deck-item overlay summary"`
+	CreatedAt      time.Time                       `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt      time.Time                       `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // CollectionItemListDTO wraps a cursor-paginated page of collection items.
@@ -246,7 +426,7 @@ type CollectionItemListDTO struct {
 
 // ListCollectionItemsInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/items.
 type ListCollectionItemsInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
 	Kind         string `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
 	Query        string `query:"q" maxLength:"128" doc:"Search across notes, characters, slugs, and meanings"`
@@ -259,22 +439,23 @@ type ListCollectionItemsOutput struct {
 	Body CollectionItemListDTO
 }
 
-// AddCollectionItemEntryDTO specifies a single entry and optional note to add.
+// AddCollectionItemEntryDTO specifies a single entry, optional note, and optional expansion override.
 type AddCollectionItemEntryDTO struct {
-	EntryID string `json:"entryId" doc:"Opaque lexicon entry public ID"`
-	Note    string `json:"note,omitempty" maxLength:"2000" doc:"Optional shared note (0-2000 characters)"`
+	EntryID           string  `json:"entryId" doc:"Opaque lexicon entry public ID"`
+	Note              string  `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
+	IncludeComponents *string `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
 }
 
 // AddCollectionItemsBody is the JSON request body for POST /api/v1/collections/{collectionId}/items.
 type AddCollectionItemsBody struct {
 	Entries           []AddCollectionItemEntryDTO `json:"entries" nullable:"false" minItems:"1" maxItems:"100" doc:"Target entries to add"`
-	IncludeComponents string                      `json:"includeComponents,omitempty" default:"none" enum:"none,direct,recursive" doc:"Component expansion mode"`
-	SkipEarlierUnits  *bool                       `json:"skipEarlierUnits,omitempty" doc:"Skip entries already covered by earlier units in the same course (defaults to true)"`
+	IncludeComponents *string                     `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)"`
+	SkipEarlierItems  *bool                       `json:"skipEarlierItems,omitempty" doc:"Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)"`
 }
 
 // AddCollectionItemsInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items.
 type AddCollectionItemsInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
 	Body         AddCollectionItemsBody
 }
@@ -299,22 +480,22 @@ type SkippedCollectionItemDTO struct {
 	DisplayName string  `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
 }
 
-// CoveredCollectionItemDTO describes an item skipped because an earlier unit covers it.
+// CoveredCollectionItemDTO describes an item skipped because an earlier collection in the tree covers it.
 type CoveredCollectionItemDTO struct {
-	EntryID       string              `json:"entryId" doc:"Opaque lexicon entry public ID"`
-	Kind          string              `json:"kind" enum:"radical,kanji" doc:"Entry kind"`
-	Character     *string             `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
-	Slug          *string             `json:"slug,omitempty" nullable:"true" doc:"Radical slug if radical"`
-	DisplayName   string              `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
-	CoveredByUnit CourseUnitNavRefDTO `json:"coveredByUnit" doc:"Earliest covering sibling unit"`
+	EntryID             string              `json:"entryId" doc:"Opaque lexicon entry public ID"`
+	Kind                string              `json:"kind" enum:"radical,kanji" doc:"Entry kind"`
+	Character           *string             `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
+	Slug                *string             `json:"slug,omitempty" nullable:"true" doc:"Radical slug if radical"`
+	DisplayName         string              `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
+	CoveredByCollection CollectionNavRefDTO `json:"coveredByCollection" doc:"Earliest covering collection in tree pre-order"`
 }
 
 // AddCollectionItemsResultDTO summarizes the outcome of batch adding items.
 type AddCollectionItemsResultDTO struct {
 	Added                        []AddedCollectionItemDTO   `json:"added" nullable:"false" doc:"Newly inserted items"`
-	SkippedAlreadyPresent        []SkippedCollectionItemDTO `json:"skippedAlreadyPresent" nullable:"false" doc:"Items already present in this deck/unit"`
-	SkippedCoveredByEarlierUnits []CoveredCollectionItemDTO `json:"skippedCoveredByEarlierUnits" nullable:"false" doc:"Items skipped because an earlier unit in the course covers them"`
-	TotalItems                   int                        `json:"totalItems" doc:"Total items in the deck/unit after insertion"`
+	SkippedAlreadyPresent        []SkippedCollectionItemDTO `json:"skippedAlreadyPresent" nullable:"false" doc:"Items already present in this collection"`
+	SkippedCoveredByEarlierItems []CoveredCollectionItemDTO `json:"skippedCoveredByEarlierItems" nullable:"false" doc:"Items skipped because an earlier collection in the tree covers them"`
+	TotalItems                   int                        `json:"totalItems" doc:"Total items in the collection after insertion"`
 }
 
 // AddCollectionItemsOutput is the Huma response for POST /api/v1/collections/{collectionId}/items.
@@ -322,15 +503,55 @@ type AddCollectionItemsOutput struct {
 	Body AddCollectionItemsResultDTO
 }
 
+// CheckCollectionItemPresenceBody is the JSON request body for POST /api/v1/collections/{collectionId}/items/presence.
+type CheckCollectionItemPresenceBody struct {
+	EntryIDs []string `json:"entryIds" nullable:"false" minItems:"1" maxItems:"500" doc:"Lexicon entry public IDs to check (1-500)"`
+}
+
+// CheckCollectionItemPresenceInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items/presence.
+type CheckCollectionItemPresenceInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	Body         CheckCollectionItemPresenceBody
+}
+
+// CollectionItemPresenceDTO summarizes which entries exist in the deck or earlier tree collections.
+type CollectionItemPresenceDTO struct {
+	PresentIDs       []string                       `json:"presentIds" nullable:"false" doc:"Entry public IDs already present in this collection"`
+	CoveredByEarlier map[string]CollectionNavRefDTO `json:"coveredByEarlier" nullable:"false" doc:"Map from entry public ID to earliest covering collection in the tree"`
+}
+
+// CheckCollectionItemPresenceOutput is the Huma response for POST /api/v1/collections/{collectionId}/items/presence.
+type CheckCollectionItemPresenceOutput struct {
+	Body CollectionItemPresenceDTO
+}
+
+// MoveCollectionItemBody is the JSON request body for POST /api/v1/collections/{collectionId}/items/{entryId}/move.
+type MoveCollectionItemBody struct {
+	TargetCollectionID string `json:"targetCollectionId" doc:"Opaque public ID of the destination editable collection"`
+}
+
+// MoveCollectionItemInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items/{entryId}/move.
+type MoveCollectionItemInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque source collection public ID"`
+	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
+	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Body         MoveCollectionItemBody
+}
+
+// MoveCollectionItemOutput is the Huma response for POST /api/v1/collections/{collectionId}/items/{entryId}/move.
+type MoveCollectionItemOutput struct {
+	Body CollectionItemDTO
+}
+
 // PatchCollectionItemBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
 type PatchCollectionItemBody struct {
-	Note     server.PatchValue[string] `json:"note,omitzero" maxLength:"2000" doc:"Updated shared note"`
+	Note     server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
 	Position server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
 }
 
 // PatchCollectionItemInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
 type PatchCollectionItemInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
 	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
 	Body         PatchCollectionItemBody
@@ -341,20 +562,118 @@ type PatchCollectionItemOutput struct {
 	Body CollectionItemDTO
 }
 
+// PutCollectionItemOverlayBody is the JSON request body for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PutCollectionItemOverlayBody struct {
+	ReadingSelectionMode string                       `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" doc:"Canonical reading rules (kanji only, max 50)"`
+	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings,omitempty" nullable:"false" doc:"Custom readings (kanji only, max 20)"`
+	MeaningSelectionMode string                       `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
+	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" doc:"Canonical meaning rules (max 50)"`
+	Synonyms             []string                     `json:"synonyms,omitempty" nullable:"false" doc:"Custom synonyms (max 20)"`
+	MeaningMnemonic      string                       `json:"meaningMnemonic,omitempty" doc:"Meaning mnemonic (max 4000 characters)"`
+	ReadingMnemonic      string                       `json:"readingMnemonic,omitempty" doc:"Reading mnemonic (kanji only, max 4000 characters)"`
+	Note                 string                       `json:"note,omitempty" doc:"Deck-item study note (max 8000 characters)"`
+}
+
+// PutCollectionItemOverlayInput is the Huma request wrapper for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PutCollectionItemOverlayInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
+	Body         PutCollectionItemOverlayBody
+}
+
+// PutCollectionItemOverlayOutput is the Huma response for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PutCollectionItemOverlayOutput struct {
+	Body CollectionContentOverlayDTO
+}
+
+// GetCollectionItemEffectiveInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/items/{entryId}/effective.
+type GetCollectionItemEffectiveInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
+	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+}
+
+// EffectiveReadingDTO represents a resolved reading with originating layer attribution.
+type EffectiveReadingDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix"`
+	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is primary"`
+	IsJoyo      bool   `json:"isJoyo" doc:"Whether this is a canonical Joyo reading"`
+	SortOrder   int    `json:"sortOrder" doc:"Display sort order"`
+	Source      string `json:"source" enum:"base,collection,user" doc:"Originating overlay layer"`
+}
+
+// CanonicalReadingDTO represents a hidden canonical reading.
+type CanonicalReadingDTO struct {
+	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification"`
+	Reading     string `json:"reading" doc:"Kana reading stem"`
+	Okurigana   string `json:"okurigana" doc:"Okurigana suffix"`
+	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is primary"`
+	IsJoyo      bool   `json:"isJoyo" doc:"Whether this is an official Joyo reading"`
+	SortOrder   int    `json:"sortOrder" doc:"Display sort order"`
+}
+
+// EffectiveMeaningDTO represents a resolved meaning or synonym with originating layer attribution.
+type EffectiveMeaningDTO struct {
+	Locale    string `json:"locale" doc:"Meaning locale (empty string for custom synonyms)"`
+	Meaning   string `json:"meaning" doc:"Meaning or synonym text"`
+	IsPrimary bool   `json:"isPrimary" doc:"Whether this is a primary meaning"`
+	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
+	Source    string `json:"source" enum:"base,collection,user" doc:"Originating overlay layer"`
+}
+
+// CanonicalMeaningDTO represents a hidden canonical meaning.
+type CanonicalMeaningDTO struct {
+	Locale    string `json:"locale" doc:"Meaning locale"`
+	Meaning   string `json:"meaning" doc:"Meaning text"`
+	IsPrimary bool   `json:"isPrimary" doc:"Whether this is a primary meaning"`
+	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
+}
+
+// EffectiveCollectionItemDTO holds the 3-layer resolved view plus raw deck/user overlays and lock metadata.
+type EffectiveCollectionItemDTO struct {
+	Entry                   CollectionEntrySummaryDTO    `json:"entry" doc:"Canonical lexicon entry summary"`
+	Readings                []EffectiveReadingDTO        `json:"readings" nullable:"false" doc:"Resolved visible readings"`
+	HiddenCanonicalReadings []CanonicalReadingDTO        `json:"hiddenCanonicalReadings" nullable:"false" doc:"Canonical readings hidden by active overlays"`
+	Meanings                []EffectiveMeaningDTO        `json:"meanings" nullable:"false" doc:"Resolved visible meanings and synonyms"`
+	HiddenCanonicalMeanings []CanonicalMeaningDTO        `json:"hiddenCanonicalMeanings" nullable:"false" doc:"Canonical meanings hidden by active overlays"`
+	MeaningMnemonic         string                       `json:"meaningMnemonic" doc:"Resolved meaning mnemonic"`
+	MeaningMnemonicSource   string                       `json:"meaningMnemonicSource" enum:"base,collection,user" doc:"Originating layer of meaningMnemonic"`
+	ReadingMnemonic         string                       `json:"readingMnemonic" doc:"Resolved reading mnemonic"`
+	ReadingMnemonicSource   string                       `json:"readingMnemonicSource" enum:"base,collection,user" doc:"Originating layer of readingMnemonic"`
+	CourseMeaningMnemonic   string                       `json:"courseMeaningMnemonic" doc:"Deck-layer meaning mnemonic"`
+	CourseReadingMnemonic   string                       `json:"courseReadingMnemonic" doc:"Deck-layer reading mnemonic"`
+	DeckNote                string                       `json:"deckNote" doc:"Deck-item study note"`
+	PersonalNote            string                       `json:"personalNote" doc:"Active personal note"`
+	DeckOverlay             CollectionContentOverlayDTO  `json:"deckOverlay" doc:"Raw deck-item overlay"`
+	UserOverlay             *CollectionContentOverlayDTO `json:"userOverlay,omitempty" doc:"Raw personal user overlay (omitted when none exists)"`
+	ApplyPersonalOverlays   bool                         `json:"applyPersonalOverlays" doc:"Caller's applyPersonalOverlays preference for this deck"`
+	EffectivePolicy         LearnerOverlayPolicyDTO      `json:"effectivePolicy" doc:"Effective learner overlay policy clamped from root to deck"`
+	LockedCategories        []string                     `json:"lockedCategories" nullable:"false" doc:"Learner overlay categories locked by deck policy"`
+	LockedByDeckTitle       string                       `json:"lockedByDeckTitle,omitempty" doc:"Title of the deck in the ancestor chain that locked categories"`
+}
+
+// GetCollectionItemEffectiveOutput is the Huma response for GET /api/v1/collections/{collectionId}/items/{entryId}/effective.
+type GetCollectionItemEffectiveOutput struct {
+	Body EffectiveCollectionItemDTO
+}
+
 // RemoveCollectionItemInput is the Huma request wrapper for DELETE /api/v1/collections/{collectionId}/items/{entryId}.
 type RemoveCollectionItemInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
 }
 
 // ReorderCollectionItemsBody is the JSON request body for PUT /api/v1/collections/{collectionId}/items/order.
 type ReorderCollectionItemsBody struct {
-	EntryIDs []string `json:"entryIds" nullable:"false" maxItems:"2500" doc:"Exact permutation of all entry public IDs in the deck or unit"`
+	EntryIDs []string `json:"entryIds" nullable:"false" maxItems:"2500" doc:"Exact permutation of all entry public IDs in the collection"`
 }
 
 // ReorderCollectionItemsInput is the Huma request wrapper for PUT /api/v1/collections/{collectionId}/items/order.
 type ReorderCollectionItemsInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque deck or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Body         ReorderCollectionItemsBody
 }
 
@@ -367,7 +686,7 @@ type CloneCollectionBody struct {
 
 // CloneCollectionInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/clone.
 type CloneCollectionInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque collection or unit public ID"`
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	Body         CloneCollectionBody
 }
 
@@ -455,113 +774,305 @@ type RemoveCollectionMemberInput struct {
 	UserID       string `path:"userId" doc:"Opaque member user public ID"`
 }
 
-// --- Domain -> DTO Mappers ---
+// --- Input & Domain <-> DTO Mappers ---
+
+func toCreateSettingsInput(b *CreateCollectionSettingsBody) *CreateSettingsInput {
+	if b == nil {
+		return nil
+	}
+	out := &CreateSettingsInput{
+		DefaultSkipEarlierItems: b.DefaultSkipEarlierItems,
+	}
+	if b.DefaultIncludeComponents != nil {
+		m := IncludeComponentsMode(*b.DefaultIncludeComponents)
+		out.DefaultIncludeComponents = &m
+	}
+	if b.LearnerOverlayPolicy != nil {
+		out.AllowLearnerOverlays = b.LearnerOverlayPolicy.AllowOverlays
+		out.AllowLearnerReadings = b.LearnerOverlayPolicy.AllowReadings
+		out.AllowLearnerMeanings = b.LearnerOverlayPolicy.AllowMeanings
+		out.AllowLearnerMnemonics = b.LearnerOverlayPolicy.AllowMnemonics
+	}
+	return out
+}
+
+func toPatchSettingsInput(b *PatchCollectionSettingsBody) *PatchSettingsInput {
+	if b == nil {
+		return nil
+	}
+	out := &PatchSettingsInput{
+		HasDefaultIncludeComponents:  b.DefaultIncludeComponents.Set,
+		DefaultIncludeComponentsNull: b.DefaultIncludeComponents.Null,
+		DefaultIncludeComponents:     IncludeComponentsMode(b.DefaultIncludeComponents.Value),
+		HasDefaultSkipEarlierItems:   b.DefaultSkipEarlierItems.Set,
+		DefaultSkipEarlierItemsNull:  b.DefaultSkipEarlierItems.Null,
+		DefaultSkipEarlierItems:      b.DefaultSkipEarlierItems.Value,
+	}
+	if b.LearnerOverlayPolicy != nil {
+		out.HasAllowOverlays = b.LearnerOverlayPolicy.AllowOverlays.Set
+		out.AllowOverlaysNull = b.LearnerOverlayPolicy.AllowOverlays.Null
+		out.AllowOverlays = b.LearnerOverlayPolicy.AllowOverlays.Value
+		out.HasAllowReadings = b.LearnerOverlayPolicy.AllowReadings.Set
+		out.AllowReadingsNull = b.LearnerOverlayPolicy.AllowReadings.Null
+		out.AllowReadings = b.LearnerOverlayPolicy.AllowReadings.Value
+		out.HasAllowMeanings = b.LearnerOverlayPolicy.AllowMeanings.Set
+		out.AllowMeaningsNull = b.LearnerOverlayPolicy.AllowMeanings.Null
+		out.AllowMeanings = b.LearnerOverlayPolicy.AllowMeanings.Value
+		out.HasAllowMnemonics = b.LearnerOverlayPolicy.AllowMnemonics.Set
+		out.AllowMnemonicsNull = b.LearnerOverlayPolicy.AllowMnemonics.Null
+		out.AllowMnemonics = b.LearnerOverlayPolicy.AllowMnemonics.Value
+	}
+	return out
+}
 
 func toPermissionsDTO(p authz.CollectionPermissions) CollectionPermissionsDTO {
 	return CollectionPermissionsDTO(p)
 }
 
-func toCourseUnitSummaryDTOs(units []CourseUnitSummary) []CourseUnitSummaryDTO {
-	out := make([]CourseUnitSummaryDTO, 0, len(units))
-	for _, u := range units {
-		out = append(out, CourseUnitSummaryDTO{
-			ID:            u.ID,
-			Title:         u.Title,
-			Description:   u.Description,
-			Position:      u.Position,
-			ItemCount:     u.ItemCount,
-			ContainsEntry: u.ContainsEntry,
-			UpdatedAt:     u.UpdatedAt.UTC(),
+func toLearnerOverlayPolicyDTO(p entryoverlay.LearnerOverlayPolicy) LearnerOverlayPolicyDTO {
+	return LearnerOverlayPolicyDTO(p)
+}
+
+func toCollectionSettingsDTO(s CollectionSettings) CollectionSettingsDTO {
+	var incPtr *string
+	if s.DefaultIncludeComponents != nil {
+		str := string(*s.DefaultIncludeComponents)
+		incPtr = &str
+	}
+	return CollectionSettingsDTO{
+		DefaultIncludeComponents: incPtr,
+		DefaultSkipEarlierItems:  s.DefaultSkipEarlierItems,
+		LearnerOverlayPolicy:     LearnerOverlayPolicyOverrideDTO(s.LearnerOverlayPolicy),
+	}
+}
+
+func toEffectiveSettingsDTO(e EffectiveCollectionSettings) EffectiveCollectionSettingsDTO {
+	return EffectiveCollectionSettingsDTO{
+		DefaultIncludeComponents: string(e.DefaultIncludeComponents),
+		DefaultSkipEarlierItems:  e.DefaultSkipEarlierItems,
+		LearnerOverlayPolicy:     toLearnerOverlayPolicyDTO(e.LearnerOverlayPolicy),
+	}
+}
+
+func toCollectionNavRefDTO(r CollectionNavRef) CollectionNavRefDTO {
+	return CollectionNavRefDTO(r)
+}
+
+func toCollectionSummaryDTO(s CollectionSummary) CollectionSummaryDTO {
+	return CollectionSummaryDTO{
+		ID:                s.ID,
+		Title:             s.Title,
+		Description:       s.Description,
+		Visibility:        string(s.Visibility),
+		PublishedAt:       s.PublishedAt,
+		Owner:             CollectionOwnerDTO(s.Owner),
+		MyRole:            string(s.MyRole),
+		IsSubscribed:      s.IsSubscribed,
+		ItemCount:         s.ItemCount,
+		ChildCount:        s.ChildCount,
+		SubscriberCount:   s.SubscriberCount,
+		ContainsEntry:     s.ContainsEntry,
+		Settings:          toCollectionSettingsDTO(s.Settings),
+		EffectiveSettings: toEffectiveSettingsDTO(s.EffectiveSettings),
+		Permissions:       toPermissionsDTO(s.Permissions),
+		CreatedAt:         s.CreatedAt.UTC(),
+		UpdatedAt:         s.UpdatedAt.UTC(),
+	}
+}
+
+func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
+	ancestors := make([]CollectionAncestorRefDTO, 0, len(d.Ancestors))
+	for _, a := range d.Ancestors {
+		ancestors = append(ancestors, CollectionAncestorRefDTO(a))
+	}
+	children := make([]ChildCollectionSummaryDTO, 0, len(d.Children))
+	for _, ch := range d.Children {
+		children = append(children, ChildCollectionSummaryDTO{
+			ID:                ch.ID,
+			Title:             ch.Title,
+			Description:       ch.Description,
+			Position:          ch.Position,
+			ItemCount:         ch.ItemCount,
+			TotalItemCount:    ch.TotalItemCount,
+			ChildCount:        ch.ChildCount,
+			Settings:          toCollectionSettingsDTO(ch.Settings),
+			EffectiveSettings: toEffectiveSettingsDTO(ch.EffectiveSettings),
+			UpdatedAt:         ch.UpdatedAt.UTC(),
+		})
+	}
+	var prevSib, nextSib *CollectionNavRefDTO
+	if d.PrevSibling != nil {
+		p := toCollectionNavRefDTO(*d.PrevSibling)
+		prevSib = &p
+	}
+	if d.NextSibling != nil {
+		n := toCollectionNavRefDTO(*d.NextSibling)
+		nextSib = &n
+	}
+	return CollectionDetailDTO{
+		ID:                     d.ID,
+		ParentID:               d.ParentID,
+		Title:                  d.Title,
+		Description:            d.Description,
+		Visibility:             string(d.Visibility),
+		PublishedAt:            d.PublishedAt,
+		Owner:                  CollectionOwnerDTO(d.Owner),
+		MyRole:                 string(d.MyRole),
+		IsSubscribed:           d.IsSubscribed,
+		Depth:                  d.Depth,
+		Position:               d.Position,
+		ItemCount:              d.ItemCount,
+		TotalItemCount:         d.TotalItemCount,
+		ChildCount:             d.ChildCount,
+		TotalChildCount:        d.TotalChildCount,
+		SubscriberCount:        d.SubscriberCount,
+		EarlierCollectionCount: d.EarlierCollectionCount,
+		Ancestors:              ancestors,
+		Children:               children,
+		PrevSibling:            prevSib,
+		NextSibling:            nextSib,
+		Settings:               toCollectionSettingsDTO(d.Settings),
+		EffectiveSettings:      toEffectiveSettingsDTO(d.EffectiveSettings),
+		ApplyPersonalOverlays:  d.ApplyPersonalOverlays,
+		Permissions:            toPermissionsDTO(d.Permissions),
+		CreatedAt:              d.CreatedAt.UTC(),
+		UpdatedAt:              d.UpdatedAt.UTC(),
+	}
+}
+
+func toCollectionEntrySummaryDTO(e LexiconEntrySummary) CollectionEntrySummaryDTO {
+	meanings := make([]CollectionKanjiMeaningDTO, 0, len(e.Meanings))
+	for _, m := range e.Meanings {
+		meanings = append(meanings, CollectionKanjiMeaningDTO(m))
+	}
+	readings := make([]CollectionKanjiReadingDTO, 0, len(e.Readings))
+	for _, r := range e.Readings {
+		readings = append(readings, CollectionKanjiReadingDTO(r))
+	}
+	positions := make([]string, 0, len(e.Positions))
+	positions = append(positions, e.Positions...)
+	return CollectionEntrySummaryDTO{
+		ID:           e.ID,
+		Kind:         string(e.Kind),
+		Character:    e.Character,
+		Slug:         e.Slug,
+		DisplayName:  e.DisplayName,
+		StrokeCount:  e.StrokeCount,
+		JLPTLevel:    e.JLPTLevel,
+		JoyoGrade:    e.JoyoGrade,
+		Meanings:     meanings,
+		Readings:     readings,
+		JapaneseName: e.JapaneseName,
+		KangxiNumber: e.KangxiNumber,
+		Positions:    positions,
+	}
+}
+
+func toCustomReadingDTOs(crs []entryoverlay.CustomReading) []CollectionCustomReadingDTO {
+	out := make([]CollectionCustomReadingDTO, 0, len(crs))
+	for _, cr := range crs {
+		out = append(out, CollectionCustomReadingDTO{
+			ReadingType: string(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary,
+			SortOrder:   cr.SortOrder,
 		})
 	}
 	return out
 }
 
-func toCollectionSummaryDTO(s CollectionSummary) CollectionSummaryDTO {
-	return CollectionSummaryDTO{
-		ID:              s.ID,
-		Kind:            string(s.Kind),
-		Title:           s.Title,
-		Description:     s.Description,
-		Visibility:      string(s.Visibility),
-		PublishedAt:     s.PublishedAt,
-		Owner:           CollectionOwnerDTO(s.Owner),
-		MyRole:          string(s.MyRole),
-		IsSubscribed:    s.IsSubscribed,
-		ItemCount:       s.ItemCount,
-		UnitCount:       s.UnitCount,
-		SubscriberCount: s.SubscriberCount,
-		ContainsEntry:   s.ContainsEntry,
-		Units:           toCourseUnitSummaryDTOs(s.Units),
-		Permissions:     toPermissionsDTO(s.Permissions),
-		CreatedAt:       s.CreatedAt.UTC(),
-		UpdatedAt:       s.UpdatedAt.UTC(),
+func toContentOverlayDTO(c entryoverlay.ContentOverlay) CollectionContentOverlayDTO {
+	rMode := c.ReadingSelectionMode
+	if rMode == "" {
+		rMode = entryoverlay.SelectionAllExceptHidden
+	}
+	mMode := c.MeaningSelectionMode
+	if mMode == "" {
+		mMode = entryoverlay.SelectionAllExceptHidden
+	}
+	readingRules := make([]CollectionReadingRuleDTO, 0, len(c.ReadingRules))
+	for _, rr := range c.ReadingRules {
+		readingRules = append(readingRules, CollectionReadingRuleDTO{
+			ReadingType: string(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
+	}
+	meaningRules := make([]CollectionMeaningRuleDTO, 0, len(c.MeaningRules))
+	for _, mr := range c.MeaningRules {
+		meaningRules = append(meaningRules, CollectionMeaningRuleDTO{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
+		})
+	}
+	syns := make([]string, 0, len(c.Synonyms))
+	syns = append(syns, c.Synonyms...)
+	return CollectionContentOverlayDTO{
+		ReadingSelectionMode: string(rMode),
+		ReadingRules:         readingRules,
+		CustomReadings:       toCustomReadingDTOs(c.CustomReadings),
+		MeaningSelectionMode: string(mMode),
+		MeaningRules:         meaningRules,
+		Synonyms:             syns,
+		MeaningMnemonic:      c.MeaningMnemonic,
+		ReadingMnemonic:      c.ReadingMnemonic,
+		Note:                 c.Note,
 	}
 }
 
-func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
-	var parent *CollectionParentRefDTO
-	if d.Parent != nil {
-		parent = &CollectionParentRefDTO{
-			ID:         d.Parent.ID,
-			Title:      d.Parent.Title,
-			Visibility: string(d.Parent.Visibility),
-			UnitCount:  d.Parent.UnitCount,
-		}
+func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.ContentOverlay {
+	readingRules := make([]entryoverlay.ReadingKey, 0, len(b.ReadingRules))
+	for _, rr := range b.ReadingRules {
+		readingRules = append(readingRules, entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
 	}
-	var prevUnit *CourseUnitNavRefDTO
-	if d.PrevUnit != nil {
-		u := CourseUnitNavRefDTO(*d.PrevUnit)
-		prevUnit = &u
+	customReadings := make([]entryoverlay.CustomReading, 0, len(b.CustomReadings))
+	for _, cr := range b.CustomReadings {
+		customReadings = append(customReadings, entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary,
+			SortOrder:   cr.SortOrder,
+		})
 	}
-	var nextUnit *CourseUnitNavRefDTO
-	if d.NextUnit != nil {
-		u := CourseUnitNavRefDTO(*d.NextUnit)
-		nextUnit = &u
+	meaningRules := make([]entryoverlay.MeaningRule, 0, len(b.MeaningRules))
+	for _, mr := range b.MeaningRules {
+		meaningRules = append(meaningRules, entryoverlay.MeaningRule{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
+		})
 	}
-	return CollectionDetailDTO{
-		ID:               d.ID,
-		Kind:             string(d.Kind),
-		Title:            d.Title,
-		Description:      d.Description,
-		Visibility:       string(d.Visibility),
-		PublishedAt:      d.PublishedAt,
-		Owner:            CollectionOwnerDTO(d.Owner),
-		MyRole:           string(d.MyRole),
-		IsSubscribed:     d.IsSubscribed,
-		ItemCount:        d.ItemCount,
-		UnitCount:        d.UnitCount,
-		SubscriberCount:  d.SubscriberCount,
-		Units:            toCourseUnitSummaryDTOs(d.Units),
-		Parent:           parent,
-		Position:         d.Position,
-		PrevUnit:         prevUnit,
-		NextUnit:         nextUnit,
-		EarlierUnitCount: d.EarlierUnitCount,
-		Permissions:      toPermissionsDTO(d.Permissions),
-		CreatedAt:        d.CreatedAt.UTC(),
-		UpdatedAt:        d.UpdatedAt.UTC(),
-	}
-}
-
-func toCollectionEntrySummaryDTO(e LexiconEntrySummary) CollectionEntrySummaryDTO {
-	return CollectionEntrySummaryDTO{
-		ID:          e.ID,
-		Kind:        string(e.Kind),
-		Character:   e.Character,
-		Slug:        e.Slug,
-		DisplayName: e.DisplayName,
-		StrokeCount: e.StrokeCount,
-		JLPTLevel:   e.JLPTLevel,
-		JoyoGrade:   e.JoyoGrade,
+	return entryoverlay.ContentOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionMode(b.ReadingSelectionMode),
+		ReadingRules:         readingRules,
+		CustomReadings:       customReadings,
+		MeaningSelectionMode: entryoverlay.SelectionMode(b.MeaningSelectionMode),
+		MeaningRules:         meaningRules,
+		Synonyms:             b.Synonyms,
+		MeaningMnemonic:      b.MeaningMnemonic,
+		ReadingMnemonic:      b.ReadingMnemonic,
+		Note:                 b.Note,
 	}
 }
 
 func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	return CollectionItemDTO{
-		Entry:     toCollectionEntrySummaryDTO(it.Entry),
-		Note:      it.Note,
-		Position:  it.Position,
+		Entry:    toCollectionEntrySummaryDTO(it.Entry),
+		Note:     it.Note,
+		Position: it.Position,
+		OverlaySummary: CollectionItemOverlaySummaryDTO{
+			HasOverlay:         it.OverlaySummary.HasOverlay,
+			ActiveReadingCount: it.OverlaySummary.ActiveReadingCount,
+			TotalReadingCount:  it.OverlaySummary.TotalReadingCount,
+			CustomReadings:     toCustomReadingDTOs(it.OverlaySummary.CustomReadings),
+			HasNote:            it.OverlaySummary.HasNote,
+			HasMnemonic:        it.OverlaySummary.HasMnemonic,
+		},
 		CreatedAt: it.CreatedAt.UTC(),
 		UpdatedAt: it.UpdatedAt.UTC(),
 	}
@@ -590,22 +1101,101 @@ func toAddCollectionItemsResultDTO(r AddItemsResult) AddCollectionItemsResultDTO
 			DisplayName: s.DisplayName,
 		})
 	}
-	covered := make([]CoveredCollectionItemDTO, 0, len(r.SkippedCoveredByEarlierUnits))
-	for _, c := range r.SkippedCoveredByEarlierUnits {
+	covered := make([]CoveredCollectionItemDTO, 0, len(r.SkippedCoveredByEarlierItems))
+	for _, c := range r.SkippedCoveredByEarlierItems {
 		covered = append(covered, CoveredCollectionItemDTO{
-			EntryID:       c.EntryID,
-			Kind:          string(c.Kind),
-			Character:     c.Character,
-			Slug:          c.Slug,
-			DisplayName:   c.DisplayName,
-			CoveredByUnit: CourseUnitNavRefDTO(c.CoveredByUnit),
+			EntryID:             c.EntryID,
+			Kind:                string(c.Kind),
+			Character:           c.Character,
+			Slug:                c.Slug,
+			DisplayName:         c.DisplayName,
+			CoveredByCollection: toCollectionNavRefDTO(c.CoveredByCollection),
 		})
 	}
 	return AddCollectionItemsResultDTO{
 		Added:                        added,
 		SkippedAlreadyPresent:        present,
-		SkippedCoveredByEarlierUnits: covered,
+		SkippedCoveredByEarlierItems: covered,
 		TotalItems:                   r.TotalItems,
+	}
+}
+
+func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollectionItemDTO {
+	readings := make([]EffectiveReadingDTO, 0, len(e.Resolved.Readings))
+	for _, r := range e.Resolved.Readings {
+		readings = append(readings, EffectiveReadingDTO{
+			ReadingType: string(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary,
+			IsJoyo:      r.IsJoyo,
+			SortOrder:   r.SortOrder,
+			Source:      string(r.Source),
+		})
+	}
+	hiddenReadings := make([]CanonicalReadingDTO, 0, len(e.Resolved.HiddenCanonicalReadings))
+	for _, r := range e.Resolved.HiddenCanonicalReadings {
+		hiddenReadings = append(hiddenReadings, CanonicalReadingDTO{
+			ReadingType: string(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary,
+			IsJoyo:      r.IsJoyo,
+			SortOrder:   r.SortOrder,
+		})
+	}
+	meanings := make([]EffectiveMeaningDTO, 0, len(e.Resolved.Meanings))
+	for _, m := range e.Resolved.Meanings {
+		meanings = append(meanings, EffectiveMeaningDTO{
+			Locale:    m.Locale,
+			Meaning:   m.Meaning,
+			IsPrimary: m.IsPrimary,
+			SortOrder: m.SortOrder,
+			Source:    string(m.Source),
+		})
+	}
+	hiddenMeanings := make([]CanonicalMeaningDTO, 0, len(e.Resolved.HiddenCanonicalMeanings))
+	for _, m := range e.Resolved.HiddenCanonicalMeanings {
+		hiddenMeanings = append(hiddenMeanings, CanonicalMeaningDTO{
+			Locale:    m.Locale,
+			Meaning:   m.Meaning,
+			IsPrimary: m.IsPrimary,
+			SortOrder: m.SortOrder,
+		})
+	}
+	locked := make([]string, 0, len(e.Resolved.LockedCategories))
+	for _, c := range e.Resolved.LockedCategories {
+		locked = append(locked, string(c))
+	}
+	var userOverlayDTO *CollectionContentOverlayDTO
+	if e.UserOverlay != nil {
+		dto := toContentOverlayDTO(*e.UserOverlay)
+		userOverlayDTO = &dto
+	}
+	var lockedBy string
+	if len(locked) > 0 {
+		lockedBy = e.LockedByDeckTitle
+	}
+	return EffectiveCollectionItemDTO{
+		Entry:                   toCollectionEntrySummaryDTO(e.Entry),
+		Readings:                readings,
+		HiddenCanonicalReadings: hiddenReadings,
+		Meanings:                meanings,
+		HiddenCanonicalMeanings: hiddenMeanings,
+		MeaningMnemonic:         e.Resolved.MeaningMnemonic,
+		MeaningMnemonicSource:   string(e.Resolved.MeaningMnemonicSource),
+		ReadingMnemonic:         e.Resolved.ReadingMnemonic,
+		ReadingMnemonicSource:   string(e.Resolved.ReadingMnemonicSource),
+		CourseMeaningMnemonic:   e.Resolved.CourseMeaningMnemonic,
+		CourseReadingMnemonic:   e.Resolved.CourseReadingMnemonic,
+		DeckNote:                e.Resolved.DeckNote,
+		PersonalNote:            e.Resolved.PersonalNote,
+		DeckOverlay:             toContentOverlayDTO(e.DeckOverlay),
+		UserOverlay:             userOverlayDTO,
+		ApplyPersonalOverlays:   e.ApplyPersonalOverlays,
+		EffectivePolicy:         toLearnerOverlayPolicyDTO(e.EffectivePolicy),
+		LockedCategories:        locked,
+		LockedByDeckTitle:       lockedBy,
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -27,7 +28,7 @@ import (
 const cursorVersion = "v1"
 
 // Service encapsulates private per-user overlay domain validation, canonical
-// entry/reading verification, empty-row pruning, and SQLite persistence.
+// entry/reading/meaning verification, empty-row pruning, and SQLite persistence.
 type Service struct {
 	db     *db.DB
 	logger *slog.Logger
@@ -41,6 +42,21 @@ func NewService(database *db.DB, logger *slog.Logger) *Service {
 		logger: server.EnsureContextLogger(logger),
 		nowFn:  time.Now,
 	}
+}
+
+// GetUserContentOverlay implements cross-slice personal overlay reads for
+// authenticated collection effective-overlay resolution. Returns (nil, nil)
+// when no persisted overlay exists for entryPublicID.
+func (s *Service) GetUserContentOverlay(ctx context.Context, actor authz.Principal, entryPublicID string) (*entryoverlay.ContentOverlay, error) {
+	ov, err := s.Get(ctx, actor, entryPublicID)
+	if err != nil {
+		return nil, err
+	}
+	if !ov.Exists {
+		return nil, nil
+	}
+	content := ov.Content
+	return &content, nil
 }
 
 // Get returns the authenticated caller's private overlay for entryPublicID, or a
@@ -69,59 +85,92 @@ func (s *Service) Get(ctx context.Context, actor authz.Principal, entryPublicID 
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return emptyOverlay(entry.PublicID, EntryKind(entry.Kind)), nil
+			return emptyOverlay(entry.PublicID, entryoverlay.EntryKind(entry.Kind)), nil
 		}
 		return Overlay{}, fmt.Errorf("overlays: get own overlay: %w", err)
 	}
 
-	synRows, err := rq.ListOwnOverlaySynonyms(ctx, sqlcgen.ListOwnOverlaySynonymsParams{
+	return loadOverlayChildren(ctx, rq, userID, entry, row)
+}
+
+func loadOverlayChildren(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	userID int64,
+	entry sqlcgen.LexiconEntry,
+	row sqlcgen.UserOverlay,
+) (Overlay, error) {
+	synRows, err := q.ListOwnOverlaySynonyms(ctx, sqlcgen.ListOwnOverlaySynonymsParams{
 		UserID:  userID,
 		EntryID: entry.ID,
 	})
 	if err != nil {
 		return Overlay{}, fmt.Errorf("overlays: list synonyms: %w", err)
 	}
-	tagRows, err := rq.ListOwnOverlayTags(ctx, sqlcgen.ListOwnOverlayTagsParams{
+	tagRows, err := q.ListOwnOverlayTags(ctx, sqlcgen.ListOwnOverlayTagsParams{
 		UserID:  userID,
 		EntryID: entry.ID,
 	})
 	if err != nil {
 		return Overlay{}, fmt.Errorf("overlays: list tags: %w", err)
 	}
-	hiddenRows, err := rq.ListOwnOverlayHiddenReadings(ctx, sqlcgen.ListOwnOverlayHiddenReadingsParams{
+	readingRuleRows, err := q.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{
 		UserID:  userID,
 		EntryID: entry.ID,
 	})
 	if err != nil {
-		return Overlay{}, fmt.Errorf("overlays: list hidden readings: %w", err)
+		return Overlay{}, fmt.Errorf("overlays: list reading rules: %w", err)
+	}
+	customReadingRows, err := q.ListOwnOverlayCustomReadings(ctx, sqlcgen.ListOwnOverlayCustomReadingsParams{
+		UserID:  userID,
+		EntryID: entry.ID,
+	})
+	if err != nil {
+		return Overlay{}, fmt.Errorf("overlays: list custom readings: %w", err)
+	}
+	meaningRuleRows, err := q.ListOwnOverlayMeaningRules(ctx, sqlcgen.ListOwnOverlayMeaningRulesParams{
+		UserID:  userID,
+		EntryID: entry.ID,
+	})
+	if err != nil {
+		return Overlay{}, fmt.Errorf("overlays: list meaning rules: %w", err)
 	}
 
-	return overlayFromRows(entry, row, synRows, tagRows, hiddenRows), nil
+	return overlayFromRows(entry, row, synRows, tagRows, readingRuleRows, customReadingRows, meaningRuleRows), nil
 }
 
 // Put performs an idempotent full replacement of the caller's overlay for entryPublicID.
 // If all resulting fields are empty and bookmarked is false, any existing row is pruned.
 func (s *Service) Put(ctx context.Context, actor authz.Principal, entryPublicID string, input PutInput) (Overlay, error) {
 	return s.Patch(ctx, actor, entryPublicID, PatchInput{
-		HasMeaningMnemonic: true,
-		MeaningMnemonic:    input.MeaningMnemonic,
-		HasReadingMnemonic: true,
-		ReadingMnemonic:    input.ReadingMnemonic,
-		HasPersonalNote:    true,
-		PersonalNote:       input.PersonalNote,
-		HasBookmarked:      true,
-		Bookmarked:         input.Bookmarked,
-		HasCustomSynonyms:  true,
-		CustomSynonyms:     input.Synonyms,
-		HasTags:            true,
-		Tags:               input.Tags,
-		HasHiddenReadings:  true,
-		HiddenReadings:     input.HiddenReadings,
+		HasReadingSelectionMode: true,
+		ReadingSelectionMode:    input.Content.ReadingSelectionMode,
+		HasReadingRules:         true,
+		ReadingRules:            input.Content.ReadingRules,
+		HasCustomReadings:       true,
+		CustomReadings:          input.Content.CustomReadings,
+		HasMeaningSelectionMode: true,
+		MeaningSelectionMode:    input.Content.MeaningSelectionMode,
+		HasMeaningRules:         true,
+		MeaningRules:            input.Content.MeaningRules,
+		HasSynonyms:             true,
+		Synonyms:                input.Content.Synonyms,
+		HasMeaningMnemonic:      true,
+		MeaningMnemonic:         input.Content.MeaningMnemonic,
+		HasReadingMnemonic:      true,
+		ReadingMnemonic:         input.Content.ReadingMnemonic,
+		HasNote:                 true,
+		Note:                    input.Content.Note,
+		HasBookmarked:           true,
+		Bookmarked:              input.Bookmarked,
+		HasTags:                 true,
+		Tags:                    input.Tags,
 	})
 }
 
 // Patch partially updates the caller's private overlay for entryPublicID inside WriteTx.
-// Canonical kanji_readings existence is checked ONLY when HasHiddenReadings is true.
+// Canonical kanji_readings / meanings existence is checked ONLY when readingRules /
+// meaningRules are explicitly provided so unrelated patches survive replace syncs.
 // If the resulting overlay is completely empty, the overlay row is auto-pruned.
 func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicID string, input PatchInput) (Overlay, error) {
 	if err := authz.CanAccessOwnOverlays(actor); err != nil {
@@ -131,9 +180,22 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 		return Overlay{}, ErrInvalidEntryID
 	}
 
-	normIn, issues := validatePatchInput(input)
-	if len(issues) > 0 {
-		return Overlay{}, &ValidationError{Issues: issues}
+	var preIssues []ValidationIssue
+	var normTags []normalizedToken
+	if input.HasTags {
+		tags, tagIssues := validateTokenList(input.Tags, tokenListSpec{
+			listField:   "tags",
+			maxItems:    MaxTags,
+			maxRunes:    MaxTagRunes,
+			tooManyCode: "overlay.tags.too_many",
+			emptyCode:   "overlay.tag.empty",
+			tooLongCode: "overlay.tag.too_long",
+		})
+		preIssues = append(preIssues, tagIssues...)
+		slices.SortFunc(tags, func(a, b normalizedToken) int {
+			return cmp.Compare(a.norm, b.norm)
+		})
+		normTags = tags
 	}
 
 	var result Overlay
@@ -146,31 +208,9 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 			return fmt.Errorf("overlays: lookup entry %q: %w", entryPublicID, err)
 		}
 
-		txIssues := make([]ValidationIssue, 0)
-		if entry.Kind == string(EntryKindRadical) {
-			if normIn.hasReadingMnemonic && normIn.readingMnemonic != "" {
-				txIssues = append(txIssues, ValidationIssue{
-					Field: "readingMnemonic",
-					Code:  "overlay.reading_mnemonic.kanji_only",
-				})
-			}
-			if normIn.hasHiddenReadings && len(normIn.hiddenReadings) > 0 {
-				txIssues = append(txIssues, ValidationIssue{
-					Field: "hiddenReadings",
-					Code:  "overlay.hidden_readings.kanji_only",
-				})
-			}
-		} else if normIn.hasHiddenReadings && len(normIn.hiddenReadings) > 0 {
-			// Guardrail (#46): check canonical kanji_readings ONLY when HasHiddenReadings is true
-			// so note/bookmark/mnemonic patches succeed even if a replace sync removed a reading.
-			readingIssues, checkErr := validateHiddenReadingsExist(ctx, q, entry.ID, normIn.hiddenReadings)
-			if checkErr != nil {
-				return checkErr
-			}
-			txIssues = append(txIssues, readingIssues...)
-		}
-		if len(txIssues) > 0 {
-			return &ValidationError{Issues: txIssues}
+		canonical, err := loadCanonicalEntry(ctx, q, entry)
+		if err != nil {
+			return err
 		}
 
 		userID := actor.UserID.Int64()
@@ -186,45 +226,56 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 			existed = false
 		}
 
-		meaningMnemonic := existing.MeaningMnemonic
-		if normIn.hasMeaningMnemonic {
-			meaningMnemonic = normIn.meaningMnemonic
+		merged, existingTags, preservedReadingRules, preservedMeaningRules, err := buildMergedOverlay(
+			ctx, q, userID, entry.ID, existed, existing, input,
+		)
+		if err != nil {
+			return err
 		}
-		readingMnemonic := existing.ReadingMnemonic
-		if normIn.hasReadingMnemonic {
-			readingMnemonic = normIn.readingMnemonic
+
+		// Guardrail (#46): skip canonical existence validation for untouched rule sets
+		// so note/bookmark/mnemonic patches succeed even if a replace sync removed rules.
+		toValidate := merged
+		if !input.HasReadingRules {
+			toValidate.ReadingRules = nil
 		}
-		personalNote := existing.PersonalNote
-		if normIn.hasPersonalNote {
-			personalNote = normIn.personalNote
+		if !input.HasMeaningRules {
+			toValidate.MeaningRules = nil
 		}
+
+		validated, valErr := entryoverlay.NormalizeAndValidate(toValidate, canonical)
+		var issues []ValidationIssue
+		if valErr != nil {
+			if ve, ok := errors.AsType[*entryoverlay.ValidationError](valErr); ok {
+				for _, iss := range ve.Issues {
+					issues = append(issues, ValidationIssue(iss))
+				}
+			} else {
+				return valErr
+			}
+		}
+		issues = append(issues, preIssues...)
+		if len(issues) > 0 {
+			return &ValidationError{Issues: issues}
+		}
+
+		if !input.HasReadingRules {
+			validated.ReadingRules = preservedReadingRules
+		}
+		if !input.HasMeaningRules {
+			validated.MeaningRules = preservedMeaningRules
+		}
+
 		bookmarked := existing.Bookmarked != 0
-		if normIn.hasBookmarked {
-			bookmarked = normIn.bookmarked
+		if input.HasBookmarked {
+			bookmarked = input.Bookmarked
+		}
+		tags := existingTags
+		if input.HasTags {
+			tags = normTags
 		}
 
-		synonyms, err := resolvePatchedSynonyms(ctx, q, userID, entry.ID, existed, normIn)
-		if err != nil {
-			return err
-		}
-		tags, err := resolvePatchedTags(ctx, q, userID, entry.ID, existed, normIn)
-		if err != nil {
-			return err
-		}
-		hiddenReadings, err := resolvePatchedHiddenReadings(ctx, q, userID, entry.ID, existed, normIn)
-		if err != nil {
-			return err
-		}
-
-		isEmpty := meaningMnemonic == "" &&
-			readingMnemonic == "" &&
-			personalNote == "" &&
-			!bookmarked &&
-			len(synonyms) == 0 &&
-			len(tags) == 0 &&
-			len(hiddenReadings) == 0
-
-		if isEmpty {
+		if validated.IsEmpty() && !bookmarked && len(tags) == 0 {
 			if existed {
 				if _, delErr := q.DeleteOwnOverlay(ctx, sqlcgen.DeleteOwnOverlayParams{
 					UserID:  userID,
@@ -233,38 +284,40 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 					return fmt.Errorf("overlays: prune empty overlay: %w", delErr)
 				}
 			}
-			result = emptyOverlay(entry.PublicID, EntryKind(entry.Kind))
+			result = emptyOverlay(entry.PublicID, entryoverlay.EntryKind(entry.Kind))
 			return nil
 		}
 
 		nowUnix := s.nowFn().Unix()
 		upserted, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
-			UserID:          userID,
-			EntryID:         entry.ID,
-			MeaningMnemonic: meaningMnemonic,
-			ReadingMnemonic: readingMnemonic,
-			PersonalNote:    personalNote,
-			Bookmarked:      boolToInt64(bookmarked),
-			CreatedAt:       nowUnix,
-			UpdatedAt:       nowUnix,
+			UserID:               userID,
+			EntryID:              entry.ID,
+			MeaningMnemonic:      validated.MeaningMnemonic,
+			ReadingMnemonic:      validated.ReadingMnemonic,
+			PersonalNote:         validated.Note,
+			Bookmarked:           boolToInt64(bookmarked),
+			ReadingSelectionMode: string(validated.ReadingSelectionMode),
+			MeaningSelectionMode: string(validated.MeaningSelectionMode),
+			CreatedAt:            nowUnix,
+			UpdatedAt:            nowUnix,
 		})
 		if err != nil {
 			return fmt.Errorf("overlays: upsert overlay: %w", err)
 		}
 
-		if normIn.hasCustomSynonyms {
+		if input.HasSynonyms {
 			if _, delErr := q.DeleteOwnOverlaySynonyms(ctx, sqlcgen.DeleteOwnOverlaySynonymsParams{
 				UserID:  userID,
 				EntryID: entry.ID,
 			}); delErr != nil {
 				return fmt.Errorf("overlays: delete synonyms: %w", delErr)
 			}
-			for i, syn := range synonyms {
+			for i, syn := range validated.Synonyms {
 				if insErr := q.InsertOwnOverlaySynonym(ctx, sqlcgen.InsertOwnOverlaySynonymParams{
 					UserID:      userID,
 					EntryID:     entry.ID,
-					Synonym:     syn.display,
-					SynonymNorm: syn.norm,
+					Synonym:     syn,
+					SynonymNorm: entryoverlay.NormalizeKey(syn),
 					SortOrder:   int64(i),
 					CreatedAt:   nowUnix,
 				}); insErr != nil {
@@ -273,7 +326,7 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 			}
 		}
 
-		if normIn.hasTags {
+		if input.HasTags {
 			if _, delErr := q.DeleteOwnOverlayTags(ctx, sqlcgen.DeleteOwnOverlayTagsParams{
 				UserID:  userID,
 				EntryID: entry.ID,
@@ -293,31 +346,70 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 			}
 		}
 
-		if normIn.hasHiddenReadings {
-			if _, delErr := q.DeleteOwnOverlayHiddenReadings(ctx, sqlcgen.DeleteOwnOverlayHiddenReadingsParams{
+		if input.HasReadingRules {
+			if _, delErr := q.DeleteOwnOverlayReadingRules(ctx, sqlcgen.DeleteOwnOverlayReadingRulesParams{
 				UserID:  userID,
 				EntryID: entry.ID,
 			}); delErr != nil {
-				return fmt.Errorf("overlays: delete hidden readings: %w", delErr)
+				return fmt.Errorf("overlays: delete reading rules: %w", delErr)
 			}
-			for _, hr := range hiddenReadings {
-				if insErr := q.InsertOwnOverlayHiddenReading(ctx, sqlcgen.InsertOwnOverlayHiddenReadingParams{
+			for _, rr := range validated.ReadingRules {
+				if insErr := q.InsertOwnOverlayReadingRule(ctx, sqlcgen.InsertOwnOverlayReadingRuleParams{
 					UserID:      userID,
 					EntryID:     entry.ID,
-					ReadingType: string(hr.Type),
-					Reading:     hr.Reading,
-					Okurigana:   hr.Okurigana,
+					ReadingType: string(rr.ReadingType),
+					Reading:     rr.Reading,
+					Okurigana:   rr.Okurigana,
 					CreatedAt:   nowUnix,
 				}); insErr != nil {
-					return fmt.Errorf("overlays: insert hidden reading: %w", insErr)
+					return fmt.Errorf("overlays: insert reading rule: %w", insErr)
 				}
 			}
 		}
 
-		synDisplays := make([]string, 0, len(synonyms))
-		for _, syn := range synonyms {
-			synDisplays = append(synDisplays, syn.display)
+		if input.HasCustomReadings {
+			if _, delErr := q.DeleteOwnOverlayCustomReadings(ctx, sqlcgen.DeleteOwnOverlayCustomReadingsParams{
+				UserID:  userID,
+				EntryID: entry.ID,
+			}); delErr != nil {
+				return fmt.Errorf("overlays: delete custom readings: %w", delErr)
+			}
+			for _, cr := range validated.CustomReadings {
+				if insErr := q.InsertOwnOverlayCustomReading(ctx, sqlcgen.InsertOwnOverlayCustomReadingParams{
+					UserID:      userID,
+					EntryID:     entry.ID,
+					ReadingType: string(cr.ReadingType),
+					Reading:     cr.Reading,
+					Okurigana:   cr.Okurigana,
+					IsPrimary:   boolToInt64(cr.IsPrimary),
+					SortOrder:   int64(cr.SortOrder),
+					CreatedAt:   nowUnix,
+				}); insErr != nil {
+					return fmt.Errorf("overlays: insert custom reading: %w", insErr)
+				}
+			}
 		}
+
+		if input.HasMeaningRules {
+			if _, delErr := q.DeleteOwnOverlayMeaningRules(ctx, sqlcgen.DeleteOwnOverlayMeaningRulesParams{
+				UserID:  userID,
+				EntryID: entry.ID,
+			}); delErr != nil {
+				return fmt.Errorf("overlays: delete meaning rules: %w", delErr)
+			}
+			for _, mr := range validated.MeaningRules {
+				if insErr := q.InsertOwnOverlayMeaningRule(ctx, sqlcgen.InsertOwnOverlayMeaningRuleParams{
+					UserID:      userID,
+					EntryID:     entry.ID,
+					Locale:      mr.Locale,
+					MeaningNorm: mr.MeaningNorm,
+					CreatedAt:   nowUnix,
+				}); insErr != nil {
+					return fmt.Errorf("overlays: insert meaning rule: %w", insErr)
+				}
+			}
+		}
+
 		tagDisplays := make([]string, 0, len(tags))
 		for _, tag := range tags {
 			tagDisplays = append(tagDisplays, tag.display)
@@ -326,18 +418,14 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 		updatedAt := time.Unix(upserted.UpdatedAt, 0).UTC()
 
 		result = Overlay{
-			EntryID:         entry.PublicID,
-			EntryKind:       EntryKind(entry.Kind),
-			Exists:          true,
-			MeaningMnemonic: upserted.MeaningMnemonic,
-			ReadingMnemonic: upserted.ReadingMnemonic,
-			PersonalNote:    upserted.PersonalNote,
-			Bookmarked:      upserted.Bookmarked != 0,
-			Synonyms:        synDisplays,
-			Tags:            tagDisplays,
-			HiddenReadings:  hiddenReadings,
-			CreatedAt:       &createdAt,
-			UpdatedAt:       &updatedAt,
+			EntryID:    entry.PublicID,
+			EntryKind:  entryoverlay.EntryKind(entry.Kind),
+			Exists:     true,
+			Content:    validated,
+			Bookmarked: upserted.Bookmarked != 0,
+			Tags:       tagDisplays,
+			CreatedAt:  &createdAt,
+			UpdatedAt:  &updatedAt,
 		}
 		return nil
 	})
@@ -350,11 +438,211 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 		slog.String("entry_kind", string(result.EntryKind)),
 		slog.Bool("exists", result.Exists),
 		slog.Bool("bookmarked", result.Bookmarked),
-		slog.Int("synonym_count", len(result.Synonyms)),
+		slog.Int("synonym_count", len(result.Content.Synonyms)),
 		slog.Int("tag_count", len(result.Tags)),
-		slog.Int("hidden_reading_count", len(result.HiddenReadings)),
+		slog.Int("reading_rule_count", len(result.Content.ReadingRules)),
+		slog.Int("custom_reading_count", len(result.Content.CustomReadings)),
+		slog.Int("meaning_rule_count", len(result.Content.MeaningRules)),
 	)
 	return result, nil
+}
+
+func loadCanonicalEntry(ctx context.Context, q *sqlcgen.Queries, entry sqlcgen.LexiconEntry) (entryoverlay.CanonicalEntry, error) {
+	kind := entryoverlay.EntryKind(entry.Kind)
+	if kind == entryoverlay.EntryKindRadical {
+		trRows, err := q.ListRadicalTranslations(ctx, entry.ID)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list radical translations: %w", err)
+		}
+		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(trRows))
+		for i, tr := range trRows {
+			if tr.Name == "" {
+				continue
+			}
+			meanings = append(meanings, entryoverlay.CanonicalMeaning{
+				Locale:    tr.Locale,
+				Meaning:   tr.Name,
+				IsPrimary: true,
+				SortOrder: i,
+			})
+		}
+		return entryoverlay.CanonicalEntry{
+			Kind:     kind,
+			Meanings: meanings,
+		}, nil
+	}
+
+	rRows, err := q.ListKanjiReadings(ctx, entry.ID)
+	if err != nil {
+		return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji readings: %w", err)
+	}
+	readings := make([]entryoverlay.CanonicalReading, 0, len(rRows))
+	for _, r := range rRows {
+		readings = append(readings, entryoverlay.CanonicalReading{
+			ReadingType: entryoverlay.ReadingType(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary != 0,
+			IsJoyo:      r.IsJoyo != 0,
+			SortOrder:   int(r.SortOrder),
+		})
+	}
+
+	mRows, err := q.ListKanjiMeanings(ctx, entry.ID)
+	if err != nil {
+		return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji meanings: %w", err)
+	}
+	meanings := make([]entryoverlay.CanonicalMeaning, 0, len(mRows))
+	for _, m := range mRows {
+		meanings = append(meanings, entryoverlay.CanonicalMeaning{
+			Locale:    m.Locale,
+			Meaning:   m.Meaning,
+			IsPrimary: m.IsPrimary != 0,
+			SortOrder: int(m.SortOrder),
+		})
+	}
+
+	return entryoverlay.CanonicalEntry{
+		Kind:     kind,
+		Readings: readings,
+		Meanings: meanings,
+	}, nil
+}
+
+func buildMergedOverlay(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	userID int64,
+	entryID int64,
+	existed bool,
+	existing sqlcgen.UserOverlay,
+	input PatchInput,
+) (
+	merged entryoverlay.ContentOverlay,
+	existingTags []normalizedToken,
+	preservedReadingRules []entryoverlay.ReadingKey,
+	preservedMeaningRules []entryoverlay.MeaningRule,
+	err error,
+) {
+	merged = entryoverlay.ContentOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
+		MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+		ReadingRules:         make([]entryoverlay.ReadingKey, 0),
+		CustomReadings:       make([]entryoverlay.CustomReading, 0),
+		MeaningRules:         make([]entryoverlay.MeaningRule, 0),
+		Synonyms:             make([]string, 0),
+	}
+	if existed {
+		merged.ReadingSelectionMode = entryoverlay.SelectionMode(existing.ReadingSelectionMode)
+		merged.MeaningSelectionMode = entryoverlay.SelectionMode(existing.MeaningSelectionMode)
+		merged.MeaningMnemonic = existing.MeaningMnemonic
+		merged.ReadingMnemonic = existing.ReadingMnemonic
+		merged.Note = existing.PersonalNote
+	}
+
+	if input.HasReadingSelectionMode {
+		merged.ReadingSelectionMode = input.ReadingSelectionMode
+	}
+	if input.HasMeaningSelectionMode {
+		merged.MeaningSelectionMode = input.MeaningSelectionMode
+	}
+	if input.HasMeaningMnemonic {
+		merged.MeaningMnemonic = input.MeaningMnemonic
+	}
+	if input.HasReadingMnemonic {
+		merged.ReadingMnemonic = input.ReadingMnemonic
+	}
+	if input.HasNote {
+		merged.Note = input.Note
+	}
+
+	if input.HasSynonyms {
+		merged.Synonyms = input.Synonyms
+	} else if existed {
+		synRows, sErr := q.ListOwnOverlaySynonyms(ctx, sqlcgen.ListOwnOverlaySynonymsParams{UserID: userID, EntryID: entryID})
+		if sErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: load existing synonyms: %w", sErr)
+		}
+		syns := make([]string, 0, len(synRows))
+		for _, sr := range synRows {
+			syns = append(syns, sr.Synonym)
+		}
+		merged.Synonyms = syns
+	}
+
+	if !input.HasTags && existed {
+		tagRows, tErr := q.ListOwnOverlayTags(ctx, sqlcgen.ListOwnOverlayTagsParams{UserID: userID, EntryID: entryID})
+		if tErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: load existing tags: %w", tErr)
+		}
+		existingTags = make([]normalizedToken, 0, len(tagRows))
+		for _, tr := range tagRows {
+			existingTags = append(existingTags, normalizedToken{display: tr.Tag, norm: tr.TagNorm})
+		}
+	}
+
+	switch {
+	case input.HasReadingRules:
+		merged.ReadingRules = input.ReadingRules
+	case existed:
+		rrRows, rrErr := q.ListOwnOverlayReadingRules(ctx, sqlcgen.ListOwnOverlayReadingRulesParams{UserID: userID, EntryID: entryID})
+		if rrErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: load existing reading rules: %w", rrErr)
+		}
+		preservedReadingRules = make([]entryoverlay.ReadingKey, 0, len(rrRows))
+		for _, rr := range rrRows {
+			preservedReadingRules = append(preservedReadingRules, entryoverlay.ReadingKey{
+				ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+				Reading:     rr.Reading,
+				Okurigana:   rr.Okurigana,
+			})
+		}
+		merged.ReadingRules = preservedReadingRules
+	default:
+		preservedReadingRules = make([]entryoverlay.ReadingKey, 0)
+	}
+
+	if input.HasCustomReadings {
+		merged.CustomReadings = input.CustomReadings
+	} else if existed {
+		crRows, crErr := q.ListOwnOverlayCustomReadings(ctx, sqlcgen.ListOwnOverlayCustomReadingsParams{UserID: userID, EntryID: entryID})
+		if crErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: load existing custom readings: %w", crErr)
+		}
+		crs := make([]entryoverlay.CustomReading, 0, len(crRows))
+		for _, cr := range crRows {
+			crs = append(crs, entryoverlay.CustomReading{
+				ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+				Reading:     cr.Reading,
+				Okurigana:   cr.Okurigana,
+				IsPrimary:   cr.IsPrimary != 0,
+				SortOrder:   int(cr.SortOrder),
+			})
+		}
+		merged.CustomReadings = crs
+	}
+
+	switch {
+	case input.HasMeaningRules:
+		merged.MeaningRules = input.MeaningRules
+	case existed:
+		mrRows, mrErr := q.ListOwnOverlayMeaningRules(ctx, sqlcgen.ListOwnOverlayMeaningRulesParams{UserID: userID, EntryID: entryID})
+		if mrErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: load existing meaning rules: %w", mrErr)
+		}
+		preservedMeaningRules = make([]entryoverlay.MeaningRule, 0, len(mrRows))
+		for _, mr := range mrRows {
+			preservedMeaningRules = append(preservedMeaningRules, entryoverlay.MeaningRule{
+				Locale:      mr.Locale,
+				MeaningNorm: mr.MeaningNorm,
+			})
+		}
+		merged.MeaningRules = preservedMeaningRules
+	default:
+		preservedMeaningRules = make([]entryoverlay.MeaningRule, 0)
+	}
+
+	return merged, existingTags, preservedReadingRules, preservedMeaningRules, nil
 }
 
 // Delete idempotently deletes the caller's private overlay for entryPublicID.
@@ -477,12 +765,26 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	if err != nil {
 		return ListResult{}, fmt.Errorf("overlays: batch list tags: %w", err)
 	}
-	hiddenRows, err := rq.ListOwnOverlayHiddenReadingsByEntryIDs(ctx, sqlcgen.ListOwnOverlayHiddenReadingsByEntryIDsParams{
+	readingRuleRows, err := rq.ListOwnOverlayReadingRulesByEntryIDs(ctx, sqlcgen.ListOwnOverlayReadingRulesByEntryIDsParams{
 		UserID:   userID,
 		EntryIds: entryIDs,
 	})
 	if err != nil {
-		return ListResult{}, fmt.Errorf("overlays: batch list hidden readings: %w", err)
+		return ListResult{}, fmt.Errorf("overlays: batch list reading rules: %w", err)
+	}
+	customReadingRows, err := rq.ListOwnOverlayCustomReadingsByEntryIDs(ctx, sqlcgen.ListOwnOverlayCustomReadingsByEntryIDsParams{
+		UserID:   userID,
+		EntryIds: entryIDs,
+	})
+	if err != nil {
+		return ListResult{}, fmt.Errorf("overlays: batch list custom readings: %w", err)
+	}
+	meaningRuleRows, err := rq.ListOwnOverlayMeaningRulesByEntryIDs(ctx, sqlcgen.ListOwnOverlayMeaningRulesByEntryIDsParams{
+		UserID:   userID,
+		EntryIds: entryIDs,
+	})
+	if err != nil {
+		return ListResult{}, fmt.Errorf("overlays: batch list meaning rules: %w", err)
 	}
 
 	summariesByID := make(map[int64]EntrySummary, len(summaryRows))
@@ -497,12 +799,29 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	for _, tr := range tagRows {
 		tagsByID[tr.EntryID] = append(tagsByID[tr.EntryID], tr.Tag)
 	}
-	hiddenByID := make(map[int64][]HiddenReading, len(rows))
-	for _, hr := range hiddenRows {
-		hiddenByID[hr.EntryID] = append(hiddenByID[hr.EntryID], HiddenReading{
-			Type:      ReadingType(hr.ReadingType),
-			Reading:   hr.Reading,
-			Okurigana: hr.Okurigana,
+	rrByID := make(map[int64][]entryoverlay.ReadingKey, len(rows))
+	for _, rr := range readingRuleRows {
+		rrByID[rr.EntryID] = append(rrByID[rr.EntryID], entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
+		})
+	}
+	crByID := make(map[int64][]entryoverlay.CustomReading, len(rows))
+	for _, cr := range customReadingRows {
+		crByID[cr.EntryID] = append(crByID[cr.EntryID], entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary != 0,
+			SortOrder:   int(cr.SortOrder),
+		})
+	}
+	mrByID := make(map[int64][]entryoverlay.MeaningRule, len(rows))
+	for _, mr := range meaningRuleRows {
+		mrByID[mr.EntryID] = append(mrByID[mr.EntryID], entryoverlay.MeaningRule{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
 		})
 	}
 
@@ -512,33 +831,32 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		if !ok {
 			summary = EntrySummary{
 				EntryID: row.EntryPublicID,
-				Kind:    EntryKind(row.EntryKind),
+				Kind:    entryoverlay.EntryKind(row.EntryKind),
 			}
 		}
-		syns := synsByID[row.EntryID]
-		if syns == nil {
-			syns = make([]string, 0)
-		}
-		tags := tagsByID[row.EntryID]
-		if tags == nil {
-			tags = make([]string, 0)
-		}
-		hidden := hiddenByID[row.EntryID]
-		if hidden == nil {
-			hidden = make([]HiddenReading, 0)
-		}
+		syns := nonNilSlice(synsByID[row.EntryID])
+		tags := nonNilSlice(tagsByID[row.EntryID])
+		rrs := nonNilSlice(rrByID[row.EntryID])
+		crs := nonNilSlice(crByID[row.EntryID])
+		mrs := nonNilSlice(mrByID[row.EntryID])
 
 		items = append(items, OverlayListItem{
-			Entry:           summary,
-			MeaningMnemonic: row.MeaningMnemonic,
-			ReadingMnemonic: row.ReadingMnemonic,
-			PersonalNote:    row.PersonalNote,
-			Bookmarked:      row.Bookmarked != 0,
-			Synonyms:        syns,
-			Tags:            tags,
-			HiddenReadings:  hidden,
-			CreatedAt:       time.Unix(row.CreatedAt, 0).UTC(),
-			UpdatedAt:       time.Unix(row.UpdatedAt, 0).UTC(),
+			Entry: summary,
+			Content: entryoverlay.ContentOverlay{
+				ReadingSelectionMode: entryoverlay.SelectionMode(row.ReadingSelectionMode),
+				ReadingRules:         rrs,
+				CustomReadings:       crs,
+				MeaningSelectionMode: entryoverlay.SelectionMode(row.MeaningSelectionMode),
+				MeaningRules:         mrs,
+				Synonyms:             syns,
+				MeaningMnemonic:      row.MeaningMnemonic,
+				ReadingMnemonic:      row.ReadingMnemonic,
+				Note:                 row.PersonalNote,
+			},
+			Bookmarked: row.Bookmarked != 0,
+			Tags:       tags,
+			CreatedAt:  time.Unix(row.CreatedAt, 0).UTC(),
+			UpdatedAt:  time.Unix(row.UpdatedAt, 0).UTC(),
 		})
 	}
 
@@ -662,18 +980,19 @@ func (s *Service) LookupBadges(ctx context.Context, actor authz.Principal, entry
 
 	out := make([]OverlayBadge, 0, len(badgeRows))
 	for _, br := range badgeRows {
-		tags := tagsByID[br.EntryID]
-		if tags == nil {
-			tags = make([]string, 0)
-		}
+		tags := nonNilSlice(tagsByID[br.EntryID])
 		out = append(out, OverlayBadge{
-			EntryID:            br.EntryPublicID,
-			Bookmarked:         br.Bookmarked != 0,
-			HasNote:            br.HasNote != 0,
-			HasMnemonic:        br.HasMnemonic != 0,
-			SynonymCount:       int(br.SynonymCount),
-			HiddenReadingCount: int(br.HiddenReadingCount),
-			Tags:               tags,
+			EntryID:              br.EntryPublicID,
+			Bookmarked:           br.Bookmarked != 0,
+			HasNote:              br.HasNote != 0,
+			HasMnemonic:          br.HasMnemonic != 0,
+			ReadingSelectionMode: entryoverlay.SelectionMode(br.ReadingSelectionMode),
+			MeaningSelectionMode: entryoverlay.SelectionMode(br.MeaningSelectionMode),
+			SynonymCount:         int(br.SynonymCount),
+			ReadingRuleCount:     int(br.ReadingRuleCount),
+			CustomReadingCount:   int(br.CustomReadingCount),
+			MeaningRuleCount:     int(br.MeaningRuleCount),
+			Tags:                 tags,
 		})
 	}
 	return out, nil
@@ -684,110 +1003,6 @@ func (s *Service) LookupBadges(ctx context.Context, actor authz.Principal, entry
 type normalizedToken struct {
 	display string
 	norm    string
-}
-
-type normalizedHiddenReading struct {
-	value      HiddenReading
-	firstIndex int
-}
-
-type normalizedPatchInput struct {
-	hasMeaningMnemonic bool
-	meaningMnemonic    string
-	hasReadingMnemonic bool
-	readingMnemonic    string
-	hasPersonalNote    bool
-	personalNote       string
-	hasBookmarked      bool
-	bookmarked         bool
-	hasCustomSynonyms  bool
-	synonyms           []normalizedToken
-	hasTags            bool
-	tags               []normalizedToken
-	hasHiddenReadings  bool
-	hiddenReadings     []normalizedHiddenReading
-}
-
-func validatePatchInput(in PatchInput) (normalizedPatchInput, []ValidationIssue) {
-	out := normalizedPatchInput{
-		hasMeaningMnemonic: in.HasMeaningMnemonic,
-		hasReadingMnemonic: in.HasReadingMnemonic,
-		hasPersonalNote:    in.HasPersonalNote,
-		hasBookmarked:      in.HasBookmarked,
-		bookmarked:         in.Bookmarked,
-		hasCustomSynonyms:  in.HasCustomSynonyms,
-		hasTags:            in.HasTags,
-		hasHiddenReadings:  in.HasHiddenReadings,
-	}
-	var issues []ValidationIssue
-
-	if in.HasMeaningMnemonic {
-		clean, iss := validateMultilineText(in.MeaningMnemonic, "meaningMnemonic", "overlay.meaning_mnemonic.too_long", MaxMeaningMnemonicRunes)
-		if iss != nil {
-			issues = append(issues, *iss)
-		} else {
-			out.meaningMnemonic = clean
-		}
-	}
-	if in.HasReadingMnemonic {
-		clean, iss := validateMultilineText(in.ReadingMnemonic, "readingMnemonic", "overlay.reading_mnemonic.too_long", MaxReadingMnemonicRunes)
-		if iss != nil {
-			issues = append(issues, *iss)
-		} else {
-			out.readingMnemonic = clean
-		}
-	}
-	if in.HasPersonalNote {
-		clean, iss := validateMultilineText(in.PersonalNote, "personalNote", "overlay.personal_note.too_long", MaxPersonalNoteRunes)
-		if iss != nil {
-			issues = append(issues, *iss)
-		} else {
-			out.personalNote = clean
-		}
-	}
-	if in.HasCustomSynonyms {
-		syns, synIssues := validateTokenList(in.CustomSynonyms, tokenListSpec{
-			listField:   "synonyms",
-			maxItems:    MaxSynonyms,
-			maxRunes:    MaxSynonymRunes,
-			tooManyCode: "overlay.synonyms.too_many",
-			emptyCode:   "overlay.synonym.empty",
-			tooLongCode: "overlay.synonym.too_long",
-		})
-		issues = append(issues, synIssues...)
-		out.synonyms = syns
-	}
-	if in.HasTags {
-		tags, tagIssues := validateTokenList(in.Tags, tokenListSpec{
-			listField:   "tags",
-			maxItems:    MaxTags,
-			maxRunes:    MaxTagRunes,
-			tooManyCode: "overlay.tags.too_many",
-			emptyCode:   "overlay.tag.empty",
-			tooLongCode: "overlay.tag.too_long",
-		})
-		issues = append(issues, tagIssues...)
-		slices.SortFunc(tags, func(a, b normalizedToken) int {
-			return cmp.Compare(a.norm, b.norm)
-		})
-		out.tags = tags
-	}
-	if in.HasHiddenReadings {
-		hidden, hrIssues := validateHiddenReadings(in.HiddenReadings)
-		issues = append(issues, hrIssues...)
-		slices.SortFunc(hidden, func(a, b normalizedHiddenReading) int {
-			if c := cmp.Compare(a.value.Type, b.value.Type); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.value.Reading, b.value.Reading); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.value.Okurigana, b.value.Okurigana)
-		})
-		out.hiddenReadings = hidden
-	}
-
-	return out, issues
 }
 
 type tokenListSpec struct {
@@ -845,9 +1060,7 @@ func validateNormalizedToken(raw, field string, maxRunes int, emptyCode, tooLong
 			Params: map[string]any{"max": maxRunes},
 		}
 	}
-	// Re-apply NFC and re-check rune length after ToLower so Unicode case-expansion
-	// returns a clean 422 rather than violating SQLite's CHECK constraint.
-	normVal := norm.NFC.String(strings.ToLower(display))
+	normVal := entryoverlay.NormalizeKey(display)
 	if normVal == "" {
 		return "", "", &ValidationIssue{
 			Field: field,
@@ -862,224 +1075,6 @@ func validateNormalizedToken(raw, field string, maxRunes int, emptyCode, tooLong
 		}
 	}
 	return display, normVal, nil
-}
-
-func validateHiddenReadings(raw []HiddenReading) ([]normalizedHiddenReading, []ValidationIssue) {
-	type key struct {
-		readingType ReadingType
-		reading     string
-		okurigana   string
-	}
-
-	seen := make(map[key]struct{}, len(raw))
-	out := make([]normalizedHiddenReading, 0, min(len(raw), MaxHiddenReadings))
-	var issues []ValidationIssue
-
-	for i, item := range raw {
-		validRow := true
-		if !item.Type.IsValid() {
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("hiddenReadings[%d].type", i),
-				Code:  "overlay.hidden_reading.invalid_type",
-			})
-			validRow = false
-		}
-
-		reading, rIss := validateSingleLineText(item.Reading, fmt.Sprintf("hiddenReadings[%d].reading", i))
-		switch {
-		case rIss != nil:
-			issues = append(issues, *rIss)
-			validRow = false
-		case reading == "":
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("hiddenReadings[%d].reading", i),
-				Code:  "overlay.hidden_reading.reading_required",
-			})
-			validRow = false
-		case utf8.RuneCountInString(reading) > MaxReadingRunes:
-			issues = append(issues, ValidationIssue{
-				Field:  fmt.Sprintf("hiddenReadings[%d].reading", i),
-				Code:   "overlay.hidden_reading.reading_too_long",
-				Params: map[string]any{"max": MaxReadingRunes},
-			})
-			validRow = false
-		}
-
-		okurigana, oIss := validateSingleLineText(item.Okurigana, fmt.Sprintf("hiddenReadings[%d].okurigana", i))
-		if oIss != nil {
-			issues = append(issues, *oIss)
-			validRow = false
-		} else if utf8.RuneCountInString(okurigana) > MaxOkuriganaRunes {
-			issues = append(issues, ValidationIssue{
-				Field:  fmt.Sprintf("hiddenReadings[%d].okurigana", i),
-				Code:   "overlay.hidden_reading.okurigana_too_long",
-				Params: map[string]any{"max": MaxOkuriganaRunes},
-			})
-			validRow = false
-		}
-
-		if !validRow {
-			continue
-		}
-
-		k := key{readingType: item.Type, reading: reading, okurigana: okurigana}
-		if _, dup := seen[k]; dup {
-			continue
-		}
-		seen[k] = struct{}{}
-		out = append(out, normalizedHiddenReading{
-			value: HiddenReading{
-				Type:      item.Type,
-				Reading:   reading,
-				Okurigana: okurigana,
-			},
-			firstIndex: i,
-		})
-	}
-
-	if len(out) > MaxHiddenReadings {
-		issues = append(issues, ValidationIssue{
-			Field:  "hiddenReadings",
-			Code:   "overlay.hidden_readings.too_many",
-			Params: map[string]any{"max": MaxHiddenReadings},
-		})
-	}
-
-	return out, issues
-}
-
-func validateHiddenReadingsExist(
-	ctx context.Context,
-	q *sqlcgen.Queries,
-	kanjiID int64,
-	hidden []normalizedHiddenReading,
-) ([]ValidationIssue, error) {
-	canonical, err := q.ListKanjiReadings(ctx, kanjiID)
-	if err != nil {
-		return nil, fmt.Errorf("overlays: list canonical kanji readings: %w", err)
-	}
-
-	type readingKey struct {
-		readingType string
-		reading     string
-		okurigana   string
-	}
-	known := make(map[readingKey]struct{}, len(canonical))
-	for _, r := range canonical {
-		known[readingKey{
-			readingType: r.ReadingType,
-			reading:     r.Reading,
-			okurigana:   r.Okurigana,
-		}] = struct{}{}
-	}
-
-	var issues []ValidationIssue
-	for _, hr := range hidden {
-		k := readingKey{
-			readingType: string(hr.value.Type),
-			reading:     hr.value.Reading,
-			okurigana:   hr.value.Okurigana,
-		}
-		if _, ok := known[k]; !ok {
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("hiddenReadings[%d]", hr.firstIndex),
-				Code:  "overlay.hidden_reading.not_found",
-			})
-		}
-	}
-	return issues, nil
-}
-
-func resolvePatchedSynonyms(
-	ctx context.Context,
-	q *sqlcgen.Queries,
-	userID int64,
-	entryID int64,
-	existed bool,
-	normIn normalizedPatchInput,
-) ([]normalizedToken, error) {
-	if normIn.hasCustomSynonyms {
-		return normIn.synonyms, nil
-	}
-	if !existed {
-		return nil, nil
-	}
-	rows, err := q.ListOwnOverlaySynonyms(ctx, sqlcgen.ListOwnOverlaySynonymsParams{
-		UserID:  userID,
-		EntryID: entryID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("overlays: load existing synonyms: %w", err)
-	}
-	out := make([]normalizedToken, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, normalizedToken{display: r.Synonym, norm: r.SynonymNorm})
-	}
-	return out, nil
-}
-
-func resolvePatchedTags(
-	ctx context.Context,
-	q *sqlcgen.Queries,
-	userID int64,
-	entryID int64,
-	existed bool,
-	normIn normalizedPatchInput,
-) ([]normalizedToken, error) {
-	if normIn.hasTags {
-		return normIn.tags, nil
-	}
-	if !existed {
-		return nil, nil
-	}
-	rows, err := q.ListOwnOverlayTags(ctx, sqlcgen.ListOwnOverlayTagsParams{
-		UserID:  userID,
-		EntryID: entryID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("overlays: load existing tags: %w", err)
-	}
-	out := make([]normalizedToken, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, normalizedToken{display: r.Tag, norm: r.TagNorm})
-	}
-	return out, nil
-}
-
-func resolvePatchedHiddenReadings(
-	ctx context.Context,
-	q *sqlcgen.Queries,
-	userID int64,
-	entryID int64,
-	existed bool,
-	normIn normalizedPatchInput,
-) ([]HiddenReading, error) {
-	if normIn.hasHiddenReadings {
-		out := make([]HiddenReading, 0, len(normIn.hiddenReadings))
-		for _, hr := range normIn.hiddenReadings {
-			out = append(out, hr.value)
-		}
-		return out, nil
-	}
-	if !existed {
-		return nil, nil
-	}
-	rows, err := q.ListOwnOverlayHiddenReadings(ctx, sqlcgen.ListOwnOverlayHiddenReadingsParams{
-		UserID:  userID,
-		EntryID: entryID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("overlays: load existing hidden readings: %w", err)
-	}
-	out := make([]HiddenReading, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, HiddenReading{
-			Type:      ReadingType(r.ReadingType),
-			Reading:   r.Reading,
-			Okurigana: r.Okurigana,
-		})
-	}
-	return out, nil
 }
 
 type normalizedListFilter struct {
@@ -1129,7 +1124,7 @@ func validateListFilter(filter ListFilter) (normalizedListFilter, []ValidationIs
 
 	var kind sql.NullString
 	if filter.EntryKind != nil && *filter.EntryKind != "" {
-		if !filter.EntryKind.IsValid() {
+		if !filter.EntryKind.Valid() {
 			issues = append(issues, ValidationIssue{
 				Field: "kind",
 				Code:  "overlay.kind.invalid",
@@ -1181,25 +1176,6 @@ func validateListFilter(filter ListFilter) (normalizedListFilter, []ValidationIs
 		limit:      limit,
 		cursor:     strings.TrimSpace(filter.Cursor),
 	}, issues
-}
-
-func validateMultilineText(raw, field, tooLongCode string, maxRunes int) (string, *ValidationIssue) {
-	if !utf8.ValidString(raw) {
-		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
-	}
-	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
-	if hasUnsafeTextRunes(normalized, true) {
-		return "", &ValidationIssue{Field: field, Code: "overlay.text.invalid"}
-	}
-	clean := norm.NFC.String(strings.TrimSpace(normalized))
-	if utf8.RuneCountInString(clean) > maxRunes {
-		return "", &ValidationIssue{
-			Field:  field,
-			Code:   tooLongCode,
-			Params: map[string]any{"max": maxRunes},
-		}
-	}
-	return clean, nil
 }
 
 func validateSingleLineText(raw, field string) (string, *ValidationIssue) {
@@ -1267,14 +1243,20 @@ func decodeCursor(raw string, expectedSort SortBy) (string, int64, error) {
 
 // --- Domain Mapping Helpers ---
 
-func emptyOverlay(entryPublicID string, kind EntryKind) Overlay {
+func emptyOverlay(entryPublicID string, kind entryoverlay.EntryKind) Overlay {
 	return Overlay{
-		EntryID:        entryPublicID,
-		EntryKind:      kind,
-		Exists:         false,
-		Synonyms:       make([]string, 0),
-		Tags:           make([]string, 0),
-		HiddenReadings: make([]HiddenReading, 0),
+		EntryID:   entryPublicID,
+		EntryKind: kind,
+		Exists:    false,
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
+			ReadingRules:         make([]entryoverlay.ReadingKey, 0),
+			CustomReadings:       make([]entryoverlay.CustomReading, 0),
+			MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+			MeaningRules:         make([]entryoverlay.MeaningRule, 0),
+			Synonyms:             make([]string, 0),
+		},
+		Tags: make([]string, 0),
 	}
 }
 
@@ -1283,7 +1265,9 @@ func overlayFromRows(
 	row sqlcgen.UserOverlay,
 	synRows []sqlcgen.UserOverlaySynonym,
 	tagRows []sqlcgen.UserOverlayTag,
-	hiddenRows []sqlcgen.UserOverlayHiddenReading,
+	readingRuleRows []sqlcgen.UserOverlayReadingRule,
+	customReadingRows []sqlcgen.UserOverlayCustomReading,
+	meaningRuleRows []sqlcgen.UserOverlayMeaningRule,
 ) Overlay {
 	syns := make([]string, 0, len(synRows))
 	for _, sr := range synRows {
@@ -1293,36 +1277,60 @@ func overlayFromRows(
 	for _, tr := range tagRows {
 		tags = append(tags, tr.Tag)
 	}
-	hidden := make([]HiddenReading, 0, len(hiddenRows))
-	for _, hr := range hiddenRows {
-		hidden = append(hidden, HiddenReading{
-			Type:      ReadingType(hr.ReadingType),
-			Reading:   hr.Reading,
-			Okurigana: hr.Okurigana,
+	readingRules := make([]entryoverlay.ReadingKey, 0, len(readingRuleRows))
+	for _, rr := range readingRuleRows {
+		readingRules = append(readingRules, entryoverlay.ReadingKey{
+			ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+			Reading:     rr.Reading,
+			Okurigana:   rr.Okurigana,
 		})
 	}
+	customReadings := make([]entryoverlay.CustomReading, 0, len(customReadingRows))
+	for _, cr := range customReadingRows {
+		customReadings = append(customReadings, entryoverlay.CustomReading{
+			ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+			Reading:     cr.Reading,
+			Okurigana:   cr.Okurigana,
+			IsPrimary:   cr.IsPrimary != 0,
+			SortOrder:   int(cr.SortOrder),
+		})
+	}
+	meaningRules := make([]entryoverlay.MeaningRule, 0, len(meaningRuleRows))
+	for _, mr := range meaningRuleRows {
+		meaningRules = append(meaningRules, entryoverlay.MeaningRule{
+			Locale:      mr.Locale,
+			MeaningNorm: mr.MeaningNorm,
+		})
+	}
+
 	createdAt := time.Unix(row.CreatedAt, 0).UTC()
 	updatedAt := time.Unix(row.UpdatedAt, 0).UTC()
 
 	return Overlay{
-		EntryID:         entry.PublicID,
-		EntryKind:       EntryKind(entry.Kind),
-		Exists:          true,
-		MeaningMnemonic: row.MeaningMnemonic,
-		ReadingMnemonic: row.ReadingMnemonic,
-		PersonalNote:    row.PersonalNote,
-		Bookmarked:      row.Bookmarked != 0,
-		Synonyms:        syns,
-		Tags:            tags,
-		HiddenReadings:  hidden,
-		CreatedAt:       &createdAt,
-		UpdatedAt:       &updatedAt,
+		EntryID:   entry.PublicID,
+		EntryKind: entryoverlay.EntryKind(entry.Kind),
+		Exists:    true,
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionMode(row.ReadingSelectionMode),
+			ReadingRules:         readingRules,
+			CustomReadings:       customReadings,
+			MeaningSelectionMode: entryoverlay.SelectionMode(row.MeaningSelectionMode),
+			MeaningRules:         meaningRules,
+			Synonyms:             syns,
+			MeaningMnemonic:      row.MeaningMnemonic,
+			ReadingMnemonic:      row.ReadingMnemonic,
+			Note:                 row.PersonalNote,
+		},
+		Bookmarked: row.Bookmarked != 0,
+		Tags:       tags,
+		CreatedAt:  &createdAt,
+		UpdatedAt:  &updatedAt,
 	}
 }
 
 func entrySummaryFromRow(row sqlcgen.ListLexiconEntrySummariesByIDsRow, locale string) EntrySummary {
-	kind := EntryKind(row.Kind)
-	if kind == EntryKindRadical {
+	kind := entryoverlay.EntryKind(row.Kind)
+	if kind == entryoverlay.EntryKindRadical {
 		fallback := row.RadicalSlug.String
 		if fallback == "" {
 			fallback = row.RadicalCharacter.String
@@ -1378,6 +1386,13 @@ func resolvePairName(locale string, de, en sql.NullString, fallback string) stri
 		return de.String
 	}
 	return fallback
+}
+
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return make([]T, 0)
+	}
+	return s
 }
 
 func boolToInt64(b bool) int64 {

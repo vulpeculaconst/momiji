@@ -1,36 +1,39 @@
-// Package collections implements unified decks, 2-level courses with ordered units,
-// effective-root ReBAC sharing, subscriptions, deep cloning, and component expansion.
+// Package collections implements unified tree-structured decks/collections,
+// effective-root ReBAC sharing, inherited settings, layered entry overlays,
+// subscriptions, attach (move/clone), deep cloning, and component expansion.
 package collections
 
 import (
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 )
 
 const (
 	DefaultLocale = "en"
 
 	MaxOwnedRootCollectionsPerUser = 200
-	MaxUnitsPerCourse              = 50
-	MaxCollectionItems             = 2500
-	MaxTotalItemsPerCourse         = 5000
-	MaxBatchAddEntries             = 100
-	MaxExpandedEntriesPerRequest   = 500
-	MaxComponentDepth              = 10
-	MaxCollectionMembers           = 100
+	// MaxCollectionDepth is the maximum tree depth below a root collection (root is depth 0).
+	MaxCollectionDepth           = 5
+	MaxChildrenPerCollection     = 100
+	MaxCollectionItems           = 2500
+	MaxBatchAddEntries           = 100
+	MaxPresenceEntryIDs          = 500
+	MaxExpandedEntriesPerRequest = 500
+	MaxComponentDepth            = 10
+	MaxCollectionMembers         = 100
 
 	MaxTitleRunes       = 120
 	MaxDescriptionRunes = 2000
-	MaxItemNoteRunes    = 2000
+	MaxItemNoteRunes    = 8000
 	MaxQueryRunes       = 128
 
-	DefaultCollectionsLimit      = 24
-	MinLimit                     = 1
-	MaxCollectionsLimit          = 100
-	MaxCollectionsLimitWithUnits = 50
-	DefaultItemsLimit            = 50
-	MaxItemsLimit                = 200
+	DefaultCollectionsLimit = 24
+	MinLimit                = 1
+	MaxCollectionsLimit     = 100
+	DefaultItemsLimit       = 50
+	MaxItemsLimit           = 200
 )
 
 // ListScope selects which collections to list.
@@ -73,6 +76,19 @@ func (m IncludeComponentsMode) Valid() bool {
 	}
 }
 
+// AttachMode controls how an existing collection is attached as a child.
+type AttachMode string
+
+const (
+	AttachModeMove  AttachMode = "move"
+	AttachModeClone AttachMode = "clone"
+)
+
+// Valid reports whether m is a supported attach mode.
+func (m AttachMode) Valid() bool {
+	return m == AttachModeMove || m == AttachModeClone
+}
+
 // EntryKind classifies a polymorphic lexicon entry.
 type EntryKind string
 
@@ -93,88 +109,118 @@ type OwnerSummary struct {
 	DisplayName string
 }
 
-// CourseUnitSummary represents an ordered child unit within a course.
-type CourseUnitSummary struct {
-	ID            string
-	Title         string
-	Description   string
-	Position      int
-	ItemCount     int
-	ContainsEntry *bool
-	UpdatedAt     time.Time
+// LearnerOverlayPolicyOverride captures nullable per-node overrides for learner overlay policy.
+type LearnerOverlayPolicyOverride struct {
+	AllowOverlays  *bool
+	AllowReadings  *bool
+	AllowMeanings  *bool
+	AllowMnemonics *bool
 }
 
-// ParentCourseRef summarizes the parent course of a child unit.
-type ParentCourseRef struct {
-	ID         string
-	Title      string
-	Visibility authz.CollectionVisibility
-	UnitCount  int
+// CollectionSettings captures explicit per-node settings (nil means inherit on child nodes).
+type CollectionSettings struct {
+	DefaultIncludeComponents *IncludeComponentsMode
+	DefaultSkipEarlierItems  *bool
+	LearnerOverlayPolicy     LearnerOverlayPolicyOverride
 }
 
-// UnitNavRef identifies an adjacent or covering sibling unit within a course.
-type UnitNavRef struct {
+// EffectiveCollectionSettings holds resolved settings walked from root down to the target node.
+type EffectiveCollectionSettings struct {
+	DefaultIncludeComponents IncludeComponentsMode
+	DefaultSkipEarlierItems  bool
+	LearnerOverlayPolicy     entryoverlay.LearnerOverlayPolicy
+}
+
+// CollectionAncestorRef identifies an ancestor along the path from root to a node.
+type CollectionAncestorRef struct {
+	ID    string
+	Title string
+	Depth int
+}
+
+// CollectionNavRef identifies a sibling or earlier-tree collection.
+type CollectionNavRef struct {
 	ID       string
 	Title    string
-	Position int
+	Depth    int
+	Position *int
 }
 
-// CollectionSummary is the list representation of a root deck or course.
+// ChildCollectionSummary summarizes an ordered direct child collection.
+type ChildCollectionSummary struct {
+	ID                string
+	Title             string
+	Description       string
+	Position          int
+	ItemCount         int
+	TotalItemCount    int
+	ChildCount        int
+	Settings          CollectionSettings
+	EffectiveSettings EffectiveCollectionSettings
+	UpdatedAt         time.Time
+}
+
+// CollectionSummary is the list representation of a root collection.
 type CollectionSummary struct {
-	ID              string
-	Kind            authz.CollectionKind
-	Title           string
-	Description     string
-	Visibility      authz.CollectionVisibility
-	PublishedAt     *time.Time
-	Owner           OwnerSummary
-	MyRole          authz.CollectionMemberRole
-	IsSubscribed    bool
-	ItemCount       int
-	UnitCount       int
-	SubscriberCount int
-	ContainsEntry   *bool
-	Units           []CourseUnitSummary
-	Permissions     authz.CollectionPermissions
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                string
+	Title             string
+	Description       string
+	Visibility        authz.CollectionVisibility
+	PublishedAt       *time.Time
+	Owner             OwnerSummary
+	MyRole            authz.CollectionMemberRole
+	IsSubscribed      bool
+	ItemCount         int
+	ChildCount        int
+	SubscriberCount   int
+	ContainsEntry     *bool
+	Settings          CollectionSettings
+	EffectiveSettings EffectiveCollectionSettings
+	Permissions       authz.CollectionPermissions
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
-// CollectionDetail is the full detail representation of a deck, course, or child course unit.
+// CollectionDetail is the full detail representation of any collection node in the tree.
 type CollectionDetail struct {
-	ID               string
-	Kind             authz.CollectionKind
-	Title            string
-	Description      string
-	Visibility       authz.CollectionVisibility
-	PublishedAt      *time.Time
-	Owner            OwnerSummary
-	MyRole           authz.CollectionMemberRole
-	IsSubscribed     bool
-	ItemCount        int
-	UnitCount        int
-	SubscriberCount  int
-	Units            []CourseUnitSummary
-	Parent           *ParentCourseRef
-	Position         *int
-	PrevUnit         *UnitNavRef
-	NextUnit         *UnitNavRef
-	EarlierUnitCount int
-	Permissions      authz.CollectionPermissions
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                     string
+	ParentID               *string
+	Title                  string
+	Description            string
+	Visibility             authz.CollectionVisibility
+	PublishedAt            *time.Time
+	Owner                  OwnerSummary
+	MyRole                 authz.CollectionMemberRole
+	IsSubscribed           bool
+	Depth                  int
+	Position               *int
+	ItemCount              int
+	TotalItemCount         int
+	ChildCount             int
+	TotalChildCount        int
+	SubscriberCount        int
+	EarlierCollectionCount int
+	Ancestors              []CollectionAncestorRef
+	Children               []ChildCollectionSummary
+	PrevSibling            *CollectionNavRef
+	NextSibling            *CollectionNavRef
+	Settings               CollectionSettings
+	EffectiveSettings      EffectiveCollectionSettings
+	ApplyPersonalOverlays  bool
+	Permissions            authz.CollectionPermissions
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 // ListFilter filters and paginates root collections.
 type ListFilter struct {
-	Scope           ListScope
-	Kind            *authz.CollectionKind
-	Query           string
-	ContainsEntryID string
-	EditableOnly    bool
-	IncludeUnits    bool
-	Cursor          string
-	Limit           int
+	Scope            ListScope
+	Query            string
+	ContainsEntryID  string
+	ExcludeSubtreeOf string
+	EditableOnly     bool
+	Cursor           string
+	Limit            int
 }
 
 // ListResult holds a page of root collections.
@@ -184,21 +230,66 @@ type ListResult struct {
 	NextCursor string
 }
 
-// CreateInput holds parameters to create a root deck or course.
+// CreateSettingsInput carries optional settings provided on collection creation.
+type CreateSettingsInput struct {
+	DefaultIncludeComponents *IncludeComponentsMode
+	DefaultSkipEarlierItems  *bool
+	AllowLearnerOverlays     *bool
+	AllowLearnerReadings     *bool
+	AllowLearnerMeanings     *bool
+	AllowLearnerMnemonics    *bool
+}
+
+// CreateInput holds parameters to create a root or child collection.
 type CreateInput struct {
-	Kind        authz.CollectionKind
+	ParentID    *string
 	Title       string
 	Description string
 	Visibility  authz.CollectionVisibility
+	Settings    *CreateSettingsInput
 }
 
-// CreateUnitInput holds parameters to create a unit inside a course.
-type CreateUnitInput struct {
+// CreateChildInput holds parameters to create a direct child collection under a parent.
+type CreateChildInput struct {
 	Title       string
 	Description string
+	Settings    *CreateSettingsInput
 }
 
-// PatchInput holds partial updates for a root collection or child course unit.
+// AttachChildInput holds parameters to attach an existing collection under a parent.
+type AttachChildInput struct {
+	SourceCollectionID string
+	Mode               AttachMode
+}
+
+// PatchSettingsInput holds partial updates to a collection's settings (null clears to inherit on children).
+type PatchSettingsInput struct {
+	HasDefaultIncludeComponents  bool
+	DefaultIncludeComponentsNull bool
+	DefaultIncludeComponents     IncludeComponentsMode
+
+	HasDefaultSkipEarlierItems  bool
+	DefaultSkipEarlierItemsNull bool
+	DefaultSkipEarlierItems     bool
+
+	HasAllowOverlays  bool
+	AllowOverlaysNull bool
+	AllowOverlays     bool
+
+	HasAllowReadings  bool
+	AllowReadingsNull bool
+	AllowReadings     bool
+
+	HasAllowMeanings  bool
+	AllowMeaningsNull bool
+	AllowMeanings     bool
+
+	HasAllowMnemonics  bool
+	AllowMnemonicsNull bool
+	AllowMnemonics     bool
+}
+
+// PatchInput holds partial updates for a collection node.
 type PatchInput struct {
 	HasTitle        bool
 	TitleNull       bool
@@ -212,30 +303,64 @@ type PatchInput struct {
 	HasPosition     bool
 	PositionNull    bool
 	Position        int
+	Settings        *PatchSettingsInput
+}
+
+// KanjiReading summarizes a canonical kanji reading inside collection items.
+type KanjiReading struct {
+	Type      string
+	Reading   string
+	Okurigana string
+	IsPrimary bool
+	IsJoyo    bool
+	SortOrder int
+}
+
+// KanjiMeaning summarizes a localized kanji meaning inside collection items.
+type KanjiMeaning struct {
+	Text      string
+	IsPrimary bool
+	SortOrder int
 }
 
 // LexiconEntrySummary summarizes a canonical radical or kanji entry inside collection items.
 type LexiconEntrySummary struct {
-	ID          string
-	Kind        EntryKind
-	Character   *string
-	Slug        *string
-	DisplayName string
-	StrokeCount int
-	JLPTLevel   *int
-	JoyoGrade   *int
+	ID           string
+	Kind         EntryKind
+	Character    *string
+	Slug         *string
+	DisplayName  string
+	StrokeCount  int
+	JLPTLevel    *int
+	JoyoGrade    *int
+	Meanings     []KanjiMeaning
+	Readings     []KanjiReading
+	JapaneseName *string
+	KangxiNumber *int
+	Positions    []string
 }
 
-// CollectionItem represents a single entry inside a deck or course unit.
+// ItemOverlaySummary summarizes deck-item overlay state for compact list/grid display.
+type ItemOverlaySummary struct {
+	HasOverlay         bool
+	ActiveReadingCount int
+	TotalReadingCount  int
+	CustomReadings     []entryoverlay.CustomReading
+	HasNote            bool
+	HasMnemonic        bool
+}
+
+// CollectionItem represents a single entry inside a collection.
 type CollectionItem struct {
-	Entry     LexiconEntrySummary
-	Note      string
-	Position  int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Entry          LexiconEntrySummary
+	Note           string
+	Position       int
+	OverlaySummary ItemOverlaySummary
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
-// ListItemsFilter filters and paginates items inside a deck or course unit.
+// ListItemsFilter filters and paginates items inside a collection.
 type ListItemsFilter struct {
 	Locale string
 	Kind   *EntryKind
@@ -251,18 +376,19 @@ type ListItemsResult struct {
 	NextCursor string
 }
 
-// AddItemEntryInput specifies a single entry and optional note to add to a deck/unit.
+// AddItemEntryInput specifies a single entry, optional note, and optional per-entry expansion override.
 type AddItemEntryInput struct {
-	EntryID string
-	Note    string
+	EntryID           string
+	Note              string
+	IncludeComponents *IncludeComponentsMode
 }
 
 // AddItemsInput specifies batch item addition options.
 type AddItemsInput struct {
 	Locale            string
 	Entries           []AddItemEntryInput
-	IncludeComponents IncludeComponentsMode
-	SkipEarlierUnits  bool
+	IncludeComponents *IncludeComponentsMode
+	SkipEarlierItems  *bool
 }
 
 // AddedCollectionItem describes a newly inserted item in AddItemsResult.
@@ -285,22 +411,28 @@ type SkippedCollectionItem struct {
 	DisplayName string
 }
 
-// CoveredCollectionItem describes an item skipped because an earlier unit in the same course already covers it.
+// CoveredCollectionItem describes an item skipped because an earlier collection in the tree covers it.
 type CoveredCollectionItem struct {
-	EntryID       string
-	Kind          EntryKind
-	Character     *string
-	Slug          *string
-	DisplayName   string
-	CoveredByUnit UnitNavRef
+	EntryID             string
+	Kind                EntryKind
+	Character           *string
+	Slug                *string
+	DisplayName         string
+	CoveredByCollection CollectionNavRef
 }
 
 // AddItemsResult summarizes the outcome of AddItems.
 type AddItemsResult struct {
 	Added                        []AddedCollectionItem
 	SkippedAlreadyPresent        []SkippedCollectionItem
-	SkippedCoveredByEarlierUnits []CoveredCollectionItem
+	SkippedCoveredByEarlierItems []CoveredCollectionItem
 	TotalItems                   int
+}
+
+// ItemPresenceResult summarizes batch presence & earlier-tree coverage for a collection.
+type ItemPresenceResult struct {
+	PresentIDs       []string
+	CoveredByEarlier map[string]CollectionNavRef
 }
 
 // PatchItemInput holds partial updates for a collection item.
@@ -314,7 +446,25 @@ type PatchItemInput struct {
 	Position     int
 }
 
-// CloneInput holds options for cloning a deck, course, or single child unit.
+// EffectiveCollectionItem carries the 3-layer resolved view for a collection item.
+type EffectiveCollectionItem struct {
+	Entry                 LexiconEntrySummary
+	Resolved              entryoverlay.EffectiveOverlayResult
+	DeckOverlay           entryoverlay.ContentOverlay
+	UserOverlay           *entryoverlay.ContentOverlay
+	ApplyPersonalOverlays bool
+	EffectivePolicy       entryoverlay.LearnerOverlayPolicy
+	LockedByDeckTitle     string
+}
+
+// CollectionPreference represents a user's personal preference on a collection.
+type CollectionPreference struct {
+	CollectionID          string
+	ApplyPersonalOverlays bool
+	UpdatedAt             time.Time
+}
+
+// CloneInput holds options for cloning a collection subtree into a new private root collection.
 type CloneInput struct {
 	Title        *string
 	Description  *string

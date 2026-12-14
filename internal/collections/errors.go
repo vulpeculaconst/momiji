@@ -13,6 +13,8 @@ var (
 	ErrInvalidCursor = errors.New("collections: invalid pagination cursor")
 	// ErrItemNotFound indicates the requested item is not present in the collection.
 	ErrItemNotFound = errors.New("collections: item not found")
+	// ErrItemAlreadyPresent indicates the target collection already contains the item.
+	ErrItemAlreadyPresent = errors.New("collections: item already present in target collection")
 	// ErrMemberNotFound indicates the requested member does not exist on the collection.
 	ErrMemberNotFound = errors.New("collections: member not found")
 	// ErrSubscriptionNotFound indicates the caller has no subscription to remove.
@@ -25,22 +27,20 @@ var (
 
 	// ErrCollectionLimitReached indicates the caller has reached the maximum number of owned root collections.
 	ErrCollectionLimitReached = errors.New("collections: owned collection limit reached")
-	// ErrUnitsCourseOnly indicates unit operations require a root course collection.
-	ErrUnitsCourseOnly = errors.New("collections: units require a root course collection")
-	// ErrUnitsLimitReached indicates the course has reached the maximum number of units.
-	ErrUnitsLimitReached = errors.New("collections: course unit limit reached")
-	// ErrUnitsReorderMismatch indicates the provided unit IDs do not match the course's current units.
-	ErrUnitsReorderMismatch = errors.New("collections: unit reorder list mismatch")
-	// ErrPositionUnitOnly indicates position updates are only valid on child course units.
-	ErrPositionUnitOnly = errors.New("collections: position is only valid on child course units")
-	// ErrUnitPositionInvalid indicates the requested unit position is out of range.
-	ErrUnitPositionInvalid = errors.New("collections: unit position out of range")
-	// ErrItemsDeckOnly indicates item operations require a deck or course unit, not a course container.
-	ErrItemsDeckOnly = errors.New("collections: items require a deck or course unit")
-	// ErrItemsLimitReached indicates the deck or unit has reached the maximum number of items.
+	// ErrChildrenLimitReached indicates the parent collection has reached the maximum number of direct child collections.
+	ErrChildrenLimitReached = errors.New("collections: child collection limit reached")
+	// ErrChildrenReorderMismatch indicates the provided child IDs do not match the collection's current direct children.
+	ErrChildrenReorderMismatch = errors.New("collections: child reorder list mismatch")
+	// ErrPositionChildOnly indicates position updates are only valid on non-root child collections.
+	ErrPositionChildOnly = errors.New("collections: position is only valid on child collections")
+	// ErrMaxDepthExceeded indicates creating or attaching a child would exceed MaxCollectionDepth.
+	ErrMaxDepthExceeded = errors.New("collections: maximum collection tree depth exceeded")
+	// ErrCycleDetected indicates attaching a collection under itself or one of its descendants would create a cycle.
+	ErrCycleDetected = errors.New("collections: tree cycle detected")
+	// ErrMoveRequiresSameOwner indicates moving a collection into a parent owned by a different user is not allowed.
+	ErrMoveRequiresSameOwner = errors.New("collections: moving a collection requires the same owner")
+	// ErrItemsLimitReached indicates the collection has reached the maximum number of items.
 	ErrItemsLimitReached = errors.New("collections: collection item limit reached")
-	// ErrCourseItemsLimitReached indicates the course has reached the maximum total items across all units.
-	ErrCourseItemsLimitReached = errors.New("collections: course total item limit reached")
 	// ErrExpansionLimitExceeded indicates component expansion exceeded the per-request node cap.
 	ErrExpansionLimitExceeded = errors.New("collections: component expansion limit exceeded")
 	// ErrReorderMismatch indicates the provided entry IDs do not match the collection's current items.

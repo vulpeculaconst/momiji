@@ -62,14 +62,18 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	var (
 		kCompiled       search.CompiledKanjiQuery
 		rCompiled       search.CompiledRadicalQuery
-		includeKanji    = true
-		includeRadicals = true
+		includeKanji    = normFilter.kind == "" || normFilter.kind == EntryKindKanji
+		includeRadicals = normFilter.kind == "" || normFilter.kind == EntryKindRadical
 	)
 	if normFilter.query.Valid {
-		kCompiled = search.CompileKanjiQuery(normFilter.query.String)
-		rCompiled = search.CompileRadicalQuery(normFilter.query.String)
-		includeKanji = !kCompiled.Impossible
-		includeRadicals = !rCompiled.Impossible
+		if includeKanji {
+			kCompiled = search.CompileKanjiQuery(normFilter.query.String)
+			includeKanji = !kCompiled.Impossible
+		}
+		if includeRadicals {
+			rCompiled = search.CompileRadicalQuery(normFilter.query.String)
+			includeRadicals = !rCompiled.Impossible
+		}
 	}
 
 	kParams, kanjiOK := resolveKanjiFilterParams(normFilter, kCompiled, includeKanji)
@@ -531,6 +535,7 @@ type radicalTranslation struct {
 
 type normalizedListFilter struct {
 	locale     string
+	kind       EntryKind
 	query      sql.NullString
 	minStrokes sql.NullInt64
 	maxStrokes sql.NullInt64
@@ -555,6 +560,15 @@ func validateListFilter(f ListFilter) (normalizedListFilter, []ValidationIssue) 
 		})
 	}
 	out.locale = loc
+
+	kind := EntryKind(strings.TrimSpace(string(f.Kind)))
+	if kind != "" && !kind.IsValid() {
+		issues = append(issues, ValidationIssue{
+			Field: "kind",
+			Code:  "lexicon.kind.invalid",
+		})
+	}
+	out.kind = kind
 
 	if f.Query != "" {
 		if !utf8.ValidString(f.Query) {
