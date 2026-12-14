@@ -39,7 +39,7 @@ describe("AppShell", () => {
 
     const { container } = render(
       <I18nextProvider i18n={i18n}>
-        <MemoryRouter initialEntries={["/collections"]}>
+        <MemoryRouter initialEntries={["/decks"]}>
           <AppShell
             account={{
               username: "hana",
@@ -62,7 +62,7 @@ describe("AppShell", () => {
     expect(desktopLinks.map((el) => el.textContent)).toEqual([
       "Home",
       "Lexicon",
-      "Collections",
+      "Decks",
       "Bookmarks",
     ]);
     expect(primaryNav.querySelector("svg")).toBeNull();
@@ -70,7 +70,7 @@ describe("AppShell", () => {
       "href",
       "/lexicon",
     );
-    expect(within(primaryNav).getByRole("link", { name: "Collections" })).toHaveAttribute(
+    expect(within(primaryNav).getByRole("link", { name: "Decks" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -101,7 +101,7 @@ describe("AppShell", () => {
     expect(mobileItems.map((el) => el.textContent)).toEqual([
       "Home",
       "Lexicon",
-      "Collections",
+      "Decks",
       "Bookmarks",
     ]);
     expect(within(mobileNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(

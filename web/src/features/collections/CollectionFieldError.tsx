@@ -1,10 +1,27 @@
 import { ApiError } from "@momiji/core/api";
 import { resolveValidationIssueTranslation } from "@momiji/core/i18n";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../../ui";
 
 export function hasCollectionFieldError(error: unknown, field: string): boolean {
   return error instanceof ApiError && Boolean(error.issueFor(field));
+}
+
+export function getCollectionFieldErrorText(
+  error: unknown,
+  field: string,
+  t: TFunction<["collections", "common"]>,
+): string | undefined {
+  if (!(error instanceof ApiError)) {
+    return undefined;
+  }
+  const issue = error.issueFor(field);
+  if (!issue) {
+    return undefined;
+  }
+  const lookup = resolveValidationIssueTranslation(issue, "collections");
+  return t(lookup.keys, lookup.params);
 }
 
 export function CollectionFieldError({

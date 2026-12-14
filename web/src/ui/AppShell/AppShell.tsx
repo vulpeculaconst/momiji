@@ -50,7 +50,7 @@ export function AppShell({
   const { pathname } = useLocation();
   const isHome = pathname === "/";
   const isLexicon = pathname.startsWith("/lexicon");
-  const isCollections = pathname.startsWith("/collections");
+  const isCollections = pathname.startsWith("/decks");
   const isBookmarks = pathname.startsWith("/bookmarks");
   const showPersonalNav = showCollectionsNav ?? Boolean(account);
 
@@ -97,7 +97,7 @@ export function AppShell({
                     <>
                       <Link
                         className="mode-tab"
-                        to="/collections"
+                        to="/decks"
                         aria-current={isCollections ? "page" : undefined}
                       >
                         {t("nav.collections")}
@@ -243,7 +243,7 @@ export function AppShell({
                   <li>
                     <Link
                       className="mobile-nav-item"
-                      to="/collections"
+                      to="/decks"
                       aria-current={isCollections ? "page" : undefined}
                     >
                       <Icon name="layers" className="icon-md" />

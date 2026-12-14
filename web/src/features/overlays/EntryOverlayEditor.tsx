@@ -1,9 +1,13 @@
 import "./EntryOverlayEditor.css";
 import type {
+  CollectionContentOverlayDTO,
   KanjiMeaning,
   KanjiReading,
+  OverlayDTO,
   OverlayEntryKind,
   OverlayReadingType,
+  PatchOverlayInput,
+  PutCollectionItemOverlayInput,
 } from "@momiji/core/api";
 import { formatReadingDisplay, groupKanjiReadings, splitKanjiMeanings } from "@momiji/core/lexicon";
 import {
@@ -126,6 +130,151 @@ export function formatReadingWithOkuriganaPreview(reading: string, okurigana: st
 
 function normalizeMeaningKey(text: string): string {
   return normalizeOverlayToken(text)?.norm ?? text.trim().normalize("NFC").toLowerCase();
+}
+
+export function createEmptyOverlayValue(): EntryOverlayValue {
+  return {
+    readingSelectionMode: "all_except_hidden",
+    readingRules: [],
+    customReadings: [],
+    meaningSelectionMode: "all_except_hidden",
+    meaningRules: [],
+    synonyms: [],
+    meaningMnemonic: "",
+    readingMnemonic: "",
+    note: "",
+  };
+}
+
+/** Converts a personal OverlayDTO or deck CollectionContentOverlayDTO to EntryOverlayValue. */
+export function overlayDtoToEditorValue(
+  dto:
+    | Pick<
+        OverlayDTO | CollectionContentOverlayDTO,
+        | "readingSelectionMode"
+        | "readingRules"
+        | "customReadings"
+        | "meaningSelectionMode"
+        | "meaningRules"
+        | "synonyms"
+        | "meaningMnemonic"
+        | "readingMnemonic"
+        | "note"
+      >
+    | null
+    | undefined,
+): EntryOverlayValue {
+  if (!dto) {
+    return createEmptyOverlayValue();
+  }
+  return {
+    readingSelectionMode: dto.readingSelectionMode,
+    readingRules: dto.readingRules.map((rule) => ({
+      type: rule.readingType,
+      reading: rule.reading,
+      okurigana: rule.okurigana,
+    })),
+    customReadings: dto.customReadings.map((cr) => ({
+      type: cr.readingType,
+      reading: cr.reading,
+      okurigana: cr.okurigana,
+      isPrimary: cr.isPrimary,
+      sortOrder: cr.sortOrder,
+    })),
+    meaningSelectionMode: dto.meaningSelectionMode,
+    meaningRules: dto.meaningRules.map((rule) => ({
+      locale: rule.locale,
+      meaningNorm: rule.meaningNorm,
+    })),
+    synonyms: [...dto.synonyms],
+    meaningMnemonic: dto.meaningMnemonic,
+    readingMnemonic: dto.readingMnemonic,
+    note: dto.note,
+  };
+}
+
+/** Converts an EntryOverlayValue to PUT /collections/{id}/items/{entryId}/overlay payload. */
+export function editorValueToPutCollectionOverlay(
+  value: EntryOverlayValue,
+  entryKind: OverlayEntryKind,
+  defaultLocale: "en" | "de" = "en",
+): PutCollectionItemOverlayInput {
+  return {
+    readingSelectionMode: entryKind === "kanji" ? value.readingSelectionMode : "all_except_hidden",
+    readingRules:
+      entryKind === "kanji"
+        ? value.readingRules.map((r) => ({
+            readingType: r.type,
+            reading: r.reading,
+            okurigana: r.okurigana,
+          }))
+        : [],
+    customReadings:
+      entryKind === "kanji"
+        ? value.customReadings.map((cr, idx) => ({
+            readingType: cr.type,
+            reading: cr.reading,
+            okurigana: cr.okurigana,
+            isPrimary: cr.isPrimary ?? true,
+            sortOrder: cr.sortOrder ?? idx,
+          }))
+        : [],
+    meaningSelectionMode: value.meaningSelectionMode,
+    meaningRules: value.meaningRules.map((r) => ({
+      locale: r.locale === "de" ? "de" : defaultLocale,
+      meaningNorm: r.meaningNorm,
+    })),
+    synonyms: [...value.synonyms],
+    meaningMnemonic: value.meaningMnemonic,
+    readingMnemonic: entryKind === "kanji" ? value.readingMnemonic : "",
+    note: value.note,
+  };
+}
+
+/** Converts an EntryOverlayValue to PATCH /me/overlays/{entryId} payload. */
+export function editorValueToPatchPersonalOverlay(
+  value: EntryOverlayValue,
+  entryKind: OverlayEntryKind,
+  defaultLocale: "en" | "de" = "en",
+  lockedCategories: readonly EntryOverlayLockedCategory[] = [],
+): PatchOverlayInput {
+  const locked = new Set(lockedCategories);
+  const payload: PatchOverlayInput = {};
+
+  if (!locked.has("readings") && entryKind === "kanji") {
+    payload.readingSelectionMode = value.readingSelectionMode;
+    payload.readingRules = value.readingRules.map((r) => ({
+      readingType: r.type,
+      reading: r.reading,
+      okurigana: r.okurigana,
+    }));
+    payload.customReadings = value.customReadings.map((cr, idx) => ({
+      readingType: cr.type,
+      reading: cr.reading,
+      okurigana: cr.okurigana,
+      isPrimary: cr.isPrimary ?? true,
+      sortOrder: cr.sortOrder ?? idx,
+    }));
+  }
+
+  if (!locked.has("meanings")) {
+    payload.meaningSelectionMode = value.meaningSelectionMode;
+    payload.meaningRules = value.meaningRules.map((r) => ({
+      locale: r.locale === "de" ? "de" : defaultLocale,
+      meaningNorm: r.meaningNorm,
+    }));
+    payload.synonyms = [...value.synonyms];
+  }
+
+  if (!locked.has("mnemonics")) {
+    payload.meaningMnemonic = value.meaningMnemonic;
+    payload.note = value.note;
+    if (entryKind === "kanji") {
+      payload.readingMnemonic = value.readingMnemonic;
+    }
+  }
+
+  return payload;
 }
 
 function cloneOverlayValue(value: EntryOverlayValue): EntryOverlayValue {
@@ -963,7 +1112,7 @@ export function EntryOverlayEditor({
               <FormField.Label>{t("overlays:editor.study_note")}</FormField.Label>
               <FormField.Textarea
                 className="entry-overlay-textarea"
-                maxLength={OVERLAY_LIMITS.personalNote}
+                maxLength={OVERLAY_LIMITS.note}
                 value={draft.note}
                 onChange={(event) => setDraft((prev) => ({ ...prev, note: event.target.value }))}
                 onClear={() => setDraft((prev) => ({ ...prev, note: "" }))}

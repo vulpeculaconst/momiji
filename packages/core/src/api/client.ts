@@ -40,10 +40,18 @@ export type OverlayListItemDTO = components["schemas"]["OverlayListItemDTO"];
 export type OverlayEntrySummaryDTO = components["schemas"]["OverlayEntrySummaryDTO"];
 export type OverlayBadgeDTO = components["schemas"]["OverlayBadgeDTO"];
 export type OverlayBadgeListDTO = components["schemas"]["OverlayBadgeListDTO"];
-export type OverlayReadingRefDTO = components["schemas"]["OverlayReadingRefDTO"];
-export type OverlayReadingRef = OverlayReadingRefDTO;
-export type OverlayReadingType = OverlayReadingRefDTO["type"];
+export type ReadingRuleDTO = components["schemas"]["ReadingRuleDTO"];
+export type CustomReadingDTO = components["schemas"]["CustomReadingDTO"];
+export type MeaningRuleDTO = components["schemas"]["MeaningRuleDTO"];
+export type OverlaySelectionMode = OverlayDTO["readingSelectionMode"];
+export type OverlayReadingType = ReadingRuleDTO["readingType"];
 export type OverlayEntryKind = OverlayDTO["entryKind"];
+export interface OverlayReadingRef {
+  type: OverlayReadingType;
+  reading: string;
+  okurigana: string;
+}
+export type OverlayReadingRefDTO = OverlayReadingRef;
 export type OverlayTagCountDTO = components["schemas"]["OverlayTagCountDTO"];
 export type OverlayTagListDTO = components["schemas"]["OverlayTagListDTO"];
 export type LookupOverlayBadgesInput = components["schemas"]["LookupOverlayBadgesBody"];
@@ -53,18 +61,36 @@ export type PatchOverlayInput = components["schemas"]["PatchOverlayBody"];
 export type CollectionSummaryDTO = components["schemas"]["CollectionSummaryDTO"];
 export type CollectionListDTO = components["schemas"]["CollectionListDTO"];
 export type CollectionDetailDTO = components["schemas"]["CollectionDetailDTO"];
+export type ChildCollectionSummaryDTO = components["schemas"]["ChildCollectionSummaryDTO"];
+export type CollectionAncestorRefDTO = components["schemas"]["CollectionAncestorRefDTO"];
+export type CollectionNavRefDTO = components["schemas"]["CollectionNavRefDTO"];
 export type CollectionOwnerDTO = components["schemas"]["CollectionOwnerDTO"];
 export type CollectionPermissionsDTO = components["schemas"]["CollectionPermissionsDTO"];
 export type CollectionPermissions = CollectionPermissionsDTO;
-export type CollectionParentRefDTO = components["schemas"]["CollectionParentRefDTO"];
-export type CollectionParentRef = CollectionParentRefDTO;
-export type CourseUnitNavRefDTO = components["schemas"]["CourseUnitNavRefDTO"];
-export type CourseUnitNavRef = CourseUnitNavRefDTO;
-export type CourseUnitSummaryDTO = components["schemas"]["CourseUnitSummaryDTO"];
-export type CourseUnitSummary = CourseUnitSummaryDTO;
+export type CollectionSettingsDTO = components["schemas"]["CollectionSettingsDTO"];
+export type EffectiveCollectionSettingsDTO =
+  components["schemas"]["EffectiveCollectionSettingsDTO"];
+export type LearnerOverlayPolicyDTO = components["schemas"]["LearnerOverlayPolicyDTO"];
+export type LearnerOverlayPolicyOverrideDTO =
+  components["schemas"]["LearnerOverlayPolicyOverrideDTO"];
+export type CollectionPreferencesDTO = components["schemas"]["CollectionPreferencesDTO"];
 export type CollectionEntrySummaryDTO = components["schemas"]["CollectionEntrySummaryDTO"];
+export type CollectionKanjiMeaningDTO = components["schemas"]["CollectionKanjiMeaningDTO"];
+export type CollectionKanjiReadingDTO = components["schemas"]["CollectionKanjiReadingDTO"];
 export type CollectionItemDTO = components["schemas"]["CollectionItemDTO"];
 export type CollectionItemListDTO = components["schemas"]["CollectionItemListDTO"];
+export type CollectionItemOverlaySummaryDTO =
+  components["schemas"]["CollectionItemOverlaySummaryDTO"];
+export type CollectionContentOverlayDTO = components["schemas"]["CollectionContentOverlayDTO"];
+export type CollectionCustomReadingDTO = components["schemas"]["CollectionCustomReadingDTO"];
+export type CollectionReadingRuleDTO = components["schemas"]["CollectionReadingRuleDTO"];
+export type CollectionMeaningRuleDTO = components["schemas"]["CollectionMeaningRuleDTO"];
+export type EffectiveCollectionItemDTO = components["schemas"]["EffectiveCollectionItemDTO"];
+export type EffectiveMeaningDTO = components["schemas"]["EffectiveMeaningDTO"];
+export type EffectiveReadingDTO = components["schemas"]["EffectiveReadingDTO"];
+export type CanonicalMeaningDTO = components["schemas"]["CanonicalMeaningDTO"];
+export type CanonicalReadingDTO = components["schemas"]["CanonicalReadingDTO"];
+export type CollectionItemPresenceDTO = components["schemas"]["CollectionItemPresenceDTO"];
 export type AddedCollectionItemDTO = components["schemas"]["AddedCollectionItemDTO"];
 export type SkippedCollectionItemDTO = components["schemas"]["SkippedCollectionItemDTO"];
 export type CoveredCollectionItemDTO = components["schemas"]["CoveredCollectionItemDTO"];
@@ -74,19 +100,31 @@ export type CollectionMemberDTO = components["schemas"]["CollectionMemberDTO"];
 export type CollectionMemberListDTO = components["schemas"]["CollectionMemberListDTO"];
 export type CollectionSubscriptionDTO = components["schemas"]["CollectionSubscriptionDTO"];
 export type ReorderResultDTO = components["schemas"]["ReorderResultDTO"];
-export type CollectionKind = CollectionSummaryDTO["kind"];
 export type CollectionVisibility = CollectionSummaryDTO["visibility"];
 export type CollectionMemberRole = CollectionMemberDTO["role"];
 export type CollectionMyRole = CollectionSummaryDTO["myRole"];
 export type CreateCollectionInput = components["schemas"]["CreateCollectionBody"];
+export type CreateCollectionSettingsInput = components["schemas"]["CreateCollectionSettingsBody"];
+export type CreateLearnerOverlayPolicyInput =
+  components["schemas"]["CreateLearnerOverlayPolicyBody"];
+export type CreateChildCollectionInput = components["schemas"]["CreateChildCollectionBody"];
+export type AttachChildCollectionInput = components["schemas"]["AttachChildCollectionBody"];
+export type AttachChildMode = AttachChildCollectionInput["mode"];
+export type ReorderChildCollectionsInput = components["schemas"]["ReorderChildCollectionsBody"];
 export type PatchCollectionInput = components["schemas"]["PatchCollectionBody"];
+export type PatchCollectionSettingsInput = components["schemas"]["PatchCollectionSettingsBody"];
+export type PatchLearnerOverlayPolicyInput = components["schemas"]["PatchLearnerOverlayPolicyBody"];
+export type PatchCollectionPreferencesInput =
+  components["schemas"]["PatchCollectionPreferencesBody"];
 export type CloneCollectionInput = components["schemas"]["CloneCollectionBody"];
-export type CreateCourseUnitInput = components["schemas"]["CreateCourseUnitBody"];
-export type ReorderCourseUnitsInput = components["schemas"]["ReorderCourseUnitsBody"];
 export type AddCollectionItemEntryInput = components["schemas"]["AddCollectionItemEntryDTO"];
 export type AddCollectionItemsInput = components["schemas"]["AddCollectionItemsBody"];
-export type IncludeComponentsMode = AddCollectionItemsInput["includeComponents"];
+export type IncludeComponentsMode = NonNullable<AddCollectionItemsInput["includeComponents"]>;
+export type CheckCollectionItemPresenceInput =
+  components["schemas"]["CheckCollectionItemPresenceBody"];
 export type PatchCollectionItemInput = components["schemas"]["PatchCollectionItemBody"];
+export type MoveCollectionItemInput = components["schemas"]["MoveCollectionItemBody"];
+export type PutCollectionItemOverlayInput = components["schemas"]["PutCollectionItemOverlayBody"];
 export type ReorderCollectionItemsInput = components["schemas"]["ReorderCollectionItemsBody"];
 export type AddCollectionMemberInput = components["schemas"]["AddCollectionMemberBody"];
 export type PatchCollectionMemberInput = components["schemas"]["PatchCollectionMemberBody"];
@@ -409,20 +447,25 @@ export interface MomijiApiClient {
       params?: { locale?: LocaleCode },
       opts?: RequestOptions,
     ) => Promise<CollectionDetailDTO>;
-    patch: (
+    update: (
       collectionId: string,
       body: PatchCollectionInput,
       opts?: RequestOptions,
     ) => Promise<CollectionDetailDTO>;
-    delete: (collectionId: string, opts?: RequestOptions) => Promise<void>;
-    createUnit: (
-      courseId: string,
-      body: CreateCourseUnitInput,
+    remove: (collectionId: string, opts?: RequestOptions) => Promise<void>;
+    createChild: (
+      collectionId: string,
+      body: CreateChildCollectionInput,
       opts?: RequestOptions,
     ) => Promise<CollectionDetailDTO>;
-    reorderUnits: (
-      courseId: string,
-      body: ReorderCourseUnitsInput,
+    attachChild: (
+      collectionId: string,
+      body: AttachChildCollectionInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionDetailDTO>;
+    reorderChildren: (
+      collectionId: string,
+      body: ReorderChildCollectionsInput,
       opts?: RequestOptions,
     ) => Promise<ReorderResultDTO>;
     listItems: (
@@ -436,6 +479,11 @@ export interface MomijiApiClient {
       params?: { locale?: LocaleCode },
       opts?: RequestOptions,
     ) => Promise<AddCollectionItemsResultDTO>;
+    checkPresence: (
+      collectionId: string,
+      body: CheckCollectionItemPresenceInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionItemPresenceDTO>;
     patchItem: (
       collectionId: string,
       entryId: string,
@@ -443,12 +491,36 @@ export interface MomijiApiClient {
       params?: { locale?: LocaleCode },
       opts?: RequestOptions,
     ) => Promise<CollectionItemDTO>;
+    moveItem: (
+      collectionId: string,
+      entryId: string,
+      body: MoveCollectionItemInput,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<CollectionItemDTO>;
+    updateItemOverlay: (
+      collectionId: string,
+      entryId: string,
+      body: PutCollectionItemOverlayInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionContentOverlayDTO>;
+    getEffectiveItem: (
+      collectionId: string,
+      entryId: string,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<EffectiveCollectionItemDTO>;
     removeItem: (collectionId: string, entryId: string, opts?: RequestOptions) => Promise<void>;
     reorderItems: (
       collectionId: string,
       body: ReorderCollectionItemsInput,
       opts?: RequestOptions,
     ) => Promise<ReorderResultDTO>;
+    updatePreferences: (
+      collectionId: string,
+      body: PatchCollectionPreferencesInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionPreferencesDTO>;
     clone: (
       collectionId: string,
       body?: CloneCollectionInput,
@@ -462,7 +534,7 @@ export interface MomijiApiClient {
       body: AddCollectionMemberInput,
       opts?: RequestOptions,
     ) => Promise<CollectionMemberDTO>;
-    patchMember: (
+    updateMember: (
       collectionId: string,
       userId: string,
       body: PatchCollectionMemberInput,
@@ -754,7 +826,7 @@ export function createApiClient(
           }),
         );
       },
-      patch: (collectionId, body, opts) =>
+      update: (collectionId, body, opts) =>
         execJson(
           raw.PATCH("/api/v1/collections/{collectionId}", {
             params: { path: { collectionId } },
@@ -762,25 +834,33 @@ export function createApiClient(
             ...signalOpt(opts),
           }),
         ),
-      delete: (collectionId, opts) =>
+      remove: (collectionId, opts) =>
         execEmpty(
           raw.DELETE("/api/v1/collections/{collectionId}", {
             params: { path: { collectionId } },
             ...signalOpt(opts),
           }),
         ),
-      createUnit: (courseId, body, opts) =>
+      createChild: (collectionId, body, opts) =>
         execJson(
-          raw.POST("/api/v1/collections/{courseId}/units", {
-            params: { path: { courseId } },
+          raw.POST("/api/v1/collections/{collectionId}/children", {
+            params: { path: { collectionId } },
             body,
             ...signalOpt(opts),
           }),
         ),
-      reorderUnits: (courseId, body, opts) =>
+      attachChild: (collectionId, body, opts) =>
         execJson(
-          raw.PUT("/api/v1/collections/{courseId}/units/order", {
-            params: { path: { courseId } },
+          raw.POST("/api/v1/collections/{collectionId}/children/attach", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      reorderChildren: (collectionId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/collections/{collectionId}/children/order", {
+            params: { path: { collectionId } },
             body,
             ...signalOpt(opts),
           }),
@@ -810,6 +890,14 @@ export function createApiClient(
           }),
         );
       },
+      checkPresence: (collectionId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/collections/{collectionId}/items/presence", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
       patchItem: (collectionId, entryId, body, params, opts) => {
         const query = compactQuery(params);
         return execJson(
@@ -819,6 +907,39 @@ export function createApiClient(
               ...(query ? { query } : {}),
             },
             body,
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      moveItem: (collectionId, entryId, body, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.POST("/api/v1/collections/{collectionId}/items/{entryId}/move", {
+            params: {
+              path: { collectionId, entryId },
+              ...(query ? { query } : {}),
+            },
+            body,
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      updateItemOverlay: (collectionId, entryId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/collections/{collectionId}/items/{entryId}/overlay", {
+            params: { path: { collectionId, entryId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      getEffectiveItem: (collectionId, entryId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}/items/{entryId}/effective", {
+            params: {
+              path: { collectionId, entryId },
+              ...(query ? { query } : {}),
+            },
             ...signalOpt(opts),
           }),
         );
@@ -833,6 +954,14 @@ export function createApiClient(
       reorderItems: (collectionId, body, opts) =>
         execJson(
           raw.PUT("/api/v1/collections/{collectionId}/items/order", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      updatePreferences: (collectionId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/collections/{collectionId}/preferences", {
             params: { path: { collectionId } },
             body,
             ...signalOpt(opts),
@@ -875,7 +1004,7 @@ export function createApiClient(
             ...signalOpt(opts),
           }),
         ),
-      patchMember: (collectionId, userId, body, opts) =>
+      updateMember: (collectionId, userId, body, opts) =>
         execJson(
           raw.PATCH("/api/v1/collections/{collectionId}/members/{userId}", {
             params: { path: { collectionId, userId } },

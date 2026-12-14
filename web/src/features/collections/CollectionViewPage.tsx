@@ -2,7 +2,7 @@ import "./collections.css";
 import { ApiError, type OverlayEntryKind } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
@@ -10,19 +10,29 @@ import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   BookmarkShubunBadge,
   ConfirmDialog,
+  EntryRow,
   FormattedTime,
+  FormField,
   Icon,
+  Popover,
   SegmentedControl,
   type SegmentedControlOption,
   UserAvatar,
   useToast,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
+import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { useOverlayBadgesLookup } from "../overlays";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
-import { useCollectionsLocale, useDocumentTitle } from "./shared";
+import {
+  formatCollectionEntryReadings,
+  formatCollectionOverlayMicroSummary,
+  getEntryLexiconPath,
+  useCollectionsLocale,
+  useDocumentTitle,
+} from "./shared";
 
 const VIEW_ITEMS_PAGE_SIZE = 50;
 
@@ -37,7 +47,6 @@ export function CollectionViewPage() {
   const toast = useToast();
 
   const headingId = useId();
-  const itemSearchId = useId();
 
   const [kindFilter, setKindFilter] = useState<"" | OverlayEntryKind>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
@@ -59,7 +68,6 @@ export function CollectionViewPage() {
   });
 
   const collection = detailQuery.data;
-  const isDeckOrUnit = Boolean(collection && collection.kind === "deck");
 
   useDocumentTitle(
     collection
@@ -79,7 +87,7 @@ export function CollectionViewPage() {
 
   const itemsQuery = useInfiniteQuery({
     queryKey: collectionKeys.itemList(collectionId ?? "", itemListParams),
-    enabled: Boolean(collectionId && isDeckOrUnit),
+    enabled: Boolean(collectionId && collection),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       apiClient.collections.listItems(
@@ -99,13 +107,13 @@ export function CollectionViewPage() {
   const entryIds = useMemo(() => items.map((item) => item.entry.id), [items]);
   const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | OverlayEntryKind>[]>(
     () => [
-      { value: "", label: t("collections:hub.filters.kind_all") },
+      { value: "", label: t("collections:quick_add.scope_all") },
       { value: "kanji", label: t("overlays:bookmarks_page.kind_kanji") },
       { value: "radical", label: t("overlays:bookmarks_page.kind_radical") },
     ],
     [t],
   );
-  const { badgeMap } = useOverlayBadgesLookup(entryIds, isAuthenticated && isDeckOrUnit);
+  const { badgeMap } = useOverlayBadgesLookup(entryIds, isAuthenticated && Boolean(collection));
 
   const subscribeMutation = useMutation({
     mutationFn: async (nextSubscribed: boolean): Promise<void> => {
@@ -121,18 +129,35 @@ export function CollectionViewPage() {
     },
   });
 
+  const preferencesMutation = useMutation({
+    mutationFn: (applyPersonalOverlays: boolean) =>
+      apiClient.collections.updatePreferences(collectionId ?? "", { applyPersonalOverlays }),
+    onSuccess: async (prefs) => {
+      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collectionId ?? "") });
+      await queryClient.invalidateQueries({
+        queryKey: collectionKeys.effectiveItems(collectionId ?? ""),
+      });
+      toast.show(
+        prefs.applyPersonalOverlays
+          ? t("collections:settings.personal_overlays_on_toast")
+          : t("collections:settings.personal_overlays_off_toast"),
+        "success",
+      );
+    },
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: () => apiClient.collections.delete(collectionId ?? ""),
+    mutationFn: () => apiClient.collections.remove(collectionId ?? ""),
     onSuccess: async () => {
-      const parentId = collection?.parent?.id;
+      const parentId = collection?.parentId;
       setDeleteOpen(false);
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
+      toast.show(collection?.title ?? "", "success");
       if (parentId) {
         await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(parentId) });
-        toast.show(collection.title, "success");
-        void navigate(`/collections/${encodeURIComponent(parentId)}`, { replace: true });
+        void navigate(`/decks/${encodeURIComponent(parentId)}`, { replace: true });
       } else {
-        void navigate("/collections", { replace: true });
+        void navigate("/decks", { replace: true });
       }
     },
   });
@@ -152,7 +177,7 @@ export function CollectionViewPage() {
     return (
       <section className="collections-page">
         <div className="collection-breadcrumb">
-          <Link className="collection-back-link" to="/collections">
+          <Link className="collection-back-link" to="/decks">
             <Icon name="arrow-left" className="icon-sm" />
             <span>{t("collections:actions.back_to_collections")}</span>
           </Link>
@@ -160,7 +185,7 @@ export function CollectionViewPage() {
         {isNotFound ? (
           <div className="collections-empty">
             <h1>{t("collections:err.collection.not_found")}</h1>
-            <Link className="btn btn-secondary" to="/collections">
+            <Link className="btn btn-secondary" to="/decks">
               {t("collections:actions.back_to_collections")}
             </Link>
           </div>
@@ -176,12 +201,16 @@ export function CollectionViewPage() {
   }
 
   const ownerName = collection.owner.displayName.trim() || `@${collection.owner.username}`;
-  const isChildUnit = Boolean(collection.parent);
-  const deleteBody = isChildUnit
-    ? t("collections:delete_dialog.body_unit", { title: collection.title })
-    : collection.kind === "course"
-      ? t("collections:delete_dialog.body_course", { title: collection.title })
+  const hasChildren = collection.children.length > 0;
+  const showEntriesSection =
+    items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
+  const deleteBody =
+    hasChildren || collection.depth > 0
+      ? t("collections:delete_dialog.body_nested", { title: collection.title })
       : t("collections:delete_dialog.body_deck", { title: collection.title });
+  const personalOverlaysAllowed = collection.effectiveSettings.learnerOverlayPolicy.allowOverlays;
+  const showOverflowMenu =
+    collection.permissions.canClone || collection.permissions.canDelete || isAuthenticated;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -189,36 +218,40 @@ export function CollectionViewPage() {
         className="collection-breadcrumb"
         aria-label={t("collections:actions.back_to_collections")}
       >
-        {collection.parent ? (
-          <>
+        <Link className="collection-breadcrumb-link" to="/decks">
+          {t("collections:hub.title")}
+        </Link>
+        {collection.ancestors.map((ancestor) => (
+          <Fragment key={ancestor.id}>
+            <span className="collection-breadcrumb-sep" aria-hidden="true">
+              /
+            </span>
             <Link
-              className="collection-back-link"
-              to={`/collections/${encodeURIComponent(collection.parent.id)}`}
+              className="collection-breadcrumb-link"
+              to={`/decks/${encodeURIComponent(ancestor.id)}`}
             >
-              <Icon name="arrow-left" className="icon-sm" />
-              <span>
-                {t("collections:actions.back_to_course", { title: collection.parent.title })}
-              </span>
+              {ancestor.title}
             </Link>
-            {collection.position !== null && collection.position !== undefined && (
-              <span className="badge">
-                {t("collections:course.unit_position", { position: collection.position + 1 })}
-              </span>
-            )}
-          </>
-        ) : (
-          <Link className="collection-back-link" to="/collections">
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>{t("collections:actions.back_to_collections")}</span>
-          </Link>
-        )}
+          </Fragment>
+        ))}
+        <span className="collection-breadcrumb-sep" aria-hidden="true">
+          /
+        </span>
+        <span className="collection-breadcrumb-current" aria-current="page">
+          {collection.title}
+        </span>
       </nav>
 
       <header className="collections-head">
         <div className="collections-head-copy">
           <div className="collection-card-badges">
-            <span className="chip">{t(`collections:kind.${collection.kind}`)}</span>
             <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
+            {collection.isSubscribed && (
+              <span className="chip">
+                <Icon name="bookmark-shiori" className="icon-sm" />
+                <span>{t("collections:actions.subscribed")}</span>
+              </span>
+            )}
           </div>
           <h1 id={headingId}>{collection.title}</h1>
           {collection.description.trim() && (
@@ -235,8 +268,8 @@ export function CollectionViewPage() {
             </span>
 
             <span className="collection-tabular-meta">
-              {collection.kind === "course"
-                ? `${t("collections:counts.units", { count: collection.unitCount })} · ${t("collections:counts.items", { count: collection.itemCount })}`
+              {collection.childCount > 0
+                ? `${t("collections:counts.decks", { count: collection.childCount })} · ${t("collections:counts.items", { count: collection.totalItemCount })}`
                 : t("collections:counts.items", { count: collection.itemCount })}
             </span>
 
@@ -251,8 +284,8 @@ export function CollectionViewPage() {
         <div className="collections-head-actions">
           {collection.permissions.canEdit && (
             <Link
-              className="btn btn-secondary"
-              to={`/collections/${encodeURIComponent(collection.id)}/edit`}
+              className="btn btn-primary"
+              to={`/decks/${encodeURIComponent(collection.id)}/edit`}
             >
               <Icon name="pencil" className="icon-sm" />
               <span>{t("collections:actions.edit")}</span>
@@ -262,12 +295,6 @@ export function CollectionViewPage() {
             <button type="button" className="btn btn-secondary" onClick={() => setShareOpen(true)}>
               <Icon name="users" className="icon-sm" />
               <span>{t("collections:actions.share")}</span>
-            </button>
-          )}
-          {collection.permissions.canClone && (
-            <button type="button" className="btn btn-secondary" onClick={() => setCloneOpen(true)}>
-              <Icon name="copy" className="icon-sm" />
-              <span>{t("collections:actions.clone")}</span>
             </button>
           )}
           {collection.permissions.canSubscribe && (
@@ -285,18 +312,77 @@ export function CollectionViewPage() {
               </span>
             </button>
           )}
-          {collection.permissions.canDelete && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => {
-                deleteMutation.reset();
-                setDeleteOpen(true);
-              }}
-            >
-              <Icon name="trash" className="icon-sm" />
-              <span>{t("collections:actions.delete")}</span>
-            </button>
+          {showOverflowMenu && (
+            <Popover align="end">
+              <Popover.Trigger
+                className="btn btn-secondary collection-overflow-btn"
+                aria-label={t("collections:actions.more_actions")}
+              >
+                <Icon name="more-horizontal" className="icon-sm" />
+              </Popover.Trigger>
+              <Popover.Content
+                className="collection-overflow-popover"
+                ariaLabel={t("collections:actions.more_actions")}
+              >
+                {({ close }) => (
+                  <>
+                    {isAuthenticated &&
+                      (personalOverlaysAllowed ? (
+                        <label className="check-row collection-overflow-toggle">
+                          <input
+                            type="checkbox"
+                            checked={collection.applyPersonalOverlays}
+                            disabled={preferencesMutation.isPending}
+                            onChange={(event) => {
+                              preferencesMutation.mutate(event.target.checked);
+                            }}
+                          />
+                          <span>{t("collections:settings.apply_personal_overlays_label")}</span>
+                        </label>
+                      ) : (
+                        <p className="collection-overflow-notice">
+                          <Icon name="lock" className="icon-sm" />
+                          <span>{t("collections:settings.personal_overlays_disabled_notice")}</span>
+                        </p>
+                      ))}
+
+                    {isAuthenticated &&
+                      (collection.permissions.canClone || collection.permissions.canDelete) && (
+                        <div className="collection-overflow-divider" />
+                      )}
+
+                    {collection.permissions.canClone && (
+                      <button
+                        type="button"
+                        className="collection-overflow-item"
+                        onClick={() => {
+                          close();
+                          setCloneOpen(true);
+                        }}
+                      >
+                        <Icon name="copy" className="icon-sm" />
+                        <span>{t("collections:actions.clone")}</span>
+                      </button>
+                    )}
+
+                    {collection.permissions.canDelete && (
+                      <button
+                        type="button"
+                        className="collection-overflow-item collection-overflow-danger"
+                        onClick={() => {
+                          close();
+                          deleteMutation.reset();
+                          setDeleteOpen(true);
+                        }}
+                      >
+                        <Icon name="trash" className="icon-sm" />
+                        <span>{t("collections:actions.delete")}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </Popover.Content>
+            </Popover>
           )}
         </div>
       </header>
@@ -304,45 +390,47 @@ export function CollectionViewPage() {
       {subscribeMutation.isError && (
         <OverlayErrorBanner error={subscribeMutation.error} namespace="collections" />
       )}
+      {preferencesMutation.isError && (
+        <OverlayErrorBanner error={preferencesMutation.error} namespace="collections" />
+      )}
 
-      {collection.kind === "course" ? (
+      {hasChildren && (
         <section className="collection-section">
           <div className="collection-section-head">
-            <h2>{t("collections:course.units_heading")}</h2>
+            <h2>{t("collections:decks_tree.heading")}</h2>
+            <span className="collection-tabular-meta">
+              {t("collections:counts.decks", { count: collection.children.length })}
+            </span>
           </div>
 
-          {collection.units.length === 0 ? (
-            <div className="collections-empty">
-              <h3>{t("collections:course.empty_units_title")}</h3>
-              <p className="prose">{t("collections:course.empty_units_body")}</p>
-            </div>
-          ) : (
-            <ul className="collection-unit-list">
-              {collection.units.map((unit) => (
-                <li key={unit.id} className="collection-unit-row">
-                  <Link
-                    className="collection-unit-link"
-                    to={`/collections/${encodeURIComponent(unit.id)}`}
-                  >
-                    <span className="collection-unit-title-row">
-                      <span className="collection-unit-pos">
-                        {t("collections:course.unit_position", { position: unit.position + 1 })}
-                      </span>
-                      <span className="collection-unit-title">{unit.title}</span>
+          <ul className="collection-entry-list">
+            {collection.children.map((child) => (
+              <li key={child.id} className="collection-entry-list-item">
+                <EntryRow
+                  className="collection-child-row"
+                  to={`/decks/${encodeURIComponent(child.id)}`}
+                  emblem={
+                    <span className="entry-row-deck-frame">
+                      <Icon name="book-wahon" className="icon-md" />
                     </span>
-                    {unit.description?.trim() && (
-                      <span className="collection-card-desc prose">{unit.description}</span>
-                    )}
-                  </Link>
-                  <span className="badge collection-tabular-meta">
-                    {t("collections:counts.items", { count: unit.itemCount })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+                  }
+                  title={child.title}
+                  subtitle={child.description.trim() || undefined}
+                  meta={
+                    <span className="badge collection-tabular-meta">
+                      {child.childCount > 0
+                        ? `${t("collections:counts.decks", { count: child.childCount })} · ${t("collections:counts.items", { count: child.totalItemCount })}`
+                        : t("collections:counts.items", { count: child.itemCount })}
+                    </span>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         </section>
-      ) : (
+      )}
+
+      {showEntriesSection && (
         <section className="collection-section">
           <div className="collection-section-head">
             <h2>{t("collections:items.heading")}</h2>
@@ -351,46 +439,37 @@ export function CollectionViewPage() {
             </span>
           </div>
 
-          <div className="collections-toolbar">
-            <search className="collections-search-field">
-              <label className="visually-hidden" htmlFor={itemSearchId}>
-                {t("collections:items.search_placeholder")}
-              </label>
-              <div className="collections-search-wrap">
-                <input
-                  id={itemSearchId}
+          {(collection.itemCount > 0 || Boolean(kindFilter) || Boolean(debouncedQuery)) && (
+            <div className="collections-toolbar">
+              <FormField as="search" className="collections-search-field">
+                <FormField.Label className="visually-hidden">
+                  {t("collections:items.search_placeholder")}
+                </FormField.Label>
+                <FormField.Input
                   type="search"
-                  className="field-control collections-search-input"
+                  startIcon="search"
                   placeholder={t("collections:items.search_placeholder")}
                   autoComplete="off"
                   value={search.inputValue}
                   onChange={(event) => search.handleChange(event.target.value)}
+                  onClear={search.clear}
+                  clearLabel={t("common:spotlight.clear_search")}
                   onCompositionStart={search.handleCompositionStart}
                   onCompositionEnd={(event) =>
                     search.handleCompositionEnd(event.currentTarget.value)
                   }
                 />
-                {search.inputValue.length > 0 && (
-                  <button
-                    type="button"
-                    className="collections-search-clear"
-                    aria-label={t("common:spotlight.clear_search")}
-                    onClick={search.clear}
-                  >
-                    <Icon name="close" className="icon-sm" />
-                  </button>
-                )}
-              </div>
-            </search>
+              </FormField>
 
-            <SegmentedControl
-              mode="toggle"
-              ariaLabel={t("collections:items.kind_filter_label")}
-              value={kindFilter}
-              options={kindFilterOptions}
-              onChange={setKindFilter}
-            />
-          </div>
+              <SegmentedControl
+                mode="toggle"
+                ariaLabel={t("collections:items.kind_filter_label")}
+                value={kindFilter}
+                options={kindFilterOptions}
+                onChange={setKindFilter}
+              />
+            </div>
+          )}
 
           {itemsQuery.isError && (
             <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
@@ -406,47 +485,51 @@ export function CollectionViewPage() {
               <p className="prose">{t("collections:items.empty_body")}</p>
             </div>
           ) : (
-            <ul className="collection-items-list">
+            <ul className="collection-entry-list">
               {items.map((item) => {
-                const entryPath =
-                  item.entry.kind === "kanji"
-                    ? `/lexicon/kanji/${encodeURIComponent(item.entry.id)}`
-                    : `/lexicon/radicals/${encodeURIComponent(item.entry.id)}`;
+                const entryPath = getEntryLexiconPath(item.entry, collection.id);
                 const isBookmarked = badgeMap.get(item.entry.id)?.bookmarked === true;
+                const readingsText = formatCollectionEntryReadings(item);
+                const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
+                const summaryParts = [overlayMicro, item.note.trim()].filter(Boolean);
 
                 return (
-                  <li key={item.entry.id} className="collection-item-row">
-                    <div className="collection-item-main">
-                      <Link className="collection-item-link" to={entryPath}>
-                        {item.entry.character ? (
-                          <span className="collection-item-glyph" lang="ja">
+                  <li key={item.entry.id} className="collection-entry-list-item">
+                    <EntryRow
+                      className="collection-item-row"
+                      to={entryPath}
+                      emblem={
+                        item.entry.kind === "kanji" ? (
+                          <span className="entry-row-kanji" lang="ja">
                             {item.entry.character}
                           </span>
                         ) : (
-                          <span className="collection-item-slug">{item.entry.slug}</span>
-                        )}
-                        <span className="collection-item-copy">
-                          <span className="collection-item-title-row">
-                            <span className="collection-item-title">{item.entry.displayName}</span>
-                            {isBookmarked && <BookmarkShubunBadge size="xs" />}
+                          <RadicalEmblem
+                            character={item.entry.character}
+                            slug={item.entry.slug ?? item.entry.id}
+                            charClassName="entry-row-radical-frame"
+                            slugClassName="radical-slug-emblem"
+                          />
+                        )
+                      }
+                      title={item.entry.displayName}
+                      titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
+                      subtitle={readingsText || undefined}
+                      subtitleLang={readingsText ? "ja" : undefined}
+                      summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
+                      meta={
+                        <>
+                          {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
+                            <span className="badge">
+                              {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
+                            </span>
+                          )}
+                          <span className="badge collection-tabular-meta">
+                            {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
                           </span>
-                        </span>
-                      </Link>
-                      {item.note.trim() && (
-                        <p className="collection-item-note prose">{item.note}</p>
-                      )}
-                    </div>
-
-                    <div className="collection-item-actions">
-                      {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
-                        <span className="badge">
-                          {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
-                        </span>
-                      )}
-                      <span className="badge collection-tabular-meta">
-                        {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
-                      </span>
-                    </div>
+                        </>
+                      }
+                    />
                   </li>
                 );
               })}
@@ -468,25 +551,33 @@ export function CollectionViewPage() {
         </section>
       )}
 
-      {(collection.prevUnit || collection.nextUnit) && (
-        <nav className="collection-unit-nav" aria-label={t("collections:course.units_heading")}>
-          {collection.prevUnit ? (
+      {(collection.prevSibling || collection.nextSibling) && (
+        <nav className="collection-unit-nav" aria-label={t("collections:decks_tree.heading")}>
+          {collection.prevSibling ? (
             <Link
               className="btn btn-secondary"
-              to={`/collections/${encodeURIComponent(collection.prevUnit.id)}`}
+              to={`/decks/${encodeURIComponent(collection.prevSibling.id)}`}
             >
               <Icon name="arrow-left" className="icon-sm" />
-              <span>{t("collections:course.prev_unit", { title: collection.prevUnit.title })}</span>
+              <span>
+                {t("collections:decks_tree.prev_sibling", {
+                  title: collection.prevSibling.title,
+                })}
+              </span>
             </Link>
           ) : (
             <span />
           )}
-          {collection.nextUnit && (
+          {collection.nextSibling && (
             <Link
               className="btn btn-secondary"
-              to={`/collections/${encodeURIComponent(collection.nextUnit.id)}`}
+              to={`/decks/${encodeURIComponent(collection.nextSibling.id)}`}
             >
-              <span>{t("collections:course.next_unit", { title: collection.nextUnit.title })}</span>
+              <span>
+                {t("collections:decks_tree.next_sibling", {
+                  title: collection.nextSibling.title,
+                })}
+              </span>
               <Icon name="arrow-right" className="icon-sm" />
             </Link>
           )}

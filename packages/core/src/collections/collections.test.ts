@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AddCollectionItemsResultDTO } from "../api/client.js";
 import {
-  COLLECTION_KINDS,
   COLLECTION_LIMITS,
   collectionKeys,
   countActiveCollectionFilters,
+  extractKanjiCharacters,
   formatAddItemsOutcome,
   moveIdByOffset,
   parseCollectionFilters,
@@ -14,20 +14,26 @@ import {
 } from "./index.js";
 
 describe("@momiji/core/collections", () => {
-  it("exposes collection kinds and limits aligned with backend", () => {
-    expect(COLLECTION_KINDS).toEqual(["deck", "course"]);
+  it("exposes collection limits aligned with backend", () => {
     expect(COLLECTION_LIMITS).toMatchObject({
       maxOwnedRootCollections: 200,
-      maxUnitsPerCourse: 50,
+      maxDepth: 5,
+      maxChildrenPerCollection: 100,
       maxCollectionItems: 2500,
-      maxTotalItemsPerCourse: 5000,
       maxBatchAddEntries: 100,
+      maxPresenceEntryIds: 500,
       maxExpandedEntriesPerRequest: 500,
       maxCollectionMembers: 100,
       maxTitle: 120,
       maxDescription: 2000,
-      maxItemNote: 2000,
+      maxItemNote: 8000,
     });
+  });
+
+  it("extracts unique kanji characters in order", () => {
+    expect(extractKanjiCharacters("春夏秋冬")).toEqual(["春", "夏", "秋", "冬"]);
+    expect(extractKanjiCharacters("海・海と山")).toEqual(["海", "山"]);
+    expect(extractKanjiCharacters("sakura")).toEqual([]);
   });
 
   it("immutably reorders IDs by index and offset", () => {
@@ -53,32 +59,26 @@ describe("@momiji/core/collections", () => {
   it("parses, serializes, and counts collection filters", () => {
     const parsed = parseCollectionFilters([
       ["scope", "shared"],
-      ["kind", "course"],
       ["q", "  JLPT N4  "],
       ["unknown", "value"],
     ]);
     expect(parsed).toEqual({
       scope: "shared",
-      kind: "course",
       q: "JLPT N4",
     });
 
     const serialized = serializeCollectionFilters(parsed);
     expect(serialized).toEqual([
       ["scope", "shared"],
-      ["kind", "course"],
       ["q", "JLPT N4"],
     ]);
     expect(parseCollectionFilters(serialized)).toEqual(parsed);
-    expect(countActiveCollectionFilters(parsed)).toBe(2);
+    expect(countActiveCollectionFilters(parsed)).toBe(1);
     expect(countActiveCollectionFilters({ scope: "mine" })).toBe(0);
     expect(countActiveCollectionFilters({ scope: "accessible" })).toBe(0);
 
     expect(serializeCollectionFilters({ scope: "accessible" })).toEqual([]);
-    expect(
-      serializeCollectionFilters({ scope: "accessible", kind: "deck", q: "  water  " }),
-    ).toEqual([
-      ["kind", "deck"],
+    expect(serializeCollectionFilters({ scope: "accessible", q: "  water  " })).toEqual([
       ["q", "water"],
     ]);
     expect(serializeCollectionFilters({ scope: "mine" })).toEqual([["scope", "mine"]]);
@@ -87,7 +87,6 @@ describe("@momiji/core/collections", () => {
     expect(
       parseCollectionFilters([
         ["scope", "invalid"],
-        ["kind", "invalid"],
         ["q", "   "],
       ]),
     ).toEqual({});
@@ -95,24 +94,23 @@ describe("@momiji/core/collections", () => {
     expect(
       toCollectionListParams(parsed, {
         containsEntryId: "kanji_umi",
+        excludeSubtreeOf: "col_parent",
         editableOnly: true,
-        includeUnits: true,
         cursor: "cur_1",
         limit: 25,
       }),
     ).toEqual({
       scope: "shared",
-      kind: "course",
       q: "JLPT N4",
       containsEntryId: "kanji_umi",
+      excludeSubtreeOf: "col_parent",
       editableOnly: true,
-      includeUnits: true,
       cursor: "cur_1",
       limit: 25,
     });
   });
 
-  it("summarizes add-items outcomes including deduplicated earlier covering units", () => {
+  it("summarizes add-items outcomes including deduplicated earlier covering decks", () => {
     const result: AddCollectionItemsResultDTO = {
       added: [
         {
@@ -141,27 +139,27 @@ describe("@momiji/core/collections", () => {
           displayName: "water",
         },
       ],
-      skippedCoveredByEarlierUnits: [
+      skippedCoveredByEarlierItems: [
         {
           entryId: "rad_ichi",
           kind: "radical",
           character: "一",
           displayName: "One",
-          coveredByUnit: { id: "unit_2", title: "Unit 2", position: 1 },
+          coveredByCollection: { id: "deck_2", title: "Deck 2", depth: 1, position: 1 },
         },
         {
           entryId: "rad_kuchi",
           kind: "radical",
           character: "口",
           displayName: "Mouth",
-          coveredByUnit: { id: "unit_1", title: "Unit 1", position: 0 },
+          coveredByCollection: { id: "deck_1", title: "Deck 1", depth: 1, position: 0 },
         },
         {
           entryId: "rad_ni",
           kind: "radical",
           character: "二",
           displayName: "Two",
-          coveredByUnit: { id: "unit_2", title: "Unit 2", position: 1 },
+          coveredByCollection: { id: "deck_2", title: "Deck 2", depth: 1, position: 1 },
         },
       ],
       totalItems: 12,
@@ -172,10 +170,10 @@ describe("@momiji/core/collections", () => {
       directAddedCount: 1,
       componentAddedCount: 1,
       skippedAlreadyPresentCount: 1,
-      skippedCoveredByEarlierUnitsCount: 3,
-      distinctCoveringUnits: [
-        { id: "unit_1", title: "Unit 1", position: 0 },
-        { id: "unit_2", title: "Unit 2", position: 1 },
+      skippedCoveredByEarlierItemsCount: 3,
+      distinctCoveringCollections: [
+        { id: "deck_1", title: "Deck 1", depth: 1, position: 0 },
+        { id: "deck_2", title: "Deck 2", depth: 1, position: 1 },
       ],
       totalItems: 12,
       hasAdded: true,
@@ -184,10 +182,10 @@ describe("@momiji/core/collections", () => {
   });
 
   it("builds stable TanStack query keys", () => {
-    expect(collectionKeys.list({ scope: "mine", kind: "deck" })).toEqual([
+    expect(collectionKeys.list({ scope: "mine" })).toEqual([
       "collections",
       "list",
-      { scope: "mine", kind: "deck" },
+      { scope: "mine" },
     ]);
     expect(collectionKeys.detail("col_1")).toEqual(["collections", "detail", "col_1"]);
     expect(collectionKeys.detail("col_1", "de")).toEqual(["collections", "detail", "col_1", "de"]);
@@ -196,6 +194,19 @@ describe("@momiji/core/collections", () => {
       "items",
       "col_1",
       { locale: "en", kind: "kanji" },
+    ]);
+    expect(collectionKeys.effectiveItem("col_1", "kanji_umi", "en")).toEqual([
+      "collections",
+      "effectiveItem",
+      "col_1",
+      "kanji_umi",
+      "en",
+    ]);
+    expect(collectionKeys.presence("col_1", ["b", "a"])).toEqual([
+      "collections",
+      "presence",
+      "col_1",
+      ["a", "b"],
     ]);
     expect(collectionKeys.members("col_1")).toEqual(["collections", "members", "col_1"]);
   });

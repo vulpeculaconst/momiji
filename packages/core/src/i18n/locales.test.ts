@@ -140,27 +140,27 @@ describe("i18n catalog parity", () => {
     expect(i18nDe.t("overlays:readings.show_hidden", { count: 2 })).toBe(
       "2 ausgeblendete anzeigen",
     );
-    expect(i18nEn.t("collections:counts.units", { count: 1 })).toBe("1 unit");
-    expect(i18nDe.t("collections:counts.units", { count: 3 })).toBe("3 Einheiten");
+    expect(i18nEn.t("collections:counts.decks", { count: 1 })).toBe("1 deck");
+    expect(i18nDe.t("collections:counts.decks", { count: 3 })).toBe("3 Stapel");
 
     const overlayErr = resolveApiErrorTranslation(
-      new ApiError({ status: 422, code: "overlay.hidden_readings.kanji_only", message: "kanji" }),
+      new ApiError({ status: 422, code: "overlay.reading_rules.kanji_only", message: "kanji" }),
       "overlays",
     );
     expect(i18nEn.t(overlayErr.keys, overlayErr.params)).toBe(
-      "Hidden readings are only available for kanji entries.",
+      "Reading rules are only available for kanji entries.",
     );
 
     const collectionErr = resolveApiErrorTranslation(
       new ApiError({
         status: 422,
-        code: "collection.course.items_limit_reached",
+        code: "collection.items.limit_reached",
         message: "limit",
       }),
       "collections",
     );
     expect(i18nDe.t(collectionErr.keys, collectionErr.params)).toBe(
-      "Dieser Kurs hat die maximale Gesamtanzahl an Einträgen erreicht.",
+      "Dieser Stapel hat die maximale Anzahl an Einträgen erreicht.",
     );
 
     const ttlMaxIssue = resolveValidationIssueTranslation(

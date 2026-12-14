@@ -1,15 +1,26 @@
-import type { OverlayEntryKind, OverlayListParams, OverlayReadingRefDTO } from "../api/client.js";
+import type {
+  CustomReadingDTO,
+  MeaningRuleDTO,
+  OverlayEntryKind,
+  OverlayListParams,
+  OverlayReadingRefDTO,
+  OverlayReadingType,
+  OverlaySelectionMode,
+  ReadingRuleDTO,
+} from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
 
 export const OVERLAY_LIMITS = {
   meaningMnemonic: 4000,
   readingMnemonic: 4000,
-  personalNote: 8000,
+  note: 8000,
   maxSynonyms: 20,
   maxSynonymLength: 80,
   maxTags: 20,
   maxTagLength: 48,
-  maxHiddenReadings: 50,
+  maxReadingRules: 50,
+  maxCustomReadings: 20,
+  maxMeaningRules: 50,
   maxReadingLength: 64,
   maxOkuriganaLength: 64,
   maxQueryLength: 128,
@@ -23,10 +34,14 @@ export interface OverlayDraft {
   bookmarked?: boolean;
   meaningMnemonic?: string;
   readingMnemonic?: string;
-  personalNote?: string;
+  note?: string;
   synonyms?: readonly string[];
   tags?: readonly string[];
-  hiddenReadings?: readonly OverlayReadingRefDTO[];
+  readingSelectionMode?: OverlaySelectionMode;
+  readingRules?: readonly (OverlayReadingRefDTO | ReadingRuleDTO)[];
+  customReadings?: readonly CustomReadingDTO[];
+  meaningSelectionMode?: OverlaySelectionMode;
+  meaningRules?: readonly MeaningRuleDTO[];
 }
 
 export interface PartitionedKanjiReadings<T> {
@@ -101,7 +116,7 @@ export function isOverlayEmpty(draft: OverlayDraft): boolean {
   if ((draft.readingMnemonic ?? "").trim().length > 0) {
     return false;
   }
-  if ((draft.personalNote ?? "").trim().length > 0) {
+  if ((draft.note ?? "").trim().length > 0) {
     return false;
   }
   if ((draft.synonyms?.length ?? 0) > 0) {
@@ -110,19 +125,35 @@ export function isOverlayEmpty(draft: OverlayDraft): boolean {
   if ((draft.tags?.length ?? 0) > 0) {
     return false;
   }
-  if ((draft.hiddenReadings?.length ?? 0) > 0) {
+  if (draft.readingSelectionMode === "selected_only") {
+    return false;
+  }
+  if ((draft.readingRules?.length ?? 0) > 0) {
+    return false;
+  }
+  if ((draft.customReadings?.length ?? 0) > 0) {
+    return false;
+  }
+  if (draft.meaningSelectionMode === "selected_only") {
+    return false;
+  }
+  if ((draft.meaningRules?.length ?? 0) > 0) {
     return false;
   }
   return true;
 }
 
-/** Computes a NUL-delimited natural identity key for a kanji reading. */
-export function readingNaturalKey(
-  ref: Pick<OverlayReadingRefDTO, "type" | "reading" | "okurigana">,
-): string {
+/** Computes a NUL-delimited natural identity key for a kanji reading or reading rule. */
+export function readingNaturalKey(ref: {
+  type?: OverlayReadingType;
+  readingType?: OverlayReadingType;
+  reading: string;
+  okurigana: string;
+}): string {
+  const kind = ref.type ?? ref.readingType ?? "kun";
   const reading = ref.reading.normalize("NFC").trim();
   const okurigana = ref.okurigana.normalize("NFC").trim();
-  return `${ref.type}\0${reading}\0${okurigana}`;
+  return `${kind}\0${reading}\0${okurigana}`;
 }
 
 /**

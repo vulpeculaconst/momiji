@@ -276,7 +276,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
         list.push({
           id: "spotlight-go-collections",
           kind: "action",
-          to: "/collections",
+          to: "/decks",
           label: collectionsLabel,
         });
       }

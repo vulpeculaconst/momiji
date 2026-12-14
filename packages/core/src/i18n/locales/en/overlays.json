@@ -84,7 +84,14 @@
     "clear_confirm_title": "Clear personal notes?",
     "clear_confirm_body": "This clears your personal mnemonics, notes, and tags for this entry. Bookmarks, custom synonyms, and hidden readings remain intact.",
     "saved_toast": "Personal notes saved.",
-    "cleared_toast": "Personal notes cleared."
+    "cleared_toast": "Personal notes cleared.",
+    "customize_button": "Customize",
+    "customize_title": "Customize {{entry}}",
+    "custom_readings_label": "Custom readings",
+    "hidden_readings_count_one": "{{count}} reading hidden",
+    "hidden_readings_count_other": "{{count}} readings hidden",
+    "hidden_meanings_count_one": "{{count}} meaning hidden",
+    "hidden_meanings_count_other": "{{count}} meanings hidden"
   },
   "readings": {
     "manage": "Manage readings",
@@ -172,7 +179,9 @@
         "too_long": "Search query must be {{max}} characters or fewer."
       },
       "text": {
-        "invalid": "Text contains unsupported control or formatting characters."
+        "invalid": "Text contains unsupported control or formatting characters.",
+        "invalid_utf8": "Text must be valid UTF-8.",
+        "control_characters": "Text contains unsupported control characters."
       },
       "lookup": {
         "empty": "At least one entry identifier is required.",
@@ -184,6 +193,9 @@
       "reading_mnemonic": {
         "too_long": "Reading mnemonic must be {{max}} characters or fewer.",
         "kanji_only": "Reading mnemonics are only available for kanji entries."
+      },
+      "note": {
+        "too_long": "Note must be {{max}} characters or fewer."
       },
       "personal_note": {
         "too_long": "Note must be {{max}} characters or fewer."
@@ -201,6 +213,45 @@
       "tag": {
         "empty": "Tag cannot be empty.",
         "too_long": "Each tag must be {{max}} characters or fewer."
+      },
+      "reading_selection_mode": {
+        "invalid": "Invalid reading selection mode.",
+        "kanji_only": "Reading selection is only available for kanji entries."
+      },
+      "meaning_selection_mode": {
+        "invalid": "Invalid meaning selection mode."
+      },
+      "reading_rules": {
+        "kanji_only": "Reading rules are only available for kanji entries.",
+        "too_many": "You can specify at most {{max}} reading rules per kanji."
+      },
+      "reading_rule": {
+        "invalid_type": "Reading type must be on, kun, or nanori.",
+        "reading_required": "Reading text is required.",
+        "reading_too_long": "Reading must be {{max}} characters or fewer.",
+        "okurigana_too_long": "Okurigana must be {{max}} characters or fewer.",
+        "not_found": "That reading no longer matches this kanji entry."
+      },
+      "custom_readings": {
+        "kanji_only": "Custom readings are only available for kanji entries.",
+        "too_many": "You can add at most {{max}} custom readings."
+      },
+      "custom_reading": {
+        "invalid_type": "Reading type must be on, kun, or nanori.",
+        "reading_required": "Reading text is required.",
+        "invalid_script": "Reading must use hiragana or katakana.",
+        "reading_too_long": "Reading must be {{max}} characters or fewer.",
+        "okurigana_too_long": "Okurigana must be {{max}} characters or fewer.",
+        "invalid_sort_order": "Sort order must be non-negative."
+      },
+      "meaning_rules": {
+        "too_many": "You can specify at most {{max}} meaning rules."
+      },
+      "meaning_rule": {
+        "invalid_locale": "Meaning rule locale must be en or de.",
+        "meaning_required": "Meaning text is required.",
+        "meaning_too_long": "Meaning must be {{max}} characters or fewer.",
+        "not_found": "That meaning no longer matches this entry."
       },
       "hidden_readings": {
         "kanji_only": "Hidden readings are only available for kanji entries.",

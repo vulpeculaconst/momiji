@@ -31,12 +31,14 @@ describe("@momiji/core/overlays", () => {
     expect(OVERLAY_LIMITS).toMatchObject({
       meaningMnemonic: 4000,
       readingMnemonic: 4000,
-      personalNote: 8000,
+      note: 8000,
       maxSynonyms: 20,
       maxSynonymLength: 80,
       maxTags: 20,
       maxTagLength: 48,
-      maxHiddenReadings: 50,
+      maxReadingRules: 50,
+      maxCustomReadings: 20,
+      maxMeaningRules: 50,
       maxReadingLength: 64,
     });
   });
@@ -48,22 +50,27 @@ describe("@momiji/core/overlays", () => {
         bookmarked: false,
         meaningMnemonic: "   \n\t ",
         readingMnemonic: "",
-        personalNote: " ",
+        note: " ",
         synonyms: [],
         tags: [],
-        hiddenReadings: [],
+        readingSelectionMode: "all_except_hidden",
+        readingRules: [],
+        customReadings: [],
+        meaningSelectionMode: "all_except_hidden",
+        meaningRules: [],
       }),
     ).toBe(true);
 
     expect(isOverlayEmpty({ bookmarked: true })).toBe(false);
     expect(isOverlayEmpty({ meaningMnemonic: "cherry blossom" })).toBe(false);
     expect(isOverlayEmpty({ readingMnemonic: "sakura" })).toBe(false);
-    expect(isOverlayEmpty({ personalNote: "review in spring" })).toBe(false);
+    expect(isOverlayEmpty({ note: "review in spring" })).toBe(false);
     expect(isOverlayEmpty({ synonyms: ["blossom"] })).toBe(false);
     expect(isOverlayEmpty({ tags: ["spring"] })).toBe(false);
+    expect(isOverlayEmpty({ readingSelectionMode: "selected_only" })).toBe(false);
     expect(
       isOverlayEmpty({
-        hiddenReadings: [{ type: "on", reading: "ヨウ", okurigana: "" }],
+        readingRules: [{ type: "on", reading: "ヨウ", okurigana: "" }],
       }),
     ).toBe(false);
   });

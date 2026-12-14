@@ -84,7 +84,14 @@
     "clear_confirm_title": "Persönliche Notizen löschen?",
     "clear_confirm_body": "Dadurch werden deine persönlichen Merkhilfen, Notizen und Schlagwörter für diesen Eintrag gelöscht. Lesezeichen, eigene Synonyme und ausgeblendete Lesungen bleiben erhalten.",
     "saved_toast": "Persönliche Notizen gespeichert.",
-    "cleared_toast": "Persönliche Notizen gelöscht."
+    "cleared_toast": "Persönliche Notizen gelöscht.",
+    "customize_button": "Anpassen",
+    "customize_title": "{{entry}} anpassen",
+    "custom_readings_label": "Eigene Lesungen",
+    "hidden_readings_count_one": "{{count}} Lesung ausgeblendet",
+    "hidden_readings_count_other": "{{count}} Lesungen ausgeblendet",
+    "hidden_meanings_count_one": "{{count}} Bedeutung ausgeblendet",
+    "hidden_meanings_count_other": "{{count}} Bedeutungen ausgeblendet"
   },
   "readings": {
     "manage": "Lesungen verwalten",
@@ -172,7 +179,9 @@
         "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
       },
       "text": {
-        "invalid": "Der Text enthält nicht unterstützte Steuer- oder Formatierungszeichen."
+        "invalid": "Der Text enthält nicht unterstützte Steuer- oder Formatierungszeichen.",
+        "invalid_utf8": "Der Text muss gültiges UTF-8 sein.",
+        "control_characters": "Der Text enthält nicht unterstützte Steuerzeichen."
       },
       "lookup": {
         "empty": "Mindestens eine Eintrags-Kennung ist erforderlich.",
@@ -184,6 +193,9 @@
       "reading_mnemonic": {
         "too_long": "Die Lesungs-Merkhilfe darf höchstens {{max}} Zeichen lang sein.",
         "kanji_only": "Lesungs-Merkhilfen sind nur für Kanji-Einträge verfügbar."
+      },
+      "note": {
+        "too_long": "Die Notiz darf höchstens {{max}} Zeichen lang sein."
       },
       "personal_note": {
         "too_long": "Die Notiz darf höchstens {{max}} Zeichen lang sein."
@@ -201,6 +213,45 @@
       "tag": {
         "empty": "Ein Schlagwort darf nicht leer sein.",
         "too_long": "Jedes Schlagwort darf höchstens {{max}} Zeichen lang sein."
+      },
+      "reading_selection_mode": {
+        "invalid": "Ungültiger Auswahlmodus für Lesungen.",
+        "kanji_only": "Die Lesungsauswahl ist nur für Kanji-Einträge verfügbar."
+      },
+      "meaning_selection_mode": {
+        "invalid": "Ungültiger Auswahlmodus für Bedeutungen."
+      },
+      "reading_rules": {
+        "kanji_only": "Lesungsregeln sind nur für Kanji-Einträge verfügbar.",
+        "too_many": "Du kannst höchstens {{max}} Lesungsregeln pro Kanji festlegen."
+      },
+      "reading_rule": {
+        "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
+        "reading_required": "Die Lesung ist erforderlich.",
+        "reading_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "okurigana_too_long": "Das Okurigana darf höchstens {{max}} Zeichen lang sein.",
+        "not_found": "Diese Lesung gehört nicht mehr zu diesem Kanji-Eintrag."
+      },
+      "custom_readings": {
+        "kanji_only": "Eigene Lesungen sind nur für Kanji-Einträge verfügbar.",
+        "too_many": "Du kannst höchstens {{max}} eigene Lesungen hinzufügen."
+      },
+      "custom_reading": {
+        "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
+        "reading_required": "Die Lesung ist erforderlich.",
+        "invalid_script": "Die Lesung muss Hiragana oder Katakana verwenden.",
+        "reading_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "okurigana_too_long": "Das Okurigana darf höchstens {{max}} Zeichen lang sein.",
+        "invalid_sort_order": "Die Sortierreihenfolge darf nicht negativ sein."
+      },
+      "meaning_rules": {
+        "too_many": "Du kannst höchstens {{max}} Bedeutungsregeln festlegen."
+      },
+      "meaning_rule": {
+        "invalid_locale": "Die Sprache der Bedeutungsregel muss en oder de sein.",
+        "meaning_required": "Der Bedeutungstext ist erforderlich.",
+        "meaning_too_long": "Die Bedeutung darf höchstens {{max}} Zeichen lang sein.",
+        "not_found": "Diese Bedeutung gehört nicht mehr zu diesem Eintrag."
       },
       "hidden_readings": {
         "kanji_only": "Ausgeblendete Lesungen sind nur für Kanji-Einträge verfügbar.",

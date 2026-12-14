@@ -1,5 +1,6 @@
 import "./EntryOverlayControls.css";
-import type { OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
+import type { KanjiMeaning, KanjiReading, OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
+import { isSupportedLocale } from "@momiji/core/i18n";
 import { OVERLAY_LIMITS, validateOverlayToken } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
@@ -12,8 +13,24 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { BookmarkButton, ConfirmDialog, FormField, Icon, TokenChipInput, useToast } from "../../ui";
+import {
+  BookmarkButton,
+  ConfirmDialog,
+  FormField,
+  Icon,
+  ModalDialog,
+  TokenChipInput,
+  useToast,
+} from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
+import {
+  type EntryOverlayDeckReference,
+  EntryOverlayEditor,
+  type EntryOverlayValue,
+  editorValueToPatchPersonalOverlay,
+  formatReadingWithOkuriganaPreview,
+  overlayDtoToEditorValue,
+} from "./EntryOverlayEditor";
 import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "./hooks";
 import { OverlayErrorBanner } from "./OverlayErrorBanner";
 
@@ -68,9 +85,13 @@ export function EntryOverlayHeaderActions({
 export function EntrySynonymsSection({
   entryId,
   overlay,
+  synonymsOverride,
+  readOnly = false,
 }: {
   entryId: string;
   overlay: OverlayDTO | undefined;
+  synonymsOverride?: readonly string[];
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation(["overlays", "common"]);
   const patchMutation = usePatchOverlayMutation(entryId);
@@ -85,7 +106,7 @@ export function EntrySynonymsSection({
   const [localError, setLocalError] = useState<string | null>(null);
   const [trackedEntryId, setTrackedEntryId] = useState(entryId);
 
-  const synonyms = overlay?.synonyms ?? [];
+  const synonyms = synonymsOverride ?? overlay?.synonyms ?? [];
   const atLimit = synonyms.length >= OVERLAY_LIMITS.maxSynonyms;
 
   if (trackedEntryId !== entryId) {
@@ -106,7 +127,7 @@ export function EntrySynonymsSection({
   }, [adding]);
 
   const startAdding = () => {
-    if (atLimit || patchMutation.isPending) {
+    if (readOnly || atLimit || patchMutation.isPending) {
       return;
     }
     patchMutation.reset();
@@ -124,7 +145,7 @@ export function EntrySynonymsSection({
   };
 
   const handleCommit = async () => {
-    if (patchMutation.isPending) {
+    if (readOnly || patchMutation.isPending) {
       return;
     }
     const validation = validateOverlayToken(draftValue, synonyms, "synonym");
@@ -154,7 +175,8 @@ export function EntrySynonymsSection({
 
     setLocalError(null);
     try {
-      await patchMutation.mutateAsync({ synonyms: [...synonyms, validation.display] });
+      const baseSynonyms = overlay?.synonyms ?? synonyms;
+      await patchMutation.mutateAsync({ synonyms: [...baseSynonyms, validation.display] });
       setDraftValue("");
       setLocalError(null);
       shouldFocusTriggerRef.current = true;
@@ -165,14 +187,15 @@ export function EntrySynonymsSection({
   };
 
   const handleRemoveSynonym = async (index: number) => {
-    if (patchMutation.isPending) {
+    if (readOnly || patchMutation.isPending) {
       return;
     }
     setLocalError(null);
     patchMutation.reset();
     try {
+      const baseSynonyms = overlay?.synonyms ?? synonyms;
       await patchMutation.mutateAsync({
-        synonyms: synonyms.filter((_, itemIndex) => itemIndex !== index),
+        synonyms: baseSynonyms.filter((_, itemIndex) => itemIndex !== index),
       });
     } catch {
       // Surfaced via OverlayErrorBanner.
@@ -200,6 +223,10 @@ export function EntrySynonymsSection({
     }
   };
 
+  if (readOnly && synonyms.length === 0) {
+    return null;
+  }
+
   return (
     <div className="overlay-synonyms-region">
       <div className="overlay-synonyms-row">
@@ -210,75 +237,78 @@ export function EntrySynonymsSection({
               {synonyms.map((synonym, index) => (
                 <li key={synonym} className="overlay-synonym-pill">
                   <span className="overlay-synonym-text">{synonym}</span>
-                  <button
-                    type="button"
-                    className="overlay-synonym-remove"
-                    disabled={patchMutation.isPending}
-                    aria-label={t("overlays:synonyms.remove_aria", { value: synonym })}
-                    onClick={() => void handleRemoveSynonym(index)}
-                  >
-                    <Icon name="close" className="icon-sm" />
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="overlay-synonym-remove"
+                      disabled={patchMutation.isPending}
+                      aria-label={t("overlays:synonyms.remove_aria", { value: synonym })}
+                      onClick={() => void handleRemoveSynonym(index)}
+                    >
+                      <Icon name="close" className="icon-sm" />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           </>
         )}
 
-        {adding ? (
-          <span className="overlay-synonym-inline-form">
-            <input
-              ref={inputRef}
-              id={inputId}
-              type="text"
-              className="field-control overlay-synonym-inline-input"
-              value={draftValue}
-              placeholder={t("overlays:synonyms.add_placeholder")}
-              aria-label={t("overlays:synonyms.add_aria")}
-              aria-invalid={localError ? "true" : undefined}
-              aria-describedby={localError ? errorId : undefined}
-              disabled={patchMutation.isPending}
-              onChange={(event) => {
-                setLocalError(null);
-                patchMutation.reset();
-                setDraftValue(event.target.value);
-              }}
-              onKeyDown={handleKeyDown}
-              onBlur={handleBlur}
-            />
+        {!readOnly &&
+          (adding ? (
+            <span className="overlay-synonym-inline-form">
+              <input
+                ref={inputRef}
+                id={inputId}
+                type="text"
+                className="field-control overlay-synonym-inline-input"
+                value={draftValue}
+                placeholder={t("overlays:synonyms.add_placeholder")}
+                aria-label={t("overlays:synonyms.add_aria")}
+                aria-invalid={localError ? "true" : undefined}
+                aria-describedby={localError ? errorId : undefined}
+                disabled={patchMutation.isPending}
+                onChange={(event) => {
+                  setLocalError(null);
+                  patchMutation.reset();
+                  setDraftValue(event.target.value);
+                }}
+                onKeyDown={handleKeyDown}
+                onBlur={handleBlur}
+              />
+              <button
+                type="button"
+                className="overlay-synonym-confirm-btn"
+                aria-label={t("overlays:synonyms.confirm")}
+                disabled={patchMutation.isPending || draftValue.trim().length === 0}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void handleCommit()}
+              >
+                <Icon name="check" className="icon-sm" />
+              </button>
+              <button
+                type="button"
+                className="overlay-synonym-cancel-btn"
+                aria-label={t("overlays:synonyms.cancel")}
+                disabled={patchMutation.isPending}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => cancelAdding(true)}
+              >
+                <Icon name="close" className="icon-sm" />
+              </button>
+            </span>
+          ) : (
             <button
+              ref={addTriggerRef}
               type="button"
-              className="overlay-synonym-confirm-btn"
-              aria-label={t("overlays:synonyms.confirm")}
-              disabled={patchMutation.isPending || draftValue.trim().length === 0}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void handleCommit()}
+              className="overlay-add-synonym-btn"
+              disabled={atLimit || patchMutation.isPending}
+              onClick={startAdding}
             >
-              <Icon name="check" className="icon-sm" />
+              <Icon name="plus" className="icon-sm" />
+              <span>{t("overlays:synonyms.add_button")}</span>
             </button>
-            <button
-              type="button"
-              className="overlay-synonym-cancel-btn"
-              aria-label={t("overlays:synonyms.cancel")}
-              disabled={patchMutation.isPending}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => cancelAdding(true)}
-            >
-              <Icon name="close" className="icon-sm" />
-            </button>
-          </span>
-        ) : (
-          <button
-            ref={addTriggerRef}
-            type="button"
-            className="overlay-add-synonym-btn"
-            disabled={atLimit || patchMutation.isPending}
-            onClick={startAdding}
-          >
-            <Icon name="plus" className="icon-sm" />
-            <span>{t("overlays:synonyms.add_button")}</span>
-          </button>
-        )}
+          ))}
       </div>
 
       {localError && (
@@ -295,13 +325,26 @@ export function EntrySynonymsSection({
 export function PersonalStudyNotesSection({
   entryId,
   entryKind,
+  entryLabel,
   overlay,
+  canonicalReadings,
+  canonicalMeanings,
+  deckReference,
+  customizeOpen: externalCustomizeOpen,
+  onCustomizeOpenChange,
 }: {
   entryId: string;
   entryKind: OverlayEntryKind;
+  entryLabel?: string;
   overlay: OverlayDTO | undefined;
+  canonicalReadings?: readonly KanjiReading[];
+  canonicalMeanings?: readonly KanjiMeaning[];
+  deckReference?: EntryOverlayDeckReference;
+  customizeOpen?: boolean;
+  onCustomizeOpenChange?: (open: boolean) => void;
 }) {
-  const { t } = useTranslation(["overlays", "common"]);
+  const { t, i18n } = useTranslation(["overlays", "common"]);
+  const locale = isSupportedLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const toast = useToast();
   const patchMutation = usePatchOverlayMutation(entryId);
   const headingId = useId();
@@ -311,16 +354,21 @@ export function PersonalStudyNotesSection({
   const shouldFocusEditTriggerRef = useRef(false);
 
   const [editing, setEditing] = useState(false);
+  const [internalCustomizeOpen, setInternalCustomizeOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [meaningMnemonic, setMeaningMnemonic] = useState("");
   const [readingMnemonic, setReadingMnemonic] = useState("");
-  const [personalNote, setPersonalNote] = useState("");
+  const [note, setNote] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [trackedEntryId, setTrackedEntryId] = useState(entryId);
+
+  const customizeOpen = externalCustomizeOpen ?? internalCustomizeOpen;
+  const setCustomizeOpen = onCustomizeOpenChange ?? setInternalCustomizeOpen;
 
   if (trackedEntryId !== entryId) {
     setTrackedEntryId(entryId);
     setEditing(false);
+    setInternalCustomizeOpen(false);
     setConfirmClearOpen(false);
     shouldFocusEditTriggerRef.current = false;
   }
@@ -344,28 +392,39 @@ export function PersonalStudyNotesSection({
     if (!editing) {
       setMeaningMnemonic(overlay?.meaningMnemonic ?? "");
       setReadingMnemonic(overlay?.readingMnemonic ?? "");
-      setPersonalNote(overlay?.personalNote ?? "");
+      setNote(overlay?.note ?? "");
       setTags(overlay?.tags ?? []);
     }
-  }, [
-    editing,
-    overlay?.meaningMnemonic,
-    overlay?.readingMnemonic,
-    overlay?.personalNote,
-    overlay?.tags,
-  ]);
+  }, [editing, overlay?.meaningMnemonic, overlay?.readingMnemonic, overlay?.note, overlay?.tags]);
+
+  const lockedCategories = deckReference?.lockedCategories ?? [];
+  const mnemonicsLocked = lockedCategories.includes("mnemonics");
+  const allCategoriesLocked =
+    lockedCategories.includes("readings") &&
+    lockedCategories.includes("meanings") &&
+    mnemonicsLocked;
 
   const savedMeaning = overlay?.meaningMnemonic?.trim() ?? "";
   const savedReading = entryKind === "kanji" ? (overlay?.readingMnemonic?.trim() ?? "") : "";
-  const savedNote = overlay?.personalNote?.trim() ?? "";
+  const savedNote = overlay?.note?.trim() ?? "";
   const savedTags = overlay?.tags ?? [];
-  const hasSavedNotes = Boolean(savedMeaning || savedReading || savedNote || savedTags.length > 0);
+  const savedCustomReadings = overlay?.customReadings ?? [];
+  const hasSavedNotes = Boolean(
+    savedMeaning ||
+      savedReading ||
+      savedNote ||
+      savedTags.length > 0 ||
+      savedCustomReadings.length > 0,
+  );
 
   const startEdit = () => {
+    if (mnemonicsLocked) {
+      return;
+    }
     patchMutation.reset();
     setMeaningMnemonic(overlay?.meaningMnemonic ?? "");
     setReadingMnemonic(overlay?.readingMnemonic ?? "");
-    setPersonalNote(overlay?.personalNote ?? "");
+    setNote(overlay?.note ?? "");
     setTags(overlay?.tags ?? []);
     setEditing(true);
   };
@@ -375,7 +434,7 @@ export function PersonalStudyNotesSection({
     try {
       await patchMutation.mutateAsync({
         meaningMnemonic,
-        personalNote,
+        note,
         tags,
         ...(entryKind === "kanji" ? { readingMnemonic } : {}),
       });
@@ -391,7 +450,7 @@ export function PersonalStudyNotesSection({
     try {
       await patchMutation.mutateAsync({
         meaningMnemonic: "",
-        personalNote: "",
+        note: "",
         tags: [],
         ...(entryKind === "kanji" ? { readingMnemonic: "" } : {}),
       });
@@ -404,22 +463,62 @@ export function PersonalStudyNotesSection({
     }
   };
 
+  const editorValue = useMemo(() => overlayDtoToEditorValue(overlay), [overlay]);
+
+  const handleEditorSave = async (nextValue: EntryOverlayValue) => {
+    const payload = editorValueToPatchPersonalOverlay(
+      nextValue,
+      entryKind,
+      locale,
+      lockedCategories,
+    );
+    await patchMutation.mutateAsync(payload);
+    setCustomizeOpen(false);
+    toast.show(t("overlays:notes.saved_toast"), "success");
+  };
+
   return (
     <section className="monograph-section" aria-labelledby={headingId}>
       <div className="overlay-notes-header">
         <h2 id={headingId}>{t("overlays:notes.heading")}</h2>
-        {!editing && (
-          <button
-            ref={editTriggerRef}
-            type="button"
-            className="btn btn-secondary"
-            onClick={startEdit}
-          >
-            <Icon name="pencil" className="icon-sm" />
-            <span>{t("overlays:notes.edit")}</span>
-          </button>
+        {!editing && !allCategoriesLocked && (
+          <div className="overlay-notes-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                patchMutation.reset();
+                setCustomizeOpen(true);
+              }}
+            >
+              <Icon name="sliders" className="icon-sm" />
+              <span>{t("overlays:notes.customize_button")}</span>
+            </button>
+            {!mnemonicsLocked && (
+              <button
+                ref={editTriggerRef}
+                type="button"
+                className="btn btn-secondary"
+                onClick={startEdit}
+              >
+                <Icon name="pencil" className="icon-sm" />
+                <span>{t("overlays:notes.edit")}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
+
+      {allCategoriesLocked && (
+        <p className="overlay-locked-notice">
+          <Icon name="lock" className="icon-sm" />
+          <span>
+            {deckReference?.lockedByDeckTitle
+              ? t("overlays:editor.locked_by_deck", { title: deckReference.lockedByDeckTitle })
+              : t("overlays:editor.locked_by_policy")}
+          </span>
+        </p>
+      )}
 
       {editing ? (
         <form className="overlay-notes-form" onSubmit={(event) => void handleSave(event)}>
@@ -454,10 +553,10 @@ export function PersonalStudyNotesSection({
             <FormField.Label>{t("overlays:notes.note")}</FormField.Label>
             <FormField.Textarea
               className="overlay-notes-textarea"
-              maxLength={OVERLAY_LIMITS.personalNote}
-              value={personalNote}
-              onChange={(event) => setPersonalNote(event.target.value)}
-              onClear={() => setPersonalNote("")}
+              maxLength={OVERLAY_LIMITS.note}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              onClear={() => setNote("")}
               clearLabel={t("overlays:notes.clear_personal_note")}
             />
           </FormField>
@@ -524,7 +623,7 @@ export function PersonalStudyNotesSection({
           </div>
         </form>
       ) : !hasSavedNotes ? (
-        <p className="loading-indicator">{t("overlays:notes.empty")}</p>
+        <p className="field-hint">{t("overlays:notes.empty")}</p>
       ) : (
         <dl className="kanji-notes-list">
           {savedMeaning && (
@@ -545,6 +644,22 @@ export function PersonalStudyNotesSection({
               <dd className="prose">{savedNote}</dd>
             </div>
           )}
+          {savedCustomReadings.length > 0 && (
+            <div className="kanji-note-entry">
+              <dt>{t("overlays:notes.custom_readings_label")}</dt>
+              <dd className="overlay-notes-tags">
+                {savedCustomReadings.map((cr) => (
+                  <span
+                    key={`${cr.readingType}:${cr.reading}:${cr.okurigana}`}
+                    className="chip"
+                    lang="ja"
+                  >
+                    {formatReadingWithOkuriganaPreview(cr.reading, cr.okurigana)}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
           {savedTags.length > 0 && (
             <div className="kanji-note-entry">
               <dt>{t("overlays:tags.heading")}</dt>
@@ -559,6 +674,32 @@ export function PersonalStudyNotesSection({
           )}
         </dl>
       )}
+
+      <ModalDialog
+        open={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        busy={patchMutation.isPending}
+        size="lg"
+        title={t("overlays:notes.customize_title", { entry: entryLabel ?? entryId })}
+      >
+        <ModalDialog.Body>
+          {customizeOpen && (
+            <EntryOverlayEditor
+              mode="personal"
+              entryKind={entryKind}
+              canonicalReadings={canonicalReadings}
+              canonicalMeanings={canonicalMeanings}
+              locale={locale}
+              value={editorValue}
+              deckReference={deckReference}
+              isSaving={patchMutation.isPending}
+              error={patchMutation.error}
+              onCancel={() => setCustomizeOpen(false)}
+              onSave={handleEditorSave}
+            />
+          )}
+        </ModalDialog.Body>
+      </ModalDialog>
 
       <ConfirmDialog
         open={confirmClearOpen}

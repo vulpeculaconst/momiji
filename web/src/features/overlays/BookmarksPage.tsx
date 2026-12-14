@@ -335,9 +335,7 @@ export function BookmarksPage() {
                   ? t("bookmarks_page.kind_kanji")
                   : t("bookmarks_page.kind_radical");
               const excerpt =
-                item.meaningMnemonic.trim() ||
-                item.personalNote.trim() ||
-                item.readingMnemonic.trim();
+                item.meaningMnemonic.trim() || item.note.trim() || item.readingMnemonic.trim();
               const isTogglingThis =
                 toggleBookmark.isPending &&
                 toggleBookmark.variables?.entryId === item.entry.entryId;

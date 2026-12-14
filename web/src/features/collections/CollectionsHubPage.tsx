@@ -1,12 +1,12 @@
 import "./collections.css";
-import type { CollectionKind, CollectionVisibility } from "@momiji/core/api";
+import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
 import {
-  COLLECTION_KINDS,
   COLLECTION_LIMITS,
   type CollectionFilterState,
   type CollectionScope,
   collectionKeys,
   countActiveCollectionFilters,
+  INCLUDE_COMPONENTS_MODES,
   parseCollectionFilters,
   serializeCollectionFilters,
   toCollectionListParams,
@@ -32,6 +32,7 @@ import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   FallenLeavesIllustration,
   FormattedTime,
+  FormField,
   getTabId,
   Icon,
   type IconName,
@@ -45,7 +46,11 @@ import {
 } from "../../ui";
 import { useAuth } from "../auth";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
+import {
+  CollectionFieldError,
+  getCollectionFieldErrorText,
+  hasCollectionFieldError,
+} from "./CollectionFieldError";
 import { canPublishCollections, useDocumentTitle } from "./shared";
 
 const COLLECTIONS_PAGE_SIZE = 24;
@@ -86,15 +91,9 @@ export function CollectionsHubPage() {
   const headingId = useId();
   const tabBaseId = useId();
   const tabPanelId = useId();
-  const searchId = useId();
-  const createKindLabelId = useId();
-  const createKindErrId = useId();
-  const createTitleId = useId();
-  const createTitleErrId = useId();
-  const createDescId = useId();
-  const createDescErrId = useId();
   const createVisLabelId = useId();
   const createVisErrId = useId();
+  const createCompLabelId = useId();
 
   useDocumentTitle(t("collections:meta.hub_title"));
 
@@ -105,10 +104,9 @@ export function CollectionsHubPage() {
   const effectiveFilters: CollectionFilterState = useMemo(
     () => ({
       scope: activeScope,
-      kind: parsedFilters.kind,
       q: parsedFilters.q,
     }),
-    [activeScope, parsedFilters.kind, parsedFilters.q],
+    [activeScope, parsedFilters.q],
   );
 
   const updateFilters = useCallback(
@@ -155,52 +153,42 @@ export function CollectionsHubPage() {
   const activeFilterCount = countActiveCollectionFilters(effectiveFilters);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [newKind, setNewKind] = useState<CollectionKind>("deck");
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
+  const [newIncludeComponents, setNewIncludeComponents] = useState<IncludeComponentsMode>("none");
+  const [newSkipEarlier, setNewSkipEarlier] = useState(true);
+  const [allowOverlays, setAllowOverlays] = useState(true);
+  const [allowReadings, setAllowReadings] = useState(true);
+  const [allowMeanings, setAllowMeanings] = useState(true);
+  const [allowMnemonics, setAllowMnemonics] = useState(true);
 
   const allowPublish = canPublishCollections(user);
 
   const createMutation = useMutation({
     mutationFn: () =>
       apiClient.collections.create({
-        kind: newKind,
         title: newTitle.trim(),
         description: newDescription.trim() || undefined,
         visibility: allowPublish ? newVisibility : "private",
+        settings: {
+          defaultIncludeComponents: newIncludeComponents,
+          defaultSkipEarlierItems: newSkipEarlier,
+          learnerOverlayPolicy: {
+            allowOverlays,
+            allowReadings,
+            allowMeanings,
+            allowMnemonics,
+          },
+        },
       }),
     onSuccess: async (created) => {
       setCreateOpen(false);
-      setNewTitle("");
-      setNewDescription("");
-      setNewKind("deck");
-      setNewVisibility("private");
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
       toast.show(created.title, "success");
-      void navigate(`/collections/${encodeURIComponent(created.id)}/edit`);
+      void navigate(`/decks/${encodeURIComponent(created.id)}/edit`);
     },
   });
-
-  const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | CollectionKind>[]>(
-    () => [
-      { value: "", label: t("collections:hub.filters.kind_all") },
-      ...COLLECTION_KINDS.map((kind) => ({
-        value: kind,
-        label: t(`collections:hub.filters.kind_${kind}`),
-      })),
-    ],
-    [t],
-  );
-
-  const kindOptions = useMemo<readonly SegmentedControlOption<CollectionKind>[]>(
-    () =>
-      COLLECTION_KINDS.map((kind) => ({
-        value: kind,
-        label: t(`collections:kind.${kind}`),
-      })),
-    [t],
-  );
 
   const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(
     () => [
@@ -210,17 +198,30 @@ export function CollectionsHubPage() {
     [t],
   );
 
-  const hasCreateKindErr = hasCollectionFieldError(createMutation.error, "kind");
-  const hasCreateTitleErr = hasCollectionFieldError(createMutation.error, "title");
-  const hasCreateDescErr = hasCollectionFieldError(createMutation.error, "description");
+  const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
+    () =>
+      INCLUDE_COMPONENTS_MODES.map((mode) => ({
+        value: mode,
+        label: t(`collections:add_dialog.include_${mode}`),
+      })),
+    [t],
+  );
+
+  const titleError = getCollectionFieldErrorText(createMutation.error, "title", t);
+  const descError = getCollectionFieldErrorText(createMutation.error, "description", t);
   const hasCreateVisErr = hasCollectionFieldError(createMutation.error, "visibility");
 
   const handleOpenCreate = () => {
     createMutation.reset();
-    setNewKind("deck");
     setNewTitle("");
     setNewDescription("");
     setNewVisibility("private");
+    setNewIncludeComponents("none");
+    setNewSkipEarlier(true);
+    setAllowOverlays(true);
+    setAllowReadings(true);
+    setAllowMeanings(true);
+    setAllowMnemonics(true);
     setCreateOpen(true);
   };
 
@@ -285,15 +286,6 @@ export function CollectionsHubPage() {
         items={tabItems}
         value={activeScope}
         onChange={(scope) => updateFilters({ ...effectiveFilters, scope })}
-        endSlot={
-          <SegmentedControl
-            mode="toggle"
-            ariaLabel={t("collections:hub.filters.kind_label")}
-            value={effectiveFilters.kind ?? ""}
-            options={kindFilterOptions}
-            onChange={(val) => updateFilters({ ...effectiveFilters, kind: val || undefined })}
-          />
-        }
       />
 
       <div
@@ -303,34 +295,21 @@ export function CollectionsHubPage() {
         className="collections-tabpanel"
       >
         <div className="collections-toolbar">
-          <search className="collections-search-field">
-            <label className="collection-field-label" htmlFor={searchId}>
-              {t("collections:hub.filters.search_label")}
-            </label>
-            <div className="collections-search-wrap">
-              <input
-                id={searchId}
-                type="search"
-                className="field-control collections-search-input"
-                placeholder={t("collections:hub.filters.search_placeholder")}
-                autoComplete="off"
-                value={search.inputValue}
-                onChange={(event) => search.handleChange(event.target.value)}
-                onCompositionStart={search.handleCompositionStart}
-                onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
-              />
-              {search.inputValue.length > 0 && (
-                <button
-                  type="button"
-                  className="collections-search-clear"
-                  aria-label={t("common:spotlight.clear_search")}
-                  onClick={search.clear}
-                >
-                  <Icon name="close" className="icon-sm" />
-                </button>
-              )}
-            </div>
-          </search>
+          <FormField as="search" className="collections-search-field">
+            <FormField.Label>{t("collections:hub.filters.search_label")}</FormField.Label>
+            <FormField.Input
+              type="search"
+              startIcon="search"
+              placeholder={t("collections:hub.filters.search_placeholder")}
+              autoComplete="off"
+              value={search.inputValue}
+              onChange={(event) => search.handleChange(event.target.value)}
+              onClear={search.clear}
+              clearLabel={t("common:spotlight.clear_search")}
+              onCompositionStart={search.handleCompositionStart}
+              onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
+            />
+          </FormField>
 
           <button
             type="button"
@@ -400,18 +379,18 @@ export function CollectionsHubPage() {
                 <li key={col.id} className="collection-card-row">
                   <Link
                     className="collection-card-link"
-                    to={`/collections/${encodeURIComponent(col.id)}`}
+                    to={`/decks/${encodeURIComponent(col.id)}`}
                   >
                     <div className="collection-card-top">
                       <span className="collection-card-title">{col.title}</span>
                       <span className="collection-card-badges">
-                        <span className="chip">{t(`collections:kind.${col.kind}`)}</span>
                         <span className="badge">
                           {t(`collections:visibility.${col.visibility}`)}
                         </span>
                         {col.isSubscribed && (
-                          <span className="chip chip-phonetic">
-                            {t("collections:actions.subscribed")}
+                          <span className="chip">
+                            <Icon name="bookmark-shiori" className="icon-sm" />
+                            <span>{t("collections:actions.subscribed")}</span>
                           </span>
                         )}
                       </span>
@@ -432,8 +411,8 @@ export function CollectionsHubPage() {
                       </span>
 
                       <span className="collection-tabular-meta">
-                        {col.kind === "course"
-                          ? `${t("collections:counts.units", { count: col.unitCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
+                        {col.childCount > 0
+                          ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
                           : t("collections:counts.items", { count: col.itemCount })}
                       </span>
 
@@ -481,105 +460,138 @@ export function CollectionsHubPage() {
       >
         <form onSubmit={handleCreateSubmit}>
           <ModalDialog.Body className="collection-dialog-form">
-            <div className="collection-field">
-              <span id={createKindLabelId} className="collection-field-label">
-                {t("collections:form.kind_label")}
-              </span>
-              <SegmentedControl
-                mode="radio"
-                ariaLabelledBy={createKindLabelId}
-                value={newKind}
-                options={kindOptions}
-                invalid={hasCreateKindErr}
-                describedBy={hasCreateKindErr ? createKindErrId : undefined}
-                disabled={createMutation.isPending}
-                onChange={setNewKind}
-              />
-              <p className="loading-indicator">{t(`collections:form.kind_${newKind}_help`)}</p>
-              <CollectionFieldError
-                id={createKindErrId}
-                error={createMutation.error}
-                field="kind"
-              />
-            </div>
-
-            <div className="collection-field">
-              <label className="collection-field-label" htmlFor={createTitleId}>
-                {t("collections:form.title_label")}
-              </label>
-              <input
-                id={createTitleId}
+            <FormField error={titleError} disabled={createMutation.isPending}>
+              <FormField.Label>{t("collections:form.title_label")}</FormField.Label>
+              <FormField.Input
                 type="text"
-                className="field-control"
                 maxLength={COLLECTION_LIMITS.maxTitle}
                 placeholder={t("collections:form.title_placeholder")}
                 required
-                disabled={createMutation.isPending}
-                aria-invalid={hasCreateTitleErr || undefined}
-                aria-describedby={hasCreateTitleErr ? createTitleErrId : undefined}
                 value={newTitle}
                 onChange={(event) => setNewTitle(event.target.value)}
+                onClear={() => setNewTitle("")}
               />
-              <CollectionFieldError
-                id={createTitleErrId}
-                error={createMutation.error}
-                field="title"
-              />
-            </div>
+              <FormField.Error />
+            </FormField>
 
-            <div className="collection-field">
-              <label className="collection-field-label" htmlFor={createDescId}>
-                {t("collections:form.description_label")}
-              </label>
-              <textarea
-                id={createDescId}
-                className="field-control collection-textarea"
+            <FormField error={descError} disabled={createMutation.isPending}>
+              <FormField.Label>{t("collections:form.description_label")}</FormField.Label>
+              <FormField.Textarea
+                className="collection-textarea"
                 maxLength={COLLECTION_LIMITS.maxDescription}
                 placeholder={t("collections:form.description_placeholder")}
-                disabled={createMutation.isPending}
-                aria-invalid={hasCreateDescErr || undefined}
-                aria-describedby={hasCreateDescErr ? createDescErrId : undefined}
                 value={newDescription}
                 onChange={(event) => setNewDescription(event.target.value)}
+                onClear={() => setNewDescription("")}
               />
-              <CollectionFieldError
-                id={createDescErrId}
-                error={createMutation.error}
-                field="description"
-              />
-            </div>
+              <FormField.Error />
+            </FormField>
 
-            {allowPublish && (
-              <div className="collection-field">
-                <span id={createVisLabelId} className="collection-field-label">
-                  {t("collections:form.visibility_label")}
-                </span>
-                <SegmentedControl
-                  mode="radio"
-                  ariaLabelledBy={createVisLabelId}
-                  value={newVisibility}
-                  options={visibilityOptions}
-                  invalid={hasCreateVisErr}
-                  describedBy={hasCreateVisErr ? createVisErrId : undefined}
-                  disabled={createMutation.isPending}
-                  onChange={setNewVisibility}
-                />
-                <CollectionFieldError
-                  id={createVisErrId}
-                  error={createMutation.error}
-                  field="visibility"
-                />
+            <details className="collections-details">
+              <summary className="collections-details-summary">
+                <Icon name="sliders" className="icon-sm" />
+                <span>{t("collections:form.more_options")}</span>
+              </summary>
+              <div className="collections-details-body">
+                {allowPublish && (
+                  <div className="momiji-field">
+                    <span id={createVisLabelId} className="field-label">
+                      {t("collections:form.visibility_label")}
+                    </span>
+                    <SegmentedControl
+                      mode="radio"
+                      ariaLabelledBy={createVisLabelId}
+                      value={newVisibility}
+                      options={visibilityOptions}
+                      invalid={hasCreateVisErr}
+                      describedBy={hasCreateVisErr ? createVisErrId : undefined}
+                      disabled={createMutation.isPending}
+                      onChange={setNewVisibility}
+                    />
+                    <CollectionFieldError
+                      id={createVisErrId}
+                      error={createMutation.error}
+                      field="visibility"
+                    />
+                  </div>
+                )}
+
+                <div className="momiji-field">
+                  <span id={createCompLabelId} className="field-label">
+                    {t("collections:settings.default_components_label")}
+                  </span>
+                  <SegmentedControl
+                    mode="radio"
+                    ariaLabelledBy={createCompLabelId}
+                    value={newIncludeComponents}
+                    options={includeCompOptions}
+                    disabled={createMutation.isPending}
+                    onChange={setNewIncludeComponents}
+                  />
+                </div>
+
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={newSkipEarlier}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => setNewSkipEarlier(event.target.checked)}
+                  />
+                  <span>{t("collections:settings.default_skip_earlier_label")}</span>
+                </label>
+
+                <div className="collection-settings-group">
+                  <h3 className="collection-settings-group-title">
+                    {t("collections:settings.learner_policy_heading")}
+                  </h3>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={allowOverlays}
+                      disabled={createMutation.isPending}
+                      onChange={(event) => setAllowOverlays(event.target.checked)}
+                    />
+                    <span>{t("collections:settings.allow_overlays_label")}</span>
+                  </label>
+                  <div className="collection-policy-checks">
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={allowReadings}
+                        disabled={createMutation.isPending || !allowOverlays}
+                        onChange={(event) => setAllowReadings(event.target.checked)}
+                      />
+                      <span>{t("collections:settings.allow_readings_label")}</span>
+                    </label>
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={allowMeanings}
+                        disabled={createMutation.isPending || !allowOverlays}
+                        onChange={(event) => setAllowMeanings(event.target.checked)}
+                      />
+                      <span>{t("collections:settings.allow_meanings_label")}</span>
+                    </label>
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={allowMnemonics}
+                        disabled={createMutation.isPending || !allowOverlays}
+                        onChange={(event) => setAllowMnemonics(event.target.checked)}
+                      />
+                      <span>{t("collections:settings.allow_mnemonics_label")}</span>
+                    </label>
+                  </div>
+                </div>
               </div>
-            )}
+            </details>
 
             {createMutation.isError && (
               <OverlayErrorBanner
                 error={createMutation.error}
                 namespace="collections"
                 highlightedFields={
-                  allowPublish
-                    ? ["kind", "title", "description", "visibility"]
-                    : ["kind", "title", "description"]
+                  allowPublish ? ["title", "description", "visibility"] : ["title", "description"]
                 }
               />
             )}

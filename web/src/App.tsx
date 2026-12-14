@@ -105,9 +105,9 @@ function AppContent() {
 
             <Route element={<RequireAuth />}>
               <Route path="/bookmarks" element={<BookmarksPage />} />
-              <Route path="/collections" element={<CollectionsHubPage />} />
-              <Route path="/collections/:collectionId" element={<CollectionViewPage />} />
-              <Route path="/collections/:collectionId/edit" element={<CollectionEditPage />} />
+              <Route path="/decks" element={<CollectionsHubPage />} />
+              <Route path="/decks/:collectionId" element={<CollectionViewPage />} />
+              <Route path="/decks/:collectionId/edit" element={<CollectionEditPage />} />
             </Route>
 
             <Route path="/settings" element={<RequireAuth />}>

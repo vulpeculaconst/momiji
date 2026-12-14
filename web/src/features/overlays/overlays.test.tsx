@@ -220,10 +220,14 @@ describe("Overlays & Bookmarks UI", () => {
         bookmarked: true,
         meaningMnemonic: "Tree with blossoms",
         readingMnemonic: "",
-        personalNote: "",
+        note: "",
         synonyms: ["sakura"],
         tags: ["seminar-week-4", "spring-vocab"],
-        hiddenReadings: [],
+        readingSelectionMode: "all_except_hidden" as const,
+        readingRules: [],
+        customReadings: [],
+        meaningSelectionMode: "all_except_hidden" as const,
+        meaningRules: [],
         createdAt: "2026-12-13T08:00:00Z",
         updatedAt: "2026-12-13T09:00:00Z",
       },
@@ -240,10 +244,14 @@ describe("Overlays & Bookmarks UI", () => {
         bookmarked: true,
         meaningMnemonic: "Four branches of a tree.",
         readingMnemonic: "",
-        personalNote: "Keep in study archive",
+        note: "Keep in study archive",
         synonyms: [] as string[],
         tags: [] as string[],
-        hiddenReadings: [],
+        readingSelectionMode: "all_except_hidden" as const,
+        readingRules: [],
+        customReadings: [],
+        meaningSelectionMode: "all_except_hidden" as const,
+        meaningRules: [],
         createdAt: "2026-12-13T08:00:00Z",
         updatedAt: "2026-12-13T09:30:00Z",
       },
@@ -295,10 +303,14 @@ describe("Overlays & Bookmarks UI", () => {
             bookmarked: radEntry?.bookmarked ?? false,
             meaningMnemonic: radEntry?.meaningMnemonic ?? "",
             readingMnemonic: "",
-            personalNote: radEntry?.personalNote ?? "",
+            note: radEntry?.note ?? "",
             synonyms: [],
             tags: [],
-            hiddenReadings: [],
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
             createdAt: radEntry?.createdAt ?? null,
             updatedAt: radEntry?.updatedAt ?? null,
           });
@@ -480,10 +492,14 @@ describe("Overlays & Bookmarks UI", () => {
       bookmarked: true,
       meaningMnemonic: "My tree memory",
       readingMnemonic: "Oh sakura",
-      personalNote: "Spring study",
+      note: "Spring study",
       synonyms: ["sakura"],
       tags: ["spring"],
-      hiddenReadings: [{ type: "nanori", reading: "さ", okurigana: "" }],
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [{ readingType: "nanori", reading: "さ", okurigana: "" }],
+      customReadings: [],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [],
       createdAt: "2026-12-13T08:00:00Z",
       updatedAt: "2026-12-13T09:00:00Z",
     };
@@ -561,7 +577,8 @@ describe("Overlays & Bookmarks UI", () => {
     expect(screen.getAllByText("(primary)")[0]).toHaveClass("visually-hidden");
 
     // 1. WaniKani-style inline Custom Synonyms under h1 (direct add/remove, IME-safe, Escape/error, no Backspace delete)
-    expect(screen.getByText("sakura")).toBeInTheDocument();
+    const synonymsRegion = container.querySelector(".overlay-synonyms-region") as HTMLElement;
+    expect(within(synonymsRegion).getByText("sakura")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit custom synonyms" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add synonym" }));
@@ -571,11 +588,10 @@ describe("Overlays & Bookmarks UI", () => {
 
     // Empty Backspace does NOT delete existing synonym pills.
     fireEvent.keyDown(synInput, { key: "Backspace" });
-    expect(screen.getByText("sakura")).toBeInTheDocument();
+    expect(within(synonymsRegion).getByText("sakura")).toBeInTheDocument();
     expect(patchCalls).toHaveLength(0);
 
     // Duplicate validation shows compact inline alert without PATCHing.
-    const synonymsRegion = container.querySelector(".overlay-synonyms-region") as HTMLElement;
     fireEvent.change(synInput, { target: { value: "sakura" } });
     fireEvent.keyDown(synInput, { key: "Enter" });
     expect(within(synonymsRegion).getByRole("alert")).toHaveTextContent("Already added.");
@@ -647,7 +663,10 @@ describe("Overlays & Bookmarks UI", () => {
     const unhideBtn = screen.getByRole("button", { name: "Show reading さ" });
     fireEvent.click(unhideBtn);
     await waitFor(() => {
-      expect(patchCalls[2]).toEqual({ hiddenReadings: [] });
+      expect(patchCalls[2]).toEqual({
+        readingSelectionMode: "all_except_hidden",
+        readingRules: [],
+      });
     });
     fireEvent.click(doneManagingBtn);
     expect(within(readingsHeader).getByRole("button", { name: "Manage readings" })).toHaveFocus();
@@ -677,7 +696,7 @@ describe("Overlays & Bookmarks UI", () => {
     await waitFor(() => {
       expect(patchCalls[3]).toEqual({
         meaningMnemonic: "Updated tree memory",
-        personalNote: "Spring study",
+        note: "Spring study",
         tags: ["spring"],
         readingMnemonic: "Oh sakura",
       });
@@ -716,7 +735,7 @@ describe("Overlays & Bookmarks UI", () => {
     await waitFor(() => {
       expect(patchCalls[4]).toEqual({
         meaningMnemonic: "",
-        personalNote: "",
+        note: "",
         tags: [],
         readingMnemonic: "",
       });
@@ -762,10 +781,14 @@ describe("Overlays & Bookmarks UI", () => {
             bookmarked: false,
             meaningMnemonic: "",
             readingMnemonic: "",
-            personalNote: "",
+            note: "",
             synonyms: [],
             tags: [],
-            hiddenReadings: [],
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
             createdAt: null,
             updatedAt: null,
           });
@@ -780,7 +803,7 @@ describe("Overlays & Bookmarks UI", () => {
     await renderWithAuth("/lexicon/radicals/rad_ki");
     expect(await screen.findByRole("heading", { name: "Tree" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bookmark Tree" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add to collection" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to deck" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Manage readings" })).not.toBeInTheDocument();
 
     const notesSection = screen
@@ -823,7 +846,7 @@ describe("Overlays & Bookmarks UI", () => {
     await renderWithAuth("/lexicon/kanji/k_sakura");
     expect(await screen.findByRole("heading", { name: "cherry blossom" })).toBeInTheDocument();
     expect(requestedUrls.some((u) => u.includes("/api/v1/me/overlays"))).toBe(false);
-    expect(screen.queryByRole("button", { name: "Add to collection" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to deck" })).not.toBeInTheDocument();
 
     cleanup();
     requestedUrls.length = 0;
@@ -860,8 +883,32 @@ describe("Overlays & Bookmarks UI", () => {
         if (url.endsWith("/api/v1/me/overlays/lookup")) {
           return jsonResponse({
             items: [
-              { entryId: "k_sakura", bookmarked: true, hasNotes: false, hiddenReadingCount: 0 },
-              { entryId: "k_mizu", bookmarked: false, hasNotes: true, hiddenReadingCount: 0 },
+              {
+                entryId: "k_sakura",
+                bookmarked: true,
+                hasMnemonic: false,
+                hasNote: false,
+                readingSelectionMode: "all_except_hidden",
+                readingRuleCount: 0,
+                customReadingCount: 0,
+                meaningSelectionMode: "all_except_hidden",
+                meaningRuleCount: 0,
+                synonymCount: 0,
+                tags: [],
+              },
+              {
+                entryId: "k_mizu",
+                bookmarked: false,
+                hasMnemonic: false,
+                hasNote: true,
+                readingSelectionMode: "all_except_hidden",
+                readingRuleCount: 0,
+                customReadingCount: 0,
+                meaningSelectionMode: "all_except_hidden",
+                meaningRuleCount: 0,
+                synonymCount: 0,
+                tags: [],
+              },
             ],
           });
         }
@@ -929,8 +976,15 @@ describe("Overlays & Bookmarks UI", () => {
             items: body.entryIds.map((entryId) => ({
               entryId,
               bookmarked: entryId === "k_120",
-              hasNotes: false,
-              hiddenReadingCount: 0,
+              hasMnemonic: false,
+              hasNote: false,
+              readingSelectionMode: "all_except_hidden",
+              readingRuleCount: 0,
+              customReadingCount: 0,
+              meaningSelectionMode: "all_except_hidden",
+              meaningRuleCount: 0,
+              synonymCount: 0,
+              tags: [],
             })),
           });
         }
@@ -945,10 +999,14 @@ describe("Overlays & Bookmarks UI", () => {
             bookmarked: false,
             meaningMnemonic: "Saved mnemonic",
             readingMnemonic: "",
-            personalNote: "",
+            note: "",
             synonyms: [],
             tags: [],
-            hiddenReadings: [],
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
             createdAt: "2026-12-13T08:00:00Z",
             updatedAt: "2026-12-13T09:00:00Z",
           });
@@ -982,5 +1040,109 @@ describe("Overlays & Bookmarks UI", () => {
     const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear all notes" }));
     expect(await within(confirmDialog).findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("opens the Customize modal with EntryOverlayEditor mode='personal' and saves reading/meaning rules + custom reading + note", async () => {
+    let overlayState: OverlayDTO = {
+      exists: false,
+      entryId: "k_sakura",
+      entryKind: "kanji",
+      bookmarked: false,
+      meaningMnemonic: "",
+      readingMnemonic: "",
+      note: "",
+      synonyms: [],
+      tags: [],
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [],
+      customReadings: [],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [],
+      createdAt: null,
+      updatedAt: null,
+    };
+    const patchCalls: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji/k_sakura")) {
+          return jsonResponse(SAMPLE_KANJI_SAKURA);
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [] });
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "GET") {
+          return jsonResponse(overlayState);
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as Record<string, unknown>;
+          patchCalls.push(body);
+          overlayState = {
+            ...overlayState,
+            ...(body as Partial<OverlayDTO>),
+            exists: true,
+          };
+          return jsonResponse(overlayState);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderWithAuth("/lexicon/kanji/k_sakura");
+    const notesHeading = await screen.findByRole("heading", { name: "Personal study notes" });
+    const notesSection = notesHeading.closest("section") as HTMLElement;
+
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Customize" }));
+    const modal = await screen.findByRole("dialog", { name: "Customize cherry blossom" });
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Add custom reading" }));
+    fireEvent.change(within(modal).getByLabelText("Dot-notation reading"), {
+      target: { value: "はな.びら" },
+    });
+    fireEvent.click(within(modal).getByRole("button", { name: "Add reading" }));
+
+    fireEvent.change(within(modal).getByLabelText("Study note"), {
+      target: { value: "Focus on sakura compound" },
+    });
+    fireEvent.click(within(modal).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(patchCalls).toHaveLength(1);
+    });
+    expect(patchCalls[0]).toMatchObject({
+      note: "Focus on sakura compound",
+      customReadings: [
+        expect.objectContaining({
+          readingType: "kun",
+          reading: "はな",
+          okurigana: "びら",
+        }),
+      ],
+    });
   });
 });

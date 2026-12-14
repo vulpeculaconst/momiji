@@ -1,51 +1,53 @@
 import "./collections.css";
 import {
   ApiError,
+  type ChildCollectionSummaryDTO,
   type CollectionDetailDTO,
   type CollectionItemDTO,
-  type CollectionVisibility,
-  type CourseUnitSummaryDTO,
-  type IncludeComponentsMode,
-  type OverlayEntryKind,
 } from "@momiji/core/api";
-import {
-  type AddItemsOutcomeSummary,
-  COLLECTION_LIMITS,
-  collectionKeys,
-  formatAddItemsOutcome,
-  INCLUDE_COMPONENTS_MODES,
-  moveIdByOffset,
-  reorderIdsByIndex,
-} from "@momiji/core/collections";
-import { splitKanjiMeanings } from "@momiji/core/lexicon";
+import { collectionKeys, moveIdByOffset, reorderIdsByIndex } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   ConfirmDialog,
+  EntryRow,
+  getTabId,
   Icon,
   ReorderControls,
-  SegmentedControl,
-  type SegmentedControlOption,
-  ThemedSelect,
-  type ThemedSelectOption,
+  SortableList,
+  type TabItem,
+  Tabs,
+  useToast,
 } from "../../ui";
 import { useAuth } from "../auth";
+import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
-import { canPublishCollections, useCollectionsLocale, useDocumentTitle } from "./shared";
+import {
+  CollectionItemOverlayModal,
+  CreateChildDeckDialog,
+  MoveItemDialog,
+} from "./CollectionEditModals";
+import { CollectionSettingsTab } from "./CollectionSettingsTab";
+import { QuickAddBar } from "./QuickAddBar";
+import {
+  canPublishCollections,
+  formatCollectionEntryReadings,
+  formatCollectionOverlayMicroSummary,
+  useCollectionsLocale,
+  useDocumentTitle,
+} from "./shared";
 
 const EDIT_ITEMS_PAGE_SIZE = 200;
+type EditTab = "content" | "settings";
 
 export function CollectionEditPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
   const { user } = useAuth();
   const locale = useCollectionsLocale();
-  const queryClient = useQueryClient();
 
   const detailQuery = useQuery({
     queryKey: collectionKeys.detail(collectionId ?? "", locale),
@@ -76,7 +78,7 @@ export function CollectionEditPage() {
     return (
       <section className="collections-page">
         <div className="collection-breadcrumb">
-          <Link className="collection-back-link" to="/collections">
+          <Link className="collection-back-link" to="/decks">
             <Icon name="arrow-left" className="icon-sm" />
             <span>{t("collections:actions.back_to_collections")}</span>
           </Link>
@@ -84,7 +86,7 @@ export function CollectionEditPage() {
         {isNotFound ? (
           <div className="collections-empty">
             <h1>{t("collections:err.collection.not_found")}</h1>
-            <Link className="btn btn-secondary" to="/collections">
+            <Link className="btn btn-secondary" to="/decks">
               {t("collections:actions.back_to_collections")}
             </Link>
           </div>
@@ -99,25 +101,19 @@ export function CollectionEditPage() {
     return null;
   }
 
-  // Mandatory #46 guardrail: when permissions.canEdit is false, render calm read-only notice and NEVER fire edit mutations.
+  // When permissions.canEdit is false, render calm read-only notice and NEVER fire edit mutations.
   if (!collection.permissions.canEdit) {
     return (
       <section className="collections-page">
         <div className="collection-breadcrumb">
-          <Link
-            className="collection-back-link"
-            to={`/collections/${encodeURIComponent(collection.id)}`}
-          >
+          <Link className="collection-back-link" to={`/decks/${encodeURIComponent(collection.id)}`}>
             <Icon name="arrow-left" className="icon-sm" />
-            <span>{collection.title}</span>
+            <span>{t("collections:actions.back_to_deck", { title: collection.title })}</span>
           </Link>
         </div>
         <div className="collections-empty">
           <h1>{t("common:err.auth.forbidden")}</h1>
-          <Link
-            className="btn btn-secondary"
-            to={`/collections/${encodeURIComponent(collection.id)}`}
-          >
+          <Link className="btn btn-secondary" to={`/decks/${encodeURIComponent(collection.id)}`}>
             {t("collections:actions.done")}
           </Link>
         </div>
@@ -128,142 +124,51 @@ export function CollectionEditPage() {
   return (
     <CollectionEditWorkbench
       collection={collection}
+      currentUserId={user?.id}
       locale={locale}
       allowPublish={canPublishCollections(user)}
-      queryClient={queryClient}
     />
   );
 }
 
 function CollectionEditWorkbench({
   collection,
+  currentUserId,
   locale,
   allowPublish,
-  queryClient,
 }: {
   collection: CollectionDetailDTO;
+  currentUserId?: string;
   locale: ReturnType<typeof useCollectionsLocale>;
   allowPublish: boolean;
-  queryClient: ReturnType<typeof useQueryClient>;
 }) {
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
+  const queryClient = useQueryClient();
+  const toast = useToast();
 
   const headingId = useId();
-  const titleId = useId();
-  const titleErrId = useId();
-  const descId = useId();
-  const descErrId = useId();
-  const visLabelId = useId();
-  const visErrId = useId();
-  const posId = useId();
-  const posLabelId = useId();
-  const posErrId = useId();
-  const newUnitTitleId = useId();
-  const newUnitTitleErrId = useId();
-  const newUnitDescId = useId();
-  const newUnitDescErrId = useId();
-  const pickerSearchId = useId();
-  const pickerCompLabelId = useId();
+  const tabBaseId = useId();
+  const tabPanelId = useId();
 
-  const [title, setTitle] = useState(collection.title);
-  const [description, setDescription] = useState(collection.description);
-  const [visibility, setVisibility] = useState<CollectionVisibility>(collection.visibility);
-  const [position, setPosition] = useState<number>(collection.position ?? 0);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [activeTab, setActiveTab] = useState<EditTab>("content");
+  const [newChildOpen, setNewChildOpen] = useState(false);
+  const [childToDelete, setChildToDelete] = useState<ChildCollectionSummaryDTO | null>(null);
+  const [overlayItem, setOverlayItem] = useState<CollectionItemDTO | null>(null);
+  const [moveItemTarget, setMoveItemTarget] = useState<CollectionItemDTO | null>(null);
 
+  // --- Child Decks Ordering & Delete ---
+  const [childrenDraft, setChildrenDraft] = useState<ChildCollectionSummaryDTO[]>(
+    collection.children,
+  );
   useEffect(() => {
-    setTitle(collection.title);
-    setDescription(collection.description);
-    setVisibility(collection.visibility);
-    setPosition(collection.position ?? 0);
-  }, [collection.description, collection.position, collection.title, collection.visibility]);
+    setChildrenDraft(collection.children);
+  }, [collection.children]);
 
-  const isChildUnit = Boolean(collection.parent);
-  const isDirty =
-    title !== collection.title ||
-    description !== collection.description ||
-    (!isChildUnit &&
-      collection.permissions.canChangeVisibility &&
-      visibility !== collection.visibility) ||
-    (isChildUnit && position !== (collection.position ?? 0));
-
-  const patchMetadataMutation = useMutation({
-    mutationFn: () =>
-      apiClient.collections.patch(collection.id, {
-        ...(title !== collection.title ? { title: title.trim() } : {}),
-        ...(description !== collection.description ? { description } : {}),
-        ...(!isChildUnit &&
-        collection.permissions.canChangeVisibility &&
-        visibility !== collection.visibility
-          ? { visibility }
-          : {}),
-        ...(isChildUnit && position !== (collection.position ?? 0) ? { position } : {}),
-      }),
-    onSuccess: async (updated) => {
-      setSavedNotice(true);
-      queryClient.setQueryData(collectionKeys.detail(collection.id, locale), updated);
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.details() });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-    },
-  });
-
-  const handleMetadataSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!isDirty || !title.trim()) {
-      return;
-    }
-    setSavedNotice(false);
-    patchMetadataMutation.mutate();
-  };
-
-  const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(() => {
-    const opts: SegmentedControlOption<CollectionVisibility>[] = [
-      { value: "private", label: t("collections:visibility.private") },
-    ];
-    if (allowPublish || collection.visibility === "published") {
-      opts.push({ value: "published", label: t("collections:visibility.published") });
-    }
-    return opts;
-  }, [allowPublish, collection.visibility, t]);
-
-  const positionOptions = useMemo<readonly ThemedSelectOption<string>[]>(() => {
-    const count = collection.parent?.unitCount ?? 1;
-    return Array.from({ length: count }, (_, idx) => ({
-      value: String(idx),
-      label: t("collections:course.unit_position", { position: idx + 1 }),
-    }));
-  }, [collection.parent?.unitCount, t]);
-
-  // --- Course Units State & Mutations ---
-  const [unitsDraft, setUnitsDraft] = useState<CourseUnitSummaryDTO[]>(collection.units);
-  const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null);
-  const [newUnitTitle, setNewUnitTitle] = useState("");
-  const [newUnitDesc, setNewUnitDesc] = useState("");
-  const [unitToDelete, setUnitToDelete] = useState<CourseUnitSummaryDTO | null>(null);
-
-  useEffect(() => {
-    setUnitsDraft(collection.units);
-  }, [collection.units]);
-
-  const createUnitMutation = useMutation({
-    mutationFn: () =>
-      apiClient.collections.createUnit(collection.id, {
-        title: newUnitTitle.trim(),
-        description: newUnitDesc.trim() || undefined,
-      }),
-    onSuccess: async () => {
-      setNewUnitTitle("");
-      setNewUnitDesc("");
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-    },
-  });
-
-  const reorderUnitsMutation = useMutation({
-    mutationFn: (unitIds: string[]) =>
-      apiClient.collections.reorderUnits(collection.id, { unitIds }),
+  const reorderChildrenMutation = useMutation({
+    mutationFn: (childIds: string[]) =>
+      apiClient.collections.reorderChildren(collection.id, { childIds }),
     onError: () => {
-      setUnitsDraft(collection.units);
+      setChildrenDraft(collection.children);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
@@ -271,32 +176,34 @@ function CollectionEditWorkbench({
     },
   });
 
-  const deleteUnitMutation = useMutation({
-    mutationFn: (unitId: string) => apiClient.collections.delete(unitId),
+  const deleteChildMutation = useMutation({
+    mutationFn: (childId: string) => apiClient.collections.remove(childId),
     onSuccess: async () => {
-      setUnitToDelete(null);
+      const deletedTitle = childToDelete?.title ?? "";
+      setChildToDelete(null);
+      if (deletedTitle) {
+        toast.show(deletedTitle, "success");
+      }
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
     },
   });
 
-  const commitUnitOrder = (nextIds: string[]) => {
-    const byId = new Map(unitsDraft.map((u) => [u.id, u]));
+  const commitChildOrder = (nextIds: string[]) => {
+    const byId = new Map(childrenDraft.map((c) => [c.id, c]));
     const reordered = nextIds
       .map((id, idx) => {
-        const unit = byId.get(id);
-        return unit ? { ...unit, position: idx } : null;
+        const child = byId.get(id);
+        return child ? { ...child, position: idx } : null;
       })
-      .filter((u): u is CourseUnitSummaryDTO => u !== null);
-    setUnitsDraft(reordered);
-    reorderUnitsMutation.mutate(nextIds);
+      .filter((c): c is ChildCollectionSummaryDTO => c !== null);
+    setChildrenDraft(reordered);
+    reorderChildrenMutation.mutate(nextIds);
   };
 
-  // --- Deck / Unit Items State & Mutations ---
-  const isDeck = collection.kind === "deck";
+  // --- Direct Entries Listing, Reordering, Removal ---
   const itemsQuery = useInfiniteQuery({
     queryKey: collectionKeys.itemList(collection.id, { locale, limit: EDIT_ITEMS_PAGE_SIZE }),
-    enabled: isDeck,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       apiClient.collections.listItems(
@@ -309,7 +216,6 @@ function CollectionEditWorkbench({
 
   useEffect(() => {
     if (
-      isDeck &&
       itemsQuery.hasNextPage &&
       !itemsQuery.isFetchingNextPage &&
       !itemsQuery.isFetchNextPageError &&
@@ -318,7 +224,6 @@ function CollectionEditWorkbench({
       void itemsQuery.fetchNextPage();
     }
   }, [
-    isDeck,
     itemsQuery.hasNextPage,
     itemsQuery.isFetchingNextPage,
     itemsQuery.isFetchNextPageError,
@@ -331,9 +236,6 @@ function CollectionEditWorkbench({
     [itemsQuery.data],
   );
   const [itemsDraft, setItemsDraft] = useState<CollectionItemDTO[]>(serverItems);
-  const [draggingEntryId, setDraggingEntryId] = useState<string | null>(null);
-  const [editingNoteEntryId, setEditingNoteEntryId] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
 
   useEffect(() => {
     setItemsDraft(serverItems);
@@ -350,21 +252,17 @@ function CollectionEditWorkbench({
     },
   });
 
-  const patchItemNoteMutation = useMutation({
-    mutationFn: ({ entryId, note }: { entryId: string; note: string }) =>
-      apiClient.collections.patchItem(collection.id, entryId, { note }, { locale }),
-    onSuccess: async () => {
-      setEditingNoteEntryId(null);
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
-    },
-  });
-
   const removeItemMutation = useMutation({
-    mutationFn: (entryId: string) => apiClient.collections.removeItem(collection.id, entryId),
-    onSuccess: async () => {
+    mutationFn: ({ entryId }: { entryId: string; label: string }) =>
+      apiClient.collections.removeItem(collection.id, entryId),
+    onSuccess: async (_data, vars) => {
+      toast.show(t("collections:items.removed_toast", { entry: vars.label }), "success");
       await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
+      await queryClient.invalidateQueries({
+        queryKey: [...collectionKeys.all, "presence", collection.id],
+      });
     },
   });
 
@@ -380,788 +278,367 @@ function CollectionEditWorkbench({
     reorderItemsMutation.mutate(nextIds);
   };
 
-  // --- Inline Add Entry Picker ---
-  const [pickerKind, setPickerKind] = useState<OverlayEntryKind>("kanji");
-  const [pickerDebouncedQ, setPickerDebouncedQ] = useState<string | undefined>(undefined);
-  const [pickerIncludeComponents, setPickerIncludeComponents] =
-    useState<IncludeComponentsMode>("none");
-  const [pickerSkipEarlier, setPickerSkipEarlier] = useState(true);
-  const [pickerOutcome, setPickerOutcome] = useState<AddItemsOutcomeSummary | null>(null);
-
-  const pickerSearch = useDebouncedSearch(
-    pickerDebouncedQ,
-    useCallback((nextQ) => {
-      setPickerDebouncedQ(nextQ);
-    }, []),
-  );
-
-  const pickerKanjiQuery = useQuery({
-    queryKey: ["collections", "picker", "kanji", locale, pickerDebouncedQ],
-    enabled: isDeck && pickerKind === "kanji",
-    queryFn: ({ signal }) =>
-      apiClient.kanji.list({ q: pickerDebouncedQ, locale, limit: 8 }, { signal }),
-  });
-
-  const pickerRadicalsQuery = useQuery({
-    queryKey: ["collections", "picker", "radicals", locale, pickerDebouncedQ],
-    enabled: isDeck && pickerKind === "radical",
-    queryFn: ({ signal }) =>
-      apiClient.radicals.list({ q: pickerDebouncedQ, locale, limit: 8 }, { signal }),
-  });
-
-  const addEntryMutation = useMutation({
-    mutationFn: (entryId: string) =>
-      apiClient.collections.addItems(
-        collection.id,
-        {
-          entries: [{ entryId }],
-          includeComponents: pickerKind === "kanji" ? pickerIncludeComponents : "none",
-          ...(isChildUnit ? { skipEarlierUnits: pickerSkipEarlier } : {}),
-        },
-        { locale },
-      ),
-    onSuccess: async (result) => {
-      setPickerOutcome(formatAddItemsOutcome(result));
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-    },
-  });
-
-  const pickerKindOptions = useMemo<readonly SegmentedControlOption<OverlayEntryKind>[]>(
-    () => [
-      { value: "kanji", label: t("lexicon:tabs.kanji") },
-      { value: "radical", label: t("lexicon:tabs.radicals") },
-    ],
-    [t],
-  );
-
-  const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
-    () =>
-      INCLUDE_COMPONENTS_MODES.map((mode) => ({
-        value: mode,
-        label: t(`collections:add_dialog.include_${mode}`),
-      })),
-    [t],
-  );
-
-  const hasMetaTitleErr = hasCollectionFieldError(patchMetadataMutation.error, "title");
-  const hasMetaDescErr = hasCollectionFieldError(patchMetadataMutation.error, "description");
-  const hasMetaVisErr = hasCollectionFieldError(patchMetadataMutation.error, "visibility");
-  const hasMetaPosErr = hasCollectionFieldError(patchMetadataMutation.error, "position");
-  const hasUnitTitleErr = hasCollectionFieldError(createUnitMutation.error, "title");
-  const hasUnitDescErr = hasCollectionFieldError(createUnitMutation.error, "description");
-
-  const existingEntrySet = useMemo(
+  const existingEntryIds = useMemo(
     () => new Set(itemsDraft.map((item) => item.entry.id)),
     [itemsDraft],
   );
-
   const allItemsLoaded = !itemsQuery.hasNextPage;
+
+  const tabItems = useMemo<readonly TabItem<EditTab>[]>(
+    () => [
+      { id: "content", label: t("collections:settings.tab_content") },
+      { id: "settings", label: t("collections:settings.tab_settings") },
+    ],
+    [t],
+  );
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
       <nav
         className="collection-breadcrumb"
-        aria-label={t("collections:actions.back_to_collections")}
+        aria-label={t("collections:actions.back_to_deck", { title: collection.title })}
       >
-        {collection.parent ? (
-          <Link
-            className="collection-back-link"
-            to={`/collections/${encodeURIComponent(collection.parent.id)}/edit`}
-          >
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>
-              {t("collections:actions.back_to_course", { title: collection.parent.title })}
+        <Link className="collection-back-link" to={`/decks/${encodeURIComponent(collection.id)}`}>
+          <Icon name="arrow-left" className="icon-sm" />
+          <span>{t("collections:actions.back_to_deck", { title: collection.title })}</span>
+        </Link>
+        {collection.ancestors.map((anc) => (
+          <Fragment key={anc.id}>
+            <span className="collection-breadcrumb-sep" aria-hidden="true">
+              /
             </span>
-          </Link>
-        ) : (
-          <Link
-            className="collection-back-link"
-            to={`/collections/${encodeURIComponent(collection.id)}`}
-          >
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>{t("collections:actions.back_to_collections")}</span>
-          </Link>
-        )}
+            <Link
+              className="collection-breadcrumb-link"
+              to={`/decks/${encodeURIComponent(anc.id)}/edit`}
+            >
+              {anc.title}
+            </Link>
+          </Fragment>
+        ))}
       </nav>
 
       <header className="collections-head">
         <div className="collections-head-copy">
-          <span className="eyebrow">{t(`collections:kind.${collection.kind}`)}</span>
           <h1 id={headingId}>{collection.title}</h1>
         </div>
         <div className="collections-head-actions">
-          <Link
-            className="btn btn-secondary"
-            to={`/collections/${encodeURIComponent(collection.id)}`}
-          >
+          <Link className="btn btn-secondary" to={`/decks/${encodeURIComponent(collection.id)}`}>
             {t("collections:actions.done")}
           </Link>
         </div>
       </header>
 
-      <section className="collection-section">
-        <h2>{t("collections:form.edit_metadata_heading")}</h2>
-        <form className="collection-form-grid" onSubmit={handleMetadataSubmit}>
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={titleId}>
-              {t("collections:form.title_label")}
-            </label>
-            <input
-              id={titleId}
-              type="text"
-              className="field-control"
-              maxLength={COLLECTION_LIMITS.maxTitle}
-              required
-              disabled={patchMetadataMutation.isPending}
-              aria-invalid={hasMetaTitleErr || undefined}
-              aria-describedby={hasMetaTitleErr ? titleErrId : undefined}
-              value={title}
-              onChange={(event) => {
-                setSavedNotice(false);
-                setTitle(event.target.value);
-              }}
-            />
-            <CollectionFieldError
-              id={titleErrId}
-              error={patchMetadataMutation.error}
-              field="title"
-            />
-          </div>
+      <Tabs
+        idBase={tabBaseId}
+        panelId={tabPanelId}
+        ariaLabel={collection.title}
+        bordered
+        items={tabItems}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
 
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={descId}>
-              {t("collections:form.description_label")}
-            </label>
-            <textarea
-              id={descId}
-              className="field-control collection-textarea"
-              maxLength={COLLECTION_LIMITS.maxDescription}
-              disabled={patchMetadataMutation.isPending}
-              aria-invalid={hasMetaDescErr || undefined}
-              aria-describedby={hasMetaDescErr ? descErrId : undefined}
-              value={description}
-              onChange={(event) => {
-                setSavedNotice(false);
-                setDescription(event.target.value);
-              }}
-            />
-            <CollectionFieldError
-              id={descErrId}
-              error={patchMetadataMutation.error}
-              field="description"
-            />
-          </div>
-
-          {!isChildUnit && collection.permissions.canChangeVisibility && (
-            <div className="collection-field">
-              <span id={visLabelId} className="collection-field-label">
-                {t("collections:form.visibility_label")}
-              </span>
-              <SegmentedControl
-                mode="radio"
-                ariaLabelledBy={visLabelId}
-                value={visibility}
-                options={visibilityOptions}
-                invalid={hasMetaVisErr}
-                describedBy={hasMetaVisErr ? visErrId : undefined}
-                disabled={patchMetadataMutation.isPending}
-                onChange={(val) => {
-                  setSavedNotice(false);
-                  setVisibility(val);
-                }}
+      <div
+        id={tabPanelId}
+        role="tabpanel"
+        aria-labelledby={getTabId(tabBaseId, activeTab)}
+        className="collections-tabpanel"
+      >
+        {activeTab === "content" ? (
+          <>
+            <section className="collection-section">
+              <QuickAddBar
+                collection={collection}
+                currentUserId={currentUserId}
+                existingEntryIds={existingEntryIds}
+                onOpenNewDeckDialog={() => setNewChildOpen(true)}
               />
-              <CollectionFieldError
-                id={visErrId}
-                error={patchMetadataMutation.error}
-                field="visibility"
-              />
-            </div>
-          )}
+            </section>
 
-          {isChildUnit && (
-            <div className="collection-field">
-              <label id={posLabelId} className="collection-field-label" htmlFor={posId}>
-                {t("collections:course.units_heading")}
-              </label>
-              <ThemedSelect
-                id={posId}
-                labelId={posLabelId}
-                value={String(position)}
-                options={positionOptions}
-                invalid={hasMetaPosErr}
-                describedBy={hasMetaPosErr ? posErrId : undefined}
-                disabled={patchMetadataMutation.isPending}
-                onChange={(val) => {
-                  setSavedNotice(false);
-                  setPosition(Number.parseInt(val, 10));
-                }}
-              />
-              <CollectionFieldError
-                id={posErrId}
-                error={patchMetadataMutation.error}
-                field="position"
-              />
-            </div>
-          )}
-
-          {patchMetadataMutation.isError && (
-            <OverlayErrorBanner
-              error={patchMetadataMutation.error}
-              namespace="collections"
-              highlightedFields={
-                isChildUnit
-                  ? ["title", "description", "position"]
-                  : ["title", "description", "visibility"]
-              }
-            />
-          )}
-
-          <div className="collection-save-row">
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={!isDirty || !title.trim() || patchMetadataMutation.isPending}
-              aria-busy={patchMetadataMutation.isPending || undefined}
-            >
-              {t("collections:actions.save")}
-            </button>
-            {savedNotice && !isDirty && (
-              <span className="collection-saved-status" role="status">
-                <Icon name="check" className="icon-sm" />
-                <span>{t("collections:actions.saved")}</span>
-              </span>
-            )}
-          </div>
-        </form>
-      </section>
-
-      {collection.kind === "course" ? (
-        <section className="collection-section">
-          <h2>{t("collections:course.units_heading")}</h2>
-
-          {reorderUnitsMutation.isError && (
-            <OverlayErrorBanner error={reorderUnitsMutation.error} namespace="collections" />
-          )}
-
-          {unitsDraft.length === 0 ? (
-            <div className="collections-empty">
-              <h3>{t("collections:course.empty_units_title")}</h3>
-              <p className="prose">{t("collections:course.empty_units_body")}</p>
-            </div>
-          ) : (
-            <ul
-              className="collection-unit-list"
-              aria-label={t("collections:course.reorder_units_label")}
-            >
-              {unitsDraft.map((unit, idx) => {
-                const unitIds = unitsDraft.map((u) => u.id);
-                return (
-                  <li
-                    key={unit.id}
-                    draggable={!reorderUnitsMutation.isPending}
-                    className={
-                      draggingUnitId === unit.id
-                        ? "collection-unit-row collection-dragging-row"
-                        : "collection-unit-row"
-                    }
-                    onDragStart={(event) => {
-                      setDraggingUnitId(unit.id);
-                      event.dataTransfer?.setData("text/plain", unit.id);
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const sourceId =
-                        draggingUnitId ?? event.dataTransfer?.getData("text/plain") ?? "";
-                      setDraggingUnitId(null);
-                      const fromIndex = unitIds.indexOf(sourceId);
-                      if (fromIndex !== -1 && fromIndex !== idx) {
-                        commitUnitOrder(reorderIdsByIndex(unitIds, fromIndex, idx));
-                      }
-                    }}
-                    onDragEnd={() => setDraggingUnitId(null)}
-                  >
-                    <div className="collection-unit-link">
-                      <span className="collection-unit-title-row">
-                        <span className="collection-unit-pos">
-                          {t("collections:course.unit_position", { position: idx + 1 })}
-                        </span>
-                        <span className="collection-unit-title">{unit.title}</span>
-                        <span className="badge collection-tabular-meta">
-                          {t("collections:counts.items", { count: unit.itemCount })}
-                        </span>
-                      </span>
-                      {unit.description?.trim() && (
-                        <span className="collection-card-desc prose">{unit.description}</span>
-                      )}
-                    </div>
-
-                    <div className="collection-item-actions">
-                      <ReorderControls
-                        showDragHandle
-                        index={idx}
-                        total={unitsDraft.length}
-                        itemLabel={unit.title}
-                        dragHandleLabel={t("collections:actions.reorder_item", {
-                          item: unit.title,
-                        })}
-                        disabled={reorderUnitsMutation.isPending}
-                        onMoveUp={() => commitUnitOrder(moveIdByOffset(unitIds, unit.id, -1))}
-                        onMoveDown={() => commitUnitOrder(moveIdByOffset(unitIds, unit.id, 1))}
-                      />
-                      <Link
-                        className="btn btn-secondary"
-                        to={`/collections/${encodeURIComponent(unit.id)}/edit`}
-                      >
-                        <Icon name="pencil" className="icon-sm" />
-                        <span>{t("collections:actions.edit")}</span>
-                      </Link>
-                      <button
-                        type="button"
-                        className="btn btn-danger-ghost"
-                        aria-label={`${t("collections:actions.delete")} ${unit.title}`}
-                        onClick={() => {
-                          deleteUnitMutation.reset();
-                          setUnitToDelete(unit);
-                        }}
-                      >
-                        <Icon name="trash" className="icon-sm" />
-                        <span>{t("collections:actions.delete")}</span>
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <form
-            className="collection-add-unit-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!newUnitTitle.trim()) {
-                return;
-              }
-              createUnitMutation.mutate();
-            }}
-          >
-            <h3>{t("collections:course.new_unit_title")}</h3>
-            <div className="collection-field">
-              <label className="collection-field-label" htmlFor={newUnitTitleId}>
-                {t("collections:course.unit_title_label")}
-              </label>
-              <input
-                id={newUnitTitleId}
-                type="text"
-                className="field-control"
-                maxLength={COLLECTION_LIMITS.maxTitle}
-                placeholder={t("collections:course.unit_title_placeholder")}
-                disabled={createUnitMutation.isPending}
-                aria-invalid={hasUnitTitleErr || undefined}
-                aria-describedby={hasUnitTitleErr ? newUnitTitleErrId : undefined}
-                value={newUnitTitle}
-                onChange={(event) => setNewUnitTitle(event.target.value)}
-              />
-              <CollectionFieldError
-                id={newUnitTitleErrId}
-                error={createUnitMutation.error}
-                field="title"
-              />
-            </div>
-            <div className="collection-field">
-              <label className="collection-field-label" htmlFor={newUnitDescId}>
-                {t("collections:course.unit_description_label")}
-              </label>
-              <input
-                id={newUnitDescId}
-                type="text"
-                className="field-control"
-                maxLength={COLLECTION_LIMITS.maxDescription}
-                disabled={createUnitMutation.isPending}
-                aria-invalid={hasUnitDescErr || undefined}
-                aria-describedby={hasUnitDescErr ? newUnitDescErrId : undefined}
-                value={newUnitDesc}
-                onChange={(event) => setNewUnitDesc(event.target.value)}
-              />
-              <CollectionFieldError
-                id={newUnitDescErrId}
-                error={createUnitMutation.error}
-                field="description"
-              />
-            </div>
-            {createUnitMutation.isError && (
-              <OverlayErrorBanner
-                error={createUnitMutation.error}
-                namespace="collections"
-                highlightedFields={["title", "description"]}
-              />
-            )}
-            <div>
-              <button
-                type="submit"
-                className="btn btn-secondary"
-                disabled={createUnitMutation.isPending || !newUnitTitle.trim()}
-                aria-busy={createUnitMutation.isPending || undefined}
-              >
-                <Icon name="plus" className="icon-sm" />
-                <span>{t("collections:course.add_unit")}</span>
-              </button>
-            </div>
-          </form>
-
-          <ConfirmDialog
-            open={unitToDelete !== null}
-            title={t("collections:course.delete_unit_title")}
-            description={
-              unitToDelete
-                ? t("collections:course.delete_unit_body", { title: unitToDelete.title })
-                : undefined
-            }
-            confirmLabel={t("collections:actions.delete")}
-            cancelLabel={t("collections:actions.cancel")}
-            variant="danger"
-            busy={deleteUnitMutation.isPending}
-            onConfirm={() => {
-              if (unitToDelete) {
-                deleteUnitMutation.mutate(unitToDelete.id);
-              }
-            }}
-            onCancel={() => {
-              deleteUnitMutation.reset();
-              setUnitToDelete(null);
-            }}
-          >
-            {deleteUnitMutation.isError && (
-              <OverlayErrorBanner error={deleteUnitMutation.error} namespace="collections" />
-            )}
-          </ConfirmDialog>
-        </section>
-      ) : (
-        <section className="collection-section">
-          <div className="collection-section-head">
-            <h2>{t("collections:items.heading")}</h2>
-            <span className="collection-tabular-meta">
-              {t("collections:counts.items", { count: itemsDraft.length })}
-            </span>
-          </div>
-
-          <div className="collection-picker-panel">
-            <div className="collection-picker-controls">
-              <SegmentedControl
-                mode="toggle"
-                ariaLabel={t("collections:items.kind_filter_label")}
-                value={pickerKind}
-                options={pickerKindOptions}
-                onChange={(nextKind) => {
-                  setPickerKind(nextKind);
-                  setPickerOutcome(null);
-                }}
-              />
-
-              <search className="collections-search-field">
-                <label className="visually-hidden" htmlFor={pickerSearchId}>
-                  {pickerKind === "kanji"
-                    ? t("lexicon:filters.search_kanji_label")
-                    : t("lexicon:filters.search_radicals_label")}
-                </label>
-                <input
-                  id={pickerSearchId}
-                  type="search"
-                  className="field-control"
-                  placeholder={
-                    pickerKind === "kanji"
-                      ? t("lexicon:filters.search_kanji_placeholder")
-                      : t("lexicon:filters.search_radicals_placeholder")
-                  }
-                  autoComplete="off"
-                  value={pickerSearch.inputValue}
-                  onChange={(event) => pickerSearch.handleChange(event.target.value)}
-                  onCompositionStart={pickerSearch.handleCompositionStart}
-                  onCompositionEnd={(event) =>
-                    pickerSearch.handleCompositionEnd(event.currentTarget.value)
-                  }
-                />
-              </search>
-
-              {pickerKind === "kanji" && (
-                <div className="collection-field">
-                  <span id={pickerCompLabelId} className="collection-field-label">
-                    {t("collections:add_dialog.include_components_label")}
+            {childrenDraft.length > 0 && (
+              <section className="collection-section">
+                <div className="collection-section-head">
+                  <h2>{t("collections:decks_tree.heading")}</h2>
+                  <span className="collection-tabular-meta">
+                    {t("collections:counts.decks", { count: childrenDraft.length })}
                   </span>
-                  <SegmentedControl
-                    mode="radio"
-                    ariaLabelledBy={pickerCompLabelId}
-                    value={pickerIncludeComponents}
-                    options={includeCompOptions}
-                    onChange={setPickerIncludeComponents}
-                  />
                 </div>
-              )}
-            </div>
 
-            {isChildUnit && (
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={pickerSkipEarlier}
-                  onChange={(event) => setPickerSkipEarlier(event.target.checked)}
-                />
-                <span>{t("collections:add_dialog.skip_earlier_units")}</span>
-              </label>
-            )}
+                {reorderChildrenMutation.isError && (
+                  <OverlayErrorBanner
+                    error={reorderChildrenMutation.error}
+                    namespace="collections"
+                  />
+                )}
 
-            {addEntryMutation.isError && (
-              <OverlayErrorBanner error={addEntryMutation.error} namespace="collections" />
-            )}
+                <SortableList
+                  items={childrenDraft}
+                  getItemId={(c) => c.id}
+                  disabled={reorderChildrenMutation.isPending}
+                  ariaLabel={t("collections:decks_tree.reorder_label")}
+                  onReorder={(_activeId, _overId, oldIndex, newIndex) => {
+                    const childIds = childrenDraft.map((c) => c.id);
+                    commitChildOrder(reorderIdsByIndex(childIds, oldIndex, newIndex));
+                  }}
+                  renderItem={(child, ctx) => {
+                    const childIds = childrenDraft.map((c) => c.id);
+                    const countText =
+                      child.childCount > 0
+                        ? `${t("collections:counts.decks", { count: child.childCount })} · ${t("collections:counts.items", { count: child.totalItemCount })}`
+                        : t("collections:counts.items", { count: child.itemCount });
 
-            {pickerOutcome && (
-              <div className="collection-outcome-box" role="status">
-                <p>
-                  {pickerOutcome.componentAddedCount > 0
-                    ? t("collections:outcome.added_with_components", {
-                        count: pickerOutcome.addedCount,
-                        components: pickerOutcome.componentAddedCount,
-                      })
-                    : t("collections:outcome.added", { count: pickerOutcome.addedCount })}
-                </p>
-              </div>
-            )}
-
-            {pickerKind === "kanji" && pickerKanjiQuery.data && (
-              <ul className="collection-picker-results">
-                {pickerKanjiQuery.data.items.map((item) => {
-                  const split = splitKanjiMeanings(item.meanings);
-                  const gloss = (split.primary.length > 0 ? split.primary : split.secondary)
-                    .map((m) => m.text)
-                    .join(", ");
-                  const alreadyInList = existingEntrySet.has(item.id);
-                  return (
-                    <li key={item.id} className="collection-picker-result-row">
-                      <span className="collection-picker-result-info">
-                        <span className="collection-item-glyph" lang="ja">
-                          {item.character}
-                        </span>
-                        <span>{gloss}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={addEntryMutation.isPending || alreadyInList}
-                        onClick={() => addEntryMutation.mutate(item.id)}
-                      >
-                        {alreadyInList
-                          ? t("collections:items.already_in_collection")
-                          : t("collections:actions.add")}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {pickerKind === "radical" && pickerRadicalsQuery.data && (
-              <ul className="collection-picker-results">
-                {pickerRadicalsQuery.data.items.map((item) => {
-                  const alreadyInList = existingEntrySet.has(item.id);
-                  return (
-                    <li key={item.id} className="collection-picker-result-row">
-                      <span className="collection-picker-result-info">
-                        {item.character ? (
-                          <span className="collection-item-glyph" lang="ja">
-                            {item.character}
-                          </span>
-                        ) : (
-                          <span className="collection-item-slug">{item.slug}</span>
-                        )}
-                        <span>{item.name}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={addEntryMutation.isPending || alreadyInList}
-                        onClick={() => addEntryMutation.mutate(item.id)}
-                      >
-                        {alreadyInList
-                          ? t("collections:items.already_in_collection")
-                          : t("collections:actions.add")}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {itemsQuery.isError && (
-            <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
-          )}
-          {reorderItemsMutation.isError && (
-            <OverlayErrorBanner error={reorderItemsMutation.error} namespace="collections" />
-          )}
-          {patchItemNoteMutation.isError && (
-            <OverlayErrorBanner error={patchItemNoteMutation.error} namespace="collections" />
-          )}
-          {removeItemMutation.isError && (
-            <OverlayErrorBanner error={removeItemMutation.error} namespace="collections" />
-          )}
-
-          {itemsQuery.isPending ? (
-            <p className="loading-indicator" role="status">
-              {t("collections:hub.loading")}
-            </p>
-          ) : itemsDraft.length === 0 ? (
-            <div className="collections-empty">
-              <h3>{t("collections:items.empty_title")}</h3>
-              <p className="prose">{t("collections:items.empty_body")}</p>
-            </div>
-          ) : (
-            <ul
-              className="collection-items-list"
-              aria-label={t("collections:items.reorder_items_label")}
-            >
-              {itemsDraft.map((item, idx) => {
-                const entryIds = itemsDraft.map((entryItem) => entryItem.entry.id);
-                const isEditingNote = editingNoteEntryId === item.entry.id;
-
-                return (
-                  <li
-                    key={item.entry.id}
-                    draggable={allItemsLoaded && !reorderItemsMutation.isPending}
-                    className={
-                      draggingEntryId === item.entry.id
-                        ? "collection-item-row collection-dragging-row"
-                        : "collection-item-row"
-                    }
-                    onDragStart={(event) => {
-                      setDraggingEntryId(item.entry.id);
-                      event.dataTransfer?.setData("text/plain", item.entry.id);
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const sourceId =
-                        draggingEntryId ?? event.dataTransfer?.getData("text/plain") ?? "";
-                      setDraggingEntryId(null);
-                      const fromIndex = entryIds.indexOf(sourceId);
-                      if (allItemsLoaded && fromIndex !== -1 && fromIndex !== idx) {
-                        commitItemOrder(reorderIdsByIndex(entryIds, fromIndex, idx));
-                      }
-                    }}
-                    onDragEnd={() => setDraggingEntryId(null)}
-                  >
-                    <div className="collection-item-main">
-                      <div className="collection-item-link">
-                        {item.entry.character ? (
-                          <span className="collection-item-glyph" lang="ja">
-                            {item.entry.character}
-                          </span>
-                        ) : (
-                          <span className="collection-item-slug">{item.entry.slug}</span>
-                        )}
-                        <span className="collection-item-copy">
-                          <span className="collection-item-title">{item.entry.displayName}</span>
-                        </span>
+                    return (
+                      <div className="collection-sortable-row">
+                        <EntryRow
+                          className="collection-child-row"
+                          leadingSlot={
+                            <ReorderControls
+                              showDragHandle
+                              index={ctx.index}
+                              total={childrenDraft.length}
+                              itemLabel={child.title}
+                              dragHandleRef={ctx.dragHandleRef}
+                              dragHandleAttributes={ctx.dragHandleAttributes}
+                              dragHandleListeners={ctx.dragHandleListeners}
+                              disabled={reorderChildrenMutation.isPending}
+                              onMoveUp={() =>
+                                commitChildOrder(moveIdByOffset(childIds, child.id, -1))
+                              }
+                              onMoveDown={() =>
+                                commitChildOrder(moveIdByOffset(childIds, child.id, 1))
+                              }
+                            />
+                          }
+                          emblem={
+                            <span className="entry-row-deck-frame">
+                              <Icon name="book-wahon" className="icon-md" />
+                            </span>
+                          }
+                          title={child.title}
+                          subtitle={child.description.trim() || undefined}
+                          summary={countText}
+                          trailingSlot={
+                            <div className="collection-row-actions">
+                              <Link
+                                className="btn btn-secondary"
+                                to={`/decks/${encodeURIComponent(child.id)}/edit`}
+                              >
+                                <Icon name="pencil" className="icon-sm" />
+                                <span className="collection-action-label-sm">
+                                  {t("collections:actions.edit")}
+                                </span>
+                              </Link>
+                              <button
+                                type="button"
+                                className="btn btn-danger-ghost collection-icon-remove-btn"
+                                aria-label={`${t("collections:actions.delete")} ${child.title}`}
+                                onClick={() => {
+                                  deleteChildMutation.reset();
+                                  setChildToDelete(child);
+                                }}
+                              >
+                                <Icon name="trash" className="icon-sm" />
+                              </button>
+                            </div>
+                          }
+                        />
                       </div>
+                    );
+                  }}
+                />
+              </section>
+            )}
 
-                      {isEditingNote ? (
-                        <form
-                          className="collection-item-note-editor"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            patchItemNoteMutation.mutate({
-                              entryId: item.entry.id,
-                              note: noteDraft,
-                            });
-                          }}
-                        >
-                          <input
-                            type="text"
-                            className="field-control"
-                            maxLength={COLLECTION_LIMITS.maxItemNote}
-                            aria-label={t("collections:items.note_label")}
-                            placeholder={t("collections:items.note_placeholder")}
-                            disabled={patchItemNoteMutation.isPending}
-                            value={noteDraft}
-                            onChange={(event) => setNoteDraft(event.target.value)}
-                          />
-                          <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={patchItemNoteMutation.isPending}
-                            aria-busy={patchItemNoteMutation.isPending || undefined}
-                          >
-                            {t("collections:items.save_note")}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            disabled={patchItemNoteMutation.isPending}
-                            onClick={() => setEditingNoteEntryId(null)}
-                          >
-                            {t("collections:actions.cancel")}
-                          </button>
-                        </form>
-                      ) : (
-                        item.note.trim() && (
-                          <p className="collection-item-note prose">{item.note}</p>
-                        )
-                      )}
-                    </div>
+            <section className="collection-section">
+              <div className="collection-section-head">
+                <h2>{t("collections:items.heading")}</h2>
+                <span className="collection-tabular-meta">
+                  {t("collections:counts.items", { count: itemsDraft.length })}
+                </span>
+              </div>
 
-                    <div className="collection-item-actions">
-                      <ReorderControls
-                        showDragHandle
-                        index={idx}
-                        total={itemsDraft.length}
-                        itemLabel={item.entry.displayName}
-                        dragHandleLabel={t("collections:actions.reorder_item", {
-                          item: item.entry.displayName,
-                        })}
-                        disabled={!allItemsLoaded || reorderItemsMutation.isPending}
-                        onMoveUp={() =>
-                          commitItemOrder(moveIdByOffset(entryIds, item.entry.id, -1))
-                        }
-                        onMoveDown={() =>
-                          commitItemOrder(moveIdByOffset(entryIds, item.entry.id, 1))
-                        }
-                      />
-                      {!isEditingNote && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => {
-                            patchItemNoteMutation.reset();
-                            setEditingNoteEntryId(item.entry.id);
-                            setNoteDraft(item.note);
-                          }}
-                        >
-                          <Icon name="pencil" className="icon-sm" />
-                          <span>{t("collections:items.edit_note")}</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-danger-ghost collection-icon-remove-btn"
-                        disabled={removeItemMutation.isPending}
-                        aria-label={`${t("collections:items.remove_item")} ${item.entry.displayName}`}
-                        onClick={() => removeItemMutation.mutate(item.entry.id)}
-                      >
-                        <Icon name="trash" className="icon-sm" />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      )}
+              {itemsQuery.isError && (
+                <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
+              )}
+              {reorderItemsMutation.isError && (
+                <OverlayErrorBanner error={reorderItemsMutation.error} namespace="collections" />
+              )}
+              {removeItemMutation.isError && (
+                <OverlayErrorBanner error={removeItemMutation.error} namespace="collections" />
+              )}
+
+              {itemsQuery.isPending ? (
+                <p className="loading-indicator" role="status">
+                  {t("collections:hub.loading")}
+                </p>
+              ) : itemsDraft.length === 0 ? (
+                <div className="collections-empty">
+                  <h3>{t("collections:items.empty_title")}</h3>
+                  <p className="prose">{t("collections:items.empty_body")}</p>
+                </div>
+              ) : (
+                <SortableList
+                  items={itemsDraft}
+                  getItemId={(item) => item.entry.id}
+                  disabled={!allItemsLoaded || reorderItemsMutation.isPending}
+                  ariaLabel={t("collections:items.reorder_items_label")}
+                  onReorder={(_activeId, _overId, oldIndex, newIndex) => {
+                    if (!allItemsLoaded) {
+                      return;
+                    }
+                    const entryIds = itemsDraft.map((item) => item.entry.id);
+                    commitItemOrder(reorderIdsByIndex(entryIds, oldIndex, newIndex));
+                  }}
+                  renderItem={(item, ctx) => {
+                    const entryIds = itemsDraft.map((entryItem) => entryItem.entry.id);
+                    const readingsText = formatCollectionEntryReadings(item);
+                    const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
+                    const summaryParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                    const entryLabel = item.entry.character ?? item.entry.displayName;
+
+                    return (
+                      <div className="collection-sortable-row">
+                        <EntryRow
+                          className="collection-item-row"
+                          leadingSlot={
+                            <ReorderControls
+                              showDragHandle
+                              index={ctx.index}
+                              total={itemsDraft.length}
+                              itemLabel={item.entry.displayName}
+                              dragHandleRef={ctx.dragHandleRef}
+                              dragHandleAttributes={ctx.dragHandleAttributes}
+                              dragHandleListeners={ctx.dragHandleListeners}
+                              disabled={!allItemsLoaded || reorderItemsMutation.isPending}
+                              onMoveUp={() =>
+                                commitItemOrder(moveIdByOffset(entryIds, item.entry.id, -1))
+                              }
+                              onMoveDown={() =>
+                                commitItemOrder(moveIdByOffset(entryIds, item.entry.id, 1))
+                              }
+                            />
+                          }
+                          emblem={
+                            item.entry.kind === "kanji" ? (
+                              <span className="entry-row-kanji" lang="ja">
+                                {item.entry.character}
+                              </span>
+                            ) : (
+                              <RadicalEmblem
+                                character={item.entry.character}
+                                slug={item.entry.slug ?? item.entry.id}
+                                charClassName="entry-row-radical-frame"
+                                slugClassName="radical-slug-emblem"
+                              />
+                            )
+                          }
+                          title={item.entry.displayName}
+                          subtitle={readingsText || undefined}
+                          subtitleLang={readingsText ? "ja" : undefined}
+                          summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
+                          trailingSlot={
+                            <div className="collection-row-actions">
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                aria-label={`${t("collections:actions.customize")} ${entryLabel}`}
+                                onClick={() => setOverlayItem(item)}
+                              >
+                                <Icon name="sliders" className="icon-sm" />
+                                <span className="collection-action-label-sm">
+                                  {t("collections:actions.customize")}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                aria-label={`${t("collections:actions.move_to_deck")} ${entryLabel}`}
+                                onClick={() => setMoveItemTarget(item)}
+                              >
+                                <Icon name="arrow-right" className="icon-sm" />
+                                <span className="collection-action-label-sm">
+                                  {t("collections:actions.move_to_deck")}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger-ghost collection-icon-remove-btn"
+                                disabled={removeItemMutation.isPending}
+                                aria-label={`${t("collections:items.remove_item")} ${item.entry.displayName}`}
+                                onClick={() =>
+                                  removeItemMutation.mutate({
+                                    entryId: item.entry.id,
+                                    label: entryLabel,
+                                  })
+                                }
+                              >
+                                <Icon name="trash" className="icon-sm" />
+                              </button>
+                            </div>
+                          }
+                        />
+                      </div>
+                    );
+                  }}
+                />
+              )}
+            </section>
+          </>
+        ) : (
+          <CollectionSettingsTab
+            collection={collection}
+            locale={locale}
+            allowPublish={allowPublish}
+          />
+        )}
+      </div>
+
+      <CreateChildDeckDialog
+        open={newChildOpen}
+        onClose={() => setNewChildOpen(false)}
+        parentId={collection.id}
+      />
+
+      <ConfirmDialog
+        open={childToDelete !== null}
+        title={t("collections:decks_tree.delete_child_title")}
+        description={
+          childToDelete
+            ? t("collections:decks_tree.delete_child_body", { title: childToDelete.title })
+            : undefined
+        }
+        confirmLabel={t("collections:actions.delete")}
+        cancelLabel={t("collections:actions.cancel")}
+        variant="danger"
+        busy={deleteChildMutation.isPending}
+        onConfirm={() => {
+          if (childToDelete) {
+            deleteChildMutation.mutate(childToDelete.id);
+          }
+        }}
+        onCancel={() => {
+          deleteChildMutation.reset();
+          setChildToDelete(null);
+        }}
+      >
+        {deleteChildMutation.isError && (
+          <OverlayErrorBanner error={deleteChildMutation.error} namespace="collections" />
+        )}
+      </ConfirmDialog>
+
+      <CollectionItemOverlayModal
+        item={overlayItem}
+        collectionId={collection.id}
+        locale={locale}
+        onClose={() => setOverlayItem(null)}
+      />
+
+      <MoveItemDialog
+        item={moveItemTarget}
+        collectionId={collection.id}
+        locale={locale}
+        onClose={() => setMoveItemTarget(null)}
+      />
     </section>
   );
 }

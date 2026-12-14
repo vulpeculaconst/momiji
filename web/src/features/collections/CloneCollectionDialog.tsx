@@ -1,13 +1,13 @@
 import "./collections.css";
 import { COLLECTION_LIMITS, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
-import { ModalDialog } from "../../ui";
+import { FormField, ModalDialog } from "../../ui";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
+import { getCollectionFieldErrorText } from "./CollectionFieldError";
 
 export interface CloneCollectionDialogProps {
   open: boolean;
@@ -28,11 +28,6 @@ export function CloneCollectionDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const titleId = useId();
-  const titleErrId = useId();
-  const descId = useId();
-  const descErrId = useId();
-
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [includeNotes, setIncludeNotes] = useState(true);
@@ -47,7 +42,7 @@ export function CloneCollectionDialog({
     onSuccess: async (cloned) => {
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
       onClose();
-      void navigate(`/collections/${encodeURIComponent(cloned.id)}`);
+      void navigate(`/decks/${encodeURIComponent(cloned.id)}`);
     },
   });
 
@@ -78,8 +73,8 @@ export function CloneCollectionDialog({
     cloneMutation.mutate();
   };
 
-  const hasTitleErr = hasCollectionFieldError(cloneMutation.error, "title");
-  const hasDescErr = hasCollectionFieldError(cloneMutation.error, "description");
+  const titleError = getCollectionFieldErrorText(cloneMutation.error, "title", t);
+  const descError = getCollectionFieldErrorText(cloneMutation.error, "description", t);
 
   return (
     <ModalDialog
@@ -91,41 +86,30 @@ export function CloneCollectionDialog({
     >
       <form onSubmit={handleSubmit}>
         <ModalDialog.Body className="collection-dialog-form">
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={titleId}>
-              {t("collections:clone_dialog.title_label")}
-            </label>
-            <input
-              id={titleId}
+          <FormField error={titleError} disabled={cloneMutation.isPending}>
+            <FormField.Label>{t("collections:clone_dialog.title_label")}</FormField.Label>
+            <FormField.Input
               type="text"
-              className="field-control"
               maxLength={COLLECTION_LIMITS.maxTitle}
               required
-              disabled={cloneMutation.isPending}
-              aria-invalid={hasTitleErr || undefined}
-              aria-describedby={hasTitleErr ? titleErrId : undefined}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
+              onClear={() => setTitle("")}
             />
-            <CollectionFieldError id={titleErrId} error={cloneMutation.error} field="title" />
-          </div>
+            <FormField.Error />
+          </FormField>
 
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={descId}>
-              {t("collections:clone_dialog.description_label")}
-            </label>
-            <textarea
-              id={descId}
-              className="field-control collection-textarea"
+          <FormField error={descError} disabled={cloneMutation.isPending}>
+            <FormField.Label>{t("collections:clone_dialog.description_label")}</FormField.Label>
+            <FormField.Textarea
+              className="collection-textarea"
               maxLength={COLLECTION_LIMITS.maxDescription}
-              disabled={cloneMutation.isPending}
-              aria-invalid={hasDescErr || undefined}
-              aria-describedby={hasDescErr ? descErrId : undefined}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
+              onClear={() => setDescription("")}
             />
-            <CollectionFieldError id={descErrId} error={cloneMutation.error} field="description" />
-          </div>
+            <FormField.Error />
+          </FormField>
 
           <label className="check-row">
             <input

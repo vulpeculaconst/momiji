@@ -1,16 +1,16 @@
 {
   "meta": {
-    "hub_title": "Collections — Momiji",
+    "hub_title": "Decks — Momiji",
     "detail_title": "{{title}} — Momiji",
-    "new_title": "New Collection — Momiji"
+    "new_title": "New Deck — Momiji"
   },
   "hub": {
     "eyebrow": "Study Libraries",
-    "title": "Collections",
-    "lead": "Curate standalone decks, build multi-unit courses, and follow shared curricula.",
-    "new_collection": "New collection",
+    "title": "Decks",
+    "lead": "Build ordered study decks, nest lessons inside parent decks, and follow shared curricula.",
+    "new_collection": "New deck",
     "tabs": {
-      "label": "Collection views",
+      "label": "Deck views",
       "accessible": "All",
       "mine": "Mine",
       "shared": "Shared",
@@ -18,36 +18,28 @@
       "published": "Published"
     },
     "filters": {
-      "search_label": "Search collections",
+      "search_label": "Search decks",
       "search_placeholder": "Search title or description…",
-      "kind_label": "Type",
-      "kind_all": "All",
-      "kind_deck": "Decks",
-      "kind_course": "Courses",
       "clear": "Clear"
     },
     "empty": {
-      "accessible_title": "No collections yet",
-      "accessible_body": "Create a deck or course, or follow collections shared with you.",
-      "mine_title": "No personal collections yet",
-      "mine_body": "Create a deck for focused review or a course with ordered units.",
+      "accessible_title": "No decks yet",
+      "accessible_body": "Create a deck or follow decks shared with you.",
+      "mine_title": "No personal decks yet",
+      "mine_body": "Create a deck for focused review or organize chapters as nested decks.",
       "shared_title": "Nothing shared with you yet",
-      "shared_body": "Collections shared directly with your account appear here.",
+      "shared_body": "Decks shared directly with your account appear here.",
       "subscribed_title": "No subscriptions yet",
-      "subscribed_body": "Subscribe to published or shared collections to keep them in your library.",
-      "published_title": "No published collections yet",
-      "published_body": "Published decks and courses from instance curators appear here.",
-      "filtered_title": "No matching collections",
-      "filtered_body": "No collections match your current search or type filter.",
+      "subscribed_body": "Subscribe to published or shared decks to keep them in your library.",
+      "published_title": "No published decks yet",
+      "published_body": "Published decks from instance curators appear here.",
+      "filtered_title": "No matching decks",
+      "filtered_body": "No decks match your current search.",
       "clear_filters": "Clear filters"
     },
-    "loading": "Loading collections…",
+    "loading": "Loading decks…",
     "load_more": "Load more",
     "showing": "Showing {{shown}} of {{total}}"
-  },
-  "kind": {
-    "deck": "Deck",
-    "course": "Course"
   },
   "visibility": {
     "private": "Private",
@@ -59,17 +51,18 @@
     "viewer": "Viewer"
   },
   "counts": {
-    "items_one": "{{count}} item",
-    "items_other": "{{count}} items",
-    "units_one": "{{count}} unit",
-    "units_other": "{{count}} units",
+    "items_one": "{{count}} entry",
+    "items_other": "{{count}} entries",
+    "decks_one": "{{count}} deck",
+    "decks_other": "{{count}} decks",
     "subscribers_one": "{{count}} subscriber",
     "subscribers_other": "{{count}} subscribers",
     "members_one": "{{count}} member",
     "members_other": "{{count}} members"
   },
   "actions": {
-    "new_collection": "New collection",
+    "new_collection": "New deck",
+    "new_child_deck": "New deck",
     "edit": "Edit",
     "done": "Done",
     "save": "Save",
@@ -79,8 +72,17 @@
     "share": "Share",
     "clone": "Clone",
     "delete": "Delete",
-    "add_to_collection": "Add to collection",
+    "more_actions": "More actions",
+    "add_to_collection": "Add to deck",
     "add": "Add",
+    "added_in_deck": "In deck",
+    "add_n_matches_one": "Add {{count}} match",
+    "add_n_matches_other": "Add {{count}} matches",
+    "move_here": "Move here",
+    "clone_here": "Clone here",
+    "move_to_deck": "Move to deck…",
+    "move": "Move",
+    "customize": "Customize",
     "subscribe": "Subscribe",
     "subscribed": "Subscribed",
     "unsubscribe": "Unsubscribe",
@@ -90,118 +92,172 @@
     "reorder_item": "Reorder {{item}}",
     "publish": "Publish",
     "make_private": "Make private",
-    "back_to_collections": "Back to Collections",
-    "back_to_course": "Back to {{title}}"
+    "back_to_collections": "Back to Decks",
+    "back_to_deck": "Back to {{title}}"
   },
   "form": {
-    "create_title": "Create collection",
-    "kind_label": "Collection type",
-    "kind_deck_help": "A single ordered list of kanji and radicals.",
-    "kind_course_help": "An ordered sequence of units with progressive deduplication.",
+    "create_title": "Create deck",
+    "create_child_title": "Create nested deck",
     "title_label": "Title",
     "title_placeholder": "e.g. JLPT N4 Reading Foundation",
     "description_label": "Description (optional)",
     "description_placeholder": "Brief overview of goals or scope…",
+    "more_options": "More options",
     "visibility_label": "Visibility",
-    "create_submit": "Create collection",
+    "create_submit": "Create deck",
     "edit_metadata_heading": "Details"
   },
-  "course": {
-    "units_heading": "Units",
-    "add_unit": "Add unit",
-    "new_unit_title": "New unit",
-    "unit_title_label": "Unit title",
-    "unit_title_placeholder": "e.g. Water & Nature Radicals",
-    "unit_description_label": "Description (optional)",
-    "unit_position": "Unit {{position}}",
-    "empty_units_title": "No units in this course yet",
-    "empty_units_body": "Add your first unit to start organizing kanji and radicals.",
-    "prev_unit": "Previous: {{title}}",
-    "next_unit": "Next: {{title}}",
-    "delete_unit_title": "Delete unit?",
-    "delete_unit_body": "Removing \"{{title}}\" deletes its item list permanently. Canonical lexicon entries are unaffected.",
-    "reorder_units_label": "Reorder course units"
+  "settings": {
+    "tab_content": "Content",
+    "tab_settings": "Settings",
+    "defaults_heading": "Defaults for adding entries",
+    "default_components_label": "Component kanji & radicals",
+    "default_skip_earlier_label": "Skip entries already in earlier decks",
+    "default_skip_earlier_help": "When adding entries, skip kanji and radicals already covered by earlier decks under the same parent deck.",
+    "inherit_from_parent": "Inherit from parent deck",
+    "inherited_value": "Inherited: {{value}}",
+    "learner_policy_heading": "Learner customization policy",
+    "allow_overlays_label": "Allow learner overlays",
+    "allow_overlays_help": "Let learners personalize entries in this deck with their own readings, meanings, or mnemonics.",
+    "allow_readings_label": "Readings",
+    "allow_meanings_label": "Meanings & synonyms",
+    "allow_mnemonics_label": "Mnemonics & notes",
+    "policy_master_off_hint": "Turn on \"Allow learner overlays\" to configure individual categories.",
+    "save_settings": "Save settings",
+    "saved_toast": "Deck settings saved.",
+    "danger_zone": "Danger zone",
+    "danger_delete_help": "Deleting this deck permanently removes it and all nested decks inside it. Canonical lexicon entries are unaffected.",
+    "apply_personal_overlays_label": "Apply my personal overlays",
+    "personal_overlays_disabled_notice": "Personal overlays are disabled by this deck.",
+    "personal_overlays_on_toast": "Personal overlays enabled for this deck.",
+    "personal_overlays_off_toast": "Showing deck version without personal overlays."
+  },
+  "decks_tree": {
+    "heading": "Decks",
+    "empty_title": "No nested decks yet",
+    "empty_body": "Group chapters or lessons as decks inside this deck.",
+    "prev_sibling": "Previous: {{title}}",
+    "next_sibling": "Next: {{title}}",
+    "reorder_label": "Reorder decks",
+    "delete_child_title": "Delete deck?",
+    "delete_child_body": "Removing \"{{title}}\" deletes it and any nested decks inside it permanently. Canonical lexicon entries are unaffected.",
+    "create_inline": "Create deck \"{{query}}\"",
+    "attach_moved_toast": "Moved \"{{title}}\" into this deck.",
+    "attach_cloned_toast": "Cloned \"{{title}}\" into this deck.",
+    "created_child_toast": "Created \"{{title}}\"."
+  },
+  "quick_add": {
+    "search_label": "Add kanji, radicals, or decks",
+    "search_placeholder": "Search kanji, radicals, or decks to add…",
+    "scope_label": "Quick-add scope",
+    "scope_all": "All",
+    "scope_kanji": "Kanji",
+    "scope_radical": "Radicals",
+    "scope_decks": "Decks",
+    "components_chip": "Components: {{mode}}",
+    "covered_in": "In {{title}}",
+    "no_matches": "No matching kanji, radicals, or decks found.",
+    "searching": "Searching…"
   },
   "items": {
     "heading": "Entries",
     "empty_title": "No entries yet",
-    "empty_body": "Add kanji or radicals from the lexicon or using the Add button above.",
-    "note_label": "Note",
-    "note_placeholder": "Shared study note for this entry…",
-    "edit_note": "Edit note",
-    "save_note": "Save note",
+    "empty_body": "Search above to add kanji or radicals to this deck.",
+    "customize_title": "Customize {{entry}} in deck",
+    "overlay_saved_toast": "Deck entry customizations saved.",
+    "move_title": "Move {{entry}} to another deck",
+    "move_select_label": "Destination deck",
+    "move_empty": "No other editable decks available.",
+    "moved_toast": "Moved {{entry}} to \"{{title}}\".",
+    "removed_toast": "Removed {{entry}} from deck.",
     "remove_item": "Remove entry",
     "reorder_items_label": "Reorder entries",
     "kind_filter_label": "Filter entries",
     "search_placeholder": "Filter entries or notes…",
-    "already_in_collection": "Already added",
-    "in_unit": "In {{title}}"
+    "already_in_collection": "In deck",
+    "overlay_readings_count": "{{active}}/{{total}} readings",
+    "overlay_note_badge": "Note",
+    "overlay_mnemonic_badge": "Mnemonic"
   },
   "add_dialog": {
-    "title": "Add to collection",
-    "select_collection": "Collection",
-    "select_unit": "Course unit",
+    "title": "Add to deck",
+    "select_collection": "Deck",
     "include_components_label": "Component kanji & radicals",
     "include_none": "Entry only",
     "include_direct": "Direct components",
     "include_recursive": "All nested components",
-    "skip_earlier_units": "Skip entries already covered in earlier units",
+    "skip_earlier_items": "Skip entries already in earlier decks",
     "note_label": "Shared note (optional)",
-    "note_placeholder": "Optional context note shown in this collection…",
-    "empty_editable": "Create a deck or course first to collect entries.",
-    "no_units_in_course": "Add a unit to this course before adding entries."
+    "note_placeholder": "Optional context note shown in this deck…",
+    "empty_editable": "Create a deck first to collect entries."
   },
   "outcome": {
     "added_one": "Added {{count}} entry.",
     "added_other": "Added {{count}} entries.",
-    "added_with_components_one": "Added {{count}} entry (including {{components}} component).",
-    "added_with_components_other": "Added {{count}} entries (including {{components}} components).",
-    "skipped_present_one": "{{count}} already present.",
-    "skipped_present_other": "{{count}} already present.",
-    "skipped_earlier_one": "{{count}} skipped (covered in earlier units).",
-    "skipped_earlier_other": "{{count}} skipped (covered in earlier units)."
+    "added_with_components_one": "Added {{count}} entry (+{{components}} component).",
+    "added_with_components_other": "Added {{count}} entries (+{{components}} components).",
+    "toast_added_label": "Added {{label}}",
+    "toast_components_part_one": "+{{count}} component",
+    "toast_components_part_other": "+{{count}} components",
+    "toast_skipped_part_one": "{{count}} skipped",
+    "toast_skipped_part_other": "{{count}} skipped",
+    "toast_none_added_present": "Already in this deck.",
+    "toast_none_added_earlier": "Skipped — covered in {{decks}}.",
+    "skipped_present_one": "{{count}} already in deck.",
+    "skipped_present_other": "{{count}} already in deck.",
+    "skipped_earlier_one": "{{count}} skipped (covered in earlier decks).",
+    "skipped_earlier_other": "{{count}} skipped (covered in earlier decks)."
+  },
+  "study_context": {
+    "banner_label": "Studying in \"{{title}}\"",
+    "back_to_deck": "Back to {{title}}",
+    "personal_disabled_notice": "Personal customizations are disabled by \"{{title}}\".",
+    "show_deck_mnemonic": "Show deck mnemonic",
+    "show_base_mnemonic": "Show base mnemonic",
+    "source_user": "Personal",
+    "source_collection": "Deck",
+    "source_base": "Base",
+    "deck_note_heading": "Deck note",
+    "edit_personal_overlay": "Customize entry"
   },
   "share_dialog": {
-    "title": "Share collection",
+    "title": "Share deck",
     "username_label": "Username",
     "username_placeholder": "Exact username…",
     "role_label": "Role",
     "invite_action": "Add member",
     "empty_members": "Not shared with any other users yet.",
     "remove_member": "Remove",
-    "leave_collection": "Leave collection",
-    "leave_confirm_title": "Leave shared collection?",
+    "leave_collection": "Leave deck",
+    "leave_confirm_title": "Leave shared deck?",
     "leave_confirm_body": "You will lose access unless an owner invites you again.",
     "owner_badge": "Owner"
   },
   "clone_dialog": {
-    "title": "Clone collection",
+    "title": "Clone deck",
     "title_label": "New title",
     "description_label": "Description (optional)",
-    "include_notes": "Copy shared item notes",
+    "include_notes": "Copy shared entry notes",
     "submit": "Clone"
   },
   "delete_dialog": {
-    "title": "Delete collection?",
-    "body_deck": "This permanently deletes \"{{title}}\" and its item list. Canonical lexicon entries remain intact.",
-    "body_course": "This permanently deletes \"{{title}}\" along with all of its units and items.",
-    "body_unit": "This permanently deletes unit \"{{title}}\" and its item list.",
+    "title": "Delete deck?",
+    "body_deck": "This permanently deletes \"{{title}}\" and its entries. Canonical lexicon entries remain intact.",
+    "body_nested": "This permanently deletes \"{{title}}\" along with all nested decks and entries inside it. Canonical lexicon entries remain intact.",
     "confirm": "Delete"
   },
   "err": {
     "collection": {
-      "not_found": "Collection was not found.",
-      "root_only_operation": "This action can only be performed on a root deck or course.",
-      "invalid_id": "Invalid collection identifier.",
-      "limit_reached": "You have reached the maximum number of owned collections.",
-      "kind": {
-        "invalid": "Collection type must be deck or course."
-      },
+      "not_found": "Deck was not found.",
+      "root_only_operation": "This action can only be performed on a top-level deck.",
+      "invalid_id": "Invalid deck identifier.",
+      "limit_reached": "You have reached the maximum number of owned decks.",
       "visibility": {
-        "invalid": "Visibility must be private or published."
+        "invalid": "Visibility must be private or published.",
+        "root_only": "Visibility can only be set on top-level decks."
       },
       "scope": {
-        "invalid": "Unsupported collection listing scope."
+        "invalid": "Unsupported deck listing scope."
       },
       "locale": {
         "invalid": "Unsupported display language."
@@ -221,51 +277,63 @@
         "too_long": "Search query must be {{max}} characters or fewer."
       },
       "position": {
-        "unit_only": "Position can only be changed on course units."
+        "child_only": "Position can only be changed on nested decks."
       },
-      "cannot_subscribe_own": "You cannot subscribe to your own collection.",
+      "child": {
+        "position_invalid": "Deck position is out of range."
+      },
+      "cannot_subscribe_own": "You cannot subscribe to your own deck.",
       "subscription": {
         "not_found": "Subscription was not found."
       },
-      "units": {
-        "course_only": "Units can only be added to a course.",
-        "limit_reached": "This course has reached the maximum number of units.",
-        "reorder_mismatch": "Unit reorder list does not match the course's current units."
+      "children": {
+        "limit_reached": "This deck has reached the maximum number of nested decks.",
+        "reorder_mismatch": "Deck order list does not match the current nested decks."
       },
-      "unit": {
-        "position_invalid": "Unit position is out of range."
+      "tree": {
+        "max_depth_exceeded": "Maximum deck nesting depth exceeded.",
+        "cycle_detected": "Cannot move a deck inside itself or one of its nested decks.",
+        "different_owner": "Moving a deck requires the same owner."
+      },
+      "attach": {
+        "invalid_mode": "Attach mode must be move or clone."
+      },
+      "settings": {
+        "include_components_invalid": "Invalid default component inclusion mode.",
+        "root_cannot_inherit": "Top-level decks cannot inherit settings from a parent deck."
       },
       "items": {
-        "deck_only": "Entries can only be added to a deck or course unit.",
-        "limit_reached": "This deck or unit has reached the maximum number of entries.",
+        "limit_reached": "This deck has reached the maximum number of entries.",
         "expansion_limit_exceeded": "Component expansion exceeded the per-request limit.",
         "kind_invalid": "Unknown lexicon entry kind.",
         "include_components_invalid": "Invalid component inclusion mode.",
         "empty": "Select at least one entry to add.",
         "too_many": "Cannot add more than {{max}} entries at once."
       },
-      "course": {
-        "items_limit_reached": "This course has reached its total entry limit."
+      "presence": {
+        "empty": "Select at least one entry to check.",
+        "too_many": "Cannot check more than {{max}} entries at once."
       },
       "reorder": {
-        "mismatch": "Item reorder list does not match the current entries."
+        "mismatch": "Entry order list does not match the current entries."
       },
       "item": {
-        "not_found": "Entry was not found in this collection.",
+        "not_found": "Entry was not found in this deck.",
+        "already_present": "This entry is already in the destination deck.",
         "invalid_entry_id": "Invalid lexicon entry identifier.",
         "entry_not_found": "Lexicon entry was not found.",
-        "note_invalid": "Item note contains invalid text.",
-        "note_too_long": "Item note must be {{max}} characters or fewer.",
-        "position_invalid": "Item position is out of range."
+        "note_invalid": "Entry note contains invalid text.",
+        "note_too_long": "Entry note must be {{max}} characters or fewer.",
+        "position_invalid": "Entry position is out of range."
       },
       "members": {
-        "limit_reached": "This collection has reached the maximum number of members."
+        "limit_reached": "This deck has reached the maximum number of members."
       },
       "member": {
-        "not_found": "Collection member was not found.",
-        "already_exists": "This user is already a member of the collection.",
+        "not_found": "Deck member was not found.",
+        "already_exists": "This user is already a member of the deck.",
         "invalid_role": "Member role must be viewer or editor.",
-        "cannot_add_owner": "The collection owner already has full access.",
+        "cannot_add_owner": "The deck owner already has full access.",
         "user_unavailable": "No active user was found with that username."
       }
     }

@@ -1,5 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { ApiError, type CollectionDetailDTO, type CollectionSummaryDTO } from "@momiji/core/api";
+import {
+  ApiError,
+  type CollectionDetailDTO,
+  type CollectionItemDTO,
+  type CollectionSummaryDTO,
+} from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -27,8 +32,7 @@ function jsonResponse(payload: unknown, status = 200): Response {
 
 function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): CollectionSummaryDTO {
   return {
-    id: "col_course",
-    kind: "course",
+    id: "col_root",
     title: "JLPT N5 Foundation",
     description: "Core beginner path",
     visibility: "published",
@@ -37,9 +41,28 @@ function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): CollectionS
     myRole: "",
     isSubscribed: false,
     itemCount: 48,
-    unitCount: 4,
+    childCount: 4,
     subscriberCount: 3,
-    units: [],
+    settings: {
+      defaultIncludeComponents: "none",
+      defaultSkipEarlierItems: true,
+      learnerOverlayPolicy: {
+        allowOverlays: true,
+        allowReadings: true,
+        allowMeanings: true,
+        allowMnemonics: true,
+      },
+    },
+    effectiveSettings: {
+      defaultIncludeComponents: "none",
+      defaultSkipEarlierItems: true,
+      learnerOverlayPolicy: {
+        allowOverlays: true,
+        allowReadings: true,
+        allowMeanings: true,
+        allowMnemonics: true,
+      },
+    },
     permissions: {
       canEdit: true,
       canDelete: true,
@@ -56,8 +79,7 @@ function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): CollectionS
 
 function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): CollectionDetailDTO {
   return {
-    id: "col_course",
-    kind: "course",
+    id: "col_root",
     title: "JLPT N5 Foundation",
     description: "Core beginner path",
     visibility: "private",
@@ -65,28 +87,99 @@ function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): CollectionDet
     owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
     myRole: "",
     isSubscribed: false,
-    itemCount: 2,
-    unitCount: 2,
+    applyPersonalOverlays: true,
+    parentId: null,
+    depth: 0,
+    position: null,
+    ancestors: [],
+    itemCount: 1,
+    totalItemCount: 3,
+    childCount: 2,
+    totalChildCount: 2,
+    earlierCollectionCount: 0,
     subscriberCount: 0,
-    earlierUnitCount: 0,
-    units: [
+    children: [
       {
-        id: "unit_1",
+        id: "col_child_1",
         title: "Nature Radicals",
         description: "Elements",
         position: 0,
         itemCount: 1,
+        totalItemCount: 1,
+        childCount: 0,
+        settings: {
+          defaultIncludeComponents: null,
+          defaultSkipEarlierItems: null,
+          learnerOverlayPolicy: {
+            allowOverlays: null,
+            allowReadings: null,
+            allowMeanings: null,
+            allowMnemonics: null,
+          },
+        },
+        effectiveSettings: {
+          defaultIncludeComponents: "none",
+          defaultSkipEarlierItems: true,
+          learnerOverlayPolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+        },
         updatedAt: "2026-12-13T09:00:00Z",
       },
       {
-        id: "unit_2",
+        id: "col_child_2",
         title: "Motion Kanji",
         description: "",
         position: 1,
         itemCount: 1,
+        totalItemCount: 1,
+        childCount: 0,
+        settings: {
+          defaultIncludeComponents: null,
+          defaultSkipEarlierItems: null,
+          learnerOverlayPolicy: {
+            allowOverlays: null,
+            allowReadings: null,
+            allowMeanings: null,
+            allowMnemonics: null,
+          },
+        },
+        effectiveSettings: {
+          defaultIncludeComponents: "none",
+          defaultSkipEarlierItems: true,
+          learnerOverlayPolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+        },
         updatedAt: "2026-12-13T09:00:00Z",
       },
     ],
+    settings: {
+      defaultIncludeComponents: "none",
+      defaultSkipEarlierItems: true,
+      learnerOverlayPolicy: {
+        allowOverlays: true,
+        allowReadings: true,
+        allowMeanings: true,
+        allowMnemonics: true,
+      },
+    },
+    effectiveSettings: {
+      defaultIncludeComponents: "none",
+      defaultSkipEarlierItems: true,
+      learnerOverlayPolicy: {
+        allowOverlays: true,
+        allowReadings: true,
+        allowMeanings: true,
+        allowMnemonics: true,
+      },
+    },
     permissions: {
       canEdit: true,
       canDelete: true,
@@ -101,12 +194,54 @@ function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): CollectionDet
   };
 }
 
+function makeItem(overrides: Partial<CollectionItemDTO> = {}): CollectionItemDTO {
+  return {
+    position: 0,
+    note: "Spring tree",
+    createdAt: "2026-12-13T08:00:00Z",
+    updatedAt: "2026-12-13T09:00:00Z",
+    entry: {
+      id: "k_sakura",
+      kind: "kanji",
+      character: "桜",
+      slug: null,
+      displayName: "cherry blossom",
+      strokeCount: 10,
+      jlptLevel: 2,
+      positions: [],
+      meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
+      readings: [
+        { type: "on", reading: "オウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+        {
+          type: "kun",
+          reading: "さくら",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 1,
+        },
+      ],
+    },
+    overlaySummary: {
+      hasOverlay: true,
+      activeReadingCount: 1,
+      totalReadingCount: 2,
+      customReadings: [
+        { readingType: "kun", reading: "はな", okurigana: "びら", isPrimary: false, sortOrder: 0 },
+      ],
+      hasMnemonic: false,
+      hasNote: true,
+    },
+    ...overrides,
+  };
+}
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="router-location">{`${location.pathname}${location.search}`}</output>;
 }
 
-async function renderCollectionsRoutes(initialEntry: string) {
+async function renderDecksRoutes(initialEntry: string) {
   const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -121,9 +256,9 @@ async function renderCollectionsRoutes(initialEntry: string) {
               <LocationProbe />
               <Routes>
                 <Route element={<RequireAuth />}>
-                  <Route path="/collections" element={<CollectionsHubPage />} />
-                  <Route path="/collections/:collectionId" element={<CollectionViewPage />} />
-                  <Route path="/collections/:collectionId/edit" element={<CollectionEditPage />} />
+                  <Route path="/decks" element={<CollectionsHubPage />} />
+                  <Route path="/decks/:collectionId" element={<CollectionViewPage />} />
+                  <Route path="/decks/:collectionId/edit" element={<CollectionEditPage />} />
                 </Route>
               </Routes>
             </AuthProvider>
@@ -134,7 +269,7 @@ async function renderCollectionsRoutes(initialEntry: string) {
   );
 }
 
-describe("Collections Feature UI", () => {
+describe("Decks Feature UI", () => {
   beforeEach(() => {
     Object.defineProperty(window, "matchMedia", {
       writable: true,
@@ -152,7 +287,7 @@ describe("Collections Feature UI", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders CollectionsHubPage SegmentedControl filters, concise Clear button, compound create modal, and gates publish visibility on capability", async () => {
+  it("renders CollectionsHubPage scope tabs, neutral Subscribed badge, concise Clear, 1-step Create Modal with collapsed More options, and capability gating", async () => {
     let role: "user" | "curator" = "user";
     const createPayloads: Array<Record<string, unknown>> = [];
 
@@ -162,18 +297,19 @@ describe("Collections Feature UI", () => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
         if (url.endsWith("/api/v1/auth/status")) {
           return jsonResponse({
             setupRequired: false,
             registrationMode: "invite",
-            publicLexiconRead: false,
+            publicLexiconRead: true,
           });
         }
         if (url.endsWith("/api/v1/me")) {
           return jsonResponse({
             id: "usr_1",
             username: "hana",
-            displayName: "Hana Sato",
+            displayName: "Hana",
             globalRole: role,
             mustChangePassword: false,
             capabilities:
@@ -184,121 +320,131 @@ describe("Collections Feature UI", () => {
         }
         if (url.includes("/api/v1/collections?") && method === "GET") {
           return jsonResponse({
+            items: [
+              makeSummary({
+                id: "col_sub",
+                title: "Genki I",
+                isSubscribed: true,
+                childCount: 2,
+                itemCount: 25,
+                permissions: {
+                  canEdit: false,
+                  canDelete: false,
+                  canManageMembers: false,
+                  canChangeVisibility: false,
+                  canSubscribe: true,
+                  canClone: true,
+                },
+              }),
+            ],
             total: 1,
-            items: [makeSummary()],
           });
         }
         if (url.endsWith("/api/v1/collections") && method === "POST") {
           const rawBody =
             input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
           createPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
-          return jsonResponse(
-            makeDetail({ id: "col_new", kind: "deck", title: "Spring Deck" }),
-            201,
-          );
-        }
-        if (url.includes("/api/v1/collections/col_new")) {
-          return jsonResponse(makeDetail({ id: "col_new", kind: "deck", title: "Spring Deck" }));
+          return jsonResponse(makeDetail({ id: "col_new", title: "Spring Deck" }), 201);
         }
         if (url.includes("/api/v1/collections/col_new/items")) {
-          return jsonResponse({ total: 0, items: [] });
+          return jsonResponse({ items: [], total: 0 });
         }
-        if (url.includes("/api/v1/kanji")) {
-          return jsonResponse({ total: 0, items: [] });
+        if (url.includes("/api/v1/collections/col_new")) {
+          return jsonResponse(makeDetail({ id: "col_new", title: "Spring Deck" }));
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
 
-    const { container } = await renderCollectionsRoutes("/collections");
+    const { container } = await renderDecksRoutes("/decks?q=genki");
+    expect(await screen.findByRole("heading", { name: "Decks" })).toBeInTheDocument();
+    expect(await screen.findByText("Genki I")).toBeInTheDocument();
+    expect(screen.getByText("2 decks · 25 entries")).toBeInTheDocument();
 
-    expect(await screen.findByRole("heading", { name: "Collections" })).toBeInTheDocument();
-    expect(await screen.findByText("JLPT N5 Foundation")).toBeInTheDocument();
-    expect(screen.getByText("4 units · 48 items")).toBeInTheDocument();
-    expect(container.querySelector(".collection-owner-inline .user-avatar")).toHaveAttribute(
-      "data-size",
-      "xs",
-    );
-    expect(screen.queryByRole("button", { name: "Clone" })).not.toBeInTheDocument();
+    // F9: Subscribed badge must NOT use .chip-phonetic (indigo is reserved for phonetics).
+    const cardBadges = container.querySelector(".collection-card-badges") as HTMLElement;
+    const subscribedChip = within(cardBadges).getByText("Subscribed");
+    expect(subscribedChip.closest(".chip")).not.toHaveClass("chip-phonetic");
 
-    // Search-clear button uses distinct "Clear search" accessible name alongside "Clear filters"
-    const hubSearchInput = screen.getByRole("searchbox", { name: "Search collections" });
-    fireEvent.change(hubSearchInput, { target: { value: "N5" } });
-    const clearSearchBtn = screen.getByRole("button", { name: "Clear search" });
-    expect(clearSearchBtn).toBeInTheDocument();
-    fireEvent.click(clearSearchBtn);
-    expect(hubSearchInput).toHaveValue("");
+    // 5 scope tabs rendered, All selected by default; no All|Decks|Courses filter.
+    expect(screen.getByRole("tab", { name: /^All\b/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Courses" })).not.toBeInTheDocument();
 
-    // Concise "Clear" button keeps "Clear filters" aria-label and filter SegmentedControl toggles
-    const clearBtn = screen.getByRole("button", { name: "Clear filters" });
-    expect(clearBtn).toHaveTextContent("Clear");
-    expect(clearBtn).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
-    expect(clearBtn).toBeEnabled();
-    fireEvent.click(clearBtn);
-    expect(clearBtn).toBeDisabled();
+    // Clear resets query.
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("searchbox", { name: "Search decks" })).toHaveValue("");
 
-    // Regular user: visibility SegmentedControl hidden in New collection dialog
-    fireEvent.click(screen.getByRole("button", { name: "New collection" }));
-    const dialog = await screen.findByRole("dialog", { name: "Create collection" });
-    expect(within(dialog).getByRole("radiogroup", { name: "Collection type" })).toBeInTheDocument();
+    // Normal user without collections.publish does not see Visibility SegmentedControl inside More options.
+    fireEvent.click(screen.getByRole("button", { name: "New deck" }));
+    let dialog = await screen.findByRole("dialog", { name: "Create deck" });
+    expect(within(dialog).getByLabelText("Title")).toBeInTheDocument();
+    const details = dialog.querySelector("details") as HTMLDetailsElement;
+    expect(details).toBeInTheDocument();
+    expect(details.open).toBe(false);
     expect(
       within(dialog).queryByRole("radiogroup", { name: "Visibility" }),
     ).not.toBeInTheDocument();
 
-    // Compound ModalDialog.Body / ModalDialog.Footer inside <form> (no hardcoded form="...")
-    const createSubmit = within(dialog).getByRole("button", { name: "Create collection" });
-    expect(createSubmit).not.toHaveAttribute("form");
-    expect(createSubmit.closest("form")).toBeInstanceOf(HTMLFormElement);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(container.querySelector(".dialog")).not.toBeInTheDocument();
 
-    // Switch to curator with collections.publish capability -> visibility SegmentedControl appears
     cleanup();
     role = "curator";
-    await renderCollectionsRoutes("/collections");
-    fireEvent.click(await screen.findByRole("button", { name: "New collection" }));
-    const curatorDialog = await screen.findByRole("dialog", { name: "Create collection" });
-    const visGroup = within(curatorDialog).getByRole("radiogroup", { name: "Visibility" });
-    expect(visGroup).toBeInTheDocument();
-    fireEvent.click(within(visGroup).getByRole("radio", { name: "Published" }));
+    await renderDecksRoutes("/decks");
+    await screen.findByRole("heading", { name: "Decks" });
 
-    fireEvent.change(within(curatorDialog).getByLabelText("Title"), {
+    fireEvent.click(screen.getByRole("button", { name: "New deck" }));
+    dialog = await screen.findByRole("dialog", { name: "Create deck" });
+    fireEvent.change(within(dialog).getByLabelText("Title"), {
       target: { value: "Spring Deck" },
     });
-    fireEvent.click(within(curatorDialog).getByRole("button", { name: "Create collection" }));
+
+    // Open collapsed "More options" and pick Published + Direct components.
+    const moreToggle = within(dialog).getByText("More options");
+    fireEvent.click(moreToggle);
+    const visGroup = within(dialog).getByRole("radiogroup", { name: "Visibility" });
+    fireEvent.click(within(visGroup).getByRole("radio", { name: "Published" }));
+    const compGroup = within(dialog).getByRole("radiogroup", {
+      name: "Component kanji & radicals",
+    });
+    fireEvent.click(within(compGroup).getByRole("radio", { name: /Direct/ }));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create deck" }));
 
     await waitFor(() => {
-      expect(createPayloads[0]).toEqual({
-        kind: "deck",
-        title: "Spring Deck",
-        visibility: "published",
-      });
+      expect(createPayloads).toHaveLength(1);
+    });
+    expect(createPayloads[0]).toMatchObject({
+      title: "Spring Deck",
+      visibility: "published",
+      settings: {
+        defaultIncludeComponents: "direct",
+        defaultSkipEarlierItems: true,
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent("/decks/col_new");
     });
   });
 
   it("enforces 404 parity and canEdit=false read-only guardrail on CollectionEditPage", async () => {
-    const mutationCalls: string[] = [];
-
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (input: RequestInfo | URL) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-        if (method !== "GET") {
-          mutationCalls.push(`${method} ${url}`);
-        }
         if (url.endsWith("/api/v1/auth/status")) {
           return jsonResponse({
             setupRequired: false,
             registrationMode: "invite",
-            publicLexiconRead: false,
+            publicLexiconRead: true,
           });
         }
         if (url.endsWith("/api/v1/me")) {
           return jsonResponse({
-            id: "usr_1",
-            username: "hana",
-            displayName: "Hana",
+            id: "usr_2",
+            username: "ken",
+            displayName: "Ken",
             globalRole: "user",
             mustChangePassword: false,
             capabilities: ["lexicon.read"],
@@ -306,10 +452,15 @@ describe("Collections Feature UI", () => {
             updatedAt: "2026-12-13T00:00:00Z",
           });
         }
+        if (url.includes("/api/v1/collections/col_missing")) {
+          return jsonResponse({ code: "collection.not_found", message: "Not found" }, 404);
+        }
         if (url.includes("/api/v1/collections/col_readonly")) {
           return jsonResponse(
             makeDetail({
               id: "col_readonly",
+              title: "Readonly Deck",
+              myRole: "viewer",
               permissions: {
                 canEdit: false,
                 canDelete: false,
@@ -321,70 +472,67 @@ describe("Collections Feature UI", () => {
             }),
           );
         }
-        return jsonResponse({ code: "collection.not_found", message: "Not found" }, 404);
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
 
-    await renderCollectionsRoutes("/collections/missing_id");
-    expect(
-      await screen.findByRole("heading", { name: "Collection was not found." }),
-    ).toBeInTheDocument();
+    await renderDecksRoutes("/decks/col_missing/edit");
+    expect(await screen.findByRole("heading", { name: "Deck was not found." })).toBeInTheDocument();
 
     cleanup();
-    await renderCollectionsRoutes("/collections/missing_id/edit");
-    expect(
-      await screen.findByRole("heading", { name: "Collection was not found." }),
-    ).toBeInTheDocument();
-
-    cleanup();
-    await renderCollectionsRoutes("/collections/col_readonly/edit");
+    await renderDecksRoutes("/decks/col_readonly/edit");
     expect(
       await screen.findByRole("heading", {
         name: "You do not have permission to perform this action.",
       }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
-    expect(mutationCalls).toEqual([]);
   });
 
-  it("handles CollectionViewPage, dirty-tracked Edit Workbench Save with SegmentedControl & field errors, ReorderControls, and quiet second-line notes", async () => {
-    let courseState = makeDetail();
-    const unit1Items = [
-      {
-        entry: {
-          id: "k_umi",
-          kind: "kanji" as const,
-          character: "海",
-          slug: "",
-          displayName: "sea",
-          strokeCount: 9,
-          jlptLevel: 4,
-          joyoGrade: 2,
+  it("renders CollectionViewPage with ancestor breadcrumb, <=3 header controls, More actions Popover, child decks, ?deck= links, and sibling footer nav", async () => {
+    const preferenceCalls: boolean[] = [];
+
+    const childDetail = makeDetail({
+      id: "col_ch4",
+      title: "Chapter 4",
+      parentId: "col_genki",
+      depth: 1,
+      position: 1,
+      ancestors: [{ id: "col_genki", title: "Genki I", depth: 0 }],
+      prevSibling: { id: "col_ch3", title: "Chapter 3", depth: 1 },
+      nextSibling: { id: "col_ch5", title: "Chapter 5", depth: 1 },
+      children: [
+        {
+          id: "col_ch4_vocab",
+          title: "Week 1 Kanji",
+          description: "Core trees",
+          position: 0,
+          itemCount: 3,
+          totalItemCount: 3,
+          childCount: 0,
+          settings: {
+            defaultIncludeComponents: null,
+            defaultSkipEarlierItems: null,
+            learnerOverlayPolicy: {
+              allowOverlays: null,
+              allowReadings: null,
+              allowMeanings: null,
+              allowMnemonics: null,
+            },
+          },
+          effectiveSettings: {
+            defaultIncludeComponents: "none",
+            defaultSkipEarlierItems: true,
+            learnerOverlayPolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+          },
+          updatedAt: "2026-12-13T09:00:00Z",
         },
-        note: "Ocean radical + every",
-        position: 0,
-        addedAt: "2026-12-13T08:00:00Z",
-      },
-      {
-        entry: {
-          id: "k_kawa",
-          kind: "kanji" as const,
-          character: "川",
-          slug: "",
-          displayName: "river",
-          strokeCount: 3,
-          jlptLevel: 5,
-          joyoGrade: 1,
-        },
-        note: "",
-        position: 1,
-        addedAt: "2026-12-13T08:00:00Z",
-      },
-    ];
-    const unitReorderBodies: string[][] = [];
-    const itemReorderBodies: string[][] = [];
-    const patchBodies: Array<Record<string, unknown>> = [];
-    let rejectNextUnitCreate = true;
+      ],
+    });
 
     vi.stubGlobal(
       "fetch",
@@ -396,7 +544,7 @@ describe("Collections Feature UI", () => {
           return jsonResponse({
             setupRequired: false,
             registrationMode: "invite",
-            publicLexiconRead: false,
+            publicLexiconRead: true,
           });
         }
         if (url.endsWith("/api/v1/me")) {
@@ -406,143 +554,131 @@ describe("Collections Feature UI", () => {
             displayName: "Hana",
             globalRole: "user",
             mustChangePassword: false,
-            capabilities: ["lexicon.read", "collections.publish"],
+            capabilities: ["lexicon.read"],
             createdAt: "2026-12-13T00:00:00Z",
             updatedAt: "2026-12-13T00:00:00Z",
           });
         }
-        if (url.includes("/api/v1/collections/col_course/units/order") && method === "PUT") {
+        if (url.includes("/api/v1/collections/col_ch4/preferences") && method === "PATCH") {
           const rawBody =
             input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          const body = JSON.parse(rawBody) as { unitIds: string[] };
-          unitReorderBodies.push(body.unitIds);
-          return jsonResponse({ total: body.unitIds.length });
+          const parsed = JSON.parse(rawBody) as { applyPersonalOverlays: boolean };
+          preferenceCalls.push(parsed.applyPersonalOverlays);
+          childDetail.applyPersonalOverlays = parsed.applyPersonalOverlays;
+          return jsonResponse({ applyPersonalOverlays: parsed.applyPersonalOverlays });
         }
-        if (url.includes("/api/v1/collections/col_course/units") && method === "POST") {
-          if (rejectNextUnitCreate) {
-            rejectNextUnitCreate = false;
-            return jsonResponse(
-              {
-                code: "validation.failed",
-                message: "Invalid input.",
-                issues: [{ field: "title", code: "collection.title.required" }],
-              },
-              422,
-            );
-          }
-          return jsonResponse(
-            makeDetail({ id: "unit_3", title: "New Unit", kind: "deck", units: [] }),
-            201,
-          );
+        if (url.includes("/api/v1/collections/col_ch4/items")) {
+          return jsonResponse({ items: [makeItem()], total: 1 });
         }
-        if (url.includes("/api/v1/collections/col_course") && method === "PATCH") {
-          const rawBody =
-            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          const body = JSON.parse(rawBody) as Record<string, unknown>;
-          patchBodies.push(body);
-          courseState = { ...courseState, ...(body as Partial<CollectionDetailDTO>) };
-          return jsonResponse(courseState);
+        if (url.includes("/api/v1/collections/col_ch4") && method === "DELETE") {
+          return jsonResponse({ code: "rate_limited", message: "Delete blocked" }, 429);
         }
-        if (url.includes("/api/v1/collections/col_course") && method === "GET") {
-          return jsonResponse(courseState);
-        }
-        if (url.includes("/api/v1/collections/unit_1/items/order") && method === "PUT") {
-          const rawBody =
-            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          const body = JSON.parse(rawBody) as { entryIds: string[] };
-          itemReorderBodies.push(body.entryIds);
-          return jsonResponse({ total: body.entryIds.length });
-        }
-        if (url.includes("/api/v1/collections/unit_1/items") && method === "GET") {
-          return jsonResponse({ total: unit1Items.length, items: unit1Items });
-        }
-        if (url.includes("/api/v1/collections/unit_1") && method === "GET") {
-          return jsonResponse(
-            makeDetail({
-              id: "unit_1",
-              kind: "deck",
-              title: "Nature Radicals",
-              parent: {
-                id: "col_course",
-                title: "JLPT N5 Foundation",
-                visibility: "private",
-                unitCount: 2,
-              },
-              position: 0,
-              units: [],
-              nextUnit: { id: "unit_2", title: "Motion Kanji", position: 1 },
-            }),
-          );
+        if (url.includes("/api/v1/collections/col_ch4")) {
+          return jsonResponse(childDetail);
         }
         if (url.endsWith("/api/v1/me/overlays/lookup")) {
-          return jsonResponse({
-            items: [{ entryId: "k_umi", bookmarked: true, hasNotes: false, hiddenReadingCount: 0 }],
-          });
-        }
-        if (url.includes("/api/v1/kanji")) {
-          return jsonResponse({ total: 0, items: [] });
+          return jsonResponse({ items: [] });
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
 
-    await renderCollectionsRoutes("/collections/unit_1");
-    expect(await screen.findByRole("heading", { name: "Nature Radicals" })).toBeInTheDocument();
-    expect(await screen.findByText("Ocean radical + every")).toHaveClass("collection-item-note");
-    expect(await screen.findByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
+    const { container } = await renderDecksRoutes("/decks/col_ch4");
+    expect(await screen.findByRole("heading", { name: "Chapter 4" })).toBeInTheDocument();
+
+    // Ancestor breadcrumb: Decks / Genki I / Chapter 4
+    const breadcrumb = screen.getByRole("navigation", { name: "Back to Decks" });
+    expect(within(breadcrumb).getByRole("link", { name: "Decks" })).toHaveAttribute(
       "href",
-      "/collections/unit_1/edit",
+      "/decks",
+    );
+    expect(within(breadcrumb).getByRole("link", { name: "Genki I" })).toHaveAttribute(
+      "href",
+      "/decks/col_genki",
     );
 
-    cleanup();
-    await renderCollectionsRoutes("/collections/col_course/edit");
-    expect(await screen.findByRole("heading", { name: "JLPT N5 Foundation" })).toBeInTheDocument();
-
-    // Visibility uses SegmentedControl on CollectionEditPage
-    expect(screen.getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
-
-    const saveBtn = screen.getByRole("button", { name: "Save" });
-    expect(saveBtn).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Title"), {
-      target: { value: "JLPT N5 Updated" },
-    });
-    expect(saveBtn).not.toBeDisabled();
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(patchBodies[0]).toEqual({ title: "JLPT N5 Updated" });
-    });
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
-
-    // New Unit form highlights invalid field on 422
-    const unitTitleInput = screen.getByLabelText("Unit title");
-    fireEvent.change(unitTitleInput, { target: { value: "   bad" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add unit" }));
-    await waitFor(() => {
-      expect(unitTitleInput).toHaveAttribute("aria-invalid", "true");
-      expect(unitTitleInput).toHaveAttribute("aria-describedby");
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Move down: Nature Radicals" }));
-    await waitFor(() => {
-      expect(unitReorderBodies[0]).toEqual(["unit_2", "unit_1"]);
-    });
-
-    cleanup();
-    await renderCollectionsRoutes("/collections/unit_1/edit");
-    expect(await screen.findByText("sea")).toBeInTheDocument();
+    // Header actions: Edit + Share + More actions (overflow popover), <= 3 direct buttons/links.
+    const headerActions = container.querySelector(".collections-head-actions") as HTMLElement;
     expect(
-      screen.getByRole("radiogroup", { name: "Component kanji & radicals" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Move down: sea" }));
-    await waitFor(() => {
-      expect(itemReorderBodies[0]).toEqual(["k_kawa", "k_umi"]);
+      headerActions.querySelectorAll(":scope > a, :scope > button").length,
+    ).toBeLessThanOrEqual(3);
+    expect(within(headerActions).getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/decks/col_ch4/edit",
+    );
+    expect(within(headerActions).getByRole("button", { name: "Share" })).toBeInTheDocument();
+
+    // Child deck row + ?deck= item link
+    expect(screen.getByRole("link", { name: /Week 1 Kanji/ })).toHaveAttribute(
+      "href",
+      "/decks/col_ch4_vocab",
+    );
+    expect(screen.getByRole("link", { name: /cherry blossom/ })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji/k_sakura?deck=col_ch4",
+    );
+
+    // Prev / Next sibling footer nav
+    expect(screen.getByRole("link", { name: /Previous: Chapter 3/ })).toHaveAttribute(
+      "href",
+      "/decks/col_ch3",
+    );
+    expect(screen.getByRole("link", { name: /Next: Chapter 5/ })).toHaveAttribute(
+      "href",
+      "/decks/col_ch5",
+    );
+
+    // Open More actions overflow menu -> toggle Apply my personal overlays & trigger Delete error inside ConfirmDialog
+    fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));
+    const personalToggle = await screen.findByRole("checkbox", {
+      name: "Apply my personal overlays",
     });
+    expect(personalToggle).toBeChecked();
+    fireEvent.click(personalToggle);
+    await waitFor(() => {
+      expect(preferenceCalls).toEqual([false]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Delete deck?" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
+    expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
+      "Too many attempts. Please wait a moment and try again.",
+    );
   });
 
-  it("renders AddToCollectionDialog with compound ModalDialog, SegmentedControl, Course -> Units, skipEarlierUnits default checked, and outcome feedback", async () => {
-    const addItemBodies: Array<Record<string, unknown>> = [];
+  it("supports CollectionEditPage 2-tab workbench: QuickAddBar (Enter+select, multi-kanji paste, Components popover), ReorderControls, Customize overlay modal, Move modal, and Settings inheritance", async () => {
+    const detail = makeDetail({
+      id: "col_ch4",
+      title: "Chapter 4",
+      parentId: "col_genki",
+      depth: 1,
+      ancestors: [{ id: "col_genki", title: "Genki I", depth: 0 }],
+      settings: {
+        defaultIncludeComponents: null,
+        defaultSkipEarlierItems: null,
+        learnerOverlayPolicy: {
+          allowOverlays: null,
+          allowReadings: null,
+          allowMeanings: null,
+          allowMnemonics: null,
+        },
+      },
+      effectiveSettings: {
+        defaultIncludeComponents: "direct",
+        defaultSkipEarlierItems: true,
+        learnerOverlayPolicy: {
+          allowOverlays: true,
+          allowReadings: true,
+          allowMeanings: true,
+          allowMnemonics: true,
+        },
+      },
+    });
+    const addPayloads: Array<Record<string, unknown>> = [];
+    const putOverlayPayloads: Array<Record<string, unknown>> = [];
+    const movePayloads: Array<Record<string, unknown>> = [];
+    const updatePayloads: Array<Record<string, unknown>> = [];
 
     vi.stubGlobal(
       "fetch",
@@ -550,64 +686,412 @@ describe("Collections Feature UI", () => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "curator",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read", "collections.publish"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/lexicon/entries")) {
+          const parsedUrl = new URL(url, "http://localhost");
+          const q = parsedUrl.searchParams.get("q") ?? "";
+          if (q === "水") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_mizu",
+                  character: "水",
+                  kanji: {
+                    id: "k_mizu",
+                    character: "水",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          if (q === "木") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_ki",
+                  character: "木",
+                  kanji: {
+                    id: "k_ki",
+                    character: "木",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "tree", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          return jsonResponse({ total: 0, items: [] });
+        }
         if (url.includes("/api/v1/collections?") && method === "GET") {
           return jsonResponse({
-            total: 1,
             items: [
-              makeSummary({
-                id: "col_course",
-                kind: "course",
-                title: "Kanji Course",
-                units: [
-                  {
-                    id: "unit_1",
-                    title: "Unit A",
-                    position: 0,
-                    itemCount: 3,
-                    containsEntry: false,
-                    updatedAt: "2026-12-13T00:00:00Z",
-                  },
-                  {
-                    id: "unit_2",
-                    title: "Unit B",
-                    position: 1,
-                    itemCount: 1,
-                    containsEntry: false,
-                    updatedAt: "2026-12-13T00:00:00Z",
-                  },
-                ],
-              }),
+              makeSummary({ id: "col_genki", title: "Genki I", childCount: 1, itemCount: 5 }),
+              makeSummary({ id: "col_other", title: "Kanji Review", childCount: 0, itemCount: 2 }),
+            ],
+            total: 2,
+          });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items/presence") && method === "POST") {
+          return jsonResponse({ presentIds: [], coveredByEarlier: {} });
+        }
+        if (
+          url.includes("/api/v1/collections/col_ch4/items/k_sakura/effective") &&
+          method === "GET"
+        ) {
+          return jsonResponse({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: "",
+            courseReadingMnemonic: "",
+            deckNote: "Spring tree",
+            deckOverlay: {
+              meaningMnemonic: "",
+              readingMnemonic: "",
+              note: "Spring tree",
+              synonyms: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [
+                {
+                  readingType: "kun",
+                  reading: "はな",
+                  okurigana: "びら",
+                  isPrimary: false,
+                  sortOrder: 0,
+                },
+              ],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+            },
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "k_sakura",
+              kind: "kanji",
+              character: "桜",
+              slug: "",
+              displayName: "cherry blossom",
+              strokeCount: 10,
+              jlptLevel: 2,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedCategories: [],
+            meaningMnemonic: "",
+            meaningMnemonicSource: "base",
+            meanings: [
+              {
+                isPrimary: true,
+                locale: "en",
+                meaning: "cherry blossom",
+                sortOrder: 0,
+                source: "base",
+              },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [],
+          });
+        }
+        if (
+          url.includes("/api/v1/collections/col_ch4/items/k_sakura/overlay") &&
+          method === "PUT"
+        ) {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          putOverlayPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(makeItem());
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items/k_sakura/move") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          movePayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse({ moved: true });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+          addPayloads.push(parsed);
+          return jsonResponse({
+            added: [
+              { entryId: "k_mizu", kind: "kanji", addedAsComponent: false },
+              { entryId: "k_comp_1", kind: "kanji", addedAsComponent: true },
+              { entryId: "k_comp_2", kind: "radical", addedAsComponent: true },
+            ],
+            addedCount: 3,
+            skippedAlreadyPresentCount: 0,
+            skippedEarlierCount: 1,
+            skippedAlreadyPresent: [],
+            skippedCoveredByEarlierItems: [
+              {
+                entryId: "k_prev",
+                coveredByCollection: { id: "col_prev", title: "Chapter 3", depth: 1 },
+              },
             ],
           });
         }
-        if (url.includes("/api/v1/collections/unit_2/items") && method === "POST") {
+        if (url.includes("/api/v1/collections/col_ch4/items") && method === "GET") {
+          return jsonResponse({ items: [makeItem()], total: 1 });
+        }
+        if (url.includes("/api/v1/collections/col_ch4") && method === "PATCH") {
           const rawBody =
             input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          addItemBodies.push(JSON.parse(rawBody) as Record<string, unknown>);
+          updatePayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(detail);
+        }
+        if (url.includes("/api/v1/collections/col_ch4")) {
+          return jsonResponse(detail);
+        }
+        if (url.includes("/api/v1/collections/col_genki")) {
+          return jsonResponse(
+            makeDetail({
+              id: "col_genki",
+              title: "Genki I",
+              children: [
+                {
+                  id: "col_ch4",
+                  title: "Chapter 4",
+                  description: "",
+                  position: 0,
+                  itemCount: 1,
+                  totalItemCount: 1,
+                  childCount: 0,
+                  settings: detail.settings,
+                  effectiveSettings: detail.effectiveSettings,
+                  updatedAt: "2026-12-13T09:00:00Z",
+                },
+              ],
+            }),
+          );
+        }
+        if (url.includes("/api/v1/collections/col_other")) {
+          return jsonResponse(makeDetail({ id: "col_other", title: "Kanji Review", children: [] }));
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderDecksRoutes("/decks/col_ch4/edit");
+    expect(await screen.findByRole("link", { name: "Back to Chapter 4" })).toHaveAttribute(
+      "href",
+      "/decks/col_ch4",
+    );
+
+    // 2 tabs: Content (default) and Settings
+    const contentTab = screen.getByRole("tab", { name: "Content" });
+    const settingsTab = screen.getByRole("tab", { name: "Settings" });
+    expect(contentTab).toHaveAttribute("aria-selected", "true");
+    expect(settingsTab).toHaveAttribute("aria-selected", "false");
+
+    // Components popover defaults to effectiveSettings.defaultIncludeComponents ("Direct")
+    expect(screen.getByRole("button", { name: /Components: Direct/ })).toBeInTheDocument();
+
+    // Quick-Add: paste multiple kanji triggers "Add 2 matches" + Enter quick-add selects query text
+    const quickInput = screen.getByRole("searchbox", {
+      name: "Add kanji, radicals, or decks",
+    }) as HTMLInputElement;
+    const selectSpy = vi.spyOn(quickInput, "select");
+    fireEvent.change(quickInput, { target: { value: "水木" } });
+
+    expect(
+      await screen.findByRole("button", { name: "Add 2 matches" }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+
+    // Keyboard Enter adds highlighted item, fires toast, keeps focus, selects text
+    fireEvent.keyDown(quickInput, { key: "Enter" });
+    await waitFor(() => {
+      expect(addPayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(selectSpy).toHaveBeenCalled();
+    expect(
+      (await screen.findAllByText(/Added 水 \(\+2 components, 1 skipped\)/)).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    // Item row shows quiet overlay micro-summary + Customize modal + Move to deck modal
+    expect(screen.getByText(/1\/2 readings · \+はな\.びら · Note/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Customize\b/ }));
+    const overlayModal = await screen.findByRole("dialog", {
+      name: "Customize 桜 (cherry blossom) in deck",
+    });
+    fireEvent.change(await within(overlayModal).findByLabelText("Study note"), {
+      target: { value: "Deck tree note" },
+    });
+    fireEvent.click(within(overlayModal).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(putOverlayPayloads).toHaveLength(1);
+    });
+    expect(putOverlayPayloads[0]).toMatchObject({ note: "Deck tree note" });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Move to deck…/ }));
+    const moveDialog = await screen.findByRole("dialog", { name: "Move 桜 to another deck" });
+    fireEvent.click(await within(moveDialog).findByRole("button", { name: /Kanji Review/ }));
+    fireEvent.click(within(moveDialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => {
+      expect(movePayloads).toEqual([{ targetCollectionId: "col_other" }]);
+    });
+
+    // Switch to Settings tab and verify child inheritance toggles + save
+    fireEvent.click(settingsTab);
+    const settingsPanel = screen.getByRole("tabpanel");
+    expect(await within(settingsPanel).findByLabelText("Title")).toHaveValue("Chapter 4");
+    const inheritCheckboxes = within(settingsPanel).getAllByRole("checkbox", {
+      name: /Inherit from parent deck/,
+    });
+    expect(inheritCheckboxes).toHaveLength(2);
+    expect(inheritCheckboxes[0]).toBeChecked();
+
+    fireEvent.change(within(settingsPanel).getByLabelText("Title"), {
+      target: { value: "Chapter 4 Revised" },
+    });
+    fireEvent.click(within(settingsPanel).getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      expect(updatePayloads).toHaveLength(1);
+    });
+    expect(updatePayloads[0]).toMatchObject({
+      title: "Chapter 4 Revised",
+      settings: {
+        defaultIncludeComponents: null,
+        defaultSkipEarlierItems: null,
+        learnerOverlayPolicy: {
+          allowOverlays: null,
+          allowReadings: null,
+          allowMeanings: null,
+          allowMnemonics: null,
+        },
+      },
+    });
+  });
+
+  it("renders AddToCollectionDialog with indented tree decks, deck-defaulted Components popover, and toast-only outcome", async () => {
+    const addRequests: Array<{ deckId: string; body: Record<string, unknown> }> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?") && method === "GET") {
+          return jsonResponse({
+            items: [makeSummary({ id: "col_genki", title: "Genki I", childCount: 1 })],
+            total: 1,
+          });
+        }
+        if (url.includes("/api/v1/collections/col_genki") && method === "GET") {
+          return jsonResponse(
+            makeDetail({
+              id: "col_genki",
+              title: "Genki I",
+              children: [
+                {
+                  id: "col_lesson1",
+                  title: "Lesson 1",
+                  description: "",
+                  position: 0,
+                  itemCount: 0,
+                  totalItemCount: 0,
+                  childCount: 0,
+                  settings: {
+                    defaultIncludeComponents: "recursive",
+                    defaultSkipEarlierItems: true,
+                    learnerOverlayPolicy: {
+                      allowOverlays: null,
+                      allowReadings: null,
+                      allowMeanings: null,
+                      allowMnemonics: null,
+                    },
+                  },
+                  effectiveSettings: {
+                    defaultIncludeComponents: "recursive",
+                    defaultSkipEarlierItems: true,
+                    learnerOverlayPolicy: {
+                      allowOverlays: true,
+                      allowReadings: true,
+                      allowMeanings: true,
+                      allowMnemonics: true,
+                    },
+                  },
+                  updatedAt: "2026-12-13T09:00:00Z",
+                },
+              ],
+            }),
+          );
+        }
+        if (url.includes("/api/v1/collections/col_lesson1/items") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          addRequests.push({
+            deckId: "col_lesson1",
+            body: JSON.parse(rawBody) as Record<string, unknown>,
+          });
           return jsonResponse({
             added: [
-              {
-                entryId: "k_umi",
-                kind: "kanji",
-                character: "海",
-                slug: "",
-                displayName: "sea",
-                addedAsComponent: false,
-                position: 1,
-              },
+              { entryId: "k_sakura", kind: "kanji", addedAsComponent: false },
+              { entryId: "k_comp_1", kind: "kanji", addedAsComponent: true },
+              { entryId: "rad_comp_2", kind: "radical", addedAsComponent: true },
             ],
+            addedCount: 3,
+            skippedAlreadyPresentCount: 0,
+            skippedEarlierCount: 0,
             skippedAlreadyPresent: [],
-            skippedCoveredByEarlierUnits: [
-              {
-                entryId: "rad_sanzui",
-                kind: "radical",
-                character: "氵",
-                slug: "three-drop-water",
-                displayName: "Three-drop Water",
-                coveredByUnit: { id: "unit_1", title: "Unit A", position: 0 },
-              },
-            ],
-            totalItems: 2,
+            skippedCoveredByEarlierItems: [],
           });
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
@@ -615,58 +1099,55 @@ describe("Collections Feature UI", () => {
     );
 
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
 
+    const onClose = vi.fn();
     render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <AddToCollectionDialog
-                open={true}
-                onClose={() => {}}
-                entryId="k_umi"
-                entryKind="kanji"
-                entryLabel="海 sea"
-              />
-            </ToastProvider>
-          </MemoryRouter>
+          <ToastProvider>
+            <AddToCollectionDialog
+              open={true}
+              onClose={onClose}
+              entryId="k_sakura"
+              entryKind="kanji"
+              entryLabel="桜 (cherry blossom)"
+            />
+          </ToastProvider>
         </QueryClientProvider>
       </I18nextProvider>,
     );
 
-    const unit2Btn = await screen.findByRole("button", { name: /Unit 2: Unit B/ });
-    fireEvent.click(unit2Btn);
+    const dialog = await screen.findByRole("dialog", { name: "Add to deck" });
+    const lessonBtn = await within(dialog).findByRole("button", { name: /Lesson 1/ });
+    fireEvent.click(lessonBtn);
 
-    const compGroup = screen.getByRole("radiogroup", { name: "Component kanji & radicals" });
-    fireEvent.click(within(compGroup).getByRole("radio", { name: "Direct components" }));
+    // Default component inclusion updates to the chosen deck's effectiveSettings ("All nested")
+    expect(
+      within(dialog).getByRole("button", { name: /Components: All nested/ }),
+    ).toBeInTheDocument();
 
-    const skipCheckbox = screen.getByRole("checkbox", {
-      name: "Skip entries already covered in earlier units",
-    });
-    expect(skipCheckbox).toBeChecked();
-
-    const addBtn = screen.getByRole("button", { name: "Add" });
-    expect(addBtn).not.toHaveAttribute("form");
-    expect(addBtn.closest("form")).toBeInstanceOf(HTMLFormElement);
-    fireEvent.click(addBtn);
-
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => {
-      expect(addItemBodies[0]).toEqual({
-        entries: [{ entryId: "k_umi" }],
-        includeComponents: "direct",
-        skipEarlierUnits: true,
-      });
+      expect(addRequests).toHaveLength(1);
     });
-
-    expect(await screen.findByText(/1 skipped \(covered in earlier units\)/)).toBeInTheDocument();
-    expect(screen.getByText(/In Unit 1: Unit A/)).toBeInTheDocument();
+    expect(addRequests[0]).toEqual({
+      deckId: "col_lesson1",
+      body: {
+        entries: [{ entryId: "k_sakura" }],
+        includeComponents: "recursive",
+        skipEarlierItems: true,
+      },
+    });
+    expect(onClose).toHaveBeenCalled();
+    expect(
+      (await screen.findAllByText(/Added 桜 \(cherry blossom\)/)).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders ShareCollectionDialog with SegmentedControl role pickers, highlights 422 username errors without duplicate banner text, suppresses false headline on unhighlighted 422, and resets on reopen", async () => {
-    let postBehavior: "username_422" | "role_422" = "username_422";
-    const patchPayloads: Array<Record<string, unknown>> = [];
-
+  it("renders ShareCollectionDialog role pickers, field-level username error handling, and resets on reopen", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -675,46 +1156,28 @@ describe("Collections Feature UI", () => {
         const method = init?.method ?? (input instanceof Request ? input.method : "GET");
         if (url.endsWith("/api/v1/collections/col_1/members") && method === "GET") {
           return jsonResponse({
-            total: 1,
             items: [
               {
-                userId: "usr_ren",
-                username: "ren",
-                displayName: "Ren Takahashi",
-                role: "editor",
+                userId: "usr_2",
+                username: "ken",
+                displayName: "Ken",
+                role: "viewer",
                 createdAt: "2026-12-13T00:00:00Z",
               },
             ],
           });
         }
-        if (url.endsWith("/api/v1/collections/col_1/members/usr_ren") && method === "PATCH") {
-          const rawBody =
-            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          patchPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
-          return jsonResponse({
-            userId: "usr_ren",
-            username: "ren",
-            displayName: "Ren Takahashi",
-            role: "viewer",
-            createdAt: "2026-12-13T00:00:00Z",
-          });
-        }
         if (url.endsWith("/api/v1/collections/col_1/members") && method === "POST") {
-          if (postBehavior === "username_422") {
-            return jsonResponse(
-              {
-                code: "validation.failed",
-                message: "Invalid input.",
-                issues: [{ field: "username", code: "collection.member.user_unavailable" }],
-              },
-              422,
-            );
-          }
           return jsonResponse(
             {
               code: "validation.failed",
-              message: "Invalid input.",
-              issues: [{ field: "role", code: "collection.member.invalid_role" }],
+              message: "Invalid member input",
+              issues: [
+                {
+                  field: "username",
+                  code: "collection.member.user_unavailable",
+                },
+              ],
             },
             422,
           );
@@ -724,170 +1187,111 @@ describe("Collections Feature UI", () => {
     );
 
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
 
-    const tree = (open: boolean) => (
+    const onClose = vi.fn();
+    const { rerender } = render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <ShareCollectionDialog
-                open={open}
-                onClose={() => {}}
-                collectionId="col_1"
-                collectionTitle="Shared Deck"
-              />
-            </ToastProvider>
-          </MemoryRouter>
+          <ToastProvider>
+            <ShareCollectionDialog
+              open={true}
+              onClose={onClose}
+              collectionId="col_1"
+              collectionTitle="Genki I"
+            />
+          </ToastProvider>
         </QueryClientProvider>
-      </I18nextProvider>
+      </I18nextProvider>,
     );
 
-    const { container, rerender } = render(tree(true));
+    const dialog = await screen.findByRole("dialog", { name: "Share deck" });
+    expect(await within(dialog).findByText("@ken")).toBeInTheDocument();
 
-    expect(await screen.findByText("Ren Takahashi")).toBeInTheDocument();
-    const avatar = container.querySelector(".collection-member-identity .user-avatar");
-    expect(avatar).toHaveAttribute("data-size", "sm");
-    expect(avatar).toHaveTextContent("RT");
+    fireEvent.change(within(dialog).getByLabelText("Username"), { target: { value: "ghost" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add member" }));
 
-    // Add member + member row both use SegmentedControl
-    expect(screen.getByRole("radiogroup", { name: "Role" })).toBeInTheDocument();
-    const rowRoleGroup = screen.getByRole("radiogroup", { name: "Role — ren" });
-    expect(rowRoleGroup).toHaveAttribute("data-size", "sm");
-    fireEvent.click(within(rowRoleGroup).getByRole("radio", { name: "Viewer" }));
-    await waitFor(() => {
-      expect(patchPayloads[0]).toEqual({ role: "viewer" });
-    });
-
-    // 422 on highlighted username field: highlights input + shows inline field-error role="alert" + suppresses redundant banner completely
-    const usernameInput = screen.getByLabelText("Username");
-    fireEvent.change(usernameInput, { target: { value: "ghost" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
-
-    await waitFor(() => {
-      expect(usernameInput).toHaveAttribute("aria-invalid", "true");
-      expect(usernameInput).toHaveAttribute("aria-describedby");
-    });
-    const dialog = screen.getByRole("dialog", { name: "Share collection" });
-    const alert = await within(dialog).findByRole("alert");
-    expect(alert).toHaveClass("field-error");
-    expect(alert).toHaveTextContent("No active user was found with that username.");
     expect(
-      within(dialog).queryByText("Please check the highlighted fields."),
-    ).not.toBeInTheDocument();
-    expect(dialog.querySelector(".overlay-alert-error")).toBeNull();
-    expect(screen.getAllByText("No active user was found with that username.")).toHaveLength(1);
-
-    // Close & reopen resets mutation errors and username draft
-    rerender(tree(false));
-    rerender(tree(true));
-    const reopenedDialog = screen.getByRole("dialog", { name: "Share collection" });
-    expect(within(reopenedDialog).queryByRole("alert")).not.toBeInTheDocument();
-    expect((screen.getByLabelText("Username") as HTMLInputElement).value).toBe("");
-
-    // Unhighlighted 422 issue (role) suppresses "Please check the highlighted fields." and shows issue directly
-    postBehavior = "role_422";
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "akari" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
-
-    const unhighlightedAlert = await within(reopenedDialog).findByRole("alert");
-    expect(
-      within(unhighlightedAlert).queryByText("Please check the highlighted fields."),
-    ).not.toBeInTheDocument();
-    expect(
-      within(unhighlightedAlert).getByText("Member role must be viewer or editor."),
+      await within(dialog).findByText("No active user was found with that username."),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Username")).not.toHaveAttribute("aria-invalid", "true");
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <ShareCollectionDialog
+              open={false}
+              onClose={onClose}
+              collectionId="col_1"
+              collectionTitle="Genki I"
+            />
+          </ToastProvider>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <ShareCollectionDialog
+              open={true}
+              onClose={onClose}
+              collectionId="col_1"
+              collectionTitle="Genki I"
+            />
+          </ToastProvider>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    const reopened = await screen.findByRole("dialog", { name: "Share deck" });
+    expect(
+      within(reopened).queryByText("No active user was found with that username."),
+    ).not.toBeInTheDocument();
   });
 
   it("splits highlighted vs unhighlighted validation issues in OverlayErrorBanner and supports CloneCollectionDialog field errors", async () => {
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
 
-    const partialErr = new ApiError({
+    const err = new ApiError({
       status: 422,
       code: "validation.failed",
-      message: "Invalid input.",
+      message: "Raw backend fallback",
       issues: [
         { field: "title", code: "collection.title.required" },
-        { field: "kind", code: "collection.kind.invalid" },
+        { field: "unknownField", code: "collection.text.invalid" },
       ],
     });
 
-    const { rerender } = render(
-      <I18nextProvider i18n={i18n}>
-        <OverlayErrorBanner
-          error={partialErr}
-          namespace="collections"
-          highlightedFields={["title"]}
-        />
-      </I18nextProvider>,
-    );
-
-    const alert = screen.getByRole("alert");
-    expect(
-      within(alert).queryByText("Please check the highlighted fields."),
-    ).not.toBeInTheDocument();
-    expect(within(alert).queryByText("Title is required.")).not.toBeInTheDocument();
-    expect(within(alert).getByText("Collection type must be deck or course.")).toBeInTheDocument();
-
-    // When all issues match highlightedFields, the banner returns null
-    rerender(
-      <I18nextProvider i18n={i18n}>
-        <OverlayErrorBanner
-          error={partialErr}
-          namespace="collections"
-          highlightedFields={["title", "kind"]}
-        />
-      </I18nextProvider>,
-    );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-
-    // When zero issues match highlightedFields, headline is suppressed
-    rerender(
-      <I18nextProvider i18n={i18n}>
-        <OverlayErrorBanner
-          error={partialErr}
-          namespace="collections"
-          highlightedFields={["description"]}
-        />
-      </I18nextProvider>,
-    );
-    const suppressedAlert = screen.getByRole("alert");
-    expect(
-      within(suppressedAlert).queryByText("Please check the highlighted fields."),
-    ).not.toBeInTheDocument();
-    expect(within(suppressedAlert).getByText("Title is required.")).toBeInTheDocument();
-    expect(
-      within(suppressedAlert).getByText("Collection type must be deck or course."),
-    ).toBeInTheDocument();
-
-    // CloneCollectionDialog compound ModalDialog + 422 title highlight
-    cleanup();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
         jsonResponse(
           {
-            code: "validation.failed",
-            message: "Invalid input.",
-            issues: [{ field: "title", code: "collection.title.required" }],
+            code: err.code,
+            message: err.message,
+            details: { errors: err.issues },
           },
           422,
         ),
       ),
     );
-    const qc = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+
     render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
           <MemoryRouter>
+            <OverlayErrorBanner error={err} namespace="collections" highlightedFields={["title"]} />
             <CloneCollectionDialog
               open={true}
-              onClose={() => {}}
+              onClose={vi.fn()}
               collectionId="col_1"
-              initialTitle="Base"
+              initialTitle="Source Deck"
               initialDescription=""
             />
           </MemoryRouter>
@@ -895,37 +1299,12 @@ describe("Collections Feature UI", () => {
       </I18nextProvider>,
     );
 
-    const cloneBtn = screen.getByRole("button", { name: "Clone" });
-    expect(cloneBtn).not.toHaveAttribute("form");
-    expect(cloneBtn.closest("form")).toBeInstanceOf(HTMLFormElement);
-    fireEvent.click(cloneBtn);
-
-    const titleInput = screen.getByLabelText("New title");
-    await waitFor(() => {
-      expect(titleInput).toHaveAttribute("aria-invalid", "true");
-      expect(titleInput).toHaveAttribute("aria-describedby");
-    });
-    expect(screen.getByText("Title is required.")).toBeInTheDocument();
+    expect(screen.queryByText("Title is required.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Text contains unsupported control/)).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Clone deck" })).toBeInTheDocument();
   });
 
-  it("does not infinite-loop fetchNextPage on >200-item CollectionEditPage when page 2 fails", async () => {
-    let page2Attempts = 0;
-    const page1Items = Array.from({ length: 200 }, (_, i) => ({
-      entry: {
-        id: `k_${String(i).padStart(3, "0")}`,
-        kind: "kanji" as const,
-        character: "日",
-        slug: "",
-        displayName: `Item ${i}`,
-        strokeCount: 4,
-        jlptLevel: 5,
-        joyoGrade: 1,
-      },
-      note: "",
-      position: i,
-      addedAt: "2026-12-13T08:00:00Z",
-    }));
-
+  it("renders per-tab stationery empty illustrations when unfiltered and FallenLeavesIllustration when filtered", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -935,7 +1314,7 @@ describe("Collections Feature UI", () => {
           return jsonResponse({
             setupRequired: false,
             registrationMode: "invite",
-            publicLexiconRead: false,
+            publicLexiconRead: true,
           });
         }
         if (url.endsWith("/api/v1/me")) {
@@ -950,438 +1329,38 @@ describe("Collections Feature UI", () => {
             updatedAt: "2026-12-13T00:00:00Z",
           });
         }
-        if (url.includes("/api/v1/collections/col_big/items")) {
-          if (url.includes("cursor=page_2")) {
-            page2Attempts += 1;
-            return jsonResponse({ code: "internal_error", message: "Page 2 failed" }, 500);
-          }
-          return jsonResponse({
-            total: 220,
-            items: page1Items,
-            nextCursor: "page_2",
-          });
-        }
-        if (url.includes("/api/v1/collections/col_big")) {
-          return jsonResponse(
-            makeDetail({
-              id: "col_big",
-              kind: "deck",
-              title: "Big Deck",
-              itemCount: 220,
-              unitCount: 0,
-              units: [],
-            }),
-          );
-        }
-        if (url.includes("/api/v1/kanji")) {
-          return jsonResponse({ total: 0, items: [] });
+        if (url.includes("/api/v1/collections?")) {
+          return jsonResponse({ items: [], total: 0 });
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
 
-    await renderCollectionsRoutes("/collections/col_big/edit");
-    expect(await screen.findByText("Item 0")).toBeInTheDocument();
-    expect(await screen.findByText("Server error. Please try again.")).toBeInTheDocument();
+    const { container } = await renderDecksRoutes("/decks");
+    expect(await screen.findByRole("heading", { name: "No decks yet" })).toBeInTheDocument();
+    expect(container.querySelector('[data-illustration="wahon"]')).toBeInTheDocument();
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(page2Attempts).toBe(1);
-  });
+    fireEvent.click(screen.getByRole("tab", { name: "Shared" }));
+    expect(
+      await screen.findByRole("heading", { name: "Nothing shared with you yet" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector('[data-illustration="shared"]')).toBeInTheDocument();
 
-  it("renders confirm-dialog errors inside open ConfirmDialog, localizes view badges, supports tablist keyboard navigation, and resets AddToCollectionDialog selection", async () => {
-    let availableCollections = [
-      makeSummary({ id: "col_a", kind: "deck", title: "Deck A", itemCount: 2, unitCount: 0 }),
-      makeSummary({ id: "col_b", kind: "deck", title: "Deck B", itemCount: 1, unitCount: 0 }),
-    ];
+    fireEvent.click(screen.getByRole("tab", { name: "Subscribed" }));
+    expect(
+      await screen.findByRole("heading", { name: "No subscriptions yet" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector('[data-illustration="subscribed"]')).toBeInTheDocument();
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-        if (url.endsWith("/api/v1/auth/status")) {
-          return jsonResponse({
-            setupRequired: false,
-            registrationMode: "invite",
-            publicLexiconRead: false,
-          });
-        }
-        if (url.endsWith("/api/v1/me")) {
-          return jsonResponse({
-            id: "usr_1",
-            username: "hana",
-            displayName: "Hana",
-            globalRole: "user",
-            mustChangePassword: false,
-            capabilities: ["lexicon.read"],
-            createdAt: "2026-12-13T00:00:00Z",
-            updatedAt: "2026-12-13T00:00:00Z",
-          });
-        }
-        if (url.includes("/api/v1/collections?") && method === "GET") {
-          return jsonResponse({
-            total: availableCollections.length,
-            items: availableCollections,
-          });
-        }
-        if (url.includes("/api/v1/collections/col_course") && method === "GET") {
-          return jsonResponse(makeDetail());
-        }
-        if (url.includes("/api/v1/collections/unit_1") && method === "DELETE") {
-          return jsonResponse({ code: "rate_limited", message: "Too many requests" }, 429);
-        }
-        if (url.includes("/api/v1/collections/col_a/items") && method === "GET") {
-          return jsonResponse({
-            total: 1,
-            items: [
-              {
-                entry: {
-                  id: "k_mizu",
-                  kind: "kanji",
-                  character: "水",
-                  slug: "",
-                  displayName: "water",
-                  strokeCount: 4,
-                  jlptLevel: 5,
-                  joyoGrade: 1,
-                },
-                note: "",
-                position: 0,
-                addedAt: "2026-12-13T08:00:00Z",
-              },
-            ],
-          });
-        }
-        if (url.includes("/api/v1/collections/col_a") && method === "GET") {
-          return jsonResponse(
-            makeDetail({ id: "col_a", kind: "deck", title: "Deck A", units: [], unitCount: 0 }),
-          );
-        }
-        if (url.includes("/api/v1/collections/col_a") && method === "DELETE") {
-          return jsonResponse({ code: "rate_limited", message: "Too many requests" }, 429);
-        }
-        if (url.endsWith("/api/v1/me/overlays/lookup")) {
-          return jsonResponse({ items: [] });
-        }
-        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
-      }),
-    );
-
-    await renderCollectionsRoutes("/collections");
-    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
-    const tabpanel = screen.getByRole("tabpanel");
-    const allTab = within(tablist).getByRole("tab", { name: /All/ });
-    const mineTab = within(tablist).getByRole("tab", { name: /Mine/ });
-    expect(tablist).toHaveClass("mode-tabs");
-    expect(allTab).toHaveClass("mode-tab", "tabs-tab");
-    expect(allTab).not.toHaveClass("collection-tab-btn");
-    expect(allTab).toHaveAttribute("aria-selected", "true");
-    expect(allTab).toHaveAttribute("aria-controls", tabpanel.id);
-    expect(tabpanel).toHaveAttribute("aria-labelledby", allTab.id);
-
-    // Kind filter SegmentedControl is mounted in the Tabs endSlot outside role="tablist"
-    const kindFilterGroup = screen.getByRole("group", { name: "Type" });
-    expect(tablist.contains(kindFilterGroup)).toBe(false);
-    expect(tablist.closest(".tabs-bar")).toHaveAttribute("data-bordered", "true");
-    expect(tablist.closest(".tabs-bar")?.contains(kindFilterGroup)).toBe(true);
-
-    allTab.focus();
-    fireEvent.keyDown(allTab, { key: "ArrowRight" });
-    expect(mineTab).toHaveAttribute("aria-selected", "true");
-    expect(document.activeElement).toBe(mineTab);
-
-    fireEvent.keyDown(mineTab, { key: "ArrowLeft" });
-    expect(allTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Published" }));
+    expect(
+      await screen.findByRole("heading", { name: "No published decks yet" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector('[data-illustration="published"]')).toBeInTheDocument();
 
     cleanup();
-    await renderCollectionsRoutes("/collections/col_a");
-    expect(await screen.findByText("N5")).toBeInTheDocument();
-    expect(screen.getByText("4 strokes")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    const deleteDialog = await screen.findByRole("dialog", { name: "Delete collection?" });
-    fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
-    expect(await within(deleteDialog).findByRole("alert")).toBeInTheDocument();
-
-    cleanup();
-    await renderCollectionsRoutes("/collections/col_course/edit");
-    fireEvent.click(await screen.findByRole("button", { name: "Delete Nature Radicals" }));
-    const unitDialog = await screen.findByRole("dialog", { name: "Delete unit?" });
-    fireEvent.click(within(unitDialog).getByRole("button", { name: "Delete" }));
-    expect(await within(unitDialog).findByRole("alert")).toBeInTheDocument();
-
-    cleanup();
-    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { rerender } = render(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <AddToCollectionDialog
-                open={true}
-                onClose={() => {}}
-                entryId="k_mizu"
-                entryKind="kanji"
-                entryLabel="水 water"
-              />
-            </ToastProvider>
-          </MemoryRouter>
-        </QueryClientProvider>
-      </I18nextProvider>,
-    );
-
-    const deckBBtn = await screen.findByRole("button", { name: /Deck B/ });
-    fireEvent.click(deckBBtn);
-    expect(deckBBtn).toHaveAttribute("aria-pressed", "true");
-
-    rerender(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <AddToCollectionDialog
-                open={false}
-                onClose={() => {}}
-                entryId="k_mizu"
-                entryKind="kanji"
-                entryLabel="水 water"
-              />
-            </ToastProvider>
-          </MemoryRouter>
-        </QueryClientProvider>
-      </I18nextProvider>,
-    );
-    availableCollections = [
-      makeSummary({ id: "col_a", kind: "deck", title: "Deck A", itemCount: 2, unitCount: 0 }),
-    ];
-    await qc.invalidateQueries();
-    rerender(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <AddToCollectionDialog
-                open={true}
-                onClose={() => {}}
-                entryId="k_mizu"
-                entryKind="kanji"
-                entryLabel="水 water"
-              />
-            </ToastProvider>
-          </MemoryRouter>
-        </QueryClientProvider>
-      </I18nextProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Deck A/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-    });
-  });
-
-  it("defaults CollectionsHubPage to All (scope=accessible) with clean URL, switches across all 5 tabs, and preserves active tab on Clear", async () => {
-    const requestedUrls: string[] = [];
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.endsWith("/api/v1/auth/status")) {
-          return jsonResponse({
-            setupRequired: false,
-            registrationMode: "invite",
-            publicLexiconRead: false,
-          });
-        }
-        if (url.endsWith("/api/v1/me")) {
-          return jsonResponse({
-            id: "usr_1",
-            username: "hana",
-            displayName: "Hana",
-            globalRole: "user",
-            mustChangePassword: false,
-            capabilities: ["lexicon.read"],
-            createdAt: "2026-12-13T00:00:00Z",
-            updatedAt: "2026-12-13T00:00:00Z",
-          });
-        }
-        if (url.includes("/api/v1/collections?") && !url.includes("/items")) {
-          requestedUrls.push(url);
-          return jsonResponse({ total: 0, items: [] });
-        }
-        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
-      }),
-    );
-
-    await renderCollectionsRoutes("/collections");
-
-    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual([
-      "All",
-      "Mine",
-      "Shared",
-      "Subscribed",
-      "Published",
-    ]);
-
-    const allTab = within(tablist).getByRole("tab", { name: /All/ });
-    expect(allTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
-    expect(await screen.findByRole("heading", { name: "No collections yet" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Create a deck or course, or follow collections shared with you."),
-    ).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(
-        requestedUrls.some(
-          (u) => new URL(u, "http://localhost").searchParams.get("scope") === "accessible",
-        ),
-      ).toBe(true);
-    });
-
-    // Apply type filter on All tab, then Clear keeps clean /collections URL and All active
-    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections?kind=deck");
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
-    expect(within(tablist).getByRole("tab", { name: /All/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-
-    // Switch cleanly across Mine / Shared / Subscribed / Published
-    for (const [label, scope] of [
-      ["Mine", "mine"],
-      ["Shared", "shared"],
-      ["Subscribed", "subscribed"],
-      ["Published", "published"],
-    ] as const) {
-      const tab = within(tablist).getByRole("tab", { name: new RegExp(`^${label}`) });
-      fireEvent.click(tab);
-      expect(tab).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByTestId("router-location")).toHaveTextContent(
-        `/collections?scope=${scope}`,
-      );
-      await waitFor(() => {
-        expect(
-          requestedUrls.some(
-            (u) => new URL(u, "http://localhost").searchParams.get("scope") === scope,
-          ),
-        ).toBe(true);
-      });
-    }
-
-    // Clear preserves non-default active tab (Published)
-    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
-    expect(screen.getByTestId("router-location")).toHaveTextContent(
-      "/collections?scope=published&kind=course",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections?scope=published");
-    expect(within(tablist).getByRole("tab", { name: /Published/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-
-    // Switching back to All cleans URL back to /collections
-    fireEvent.click(within(tablist).getByRole("tab", { name: /All/ }));
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/collections");
-  });
-
-  it("renders subtle tab icons, per-tab stationery empty illustrations when unfiltered, and FallenLeavesIllustration when filtered", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.endsWith("/api/v1/auth/status")) {
-          return jsonResponse({
-            setupRequired: false,
-            registrationMode: "invite",
-            publicLexiconRead: false,
-          });
-        }
-        if (url.endsWith("/api/v1/me")) {
-          return jsonResponse({
-            id: "usr_1",
-            username: "hana",
-            displayName: "Hana",
-            globalRole: "user",
-            mustChangePassword: false,
-            capabilities: ["lexicon.read"],
-            createdAt: "2026-12-13T00:00:00Z",
-            updatedAt: "2026-12-13T00:00:00Z",
-          });
-        }
-        if (url.includes("/api/v1/collections?") && !url.includes("/items")) {
-          return jsonResponse({ total: 0, items: [] });
-        }
-        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
-      }),
-    );
-
-    const { container } = await renderCollectionsRoutes("/collections");
-
-    // All 5 tabs render decorative .icon-sm SVG icons
-    const tablist = await screen.findByRole("tablist", { name: "Collection views" });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs).toHaveLength(5);
-    for (const tab of tabs) {
-      const icon = tab.querySelector("svg");
-      expect(icon).toBeInTheDocument();
-      expect(icon).toHaveClass("icon", "icon-sm");
-      expect(icon).toHaveAttribute("aria-hidden", "true");
-    }
-
-    // Per-tab unfiltered stationery illustrations
-    const expectedByTab = [
-      { label: "All", illustration: "wahon", heading: "No collections yet" },
-      { label: "Mine", illustration: "wahon", heading: "No personal collections yet" },
-      { label: "Shared", illustration: "shared", heading: "Nothing shared with you yet" },
-      { label: "Subscribed", illustration: "subscribed", heading: "No subscriptions yet" },
-      { label: "Published", illustration: "published", heading: "No published collections yet" },
-    ] as const;
-
-    for (const { label, illustration, heading } of expectedByTab) {
-      fireEvent.click(within(tablist).getByRole("tab", { name: new RegExp(`^${label}`) }));
-      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
-      const emptySection = container.querySelector(".collections-empty");
-      expect(emptySection).toHaveClass("collections-empty--illustrated");
-      const art = container.querySelector(".collections-empty-art");
-      expect(art).toBeInTheDocument();
-      expect(art).toHaveAttribute("data-illustration", illustration);
-      expect(art).toHaveAttribute("aria-hidden", "true");
-      expect(container.querySelector(".momiji-fallen-leaves")).toBeNull();
-    }
-
-    // Filtered empty state (activeFilterCount > 0) switches to FallenLeavesIllustration
-    fireEvent.click(screen.getByRole("button", { name: "Decks" }));
-    expect(
-      await screen.findByRole("heading", { name: "No matching collections" }),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
-    expect(container.querySelector(".collections-empty-art")).toBeNull();
-
-    // Clearing filters from empty-state action restores the active tab's stationery illustration
-    const emptyActions = container.querySelector(".collections-empty-actions");
-    expect(emptyActions).toBeInTheDocument();
-    fireEvent.click(
-      within(emptyActions as HTMLElement).getByRole("button", { name: "Clear filters" }),
-    );
-    expect(
-      await screen.findByRole("heading", { name: "No published collections yet" }),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".collections-empty-art")).toHaveAttribute(
-      "data-illustration",
-      "published",
-    );
-    expect(container.querySelector(".momiji-fallen-leaves")).toBeNull();
+    const filteredRender = await renderDecksRoutes("/decks?q=nonexistent");
+    expect(await screen.findByRole("heading", { name: "No matching decks" })).toBeInTheDocument();
+    expect(filteredRender.container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
   });
 });

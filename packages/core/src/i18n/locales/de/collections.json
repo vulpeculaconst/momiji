@@ -1,16 +1,16 @@
 {
   "meta": {
-    "hub_title": "Sammlungen — Momiji",
+    "hub_title": "Stapel — Momiji",
     "detail_title": "{{title}} — Momiji",
-    "new_title": "Neue Sammlung — Momiji"
+    "new_title": "Neuer Stapel — Momiji"
   },
   "hub": {
     "eyebrow": "Lernbibliotheken",
-    "title": "Sammlungen",
-    "lead": "Stelle eigene Stapel zusammen, baue strukturierte Kurse und folge geteilten Lernpfaden.",
-    "new_collection": "Neue Sammlung",
+    "title": "Stapel",
+    "lead": "Stelle geordnete Lernstapel zusammen, verschachtle Lektionen in übergeordneten Stapeln und folge geteilten Lernpfaden.",
+    "new_collection": "Neuer Stapel",
     "tabs": {
-      "label": "Sammlungsansichten",
+      "label": "Stapelansichten",
       "accessible": "Alle",
       "mine": "Eigene",
       "shared": "Geteilt",
@@ -18,36 +18,28 @@
       "published": "Veröffentlicht"
     },
     "filters": {
-      "search_label": "Sammlungen durchsuchen",
+      "search_label": "Stapel durchsuchen",
       "search_placeholder": "Titel oder Beschreibung suchen…",
-      "kind_label": "Typ",
-      "kind_all": "Alle",
-      "kind_deck": "Stapel",
-      "kind_course": "Kurse",
       "clear": "Zurücksetzen"
     },
     "empty": {
-      "accessible_title": "Noch keine Sammlungen",
-      "accessible_body": "Erstelle einen Stapel oder Kurs oder folge geteilten Sammlungen.",
-      "mine_title": "Noch keine eigenen Sammlungen",
-      "mine_body": "Erstelle einen Stapel für gezieltes Lernen oder einen Kurs mit geordneten Einheiten.",
+      "accessible_title": "Noch keine Stapel",
+      "accessible_body": "Erstelle einen Stapel oder folge geteilten Stapeln.",
+      "mine_title": "Noch keine eigenen Stapel",
+      "mine_body": "Erstelle einen Stapel für gezieltes Lernen oder organisiere Kapitel als verschachtelte Stapel.",
       "shared_title": "Noch nichts mit dir geteilt",
-      "shared_body": "Sammlungen, die direkt für dein Konto freigegeben wurden, erscheinen hier.",
+      "shared_body": "Stapel, die direkt für dein Konto freigegeben wurden, erscheinen hier.",
       "subscribed_title": "Noch keine Abonnements",
-      "subscribed_body": "Abonniere veröffentlichte oder geteilte Sammlungen, um sie in deiner Bibliothek zu behalten.",
-      "published_title": "Noch keine veröffentlichten Sammlungen",
-      "published_body": "Veröffentlichte Stapel und Kurse der Kuratoren erscheinen hier.",
-      "filtered_title": "Keine passenden Sammlungen",
-      "filtered_body": "Keine Sammlungen entsprechen deiner aktuellen Suche oder Typauswahl.",
+      "subscribed_body": "Abonniere veröffentlichte oder geteilte Stapel, um sie in deiner Bibliothek zu behalten.",
+      "published_title": "Noch keine veröffentlichten Stapel",
+      "published_body": "Veröffentlichte Stapel der Kuratoren erscheinen hier.",
+      "filtered_title": "Keine passenden Stapel",
+      "filtered_body": "Keine Stapel entsprechen deiner aktuellen Suche.",
       "clear_filters": "Filter zurücksetzen"
     },
-    "loading": "Sammlungen werden geladen…",
+    "loading": "Stapel werden geladen…",
     "load_more": "Mehr laden",
     "showing": "{{shown}} von {{total}} angezeigt"
-  },
-  "kind": {
-    "deck": "Stapel",
-    "course": "Kurs"
   },
   "visibility": {
     "private": "Privat",
@@ -61,15 +53,16 @@
   "counts": {
     "items_one": "{{count}} Eintrag",
     "items_other": "{{count}} Einträge",
-    "units_one": "{{count}} Einheit",
-    "units_other": "{{count}} Einheiten",
+    "decks_one": "{{count}} Stapel",
+    "decks_other": "{{count}} Stapel",
     "subscribers_one": "{{count}} Abonnent",
     "subscribers_other": "{{count}} Abonnenten",
     "members_one": "{{count}} Mitglied",
     "members_other": "{{count}} Mitglieder"
   },
   "actions": {
-    "new_collection": "Neue Sammlung",
+    "new_collection": "Neuer Stapel",
+    "new_child_deck": "Neuer Stapel",
     "edit": "Bearbeiten",
     "done": "Fertig",
     "save": "Speichern",
@@ -79,8 +72,17 @@
     "share": "Teilen",
     "clone": "Klonen",
     "delete": "Löschen",
-    "add_to_collection": "Zur Sammlung hinzufügen",
+    "more_actions": "Weitere Aktionen",
+    "add_to_collection": "Zum Stapel hinzufügen",
     "add": "Hinzufügen",
+    "added_in_deck": "Im Stapel",
+    "add_n_matches_one": "{{count}} Treffer hinzufügen",
+    "add_n_matches_other": "{{count}} Treffer hinzufügen",
+    "move_here": "Hierher verschieben",
+    "clone_here": "Hierher klonen",
+    "move_to_deck": "In Stapel verschieben…",
+    "move": "Verschieben",
+    "customize": "Anpassen",
     "subscribe": "Abonnieren",
     "subscribed": "Abonniert",
     "unsubscribe": "Deabonnieren",
@@ -90,118 +92,172 @@
     "reorder_item": "{{item}} neu ordnen",
     "publish": "Veröffentlichen",
     "make_private": "Auf privat setzen",
-    "back_to_collections": "Zurück zu Sammlungen",
-    "back_to_course": "Zurück zu {{title}}"
+    "back_to_collections": "Zurück zu Stapel",
+    "back_to_deck": "Zurück zu {{title}}"
   },
   "form": {
-    "create_title": "Sammlung erstellen",
-    "kind_label": "Sammlungstyp",
-    "kind_deck_help": "Eine einzelne geordnete Liste von Kanji und Radikalen.",
-    "kind_course_help": "Eine geordnete Abfolge von Einheiten mit schrittweiser Deduplizierung.",
+    "create_title": "Stapel erstellen",
+    "create_child_title": "Verschachtelten Stapel erstellen",
     "title_label": "Titel",
     "title_placeholder": "z. B. JLPT N4 Lesegrundlagen",
     "description_label": "Beschreibung (optional)",
     "description_placeholder": "Kurzer Überblick über Ziele oder Umfang…",
+    "more_options": "Weitere Optionen",
     "visibility_label": "Sichtbarkeit",
-    "create_submit": "Sammlung erstellen",
+    "create_submit": "Stapel erstellen",
     "edit_metadata_heading": "Details"
   },
-  "course": {
-    "units_heading": "Einheiten",
-    "add_unit": "Einheit hinzufügen",
-    "new_unit_title": "Neue Einheit",
-    "unit_title_label": "Titel der Einheit",
-    "unit_title_placeholder": "z. B. Wasser- & Naturradikale",
-    "unit_description_label": "Beschreibung (optional)",
-    "unit_position": "Einheit {{position}}",
-    "empty_units_title": "Noch keine Einheiten in diesem Kurs",
-    "empty_units_body": "Füge die erste Einheit hinzu, um Kanji und Radikale zu strukturieren.",
-    "prev_unit": "Vorherige: {{title}}",
-    "next_unit": "Nächste: {{title}}",
-    "delete_unit_title": "Einheit löschen?",
-    "delete_unit_body": "Beim Entfernen von „{{title}}“ wird die Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben unverändert.",
-    "reorder_units_label": "Kurseinheiten neu ordnen"
+  "settings": {
+    "tab_content": "Inhalt",
+    "tab_settings": "Einstellungen",
+    "defaults_heading": "Standards beim Hinzufügen",
+    "default_components_label": "Bestandteile (Kanji & Radikale)",
+    "default_skip_earlier_label": "Einträge überspringen, die bereits in früheren Stapeln vorkommen",
+    "default_skip_earlier_help": "Überspringt beim Hinzufügen von Einträgen Kanji und Radikale, die bereits in früheren Stapeln desselben übergeordneten Stapels enthalten sind.",
+    "inherit_from_parent": "Vom übergeordneten Stapel erben",
+    "inherited_value": "Geerbt: {{value}}",
+    "learner_policy_heading": "Richtlinie für Lernenden-Anpassungen",
+    "allow_overlays_label": "Persönliche Anpassungen erlauben",
+    "allow_overlays_help": "Erlaubt Lernenden, Einträge in diesem Stapel mit eigenen Lesungen, Bedeutungen oder Merkhilfen anzupassen.",
+    "allow_readings_label": "Lesungen",
+    "allow_meanings_label": "Bedeutungen & Synonyme",
+    "allow_mnemonics_label": "Merkhilfen & Notizen",
+    "policy_master_off_hint": "Aktiviere „Persönliche Anpassungen erlauben“, um einzelne Kategorien festzulegen.",
+    "save_settings": "Einstellungen speichern",
+    "saved_toast": "Stapeleinstellungen gespeichert.",
+    "danger_zone": "Gefahrenbereich",
+    "danger_delete_help": "Beim Löschen dieses Stapels werden er und alle darin verschachtelten Stapel dauerhaft entfernt. Lexikon-Einträge bleiben unberührt.",
+    "apply_personal_overlays_label": "Meine persönlichen Anpassungen anwenden",
+    "personal_overlays_disabled_notice": "Persönliche Anpassungen sind für diesen Stapel deaktiviert.",
+    "personal_overlays_on_toast": "Persönliche Anpassungen für diesen Stapel aktiviert.",
+    "personal_overlays_off_toast": "Stapel-Version ohne persönliche Anpassungen wird angezeigt."
+  },
+  "decks_tree": {
+    "heading": "Stapel",
+    "empty_title": "Noch keine verschachtelten Stapel",
+    "empty_body": "Gruppiere Kapitel oder Lektionen als Stapel innerhalb dieses Stapels.",
+    "prev_sibling": "Vorheriger: {{title}}",
+    "next_sibling": "Nächster: {{title}}",
+    "reorder_label": "Stapel neu ordnen",
+    "delete_child_title": "Stapel löschen?",
+    "delete_child_body": "Beim Entfernen von „{{title}}“ werden der Stapel und alle darin enthaltenen Stapel dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben unverändert.",
+    "create_inline": "Stapel „{{query}}“ erstellen",
+    "attach_moved_toast": "„{{title}}“ in diesen Stapel verschoben.",
+    "attach_cloned_toast": "„{{title}}“ in diesen Stapel geklont.",
+    "created_child_toast": "„{{title}}“ erstellt."
+  },
+  "quick_add": {
+    "search_label": "Kanji, Radikale oder Stapel hinzufügen",
+    "search_placeholder": "Kanji, Radikale oder Stapel zum Hinzufügen suchen…",
+    "scope_label": "Schnellsuche-Filter",
+    "scope_all": "Alle",
+    "scope_kanji": "Kanji",
+    "scope_radical": "Radikale",
+    "scope_decks": "Stapel",
+    "components_chip": "Bestandteile: {{mode}}",
+    "covered_in": "In {{title}}",
+    "no_matches": "Keine passenden Kanji, Radikale oder Stapel gefunden.",
+    "searching": "Wird gesucht…"
   },
   "items": {
     "heading": "Einträge",
     "empty_title": "Noch keine Einträge",
-    "empty_body": "Füge Kanji oder Radikale aus dem Lexikon oder über die Schaltfläche oben hinzu.",
-    "note_label": "Notiz",
-    "note_placeholder": "Gemeinsame Lernnotiz für diesen Eintrag…",
-    "edit_note": "Notiz bearbeiten",
-    "save_note": "Notiz speichern",
+    "empty_body": "Suche oben, um Kanji oder Radikale zu diesem Stapel hinzuzufügen.",
+    "customize_title": "{{entry}} im Stapel anpassen",
+    "overlay_saved_toast": "Anpassungen im Stapel gespeichert.",
+    "move_title": "{{entry}} in anderen Stapel verschieben",
+    "move_select_label": "Zielstapel",
+    "move_empty": "Keine anderen bearbeitbaren Stapel verfügbar.",
+    "moved_toast": "{{entry}} nach „{{title}}“ verschoben.",
+    "removed_toast": "{{entry}} aus dem Stapel entfernt.",
     "remove_item": "Eintrag entfernen",
     "reorder_items_label": "Einträge neu ordnen",
     "kind_filter_label": "Einträge filtern",
     "search_placeholder": "Einträge oder Notizen filtern…",
-    "already_in_collection": "Bereits enthalten",
-    "in_unit": "In {{title}}"
+    "already_in_collection": "Im Stapel",
+    "overlay_readings_count": "{{active}}/{{total}} Lesungen",
+    "overlay_note_badge": "Notiz",
+    "overlay_mnemonic_badge": "Merkhilfe"
   },
   "add_dialog": {
-    "title": "Zur Sammlung hinzufügen",
-    "select_collection": "Sammlung",
-    "select_unit": "Kurseinheit",
+    "title": "Zum Stapel hinzufügen",
+    "select_collection": "Stapel",
     "include_components_label": "Bestandteile (Kanji & Radikale)",
     "include_none": "Nur diesen Eintrag",
     "include_direct": "Direkte Bestandteile",
     "include_recursive": "Alle verschachtelten Bestandteile",
-    "skip_earlier_units": "Einträge überspringen, die bereits in früheren Einheiten vorkommen",
+    "skip_earlier_items": "Einträge überspringen, die bereits in früheren Stapeln vorkommen",
     "note_label": "Gemeinsame Notiz (optional)",
-    "note_placeholder": "Optionale Kontextnotiz für diese Sammlung…",
-    "empty_editable": "Erstelle zuerst einen Stapel oder Kurs, um Einträge zu sammeln.",
-    "no_units_in_course": "Füge diesem Kurs zuerst eine Einheit hinzu."
+    "note_placeholder": "Optionale Kontextnotiz für diesen Stapel…",
+    "empty_editable": "Erstelle zuerst einen Stapel, um Einträge zu sammeln."
   },
   "outcome": {
     "added_one": "{{count}} Eintrag hinzugefügt.",
     "added_other": "{{count}} Einträge hinzugefügt.",
-    "added_with_components_one": "{{count}} Eintrag hinzugefügt (inkl. {{components}} Bestandteil).",
-    "added_with_components_other": "{{count}} Einträge hinzugefügt (inkl. {{components}} Bestandteilen).",
-    "skipped_present_one": "{{count}} bereits vorhanden.",
-    "skipped_present_other": "{{count}} bereits vorhanden.",
-    "skipped_earlier_one": "{{count}} übersprungen (bereits in früheren Einheiten enthalten).",
-    "skipped_earlier_other": "{{count}} übersprungen (bereits in früheren Einheiten enthalten)."
+    "added_with_components_one": "{{count}} Eintrag hinzugefügt (+{{components}} Bestandteil).",
+    "added_with_components_other": "{{count}} Einträge hinzugefügt (+{{components}} Bestandteile).",
+    "toast_added_label": "{{label}} hinzugefügt",
+    "toast_components_part_one": "+{{count}} Bestandteil",
+    "toast_components_part_other": "+{{count}} Bestandteile",
+    "toast_skipped_part_one": "{{count}} übersprungen",
+    "toast_skipped_part_other": "{{count}} übersprungen",
+    "toast_none_added_present": "Bereits in diesem Stapel.",
+    "toast_none_added_earlier": "Übersprungen — bereits in {{decks}}.",
+    "skipped_present_one": "{{count}} bereits im Stapel.",
+    "skipped_present_other": "{{count}} bereits im Stapel.",
+    "skipped_earlier_one": "{{count}} übersprungen (bereits in früheren Stapeln enthalten).",
+    "skipped_earlier_other": "{{count}} übersprungen (bereits in früheren Stapeln enthalten)."
+  },
+  "study_context": {
+    "banner_label": "Lernen in „{{title}}“",
+    "back_to_deck": "Zurück zu {{title}}",
+    "personal_disabled_notice": "Persönliche Anpassungen sind durch „{{title}}“ deaktiviert.",
+    "show_deck_mnemonic": "Stapel-Merkhilfe anzeigen",
+    "show_base_mnemonic": "Basis-Merkhilfe anzeigen",
+    "source_user": "Persönlich",
+    "source_collection": "Stapel",
+    "source_base": "Basis",
+    "deck_note_heading": "Stapelnotiz",
+    "edit_personal_overlay": "Eintrag anpassen"
   },
   "share_dialog": {
-    "title": "Sammlung teilen",
+    "title": "Stapel teilen",
     "username_label": "Benutzername",
     "username_placeholder": "Exakter Benutzername…",
     "role_label": "Rolle",
     "invite_action": "Mitglied hinzufügen",
     "empty_members": "Noch mit keinen anderen Benutzern geteilt.",
     "remove_member": "Entfernen",
-    "leave_collection": "Sammlung verlassen",
-    "leave_confirm_title": "Geteilte Sammlung verlassen?",
+    "leave_collection": "Stapel verlassen",
+    "leave_confirm_title": "Geteilten Stapel verlassen?",
     "leave_confirm_body": "Du verlierst den Zugriff, bis dich eine eigentumsberechtigte Person erneut einlädt.",
     "owner_badge": "Eigentümer"
   },
   "clone_dialog": {
-    "title": "Sammlung klonen",
+    "title": "Stapel klonen",
     "title_label": "Neuer Titel",
     "description_label": "Beschreibung (optional)",
     "include_notes": "Gemeinsame Eintragsnotizen kopieren",
     "submit": "Klonen"
   },
   "delete_dialog": {
-    "title": "Sammlung löschen?",
+    "title": "Stapel löschen?",
     "body_deck": "Dadurch wird „{{title}}“ samt Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
-    "body_course": "Dadurch wird „{{title}}“ samt allen Einheiten und Einträgen dauerhaft gelöscht.",
-    "body_unit": "Dadurch wird die Einheit „{{title}}“ samt Eintragsliste dauerhaft gelöscht.",
+    "body_nested": "Dadurch wird „{{title}}“ samt allen verschachtelten Stapeln und Einträgen dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
     "confirm": "Löschen"
   },
   "err": {
     "collection": {
-      "not_found": "Sammlung wurde nicht gefunden.",
-      "root_only_operation": "Diese Aktion ist nur für einen Stapel oder Kurs auf oberster Ebene verfügbar.",
-      "invalid_id": "Ungültige Sammlungs-Kennung.",
-      "limit_reached": "Du hast die maximale Anzahl eigener Sammlungen erreicht.",
-      "kind": {
-        "invalid": "Der Sammlungstyp muss Stapel oder Kurs sein."
-      },
+      "not_found": "Stapel wurde nicht gefunden.",
+      "root_only_operation": "Diese Aktion ist nur für einen Stapel auf oberster Ebene verfügbar.",
+      "invalid_id": "Ungültige Stapel-Kennung.",
+      "limit_reached": "Du hast die maximale Anzahl eigener Stapel erreicht.",
       "visibility": {
-        "invalid": "Die Sichtbarkeit muss privat oder veröffentlicht sein."
+        "invalid": "Die Sichtbarkeit muss privat oder veröffentlicht sein.",
+        "root_only": "Die Sichtbarkeit kann nur für Stapel auf oberster Ebene geändert werden."
       },
       "scope": {
-        "invalid": "Nicht unterstützter Sammlungsbereich."
+        "invalid": "Nicht unterstützter Stapelbereich."
       },
       "locale": {
         "invalid": "Nicht unterstützte Anzeigesprache."
@@ -221,37 +277,49 @@
         "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
       },
       "position": {
-        "unit_only": "Die Position kann nur bei Kurseinheiten geändert werden."
+        "child_only": "Die Position kann nur bei verschachtelten Stapeln geändert werden."
       },
-      "cannot_subscribe_own": "Du kannst deine eigene Sammlung nicht abonnieren.",
+      "child": {
+        "position_invalid": "Die Stapelposition liegt außerhalb des gültigen Bereichs."
+      },
+      "cannot_subscribe_own": "Du kannst deinen eigenen Stapel nicht abonnieren.",
       "subscription": {
         "not_found": "Abonnement wurde nicht gefunden."
       },
-      "units": {
-        "course_only": "Einheiten können nur zu einem Kurs hinzugefügt werden.",
-        "limit_reached": "Dieser Kurs hat die maximale Anzahl an Einheiten erreicht.",
-        "reorder_mismatch": "Die Einheitenliste stimmt nicht mit den aktuellen Kurseinheiten überein."
+      "children": {
+        "limit_reached": "Dieser Stapel hat die maximale Anzahl verschachtelter Stapel erreicht.",
+        "reorder_mismatch": "Die Stapelliste stimmt nicht mit den aktuellen verschachtelten Stapeln überein."
       },
-      "unit": {
-        "position_invalid": "Die Einheitsposition liegt außerhalb des gültigen Bereichs."
+      "tree": {
+        "max_depth_exceeded": "Die maximale Verschachtelungstiefe für Stapel wurde überschritten.",
+        "cycle_detected": "Ein Stapel kann nicht in sich selbst oder einen untergeordneten Stapel verschoben werden.",
+        "different_owner": "Beim Verschieben eines Stapels müssen beide Stapel derselben Person gehören."
+      },
+      "attach": {
+        "invalid_mode": "Der Modus muss Verschieben oder Klonen sein."
+      },
+      "settings": {
+        "include_components_invalid": "Ungültiger Standardmodus für Bestandteile.",
+        "root_cannot_inherit": "Stapel auf oberster Ebene können keine Einstellungen erben."
       },
       "items": {
-        "deck_only": "Einträge können nur zu einem Stapel oder einer Kurseinheit hinzugefügt werden.",
-        "limit_reached": "Dieser Stapel oder diese Einheit hat die maximale Anzahl an Einträgen erreicht.",
+        "limit_reached": "Dieser Stapel hat die maximale Anzahl an Einträgen erreicht.",
         "expansion_limit_exceeded": "Die Erweiterung um Bestandteile hat das Limit pro Anfrage überschritten.",
         "kind_invalid": "Unbekannte Eintragsart.",
         "include_components_invalid": "Ungültiger Modus für Bestandteile.",
         "empty": "Wähle mindestens einen Eintrag zum Hinzufügen aus.",
         "too_many": "Es können höchstens {{max}} Einträge gleichzeitig hinzugefügt werden."
       },
-      "course": {
-        "items_limit_reached": "Dieser Kurs hat die maximale Gesamtanzahl an Einträgen erreicht."
+      "presence": {
+        "empty": "Wähle mindestens einen Eintrag zum Prüfen aus.",
+        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig geprüft werden."
       },
       "reorder": {
         "mismatch": "Die Eintragsliste stimmt nicht mit den aktuellen Einträgen überein."
       },
       "item": {
-        "not_found": "Eintrag wurde in dieser Sammlung nicht gefunden.",
+        "not_found": "Eintrag wurde in diesem Stapel nicht gefunden.",
+        "already_present": "Dieser Eintrag ist bereits im Zielstapel vorhanden.",
         "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
         "entry_not_found": "Lexikon-Eintrag wurde nicht gefunden.",
         "note_invalid": "Die Eintragsnotiz enthält ungültigen Text.",
@@ -259,11 +327,11 @@
         "position_invalid": "Die Eintragsposition liegt außerhalb des gültigen Bereichs."
       },
       "members": {
-        "limit_reached": "Diese Sammlung hat die maximale Anzahl an Mitgliedern erreicht."
+        "limit_reached": "Dieser Stapel hat die maximale Anzahl an Mitgliedern erreicht."
       },
       "member": {
-        "not_found": "Sammlungsmitglied wurde nicht gefunden.",
-        "already_exists": "Dieser Benutzer ist bereits Mitglied der Sammlung.",
+        "not_found": "Stapelmitglied wurde nicht gefunden.",
+        "already_exists": "Dieser Benutzer ist bereits Mitglied des Stapels.",
         "invalid_role": "Die Mitgliedsrolle muss Betrachter oder Bearbeiter sein.",
         "cannot_add_owner": "Die eigentumsberechtigte Person hat bereits vollen Zugriff.",
         "user_unavailable": "Kein aktiver Benutzer mit diesem Benutzernamen gefunden."

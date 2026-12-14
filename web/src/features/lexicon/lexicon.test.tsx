@@ -12,6 +12,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../ui";
+import { AuthProvider } from "../auth";
 import {
   KanjiDetailPage,
   LexiconLayout,
@@ -1758,5 +1760,213 @@ describe("Lexicon Browser", () => {
     expect(
       screen.getByRole("button", { name: "Relevance is always sorted best-first" }),
     ).toBeDisabled();
+  });
+
+  it("renders ?deck= study context on KanjiDetailPage with effective layers, mnemonic peek, and locked readings", async () => {
+    const storage = createMemoryStorage();
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storage,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji/k_hibiki")) {
+          return jsonResponse(SAMPLE_KANJI_HIBIKI);
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_hibiki")) {
+          return jsonResponse({
+            exists: true,
+            entryId: "k_hibiki",
+            entryKind: "kanji",
+            bookmarked: false,
+            meaningMnemonic: "My personal echo note",
+            readingMnemonic: "",
+            note: "",
+            synonyms: [],
+            tags: [],
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [] });
+        }
+        if (url.includes("/api/v1/collections/col_genki/items/k_hibiki/effective")) {
+          return jsonResponse({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: "Deck echo mnemonic",
+            courseReadingMnemonic: "",
+            deckNote: "Introduced in Lesson 4",
+            deckOverlay: {
+              meaningMnemonic: "Deck echo mnemonic",
+              readingMnemonic: "",
+              note: "Introduced in Lesson 4",
+              synonyms: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+            },
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: false,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "k_hibiki",
+              kind: "kanji",
+              character: "響",
+              slug: "",
+              displayName: "echo",
+              strokeCount: 20,
+              jlptLevel: 1,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [{ readingType: "kun", reading: "ひび", okurigana: "く" }],
+            lockedByDeckTitle: "Genki I",
+            lockedCategories: ["readings"],
+            meaningMnemonic: "My personal echo note",
+            meaningMnemonicSource: "user",
+            meanings: [
+              { isPrimary: true, locale: "en", meaning: "echo", sortOrder: 0, source: "base" },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [
+              {
+                isJoyo: true,
+                isPrimary: true,
+                okurigana: "",
+                reading: "キョウ",
+                readingType: "on",
+                sortOrder: 0,
+                source: "base",
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/collections/col_genki")) {
+          return jsonResponse({
+            id: "col_genki",
+            title: "Genki I",
+            description: "",
+            visibility: "private",
+            ownerUserId: "usr_1",
+            ownerUsername: "hana",
+            ownerDisplayName: "Hana",
+            callerRole: "owner",
+            isSubscribed: false,
+            subscribedCount: 0,
+            itemCount: 1,
+            childCount: 0,
+            parentCollectionId: null,
+            position: 0,
+            depth: 0,
+            rootCollectionId: "col_genki",
+            ancestors: [],
+            children: [],
+            settings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: true,
+                allowReadings: false,
+                allowMeanings: true,
+                allowMnemonics: true,
+              },
+            },
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: true,
+                allowReadings: false,
+                allowMeanings: true,
+                allowMnemonics: true,
+              },
+            },
+            applyPersonalOverlays: true,
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={["/lexicon/kanji/k_hibiki?deck=col_genki"]}>
+            <ToastProvider>
+              <AuthProvider>
+                <Routes>
+                  <Route path="/lexicon/kanji/:kanjiId" element={<KanjiDetailPage />} />
+                </Routes>
+              </AuthProvider>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+
+    expect(
+      await screen.findByRole("complementary", { name: 'Studying in "Genki I"' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Genki I" })).toHaveAttribute(
+      "href",
+      "/decks/col_genki",
+    );
+    expect(await screen.findAllByText("My personal echo note")).toHaveLength(2);
+    expect(screen.getByText("Introduced in Lesson 4")).toBeInTheDocument();
+
+    // Readings are locked by deck policy, so Manage readings button is omitted.
+    expect(screen.queryByRole("button", { name: "Manage readings" })).not.toBeInTheDocument();
+
+    // Peek at Deck and Base mnemonics works.
+    fireEvent.click(screen.getByRole("button", { name: "Show deck mnemonic" }));
+    expect(screen.getByText("Deck echo mnemonic")).toBeInTheDocument();
   });
 });

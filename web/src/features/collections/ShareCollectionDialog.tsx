@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import {
+  FormField,
   Icon,
   ModalDialog,
   SegmentedControl,
@@ -13,7 +14,7 @@ import {
   UserAvatar,
 } from "../../ui";
 import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { CollectionFieldError, hasCollectionFieldError } from "./CollectionFieldError";
+import { getCollectionFieldErrorText } from "./CollectionFieldError";
 
 export interface ShareCollectionDialogProps {
   open: boolean;
@@ -31,8 +32,6 @@ export function ShareCollectionDialog({
   const { t } = useTranslation(["collections", "common"]);
   const queryClient = useQueryClient();
 
-  const usernameId = useId();
-  const usernameErrId = useId();
   const roleLabelId = useId();
 
   const [username, setUsername] = useState("");
@@ -56,9 +55,9 @@ export function ShareCollectionDialog({
     },
   });
 
-  const patchMemberMutation = useMutation({
+  const updateMemberMutation = useMutation({
     mutationFn: (vars: { userId: string; role: CollectionMemberRole }) =>
-      apiClient.collections.patchMember(collectionId, vars.userId, { role: vars.role }),
+      apiClient.collections.updateMember(collectionId, vars.userId, { role: vars.role }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: collectionKeys.members(collectionId) });
     },
@@ -72,7 +71,7 @@ export function ShareCollectionDialog({
   });
 
   const resetAddMember = addMemberMutation.reset;
-  const resetPatchMember = patchMemberMutation.reset;
+  const resetUpdateMember = updateMemberMutation.reset;
   const resetRemoveMember = removeMemberMutation.reset;
   const wasOpenRef = useRef(open);
 
@@ -81,16 +80,16 @@ export function ShareCollectionDialog({
     wasOpenRef.current = open;
     if (wasOpen && !open) {
       resetAddMember();
-      resetPatchMember();
+      resetUpdateMember();
       resetRemoveMember();
       setUsername("");
       setRole("viewer");
     } else if (!wasOpen && open) {
       resetAddMember();
-      resetPatchMember();
+      resetUpdateMember();
       resetRemoveMember();
     }
-  }, [open, resetAddMember, resetPatchMember, resetRemoveMember]);
+  }, [open, resetAddMember, resetRemoveMember, resetUpdateMember]);
 
   const roleOptions = useMemo<readonly SegmentedControlOption<CollectionMemberRole>[]>(
     () =>
@@ -102,22 +101,22 @@ export function ShareCollectionDialog({
   );
 
   const busy =
-    addMemberMutation.isPending || patchMemberMutation.isPending || removeMemberMutation.isPending;
+    addMemberMutation.isPending || updateMemberMutation.isPending || removeMemberMutation.isPending;
 
   const activeError =
     addMemberMutation.error ??
-    patchMemberMutation.error ??
+    updateMemberMutation.error ??
     removeMemberMutation.error ??
     membersQuery.error;
 
-  const hasUsernameError = hasCollectionFieldError(addMemberMutation.error, "username");
+  const usernameError = getCollectionFieldErrorText(addMemberMutation.error, "username", t);
 
   const handleAddMember = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!username.trim()) {
       return;
     }
-    patchMemberMutation.reset();
+    updateMemberMutation.reset();
     removeMemberMutation.reset();
     addMemberMutation.mutate({ username, role });
   };
@@ -140,31 +139,21 @@ export function ShareCollectionDialog({
     >
       <div className="collection-dialog-form">
         <form className="collection-dialog-form" onSubmit={handleAddMember}>
-          <div className="collection-field">
-            <label className="collection-field-label" htmlFor={usernameId}>
-              {t("collections:share_dialog.username_label")}
-            </label>
-            <input
-              id={usernameId}
+          <FormField error={usernameError} disabled={busy}>
+            <FormField.Label>{t("collections:share_dialog.username_label")}</FormField.Label>
+            <FormField.Input
               type="text"
-              className="field-control"
               placeholder={t("collections:share_dialog.username_placeholder")}
               autoComplete="off"
-              disabled={busy}
-              aria-invalid={hasUsernameError || undefined}
-              aria-describedby={hasUsernameError ? usernameErrId : undefined}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
+              onClear={() => setUsername("")}
             />
-            <CollectionFieldError
-              id={usernameErrId}
-              error={addMemberMutation.error}
-              field="username"
-            />
-          </div>
+            <FormField.Error />
+          </FormField>
 
-          <div className="collection-field">
-            <span id={roleLabelId} className="collection-field-label">
+          <div className="momiji-field">
+            <span id={roleLabelId} className="field-label">
               {t("collections:share_dialog.role_label")}
             </span>
             <SegmentedControl
@@ -203,7 +192,7 @@ export function ShareCollectionDialog({
             {t("collections:hub.loading")}
           </p>
         ) : members.length === 0 ? (
-          <p className="loading-indicator">{t("collections:share_dialog.empty_members")}</p>
+          <p className="field-hint">{t("collections:share_dialog.empty_members")}</p>
         ) : (
           <ul className="collection-members-list">
             {members.map((member) => {
@@ -232,7 +221,7 @@ export function ShareCollectionDialog({
                       onChange={(nextRole) => {
                         addMemberMutation.reset();
                         removeMemberMutation.reset();
-                        patchMemberMutation.mutate({ userId: member.userId, role: nextRole });
+                        updateMemberMutation.mutate({ userId: member.userId, role: nextRole });
                       }}
                     />
                     <button
@@ -242,7 +231,7 @@ export function ShareCollectionDialog({
                       aria-label={`${t("collections:share_dialog.remove_member")} ${member.username}`}
                       onClick={() => {
                         addMemberMutation.reset();
-                        patchMemberMutation.reset();
+                        updateMemberMutation.reset();
                         removeMemberMutation.mutate(member.userId);
                       }}
                     >

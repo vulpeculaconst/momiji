@@ -4,6 +4,7 @@ import {
   type OverlayDTO,
   type PatchOverlayInput,
 } from "@momiji/core/api";
+import { collectionKeys } from "@momiji/core/collections";
 import { OVERLAY_LIMITS, overlayKeys } from "@momiji/core/overlays";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -69,7 +70,11 @@ export function usePatchOverlayMutation(entryId: string) {
   return useMutation({
     mutationFn: (body: PatchOverlayInput) => apiClient.overlays.patch(entryId, body),
     onMutate: async (body) => {
-      if (body.hiddenReadings === undefined && body.bookmarked === undefined) {
+      if (
+        body.readingSelectionMode === undefined &&
+        body.readingRules === undefined &&
+        body.bookmarked === undefined
+      ) {
         return undefined;
       }
       const key = overlayKeys.detail(entryId);
@@ -78,7 +83,10 @@ export function usePatchOverlayMutation(entryId: string) {
       if (previous) {
         queryClient.setQueryData<OverlayDTO>(key, {
           ...previous,
-          ...(body.hiddenReadings !== undefined ? { hiddenReadings: body.hiddenReadings } : {}),
+          ...(body.readingSelectionMode !== undefined
+            ? { readingSelectionMode: body.readingSelectionMode }
+            : {}),
+          ...(body.readingRules !== undefined ? { readingRules: body.readingRules } : {}),
           ...(body.bookmarked !== undefined ? { bookmarked: body.bookmarked } : {}),
         });
       }
@@ -94,6 +102,7 @@ export function usePatchOverlayMutation(entryId: string) {
       void queryClient.invalidateQueries({ queryKey: overlayKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: overlayKeys.tags() });
       void queryClient.invalidateQueries({ queryKey: overlayKeys.badges() });
+      void queryClient.invalidateQueries({ queryKey: [...collectionKeys.all, "effectiveItem"] });
     },
   });
 }

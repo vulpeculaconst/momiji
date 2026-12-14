@@ -35,6 +35,7 @@ import LockIcon from "../../icons/lock.svg?react";
 import LogOutIcon from "../../icons/log-out.svg?react";
 import MomijiMarkIcon from "../../icons/momiji-mark.svg?react";
 import MoonIcon from "../../icons/moon.svg?react";
+import MoreHorizontalIcon from "../../icons/more-horizontal.svg?react";
 import PencilIcon from "../../icons/pencil.svg?react";
 import PlusIcon from "../../icons/plus.svg?react";
 import PositionAshiIcon from "../../icons/position-ashi.svg?react";
@@ -96,6 +97,7 @@ const ICONS = {
   "log-out": LogOutIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
+  "more-horizontal": MoreHorizontalIcon,
   pencil: PencilIcon,
   plus: PlusIcon,
   "position-ashi": PositionAshiIcon,

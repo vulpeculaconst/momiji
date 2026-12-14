@@ -1,13 +1,11 @@
 import type {
   AddCollectionItemsResultDTO,
   CollectionItemListParams,
-  CollectionKind,
   CollectionListParams,
-  CourseUnitNavRefDTO,
+  CollectionNavRefDTO,
 } from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
 
-export const COLLECTION_KINDS = ["deck", "course"] as const;
 export const COLLECTION_VISIBILITIES = ["private", "published"] as const;
 export const COLLECTION_SCOPES = [
   "mine",
@@ -21,15 +19,16 @@ export const INCLUDE_COMPONENTS_MODES = ["none", "direct", "recursive"] as const
 
 export const COLLECTION_LIMITS = {
   maxOwnedRootCollections: 200,
-  maxUnitsPerCourse: 50,
+  maxDepth: 5,
+  maxChildrenPerCollection: 100,
   maxCollectionItems: 2500,
-  maxTotalItemsPerCourse: 5000,
   maxBatchAddEntries: 100,
+  maxPresenceEntryIds: 500,
   maxExpandedEntriesPerRequest: 500,
   maxCollectionMembers: 100,
   maxTitle: 120,
   maxDescription: 2000,
-  maxItemNote: 2000,
+  maxItemNote: 8000,
   maxQueryLength: 128,
 } as const;
 
@@ -37,7 +36,6 @@ export type CollectionScope = (typeof COLLECTION_SCOPES)[number];
 
 export interface CollectionFilterState {
   scope?: CollectionScope;
-  kind?: CollectionKind;
   q?: string;
 }
 
@@ -45,8 +43,8 @@ export interface CollectionListParamExtras {
   cursor?: string;
   limit?: number;
   containsEntryId?: string;
+  excludeSubtreeOf?: string;
   editableOnly?: boolean;
-  includeUnits?: boolean;
 }
 
 export interface AddItemsOutcomeSummary {
@@ -54,14 +52,13 @@ export interface AddItemsOutcomeSummary {
   directAddedCount: number;
   componentAddedCount: number;
   skippedAlreadyPresentCount: number;
-  skippedCoveredByEarlierUnitsCount: number;
-  distinctCoveringUnits: CourseUnitNavRefDTO[];
+  skippedCoveredByEarlierItemsCount: number;
+  distinctCoveringCollections: CollectionNavRefDTO[];
   totalItems: number;
   hasAdded: boolean;
   hasSkipped: boolean;
 }
 
-const COLLECTION_KIND_SET: ReadonlySet<string> = new Set(COLLECTION_KINDS);
 const COLLECTION_SCOPE_SET: ReadonlySet<string> = new Set(COLLECTION_SCOPES);
 
 function trimNonEmpty(raw: string | undefined): string | undefined {
@@ -70,10 +67,6 @@ function trimNonEmpty(raw: string | undefined): string | undefined {
   }
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function isCollectionKind(value: string | undefined): value is CollectionKind {
-  return value !== undefined && COLLECTION_KIND_SET.has(value);
 }
 
 function isCollectionScope(value: string | undefined): value is CollectionScope {
@@ -92,13 +85,6 @@ export function parseCollectionFilters(
         const value = trimNonEmpty(rawValue);
         if (isCollectionScope(value)) {
           state.scope = value;
-        }
-        break;
-      }
-      case "kind": {
-        const value = trimNonEmpty(rawValue);
-        if (isCollectionKind(value)) {
-          state.kind = value;
         }
         break;
       }
@@ -124,9 +110,6 @@ export function serializeCollectionFilters(state: CollectionFilterState): Array<
   if (isCollectionScope(state.scope) && state.scope !== "accessible") {
     entries.push(["scope", state.scope]);
   }
-  if (isCollectionKind(state.kind)) {
-    entries.push(["kind", state.kind]);
-  }
   const q = trimNonEmpty(state.q);
   if (q !== undefined) {
     entries.push(["q", q]);
@@ -145,9 +128,6 @@ export function toCollectionListParams(
   if (isCollectionScope(state.scope)) {
     params.scope = state.scope;
   }
-  if (isCollectionKind(state.kind)) {
-    params.kind = state.kind;
-  }
   const q = trimNonEmpty(state.q);
   if (q !== undefined) {
     params.q = q;
@@ -157,11 +137,12 @@ export function toCollectionListParams(
   if (containsEntryId !== undefined) {
     params.containsEntryId = containsEntryId;
   }
+  const excludeSubtreeOf = trimNonEmpty(extras.excludeSubtreeOf);
+  if (excludeSubtreeOf !== undefined) {
+    params.excludeSubtreeOf = excludeSubtreeOf;
+  }
   if (extras.editableOnly !== undefined) {
     params.editableOnly = extras.editableOnly;
-  }
-  if (extras.includeUnits !== undefined) {
-    params.includeUnits = extras.includeUnits;
   }
   const cursor = trimNonEmpty(extras.cursor);
   if (cursor !== undefined) {
@@ -176,14 +157,7 @@ export function toCollectionListParams(
 
 /** Counts active collection filters excluding the listing scope tab. */
 export function countActiveCollectionFilters(state: CollectionFilterState): number {
-  let count = 0;
-  if (isCollectionKind(state.kind)) {
-    count += 1;
-  }
-  if (trimNonEmpty(state.q) !== undefined) {
-    count += 1;
-  }
-  return count;
+  return trimNonEmpty(state.q) !== undefined ? 1 : 0;
 }
 
 /**
@@ -232,8 +206,32 @@ export function moveIdByOffset(ids: readonly string[], id: string, delta: number
 }
 
 /**
+ * Extracts unique CJK kanji characters in order of appearance for multi-kanji paste quick-add.
+ */
+export function extractKanjiCharacters(raw: string): string[] {
+  const seen = new Set<string>();
+  const chars: string[] = [];
+  for (const ch of raw) {
+    const code = ch.codePointAt(0);
+    if (code === undefined) {
+      continue;
+    }
+    const isKanji =
+      (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0x3400 && code <= 0x4dbf) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0x20000 && code <= 0x2ebef);
+    if (isKanji && !seen.has(ch)) {
+      seen.add(ch);
+      chars.push(ch);
+    }
+  }
+  return chars;
+}
+
+/**
  * Summarizes the result of POST /collections/{collectionId}/items for localized toast
- * and dialog feedback, including deduplicated covering course units ordered by position.
+ * feedback, including deduplicated covering earlier decks ordered by tree depth/position.
  */
 export function formatAddItemsOutcome(result: AddCollectionItemsResultDTO): AddItemsOutcomeSummary {
   let directAddedCount = 0;
@@ -246,35 +244,35 @@ export function formatAddItemsOutcome(result: AddCollectionItemsResultDTO): AddI
     }
   }
 
-  const coveringMap = new Map<string, CourseUnitNavRefDTO>();
-  for (const covered of result.skippedCoveredByEarlierUnits) {
-    const unit = covered.coveredByUnit;
-    if (!coveringMap.has(unit.id)) {
-      coveringMap.set(unit.id, unit);
+  const coveringMap = new Map<string, CollectionNavRefDTO>();
+  for (const covered of result.skippedCoveredByEarlierItems) {
+    const col = covered.coveredByCollection;
+    if (!coveringMap.has(col.id)) {
+      coveringMap.set(col.id, col);
     }
   }
-  const distinctCoveringUnits = Array.from(coveringMap.values()).sort(
-    (a, b) => a.position - b.position,
+  const distinctCoveringCollections = Array.from(coveringMap.values()).sort(
+    (a, b) => a.depth - b.depth || (a.position ?? 0) - (b.position ?? 0),
   );
 
   const addedCount = result.added.length;
   const skippedAlreadyPresentCount = result.skippedAlreadyPresent.length;
-  const skippedCoveredByEarlierUnitsCount = result.skippedCoveredByEarlierUnits.length;
+  const skippedCoveredByEarlierItemsCount = result.skippedCoveredByEarlierItems.length;
 
   return {
     addedCount,
     directAddedCount,
     componentAddedCount,
     skippedAlreadyPresentCount,
-    skippedCoveredByEarlierUnitsCount,
-    distinctCoveringUnits,
+    skippedCoveredByEarlierItemsCount,
+    distinctCoveringCollections,
     totalItems: result.totalItems,
     hasAdded: addedCount > 0,
-    hasSkipped: skippedAlreadyPresentCount > 0 || skippedCoveredByEarlierUnitsCount > 0,
+    hasSkipped: skippedAlreadyPresentCount > 0 || skippedCoveredByEarlierItemsCount > 0,
   };
 }
 
-/** TanStack Query key factory for decks, courses, units, items, and members. */
+/** TanStack Query key factory for decks, items, presence, effective items, and members. */
 export const collectionKeys = {
   all: ["collections"] as const,
   lists: () => [...collectionKeys.all, "list"] as const,
@@ -287,5 +285,13 @@ export const collectionKeys = {
   items: (collectionId: string) => [...collectionKeys.all, "items", collectionId] as const,
   itemList: (collectionId: string, params: CollectionItemListParams = {}) =>
     [...collectionKeys.items(collectionId), params] as const,
+  effectiveItems: (collectionId: string) =>
+    [...collectionKeys.all, "effectiveItem", collectionId] as const,
+  effectiveItem: (collectionId: string, entryId: string, locale?: LocaleCode) =>
+    locale !== undefined
+      ? ([...collectionKeys.effectiveItems(collectionId), entryId, locale] as const)
+      : ([...collectionKeys.effectiveItems(collectionId), entryId] as const),
+  presence: (collectionId: string, entryIds: readonly string[]) =>
+    [...collectionKeys.all, "presence", collectionId, [...entryIds].sort()] as const,
   members: (collectionId: string) => [...collectionKeys.all, "members", collectionId] as const,
 } as const;

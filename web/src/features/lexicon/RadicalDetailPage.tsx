@@ -1,11 +1,11 @@
 import "./shared.css";
 import "./RadicalDetailPage.css";
-import { ApiError } from "@momiji/core/api";
+import { ApiError, type KanjiMeaning } from "@momiji/core/api";
 import { buildLexiconPath, isLocaleFallback, splitKanjiMeanings } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { BookmarkShubunBadge, Icon } from "../../ui";
 import { useOptionalAuth } from "../auth";
@@ -16,6 +16,13 @@ import {
   useEntryOverlay,
   useOverlayBadgesLookup,
 } from "../overlays";
+import {
+  buildDeckReferenceFromEffective,
+  DeckContextBanner,
+  MnemonicWithPeek,
+  toLockedCategories,
+  useDeckStudyContext,
+} from "./DeckStudyContext";
 import { RadicalEmblem } from "./RadicalEmblem";
 import {
   getPositionIconName,
@@ -27,7 +34,9 @@ import {
 
 export function RadicalDetailPage() {
   const { radicalId } = useParams<{ radicalId: string }>();
-  const { t } = useTranslation("lexicon");
+  const [searchParams] = useSearchParams();
+  const deckId = searchParams.get("deck")?.trim() || undefined;
+  const { t } = useTranslation(["lexicon", "collections"]);
   const locale = useCurrentLocale();
   const formatPosition = usePositionLabel();
   const auth = useOptionalAuth();
@@ -42,6 +51,39 @@ export function RadicalDetailPage() {
   const radical = detailQuery.data;
 
   const overlayQuery = useEntryOverlay(radical?.id, isAuthenticated);
+  const { deckQuery, effectiveQuery } = useDeckStudyContext(
+    deckId,
+    radical?.id,
+    isAuthenticated,
+    locale,
+  );
+  const effective = deckId && isAuthenticated ? effectiveQuery.data : undefined;
+  const lockedCategories = useMemo(
+    () => toLockedCategories(effective?.lockedCategories),
+    [effective?.lockedCategories],
+  );
+  const meaningsLocked = Boolean(
+    effective && (!effective.applyPersonalOverlays || lockedCategories.includes("meanings")),
+  );
+  const deckTitle = deckQuery.data?.title ?? effective?.lockedByDeckTitle ?? "";
+  const deckReference = useMemo(
+    () => buildDeckReferenceFromEffective(effective, deckQuery.data?.title),
+    [effective, deckQuery.data?.title],
+  );
+  const canonicalMeanings = useMemo<KanjiMeaning[]>(
+    () =>
+      radical
+        ? [
+            {
+              text: radical.name,
+              isPrimary: true,
+              sortOrder: 0,
+              resolvedLocale: radical.resolvedLocale,
+            },
+          ]
+        : [],
+    [radical],
+  );
 
   const canonicalQuery = useQuery({
     queryKey: ["radicals", "canonicalDetail", radical?.canonicalRadicalId, locale],
@@ -115,10 +157,28 @@ export function RadicalDetailPage() {
   }
 
   const fallback = isLocaleFallback(locale, radical.resolvedLocale);
+  const effectiveRadicalMeanings = effective?.meanings.filter((m) => m.source === "base") ?? [];
+  const resolvedHeadingName =
+    effectiveRadicalMeanings.length > 0
+      ? effectiveRadicalMeanings.map((m) => m.meaning).join(", ")
+      : effective && effective.meanings.length > 0
+        ? effective.meanings.map((m) => m.meaning).join(", ")
+        : radical.name;
+  const hasMnemonicSection = effective
+    ? Boolean(effective.meaningMnemonic.trim() || effective.deckNote.trim())
+    : Boolean(radical.mnemonic.trim());
 
   return (
     <div className="radical-detail-wrap">
       {backLink}
+
+      {deckId && isAuthenticated && (deckQuery.data || effective) && (
+        <DeckContextBanner
+          deckId={deckId}
+          deckTitle={deckTitle || deckId}
+          allowOverlays={effective ? effective.effectivePolicy.allowOverlays : true}
+        />
+      )}
 
       <article className="monograph-shell">
         <div className="monograph-top-grid">
@@ -142,7 +202,7 @@ export function RadicalDetailPage() {
 
             <div className="monograph-header-row">
               <div className="monograph-header-title-wrap">
-                <h1>{radical.name}</h1>
+                <h1>{resolvedHeadingName}</h1>
                 {radical.japaneseName.trim() && (
                   <p className="radical-japanese-name" lang="ja">
                     <span className="visually-hidden">{t("radical_detail.japanese_name")}: </span>
@@ -154,6 +214,14 @@ export function RadicalDetailPage() {
                     key={radical.id}
                     entryId={radical.id}
                     overlay={overlayQuery.data}
+                    readOnly={meaningsLocked}
+                    synonymsOverride={
+                      effective && meaningsLocked
+                        ? effective.meanings
+                            .filter((m) => m.source !== "base")
+                            .map((m) => m.meaning)
+                        : undefined
+                    }
                   />
                 )}
               </div>
@@ -280,10 +348,30 @@ export function RadicalDetailPage() {
           </section>
         )}
 
-        {radical.mnemonic.trim() && (
+        {hasMnemonicSection && (
           <section className="monograph-section" aria-labelledby="radical-mnemonic-heading">
             <h2 id="radical-mnemonic-heading">{t("radical_detail.mnemonic_heading")}</h2>
-            <p className="prose">{radical.mnemonic}</p>
+            {effective ? (
+              <dl className="kanji-notes-list">
+                {effective.meaningMnemonic.trim() && (
+                  <MnemonicWithPeek
+                    label={t("radical_detail.mnemonic_heading")}
+                    text={effective.meaningMnemonic}
+                    source={effective.meaningMnemonicSource}
+                    deckMnemonic={effective.courseMeaningMnemonic}
+                    baseMnemonic={radical.mnemonic}
+                  />
+                )}
+                {effective.deckNote.trim() && (
+                  <div className="kanji-note-entry">
+                    <dt>{t("collections:study_context.deck_note_heading")}</dt>
+                    <dd className="prose">{effective.deckNote}</dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <p className="prose">{radical.mnemonic}</p>
+            )}
           </section>
         )}
 
@@ -292,7 +380,10 @@ export function RadicalDetailPage() {
             key={radical.id}
             entryId={radical.id}
             entryKind="radical"
+            entryLabel={resolvedHeadingName}
             overlay={overlayQuery.data}
+            canonicalMeanings={canonicalMeanings}
+            deckReference={deckReference}
           />
         )}
 
