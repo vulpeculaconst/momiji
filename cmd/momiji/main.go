@@ -23,6 +23,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/lexicon"
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
@@ -204,6 +205,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	usersHandler := users.NewHandler(usersSvc, cfg.Auth.AllowInsecureCookies, cfg.Auth.SessionTTL, logger)
 	radicalsHandler := radicals.NewHandler(radicals.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database, cfg.Auth.PublicLexiconRead), logger)
+	lexiconHandler := lexicon.NewHandler(lexicon.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	overlaysHandler := overlays.NewHandler(overlaySvc, limiter, logger)
 	collectionsHandler := collections.NewHandler(collectionSvc, limiter, logger)
 	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
@@ -223,6 +225,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 			usersHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
+			lexiconHandler.Register(api)
 			overlaysHandler.Register(api)
 			collectionsHandler.Register(api)
 			jobsHandler.Register(api)

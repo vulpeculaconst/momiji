@@ -269,18 +269,36 @@ func (d *DB) WriteQueries() *sqlcgen.Queries {
 	return sqlcgen.New(d.writer)
 }
 
+// ReadTx executes fn inside an atomic read-only transaction on the reader pool.
+func (d *DB) ReadTx(ctx context.Context, fn func(q *sqlcgen.Queries) error) error {
+	if d == nil || d.reader == nil {
+		return errors.New("db: nil database")
+	}
+	return runTx(ctx, d.reader, &sql.TxOptions{ReadOnly: true}, "read", fn)
+}
+
 // WriteTx executes fn inside an atomic immediate transaction on the serialized writer pool.
 func (d *DB) WriteTx(ctx context.Context, fn func(q *sqlcgen.Queries) error) error {
 	if d == nil || d.writer == nil {
 		return errors.New("db: nil database")
 	}
+	return runTx(ctx, d.writer, nil, "write", fn)
+}
+
+func runTx(
+	ctx context.Context,
+	pool *sql.DB,
+	opts *sql.TxOptions,
+	label string,
+	fn func(q *sqlcgen.Queries) error,
+) error {
 	if fn == nil {
 		return errors.New("db: nil transaction function")
 	}
 
-	tx, err := d.writer.BeginTx(ctx, nil)
+	tx, err := pool.BeginTx(ctx, opts)
 	if err != nil {
-		return fmt.Errorf("db: begin write tx: %w", err)
+		return fmt.Errorf("db: begin %s tx: %w", label, err)
 	}
 	defer func() {
 		if p := recover(); p != nil {
@@ -291,13 +309,13 @@ func (d *DB) WriteTx(ctx context.Context, fn func(q *sqlcgen.Queries) error) err
 
 	if err := fn(sqlcgen.New(tx)); err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
-			return errors.Join(err, fmt.Errorf("db: rollback write tx: %w", rbErr))
+			return errors.Join(err, fmt.Errorf("db: rollback %s tx: %w", label, rbErr))
 		}
 		return err
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("db: commit write tx: %w", err)
+		return fmt.Errorf("db: commit %s tx: %w", label, err)
 	}
 	return nil
 }

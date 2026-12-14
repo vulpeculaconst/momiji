@@ -287,6 +287,8 @@ func TestCompileKanjiQuery(t *testing.T) {
 			"position:hen",
 			"slug:water",
 			"ja:みず",
+			"name:water",
+			"name:---",
 			"jlpt:n6",
 			"jlpt:n5 jlpt:n6",
 			"jlpt:0",

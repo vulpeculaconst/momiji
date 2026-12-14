@@ -660,6 +660,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lexicon/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List unified lexicon entries
+         * @description Returns a unified, filtered, sorted, cursor-paginated list of kanji and radicals.
+         */
+        get: operations["listLexiconEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lexicon/sync": {
         parameters: {
             query?: never;
@@ -2109,6 +2129,147 @@ export interface components {
             meanings: components["schemas"]["KanjiMeaningInputDTO"][];
             /** @description Optional reading mnemonic */
             readingMnemonic?: string;
+        };
+        LexiconEntryListDTO: {
+            /** @description Matching kanji and radical entries */
+            items: components["schemas"]["LexiconEntryListItemDTO"][];
+            /**
+             * Format: int64
+             * @description Total matching kanji across all pages
+             */
+            kanjiTotal: number;
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching radicals across all pages
+             */
+            radicalTotal: number;
+            /**
+             * Format: int64
+             * @description Total matching entries across all pages
+             */
+            total: number;
+        };
+        LexiconEntryListItemDTO: {
+            /** @description Unicode character, if any */
+            character?: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Public lexicon entry identifier */
+            id: string;
+            /** @description Kanji summary payload when kind is kanji */
+            kanji?: components["schemas"]["LexiconKanjiEntryDTO"];
+            /**
+             * @description Entry kind (kanji or radical)
+             * @enum {string}
+             */
+            kind: "kanji" | "radical";
+            /** @description Radical summary payload when kind is radical */
+            radical?: components["schemas"]["LexiconRadicalEntryDTO"];
+            /** @description Locale resolved for localized text */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["LexiconTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
+        LexiconKanjiEntryDTO: {
+            /** @description Unicode codepoint (e.g. U+6D77) */
+            codepoint: string;
+            /**
+             * @description Rikusho composition type
+             * @enum {string|null}
+             */
+            compositionType?: "pictograph" | "ideograph" | "compound_ideograph" | "phono_semantic" | "derivative" | "borrowing" | null;
+            /**
+             * Format: int64
+             * @description Corpus frequency rank
+             */
+            frequencyRank?: number | null;
+            /**
+             * Format: int64
+             * @description JLPT level (1=N1 to 5=N5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /** @description Public ID of traditional Kangxi radical */
+            kangxiRadicalId?: string | null;
+            /** @description Locale-resolved meanings */
+            meanings: components["schemas"]["LexiconKanjiMeaningDTO"][];
+            /** @description Kanji readings */
+            readings: components["schemas"]["LexiconKanjiReadingDTO"][];
+        };
+        LexiconKanjiMeaningDTO: {
+            /** @description Whether this is a primary meaning */
+            isPrimary: boolean;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Localized kanji meaning */
+            text: string;
+        };
+        LexiconKanjiReadingDTO: {
+            /** @description Whether this is an official Joyo reading */
+            isJoyo: boolean;
+            /** @description Whether this is a primary reading */
+            isPrimary: boolean;
+            /** @description Okurigana suffix (empty if none) */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /**
+             * @description Reading classification (on, kun, or nanori)
+             * @enum {string}
+             */
+            type: "on" | "kun" | "nanori";
+        };
+        LexiconRadicalEntryDTO: {
+            /** @description Canonical radical public identifier for variants */
+            canonicalRadicalId?: string | null;
+            /** @description Japanese name */
+            japaneseName: string;
+            /**
+             * Format: int64
+             * @description Kangxi dictionary radical number (1-214), if applicable
+             */
+            kangxiNumber?: number | null;
+            /** @description Localized mnemonic */
+            mnemonic: string;
+            /** @description Localized radical name */
+            name: string;
+            /** @description Applicable structural positions */
+            positions: string[];
+            /** @description Unique ASCII kebab-case slug */
+            slug: string;
+        };
+        LexiconTagDTO: {
+            /** @description Tag key */
+            key: string;
+            /** @description Tag value (empty string for flag-style tags) */
+            value: string;
         };
         ListAdminUsersOutputBody: {
             /** @description Matching user accounts */
@@ -6904,6 +7065,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttributionListDTO"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listLexiconEntries: {
+        parameters: {
+            query?: {
+                /** @description Display locale (de falls back to en) */
+                locale?: "en" | "de";
+                /** @description Search across kanji and radicals using shared or scoped search syntax */
+                q?: string;
+                /** @description Minimum stroke count */
+                minStrokes?: number;
+                /** @description Maximum stroke count */
+                maxStrokes?: number;
+                /** @description Sort order */
+                sort?: "relevance" | "strokes" | "id";
+                /** @description Sort direction (asc or desc; defaults to asc; ignored for relevance) */
+                order?: "asc" | "desc";
+                /** @description Maximum items per page (1-100) */
+                limit?: number;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconEntryListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
                 };
             };
             /** @description Internal Server Error */

@@ -2,6 +2,7 @@ import type {
   KanjiListParams,
   KanjiMeaning,
   KanjiReading,
+  LexiconEntryListParams,
   RadicalListParams,
 } from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
@@ -18,6 +19,7 @@ export const RIKU_SHO_TYPES = [
 ] as const;
 export const KANJI_SORT_OPTIONS = ["relevance", "frequency", "strokes", "jlpt", "id"] as const;
 export const RADICAL_SORT_OPTIONS = ["relevance", "kangxi", "strokes", "id"] as const;
+export const LEXICON_ALL_SORT_OPTIONS = ["relevance", "strokes", "id"] as const;
 export const SORT_ORDER_OPTIONS = ["asc", "desc"] as const;
 export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
 export const LEXICON_KIND_PARAMS = ["kanji", "radical"] as const;
@@ -48,6 +50,7 @@ export type JoyoGrade = (typeof JOYO_GRADES)[number];
 export type RikushoType = (typeof RIKU_SHO_TYPES)[number];
 export type KanjiSortOption = (typeof KANJI_SORT_OPTIONS)[number];
 export type RadicalSortOption = (typeof RADICAL_SORT_OPTIONS)[number];
+export type LexiconAllSortOption = (typeof LEXICON_ALL_SORT_OPTIONS)[number];
 export type LexiconSortOrder = (typeof SORT_ORDER_OPTIONS)[number];
 export type LexiconScope = (typeof LEXICON_SCOPES)[number];
 export type LexiconKindParam = (typeof LEXICON_KIND_PARAMS)[number];
@@ -82,7 +85,10 @@ export interface RadicalFilterState {
 
 export interface LexiconAllFilterState {
   q?: string;
-  strokes?: number;
+  minStrokes?: number;
+  maxStrokes?: number;
+  sort?: LexiconAllSortOption;
+  order?: LexiconSortOrder;
 }
 
 export interface GroupedKanjiReadings {
@@ -100,6 +106,7 @@ const DIGITS_ONLY_RE = /^\d+$/;
 const RIKU_SHO_SET: ReadonlySet<string> = new Set(RIKU_SHO_TYPES);
 const KANJI_SORT_SET: ReadonlySet<string> = new Set(KANJI_SORT_OPTIONS);
 const RADICAL_SORT_SET: ReadonlySet<string> = new Set(RADICAL_SORT_OPTIONS);
+const LEXICON_ALL_SORT_SET: ReadonlySet<string> = new Set(LEXICON_ALL_SORT_OPTIONS);
 const SORT_ORDER_SET: ReadonlySet<string> = new Set(SORT_ORDER_OPTIONS);
 const RADICAL_POSITION_SET: ReadonlySet<string> = new Set(RADICAL_POSITIONS);
 
@@ -134,6 +141,10 @@ function isKanjiSortOption(value: string | undefined): value is KanjiSortOption 
 
 function isRadicalSortOption(value: string | undefined): value is RadicalSortOption {
   return value !== undefined && RADICAL_SORT_SET.has(value);
+}
+
+function isLexiconAllSortOption(value: string | undefined): value is LexiconAllSortOption {
+  return value !== undefined && LEXICON_ALL_SORT_SET.has(value);
 }
 
 function isLexiconSortOrder(value: string | undefined): value is LexiconSortOrder {
@@ -627,6 +638,7 @@ export function parseLexiconAllFilters(
   entries: Iterable<readonly [string, string]>,
 ): LexiconAllFilterState {
   const state: LexiconAllFilterState = {};
+  let legacyStrokes: number | undefined;
 
   for (const [key, rawValue] of entries) {
     switch (key) {
@@ -637,10 +649,38 @@ export function parseLexiconAllFilters(
         }
         break;
       }
+      case "minStrokes": {
+        const value = parseIntInRange(rawValue, 1, 64);
+        if (value !== undefined) {
+          state.minStrokes = value;
+        }
+        break;
+      }
+      case "maxStrokes": {
+        const value = parseIntInRange(rawValue, 1, 64);
+        if (value !== undefined) {
+          state.maxStrokes = value;
+        }
+        break;
+      }
       case "strokes": {
         const value = parseIntInRange(rawValue, 1, 64);
         if (value !== undefined) {
-          state.strokes = value;
+          legacyStrokes = value;
+        }
+        break;
+      }
+      case "sort": {
+        const value = trimNonEmpty(rawValue);
+        if (isLexiconAllSortOption(value)) {
+          state.sort = value;
+        }
+        break;
+      }
+      case "order": {
+        const value = trimNonEmpty(rawValue);
+        if (isLexiconSortOrder(value)) {
+          state.order = value;
         }
         break;
       }
@@ -649,7 +689,55 @@ export function parseLexiconAllFilters(
     }
   }
 
+  if (
+    legacyStrokes !== undefined &&
+    state.minStrokes === undefined &&
+    state.maxStrokes === undefined
+  ) {
+    state.minStrokes = legacyStrokes;
+    state.maxStrokes = legacyStrokes;
+  }
+
   return state;
+}
+
+export function getEffectiveLexiconAllSort(state: LexiconAllFilterState): LexiconAllSortOption {
+  return state.sort ?? (trimNonEmpty(state.q) ? "relevance" : "strokes");
+}
+
+export function getDefaultLexiconAllSortOrder(
+  sort: LexiconAllSortOption,
+): LexiconSortOrder | undefined {
+  switch (sort) {
+    case "relevance":
+      return undefined;
+    case "strokes":
+    case "id":
+      return "asc";
+  }
+}
+
+export function getEffectiveLexiconAllSortOrder(
+  state: LexiconAllFilterState,
+): LexiconSortOrder | undefined {
+  const defaultOrder = getDefaultLexiconAllSortOrder(getEffectiveLexiconAllSort(state));
+  if (defaultOrder === undefined) {
+    return undefined;
+  }
+  return isLexiconSortOrder(state.order) ? state.order : defaultOrder;
+}
+
+function getExplicitLexiconAllSortOrder(
+  state: LexiconAllFilterState,
+): LexiconSortOrder | undefined {
+  if (!isLexiconSortOrder(state.order)) {
+    return undefined;
+  }
+  const defaultOrder = getDefaultLexiconAllSortOrder(getEffectiveLexiconAllSort(state));
+  if (defaultOrder === undefined || state.order === defaultOrder) {
+    return undefined;
+  }
+  return state.order;
 }
 
 export function serializeLexiconAllFilters(state: LexiconAllFilterState): Array<[string, string]> {
@@ -659,11 +747,57 @@ export function serializeLexiconAllFilters(state: LexiconAllFilterState): Array<
   if (q !== undefined) {
     entries.push(["q", q]);
   }
-  if (isIntInRange(state.strokes, 1, 64)) {
-    entries.push(["strokes", String(state.strokes)]);
+  if (isIntInRange(state.minStrokes, 1, 64)) {
+    entries.push(["minStrokes", String(state.minStrokes)]);
+  }
+  if (isIntInRange(state.maxStrokes, 1, 64)) {
+    entries.push(["maxStrokes", String(state.maxStrokes)]);
+  }
+  if (isLexiconAllSortOption(state.sort)) {
+    entries.push(["sort", state.sort]);
+  }
+  const explicitOrder = getExplicitLexiconAllSortOrder(state);
+  if (explicitOrder !== undefined) {
+    entries.push(["order", explicitOrder]);
   }
 
   return entries;
+}
+
+export function toLexiconEntryListParams(
+  state: LexiconAllFilterState,
+  locale: LocaleCode,
+  cursor?: string,
+  limit?: number,
+): LexiconEntryListParams {
+  const params: LexiconEntryListParams = { locale };
+
+  const q = trimNonEmpty(state.q);
+  if (q !== undefined) {
+    params.q = q;
+  }
+  if (isIntInRange(state.minStrokes, 1, 64)) {
+    params.minStrokes = state.minStrokes;
+  }
+  if (isIntInRange(state.maxStrokes, 1, 64)) {
+    params.maxStrokes = state.maxStrokes;
+  }
+  if (isLexiconAllSortOption(state.sort)) {
+    params.sort = state.sort;
+  }
+  const explicitOrder = getExplicitLexiconAllSortOrder(state);
+  if (explicitOrder !== undefined) {
+    params.order = explicitOrder;
+  }
+  const trimmedCursor = trimNonEmpty(cursor);
+  if (trimmedCursor !== undefined) {
+    params.cursor = trimmedCursor;
+  }
+  if (limit !== undefined && Number.isInteger(limit) && limit > 0) {
+    params.limit = limit;
+  }
+
+  return params;
 }
 
 export function countActiveLexiconAllFilters(state: LexiconAllFilterState): number {
@@ -671,7 +805,10 @@ export function countActiveLexiconAllFilters(state: LexiconAllFilterState): numb
   if (trimNonEmpty(state.q) !== undefined) {
     count += 1;
   }
-  if (isIntInRange(state.strokes, 1, 64)) {
+  if (isIntInRange(state.minStrokes, 1, 64)) {
+    count += 1;
+  }
+  if (isIntInRange(state.maxStrokes, 1, 64)) {
     count += 1;
   }
   return count;
@@ -849,10 +986,10 @@ export function buildLexiconPath(
   return `/lexicon?${search}`;
 }
 
-function resolveSingleStrokeFromEntries(
+function resolveScopeSwitchFilters(
   currentScope: LexiconScope,
   entries: Iterable<readonly [string, string]>,
-): { q?: string; singleStroke?: number } {
+): { q?: string; minStrokes?: number; maxStrokes?: number; singleStroke?: number } {
   let q: string | undefined;
   let strokes: number | undefined;
   let minStrokes: number | undefined;
@@ -881,30 +1018,47 @@ function resolveSingleStrokeFromEntries(
     }
   }
 
-  const singleStroke =
-    currentScope === "kanji"
-      ? minStrokes !== undefined && maxStrokes !== undefined && minStrokes === maxStrokes
-        ? minStrokes
-        : undefined
-      : strokes;
+  if (currentScope === "radicals") {
+    return {
+      q,
+      minStrokes: strokes,
+      maxStrokes: strokes,
+      singleStroke: strokes,
+    };
+  }
 
-  return { q, singleStroke };
+  const effectiveMin = minStrokes ?? (currentScope === "all" ? strokes : undefined);
+  const effectiveMax = maxStrokes ?? (currentScope === "all" ? strokes : undefined);
+  const singleStroke =
+    effectiveMin !== undefined && effectiveMax !== undefined && effectiveMin === effectiveMax
+      ? effectiveMin
+      : undefined;
+
+  return {
+    q,
+    minStrokes: effectiveMin,
+    maxStrokes: effectiveMax,
+    singleStroke,
+  };
 }
 
-/** Builds the target `/lexicon` path when switching scope, preserving `q` and exact single-stroke filters. */
+/** Builds the target `/lexicon` path when switching scope, preserving `q` and compatible stroke filters. */
 export function buildLexiconScopeSwitchPath(
   currentScope: LexiconScope,
   nextScope: LexiconScope,
   entries: Iterable<readonly [string, string]>,
 ): string {
-  const { q, singleStroke } = resolveSingleStrokeFromEntries(currentScope, entries);
+  const { q, minStrokes, maxStrokes, singleStroke } = resolveScopeSwitchFilters(
+    currentScope,
+    entries,
+  );
   if (nextScope === "kanji") {
     return buildLexiconPath(
       "kanji",
       serializeKanjiFilters({
         q,
-        minStrokes: singleStroke,
-        maxStrokes: singleStroke,
+        minStrokes,
+        maxStrokes,
       }),
     );
   }
@@ -921,7 +1075,8 @@ export function buildLexiconScopeSwitchPath(
     "all",
     serializeLexiconAllFilters({
       q,
-      strokes: singleStroke,
+      minStrokes,
+      maxStrokes,
     }),
   );
 }

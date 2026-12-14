@@ -116,6 +116,9 @@ describe("Momiji Auth & Admin UI Flows", () => {
               })
             : jsonResponse({ code: "auth.unauthorized", message: "Authentication required." }, 401);
         }
+        if (url.includes("/api/v1/lexicon/entries")) {
+          return jsonResponse({ total: 0, kanjiTotal: 0, radicalTotal: 0, items: [] });
+        }
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 0, items: [] });
         }
@@ -181,6 +184,9 @@ describe("Momiji Auth & Admin UI Flows", () => {
               })
             : jsonResponse({ code: "auth.unauthorized", message: "Authentication required." }, 401);
         }
+        if (url.includes("/api/v1/lexicon/entries")) {
+          return jsonResponse({ total: 0, kanjiTotal: 0, radicalTotal: 0, items: [] });
+        }
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 10, items: [] });
         }
@@ -243,6 +249,9 @@ describe("Momiji Auth & Admin UI Flows", () => {
               updatedAt: "2026-12-13T00:00:00Z",
             },
           });
+        }
+        if (url.includes("/api/v1/lexicon/entries")) {
+          return jsonResponse({ total: 0, kanjiTotal: 0, radicalTotal: 0, items: [] });
         }
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 5, items: [] });

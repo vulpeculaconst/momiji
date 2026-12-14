@@ -46,7 +46,7 @@ var (
 		kanjiGradeField,
 		kanjiStrokesField,
 		kanjiTypeField,
-		pkgsearch.Foreign("kangxi", "pos", "position", "slug", "ja"),
+		pkgsearch.Foreign("kangxi", "pos", "position", "slug", "ja", "name"),
 	)
 
 	radicalNameField     = pkgsearch.Text("name")

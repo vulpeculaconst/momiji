@@ -155,12 +155,20 @@ export function useAnchorPopover({
   }, [useNativePopover, panelRef, notifyOpenChange]);
 
   const close = useCallback(() => {
+    const shouldRestoreFocus = Boolean(
+      panelRef.current &&
+        document.activeElement instanceof Node &&
+        panelRef.current.contains(document.activeElement),
+    );
     if (useNativePopover) {
       hideNativePopover(panelRef.current as PopoverPanelElement | null);
       prevControlledOpenRef.current = false;
     }
     notifyOpenChange(false);
-  }, [useNativePopover, panelRef, notifyOpenChange]);
+    if (shouldRestoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }, [useNativePopover, panelRef, triggerRef, notifyOpenChange]);
 
   const toggle = useCallback(() => {
     if (isOpen) {

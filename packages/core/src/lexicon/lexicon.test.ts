@@ -12,9 +12,12 @@ import {
   countSecondaryRadicalFilters,
   formatReadingDisplay,
   getDefaultKanjiSortOrder,
+  getDefaultLexiconAllSortOrder,
   getDefaultRadicalSortOrder,
   getEffectiveKanjiSort,
   getEffectiveKanjiSortOrder,
+  getEffectiveLexiconAllSort,
+  getEffectiveLexiconAllSortOrder,
   getEffectiveRadicalSort,
   getEffectiveRadicalSortOrder,
   groupKanjiReadings,
@@ -22,6 +25,7 @@ import {
   JLPT_LEVELS,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
+  LEXICON_ALL_SORT_OPTIONS,
   LEXICON_KIND_PARAMS,
   LEXICON_SCOPES,
   LEXICON_VIEW_MODES,
@@ -38,6 +42,7 @@ import {
   serializeRadicalFilters,
   splitKanjiMeanings,
   toKanjiListParams,
+  toLexiconEntryListParams,
   toLexiconKindParam,
   toRadicalListParams,
 } from "./index.js";
@@ -56,6 +61,7 @@ describe("lexicon constants", () => {
     ]);
     expect(KANJI_SORT_OPTIONS).toEqual(["relevance", "frequency", "strokes", "jlpt", "id"]);
     expect(RADICAL_SORT_OPTIONS).toEqual(["relevance", "kangxi", "strokes", "id"]);
+    expect(LEXICON_ALL_SORT_OPTIONS).toEqual(["relevance", "strokes", "id"]);
     expect(SORT_ORDER_OPTIONS).toEqual(["asc", "desc"]);
     expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals"]);
     expect(LEXICON_KIND_PARAMS).toEqual(["kanji", "radical"]);
@@ -412,28 +418,80 @@ describe("radical filter helpers", () => {
 });
 
 describe("lexicon all filter helpers", () => {
-  it("parses, serializes, and counts active filters cleanly", () => {
+  it("parses, serializes, converts to API params, and counts active filters cleanly", () => {
     const parsed = parseLexiconAllFilters([
       ["q", "  on:ichi  "],
-      ["strokes", "12"],
+      ["minStrokes", "4"],
+      ["maxStrokes", "12"],
+      ["sort", "id"],
+      ["order", "desc"],
       ["unknown", "ignored"],
     ]);
-    expect(parsed).toEqual({ q: "on:ichi", strokes: 12 });
+    expect(parsed).toEqual({
+      q: "on:ichi",
+      minStrokes: 4,
+      maxStrokes: 12,
+      sort: "id",
+      order: "desc",
+    });
     expect(serializeLexiconAllFilters(parsed)).toEqual([
       ["q", "on:ichi"],
-      ["strokes", "12"],
+      ["minStrokes", "4"],
+      ["maxStrokes", "12"],
+      ["sort", "id"],
+      ["order", "desc"],
     ]);
-    expect(countActiveLexiconAllFilters(parsed)).toBe(2);
+    expect(countActiveLexiconAllFilters(parsed)).toBe(3);
+
+    expect(toLexiconEntryListParams(parsed, "de", "cur_all", 24)).toEqual({
+      locale: "de",
+      q: "on:ichi",
+      minStrokes: 4,
+      maxStrokes: 12,
+      sort: "id",
+      order: "desc",
+      cursor: "cur_all",
+      limit: 24,
+    });
+
+    // Legacy ?strokes=N remains backwards-compatible as an exact stroke range.
+    expect(parseLexiconAllFilters([["strokes", "12"]])).toEqual({
+      minStrokes: 12,
+      maxStrokes: 12,
+    });
+    expect(
+      parseLexiconAllFilters([
+        ["strokes", "12"],
+        ["minStrokes", "4"],
+      ]),
+    ).toEqual({ minStrokes: 4 });
 
     expect(
       parseLexiconAllFilters([
         ["q", "   "],
-        ["strokes", "0"],
-        ["strokes", "65"],
+        ["minStrokes", "0"],
+        ["maxStrokes", "65"],
+        ["sort", "jlpt"],
+        ["order", "sideways"],
       ]),
     ).toEqual({});
-    expect(serializeLexiconAllFilters({})).toEqual([]);
-    expect(countActiveLexiconAllFilters({})).toBe(0);
+    expect(serializeLexiconAllFilters({ sort: "strokes", order: "asc" })).toEqual([
+      ["sort", "strokes"],
+    ]);
+    expect(serializeLexiconAllFilters({ q: "water", order: "desc" })).toEqual([["q", "water"]]);
+    expect(countActiveLexiconAllFilters({ sort: "id", order: "desc" })).toBe(0);
+
+    expect(getEffectiveLexiconAllSort({})).toBe("strokes");
+    expect(getEffectiveLexiconAllSort({ q: "water" })).toBe("relevance");
+    expect(getEffectiveLexiconAllSort({ q: "water", sort: "id" })).toBe("id");
+    expect(getDefaultLexiconAllSortOrder("relevance")).toBeUndefined();
+    expect(getDefaultLexiconAllSortOrder("strokes")).toBe("asc");
+    expect(getDefaultLexiconAllSortOrder("id")).toBe("asc");
+    expect(getEffectiveLexiconAllSortOrder({})).toBe("asc");
+    expect(getEffectiveLexiconAllSortOrder({ q: "water" })).toBeUndefined();
+    expect(getEffectiveLexiconAllSortOrder({ q: "water", sort: "strokes", order: "desc" })).toBe(
+      "desc",
+    );
   });
 });
 
@@ -563,13 +621,21 @@ describe("lexicon scope and URL helpers", () => {
     );
   });
 
-  it("switches scopes while preserving q and compatible exact stroke filters", () => {
+  it("switches scopes while preserving q and compatible stroke filters", () => {
     expect(
       buildLexiconScopeSwitchPath("all", "kanji", [
         ["q", "on:ichi"],
         ["strokes", "1"],
       ]),
     ).toBe("/lexicon?kind=kanji&q=on%3Aichi&minStrokes=1&maxStrokes=1");
+
+    expect(
+      buildLexiconScopeSwitchPath("all", "kanji", [
+        ["q", "water"],
+        ["minStrokes", "4"],
+        ["maxStrokes", "8"],
+      ]),
+    ).toBe("/lexicon?kind=kanji&q=water&minStrokes=4&maxStrokes=8");
 
     expect(
       buildLexiconScopeSwitchPath("kanji", "radicals", [
@@ -595,7 +661,7 @@ describe("lexicon scope and URL helpers", () => {
         ["q", "water"],
         ["strokes", "3"],
       ]),
-    ).toBe("/lexicon?q=water&strokes=3");
+    ).toBe("/lexicon?q=water&minStrokes=3&maxStrokes=3");
 
     expect(
       buildLexiconScopeSwitchPath("kanji", "all", [
@@ -604,6 +670,14 @@ describe("lexicon scope and URL helpers", () => {
         ["minStrokes", "4"],
         ["maxStrokes", "8"],
       ]),
-    ).toBe("/lexicon");
+    ).toBe("/lexicon?minStrokes=4&maxStrokes=8");
+
+    expect(
+      buildLexiconScopeSwitchPath("all", "radicals", [
+        ["q", "water"],
+        ["minStrokes", "4"],
+        ["maxStrokes", "8"],
+      ]),
+    ).toBe("/lexicon?kind=radical&q=water");
   });
 });

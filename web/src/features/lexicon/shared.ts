@@ -1,5 +1,10 @@
 import { ApiError } from "@momiji/core/api";
-import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
+import {
+  isSupportedLocale,
+  type LocaleCode,
+  resolveApiErrorTranslation,
+  resolveValidationIssueTranslation,
+} from "@momiji/core/i18n";
 import { LEXICON_VIEW_MODES, type LexiconViewMode, type RikushoType } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -114,6 +119,18 @@ export function useResolvedCrossFilterLabel(
 
 export function useLexiconErrorMessage(error: unknown): string {
   const { t } = useTranslation(["lexicon", "common"]);
+  if (
+    error instanceof ApiError &&
+    error.code === "validation.failed" &&
+    error.issues &&
+    error.issues.length > 0
+  ) {
+    const issue = error.issues[0];
+    if (issue) {
+      const issueLookup = resolveValidationIssueTranslation(issue, "lexicon");
+      return t(issueLookup.keys, issueLookup.params);
+    }
+  }
   const lookup = resolveApiErrorTranslation(error, "lexicon");
   return t(lookup.keys, lookup.params);
 }

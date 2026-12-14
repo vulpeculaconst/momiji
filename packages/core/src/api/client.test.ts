@@ -15,6 +15,7 @@ import {
   type KanjiDetail,
   type KanjiList,
   type KanjiListItem,
+  type LexiconEntryList,
   type OverlayBadgeListDTO,
   type OverlayDTO,
   type OverlayListDTO,
@@ -777,6 +778,60 @@ describe("createApiClient", () => {
         url: "http://localhost/api/v1/admin/config",
         aborted: false,
       },
+    ]);
+  });
+
+  it("lists unified lexicon entries via GET /api/v1/lexicon/entries", async () => {
+    const sampleEntries: LexiconEntryList = {
+      items: [
+        {
+          id: "kanji_umi",
+          kind: "kanji",
+          character: "海",
+          strokeCount: 9,
+          resolvedLocale: "en",
+          tags: [],
+          kanji: {
+            codepoint: "U+6D77",
+            jlptLevel: 4,
+            meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
+            readings: [],
+          },
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+        },
+      ],
+      total: 1,
+      kanjiTotal: 1,
+      radicalTotal: 0,
+    };
+
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (req: MockRequest) => {
+      calls.push(req.url);
+      if (req.method === "GET" && req.url.includes("/api/v1/lexicon/entries")) {
+        return fakeResponse(200, sampleEntries);
+      }
+      return fakeResponse(404);
+    });
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    const result = await client.lexicon.listEntries({
+      locale: "en",
+      q: "water",
+      minStrokes: 3,
+      maxStrokes: 9,
+      sort: "strokes",
+      order: "asc",
+      limit: 24,
+    });
+    expect(result).toEqual(sampleEntries);
+    expect(calls).toEqual([
+      "http://localhost/api/v1/lexicon/entries?locale=en&q=water&minStrokes=3&maxStrokes=9&sort=strokes&order=asc&limit=24",
     ]);
   });
 });

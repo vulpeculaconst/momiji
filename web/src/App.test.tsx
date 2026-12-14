@@ -156,6 +156,68 @@ function mockLexiconFetch({
       });
     }
 
+    if (url.includes("/api/v1/lexicon/entries")) {
+      const items = [];
+      if (kanjiTotal > 0) {
+        items.push({
+          id: "k_hibiki",
+          kind: "kanji",
+          character: "響",
+          strokeCount: 20,
+          resolvedLocale: "en",
+          tags: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          kanji: {
+            codepoint: "U+97FF",
+            jlptLevel: 1,
+            joyoGrade: 8,
+            frequencyRank: 1120,
+            compositionType: "phono_semantic",
+            kangxiRadicalId: "rad_oto",
+            meanings: [{ text: "echo", isPrimary: true, sortOrder: 0 }],
+            readings: [
+              {
+                type: "on",
+                reading: "キョウ",
+                okurigana: "",
+                isPrimary: true,
+                isJoyo: true,
+                sortOrder: 0,
+              },
+            ],
+          },
+        });
+      }
+      if (radicalsTotal > 0) {
+        items.push({
+          id: "rad_oto",
+          kind: "radical",
+          character: "音",
+          strokeCount: 9,
+          resolvedLocale: "en",
+          tags: [],
+          createdAt: "2026-12-13T00:00:00Z",
+          updatedAt: "2026-12-13T00:00:00Z",
+          radical: {
+            slug: "sound",
+            japaneseName: "おと",
+            kangxiNumber: 180,
+            canonicalRadicalId: null,
+            positions: ["hen", "ashi"],
+            name: "Sound",
+            mnemonic: "",
+          },
+        });
+      }
+      return jsonResponse({
+        total: kanjiTotal + radicalsTotal,
+        kanjiTotal,
+        radicalTotal: radicalsTotal,
+        items,
+      });
+    }
+
     if (url.includes("/api/v1/kanji")) {
       return jsonResponse({
         total: kanjiTotal,

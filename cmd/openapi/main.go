@@ -14,6 +14,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/collections"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
+	"github.com/vulpeculaconst/momiji/internal/lexicon"
 	"github.com/vulpeculaconst/momiji/internal/lexiconsync"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
@@ -39,6 +40,7 @@ func export(outPath string) error {
 	users.NewHandler(nil, false, 0, nil).Register(api)
 	radicals.NewHandler(nil, nil).Register(api)
 	kanji.NewHandler(nil, nil).Register(api)
+	lexicon.NewHandler(nil, nil).Register(api)
 	overlays.NewHandler(nil, nil, nil).Register(api)
 	collections.NewHandler(nil, nil, nil).Register(api)
 	jobs.NewHandler(nil, nil, false).Register(api)

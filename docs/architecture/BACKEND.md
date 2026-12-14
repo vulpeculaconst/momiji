@@ -32,6 +32,7 @@ internal/
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
   radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   kanji/              -> Kanji vertical slice
+  lexicon/            -> Unified lexicon browse/search read slice (/api/v1/lexicon/entries)
   lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/opt-in JMdict & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
   server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF/Authenticate), Huma setup, /healthz, SPA/PWA handler
   users/              -> Self-service (`/api/v1/me/*`) and admin (`/api/v1/admin/{users,invites}/*`) user management slice

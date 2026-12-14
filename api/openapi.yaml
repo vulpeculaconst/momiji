@@ -1971,6 +1971,246 @@ components:
       required:
         - meanings
       type: object
+    LexiconEntryListDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching kanji and radical entries
+          items:
+            $ref: "#/components/schemas/LexiconEntryListItemDTO"
+          type: array
+        kanjiTotal:
+          description: Total matching kanji across all pages
+          format: int64
+          type: integer
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        radicalTotal:
+          description: Total matching radicals across all pages
+          format: int64
+          type: integer
+        total:
+          description: Total matching entries across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - kanjiTotal
+        - radicalTotal
+      type: object
+    LexiconEntryListItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character, if any
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        id:
+          description: Public lexicon entry identifier
+          type: string
+        kanji:
+          $ref: "#/components/schemas/LexiconKanjiEntryDTO"
+          description: Kanji summary payload when kind is kanji
+        kind:
+          description: Entry kind (kanji or radical)
+          enum:
+            - kanji
+            - radical
+          type: string
+        radical:
+          $ref: "#/components/schemas/LexiconRadicalEntryDTO"
+          description: Radical summary payload when kind is radical
+        resolvedLocale:
+          description: Locale resolved for localized text
+          type: string
+        strokeCount:
+          description: Total stroke count
+          format: int64
+          type: integer
+        tags:
+          description: Key-value metadata tags
+          items:
+            $ref: "#/components/schemas/LexiconTagDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+      required:
+        - id
+        - kind
+        - strokeCount
+        - resolvedLocale
+        - tags
+        - createdAt
+        - updatedAt
+      type: object
+    LexiconKanjiEntryDTO:
+      additionalProperties: false
+      properties:
+        codepoint:
+          description: Unicode codepoint (e.g. U+6D77)
+          type: string
+        compositionType:
+          description: Rikusho composition type
+          enum:
+            - pictograph
+            - ideograph
+            - compound_ideograph
+            - phono_semantic
+            - derivative
+            - borrowing
+          type:
+            - string
+            - "null"
+        frequencyRank:
+          description: Corpus frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        jlptLevel:
+          description: JLPT level (1=N1 to 5=N5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo school grade (1-8)
+          format: int64
+          type:
+            - integer
+            - "null"
+        kangxiRadicalId:
+          description: Public ID of traditional Kangxi radical
+          type:
+            - string
+            - "null"
+        meanings:
+          description: Locale-resolved meanings
+          items:
+            $ref: "#/components/schemas/LexiconKanjiMeaningDTO"
+          type: array
+        readings:
+          description: Kanji readings
+          items:
+            $ref: "#/components/schemas/LexiconKanjiReadingDTO"
+          type: array
+      required:
+        - codepoint
+        - meanings
+        - readings
+      type: object
+    LexiconKanjiMeaningDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary meaning
+          type: boolean
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        text:
+          description: Localized kanji meaning
+          type: string
+      required:
+        - text
+        - isPrimary
+        - sortOrder
+      type: object
+    LexiconKanjiReadingDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is an official Joyo reading
+          type: boolean
+        isPrimary:
+          description: Whether this is a primary reading
+          type: boolean
+        okurigana:
+          description: Okurigana suffix (empty if none)
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        sortOrder:
+          description: Display sort order
+          format: int64
+          type: integer
+        type:
+          description: Reading classification (on, kun, or nanori)
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+      required:
+        - type
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - sortOrder
+      type: object
+    LexiconRadicalEntryDTO:
+      additionalProperties: false
+      properties:
+        canonicalRadicalId:
+          description: Canonical radical public identifier for variants
+          type:
+            - string
+            - "null"
+        japaneseName:
+          description: Japanese name
+          type: string
+        kangxiNumber:
+          description: Kangxi dictionary radical number (1-214), if applicable
+          format: int64
+          type:
+            - integer
+            - "null"
+        mnemonic:
+          description: Localized mnemonic
+          type: string
+        name:
+          description: Localized radical name
+          type: string
+        positions:
+          description: Applicable structural positions
+          items:
+            type: string
+          type: array
+        slug:
+          description: Unique ASCII kebab-case slug
+          type: string
+      required:
+        - slug
+        - japaneseName
+        - positions
+        - name
+        - mnemonic
+      type: object
+    LexiconTagDTO:
+      additionalProperties: false
+      properties:
+        key:
+          description: Tag key
+          type: string
+        value:
+          description: Tag value (empty string for flag-style tags)
+          type: string
+      required:
+        - key
+        - value
+      type: object
     ListAdminUsersOutputBody:
       additionalProperties: false
       properties:
@@ -6737,6 +6977,130 @@ paths:
       summary: List lexicon attributions
       tags:
         - lexicon-sync
+  /api/v1/lexicon/entries:
+    get:
+      description: Returns a unified, filtered, sorted, cursor-paginated list of kanji and radicals.
+      operationId: listLexiconEntries
+      parameters:
+        - description: Display locale (de falls back to en)
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale (de falls back to en)
+            enum:
+              - en
+              - de
+            type: string
+        - description: Search across kanji and radicals using shared or scoped search syntax
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Search across kanji and radicals using shared or scoped search syntax
+            maxLength: 128
+            type: string
+        - description: Minimum stroke count
+          explode: false
+          in: query
+          name: minStrokes
+          schema:
+            description: Minimum stroke count
+            format: int64
+            maximum: 64
+            minimum: 1
+            type: integer
+        - description: Maximum stroke count
+          explode: false
+          in: query
+          name: maxStrokes
+          schema:
+            description: Maximum stroke count
+            format: int64
+            maximum: 64
+            minimum: 1
+            type: integer
+        - description: Sort order
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Sort order
+            enum:
+              - relevance
+              - strokes
+              - id
+            type: string
+        - description: Sort direction (asc or desc; defaults to asc; ignored for relevance)
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: Sort direction (asc or desc; defaults to asc; ignored for relevance)
+            enum:
+              - asc
+              - desc
+            type: string
+        - description: Maximum items per page (1-100)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum items per page (1-100)
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            maxLength: 128
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LexiconEntryListDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      summary: List unified lexicon entries
+      tags:
+        - lexicon
   /api/v1/lexicon/sync:
     post:
       description: Starts an asynchronous lexicon synchronization job using server-configured sources.

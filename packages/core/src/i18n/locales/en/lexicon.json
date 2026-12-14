@@ -18,6 +18,10 @@
     "kanji": "Kanji",
     "radicals": "Radicals"
   },
+  "kind": {
+    "kanji": "Kanji",
+    "radical": "Radical"
+  },
   "view": {
     "label": "Display mode",
     "rows": "Index Rows",
@@ -104,12 +108,9 @@
   },
   "all": {
     "heading": "All Lexicon Entries",
-    "subtitle": "Search kanji and radicals side by side.",
-    "total_summary": "{{kanji}} kanji · {{radicals}} radicals",
-    "kanji_section": "Kanji ({{count}})",
-    "radicals_section": "Radicals ({{count}})",
-    "filter_in_kanji": "Filter in Kanji",
-    "filter_in_radicals": "Filter in Radicals",
+    "stroke_filter_label": "Stroke count",
+    "stroke_filter_reset": "Reset strokes",
+    "breakdown": "{{kanji}} · {{radicals}}",
     "empty_title": "No matching kanji or radicals",
     "empty_body": "No kanji or radicals match your active search or stroke filter."
   },
@@ -262,7 +263,8 @@
         "invalid": "Unsupported display language."
       },
       "query": {
-        "invalid_utf8": "Search query contains invalid text."
+        "invalid_utf8": "Search query contains invalid text.",
+        "too_long": "Search query must be at most {{max}} characters."
       },
       "public_id": {
         "invalid": "Invalid cross-filter identifier."
@@ -299,7 +301,8 @@
         "invalid": "Unsupported display language."
       },
       "query": {
-        "invalid_utf8": "Search query contains invalid text."
+        "invalid_utf8": "Search query contains invalid text.",
+        "too_long": "Search query must be at most {{max}} characters."
       },
       "kangxi_number": {
         "out_of_range": "Kangxi radical number must be between 1 and 214."
@@ -324,6 +327,27 @@
       "invalid_cursor": "Pagination cursor expired or is invalid. Reloading from the start may help.",
       "limit": {
         "out_of_range": "Requested page size is out of range."
+      }
+    },
+    "lexicon": {
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "query": {
+        "invalid_utf8": "Search query contains invalid text.",
+        "too_long": "Search query must be at most {{max}} characters."
+      },
+      "stroke_count": {
+        "out_of_range": "Stroke count must be between 1 and 64."
+      },
+      "stroke_range": {
+        "invalid": "Minimum strokes cannot exceed maximum strokes."
+      },
+      "sort": {
+        "invalid": "Unsupported lexicon sort order."
+      },
+      "order": {
+        "invalid": "Unsupported lexicon sort direction."
       }
     }
   }

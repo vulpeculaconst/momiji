@@ -18,6 +18,10 @@
     "kanji": "Kanji",
     "radicals": "Radikale"
   },
+  "kind": {
+    "kanji": "Kanji",
+    "radical": "Radikal"
+  },
   "view": {
     "label": "Ansichtsmodus",
     "rows": "Indexzeilen",
@@ -104,12 +108,9 @@
   },
   "all": {
     "heading": "Alle Lexikon-Einträge",
-    "subtitle": "Kanji und Radikale gemeinsam durchsuchen.",
-    "total_summary": "{{kanji}} Kanji · {{radicals}} Radikale",
-    "kanji_section": "Kanji ({{count}})",
-    "radicals_section": "Radikale ({{count}})",
-    "filter_in_kanji": "In Kanji filtern",
-    "filter_in_radicals": "In Radikalen filtern",
+    "stroke_filter_label": "Strichzahl",
+    "stroke_filter_reset": "Strichzahl zurücksetzen",
+    "breakdown": "{{kanji}} · {{radicals}}",
     "empty_title": "Keine passenden Kanji oder Radikale",
     "empty_body": "Keine Kanji oder Radikale entsprechen deiner aktuellen Suche oder Strichzahl."
   },
@@ -262,7 +263,8 @@
         "invalid": "Nicht unterstützte Anzeigesprache."
       },
       "query": {
-        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text."
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text.",
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
       },
       "public_id": {
         "invalid": "Ungültige Filter-Kennung."
@@ -299,7 +301,8 @@
         "invalid": "Nicht unterstützte Anzeigesprache."
       },
       "query": {
-        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text."
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text.",
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
       },
       "kangxi_number": {
         "out_of_range": "Die Kangxi-Nummer muss zwischen 1 und 214 liegen."
@@ -324,6 +327,27 @@
       "invalid_cursor": "Der Seiten-Cursor ist abgelaufen oder ungültig. Ein Neustart ab Seite 1 kann helfen.",
       "limit": {
         "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+      }
+    },
+    "lexicon": {
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "query": {
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text.",
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
+      },
+      "stroke_count": {
+        "out_of_range": "Die Strichzahl muss zwischen 1 und 64 liegen."
+      },
+      "stroke_range": {
+        "invalid": "Die minimale Strichzahl darf die maximale Strichzahl nicht überschreiten."
+      },
+      "sort": {
+        "invalid": "Nicht unterstützte Lexikon-Sortierung."
+      },
+      "order": {
+        "invalid": "Nicht unterstützte Lexikon-Sortierrichtung."
       }
     }
   }

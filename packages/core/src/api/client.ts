@@ -28,6 +28,12 @@ export type RadicalTranslation = components["schemas"]["RadicalTranslationDTO"];
 export type Attribution = components["schemas"]["AttributionDTO"];
 export type AttributionList = components["schemas"]["AttributionListDTO"];
 
+export type LexiconEntryList = components["schemas"]["LexiconEntryListDTO"];
+export type LexiconEntryListItem = components["schemas"]["LexiconEntryListItemDTO"];
+export type LexiconEntryKind = LexiconEntryListItem["kind"];
+export type LexiconKanjiEntry = components["schemas"]["LexiconKanjiEntryDTO"];
+export type LexiconRadicalEntry = components["schemas"]["LexiconRadicalEntryDTO"];
+
 export type OverlayDTO = components["schemas"]["OverlayDTO"];
 export type OverlayListDTO = components["schemas"]["OverlayListDTO"];
 export type OverlayListItemDTO = components["schemas"]["OverlayListItemDTO"];
@@ -88,6 +94,9 @@ export type PatchCollectionMemberInput = components["schemas"]["PatchCollectionM
 export type KanjiListParams = NonNullable<paths["/api/v1/kanji"]["get"]["parameters"]["query"]>;
 export type RadicalListParams = NonNullable<
   paths["/api/v1/radicals"]["get"]["parameters"]["query"]
+>;
+export type LexiconEntryListParams = NonNullable<
+  paths["/api/v1/lexicon/entries"]["get"]["parameters"]["query"]
 >;
 export type AdminUserListParams = NonNullable<
   paths["/api/v1/admin/users"]["get"]["parameters"]["query"]
@@ -377,6 +386,10 @@ export interface MomijiApiClient {
     ) => Promise<RadicalDetail>;
   };
   lexicon: {
+    listEntries: (
+      params?: LexiconEntryListParams,
+      opts?: RequestOptions,
+    ) => Promise<LexiconEntryList>;
     listAttributions: (opts?: RequestOptions) => Promise<AttributionList>;
   };
   overlays: {
@@ -659,6 +672,15 @@ export function createApiClient(
     },
 
     lexicon: {
+      listEntries: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/lexicon/entries", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
       listAttributions: (opts) =>
         execJson(raw.GET("/api/v1/lexicon/attributions", signalOpt(opts))),
     },

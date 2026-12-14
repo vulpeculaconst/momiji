@@ -1,65 +1,56 @@
 import "./LexiconAllView.css";
-import type { KanjiListItem, RadicalListItem } from "@momiji/core/api";
+import type { LexiconEntryListItem } from "@momiji/core/api";
 import {
-  buildLexiconPath,
   buildLexiconSearchEntries,
   countActiveLexiconAllFilters,
+  getDefaultLexiconAllSortOrder,
+  getEffectiveLexiconAllSort,
+  getEffectiveLexiconAllSortOrder,
+  LEXICON_ALL_SORT_OPTIONS,
   type LexiconAllFilterState,
+  type LexiconAllSortOption,
+  type LexiconSortOrder,
   type LexiconViewMode,
   parseLexiconAllFilters,
-  serializeKanjiFilters,
   serializeLexiconAllFilters,
-  serializeRadicalFilters,
+  toLexiconEntryListParams,
 } from "@momiji/core/lexicon";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { Icon, Popover, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
-import { KanjiResultList } from "./KanjiResultList";
+import { LexiconEntryResultList } from "./LexiconEntryResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
-import { RadicalResultList } from "./RadicalResultList";
-import { useCurrentLocale, useLexiconErrorMessage, usePositionLabel } from "./shared";
+import {
+  LEXICON_PAGE_SIZE,
+  useCurrentLocale,
+  useLexiconErrorMessage,
+  usePositionLabel,
+} from "./shared";
 import { ViewModeToggle } from "./ViewModeToggle";
 
-const ALL_SECTION_PAGE_SIZE = 12;
-const DIGITS_RE = /^\d+$/;
-const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
-const EMPTY_RADICAL_ITEMS: readonly RadicalListItem[] = [];
+const EMPTY_LEXICON_ITEMS: readonly LexiconEntryListItem[] = [];
 
-function parseIntInBounds(raw: string, min: number, max: number): number | undefined {
-  const trimmed = raw.trim();
-  if (!DIGITS_RE.test(trimmed)) {
+function formatStrokeBadge(
+  minStrokes: number | undefined,
+  maxStrokes: number | undefined,
+): string | undefined {
+  if (minStrokes === undefined && maxStrokes === undefined) {
     return undefined;
   }
-  const value = Number.parseInt(trimmed, 10);
-  return value >= min && value <= max ? value : undefined;
-}
-
-function buildKanjiScopeHref(filters: LexiconAllFilterState): string {
-  return buildLexiconPath(
-    "kanji",
-    serializeKanjiFilters({
-      q: filters.q,
-      minStrokes: filters.strokes,
-      maxStrokes: filters.strokes,
-    }),
-  );
-}
-
-function buildRadicalsScopeHref(filters: LexiconAllFilterState): string {
-  return buildLexiconPath(
-    "radicals",
-    serializeRadicalFilters({
-      q: filters.q,
-      strokes: filters.strokes,
-    }),
-  );
+  if (minStrokes !== undefined && maxStrokes !== undefined) {
+    return minStrokes === maxStrokes ? String(minStrokes) : `${minStrokes}–${maxStrokes}`;
+  }
+  if (minStrokes !== undefined) {
+    return `${minStrokes}+`;
+  }
+  return `≤${maxStrokes}`;
 }
 
 export interface LexiconAllViewProps {
@@ -78,8 +69,9 @@ export function LexiconAllView({
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
-  const kanjiSectionId = `${baseId}-kanji-heading`;
-  const radicalsSectionId = `${baseId}-radicals-heading`;
+  const sortId = `${baseId}-sort`;
+  const sortLabelId = `${baseId}-sort-label`;
+  const strokeTitleId = `${baseId}-strokes-title`;
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
   const auth = useOptionalAuth();
@@ -90,6 +82,12 @@ export function LexiconAllView({
     [q, searchParams],
   );
   const activeCount = useMemo(() => countActiveLexiconAllFilters(filters), [filters]);
+  const effectiveSort = getEffectiveLexiconAllSort(filters);
+  const defaultOrder = getDefaultLexiconAllSortOrder(effectiveSort);
+  const effectiveOrder = getEffectiveLexiconAllSortOrder(filters);
+  const hasCustomOrder = defaultOrder !== undefined && effectiveOrder !== defaultOrder;
+  const hasStrokeFilter = filters.minStrokes !== undefined || filters.maxStrokes !== undefined;
+  const hasClearableFilters = activeCount > 0 || Boolean(filters.sort) || hasCustomOrder;
 
   const updateFilters = useCallback(
     (next: LexiconAllFilterState, replace = false) => {
@@ -100,121 +98,167 @@ export function LexiconAllView({
     [setSearchParams],
   );
 
-  const [strokesDraft, setStrokesDraft] = useState<string>(
-    filters.strokes !== undefined ? String(filters.strokes) : "",
-  );
-
-  useEffect(() => {
-    setStrokesDraft(filters.strokes !== undefined ? String(filters.strokes) : "");
-  }, [filters.strokes]);
-
-  const handleStrokesChange = (raw: string) => {
-    setStrokesDraft(raw);
-    if (raw.trim() === "") {
-      updateFilters({ ...filters, strokes: undefined });
-      return;
-    }
-    const parsed = parseIntInBounds(raw, 1, 64);
-    if (parsed !== undefined) {
-      updateFilters({ ...filters, strokes: parsed });
-    }
-  };
-
-  const kanjiQuery = useInfiniteQuery({
-    queryKey: ["lexicon", "all", "kanji", locale, filters],
+  const entriesQuery = useInfiniteQuery({
+    queryKey: ["lexicon", "entries", locale, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      apiClient.kanji.list(
-        {
-          locale,
-          q: filters.q,
-          minStrokes: filters.strokes,
-          maxStrokes: filters.strokes,
-          sort: filters.q ? "relevance" : "frequency",
-          cursor: pageParam,
-          limit: ALL_SECTION_PAGE_SIZE,
-        },
+      apiClient.lexicon.listEntries(
+        toLexiconEntryListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE),
         { signal },
       ),
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
   });
 
-  const radicalsEnabled = filters.strokes === undefined || filters.strokes <= 32;
-  const radicalsQuery = useInfiniteQuery({
-    queryKey: ["lexicon", "all", "radicals", locale, filters],
-    initialPageParam: undefined as string | undefined,
-    enabled: radicalsEnabled,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.radicals.list(
-        {
-          locale,
-          q: filters.q,
-          strokes: filters.strokes,
-          sort: filters.q ? "relevance" : "kangxi",
-          cursor: pageParam,
-          limit: ALL_SECTION_PAGE_SIZE,
-        },
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const errorMessage = useLexiconErrorMessage(entriesQuery.error);
 
-  const kanjiItems = useMemo(
-    () => kanjiQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_KANJI_ITEMS,
-    [kanjiQuery.data],
+  const items = useMemo(
+    () => entriesQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_LEXICON_ITEMS,
+    [entriesQuery.data],
   );
-  const radicalItems = useMemo(
-    () =>
-      radicalsEnabled
-        ? (radicalsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_RADICAL_ITEMS)
-        : EMPTY_RADICAL_ITEMS,
-    [radicalsEnabled, radicalsQuery.data],
-  );
+  const total = entriesQuery.data?.pages[0]?.total ?? 0;
+  const kanjiTotal = entriesQuery.data?.pages[0]?.kanjiTotal ?? 0;
+  const radicalTotal = entriesQuery.data?.pages[0]?.radicalTotal ?? 0;
 
-  const kanjiTotal = kanjiQuery.data?.pages[0]?.total ?? 0;
-  const radicalsTotal = radicalsEnabled ? (radicalsQuery.data?.pages[0]?.total ?? 0) : 0;
-
-  const combinedItemIds = useMemo(
-    () => [...kanjiItems.map((item) => item.id), ...radicalItems.map((item) => item.id)],
-    [kanjiItems, radicalItems],
-  );
-  const { badgeMap } = useOverlayBadgesLookup(combinedItemIds, isAuthenticated);
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
 
   const clearAllFilters = useCallback(() => {
-    setStrokesDraft("");
     onResetSearch();
     setSearchParams(buildLexiconSearchEntries("all"), { replace: false });
   }, [onResetSearch, setSearchParams]);
 
-  const firstError = kanjiQuery.error ?? (radicalsEnabled ? radicalsQuery.error : null);
-  const errorMessage = useLexiconErrorMessage(firstError);
-  const hasError = kanjiQuery.isError || (radicalsEnabled && radicalsQuery.isError);
-  const isPending = kanjiQuery.isPending || (radicalsEnabled && radicalsQuery.isPending);
+  const sortOptions = useMemo<readonly ThemedSelectOption<LexiconAllSortOption>[]>(
+    () =>
+      LEXICON_ALL_SORT_OPTIONS.map((option) => ({
+        value: option,
+        label: t(`sort.${option}`),
+      })),
+    [t],
+  );
 
-  const kanjiFilterHref = useMemo(() => buildKanjiScopeHref(filters), [filters]);
-  const radicalsFilterHref = useMemo(() => buildRadicalsScopeHref(filters), [filters]);
+  const strokeBadge = formatStrokeBadge(filters.minStrokes, filters.maxStrokes);
+
+  const strokeRangeSummary = useMemo(() => {
+    if (!hasStrokeFilter) {
+      return t("filters.any");
+    }
+    const minVal = filters.minStrokes ?? 1;
+    const maxVal = filters.maxStrokes ?? Math.max(30, minVal);
+    if (minVal === maxVal) {
+      return t("counts.strokes", { count: minVal });
+    }
+    return `${minVal} – ${t("counts.strokes", { count: maxVal })}`;
+  }, [filters.maxStrokes, filters.minStrokes, hasStrokeFilter, t]);
+
+  const directionLabel =
+    effectiveOrder === undefined
+      ? t("sort.direction_relevance_disabled")
+      : effectiveOrder === "asc"
+        ? t("sort.direction_asc")
+        : t("sort.direction_desc");
 
   return (
     <div className="lexicon-main-col">
       <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
         <div className="lexicon-filter-bar-row">
-          <div className="lexicon-filter-inline">
-            <label className="lexicon-filter-inline-label" htmlFor="all-filter-strokes">
-              {t("filters.exact_strokes_label")}
+          <div className="lexicon-filter-sort">
+            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
+              {t("filters.sort_label")}
             </label>
-            <input
-              id="all-filter-strokes"
-              className="field-control lexicon-filter-strokes-input"
-              type="number"
-              min={1}
-              max={64}
-              inputMode="numeric"
-              value={strokesDraft}
-              onChange={(event) => handleStrokesChange(event.target.value)}
-            />
+            <div className="lexicon-sort-pair">
+              <ThemedSelect
+                id={sortId}
+                labelId={sortLabelId}
+                value={effectiveSort}
+                options={sortOptions}
+                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+              />
+              <button
+                type="button"
+                className="lexicon-sort-dir-btn"
+                disabled={effectiveOrder === undefined}
+                aria-label={directionLabel}
+                title={directionLabel}
+                onClick={() => {
+                  if (effectiveOrder === undefined) {
+                    return;
+                  }
+                  const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
+                  updateFilters({
+                    ...filters,
+                    order: nextOrder === defaultOrder ? undefined : nextOrder,
+                  });
+                }}
+              >
+                <Icon
+                  name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
+                  className="icon-sm"
+                />
+              </button>
+            </div>
           </div>
 
-          {activeCount > 0 && (
+          <Popover placement="bottom" align="start">
+            <Popover.Trigger
+              className="btn btn-secondary lexicon-more-toggle"
+              data-active={hasStrokeFilter ? "true" : undefined}
+            >
+              <Icon name="sliders" className="icon-sm" />
+              <span>{t("all.stroke_filter_label")}</span>
+              {strokeBadge && <span className="badge lexicon-more-badge">{strokeBadge}</span>}
+              <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
+            </Popover.Trigger>
+            <Popover.Content ariaLabelledBy={strokeTitleId} className="lexicon-stroke-popover">
+              {({ close }) => (
+                <div className="lexicon-stroke-popover-body">
+                  <fieldset className="lexicon-fieldset">
+                    <legend id={strokeTitleId} className="lexicon-field-label">
+                      {t("filters.strokes_label")}
+                    </legend>
+                    <StrokeRangeSlider
+                      minBound={1}
+                      maxBound={30}
+                      minValue={filters.minStrokes}
+                      maxValue={filters.maxStrokes}
+                      minAriaLabel={t("filters.min_strokes_label")}
+                      maxAriaLabel={t("filters.max_strokes_label")}
+                      rangeSummary={strokeRangeSummary}
+                      onChange={(nextMin, nextMax) =>
+                        updateFilters(
+                          {
+                            ...filters,
+                            minStrokes: nextMin,
+                            maxStrokes: nextMax,
+                          },
+                          true,
+                        )
+                      }
+                    />
+                  </fieldset>
+                  {hasStrokeFilter && (
+                    <div className="lexicon-stroke-popover-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          updateFilters({
+                            ...filters,
+                            minStrokes: undefined,
+                            maxStrokes: undefined,
+                          });
+                          close();
+                        }}
+                      >
+                        {t("all.stroke_filter_reset")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Popover.Content>
+          </Popover>
+
+          {hasClearableFilters && (
             <button
               type="button"
               className="btn btn-ghost"
@@ -224,46 +268,52 @@ export function LexiconAllView({
               {t("filters.clear")}
             </button>
           )}
-
-          <div className="lexicon-filter-bar-end">
-            <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
-          </div>
         </div>
       </section>
 
       <div className="lexicon-toolbar">
-        <p className="lexicon-results-summary" aria-live="polite">
-          {isPending
-            ? t("pagination.loading")
-            : t("all.total_summary", { kanji: kanjiTotal, radicals: radicalsTotal })}
-        </p>
+        <div className="lexicon-toolbar-meta">
+          {!(entriesQuery.isError && items.length === 0) && (
+            <p className="lexicon-results-summary" aria-live="polite">
+              {entriesQuery.isPending
+                ? t("pagination.loading")
+                : t("pagination.showing", { shown: items.length, total })}
+            </p>
+          )}
+          {!entriesQuery.isPending && total > 0 && (
+            <p className="lexicon-all-breakdown">
+              {t("all.breakdown", {
+                kanji: t("counts.kanji", { count: kanjiTotal }),
+                radicals: t("counts.radicals", { count: radicalTotal }),
+              })}
+            </p>
+          )}
+        </div>
+
+        <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
       </div>
 
-      {hasError && (
+      {entriesQuery.isError && (
         <section className="lexicon-empty-state" role="alert">
           <p>{errorMessage}</p>
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => {
-              if (kanjiQuery.isError) {
-                void kanjiQuery.refetch();
-              }
-              if (radicalsEnabled && radicalsQuery.isError) {
-                void radicalsQuery.refetch();
-              }
-            }}
+            onClick={() =>
+              void (entriesQuery.isFetchNextPageError
+                ? entriesQuery.fetchNextPage()
+                : entriesQuery.refetch())
+            }
           >
             {t("pagination.retry")}
           </button>
         </section>
       )}
 
-      {!isPending &&
-        !hasError &&
-        kanjiItems.length === 0 &&
-        radicalItems.length === 0 &&
-        (activeCount === 0 && kanjiTotal === 0 && radicalsTotal === 0 ? (
+      {!entriesQuery.isPending &&
+        !entriesQuery.isError &&
+        items.length === 0 &&
+        (activeCount === 0 && total === 0 ? (
           <LexiconUnsyncedEmpty />
         ) : (
           <LexiconNoMatchesEmpty
@@ -273,68 +323,23 @@ export function LexiconAllView({
           />
         ))}
 
-      {(kanjiItems.length > 0 || radicalItems.length > 0) && (
-        <div className="lexicon-all-sections">
-          {kanjiItems.length > 0 && (
-            <section className="lexicon-all-section" aria-labelledby={kanjiSectionId}>
-              <div className="lexicon-all-section-head">
-                <h2 id={kanjiSectionId} className="lexicon-all-section-title">
-                  {t("all.kanji_section", { count: kanjiTotal })}
-                </h2>
-                <Link className="btn btn-ghost lexicon-all-section-link" to={kanjiFilterHref}>
-                  <span>{t("all.filter_in_kanji")}</span>
-                  <Icon name="arrow-right" className="icon-sm" />
-                </Link>
-              </div>
-
-              <KanjiResultList
-                items={kanjiItems}
-                viewMode={viewMode}
-                locale={locale}
-                badgeMap={badgeMap}
-              />
-
-              <LexiconPagination
-                hasNextPage={Boolean(kanjiQuery.hasNextPage)}
-                isFetchingNextPage={kanjiQuery.isFetchingNextPage}
-                total={kanjiTotal}
-                shown={kanjiItems.length}
-                onLoadMore={() => void kanjiQuery.fetchNextPage()}
-              />
-            </section>
-          )}
-
-          {radicalItems.length > 0 && (
-            <section className="lexicon-all-section" aria-labelledby={radicalsSectionId}>
-              <div className="lexicon-all-section-head">
-                <h2 id={radicalsSectionId} className="lexicon-all-section-title">
-                  {t("all.radicals_section", { count: radicalsTotal })}
-                </h2>
-                <Link className="btn btn-ghost lexicon-all-section-link" to={radicalsFilterHref}>
-                  <span>{t("all.filter_in_radicals")}</span>
-                  <Icon name="arrow-right" className="icon-sm" />
-                </Link>
-              </div>
-
-              <RadicalResultList
-                items={radicalItems}
-                viewMode={viewMode}
-                locale={locale}
-                badgeMap={badgeMap}
-                formatPosition={formatPosition}
-              />
-
-              <LexiconPagination
-                hasNextPage={Boolean(radicalsQuery.hasNextPage)}
-                isFetchingNextPage={radicalsQuery.isFetchingNextPage}
-                total={radicalsTotal}
-                shown={radicalItems.length}
-                onLoadMore={() => void radicalsQuery.fetchNextPage()}
-              />
-            </section>
-          )}
-        </div>
+      {items.length > 0 && (
+        <LexiconEntryResultList
+          items={items}
+          viewMode={viewMode}
+          locale={locale}
+          badgeMap={badgeMap}
+          formatPosition={formatPosition}
+        />
       )}
+
+      <LexiconPagination
+        hasNextPage={Boolean(entriesQuery.hasNextPage)}
+        isFetchingNextPage={entriesQuery.isFetchingNextPage}
+        total={total}
+        shown={items.length}
+        onLoadMore={() => void entriesQuery.fetchNextPage()}
+      />
     </div>
   );
 }
