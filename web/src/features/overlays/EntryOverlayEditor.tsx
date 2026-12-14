@@ -21,9 +21,12 @@ import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,6 +69,7 @@ export interface EntryOverlayValue {
 }
 
 export interface EntryOverlayDeckReference {
+  deckTitle?: string;
   lockedCategories?: readonly EntryOverlayLockedCategory[];
   lockedByDeckTitle?: string;
   meaningMnemonic?: string;
@@ -75,16 +79,24 @@ export interface EntryOverlayDeckReference {
   effectiveMeanings?: readonly string[];
 }
 
+export interface EntryOverlayEditorHandle {
+  submit: () => void;
+  resetPersonal: () => void;
+}
+
 export interface EntryOverlayEditorProps {
+  ref?: Ref<EntryOverlayEditorHandle>;
   mode: EntryOverlayEditorMode;
   entryKind: OverlayEntryKind;
   canonicalReadings?: readonly KanjiReading[];
   canonicalMeanings?: readonly KanjiMeaning[];
   locale?: string;
   value: EntryOverlayValue;
+  resetKey?: string;
   deckReference?: EntryOverlayDeckReference;
   onSave: (nextValue: EntryOverlayValue) => void | Promise<void>;
   onCancel?: () => void;
+  hideFooter?: boolean;
   isSaving?: boolean;
   error?: unknown;
   className?: string;
@@ -335,15 +347,18 @@ function LockedBadge({
  * creator-locked category presentation.
  */
 export function EntryOverlayEditor({
+  ref,
   mode,
   entryKind,
   canonicalReadings = EMPTY_READINGS,
   canonicalMeanings = EMPTY_MEANINGS,
   locale = "en",
   value,
+  resetKey,
   deckReference,
   onSave,
   onCancel,
+  hideFooter = false,
   isSaving = false,
   error,
   className,
@@ -358,13 +373,28 @@ export function EntryOverlayEditor({
   const [customType, setCustomType] = useState<OverlayReadingType>("kun");
   const [customDotInput, setCustomDotInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
+  const isDirtyRef = useRef(false);
+  const prevResetKeyRef = useRef(resetKey);
+
+  const updateDraft = (updater: (prev: EntryOverlayValue) => EntryOverlayValue) => {
+    isDirtyRef.current = true;
+    setDraft(updater);
+  };
 
   useEffect(() => {
+    const resetKeyChanged = prevResetKeyRef.current !== resetKey;
+    prevResetKeyRef.current = resetKey;
+    if (resetKeyChanged) {
+      isDirtyRef.current = false;
+    }
+    if (!resetKeyChanged && isDirtyRef.current) {
+      return;
+    }
     setDraft(cloneOverlayValue(value));
     setComposerOpen(false);
     setCustomDotInput("");
     setCustomError(null);
-  }, [value]);
+  }, [resetKey, value]);
 
   const lockedSet = useMemo(
     () =>
@@ -412,7 +442,7 @@ export function EntryOverlayEditor({
       return;
     }
     const targetKey = readingNaturalKey(reading);
-    setDraft((prev) => {
+    updateDraft((prev) => {
       const exists = prev.readingRules.some((r) => readingNaturalKey(r) === targetKey);
       const nextRules = exists
         ? prev.readingRules.filter((r) => readingNaturalKey(r) !== targetKey)
@@ -432,7 +462,7 @@ export function EntryOverlayEditor({
     if (isSaving || readingsLocked || nextMode === draft.readingSelectionMode) {
       return;
     }
-    setDraft((prev) => {
+    updateDraft((prev) => {
       const prevKeys = new Set(prev.readingRules.map((r) => readingNaturalKey(r)));
       const nextRules: EntryOverlayReadingRule[] = [];
       for (const r of canonicalReadings) {
@@ -459,7 +489,7 @@ export function EntryOverlayEditor({
       return;
     }
     if (preset === "all") {
-      setDraft((prev) => ({
+      updateDraft((prev) => ({
         ...prev,
         readingSelectionMode: "all_except_hidden",
         readingRules: [],
@@ -473,7 +503,7 @@ export function EntryOverlayEditor({
         reading: r.reading.normalize("NFC").trim(),
         okurigana: r.okurigana.normalize("NFC").trim(),
       }));
-    setDraft((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       readingSelectionMode: "selected_only",
       readingRules: primaryRules,
@@ -519,7 +549,7 @@ export function EntryOverlayEditor({
     setCustomError(null);
     setCustomDotInput("");
     setComposerOpen(false);
-    setDraft((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       customReadings: [...prev.customReadings, candidate],
     }));
@@ -529,7 +559,7 @@ export function EntryOverlayEditor({
     if (isSaving || readingsLocked) {
       return;
     }
-    setDraft((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       customReadings: prev.customReadings.filter((_, idx) => idx !== index),
     }));
@@ -540,7 +570,7 @@ export function EntryOverlayEditor({
       return;
     }
     const norm = normalizeMeaningKey(meaning.text);
-    setDraft((prev) => {
+    updateDraft((prev) => {
       const exists = prev.meaningRules.some((r) => normalizeMeaningKey(r.meaningNorm) === norm);
       const nextRules = exists
         ? prev.meaningRules.filter((r) => normalizeMeaningKey(r.meaningNorm) !== norm)
@@ -553,7 +583,7 @@ export function EntryOverlayEditor({
     if (isSaving || meaningsLocked || nextMode === draft.meaningSelectionMode) {
       return;
     }
-    setDraft((prev) => {
+    updateDraft((prev) => {
       const prevNorms = new Set(prev.meaningRules.map((r) => normalizeMeaningKey(r.meaningNorm)));
       const nextRules: EntryOverlayMeaningRule[] = [];
       for (const m of sortedMeanings) {
@@ -576,7 +606,7 @@ export function EntryOverlayEditor({
       return;
     }
     if (preset === "all") {
-      setDraft((prev) => ({
+      updateDraft((prev) => ({
         ...prev,
         meaningSelectionMode: "all_except_hidden",
         meaningRules: [],
@@ -586,7 +616,7 @@ export function EntryOverlayEditor({
     const primaryRules = sortedMeanings
       .filter((m) => m.isPrimary)
       .map((m) => ({ locale, meaningNorm: normalizeMeaningKey(m.text) }));
-    setDraft((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       meaningSelectionMode: "selected_only",
       meaningRules: primaryRules,
@@ -600,7 +630,7 @@ export function EntryOverlayEditor({
     setCustomError(null);
     setComposerOpen(false);
     setCustomDotInput("");
-    setDraft((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       ...(readingsLocked
         ? {}
@@ -626,16 +656,26 @@ export function EntryOverlayEditor({
     }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitDraft = () => {
     if (isSaving) {
       return;
     }
     void onSave(draft);
   };
 
+  useImperativeHandle(ref, () => ({
+    submit: submitDraft,
+    resetPersonal: handleResetPersonal,
+  }));
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    submitDraft();
+  };
+
   const handleComposerKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
       return;
     }
     if (event.key === "Enter") {
@@ -667,9 +707,10 @@ export function EntryOverlayEditor({
   ];
 
   const classes = className ? `entry-overlay-editor ${className}` : "entry-overlay-editor";
+  const referenceDeckTitle = deckReference?.deckTitle ?? deckReference?.lockedByDeckTitle;
 
-  return (
-    <form className={classes} onSubmit={handleSubmit}>
+  const editorBody = (
+    <>
       {entryKind === "kanji" && (
         <section className="entry-overlay-section" aria-labelledby={readingsHeadingId}>
           <div className="entry-overlay-section-head">
@@ -1024,7 +1065,9 @@ export function EntryOverlayEditor({
                 t("overlays:editor.custom_meanings_remove_aria", { value: synonym })
               }
               disabled={isSaving}
-              onChange={(nextSynonyms) => setDraft((prev) => ({ ...prev, synonyms: nextSynonyms }))}
+              onChange={(nextSynonyms) =>
+                updateDraft((prev) => ({ ...prev, synonyms: nextSynonyms }))
+              }
             />
           </>
         )}
@@ -1042,9 +1085,9 @@ export function EntryOverlayEditor({
           <div className="entry-overlay-reference-block">
             <div className="entry-overlay-reference-header">
               <span>
-                {deckReference?.lockedByDeckTitle
+                {referenceDeckTitle
                   ? t("overlays:editor.deck_reference_named", {
-                      title: deckReference.lockedByDeckTitle,
+                      title: referenceDeckTitle,
                     })
                   : t("overlays:editor.deck_reference_heading")}
               </span>
@@ -1085,9 +1128,9 @@ export function EntryOverlayEditor({
                 maxLength={OVERLAY_LIMITS.meaningMnemonic}
                 value={draft.meaningMnemonic}
                 onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, meaningMnemonic: event.target.value }))
+                  updateDraft((prev) => ({ ...prev, meaningMnemonic: event.target.value }))
                 }
-                onClear={() => setDraft((prev) => ({ ...prev, meaningMnemonic: "" }))}
+                onClear={() => updateDraft((prev) => ({ ...prev, meaningMnemonic: "" }))}
                 clearLabel={t("overlays:editor.clear_meaning_mnemonic")}
               />
             </FormField>
@@ -1100,9 +1143,9 @@ export function EntryOverlayEditor({
                   maxLength={OVERLAY_LIMITS.readingMnemonic}
                   value={draft.readingMnemonic}
                   onChange={(event) =>
-                    setDraft((prev) => ({ ...prev, readingMnemonic: event.target.value }))
+                    updateDraft((prev) => ({ ...prev, readingMnemonic: event.target.value }))
                   }
-                  onClear={() => setDraft((prev) => ({ ...prev, readingMnemonic: "" }))}
+                  onClear={() => updateDraft((prev) => ({ ...prev, readingMnemonic: "" }))}
                   clearLabel={t("overlays:editor.clear_reading_mnemonic")}
                 />
               </FormField>
@@ -1114,8 +1157,8 @@ export function EntryOverlayEditor({
                 className="entry-overlay-textarea"
                 maxLength={OVERLAY_LIMITS.note}
                 value={draft.note}
-                onChange={(event) => setDraft((prev) => ({ ...prev, note: event.target.value }))}
-                onClear={() => setDraft((prev) => ({ ...prev, note: "" }))}
+                onChange={(event) => updateDraft((prev) => ({ ...prev, note: event.target.value }))}
+                onClear={() => updateDraft((prev) => ({ ...prev, note: "" }))}
                 clearLabel={t("overlays:editor.clear_study_note")}
               />
             </FormField>
@@ -1129,8 +1172,21 @@ export function EntryOverlayEditor({
           <span>{error}</span>
         </div>
       ) : (
-        <OverlayErrorBanner error={error} />
+        <OverlayErrorBanner
+          error={error}
+          namespace={mode === "collection" ? ["collections", "overlays"] : "overlays"}
+        />
       )}
+    </>
+  );
+
+  if (hideFooter) {
+    return <div className={classes}>{editorBody}</div>;
+  }
+
+  return (
+    <form className={classes} onSubmit={handleSubmit}>
+      {editorBody}
 
       <div className="entry-overlay-editor-footer">
         {hasAnyResettableUnlock ? (

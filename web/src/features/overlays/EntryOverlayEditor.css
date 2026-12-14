@@ -339,6 +339,10 @@
     margin-inline-start: auto;
   }
 
+  .entry-overlay-reset-btn {
+    margin-inline-end: auto;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .entry-overlay-toggle-pill {
       transition: none;

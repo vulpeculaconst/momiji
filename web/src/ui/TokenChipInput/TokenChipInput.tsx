@@ -184,7 +184,11 @@ export function TokenChipInput({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (disabled || isImeComposingEvent(event.nativeEvent)) {
+    if (isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
+      return;
+    }
+    if (disabled) {
       return;
     }
     if (commitOnEnter && event.key === "Enter") {

@@ -58,8 +58,9 @@ export function buildDeckReferenceFromEffective(
     return undefined;
   }
   return {
+    deckTitle: deckTitle?.trim() || undefined,
     lockedCategories: toLockedCategories(effective.lockedCategories),
-    lockedByDeckTitle: effective.lockedByDeckTitle ?? deckTitle,
+    lockedByDeckTitle: effective.lockedByDeckTitle || undefined,
     meaningMnemonic: effective.courseMeaningMnemonic,
     readingMnemonic: effective.courseReadingMnemonic,
     note: effective.deckNote,

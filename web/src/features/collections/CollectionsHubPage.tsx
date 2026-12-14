@@ -185,7 +185,7 @@ export function CollectionsHubPage() {
     onSuccess: async (created) => {
       setCreateOpen(false);
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-      toast.show(created.title, "success");
+      toast.show(t("collections:form.created_toast", { title: created.title }), "success");
       void navigate(`/decks/${encodeURIComponent(created.id)}/edit`);
     },
   });
@@ -266,7 +266,6 @@ export function CollectionsHubPage() {
     <section className="collections-page" aria-labelledby={headingId}>
       <header className="collections-head">
         <div className="collections-head-copy">
-          <span className="eyebrow">{t("collections:hub.eyebrow")}</span>
           <h1 id={headingId}>{t("collections:hub.title")}</h1>
           <p className="hero-lead prose">{t("collections:hub.lead")}</p>
         </div>

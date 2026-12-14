@@ -267,6 +267,7 @@
   }
 
   .collection-sortable-row {
+    container: sortable-row / inline-size;
     border-block-end: 1px solid var(--color-border);
   }
 
@@ -671,6 +672,50 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  @container sortable-row (max-width: 34rem) {
+    .collection-sortable-row > .entry-row {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      align-items: start;
+      gap: var(--space-2);
+    }
+
+    .collection-sortable-row > .entry-row > .entry-row-leading,
+    .collection-sortable-row > .entry-row .reorder-controls {
+      display: contents;
+    }
+
+    .collection-sortable-row > .entry-row .reorder-drag-handle {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .collection-sortable-row > .entry-row > .entry-row-emblem {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .collection-sortable-row > .entry-row > .entry-row-content {
+      grid-column: 3;
+      grid-row: 1;
+      min-inline-size: 0;
+    }
+
+    .collection-sortable-row > .entry-row .reorder-step-group {
+      grid-column: 1 / 3;
+      grid-row: 2;
+      justify-self: start;
+    }
+
+    .collection-sortable-row > .entry-row > .entry-row-trailing {
+      grid-column: 3;
+      grid-row: 2;
+      justify-self: end;
+      margin-inline-start: 0;
+    }
   }
 
   @media (max-width: 38rem) {

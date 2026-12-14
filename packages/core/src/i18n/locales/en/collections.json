@@ -89,6 +89,7 @@
     "remove": "Remove",
     "move_up": "Move up",
     "move_down": "Move down",
+    "moved_position": "Moved {{item}} to position {{position}} of {{total}}.",
     "reorder_item": "Reorder {{item}}",
     "publish": "Publish",
     "make_private": "Make private",
@@ -105,6 +106,7 @@
     "more_options": "More options",
     "visibility_label": "Visibility",
     "create_submit": "Create deck",
+    "created_toast": "Created \"{{title}}\".",
     "edit_metadata_heading": "Details"
   },
   "settings": {
@@ -139,6 +141,11 @@
     "prev_sibling": "Previous: {{title}}",
     "next_sibling": "Next: {{title}}",
     "reorder_label": "Reorder decks",
+    "dnd_picked_up": "Picked up {{item}}.",
+    "dnd_moved_over": "{{item}} moved over {{target}}.",
+    "dnd_dropped_on": "{{item}} dropped onto {{target}}.",
+    "dnd_dropped": "{{item}} dropped.",
+    "dnd_cancelled": "Dragging {{item}} cancelled.",
     "delete_child_title": "Delete deck?",
     "delete_child_body": "Removing \"{{title}}\" deletes it and any nested decks inside it permanently. Canonical lexicon entries are unaffected.",
     "create_inline": "Create deck \"{{query}}\"",
@@ -244,7 +251,8 @@
     "title": "Delete deck?",
     "body_deck": "This permanently deletes \"{{title}}\" and its entries. Canonical lexicon entries remain intact.",
     "body_nested": "This permanently deletes \"{{title}}\" along with all nested decks and entries inside it. Canonical lexicon entries remain intact.",
-    "confirm": "Delete"
+    "confirm": "Delete",
+    "deleted_toast": "Deleted \"{{title}}\"."
   },
   "err": {
     "collection": {

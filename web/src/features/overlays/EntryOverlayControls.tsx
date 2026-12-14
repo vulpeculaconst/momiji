@@ -26,6 +26,7 @@ import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import {
   type EntryOverlayDeckReference,
   EntryOverlayEditor,
+  type EntryOverlayEditorHandle,
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
   formatReadingWithOkuriganaPreview,
@@ -352,6 +353,7 @@ export function PersonalStudyNotesSection({
   const meaningRef = useRef<HTMLTextAreaElement | null>(null);
   const editTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shouldFocusEditTriggerRef = useRef(false);
+  const overlayEditorRef = useRef<EntryOverlayEditorHandle | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [internalCustomizeOpen, setInternalCustomizeOpen] = useState(false);
@@ -682,23 +684,64 @@ export function PersonalStudyNotesSection({
         size="lg"
         title={t("overlays:notes.customize_title", { entry: entryLabel ?? entryId })}
       >
-        <ModalDialog.Body>
-          {customizeOpen && (
-            <EntryOverlayEditor
-              mode="personal"
-              entryKind={entryKind}
-              canonicalReadings={canonicalReadings}
-              canonicalMeanings={canonicalMeanings}
-              locale={locale}
-              value={editorValue}
-              deckReference={deckReference}
-              isSaving={patchMutation.isPending}
-              error={patchMutation.error}
-              onCancel={() => setCustomizeOpen(false)}
-              onSave={handleEditorSave}
-            />
-          )}
-        </ModalDialog.Body>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            overlayEditorRef.current?.submit();
+          }}
+        >
+          <ModalDialog.Body>
+            {customizeOpen && (
+              <EntryOverlayEditor
+                ref={overlayEditorRef}
+                hideFooter
+                mode="personal"
+                entryKind={entryKind}
+                canonicalReadings={canonicalReadings}
+                canonicalMeanings={canonicalMeanings}
+                locale={locale}
+                value={editorValue}
+                resetKey={entryId}
+                deckReference={deckReference}
+                isSaving={patchMutation.isPending}
+                error={patchMutation.error}
+                onCancel={() => setCustomizeOpen(false)}
+                onSave={handleEditorSave}
+              />
+            )}
+          </ModalDialog.Body>
+
+          <ModalDialog.Footer>
+            {!allCategoriesLocked && (
+              <button
+                type="button"
+                className="btn btn-ghost entry-overlay-reset-btn"
+                disabled={patchMutation.isPending}
+                onClick={() => overlayEditorRef.current?.resetPersonal()}
+              >
+                {deckReference
+                  ? t("overlays:editor.reset_to_deck")
+                  : t("overlays:editor.reset_to_base")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={patchMutation.isPending}
+              onClick={() => setCustomizeOpen(false)}
+            >
+              {t("overlays:editor.cancel")}
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={patchMutation.isPending}
+              aria-busy={patchMutation.isPending || undefined}
+            >
+              {t("overlays:editor.save")}
+            </button>
+          </ModalDialog.Footer>
+        </form>
       </ModalDialog>
 
       <ConfirmDialog

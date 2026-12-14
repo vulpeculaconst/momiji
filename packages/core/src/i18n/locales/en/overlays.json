@@ -175,6 +175,9 @@
       "kind": {
         "invalid": "Unknown lexicon entry kind."
       },
+      "entry_kind": {
+        "invalid": "Unknown lexicon entry kind."
+      },
       "query": {
         "too_long": "Search query must be {{max}} characters or fewer."
       },

@@ -583,4 +583,129 @@ describe("Momiji React App", () => {
       }),
     ).toBeChecked();
   });
+
+  it("redirects unauthenticated /decks to /login and renders Decks nav link and /decks, /decks/:id, /decks/:id/edit routes when authenticated", async () => {
+    vi.stubGlobal("fetch", mockLexiconFetch());
+
+    await renderApp(["/decks"], true);
+    await waitFor(() => {
+      expect(screen.getByTestId("app-location")).toHaveTextContent("/login");
+    });
+
+    cleanup();
+
+    const deckDetail = {
+      id: "col_1",
+      title: "Core N5",
+      description: "Foundations",
+      visibility: "private",
+      publishedAt: null,
+      owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+      myRole: "",
+      isSubscribed: false,
+      applyPersonalOverlays: true,
+      parentId: null,
+      depth: 0,
+      position: null,
+      ancestors: [],
+      itemCount: 0,
+      totalItemCount: 0,
+      childCount: 0,
+      totalChildCount: 0,
+      earlierCollectionCount: 0,
+      subscriberCount: 0,
+      children: [],
+      settings: {
+        defaultIncludeComponents: "none",
+        defaultSkipEarlierItems: true,
+        learnerOverlayPolicy: {
+          allowOverlays: true,
+          allowReadings: true,
+          allowMeanings: true,
+          allowMnemonics: true,
+        },
+      },
+      effectiveSettings: {
+        defaultIncludeComponents: "none",
+        defaultSkipEarlierItems: true,
+        learnerOverlayPolicy: {
+          allowOverlays: true,
+          allowReadings: true,
+          allowMeanings: true,
+          allowMnemonics: true,
+        },
+      },
+      permissions: {
+        canEdit: true,
+        canDelete: true,
+        canManageMembers: true,
+        canChangeVisibility: true,
+        canSubscribe: false,
+        canClone: true,
+      },
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/collections?")) {
+          return jsonResponse({
+            items: [
+              {
+                ...deckDetail,
+              },
+            ],
+            total: 1,
+          });
+        }
+        if (url.includes("/api/v1/collections/col_1/items")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url.includes("/api/v1/collections/col_1")) {
+          return jsonResponse(deckDetail);
+        }
+        return jsonResponse({ items: [], total: 0 });
+      }),
+    );
+
+    await renderApp(["/"], true);
+    const primaryNav = await screen.findByRole("navigation", { name: "Primary navigation" });
+    const decksLink = await within(primaryNav).findByRole("link", { name: "Decks" });
+    expect(decksLink).toHaveAttribute("href", "/decks");
+
+    fireEvent.click(decksLink);
+    expect(await screen.findByRole("heading", { name: "Decks" })).toBeInTheDocument();
+    expect(screen.getByTestId("app-location")).toHaveTextContent("/decks");
+
+    fireEvent.click(await screen.findByRole("link", { name: /Core N5/ }));
+    expect(await screen.findByRole("heading", { name: "Core N5" })).toBeInTheDocument();
+    expect(screen.getByTestId("app-location")).toHaveTextContent("/decks/col_1");
+
+    fireEvent.click(screen.getByRole("link", { name: "Edit" }));
+    expect(await screen.findByRole("tab", { name: "Content" })).toBeInTheDocument();
+    expect(screen.getByTestId("app-location")).toHaveTextContent("/decks/col_1/edit");
+  });
 });

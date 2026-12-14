@@ -13,6 +13,7 @@ import {
   OverlayErrorBanner,
   overlayDtoToEditorValue,
 } from "../overlays";
+import type { EntryOverlayEditorHandle } from "../overlays/EntryOverlayEditor";
 import { getCollectionFieldErrorText } from "./CollectionFieldError";
 import { useEditableDeckTree } from "./deckTree";
 import type { useCollectionsLocale } from "./shared";
@@ -154,6 +155,7 @@ export function CollectionItemOverlayModal({
   const { t } = useTranslation(["collections", "overlays", "common"]);
   const queryClient = useQueryClient();
   const toast = useToast();
+  const editorRef = useRef<EntryOverlayEditorHandle | null>(null);
 
   const entryId = item?.entry.id ?? "";
   const effectiveQuery = useQuery({
@@ -226,30 +228,64 @@ export function CollectionItemOverlayModal({
       size="lg"
       title={t("collections:items.customize_title", { entry: entryDisplay })}
     >
-      <ModalDialog.Body>
-        {effectiveQuery.isPending ? (
-          <p className="loading-indicator" role="status">
-            {t("collections:hub.loading")}
-          </p>
-        ) : effectiveQuery.isError ? (
-          <OverlayErrorBanner error={effectiveQuery.error} namespace="collections" />
-        ) : (
-          item && (
-            <EntryOverlayEditor
-              mode="collection"
-              entryKind={item.entry.kind}
-              canonicalReadings={canonicalReadings}
-              canonicalMeanings={canonicalMeanings}
-              locale={locale}
-              value={editorValue}
-              isSaving={saveOverlayMutation.isPending}
-              error={saveOverlayMutation.error}
-              onCancel={onClose}
-              onSave={(nextVal) => saveOverlayMutation.mutateAsync(nextVal).then(() => undefined)}
-            />
-          )
-        )}
-      </ModalDialog.Body>
+      <form
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          editorRef.current?.submit();
+        }}
+      >
+        <ModalDialog.Body>
+          {effectiveQuery.isPending ? (
+            <p className="loading-indicator" role="status">
+              {t("collections:hub.loading")}
+            </p>
+          ) : effectiveQuery.isError ? (
+            <OverlayErrorBanner error={effectiveQuery.error} namespace="collections" />
+          ) : (
+            item && (
+              <EntryOverlayEditor
+                ref={editorRef}
+                hideFooter
+                mode="collection"
+                entryKind={item.entry.kind}
+                canonicalReadings={canonicalReadings}
+                canonicalMeanings={canonicalMeanings}
+                locale={locale}
+                value={editorValue}
+                resetKey={`${collectionId}:${item.entry.id}`}
+                isSaving={saveOverlayMutation.isPending}
+                error={saveOverlayMutation.error}
+                onCancel={onClose}
+                onSave={(nextVal) => saveOverlayMutation.mutateAsync(nextVal).then(() => undefined)}
+              />
+            )
+          )}
+        </ModalDialog.Body>
+
+        <ModalDialog.Footer>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={saveOverlayMutation.isPending}
+            onClick={onClose}
+          >
+            {t("overlays:editor.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={
+              saveOverlayMutation.isPending ||
+              effectiveQuery.isPending ||
+              effectiveQuery.isError ||
+              !item
+            }
+            aria-busy={saveOverlayMutation.isPending || undefined}
+          >
+            {t("overlays:editor.save")}
+          </button>
+        </ModalDialog.Footer>
+      </form>
     </ModalDialog>
   );
 }

@@ -330,6 +330,9 @@
       }
     },
     "lexicon": {
+      "kind": {
+        "invalid": "Unknown lexicon entry kind."
+      },
       "locale": {
         "invalid": "Unsupported display language."
       },

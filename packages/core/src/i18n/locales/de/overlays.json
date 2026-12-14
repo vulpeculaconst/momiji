@@ -175,6 +175,9 @@
       "kind": {
         "invalid": "Unbekannte Eintragsart."
       },
+      "entry_kind": {
+        "invalid": "Unbekannte Eintragsart."
+      },
       "query": {
         "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
       },

@@ -148,6 +148,13 @@ export function QuickAddBar({
         },
         { signal },
       );
+      if (scope === "all" && Array.from(activeQuery).length === 1 && extractedKanji.length === 1) {
+        return [...res.items].sort((a, b) => {
+          const aScore = a.character === activeQuery ? (a.kind === "kanji" ? 0 : 1) : 2;
+          const bScore = b.character === activeQuery ? (b.kind === "kanji" ? 0 : 1) : 2;
+          return aScore - bScore;
+        });
+      }
       return res.items;
     },
   });

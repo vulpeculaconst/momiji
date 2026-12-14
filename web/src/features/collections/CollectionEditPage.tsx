@@ -1,4 +1,5 @@
 import "./collections.css";
+import type { Announcements, UniqueIdentifier } from "@dnd-kit/core";
 import {
   ApiError,
   type ChildCollectionSummaryDTO,
@@ -182,7 +183,10 @@ function CollectionEditWorkbench({
       const deletedTitle = childToDelete?.title ?? "";
       setChildToDelete(null);
       if (deletedTitle) {
-        toast.show(deletedTitle, "success");
+        toast.show(
+          t("collections:delete_dialog.deleted_toast", { title: deletedTitle }),
+          "success",
+        );
       }
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
@@ -284,6 +288,76 @@ function CollectionEditWorkbench({
   );
   const allItemsLoaded = !itemsQuery.hasNextPage;
 
+  const childAnnouncements = useMemo<Announcements>(() => {
+    const labelFor = (id: UniqueIdentifier | undefined): string => {
+      if (id === undefined) {
+        return "";
+      }
+      return childrenDraft.find((c) => c.id === id)?.title ?? String(id);
+    };
+    return {
+      onDragStart({ active }) {
+        return t("collections:decks_tree.dnd_picked_up", { item: labelFor(active.id) });
+      },
+      onDragOver({ active, over }) {
+        if (!over) {
+          return undefined;
+        }
+        return t("collections:decks_tree.dnd_moved_over", {
+          item: labelFor(active.id),
+          target: labelFor(over.id),
+        });
+      },
+      onDragEnd({ active, over }) {
+        const item = labelFor(active.id);
+        return over
+          ? t("collections:decks_tree.dnd_dropped_on", { item, target: labelFor(over.id) })
+          : t("collections:decks_tree.dnd_dropped", { item });
+      },
+      onDragCancel({ active }) {
+        return t("collections:decks_tree.dnd_cancelled", { item: labelFor(active.id) });
+      },
+    };
+  }, [childrenDraft, t]);
+
+  const itemAnnouncements = useMemo<Announcements>(() => {
+    const labelFor = (id: UniqueIdentifier | undefined): string => {
+      if (id === undefined) {
+        return "";
+      }
+      const match = itemsDraft.find((item) => item.entry.id === id);
+      if (!match) {
+        return String(id);
+      }
+      return match.entry.character
+        ? `${match.entry.character} (${match.entry.displayName})`
+        : match.entry.displayName;
+    };
+    return {
+      onDragStart({ active }) {
+        return t("collections:decks_tree.dnd_picked_up", { item: labelFor(active.id) });
+      },
+      onDragOver({ active, over }) {
+        if (!over) {
+          return undefined;
+        }
+        return t("collections:decks_tree.dnd_moved_over", {
+          item: labelFor(active.id),
+          target: labelFor(over.id),
+        });
+      },
+      onDragEnd({ active, over }) {
+        const item = labelFor(active.id);
+        return over
+          ? t("collections:decks_tree.dnd_dropped_on", { item, target: labelFor(over.id) })
+          : t("collections:decks_tree.dnd_dropped", { item });
+      },
+      onDragCancel({ active }) {
+        return t("collections:decks_tree.dnd_cancelled", { item: labelFor(active.id) });
+      },
+    };
+  }, [itemsDraft, t]);
+
   const tabItems = useMemo<readonly TabItem<EditTab>[]>(
     () => [
       { id: "content", label: t("collections:settings.tab_content") },
@@ -376,6 +450,7 @@ function CollectionEditWorkbench({
                   getItemId={(c) => c.id}
                   disabled={reorderChildrenMutation.isPending}
                   ariaLabel={t("collections:decks_tree.reorder_label")}
+                  announcements={childAnnouncements}
                   onReorder={(_activeId, _overId, oldIndex, newIndex) => {
                     const childIds = childrenDraft.map((c) => c.id);
                     commitChildOrder(reorderIdsByIndex(childIds, oldIndex, newIndex));
@@ -482,6 +557,7 @@ function CollectionEditWorkbench({
                   getItemId={(item) => item.entry.id}
                   disabled={!allItemsLoaded || reorderItemsMutation.isPending}
                   ariaLabel={t("collections:items.reorder_items_label")}
+                  announcements={itemAnnouncements}
                   onReorder={(_activeId, _overId, oldIndex, newIndex) => {
                     if (!allItemsLoaded) {
                       return;

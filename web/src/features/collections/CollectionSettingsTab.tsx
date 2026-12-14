@@ -158,7 +158,10 @@ export function CollectionSettingsTab({
       const parentId = collection.parentId;
       setDeleteOpen(false);
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-      toast.show(collection.title, "success");
+      toast.show(
+        t("collections:delete_dialog.deleted_toast", { title: collection.title }),
+        "success",
+      );
       if (parentId) {
         await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(parentId) });
         void navigate(`/decks/${encodeURIComponent(parentId)}`, { replace: true });

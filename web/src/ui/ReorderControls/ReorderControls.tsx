@@ -1,6 +1,12 @@
 import "./ReorderControls.css";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
-import type { AriaRole, ButtonHTMLAttributes, HTMLAttributes, Ref } from "react";
+import {
+  type AriaRole,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type Ref,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
 
@@ -41,6 +47,7 @@ export function ReorderControls({
   className,
 }: ReorderControlsProps) {
   const { t } = useTranslation("collections");
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const canMoveUp = !disabled && index > 0;
   const canMoveDown = !disabled && index < total - 1;
 
@@ -57,8 +64,41 @@ export function ReorderControls({
   const { role: attrRole, ...restDragAttributes } = (dragHandleAttributes ??
     {}) as HTMLAttributes<HTMLButtonElement> & { role?: string };
 
+  const handleMoveUp = () => {
+    if (!canMoveUp) {
+      return;
+    }
+    setLiveAnnouncement(
+      t("actions.moved_position", {
+        item: itemLabel,
+        position: index,
+        total,
+        defaultValue: `Moved ${itemLabel} to position ${index} of ${total}.`,
+      }),
+    );
+    onMoveUp();
+  };
+
+  const handleMoveDown = () => {
+    if (!canMoveDown) {
+      return;
+    }
+    setLiveAnnouncement(
+      t("actions.moved_position", {
+        item: itemLabel,
+        position: index + 2,
+        total,
+        defaultValue: `Moved ${itemLabel} to position ${index + 2} of ${total}.`,
+      }),
+    );
+    onMoveDown();
+  };
+
   return (
     <div className={className ? `reorder-controls ${className}` : "reorder-controls"}>
+      <span className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </span>
       {showDragHandle && (
         <button
           ref={dragHandleRef}
@@ -82,7 +122,7 @@ export function ReorderControls({
           className="reorder-step-btn"
           aria-label={`${baseUpLabel}: ${itemLabel}`}
           disabled={!canMoveUp}
-          onClick={onMoveUp}
+          onClick={handleMoveUp}
         >
           <Icon name="chevron-up" className="icon-sm" />
         </button>
@@ -91,7 +131,7 @@ export function ReorderControls({
           className="reorder-step-btn"
           aria-label={`${baseDownLabel}: ${itemLabel}`}
           disabled={!canMoveDown}
-          onClick={onMoveDown}
+          onClick={handleMoveDown}
         >
           <Icon name="chevron-down" className="icon-sm" />
         </button>

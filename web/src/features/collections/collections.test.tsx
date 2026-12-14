@@ -425,6 +425,8 @@ describe("Decks Feature UI", () => {
     await waitFor(() => {
       expect(screen.getByTestId("router-location")).toHaveTextContent("/decks/col_new");
     });
+    expect(screen.queryByText("Study Libraries")).not.toBeInTheDocument();
+    expect((await screen.findAllByText('Created "Spring Deck".')).length).toBeGreaterThanOrEqual(1);
   });
 
   it("enforces 404 parity and canEdit=false read-only guardrail on CollectionEditPage", async () => {
@@ -709,6 +711,27 @@ describe("Decks Feature UI", () => {
         if (url.includes("/api/v1/lexicon/entries")) {
           const parsedUrl = new URL(url, "http://localhost");
           const q = parsedUrl.searchParams.get("q") ?? "";
+          if (q === "火") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_hi",
+                  character: "火",
+                  kanji: {
+                    id: "k_hi",
+                    character: "火",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "fire", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
           if (q === "水") {
             return jsonResponse({
               total: 1,
@@ -950,10 +973,15 @@ describe("Decks Feature UI", () => {
     const overlayModal = await screen.findByRole("dialog", {
       name: "Customize 桜 (cherry blossom) in deck",
     });
+    const overlayFooter = overlayModal.querySelector(".modal-dialog-footer") as HTMLElement;
+    expect(overlayFooter).toBeInTheDocument();
+    expect(overlayFooter.closest("form")).toBeInTheDocument();
+    expect(within(overlayFooter).getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(within(overlayFooter).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     fireEvent.change(await within(overlayModal).findByLabelText("Study note"), {
       target: { value: "Deck tree note" },
     });
-    fireEvent.click(within(overlayModal).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(overlayFooter).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(putOverlayPayloads).toHaveLength(1);
     });
@@ -1362,5 +1390,472 @@ describe("Decks Feature UI", () => {
     const filteredRender = await renderDecksRoutes("/decks?q=nonexistent");
     expect(await screen.findByRole("heading", { name: "No matching decks" })).toBeInTheDocument();
     expect(filteredRender.container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
+  });
+
+  it("covers ReorderControls PUT /children/order & /items/order + aria-live, QuickAddBar Components popover / +Add / batch / exact kanji priority / Decks scope / attach, and Settings tab", async () => {
+    const childOrderPayloads: string[][] = [];
+    const itemOrderPayloads: string[][] = [];
+    const addPayloads: Array<Record<string, unknown>> = [];
+    const attachPayloads: Array<Record<string, unknown>> = [];
+    const createChildPayloads: Array<Record<string, unknown>> = [];
+    const updatePayloads: Array<Record<string, unknown>> = [];
+    const presentIds = new Set<string>(["k_sakura"]);
+
+    const item1 = makeItem({
+      position: 0,
+      entry: {
+        id: "k_sakura",
+        kind: "kanji",
+        character: "桜",
+        slug: null,
+        displayName: "cherry blossom",
+        strokeCount: 10,
+        jlptLevel: 2,
+        positions: [],
+        meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+    });
+    const item2 = makeItem({
+      position: 1,
+      entry: {
+        id: "k_matsu",
+        kind: "kanji",
+        character: "松",
+        slug: null,
+        displayName: "pine",
+        strokeCount: 8,
+        jlptLevel: 2,
+        positions: [],
+        meanings: [{ text: "pine", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+    });
+
+    const childDeckDetail = makeDetail({
+      id: "col_ch4",
+      title: "Chapter 4",
+      parentId: "col_genki",
+      depth: 1,
+      earlierCollectionCount: 2,
+      ancestors: [{ id: "col_genki", title: "Genki I", depth: 0 }],
+      settings: {
+        defaultIncludeComponents: null,
+        defaultSkipEarlierItems: null,
+        learnerOverlayPolicy: {
+          allowOverlays: null,
+          allowReadings: null,
+          allowMeanings: null,
+          allowMnemonics: null,
+        },
+      },
+      effectiveSettings: {
+        defaultIncludeComponents: "none",
+        defaultSkipEarlierItems: true,
+        learnerOverlayPolicy: {
+          allowOverlays: true,
+          allowReadings: true,
+          allowMeanings: true,
+          allowMnemonics: true,
+        },
+      },
+    });
+
+    const rootDeckDetail = makeDetail({
+      id: "col_root_edit",
+      title: "Root Curriculum",
+      parentId: null,
+      depth: 0,
+      children: [],
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "curator",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read", "collections.publish"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/lexicon/entries")) {
+          const parsedUrl = new URL(url, "http://localhost");
+          const q = parsedUrl.searchParams.get("q") ?? "";
+          if (q === "食") {
+            // Return radical first and kanji second to verify QuickAddBar exact kanji priority.
+            return jsonResponse({
+              total: 2,
+              items: [
+                {
+                  kind: "radical",
+                  id: "rad_shoku",
+                  character: "食",
+                  radical: {
+                    slug: "eat",
+                    japaneseName: "しょく",
+                    name: "Eat",
+                    kangxiNumber: 184,
+                  },
+                },
+                {
+                  kind: "kanji",
+                  id: "k_taberu",
+                  character: "食",
+                  kanji: {
+                    id: "k_taberu",
+                    character: "食",
+                    strokeCount: 9,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "eat", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          if (q === "火") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_hi",
+                  character: "火",
+                  kanji: {
+                    id: "k_hi",
+                    character: "火",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "fire", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          if (q === "水") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_mizu",
+                  character: "水",
+                  kanji: {
+                    id: "k_mizu",
+                    character: "水",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          if (q === "木") {
+            return jsonResponse({
+              total: 1,
+              items: [
+                {
+                  kind: "kanji",
+                  id: "k_ki",
+                  character: "木",
+                  kanji: {
+                    id: "k_ki",
+                    character: "木",
+                    strokeCount: 4,
+                    jlptLevel: 5,
+                    resolvedLocale: "en",
+                    meanings: [{ text: "tree", isPrimary: true, sortOrder: 0 }],
+                    readings: [],
+                  },
+                },
+              ],
+            });
+          }
+          return jsonResponse({ total: 0, items: [] });
+        }
+        if (url.includes("/api/v1/collections?") && method === "GET") {
+          return jsonResponse({
+            items: [
+              makeSummary({
+                id: "col_owned_attach",
+                title: "Grammar Drills",
+                owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+              }),
+              makeSummary({
+                id: "col_other_attach",
+                title: "Grammar Public",
+                owner: { id: "usr_2", username: "ken", displayName: "Ken" },
+              }),
+            ],
+            total: 2,
+          });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/children/order") && method === "PUT") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as { childIds: string[] };
+          childOrderPayloads.push(parsed.childIds);
+          return jsonResponse(childDeckDetail);
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items/order") && method === "PUT") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as { entryIds: string[] };
+          itemOrderPayloads.push(parsed.entryIds);
+          return jsonResponse({ items: [item2, item1], total: 2 });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items/presence") && method === "POST") {
+          return jsonResponse({ presentIds: [...presentIds], coveredByEarlier: {} });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as {
+            entries: Array<{ entryId: string }>;
+          };
+          addPayloads.push(parsed as unknown as Record<string, unknown>);
+          for (const entry of parsed.entries) {
+            presentIds.add(entry.entryId);
+          }
+          return jsonResponse({
+            added: parsed.entries.map((e) => ({
+              entryId: e.entryId,
+              kind: "kanji",
+              addedAsComponent: false,
+            })),
+            addedCount: parsed.entries.length,
+            skippedAlreadyPresentCount: 0,
+            skippedEarlierCount: 0,
+            skippedAlreadyPresent: [],
+            skippedCoveredByEarlierItems: [],
+          });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/items") && method === "GET") {
+          return jsonResponse({ items: [item1, item2], total: 2 });
+        }
+        if (url.includes("/api/v1/collections/col_ch4/children/attach") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          attachPayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(childDeckDetail);
+        }
+        if (url.includes("/api/v1/collections/col_ch4/children") && method === "POST") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as { title: string };
+          createChildPayloads.push(parsed);
+          return jsonResponse(
+            makeDetail({ id: "col_inline_child", title: parsed.title, parentId: "col_ch4" }),
+            201,
+          );
+        }
+        if (url.includes("/api/v1/collections/col_ch4") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          updatePayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(childDeckDetail);
+        }
+        if (url.includes("/api/v1/collections/col_ch4")) {
+          return jsonResponse(childDeckDetail);
+        }
+        if (url.includes("/api/v1/collections/col_root_edit/items")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url.includes("/api/v1/collections/col_root_edit")) {
+          return jsonResponse(rootDeckDetail);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_ch4/edit");
+    await screen.findByRole("heading", { name: "Chapter 4" });
+
+    // 1. ReorderControls Move down on child deck + Move up on second item + aria-live announcement.
+    const moveChildDown = await screen.findByRole("button", { name: "Move down: Nature Radicals" });
+    fireEvent.click(moveChildDown);
+    await waitFor(() => {
+      expect(childOrderPayloads).toEqual([["col_child_2", "col_child_1"]]);
+    });
+    expect(
+      container.querySelector('[aria-live="polite"]')?.textContent ||
+        screen.getByText("Moved Nature Radicals to position 2 of 2."),
+    ).toBeTruthy();
+
+    const moveItemUp = screen.getByRole("button", { name: "Move up: pine" });
+    fireEvent.click(moveItemUp);
+    await waitFor(() => {
+      expect(itemOrderPayloads).toEqual([["k_matsu", "k_sakura"]]);
+    });
+    expect(screen.getByText("Moved pine to position 1 of 2.")).toBeInTheDocument();
+
+    // 2. QuickAddBar Components popover: toggle mode to recursive & uncheck Skip earlier items.
+    fireEvent.click(screen.getByRole("button", { name: /Components:/ }));
+    const compPopover = await screen.findByRole("region", { name: "Component kanji & radicals" });
+    fireEvent.click(within(compPopover).getByRole("button", { name: "All nested components" }));
+    fireEvent.click(screen.getByRole("button", { name: /Components: All nested components/ }));
+    const reopenedPopover = await screen.findByRole("region", {
+      name: "Component kanji & radicals",
+    });
+    const skipCheckbox = within(reopenedPopover).getByRole("checkbox", {
+      name: "Skip entries already in earlier decks",
+    });
+    expect(skipCheckbox).toBeChecked();
+    fireEvent.click(skipCheckbox);
+    expect(skipCheckbox).not.toBeChecked();
+
+    // 3. Single kanji "食" prioritizes kind="kanji" over kind="radical" on Enter, and sends toggled popover settings.
+    const quickInput = screen.getByRole("searchbox", {
+      name: "Add kanji, radicals, or decks",
+    });
+    fireEvent.change(quickInput, { target: { value: "食" } });
+    expect(await screen.findByText("eat", {}, { timeout: 3000 })).toBeInTheDocument();
+    fireEvent.keyDown(quickInput, { key: "Enter" });
+    await waitFor(() => {
+      expect(addPayloads).toHaveLength(1);
+    });
+    expect(addPayloads[0]).toEqual({
+      entries: [{ entryId: "k_taberu" }],
+      includeComponents: "recursive",
+      skipEarlierItems: false,
+    });
+
+    // 4. Single row "+ Add" keeps results panel open and transitions row to "In deck".
+    fireEvent.change(quickInput, { target: { value: "火" } });
+    expect(await screen.findByText("fire", {}, { timeout: 3000 })).toBeInTheDocument();
+    const resultsBox = container.querySelector(".collection-quick-results") as HTMLElement;
+    const singleAddBtn = within(resultsBox).getByRole("button", { name: "Add" });
+    fireEvent.click(singleAddBtn);
+    await waitFor(() => {
+      expect(within(resultsBox).getByText("In deck")).toBeInTheDocument();
+    });
+    expect(resultsBox).toBeInTheDocument();
+
+    // 5. Multi-kanji "水木": clicking "Add 2 matches" sends batch payload containing both IDs.
+    fireEvent.change(quickInput, { target: { value: "水木" } });
+    const batchBtn = await screen.findByRole(
+      "button",
+      { name: "Add 2 matches" },
+      { timeout: 3000 },
+    );
+    fireEvent.click(batchBtn);
+    await waitFor(() => {
+      expect(addPayloads).toContainEqual(
+        expect.objectContaining({
+          entries: [{ entryId: "k_mizu" }, { entryId: "k_ki" }],
+        }),
+      );
+    });
+
+    // 6. Decks scope: Move here, Clone here, and inline deck creation.
+    const scopeGroup = screen.getByRole("group", { name: "Quick-add scope" });
+    fireEvent.click(within(scopeGroup).getByRole("button", { name: "Decks" }));
+    fireEvent.change(quickInput, { target: { value: "Grammar" } });
+    const createInlineBtn = await screen.findByRole(
+      "button",
+      { name: 'Create deck "Grammar"' },
+      { timeout: 3000 },
+    );
+    expect(await screen.findByText("Grammar Drills", {}, { timeout: 3000 })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => {
+      expect(attachPayloads).toContainEqual({
+        sourceCollectionId: "col_owned_attach",
+        mode: "move",
+      });
+    });
+
+    const cloneButtons = screen.getAllByRole("button", { name: "Clone here" });
+    fireEvent.click(cloneButtons[1] as HTMLButtonElement);
+    await waitFor(() => {
+      expect(attachPayloads).toContainEqual({
+        sourceCollectionId: "col_other_attach",
+        mode: "clone",
+      });
+    });
+
+    fireEvent.click(createInlineBtn);
+    await waitFor(() => {
+      expect(createChildPayloads).toEqual([{ title: "Grammar" }]);
+    });
+
+    // 6. Settings tab: uncheck "Inherit from parent deck", toggle master allowOverlays=false -> disables categories + shows hint.
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    const settingsPanel = screen.getByRole("tabpanel");
+    const inheritCheckboxes = within(settingsPanel).getAllByRole("checkbox", {
+      name: /Inherit from parent deck/,
+    });
+    expect(inheritCheckboxes).toHaveLength(2);
+    // Uncheck policy inheritance (second checkbox).
+    fireEvent.click(inheritCheckboxes[1] as HTMLInputElement);
+    const allowOverlaysCheckbox = within(settingsPanel).getByRole("checkbox", {
+      name: "Allow learner overlays",
+    });
+    expect(allowOverlaysCheckbox).toBeEnabled();
+    expect(allowOverlaysCheckbox).toBeChecked();
+
+    fireEvent.click(allowOverlaysCheckbox);
+    expect(allowOverlaysCheckbox).not.toBeChecked();
+    expect(within(settingsPanel).getByRole("checkbox", { name: "Readings" })).toBeDisabled();
+    expect(
+      within(settingsPanel).getByRole("checkbox", { name: "Meanings & synonyms" }),
+    ).toBeDisabled();
+    expect(
+      within(settingsPanel).getByRole("checkbox", { name: "Mnemonics & notes" }),
+    ).toBeDisabled();
+    expect(
+      within(settingsPanel).getByText(
+        'Turn on "Allow learner overlays" to configure individual categories.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(settingsPanel).getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      expect(updatePayloads).toHaveLength(1);
+    });
+    expect(updatePayloads[0]).toMatchObject({
+      settings: {
+        learnerOverlayPolicy: {
+          allowOverlays: false,
+          allowReadings: true,
+          allowMeanings: true,
+          allowMnemonics: true,
+        },
+      },
+    });
+
+    // 7. Root deck Settings tab omits "Inherit from parent deck" and exposes Visibility radio group.
+    cleanup();
+    await renderDecksRoutes("/decks/col_root_edit/edit");
+    fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    const rootPanel = screen.getByRole("tabpanel");
+    expect(
+      within(rootPanel).queryByRole("checkbox", { name: /Inherit from parent deck/ }),
+    ).not.toBeInTheDocument();
+    expect(within(rootPanel).getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
   });
 });

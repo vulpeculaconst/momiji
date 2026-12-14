@@ -330,6 +330,9 @@
       }
     },
     "lexicon": {
+      "kind": {
+        "invalid": "Unbekannte Eintragsart."
+      },
       "locale": {
         "invalid": "Nicht unterstützte Anzeigesprache."
       },

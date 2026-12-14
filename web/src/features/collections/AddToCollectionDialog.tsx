@@ -215,7 +215,11 @@ export function AddToCollectionDialog({
                   onChange={(event) => setNewDeckTitle(event.target.value)}
                   onClear={() => setNewDeckTitle("")}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && !isImeComposingEvent(event.nativeEvent)) {
+                    if (isImeComposingEvent(event.nativeEvent)) {
+                      event.preventDefault();
+                      return;
+                    }
+                    if (event.key === "Enter") {
                       event.preventDefault();
                       handleCreateDeck();
                     }

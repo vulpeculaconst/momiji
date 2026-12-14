@@ -89,6 +89,7 @@
     "remove": "Entfernen",
     "move_up": "Nach oben",
     "move_down": "Nach unten",
+    "moved_position": "{{item}} auf Position {{position}} von {{total}} verschoben.",
     "reorder_item": "{{item}} neu ordnen",
     "publish": "Veröffentlichen",
     "make_private": "Auf privat setzen",
@@ -105,6 +106,7 @@
     "more_options": "Weitere Optionen",
     "visibility_label": "Sichtbarkeit",
     "create_submit": "Stapel erstellen",
+    "created_toast": "„{{title}}“ erstellt.",
     "edit_metadata_heading": "Details"
   },
   "settings": {
@@ -139,6 +141,11 @@
     "prev_sibling": "Vorheriger: {{title}}",
     "next_sibling": "Nächster: {{title}}",
     "reorder_label": "Stapel neu ordnen",
+    "dnd_picked_up": "{{item}} aufgenommen.",
+    "dnd_moved_over": "{{item}} über {{target}} bewegt.",
+    "dnd_dropped_on": "{{item}} auf {{target}} abgelegt.",
+    "dnd_dropped": "{{item}} abgelegt.",
+    "dnd_cancelled": "Verschieben von {{item}} abgebrochen.",
     "delete_child_title": "Stapel löschen?",
     "delete_child_body": "Beim Entfernen von „{{title}}“ werden der Stapel und alle darin enthaltenen Stapel dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben unverändert.",
     "create_inline": "Stapel „{{query}}“ erstellen",
@@ -244,7 +251,8 @@
     "title": "Stapel löschen?",
     "body_deck": "Dadurch wird „{{title}}“ samt Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
     "body_nested": "Dadurch wird „{{title}}“ samt allen verschachtelten Stapeln und Einträgen dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
-    "confirm": "Löschen"
+    "confirm": "Löschen",
+    "deleted_toast": "„{{title}}“ gelöscht."
   },
   "err": {
     "collection": {
