@@ -1,5 +1,8 @@
 @layer components {
   .stroke-range-slider {
+    --slider-track-size: 0.375rem;
+    --slider-thumb-size: 1.375rem;
+    --slider-hit-size: 2.75rem;
     display: grid;
     gap: var(--space-1);
     inline-size: 100%;
@@ -26,13 +29,14 @@
     display: flex;
     align-items: center;
     inline-size: 100%;
-    block-size: 2.75rem;
+    block-size: var(--slider-hit-size);
   }
 
   .stroke-range-track {
     position: relative;
+    box-sizing: border-box;
     inline-size: 100%;
-    block-size: 0.375rem;
+    block-size: var(--slider-track-size);
     border-radius: var(--radius-full);
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -40,10 +44,21 @@
   }
 
   .stroke-range-fill {
+    --slider-thumb-half: calc(var(--slider-thumb-size) / 2);
+    --slider-fill-start: calc(
+      var(--slider-thumb-half) +
+      (100% - var(--slider-thumb-size)) *
+      var(--range-start-ratio, 0)
+    );
+    --slider-fill-end: calc(
+      var(--slider-thumb-half) +
+      (100% - var(--slider-thumb-size)) *
+      var(--range-end-ratio, 1)
+    );
     position: absolute;
     inset-block: 0;
-    inset-inline-start: var(--range-start, 0%);
-    inline-size: max(0%, calc(var(--range-end, 100%) - var(--range-start, 0%)));
+    inset-inline-start: var(--slider-fill-start);
+    inline-size: max(0px, calc(var(--slider-fill-end) - var(--slider-fill-start)));
     border-radius: var(--radius-full);
     background-color: var(--color-accent-fill);
   }
@@ -55,8 +70,11 @@
     inset-inline: 0;
     inset-block: 0;
     inline-size: 100%;
-    block-size: 2.75rem;
+    block-size: var(--slider-hit-size);
     margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
     background: transparent;
     pointer-events: none;
 
@@ -80,16 +98,18 @@
   .stroke-range-input::-webkit-slider-runnable-track {
     -webkit-appearance: none;
     appearance: none;
+    block-size: var(--slider-track-size);
     background: transparent;
     border: 0;
-    block-size: 2.75rem;
+    border-radius: var(--radius-full);
   }
 
   .stroke-range-input::-moz-range-track {
     appearance: none;
+    block-size: var(--slider-track-size);
     background: transparent;
     border: 0;
-    block-size: 2.75rem;
+    border-radius: var(--radius-full);
   }
 
   .stroke-range-input::-webkit-slider-thumb {
@@ -97,16 +117,17 @@
     appearance: none;
     pointer-events: auto;
     box-sizing: border-box;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
+    margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
     border-radius: var(--radius-full);
-    border: 10px solid transparent;
+    border: 2px solid var(--color-accent-fill);
     background-color: var(--color-surface-elevated);
-    background-clip: padding-box;
-    box-shadow: inset 0 0 0 2px var(--color-accent-fill);
+    box-shadow: var(--shadow-sm);
     cursor: grab;
     transition:
       background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
@@ -114,57 +135,78 @@
     appearance: none;
     pointer-events: auto;
     box-sizing: border-box;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
     border-radius: var(--radius-full);
-    border: 10px solid transparent;
+    border: 2px solid var(--color-accent-fill);
     background-color: var(--color-surface-elevated);
-    background-clip: padding-box;
-    box-shadow: inset 0 0 0 2px var(--color-accent-fill);
+    box-shadow: var(--shadow-sm);
     cursor: grab;
     transition:
       background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
   .stroke-range-input:hover::-webkit-slider-thumb {
     background-color: var(--color-accent-subtle);
-    box-shadow: inset 0 0 0 2.5px var(--color-accent-fill);
+    border-color: var(--color-accent-hover);
+    box-shadow: 0 0 0 1px var(--color-accent-fill);
   }
 
   .stroke-range-input:hover::-moz-range-thumb {
     background-color: var(--color-accent-subtle);
-    box-shadow: inset 0 0 0 2.5px var(--color-accent-fill);
+    border-color: var(--color-accent-hover);
+    box-shadow: 0 0 0 1px var(--color-accent-fill);
   }
 
   .stroke-range-input:active::-webkit-slider-thumb {
     background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-hover);
     cursor: grabbing;
   }
 
   .stroke-range-input:active::-moz-range-thumb {
     background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-hover);
     cursor: grabbing;
   }
 
   .stroke-range-input:focus-visible::-webkit-slider-thumb {
     outline: 2.5px solid var(--color-focus);
-    outline-offset: -8px;
+    outline-offset: 2px;
   }
 
   .stroke-range-input:focus-visible::-moz-range-thumb {
     outline: 2.5px solid var(--color-focus);
-    outline-offset: -8px;
+    outline-offset: 2px;
   }
 
   .stroke-range-ticks {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    padding-inline: calc(var(--slider-thumb-size) / 2 - 0.25rem);
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+  }
+
+  @media (pointer: coarse) {
+    .stroke-range-slider {
+      --slider-thumb-size: 1.625rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stroke-range-input::-webkit-slider-thumb {
+      transition: none;
+    }
+
+    .stroke-range-input::-moz-range-thumb {
+      transition: none;
+    }
   }
 
   @media (forced-colors: active) {
@@ -179,24 +221,24 @@
 
     .stroke-range-input::-webkit-slider-thumb {
       background-color: ButtonFace;
-      outline: 2px solid ButtonText;
-      outline-offset: -10px;
+      border-color: ButtonText;
+      box-shadow: none;
     }
 
     .stroke-range-input::-moz-range-thumb {
       background-color: ButtonFace;
-      outline: 2px solid ButtonText;
-      outline-offset: -10px;
+      border-color: ButtonText;
+      box-shadow: none;
     }
 
     .stroke-range-input:focus-visible::-webkit-slider-thumb {
       outline: 2.5px solid Highlight;
-      outline-offset: -8px;
+      outline-offset: 2px;
     }
 
     .stroke-range-input:focus-visible::-moz-range-thumb {
       outline: 2.5px solid Highlight;
-      outline-offset: -8px;
+      outline-offset: 2px;
     }
   }
 }

@@ -1,5 +1,5 @@
 import "./StrokeRangeSlider.css";
-import { type ChangeEvent, useEffect, useRef } from "react";
+import { type ChangeEvent, useLayoutEffect, useRef } from "react";
 
 export interface StrokeRangeSliderProps {
   minBound?: number;
@@ -28,17 +28,21 @@ export function StrokeRangeSlider({
   const effectiveMax = Math.max(effectiveMin, Math.min(maxBound, maxValue ?? maxBound));
 
   const span = Math.max(1, maxBound - minBound);
-  const startPct = ((effectiveMin - minBound) / span) * 100;
-  const endPct = ((effectiveMax - minBound) / span) * 100;
+  const startRatio = (effectiveMin - minBound) / span;
+  const endRatio = (effectiveMax - minBound) / span;
+  const startPct = startRatio * 100;
+  const endPct = endRatio * 100;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = trackWrapRef.current;
     if (!el) {
       return;
     }
+    el.style.setProperty("--range-start-ratio", String(startRatio));
+    el.style.setProperty("--range-end-ratio", String(endRatio));
     el.style.setProperty("--range-start", `${startPct}%`);
     el.style.setProperty("--range-end", `${endPct}%`);
-  }, [startPct, endPct]);
+  }, [startRatio, endRatio, startPct, endPct]);
 
   const emitRange = (nextMin: number, nextMax: number) => {
     if (nextMin <= minBound && nextMax >= maxBound) {
@@ -85,7 +89,7 @@ export function StrokeRangeSlider({
           step={1}
           value={effectiveMin}
           aria-label={minAriaLabel}
-          data-priority={effectiveMin >= maxBound - 2 ? "high" : undefined}
+          data-priority={effectiveMin > (minBound + maxBound) / 2 ? "high" : undefined}
           onChange={handleMinChange}
         />
 
