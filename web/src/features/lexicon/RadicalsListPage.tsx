@@ -346,15 +346,17 @@ export function RadicalsListPage() {
                 </div>
               </details>
 
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label={t("filters.clear_all")}
-                disabled={activeCount === 0 && !filters.sort}
-                onClick={clearAllFilters}
-              >
-                {t("filters.clear")}
-              </button>
+              <div className="lexicon-rail-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  aria-label={t("filters.clear_all")}
+                  disabled={activeCount === 0 && !filters.sort}
+                  onClick={clearAllFilters}
+                >
+                  {t("filters.clear")}
+                </button>
+              </div>
             </div>
           </details>
         </aside>

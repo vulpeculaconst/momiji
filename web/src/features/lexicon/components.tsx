@@ -11,16 +11,20 @@ import {
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import FallenLeavesSvg from "../../icons/momiji-fallen-leaves.svg?react";
-import { BookmarkShubunBadge, Icon } from "../../ui";
+import { BookmarkShubunBadge, Icon, triggerMomijiBurst } from "../../ui";
 import { getPositionIconName } from "./shared";
 
 export function FallenLeavesIllustration({ className }: { className?: string }) {
   return (
-    <FallenLeavesSvg
+    <span
       className={className ? `momiji-fallen-leaves ${className}` : "momiji-fallen-leaves"}
       aria-hidden="true"
-      focusable="false"
-    />
+      onClick={(event) => {
+        triggerMomijiBurst(event.currentTarget, { origin: "center" });
+      }}
+    >
+      <FallenLeavesSvg className="momiji-fallen-leaves-svg" aria-hidden="true" focusable="false" />
+    </span>
   );
 }
 
@@ -74,13 +78,15 @@ export function LexiconUnsyncedEmpty() {
 
   return (
     <section className="lexicon-empty-state" aria-live="polite">
-      <h2>{t("empty.unsynced_title")}</h2>
-      <p className="prose">
-        <Trans
-          i18nKey="lexicon:empty.unsynced_body"
-          components={{ cmd: <code>momiji sync</code> }}
-        />
-      </p>
+      <div className="lexicon-empty-copy">
+        <h2>{t("empty.unsynced_title")}</h2>
+        <p className="prose">
+          <Trans
+            i18nKey="lexicon:empty.unsynced_body"
+            components={{ cmd: <code>momiji sync</code> }}
+          />
+        </p>
+      </div>
     </section>
   );
 }
@@ -97,11 +103,15 @@ export function LexiconNoMatchesEmpty({
   const { t } = useTranslation("lexicon");
 
   return (
-    <section className="lexicon-empty-state" aria-live="polite">
-      <FallenLeavesIllustration />
-      <h2>{title}</h2>
-      <p className="prose">{body}</p>
-      <div>
+    <section className="lexicon-empty-state lexicon-empty-state--horizontal" aria-live="polite">
+      <div className="lexicon-empty-top">
+        <FallenLeavesIllustration />
+        <div className="lexicon-empty-copy">
+          <h2>{title}</h2>
+          <p className="prose">{body}</p>
+        </div>
+      </div>
+      <div className="lexicon-empty-actions">
         <button type="button" className="btn btn-secondary" onClick={onClearFilters}>
           {t("empty.clear_filters")}
         </button>

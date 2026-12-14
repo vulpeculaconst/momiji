@@ -131,24 +131,26 @@ export function SearchSyntaxHelp({
               </Popover.Close>
             </div>
             <p className="search-help-rule">{t("search_help.kana_rule")}</p>
-            <p className="search-help-examples-heading">{t("search_help.examples_heading")}</p>
-            <ul className="search-help-list">
-              {examples.map((example) => (
-                <li key={example.id}>
-                  <button
-                    type="button"
-                    className="search-help-chip"
-                    onClick={() => {
-                      onInsertExample?.(example.snippet);
-                      close();
-                    }}
-                  >
-                    <code className="search-help-code">{example.snippet}</code>
-                    <span className="search-help-chip-label">{t(example.labelKey)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="search-help-examples">
+              <p className="search-help-examples-heading">{t("search_help.examples_heading")}</p>
+              <ul className="search-help-list">
+                {examples.map((example) => (
+                  <li key={example.id}>
+                    <button
+                      type="button"
+                      className="search-help-chip"
+                      onClick={() => {
+                        onInsertExample?.(example.snippet);
+                        close();
+                      }}
+                    >
+                      <code className="search-help-code">{example.snippet}</code>
+                      <span className="search-help-chip-label">{t(example.labelKey)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
       </Popover.Content>

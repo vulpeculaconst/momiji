@@ -270,6 +270,10 @@ describe("Lexicon Browser", () => {
     cleanup();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    for (const canvas of document.querySelectorAll(".momiji-confetti-canvas")) {
+      canvas.remove();
+    }
   });
 
   it("renders KanjiListPage rows/grid toggle, URL filters, secondary details, cross-filters, and Load more", async () => {
@@ -1129,5 +1133,117 @@ describe("Lexicon Browser", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
     expect(screen.getByRole("button", { name: /meaning:"rising sun"/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ja:sanzui/ })).toBeInTheDocument();
+  });
+
+  it("renders horizontal LexiconNoMatchesEmpty and triggers center-origin Momiji burst on decorative fallen-leaves click", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], total: 0 })),
+    );
+
+    const { container } = await renderLexicon("/lexicon/kanji?q=zzzzzz");
+
+    expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
+    const emptySection = container.querySelector(".lexicon-empty-state--horizontal");
+    expect(emptySection).toBeInTheDocument();
+    expect(
+      emptySection?.querySelector(".lexicon-empty-top .lexicon-empty-copy"),
+    ).toBeInTheDocument();
+    expect(
+      emptySection?.querySelector(".lexicon-empty-actions button.btn-secondary"),
+    ).toHaveTextContent("Clear all filters");
+
+    const leaves = container.querySelector(".momiji-fallen-leaves") as HTMLElement | null;
+    expect(leaves).not.toBeNull();
+    expect(leaves).toHaveAttribute("aria-hidden", "true");
+    expect(leaves).not.toHaveAttribute("role");
+    expect(leaves).not.toHaveAttribute("tabindex");
+    expect(leaves).not.toHaveAttribute("style");
+    expect(getComputedStyle(leaves as HTMLElement).cursor).not.toBe("pointer");
+
+    // Clicking when Path2D is absent no-ops safely without throwing or mounting a canvas.
+    fireEvent.click(leaves as HTMLElement);
+    expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
+
+    let rafCallback: FrameRequestCallback | null = null;
+    let nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((cb: FrameRequestCallback) => {
+        rafCallback = cb;
+        return 1;
+      }),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal(
+      "Path2D",
+      class MockPath2D {
+        d: string;
+        constructor(d = "") {
+          this.d = d;
+        }
+      },
+    );
+
+    const translateCalls: Array<[number, number]> = [];
+    const fillSpy = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          setTransform: vi.fn(),
+          clearRect: vi.fn(),
+          save: vi.fn(),
+          restore: vi.fn(),
+          translate: (x: number, y: number) => {
+            translateCalls.push([x, y]);
+          },
+          rotate: vi.fn(),
+          scale: vi.fn(),
+          fill: fillSpy,
+          fillStyle: "",
+          globalAlpha: 1,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+
+    vi.spyOn(leaves as HTMLElement, "getBoundingClientRect").mockReturnValue({
+      left: 100,
+      top: 200,
+      right: 176,
+      bottom: 276,
+      width: 76,
+      height: 76,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(leaves as HTMLElement);
+
+    const canvas = document.querySelector(".momiji-confetti-canvas");
+    expect(canvas).not.toBeNull();
+    expect(canvas).toHaveAttribute("aria-hidden", "true");
+    expect(canvas).not.toHaveAttribute("style");
+    expect(rafCallback).not.toBeNull();
+
+    // Advance one short frame so particles remain close to the center origin (138, 238).
+    nowMs = 1065;
+    act(() => {
+      rafCallback?.(nowMs);
+    });
+    expect(fillSpy.mock.calls.length).toBeGreaterThanOrEqual(14);
+    expect(fillSpy.mock.calls.length).toBeLessThanOrEqual(18);
+    const particleOrigins = translateCalls.filter(([x, y]) => x !== -16 || y !== -16);
+    expect(particleOrigins.length).toBe(fillSpy.mock.calls.length);
+    for (const [px] of particleOrigins) {
+      expect(px).toBeGreaterThan(110);
+      expect(px).toBeLessThan(166);
+    }
+
+    nowMs = 2400;
+    act(() => {
+      rafCallback?.(nowMs);
+    });
+    expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
   });
 });

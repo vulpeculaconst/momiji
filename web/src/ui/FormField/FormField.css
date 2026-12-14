@@ -111,4 +111,21 @@
     inset-block-start: 0.25rem;
     transform: none;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .field-clear-btn {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .field-affix-icon {
+      color: CanvasText;
+    }
+
+    .field-clear-wrap:has(> input:disabled) .field-affix-icon,
+    .field-clear-btn:disabled {
+      color: GrayText;
+    }
+  }
 }

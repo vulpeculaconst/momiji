@@ -5,6 +5,7 @@ export {
   type BookmarkShubunBadgeProps,
   type BookmarkShubunBadgeSize,
 } from "./BookmarkButton/BookmarkShubunBadge";
+export { type MomijiBurstOptions, triggerMomijiBurst } from "./BookmarkButton/momijiBurst";
 export {
   FormattedTime,
   type FormattedTimeMode,

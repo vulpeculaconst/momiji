@@ -7,20 +7,30 @@
     min-block-size: 2.75rem;
     padding: 0;
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: 1.2px 2.2px 2.2px 1.2px;
     background-color: var(--color-surface-elevated);
+    box-shadow: 0 2px 0 var(--detent-neutral);
     color: var(--color-text-secondary);
     cursor: pointer;
     flex: none;
     transition:
+      transform 110ms var(--ease-out),
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out);
 
     &:hover {
       background-color: var(--color-surface);
       border-color: var(--color-text);
       color: var(--color-text);
+    }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: none;
     }
 
     &[aria-expanded="true"] {
@@ -33,12 +43,17 @@
   .search-help-popover {
     min-inline-size: min(20.5rem, calc(100vi - 2 * var(--space-4)));
     max-inline-size: min(24rem, calc(100vi - 2 * var(--space-4)));
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-4);
   }
 
   .search-help-body {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .search-help-examples {
+    display: grid;
+    gap: var(--space-2);
   }
 
   .search-help-head {
@@ -144,13 +159,20 @@
     color: inherit;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .search-help-trigger:active {
+      transform: none;
+    }
+  }
+
   @media (forced-colors: active) {
     .search-help-trigger,
     .search-help-chip {
       border-color: ButtonText;
     }
 
-    .search-help-trigger[aria-expanded="true"] {
+    .search-help-trigger[aria-expanded="true"],
+    .search-help-chip:hover {
       forced-color-adjust: none;
       background-color: Highlight;
       border-color: Highlight;

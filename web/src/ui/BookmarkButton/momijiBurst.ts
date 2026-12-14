@@ -110,8 +110,15 @@ function tick(now: number) {
   rafId = window.requestAnimationFrame(tick);
 }
 
+export interface MomijiBurstOptions {
+  origin?: "bookmark" | "center";
+}
+
 /** Triggers a lightweight Canvas 2D burst of Tatsutagawa autumn Momiji leaves from `originEl`. */
-export function triggerMomijiBurst(originEl: HTMLElement | null): void {
+export function triggerMomijiBurst(
+  originEl: HTMLElement | null,
+  options?: MomijiBurstOptions,
+): void {
   if (typeof window === "undefined" || typeof document === "undefined" || !originEl) return;
   if (typeof Path2D === "undefined") return;
   if (
@@ -133,9 +140,12 @@ export function triggerMomijiBurst(originEl: HTMLElement | null): void {
     document.body.appendChild(sharedCanvas);
   }
 
+  const origin = options?.origin ?? "bookmark";
   const rect = originEl.getBoundingClientRect();
   const ox =
-    rect.width <= 44 ? rect.left + rect.width * 0.5 : rect.left + Math.min(20, rect.width * 0.35);
+    origin === "center" || rect.width <= 44
+      ? rect.left + rect.width * 0.5
+      : rect.left + Math.min(20, rect.width * 0.35);
   const oy = rect.top + rect.height * 0.5;
   const palette = isDarkTheme() ? DARK_PIGMENTS : LIGHT_PIGMENTS;
   const count = 14 + Math.floor(Math.random() * 5);
