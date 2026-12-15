@@ -2,9 +2,20 @@ import "./settings.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { ConfirmDialog, Icon, UserAvatar, useToast } from "../../ui";
-import { FieldErrorText, FormErrorBanner, hasFieldError, ME_QUERY_KEY, useAuth } from "../auth";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import {
+  Button,
+  ConfirmDialog,
+  Divider,
+  EmptyState,
+  FormField,
+  Surface,
+  UserIdentity,
+  useToast,
+} from "../../ui";
+import { ME_QUERY_KEY, useAuth } from "../auth";
 import { SettingsLayout, useLocaleDateFormatter } from "./SettingsShared";
 
 const ME_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
@@ -15,22 +26,12 @@ export function AccountSettingsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const formatDate = useLocaleDateFormatter();
+  const getFieldError = useApiFieldError("auth");
 
   const headingId = useId();
   const profileHeadingId = useId();
   const passwordHeadingId = useId();
   const sessionsHeadingId = useId();
-
-  const displayNameId = useId();
-  const displayNameErrId = useId();
-  const emailId = useId();
-  const emailErrId = useId();
-  const currentPwId = useId();
-  const currentPwErrId = useId();
-  const newPwId = useId();
-  const newPwErrId = useId();
-  const confirmPwId = useId();
-  const confirmPwErrId = useId();
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
@@ -41,9 +42,7 @@ export function AccountSettingsPage() {
   const [mismatchError, setMismatchError] = useState<string | null>(null);
   const [confirmRevokeOthers, setConfirmRevokeOthers] = useState(false);
 
-  useEffect(() => {
-    document.title = t("account.meta_title");
-  }, [t]);
+  useDocumentTitle(t("account.meta_title"));
 
   useEffect(() => {
     if (user && !profileDirty) {
@@ -144,87 +143,64 @@ export function AccountSettingsPage() {
         </div>
 
         {user && (
-          <div className="settings-profile-header">
-            <UserAvatar username={user.username} displayName={user.displayName} size="lg" />
-            <div className="settings-profile-meta">
-              <strong className="settings-profile-name">
-                {user.displayName?.trim() || user.username}
-              </strong>
-              <div className="settings-profile-sub">
-                <span className="settings-profile-username">@{user.username}</span>
-                <span aria-hidden="true">·</span>
-                <span>{t(`roles.${user.globalRole}`)}</span>
-              </div>
-            </div>
-          </div>
+          <UserIdentity
+            displayName={user.displayName}
+            username={user.username}
+            size="lg"
+            className="settings-profile-header"
+            trailingBadge={
+              <span className="badge badge-muted">{t(`roles.${user.globalRole}`)}</span>
+            }
+          />
         )}
 
-        <FormErrorBanner
+        <ApiErrorBanner
+          namespace="auth"
           error={patchProfileMutation.error}
           highlightedFields={["displayName", "email"]}
         />
 
         <form className="settings-form" onSubmit={handleProfileSubmit}>
-          <div className="field-stack">
-            <label className="field-label" htmlFor={displayNameId}>
-              {t("fields.display_name_optional")}
-            </label>
-            <input
-              id={displayNameId}
+          <FormField error={getFieldError(patchProfileMutation.error, "displayName")}>
+            <FormField.Label>{t("fields.display_name_optional")}</FormField.Label>
+            <FormField.Input
               type="text"
-              className="field-control"
-              aria-invalid={hasFieldError(patchProfileMutation.error, "displayName") || undefined}
-              aria-describedby={
-                hasFieldError(patchProfileMutation.error, "displayName")
-                  ? displayNameErrId
-                  : undefined
-              }
               value={displayName}
               onChange={(e) => {
                 setProfileDirty(true);
                 setDisplayName(e.target.value);
               }}
             />
-            <FieldErrorText
-              id={displayNameErrId}
-              error={patchProfileMutation.error}
-              field="displayName"
-            />
-          </div>
+            <FormField.Error />
+          </FormField>
 
-          <div className="field-stack">
-            <label className="field-label" htmlFor={emailId}>
-              {t("fields.email_optional")}
-            </label>
-            <input
-              id={emailId}
+          <FormField error={getFieldError(patchProfileMutation.error, "email")}>
+            <FormField.Label>{t("fields.email_optional")}</FormField.Label>
+            <FormField.Input
               type="email"
-              className="field-control"
-              aria-invalid={hasFieldError(patchProfileMutation.error, "email") || undefined}
-              aria-describedby={
-                hasFieldError(patchProfileMutation.error, "email") ? emailErrId : undefined
-              }
               value={email}
               onChange={(e) => {
                 setProfileDirty(true);
                 setEmail(e.target.value);
               }}
             />
-            <FieldErrorText id={emailErrId} error={patchProfileMutation.error} field="email" />
-          </div>
+            <FormField.Error />
+          </FormField>
 
           <div>
-            <button
+            <Button
               type="submit"
-              className="btn btn-primary"
+              variant="primary"
               disabled={!profileDirty || patchProfileMutation.isPending}
               aria-busy={patchProfileMutation.isPending || undefined}
             >
               {t("actions.save_profile")}
-            </button>
+            </Button>
           </div>
         </form>
       </section>
+
+      <Divider variant="section" spacing="none" />
 
       <section className="settings-section" aria-labelledby={passwordHeadingId}>
         <div className="settings-section-title">
@@ -232,106 +208,69 @@ export function AccountSettingsPage() {
           <p className="hero-lead prose">{t("account.password_lead")}</p>
         </div>
 
-        <FormErrorBanner
+        <ApiErrorBanner
+          namespace="auth"
           error={changePasswordMutation.error}
           highlightedFields={["currentPassword", "newPassword"]}
         />
 
         <form className="settings-form" onSubmit={handlePasswordSubmit}>
-          <div className="field-stack">
-            <label className="field-label" htmlFor={currentPwId}>
-              {t("fields.current_password")}
-            </label>
-            <input
-              id={currentPwId}
+          <FormField error={getFieldError(changePasswordMutation.error, "currentPassword")}>
+            <FormField.Label>{t("fields.current_password")}</FormField.Label>
+            <FormField.Input
               type="password"
-              className="field-control"
               autoComplete="current-password"
               required
-              aria-invalid={
-                hasFieldError(changePasswordMutation.error, "currentPassword") || undefined
-              }
-              aria-describedby={
-                hasFieldError(changePasswordMutation.error, "currentPassword")
-                  ? currentPwErrId
-                  : undefined
-              }
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
             />
-            <FieldErrorText
-              id={currentPwErrId}
-              error={changePasswordMutation.error}
-              field="currentPassword"
-            />
-          </div>
+            <FormField.Error />
+          </FormField>
 
-          <div className="field-stack">
-            <label className="field-label" htmlFor={newPwId}>
-              {t("fields.new_password")}
-            </label>
-            <input
-              id={newPwId}
+          <FormField error={getFieldError(changePasswordMutation.error, "newPassword")}>
+            <FormField.Label>{t("fields.new_password")}</FormField.Label>
+            <FormField.Input
               type="password"
-              className="field-control"
               autoComplete="new-password"
               required
-              aria-invalid={hasFieldError(changePasswordMutation.error, "newPassword") || undefined}
-              aria-describedby={
-                hasFieldError(changePasswordMutation.error, "newPassword") ? newPwErrId : undefined
-              }
               value={newPassword}
               onChange={(e) => {
                 setMismatchError(null);
                 setNewPassword(e.target.value);
               }}
             />
-            <FieldErrorText
-              id={newPwErrId}
-              error={changePasswordMutation.error}
-              field="newPassword"
-            />
-          </div>
+            <FormField.Error />
+          </FormField>
 
-          <div className="field-stack">
-            <label className="field-label" htmlFor={confirmPwId}>
-              {t("fields.confirm_password")}
-            </label>
-            <input
-              id={confirmPwId}
+          <FormField error={mismatchError ?? undefined}>
+            <FormField.Label>{t("fields.confirm_password")}</FormField.Label>
+            <FormField.Input
               type="password"
-              className="field-control"
               autoComplete="new-password"
               required
-              aria-invalid={mismatchError !== null || undefined}
-              aria-describedby={mismatchError !== null ? confirmPwErrId : undefined}
               value={confirmPassword}
               onChange={(e) => {
                 setMismatchError(null);
                 setConfirmPassword(e.target.value);
               }}
             />
-            {mismatchError && (
-              <p id={confirmPwErrId} className="field-error" role="alert">
-                <Icon name="alert" className="icon-sm" />
-                <span>{mismatchError}</span>
-              </p>
-            )}
-          </div>
+            <FormField.Error />
+          </FormField>
 
           <div>
-            <button
+            <Button
               type="submit"
-              className="btn btn-primary"
+              variant="primary"
               disabled={changePasswordMutation.isPending}
               aria-busy={changePasswordMutation.isPending || undefined}
             >
-              <Icon name="key" className="icon-sm" />
-              <span>{t("actions.update_password")}</span>
-            </button>
+              {t("actions.update_password")}
+            </Button>
           </div>
         </form>
       </section>
+
+      <Divider variant="section" spacing="none" />
 
       <section className="settings-section" aria-labelledby={sessionsHeadingId}>
         <div className="settings-section-head">
@@ -340,32 +279,41 @@ export function AccountSettingsPage() {
             <p className="hero-lead prose">{t("account.sessions_lead")}</p>
           </div>
           {otherSessionCount > 0 && (
-            <button
-              type="button"
-              className="btn btn-danger"
+            <Button
+              variant="danger"
+              leadingIcon="log-out"
               onClick={() => {
                 revokeOthersMutation.reset();
                 setConfirmRevokeOthers(true);
               }}
             >
-              <Icon name="log-out" className="icon-sm" />
-              <span>{t("actions.revoke_other_sessions")}</span>
-            </button>
+              {t("actions.revoke_other_sessions")}
+            </Button>
           )}
         </div>
 
-        <FormErrorBanner error={sessionsQuery.error || revokeSessionMutation.error} />
+        <ApiErrorBanner
+          namespace="auth"
+          error={sessionsQuery.error || revokeSessionMutation.error}
+        />
 
         {sessionsQuery.isPending ? (
           <p className="loading-indicator" role="status">
             {t("account.sessions_loading")}
           </p>
         ) : sessions.length === 0 ? (
-          <p className="status-card-body">{t("account.sessions_empty")}</p>
+          <EmptyState density="compact" title={t("account.sessions_empty")} />
         ) : (
           <ul className="settings-list">
             {sessions.map((session) => (
-              <li key={session.id} className="settings-row">
+              <Surface
+                as="li"
+                key={session.id}
+                variant="well"
+                padding="md"
+                radius="squircle-sm"
+                className="settings-row"
+              >
                 <div className="settings-row-main">
                   <div className="settings-row-title">
                     <span>
@@ -394,27 +342,25 @@ export function AccountSettingsPage() {
                 </div>
                 <div className="settings-row-actions">
                   {session.current ? (
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost"
+                    <Button
+                      variant="danger-ghost"
+                      leadingIcon="log-out"
                       onClick={() => void logout()}
                     >
-                      <Icon name="log-out" className="icon-sm" />
-                      <span>{t("account.sign_out")}</span>
-                    </button>
+                      {t("account.sign_out")}
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost"
+                    <Button
+                      variant="danger-ghost"
+                      leadingIcon="trash"
                       disabled={revokeSessionMutation.isPending}
                       onClick={() => revokeSessionMutation.mutate(session.id)}
                     >
-                      <Icon name="trash" className="icon-sm" />
-                      <span>{t("actions.revoke_session")}</span>
-                    </button>
+                      {t("actions.revoke_session")}
+                    </Button>
                   )}
                 </div>
-              </li>
+              </Surface>
             ))}
           </ul>
         )}
@@ -433,7 +379,7 @@ export function AccountSettingsPage() {
         onConfirm={() => revokeOthersMutation.mutate()}
         onCancel={() => setConfirmRevokeOthers(false)}
       >
-        <FormErrorBanner error={revokeOthersMutation.error} />
+        <ApiErrorBanner namespace="auth" error={revokeOthersMutation.error} />
       </ConfirmDialog>
     </SettingsLayout>
   );

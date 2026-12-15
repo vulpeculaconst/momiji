@@ -3,18 +3,23 @@ import { formatTtlDuration, type GeneratedTokenLink, type InviteItem } from "@mo
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
+  Button,
   ConfirmDialog,
-  Icon,
+  CopyField,
+  EmptyState,
+  FormField,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
+  Surface,
   useToast,
 } from "../../ui";
-import { FieldErrorText, FormErrorBanner, hasFieldError } from "../auth";
 import {
-  CopyOnceLinkBox,
+  resolveGeneratedLinkUrl,
   SettingsLayout,
   useAdminConfigQuery,
   useLocaleDateFormatter,
@@ -59,16 +64,9 @@ export function AdminInvitesPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const formatDate = useLocaleDateFormatter();
+  const getFieldError = useApiFieldError("auth");
 
   const headingId = useId();
-  const inviteRoleLabelId = useId();
-  const inviteRoleErrId = useId();
-  const inviteMaxUsesId = useId();
-  const inviteMaxUsesErrId = useId();
-  const inviteExpiresInLabelId = useId();
-  const inviteExpiresInErrId = useId();
-  const inviteNoteId = useId();
-  const inviteNoteErrId = useId();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [role, setRole] = useState<"user" | "curator">("user");
@@ -80,9 +78,7 @@ export function AdminInvitesPage() {
   const [revokeTarget, setRevokeTarget] = useState<InviteItem | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  useEffect(() => {
-    document.title = t("admin_invites.meta_title");
-  }, [t]);
+  useDocumentTitle(t("admin_invites.meta_title"));
 
   const adminConfigQuery = useAdminConfigQuery();
 
@@ -162,6 +158,8 @@ export function AdminInvitesPage() {
 
   const items = invitesQuery.data?.items ?? [];
   const totalInvites = invitesQuery.data?.total;
+  const roleError = getFieldError(createMutation.error, "role");
+  const expiresInError = getFieldError(createMutation.error, "expiresInSeconds");
 
   return (
     <SettingsLayout
@@ -170,21 +168,20 @@ export function AdminInvitesPage() {
       title={t("admin_invites.title")}
       lead={t("admin_invites.lead")}
       actions={
-        <button
-          type="button"
-          className="btn btn-primary"
+        <Button
+          variant="primary"
+          leadingIcon="plus"
           onClick={() => {
             resetCreateForm();
             createMutation.reset();
             setCreateOpen(true);
           }}
         >
-          <Icon name="plus" className="icon-sm" />
-          <span>{t("admin_invites.create_button")}</span>
-        </button>
+          {t("admin_invites.create_button")}
+        </Button>
       }
     >
-      <FormErrorBanner error={invitesQuery.error} />
+      <ApiErrorBanner namespace="auth" error={invitesQuery.error} />
 
       {totalInvites !== undefined && totalInvites > items.length && (
         <p className="field-hint">
@@ -197,13 +194,24 @@ export function AdminInvitesPage() {
           {t("admin_invites.loading")}
         </p>
       ) : items.length === 0 ? (
-        <p className="status-card-body">{t("admin_invites.empty")}</p>
+        <EmptyState
+          density="compact"
+          illustration="fallen-leaves"
+          title={t("admin_invites.empty")}
+        />
       ) : (
         <ul className="settings-list">
           {items.map((invite) => {
             const status = resolveInviteStatus(invite, nowMs);
             return (
-              <li key={invite.id} className="settings-row">
+              <Surface
+                as="li"
+                key={invite.id}
+                variant="well"
+                padding="md"
+                radius="squircle-sm"
+                className="settings-row"
+              >
                 <div className="settings-row-main">
                   <div className="settings-row-title">
                     <span>{invite.note || invite.id}</span>
@@ -246,20 +254,19 @@ export function AdminInvitesPage() {
 
                 {status === "active" && (
                   <div className="settings-row-actions">
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost"
+                    <Button
+                      variant="danger-ghost"
+                      leadingIcon="trash"
                       onClick={() => {
                         revokeMutation.reset();
                         setRevokeTarget(invite);
                       }}
                     >
-                      <Icon name="trash" className="icon-sm" />
-                      <span>{t("admin_invites.revoke_action")}</span>
-                    </button>
+                      {t("admin_invites.revoke_action")}
+                    </Button>
                   </div>
                 )}
-              </li>
+              </Surface>
             );
           })}
         </ul>
@@ -279,23 +286,37 @@ export function AdminInvitesPage() {
         {createdLink ? (
           <>
             <ModalDialog.Body>
-              <CopyOnceLinkBox
-                heading={t("admin_invites.generated_link_heading")}
-                note={t("admin_invites.generated_link_once_note")}
-                link={createdLink}
+              <CopyField
+                label={t("admin_invites.generated_link_heading")}
+                value={resolveGeneratedLinkUrl(createdLink)}
+                copyLabel={t("actions.copy")}
+                copiedLabel={t("actions.copied")}
+                unavailableLabel={t("links.clipboard_unavailable")}
+                onCopy={() => toast.show(t("actions.copied"), "success")}
+                note={
+                  createdLink.expiresAt ? (
+                    <>
+                      {t("admin_invites.generated_link_once_note")}{" "}
+                      <time dateTime={createdLink.expiresAt}>
+                        {t("account.session_expires", { date: formatDate(createdLink.expiresAt) })}
+                      </time>
+                    </>
+                  ) : (
+                    t("admin_invites.generated_link_once_note")
+                  )
+                }
               />
             </ModalDialog.Body>
             <ModalDialog.Footer>
-              <button
-                type="button"
-                className="btn btn-primary"
+              <Button
+                variant="primary"
                 onClick={() => {
                   setCreateOpen(false);
                   resetCreateForm();
                 }}
               >
                 {t("actions.close")}
-              </button>
+              </Button>
             </ModalDialog.Footer>
           </>
         ) : (
@@ -306,7 +327,8 @@ export function AdminInvitesPage() {
             }}
           >
             <ModalDialog.Body>
-              <FormErrorBanner
+              <ApiErrorBanner
+                namespace="auth"
                 error={createMutation.error}
                 highlightedFields={
                   noExpiry
@@ -315,47 +337,31 @@ export function AdminInvitesPage() {
                 }
               />
 
-              <div className="field-stack">
-                <span id={inviteRoleLabelId} className="field-label">
-                  {t("fields.role")}
-                </span>
-                <SegmentedControl
-                  mode="radio"
-                  ariaLabelledBy={inviteRoleLabelId}
-                  value={role}
-                  options={inviteRoleOptions}
-                  invalid={hasFieldError(createMutation.error, "role")}
-                  describedBy={
-                    hasFieldError(createMutation.error, "role") ? inviteRoleErrId : undefined
-                  }
-                  disabled={createMutation.isPending}
-                  onChange={setRole}
-                />
-                <FieldErrorText id={inviteRoleErrId} error={createMutation.error} field="role" />
-              </div>
+              <FormField error={roleError} disabled={createMutation.isPending}>
+                <FormField.Group as="div" label={t("fields.role")}>
+                  <SegmentedControl
+                    mode="radio"
+                    ariaLabel={t("fields.role")}
+                    value={role}
+                    options={inviteRoleOptions}
+                    invalid={Boolean(roleError)}
+                    disabled={createMutation.isPending}
+                    onChange={setRole}
+                  />
+                </FormField.Group>
+                <FormField.Error />
+              </FormField>
 
-              <div className="field-stack">
-                <label className="field-label" htmlFor={inviteMaxUsesId}>
-                  {t("fields.max_uses")}
-                </label>
-                <input
-                  id={inviteMaxUsesId}
+              <FormField error={getFieldError(createMutation.error, "maxUses")}>
+                <FormField.Label>{t("fields.max_uses")}</FormField.Label>
+                <FormField.Input
                   type="number"
                   min={1}
-                  className="field-control"
-                  aria-invalid={hasFieldError(createMutation.error, "maxUses") || undefined}
-                  aria-describedby={
-                    hasFieldError(createMutation.error, "maxUses") ? inviteMaxUsesErrId : undefined
-                  }
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
                 />
-                <FieldErrorText
-                  id={inviteMaxUsesErrId}
-                  error={createMutation.error}
-                  field="maxUses"
-                />
-              </div>
+                <FormField.Error />
+              </FormField>
 
               <label className="check-row">
                 <input
@@ -367,55 +373,36 @@ export function AdminInvitesPage() {
               </label>
 
               {!noExpiry && (
-                <div className="field-stack">
-                  <span id={inviteExpiresInLabelId} className="field-label">
-                    {t("fields.expires_in")}
-                  </span>
-                  <SegmentedControl
-                    mode="radio"
-                    ariaLabelledBy={inviteExpiresInLabelId}
-                    value={expiresInSeconds}
-                    options={inviteTtlOptions}
-                    invalid={hasFieldError(createMutation.error, "expiresInSeconds")}
-                    describedBy={
-                      hasFieldError(createMutation.error, "expiresInSeconds")
-                        ? inviteExpiresInErrId
-                        : undefined
-                    }
-                    disabled={createMutation.isPending}
-                    onChange={setExpiresInSeconds}
-                  />
-                  <FieldErrorText
-                    id={inviteExpiresInErrId}
-                    error={createMutation.error}
-                    field="expiresInSeconds"
-                  />
-                </div>
+                <FormField error={expiresInError} disabled={createMutation.isPending}>
+                  <FormField.Group as="div" label={t("fields.expires_in")}>
+                    <SegmentedControl
+                      mode="radio"
+                      ariaLabel={t("fields.expires_in")}
+                      value={expiresInSeconds}
+                      options={inviteTtlOptions}
+                      invalid={Boolean(expiresInError)}
+                      disabled={createMutation.isPending}
+                      onChange={setExpiresInSeconds}
+                    />
+                  </FormField.Group>
+                  <FormField.Error />
+                </FormField>
               )}
 
-              <div className="field-stack">
-                <label className="field-label" htmlFor={inviteNoteId}>
-                  {t("fields.note")}
-                </label>
-                <input
-                  id={inviteNoteId}
+              <FormField error={getFieldError(createMutation.error, "note")}>
+                <FormField.Label>{t("fields.note")}</FormField.Label>
+                <FormField.Input
                   type="text"
-                  className="field-control"
-                  aria-invalid={hasFieldError(createMutation.error, "note") || undefined}
-                  aria-describedby={
-                    hasFieldError(createMutation.error, "note") ? inviteNoteErrId : undefined
-                  }
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
-                <FieldErrorText id={inviteNoteErrId} error={createMutation.error} field="note" />
-              </div>
+                <FormField.Error />
+              </FormField>
             </ModalDialog.Body>
 
             <ModalDialog.Footer>
-              <button
-                type="button"
-                className="btn btn-ghost"
+              <Button
+                variant="ghost"
                 disabled={createMutation.isPending}
                 onClick={() => {
                   setCreateOpen(false);
@@ -423,15 +410,15 @@ export function AdminInvitesPage() {
                 }}
               >
                 {t("actions.cancel")}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className="btn btn-primary"
+                variant="primary"
                 disabled={createMutation.isPending}
                 aria-busy={createMutation.isPending || undefined}
               >
                 {t("actions.create_invite")}
-              </button>
+              </Button>
             </ModalDialog.Footer>
           </form>
         )}
@@ -445,6 +432,7 @@ export function AdminInvitesPage() {
         cancelLabel={t("actions.cancel")}
         closeLabel={t("actions.close")}
         variant="danger"
+        confirmIcon="trash"
         busy={revokeMutation.isPending}
         onConfirm={() => {
           if (revokeTarget) {
@@ -453,7 +441,7 @@ export function AdminInvitesPage() {
         }}
         onCancel={() => setRevokeTarget(null)}
       >
-        <FormErrorBanner error={revokeMutation.error} />
+        <ApiErrorBanner namespace="auth" error={revokeMutation.error} />
       </ConfirmDialog>
     </SettingsLayout>
   );

@@ -529,7 +529,7 @@ describe("Momiji Auth & Admin UI Flows", () => {
     role = "admin";
     await renderAuthApp(["/settings/admin/users"]);
 
-    expect(await screen.findByText("kenji")).toBeInTheDocument();
+    expect(await screen.findByText("@kenji")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reset link" }));
     expect(
       await screen.findByRole("heading", { name: "Create password reset link" }),
@@ -716,14 +716,14 @@ describe("Momiji Auth & Admin UI Flows", () => {
     expect(
       within(main).queryByText("Please check the highlighted fields."),
     ).not.toBeInTheDocument();
-    expect(main.querySelector(".auth-alert-error")).toBeNull();
+    expect(main.querySelector('.momiji-alert-banner[data-tone="error"]')).toBeNull();
 
     cleanup();
     await renderAuthApp(["/settings/admin/users"]);
-    expect(await screen.findByText("kenji")).toBeInTheDocument();
+    expect(await screen.findByText("@kenji")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Load more users" }));
-    expect(await screen.findByText("ren")).toBeInTheDocument();
+    expect(await screen.findByText("@ren")).toBeInTheDocument();
 
     const [editFirstBtn] = screen.getAllByRole("button", { name: "Edit" });
     if (!editFirstBtn) {

@@ -271,7 +271,7 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
     expect(revokeOtherBtn).toHaveClass("btn-danger");
     const revokeSingleBtn = screen.getByRole("button", { name: "Revoke" });
     expect(revokeSingleBtn).toHaveClass("btn-danger-ghost");
-    const header = container.querySelector(".settings-head") as HTMLElement;
+    const header = container.querySelector(".momiji-page-header") as HTMLElement;
     expect(within(header).queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Sign out" })).toHaveLength(1);
   });
@@ -319,11 +319,11 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
 
     expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
     expect(await screen.findByText("Kenji Mori")).toBeInTheDocument();
-    expect(container.querySelector(".settings-profile-username")).toHaveTextContent("@kenji");
-    expect(screen.getByText("kenji")).toBeInTheDocument();
+    expect(container.querySelector(".momiji-user-identity-handle")).toHaveTextContent("@kenji");
+    expect(screen.getByText("@kenji")).toBeInTheDocument();
 
     // User row avatar + button taxonomy
-    const rowAvatar = container.querySelector(".settings-user-identity .user-avatar");
+    const rowAvatar = container.querySelector(".momiji-user-identity .user-avatar");
     expect(rowAvatar).toHaveAttribute("data-size", "sm");
     expect(rowAvatar).toHaveTextContent("KM");
     expect(screen.getByRole("button", { name: "Revoke sessions" })).toHaveClass("btn-danger-ghost");
@@ -511,15 +511,17 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
     expect(
       within(createDialog).queryByText("Please check the highlighted fields."),
     ).not.toBeInTheDocument();
-    expect(createDialog.querySelector(".auth-alert-error")).toBeNull();
+    expect(createDialog.querySelector('.momiji-alert-banner[data-tone="error"]')).toBeNull();
 
     issueField = "extra";
     fireEvent.click(within(createDialog).getByRole("button", { name: "Create user" }));
 
     await waitFor(() => {
-      expect(createDialog.querySelector(".auth-alert-error")).not.toBeNull();
+      expect(createDialog.querySelector('.momiji-alert-banner[data-tone="error"]')).not.toBeNull();
     });
-    const banner = createDialog.querySelector(".auth-alert-error") as HTMLElement;
+    const banner = createDialog.querySelector(
+      '.momiji-alert-banner[data-tone="error"]',
+    ) as HTMLElement;
     expect(banner).toHaveAttribute("role", "alert");
     expect(
       within(banner).queryByText("Please check the highlighted fields."),
