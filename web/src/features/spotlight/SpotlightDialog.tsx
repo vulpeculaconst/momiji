@@ -6,7 +6,6 @@ import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useId,
@@ -18,7 +17,16 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
-import { EntryRow, FallenLeavesIllustration, FormField, Icon } from "../../ui";
+import {
+  AlertBanner,
+  Button,
+  Divider,
+  EmptyState,
+  EntryRow,
+  FormField,
+  Icon,
+  ModalDialog,
+} from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
@@ -46,40 +54,17 @@ type SpotlightOption =
 const EMPTY_ENTRY_ITEMS: readonly LexiconEntryListItem[] = [];
 const SUBSEQUENT_PAGE_LIMIT = 10;
 
-function isOutsideDialog(
-  event: ReactPointerEvent<HTMLDialogElement>,
-  dialog: HTMLDialogElement | null,
-): boolean {
-  if (!dialog || event.target !== dialog) {
-    return false;
-  }
-  const rect = dialog.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) {
-    return true;
-  }
-  return (
-    event.clientX < rect.left ||
-    event.clientX > rect.right ||
-    event.clientY < rect.top ||
-    event.clientY > rect.bottom
-  );
-}
-
 export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   const { t, i18n } = useTranslation(["common", "lexicon"]);
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   const canAccessPersonal = Boolean(auth?.user && !auth.user.mustChangePassword);
 
-  const titleId = useId();
   const listboxId = useId();
   const entriesGroupId = useId();
 
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const optionRefs = useRef(new Map<string, HTMLElement>());
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const pointerDownOutsideRef = useRef(false);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -139,37 +124,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       window.clearTimeout(timer);
     };
   }, [open, trimmedQuery]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    if (open) {
-      if (!dialog.open) {
-        previousFocusRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        if (typeof dialog.showModal === "function") {
-          dialog.showModal();
-        } else {
-          dialog.setAttribute("open", "");
-        }
-      }
-      inputRef.current?.focus();
-    } else if (dialog.open) {
-      if (typeof dialog.close === "function") {
-        dialog.close();
-      } else {
-        dialog.removeAttribute("open");
-      }
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev?.isConnected) {
-        queueMicrotask(() => prev.focus());
-      }
-    }
-  }, [open]);
 
   const entriesQuery = useInfiniteQuery({
     queryKey: ["spotlight", "entries", locale, debouncedQuery, initialLimit],
@@ -394,198 +348,116 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   });
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="momiji-dialog"
-      aria-labelledby={titleId}
-      onClose={() => {
-        if (open) {
-          closeDialog();
-        }
-      }}
-      onPointerDown={(event) => {
-        pointerDownOutsideRef.current = isOutsideDialog(event, dialogRef.current);
-      }}
-      onPointerUp={(event) => {
-        if (pointerDownOutsideRef.current && isOutsideDialog(event, dialogRef.current)) {
-          closeDialog();
-        }
-        pointerDownOutsideRef.current = false;
-      }}
+    <ModalDialog
+      open={open}
+      title={t("spotlight.title")}
+      closeLabel={t("spotlight.close")}
+      size="lg"
+      initialFocusRef={inputRef}
+      onClose={closeDialog}
+      className="spotlight-dialog"
     >
-      <div className="spotlight-dialog-inner">
-        <div className="spotlight-dialog-header">
-          <h2 className="spotlight-dialog-title" id={titleId}>
-            {t("spotlight.title")}
-          </h2>
-          <button
-            type="button"
-            className="spotlight-close-btn"
-            aria-label={t("spotlight.close")}
-            onClick={closeDialog}
-          >
-            <Icon name="close" className="icon-sm" />
-          </button>
+      <ModalDialog.Body className="spotlight-dialog-body">
+        <div className="spotlight-search-row">
+          <FormField as="search" className="spotlight-search-field">
+            <FormField.Label className="visually-hidden">
+              {t("spotlight.input_label")}
+            </FormField.Label>
+            <FormField.Input
+              ref={inputRef}
+              type="search"
+              startIcon="search"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeOption?.id}
+              placeholder={t("spotlight.placeholder")}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActiveIndex(0);
+              }}
+              onClear={() => {
+                setQuery("");
+                setDebouncedQuery("");
+                setActiveIndex(0);
+              }}
+              clearLabel={t("spotlight.clear_search")}
+              onKeyDown={handleInputKeyDown}
+            />
+          </FormField>
+          <SearchSyntaxHelp
+            scope="all"
+            align="end"
+            open={helpOpen}
+            onOpenChange={setHelpOpen}
+            onInsertExample={handleInsertExample}
+          />
         </div>
 
-        <div className="spotlight-dialog-body">
-          <div className="spotlight-search-row">
-            <FormField as="search" className="spotlight-search-field">
-              <FormField.Label className="visually-hidden">
-                {t("spotlight.input_label")}
-              </FormField.Label>
-              <FormField.Input
-                ref={inputRef}
-                type="search"
-                startIcon="search"
-                role="combobox"
-                aria-expanded={open}
-                aria-controls={listboxId}
-                aria-autocomplete="list"
-                aria-activedescendant={activeOption?.id}
-                placeholder={t("spotlight.placeholder")}
-                autoComplete="off"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setActiveIndex(0);
-                }}
-                onClear={() => {
-                  setQuery("");
-                  setDebouncedQuery("");
-                  setActiveIndex(0);
-                }}
-                clearLabel={t("spotlight.clear_search")}
-                onKeyDown={handleInputKeyDown}
-              />
-            </FormField>
-            <SearchSyntaxHelp
-              scope="all"
-              align="end"
-              open={helpOpen}
-              onOpenChange={setHelpOpen}
-              onInsertExample={handleInsertExample}
+        {isLoading && <p className="spotlight-status-line">{t("spotlight.loading")}</p>}
+
+        {errorLookup && (
+          <AlertBanner tone="error">{t(errorLookup.keys, errorLookup.params)}</AlertBanner>
+        )}
+
+        {!isLoading &&
+          !errorLookup &&
+          matchCount === 0 &&
+          (debouncedQuery ? (
+            <EmptyState
+              illustration="fallen-leaves"
+              density="compact"
+              title={t("spotlight.no_results", { query: debouncedQuery })}
+              className="spotlight-empty-state"
             />
-          </div>
+          ) : (
+            <p className="spotlight-status-line">{t("spotlight.empty_prompt")}</p>
+          ))}
 
-          {isLoading && <p className="spotlight-status-line">{t("spotlight.loading")}</p>}
+        {!isLoading && matchCount > 0 && (
+          <p className="visually-hidden" aria-live="polite">
+            {t("spotlight.results_summary", { count: matchCount })}
+          </p>
+        )}
 
-          {errorLookup && (
-            <p className="spotlight-status-line" role="alert">
-              {t(errorLookup.keys, errorLookup.params)}
-            </p>
-          )}
-
-          {!isLoading &&
-            !errorLookup &&
-            matchCount === 0 &&
-            (debouncedQuery ? (
-              <div className="spotlight-empty-state" aria-live="polite">
-                <FallenLeavesIllustration />
-                <p className="spotlight-status-line">
-                  {t("spotlight.no_results", { query: debouncedQuery })}
-                </p>
+        <div
+          id={listboxId}
+          className="spotlight-listbox"
+          role="listbox"
+          aria-label={t("spotlight.title")}
+        >
+          {entryOptions.length > 0 && (
+            /* biome-ignore lint/a11y/useSemanticElements: ARIA listbox group inside custom combobox */
+            <div className="spotlight-results-group" role="group" aria-labelledby={entriesGroupId}>
+              <div className="field-kicker" id={entriesGroupId}>
+                {groupSummary}
               </div>
-            ) : (
-              <p className="spotlight-status-line">{t("spotlight.empty_prompt")}</p>
-            ))}
+              <ul className="spotlight-result-list" role="presentation">
+                {entryOptions.map((opt) => {
+                  const idx = optionIndexById.get(opt.id) ?? -1;
+                  const isActive = idx === safeActiveIndex;
+                  const item = opt.item;
 
-          {!isLoading && matchCount > 0 && (
-            <p className="visually-hidden" aria-live="polite">
-              {t("spotlight.results_summary", { count: matchCount })}
-            </p>
-          )}
-
-          <div
-            id={listboxId}
-            className="spotlight-listbox"
-            role="listbox"
-            aria-label={t("spotlight.title")}
-          >
-            {entryOptions.length > 0 && (
-              /* biome-ignore lint/a11y/useSemanticElements: ARIA listbox group inside custom combobox */
-              <div
-                className="spotlight-results-group"
-                role="group"
-                aria-labelledby={entriesGroupId}
-              >
-                <div className="spotlight-group-label" id={entriesGroupId}>
-                  {groupSummary}
-                </div>
-                <ul className="spotlight-result-list" role="presentation">
-                  {entryOptions.map((opt) => {
-                    const idx = optionIndexById.get(opt.id) ?? -1;
-                    const isActive = idx === safeActiveIndex;
-                    const item = opt.item;
-
-                    const setOptionRef = (node: HTMLElement | null) => {
-                      if (node) {
-                        optionRefs.current.set(opt.id, node);
-                      } else {
-                        optionRefs.current.delete(opt.id);
-                      }
-                    };
-
-                    if (item.kind === "kanji") {
-                      const kanji = item.kanji;
-                      const { meaningText, readingsText } = kanji
-                        ? buildKanjiPreviewCopy(
-                            kanji.meanings,
-                            kanji.readings,
-                            item.character ?? item.id,
-                          )
-                        : { meaningText: item.character ?? item.id, readingsText: "" };
-
-                      return (
-                        <li key={opt.id} role="presentation">
-                          <EntryRow
-                            ref={setOptionRef}
-                            id={opt.id}
-                            role="option"
-                            tabIndex={-1}
-                            aria-selected={isActive}
-                            active={isActive}
-                            density="compact"
-                            align="center"
-                            emblem={
-                              <span className="entry-row-kanji" lang="ja">
-                                {item.character}
-                              </span>
-                            }
-                            title={meaningText}
-                            subtitle={readingsText || undefined}
-                            subtitleLang={readingsText ? "ja" : undefined}
-                            meta={
-                              <>
-                                <span className="lexicon-kind-tag lexicon-kind-tag--kanji">
-                                  {t("lexicon:kind.kanji")}
-                                </span>
-                                {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
-                                  <span className="badge lexicon-tabular-badge">
-                                    {t("lexicon:jlpt.short", { level: kanji.jlptLevel })}
-                                  </span>
-                                )}
-                                <span className="badge lexicon-tabular-badge">
-                                  {t("lexicon:counts.strokes", { count: item.strokeCount })}
-                                </span>
-                              </>
-                            }
-                            onMouseEnter={() => {
-                              if (idx >= 0) {
-                                setActiveIndex(idx);
-                              }
-                            }}
-                            onClick={() => handleSelectOption(opt)}
-                          />
-                        </li>
-                      );
+                  const setOptionRef = (node: HTMLElement | null) => {
+                    if (node) {
+                      optionRefs.current.set(opt.id, node);
+                    } else {
+                      optionRefs.current.delete(opt.id);
                     }
+                  };
 
-                    const radical = item.radical;
-                    const radicalSlug = radical?.slug ?? item.id;
-                    const radicalName = radical?.name || radicalSlug;
-                    const radicalJa = radical?.japaneseName ?? "";
-                    const kangxiNumber = radical?.kangxiNumber;
+                  if (item.kind === "kanji") {
+                    const kanji = item.kanji;
+                    const { meaningText, readingsText } = kanji
+                      ? buildKanjiPreviewCopy(
+                          kanji.meanings,
+                          kanji.readings,
+                          item.character ?? item.id,
+                        )
+                      : { meaningText: item.character ?? item.id, readingsText: "" };
 
                     return (
                       <li key={opt.id} role="presentation">
@@ -599,31 +471,21 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                           density="compact"
                           align="center"
                           emblem={
-                            <RadicalEmblem
-                              character={item.character}
-                              slug={radicalSlug}
-                              charClassName="entry-row-radical-frame"
-                              slugClassName="radical-slug-emblem"
-                            />
+                            <span className="entry-row-kanji" lang="ja">
+                              {item.character}
+                            </span>
                           }
-                          title={radicalName}
-                          titleBadges={
-                            radicalJa ? (
-                              <span className="entry-row-subtitle" lang="ja">
-                                {radicalJa}
-                              </span>
-                            ) : undefined
-                          }
+                          title={meaningText}
+                          subtitle={readingsText || undefined}
+                          subtitleLang={readingsText ? "ja" : undefined}
                           meta={
                             <>
-                              <span className="lexicon-kind-tag lexicon-kind-tag--radical">
-                                {t("lexicon:kind.radical")}
+                              <span className="lexicon-kind-tag lexicon-kind-tag--kanji">
+                                {t("lexicon:kind.kanji")}
                               </span>
-                              {kangxiNumber !== null && kangxiNumber !== undefined && (
+                              {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
                                 <span className="badge lexicon-tabular-badge">
-                                  {t("lexicon:radical_detail.kangxi_number", {
-                                    number: kangxiNumber,
-                                  })}
+                                  {t("lexicon:jlpt.short", { level: kanji.jlptLevel })}
                                 </span>
                               )}
                               <span className="badge lexicon-tabular-badge">
@@ -640,75 +502,139 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                         />
                       </li>
                     );
-                  })}
-                </ul>
-                {total > entryItems.length && Boolean(entriesQuery.hasNextPage) && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary spotlight-show-more-btn"
-                    disabled={entriesQuery.isFetchingNextPage}
-                    onClick={() => void entriesQuery.fetchNextPage()}
-                  >
-                    {entriesQuery.isFetchingNextPage
-                      ? t("spotlight.loading_more")
-                      : t("lexicon:pagination.load_more")}
-                  </button>
-                )}
-              </div>
-            )}
+                  }
 
-            {actionOptions.length > 0 && (
-              <ul className="spotlight-result-list" role="presentation">
-                {actionOptions.map((opt) => {
-                  const idx = optionIndexById.get(opt.id) ?? -1;
-                  const isActive = idx === safeActiveIndex;
+                  const radical = item.radical;
+                  const radicalSlug = radical?.slug ?? item.id;
+                  const radicalName = radical?.name || radicalSlug;
+                  const radicalJa = radical?.japaneseName ?? "";
+                  const kangxiNumber = radical?.kangxiNumber;
 
                   return (
                     <li key={opt.id} role="presentation">
-                      <button
-                        ref={(node) => {
-                          if (node) {
-                            optionRefs.current.set(opt.id, node);
-                          } else {
-                            optionRefs.current.delete(opt.id);
-                          }
-                        }}
+                      <EntryRow
+                        ref={setOptionRef}
                         id={opt.id}
-                        type="button"
                         role="option"
                         tabIndex={-1}
                         aria-selected={isActive}
-                        data-active={isActive ? "true" : undefined}
-                        className="spotlight-result-btn spotlight-action-btn"
+                        active={isActive}
+                        density="compact"
+                        align="center"
+                        emblem={
+                          <RadicalEmblem
+                            character={item.character}
+                            slug={radicalSlug}
+                            charClassName="entry-row-radical-frame"
+                            slugClassName="radical-slug-emblem"
+                          />
+                        }
+                        title={radicalName}
+                        titleBadges={
+                          radicalJa ? (
+                            <span className="entry-row-subtitle" lang="ja">
+                              {radicalJa}
+                            </span>
+                          ) : undefined
+                        }
+                        meta={
+                          <>
+                            <span className="lexicon-kind-tag lexicon-kind-tag--radical">
+                              {t("lexicon:kind.radical")}
+                            </span>
+                            {kangxiNumber !== null && kangxiNumber !== undefined && (
+                              <span className="badge lexicon-tabular-badge">
+                                {t("lexicon:radical_detail.kangxi_number", {
+                                  number: kangxiNumber,
+                                })}
+                              </span>
+                            )}
+                            <span className="badge lexicon-tabular-badge">
+                              {t("lexicon:counts.strokes", { count: item.strokeCount })}
+                            </span>
+                          </>
+                        }
                         onMouseEnter={() => {
                           if (idx >= 0) {
                             setActiveIndex(idx);
                           }
                         }}
                         onClick={() => handleSelectOption(opt)}
-                      >
-                        <span>{opt.label}</span>
-                        <Icon name="arrow-right" className="icon-sm" />
-                      </button>
+                      />
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </div>
-        </div>
+              {total > entryItems.length && Boolean(entriesQuery.hasNextPage) && (
+                <Button
+                  variant="secondary"
+                  className="spotlight-show-more-btn"
+                  disabled={entriesQuery.isFetchingNextPage}
+                  onClick={() => void entriesQuery.fetchNextPage()}
+                >
+                  {entriesQuery.isFetchingNextPage
+                    ? t("spotlight.loading_more")
+                    : t("lexicon:pagination.load_more")}
+                </Button>
+              )}
+            </div>
+          )}
 
-        <div className="spotlight-dialog-footer">
-          <span>
-            <kbd className="kbd-pill">↑</kbd> <kbd className="kbd-pill">↓</kbd>{" "}
-            {t("spotlight.hints.navigate")} · <kbd className="kbd-pill">Enter</kbd>{" "}
-            {t("spotlight.hints.open")}
-          </span>
-          <span>
-            <kbd className="kbd-pill">Esc</kbd> {t("spotlight.hints.close")}
-          </span>
+          {entryOptions.length > 0 && actionOptions.length > 0 && (
+            <Divider variant="inset" spacing="none" />
+          )}
+
+          {actionOptions.length > 0 && (
+            <ul className="spotlight-result-list" role="presentation">
+              {actionOptions.map((opt) => {
+                const idx = optionIndexById.get(opt.id) ?? -1;
+                const isActive = idx === safeActiveIndex;
+
+                return (
+                  <li key={opt.id} role="presentation">
+                    <button
+                      ref={(node) => {
+                        if (node) {
+                          optionRefs.current.set(opt.id, node);
+                        } else {
+                          optionRefs.current.delete(opt.id);
+                        }
+                      }}
+                      id={opt.id}
+                      type="button"
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isActive}
+                      data-active={isActive ? "true" : undefined}
+                      className="spotlight-result-btn spotlight-action-btn"
+                      onMouseEnter={() => {
+                        if (idx >= 0) {
+                          setActiveIndex(idx);
+                        }
+                      }}
+                      onClick={() => handleSelectOption(opt)}
+                    >
+                      <span>{opt.label}</span>
+                      <Icon name="arrow-right" className="icon-sm" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-      </div>
-    </dialog>
+      </ModalDialog.Body>
+
+      <ModalDialog.Footer className="spotlight-dialog-footer">
+        <span>
+          <kbd className="kbd-pill">↑</kbd> <kbd className="kbd-pill">↓</kbd>{" "}
+          {t("spotlight.hints.navigate")} · <kbd className="kbd-pill">Enter</kbd>{" "}
+          {t("spotlight.hints.open")}
+        </span>
+        <span>
+          <kbd className="kbd-pill">Esc</kbd> {t("spotlight.hints.close")}
+        </span>
+      </ModalDialog.Footer>
+    </ModalDialog>
   );
 }

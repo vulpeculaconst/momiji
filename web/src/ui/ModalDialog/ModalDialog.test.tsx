@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemedSelect } from "../ThemedSelect/ThemedSelect";
@@ -75,6 +75,15 @@ function CompoundModalFormHarness({ onSubmit }: { onSubmit: () => void }) {
           <button type="submit">Save role</button>
         </ModalDialog.Footer>
       </form>
+    </ModalDialog>
+  );
+}
+
+function InitialFocusHarness() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <ModalDialog open title="Quick jump" initialFocusRef={inputRef} onClose={vi.fn()}>
+      <input ref={inputRef} aria-label="Search query" />
     </ModalDialog>
   );
 }
@@ -237,5 +246,10 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(busyConfirm).toBeDisabled();
     expect(busyConfirm).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
+  it("focuses initialFocusRef element when opened", async () => {
+    await renderWithI18n(<InitialFocusHarness />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search query" }));
   });
 });

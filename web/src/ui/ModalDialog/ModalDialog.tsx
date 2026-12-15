@@ -6,6 +6,7 @@ import {
   isValidElement,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -24,6 +25,7 @@ export interface ModalDialogProps {
   busy?: boolean;
   size?: ModalDialogSize;
   closeLabel?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   footer?: ReactNode;
   className?: string;
   children: ReactNode;
@@ -138,6 +140,7 @@ function ModalDialogRoot({
   busy = false,
   size = "md",
   closeLabel,
+  initialFocusRef,
   footer,
   className,
   children,
@@ -170,9 +173,13 @@ function ModalDialogRoot({
         }
       }
       if (!dialog.contains(document.activeElement)) {
-        const focusTarget = dialog.querySelector<HTMLElement>(
-          "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
-        );
+        const preferred = initialFocusRef?.current;
+        const focusTarget =
+          preferred && dialog.contains(preferred)
+            ? preferred
+            : dialog.querySelector<HTMLElement>(
+                "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
+              );
         focusTarget?.focus();
       }
     } else if (dialog.open || dialog.hasAttribute("open")) {
@@ -187,7 +194,7 @@ function ModalDialogRoot({
         prev.focus();
       }
     }
-  }, [open]);
+  }, [initialFocusRef, open]);
 
   const requestClose = () => {
     if (!busy) {
@@ -211,14 +218,14 @@ function ModalDialogRoot({
         aria-describedby={description ? descriptionId : undefined}
         aria-busy={busy || undefined}
         onCancel={(e) => {
-          if (e.defaultPrevented) {
+          if (e.defaultPrevented || hasOpenPopoverDescendant(dialogRef.current)) {
             return;
           }
           e.preventDefault();
           requestClose();
         }}
         onKeyDown={(e) => {
-          if (e.defaultPrevented) {
+          if (e.defaultPrevented || hasOpenPopoverDescendant(dialogRef.current)) {
             return;
           }
           if (e.key === "Escape" && !isImeComposingEvent(e.nativeEvent)) {
