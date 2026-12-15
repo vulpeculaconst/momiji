@@ -9,7 +9,6 @@ import {
   collectionKeys,
   extractKanjiCharacters,
   formatAddItemsOutcome,
-  INCLUDE_COMPONENTS_MODES,
 } from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,20 +21,23 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
+  Button,
+  Divider,
   EntryRow,
   FormField,
   Icon,
-  Popover,
   SegmentedControl,
   type SegmentedControlOption,
+  Surface,
   useToast,
 } from "../../ui";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
+import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
 import { formatAddItemsToast, useCollectionsLocale } from "./shared";
 
 type QuickAddScope = "all" | "kanji" | "radical" | "decks";
@@ -442,78 +444,40 @@ export function QuickAddBar({
           />
 
           {scope !== "decks" && (
-            <Popover align="end">
-              <Popover.Trigger className="btn btn-secondary">
-                <span>
-                  {t("collections:quick_add.components_chip", {
-                    mode: t(`collections:add_dialog.include_${includeComponents}`),
-                  })}
-                </span>
-                <Icon name="chevron-down" className="icon-sm" />
-              </Popover.Trigger>
-              <Popover.Content
-                className="collection-components-popover"
-                ariaLabel={t("collections:add_dialog.include_components_label")}
-              >
-                {({ close }) => (
-                  <>
-                    <div>
-                      {INCLUDE_COMPONENTS_MODES.map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          aria-pressed={includeComponents === mode}
-                          className="collection-components-option"
-                          onClick={() => {
-                            setIncludeComponents(mode);
-                            close();
-                          }}
-                        >
-                          <span>{t(`collections:add_dialog.include_${mode}`)}</span>
-                          {includeComponents === mode && <Icon name="check" className="icon-sm" />}
-                        </button>
-                      ))}
-                    </div>
-                    {collection.earlierCollectionCount > 0 && (
-                      <>
-                        <div className="collection-overflow-divider" />
-                        <label className="check-row collection-overflow-toggle">
-                          <input
-                            type="checkbox"
-                            checked={skipEarlierItems}
-                            onChange={(event) => setSkipEarlierItems(event.target.checked)}
-                          />
-                          <span>{t("collections:add_dialog.skip_earlier_items")}</span>
-                        </label>
-                      </>
-                    )}
-                  </>
-                )}
-              </Popover.Content>
-            </Popover>
+            <IncludeComponentsPicker
+              align="end"
+              value={includeComponents}
+              onChange={setIncludeComponents}
+              showSkipEarlier={collection.earlierCollectionCount > 0}
+              skipEarlierItems={skipEarlierItems}
+              onSkipEarlierItemsChange={setSkipEarlierItems}
+            />
           )}
 
           {canNestChild && (
-            <button type="button" className="btn btn-secondary" onClick={onOpenNewDeckDialog}>
-              <Icon name="plus" className="icon-sm" />
-              <span>{t("collections:actions.new_child_deck")}</span>
-            </button>
+            <Button variant="secondary" leadingIcon="plus" onClick={onOpenNewDeckDialog}>
+              {t("collections:actions.new_child_deck")}
+            </Button>
           )}
         </div>
       </div>
 
-      {addMutation.isError && (
-        <OverlayErrorBanner error={addMutation.error} namespace="collections" />
-      )}
+      {addMutation.isError && <ApiErrorBanner error={addMutation.error} namespace="collections" />}
       {attachChildMutation.isError && (
-        <OverlayErrorBanner error={attachChildMutation.error} namespace="collections" />
+        <ApiErrorBanner error={attachChildMutation.error} namespace="collections" />
       )}
       {createInlineDeckMutation.isError && (
-        <OverlayErrorBanner error={createInlineDeckMutation.error} namespace="collections" />
+        <ApiErrorBanner error={createInlineDeckMutation.error} namespace="collections" />
       )}
 
       {showResults && (
-        <div className="collection-quick-results" aria-live="polite">
+        <Surface
+          variant="well"
+          padding="sm"
+          radius="squircle"
+          className="collection-quick-results"
+          aria-live="polite"
+        >
           {isSearching && (
             <p className="field-hint" role="status">
               {t("collections:quick_add.searching")}
@@ -521,23 +485,25 @@ export function QuickAddBar({
           )}
 
           {isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
-            <div className="collection-quick-batch-bar">
-              <span className="field-hint">{extractedKanji.join(" · ")}</span>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={addMutation.isPending}
-                onClick={() =>
-                  addMutation.mutate({
-                    entryIds: addableBatchEntries.map((e) => e.id),
-                    label: t("collections:counts.items", { count: addableBatchEntries.length }),
-                    fromKeyboard: true,
-                  })
-                }
-              >
-                {t("collections:actions.add_n_matches", { count: addableBatchEntries.length })}
-              </button>
-            </div>
+            <>
+              <div className="collection-quick-batch-bar">
+                <span className="field-hint">{extractedKanji.join(" · ")}</span>
+                <Button
+                  variant="secondary"
+                  disabled={addMutation.isPending}
+                  onClick={() =>
+                    addMutation.mutate({
+                      entryIds: addableBatchEntries.map((e) => e.id),
+                      label: t("collections:counts.items", { count: addableBatchEntries.length }),
+                      fromKeyboard: true,
+                    })
+                  }
+                >
+                  {t("collections:actions.add_n_matches", { count: addableBatchEntries.length })}
+                </Button>
+              </div>
+              <Divider variant="inset" spacing="none" />
+            </>
           )}
 
           {entryResults.length > 0 && (
@@ -594,14 +560,14 @@ export function QuickAddBar({
                       subtitleLang={previewCopy.readingsText ? "ja" : undefined}
                       trailingSlot={
                         inDeck ? (
-                          <span className="collection-in-deck-pill">
+                          <span className="badge badge-success">
                             <Icon name="check" className="icon-sm" />
                             <span>{t("collections:actions.added_in_deck")}</span>
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
+                          <Button
+                            variant="secondary"
+                            leadingIcon="plus"
                             disabled={isRowPending}
                             aria-busy={isRowPending || undefined}
                             onClick={() =>
@@ -611,9 +577,8 @@ export function QuickAddBar({
                               })
                             }
                           >
-                            <Icon name="plus" className="icon-sm" />
-                            <span>{t("collections:actions.add")}</span>
-                          </button>
+                            {t("collections:actions.add")}
+                          </Button>
                         )
                       }
                     />
@@ -644,9 +609,8 @@ export function QuickAddBar({
                       trailingSlot={
                         <div className="collection-inline-actions">
                           {isOwner && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
+                            <Button
+                              variant="secondary"
                               disabled={isPending}
                               onClick={() =>
                                 attachChildMutation.mutate({
@@ -657,11 +621,10 @@ export function QuickAddBar({
                               }
                             >
                               {t("collections:actions.move_here")}
-                            </button>
+                            </Button>
                           )}
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
+                          <Button
+                            variant="secondary"
                             disabled={isPending}
                             onClick={() =>
                               attachChildMutation.mutate({
@@ -672,7 +635,7 @@ export function QuickAddBar({
                             }
                           >
                             {t("collections:actions.clone_here")}
-                          </button>
+                          </Button>
                         </div>
                       }
                     />
@@ -705,7 +668,7 @@ export function QuickAddBar({
             !(canNestChild && (scope === "all" || scope === "decks")) && (
               <p className="field-hint">{t("collections:quick_add.no_matches")}</p>
             )}
-        </div>
+        </Surface>
       )}
     </div>
   );

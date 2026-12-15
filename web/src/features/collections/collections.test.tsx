@@ -11,9 +11,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import {
   AddToCollectionDialog,
   CloneCollectionDialog,
@@ -1149,6 +1149,11 @@ describe("Decks Feature UI", () => {
     );
 
     const dialog = await screen.findByRole("dialog", { name: "Add to deck" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "New deck" }));
+    expect(dialog.querySelectorAll(".btn-primary")).toHaveLength(1);
+    const inlineCreateForm = dialog.querySelector(".collection-add-child-form") as HTMLElement;
+    fireEvent.click(within(inlineCreateForm).getByRole("button", { name: "Cancel" }));
+
     const lessonBtn = await within(dialog).findByRole("button", { name: /Lesson 1/ });
     fireEvent.click(lessonBtn);
 
@@ -1239,7 +1244,9 @@ describe("Decks Feature UI", () => {
     expect(await within(dialog).findByText("@ken")).toBeInTheDocument();
 
     fireEvent.change(within(dialog).getByLabelText("Username"), { target: { value: "ghost" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add member" }));
+    const inviteButton = within(dialog).getByRole("button", { name: "Add member" });
+    expect(inviteButton.querySelector("svg")).toBeNull();
+    fireEvent.click(inviteButton);
 
     expect(
       await within(dialog).findByText("No active user was found with that username."),
@@ -1280,7 +1287,7 @@ describe("Decks Feature UI", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("splits highlighted vs unhighlighted validation issues in OverlayErrorBanner and supports CloneCollectionDialog field errors", async () => {
+  it("splits highlighted vs unhighlighted validation issues in ApiErrorBanner and supports CloneCollectionDialog field errors", async () => {
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -1314,7 +1321,7 @@ describe("Decks Feature UI", () => {
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
           <MemoryRouter>
-            <OverlayErrorBanner error={err} namespace="collections" highlightedFields={["title"]} />
+            <ApiErrorBanner error={err} namespace="collections" highlightedFields={["title"]} />
             <CloneCollectionDialog
               open={true}
               onClose={vi.fn()}

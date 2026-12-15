@@ -1,22 +1,29 @@
 import "./collections.css";
 import type { Announcements, UniqueIdentifier } from "@dnd-kit/core";
-import {
-  ApiError,
-  type ChildCollectionSummaryDTO,
-  type CollectionDetailDTO,
-  type CollectionItemDTO,
+import type {
+  ChildCollectionSummaryDTO,
+  CollectionDetailDTO,
+  CollectionItemDTO,
 } from "@momiji/core/api";
 import { collectionKeys, moveIdByOffset, reorderIdsByIndex } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
+  Button,
+  ButtonLink,
   ConfirmDialog,
+  Divider,
+  EmptyState,
   EntryRow,
   getTabId,
   Icon,
+  IconButton,
+  PageHeader,
   ReorderControls,
   SortableList,
   type TabItem,
@@ -25,12 +32,12 @@ import {
 } from "../../ui";
 import { useAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import {
   CollectionItemOverlayModal,
   CreateChildDeckDialog,
   MoveItemDialog,
 } from "./CollectionEditModals";
+import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { CollectionSettingsTab } from "./CollectionSettingsTab";
 import { QuickAddBar } from "./QuickAddBar";
 import {
@@ -38,7 +45,6 @@ import {
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
   useCollectionsLocale,
-  useDocumentTitle,
 } from "./shared";
 
 const EDIT_ITEMS_PAGE_SIZE = 200;
@@ -75,27 +81,7 @@ export function CollectionEditPage() {
   }
 
   if (detailQuery.isError) {
-    const isNotFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404;
-    return (
-      <section className="collections-page">
-        <div className="collection-breadcrumb">
-          <Link className="collection-back-link" to="/decks">
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>{t("collections:actions.back_to_collections")}</span>
-          </Link>
-        </div>
-        {isNotFound ? (
-          <div className="collections-empty">
-            <h1>{t("collections:err.collection.not_found")}</h1>
-            <Link className="btn btn-secondary" to="/decks">
-              {t("collections:actions.back_to_collections")}
-            </Link>
-          </div>
-        ) : (
-          <OverlayErrorBanner error={detailQuery.error} namespace="collections" />
-        )}
-      </section>
-    );
+    return <CollectionNotFoundState error={detailQuery.error} />;
   }
 
   if (!collection) {
@@ -104,20 +90,28 @@ export function CollectionEditPage() {
 
   // When permissions.canEdit is false, render calm read-only notice and NEVER fire edit mutations.
   if (!collection.permissions.canEdit) {
+    const deckPath = `/decks/${encodeURIComponent(collection.id)}`;
     return (
       <section className="collections-page">
-        <div className="collection-breadcrumb">
-          <Link className="collection-back-link" to={`/decks/${encodeURIComponent(collection.id)}`}>
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>{t("collections:actions.back_to_deck", { title: collection.title })}</span>
-          </Link>
+        <div className="collection-back-row">
+          <ButtonLink
+            to={deckPath}
+            variant="ghost"
+            size="sm"
+            leadingIcon="arrow-left"
+            className="collection-back-link"
+          >
+            {t("collections:actions.back_to_deck", { title: collection.title })}
+          </ButtonLink>
         </div>
-        <div className="collections-empty">
-          <h1>{t("common:err.auth.forbidden")}</h1>
-          <Link className="btn btn-secondary" to={`/decks/${encodeURIComponent(collection.id)}`}>
-            {t("collections:actions.done")}
-          </Link>
-        </div>
+        <EmptyState
+          title={t("common:err.auth.forbidden")}
+          action={
+            <ButtonLink to={deckPath} variant="secondary">
+              {t("collections:actions.done")}
+            </ButtonLink>
+          }
+        />
       </section>
     );
   }
@@ -366,16 +360,23 @@ function CollectionEditWorkbench({
     [t],
   );
 
+  const deckPath = `/decks/${encodeURIComponent(collection.id)}`;
+
   return (
     <section className="collections-page" aria-labelledby={headingId}>
       <nav
         className="collection-breadcrumb"
         aria-label={t("collections:actions.back_to_deck", { title: collection.title })}
       >
-        <Link className="collection-back-link" to={`/decks/${encodeURIComponent(collection.id)}`}>
-          <Icon name="arrow-left" className="icon-sm" />
-          <span>{t("collections:actions.back_to_deck", { title: collection.title })}</span>
-        </Link>
+        <ButtonLink
+          to={deckPath}
+          variant="ghost"
+          size="sm"
+          leadingIcon="arrow-left"
+          className="collection-back-link"
+        >
+          {t("collections:actions.back_to_deck", { title: collection.title })}
+        </ButtonLink>
         {collection.ancestors.map((anc) => (
           <Fragment key={anc.id}>
             <span className="collection-breadcrumb-sep" aria-hidden="true">
@@ -391,16 +392,16 @@ function CollectionEditWorkbench({
         ))}
       </nav>
 
-      <header className="collections-head">
-        <div className="collections-head-copy">
-          <h1 id={headingId}>{collection.title}</h1>
-        </div>
-        <div className="collections-head-actions">
-          <Link className="btn btn-secondary" to={`/decks/${encodeURIComponent(collection.id)}`}>
+      <PageHeader
+        title={collection.title}
+        titleId={headingId}
+        divider={false}
+        actions={
+          <ButtonLink variant="secondary" to={deckPath}>
             {t("collections:actions.done")}
-          </Link>
-        </div>
-      </header>
+          </ButtonLink>
+        }
+      />
 
       <Tabs
         idBase={tabBaseId}
@@ -430,99 +431,99 @@ function CollectionEditWorkbench({
             </section>
 
             {childrenDraft.length > 0 && (
-              <section className="collection-section">
-                <div className="collection-section-head">
-                  <h2>{t("collections:decks_tree.heading")}</h2>
-                  <span className="collection-tabular-meta">
-                    {t("collections:counts.decks", { count: childrenDraft.length })}
-                  </span>
-                </div>
+              <>
+                <Divider variant="section" spacing="none" />
+                <section className="collection-section">
+                  <div className="collection-section-head">
+                    <h2>{t("collections:decks_tree.heading")}</h2>
+                    <span className="collection-tabular-meta">
+                      {t("collections:counts.decks", { count: childrenDraft.length })}
+                    </span>
+                  </div>
 
-                {reorderChildrenMutation.isError && (
-                  <OverlayErrorBanner
-                    error={reorderChildrenMutation.error}
-                    namespace="collections"
+                  {reorderChildrenMutation.isError && (
+                    <ApiErrorBanner error={reorderChildrenMutation.error} namespace="collections" />
+                  )}
+
+                  <SortableList
+                    items={childrenDraft}
+                    getItemId={(c) => c.id}
+                    disabled={reorderChildrenMutation.isPending}
+                    ariaLabel={t("collections:decks_tree.reorder_label")}
+                    announcements={childAnnouncements}
+                    onReorder={(_activeId, _overId, oldIndex, newIndex) => {
+                      const childIds = childrenDraft.map((c) => c.id);
+                      commitChildOrder(reorderIdsByIndex(childIds, oldIndex, newIndex));
+                    }}
+                    renderItem={(child, ctx) => {
+                      const childIds = childrenDraft.map((c) => c.id);
+                      const countText =
+                        child.childCount > 0
+                          ? `${t("collections:counts.decks", { count: child.childCount })} · ${t("collections:counts.items", { count: child.totalItemCount })}`
+                          : t("collections:counts.items", { count: child.itemCount });
+
+                      return (
+                        <div className="collection-sortable-row">
+                          <EntryRow
+                            className="collection-child-row"
+                            leadingSlot={
+                              <ReorderControls
+                                showDragHandle
+                                index={ctx.index}
+                                total={childrenDraft.length}
+                                itemLabel={child.title}
+                                dragHandleRef={ctx.dragHandleRef}
+                                dragHandleAttributes={ctx.dragHandleAttributes}
+                                dragHandleListeners={ctx.dragHandleListeners}
+                                disabled={reorderChildrenMutation.isPending}
+                                onMoveUp={() =>
+                                  commitChildOrder(moveIdByOffset(childIds, child.id, -1))
+                                }
+                                onMoveDown={() =>
+                                  commitChildOrder(moveIdByOffset(childIds, child.id, 1))
+                                }
+                              />
+                            }
+                            emblem={
+                              <span className="entry-row-deck-frame">
+                                <Icon name="book-wahon" className="icon-md" />
+                              </span>
+                            }
+                            title={child.title}
+                            subtitle={child.description.trim() || undefined}
+                            summary={countText}
+                            trailingSlot={
+                              <div className="collection-row-actions">
+                                <ButtonLink
+                                  variant="secondary"
+                                  leadingIcon="pencil"
+                                  to={`/decks/${encodeURIComponent(child.id)}/edit`}
+                                >
+                                  <span className="collection-action-label-sm">
+                                    {t("collections:actions.edit")}
+                                  </span>
+                                </ButtonLink>
+                                <IconButton
+                                  variant="danger-ghost"
+                                  icon="trash"
+                                  aria-label={`${t("collections:actions.delete")} ${child.title}`}
+                                  onClick={() => {
+                                    deleteChildMutation.reset();
+                                    setChildToDelete(child);
+                                  }}
+                                />
+                              </div>
+                            }
+                          />
+                        </div>
+                      );
+                    }}
                   />
-                )}
-
-                <SortableList
-                  items={childrenDraft}
-                  getItemId={(c) => c.id}
-                  disabled={reorderChildrenMutation.isPending}
-                  ariaLabel={t("collections:decks_tree.reorder_label")}
-                  announcements={childAnnouncements}
-                  onReorder={(_activeId, _overId, oldIndex, newIndex) => {
-                    const childIds = childrenDraft.map((c) => c.id);
-                    commitChildOrder(reorderIdsByIndex(childIds, oldIndex, newIndex));
-                  }}
-                  renderItem={(child, ctx) => {
-                    const childIds = childrenDraft.map((c) => c.id);
-                    const countText =
-                      child.childCount > 0
-                        ? `${t("collections:counts.decks", { count: child.childCount })} · ${t("collections:counts.items", { count: child.totalItemCount })}`
-                        : t("collections:counts.items", { count: child.itemCount });
-
-                    return (
-                      <div className="collection-sortable-row">
-                        <EntryRow
-                          className="collection-child-row"
-                          leadingSlot={
-                            <ReorderControls
-                              showDragHandle
-                              index={ctx.index}
-                              total={childrenDraft.length}
-                              itemLabel={child.title}
-                              dragHandleRef={ctx.dragHandleRef}
-                              dragHandleAttributes={ctx.dragHandleAttributes}
-                              dragHandleListeners={ctx.dragHandleListeners}
-                              disabled={reorderChildrenMutation.isPending}
-                              onMoveUp={() =>
-                                commitChildOrder(moveIdByOffset(childIds, child.id, -1))
-                              }
-                              onMoveDown={() =>
-                                commitChildOrder(moveIdByOffset(childIds, child.id, 1))
-                              }
-                            />
-                          }
-                          emblem={
-                            <span className="entry-row-deck-frame">
-                              <Icon name="book-wahon" className="icon-md" />
-                            </span>
-                          }
-                          title={child.title}
-                          subtitle={child.description.trim() || undefined}
-                          summary={countText}
-                          trailingSlot={
-                            <div className="collection-row-actions">
-                              <Link
-                                className="btn btn-secondary"
-                                to={`/decks/${encodeURIComponent(child.id)}/edit`}
-                              >
-                                <Icon name="pencil" className="icon-sm" />
-                                <span className="collection-action-label-sm">
-                                  {t("collections:actions.edit")}
-                                </span>
-                              </Link>
-                              <button
-                                type="button"
-                                className="btn btn-danger-ghost collection-icon-remove-btn"
-                                aria-label={`${t("collections:actions.delete")} ${child.title}`}
-                                onClick={() => {
-                                  deleteChildMutation.reset();
-                                  setChildToDelete(child);
-                                }}
-                              >
-                                <Icon name="trash" className="icon-sm" />
-                              </button>
-                            </div>
-                          }
-                        />
-                      </div>
-                    );
-                  }}
-                />
-              </section>
+                </section>
+              </>
             )}
+
+            <Divider variant="section" spacing="none" />
 
             <section className="collection-section">
               <div className="collection-section-head">
@@ -533,13 +534,13 @@ function CollectionEditWorkbench({
               </div>
 
               {itemsQuery.isError && (
-                <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
+                <ApiErrorBanner error={itemsQuery.error} namespace="collections" />
               )}
               {reorderItemsMutation.isError && (
-                <OverlayErrorBanner error={reorderItemsMutation.error} namespace="collections" />
+                <ApiErrorBanner error={reorderItemsMutation.error} namespace="collections" />
               )}
               {removeItemMutation.isError && (
-                <OverlayErrorBanner error={removeItemMutation.error} namespace="collections" />
+                <ApiErrorBanner error={removeItemMutation.error} namespace="collections" />
               )}
 
               {itemsQuery.isPending ? (
@@ -547,10 +548,11 @@ function CollectionEditWorkbench({
                   {t("collections:hub.loading")}
                 </p>
               ) : itemsDraft.length === 0 ? (
-                <div className="collections-empty">
-                  <h3>{t("collections:items.empty_title")}</h3>
-                  <p className="prose">{t("collections:items.empty_body")}</p>
-                </div>
+                <EmptyState
+                  density="compact"
+                  title={t("collections:items.empty_title")}
+                  description={t("collections:items.empty_body")}
+                />
               ) : (
                 <SortableList
                   items={itemsDraft}
@@ -614,31 +616,29 @@ function CollectionEditWorkbench({
                           summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
                           trailingSlot={
                             <div className="collection-row-actions">
-                              <button
-                                type="button"
-                                className="btn btn-secondary"
+                              <Button
+                                variant="secondary"
+                                leadingIcon="sliders"
                                 aria-label={`${t("collections:actions.customize")} ${entryLabel}`}
                                 onClick={() => setOverlayItem(item)}
                               >
-                                <Icon name="sliders" className="icon-sm" />
                                 <span className="collection-action-label-sm">
                                   {t("collections:actions.customize")}
                                 </span>
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-secondary"
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                leadingIcon="arrow-right"
                                 aria-label={`${t("collections:actions.move_to_deck")} ${entryLabel}`}
                                 onClick={() => setMoveItemTarget(item)}
                               >
-                                <Icon name="arrow-right" className="icon-sm" />
                                 <span className="collection-action-label-sm">
                                   {t("collections:actions.move_to_deck")}
                                 </span>
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger-ghost collection-icon-remove-btn"
+                              </Button>
+                              <IconButton
+                                variant="danger-ghost"
+                                icon="trash"
                                 disabled={removeItemMutation.isPending}
                                 aria-label={`${t("collections:items.remove_item")} ${item.entry.displayName}`}
                                 onClick={() =>
@@ -647,9 +647,7 @@ function CollectionEditWorkbench({
                                     label: entryLabel,
                                   })
                                 }
-                              >
-                                <Icon name="trash" className="icon-sm" />
-                              </button>
+                              />
                             </div>
                           }
                         />
@@ -698,7 +696,7 @@ function CollectionEditWorkbench({
         }}
       >
         {deleteChildMutation.isError && (
-          <OverlayErrorBanner error={deleteChildMutation.error} namespace="collections" />
+          <ApiErrorBanner error={deleteChildMutation.error} namespace="collections" />
         )}
       </ConfirmDialog>
 

@@ -2,19 +2,20 @@ import "./collections.css";
 import type { CollectionMemberRole } from "@momiji/core/api";
 import { COLLECTION_MEMBER_ROLES, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import {
+  Button,
+  Divider,
   FormField,
-  Icon,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
-  UserAvatar,
+  UserIdentity,
 } from "../../ui";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { getCollectionFieldErrorText } from "./CollectionFieldError";
+import { SegmentedFieldGroup } from "./CollectionPolicyFields";
 
 export interface ShareCollectionDialogProps {
   open: boolean;
@@ -31,8 +32,7 @@ export function ShareCollectionDialog({
 }: ShareCollectionDialogProps) {
   const { t } = useTranslation(["collections", "common"]);
   const queryClient = useQueryClient();
-
-  const roleLabelId = useId();
+  const fieldError = useApiFieldError("collections");
 
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<CollectionMemberRole>("viewer");
@@ -109,8 +109,6 @@ export function ShareCollectionDialog({
     removeMemberMutation.error ??
     membersQuery.error;
 
-  const usernameError = getCollectionFieldErrorText(addMemberMutation.error, "username", t);
-
   const handleAddMember = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!username.trim()) {
@@ -132,14 +130,14 @@ export function ShareCollectionDialog({
       title={t("collections:share_dialog.title")}
       description={collectionTitle}
       footer={
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
           {t("collections:actions.done")}
-        </button>
+        </Button>
       }
     >
       <div className="collection-dialog-form">
         <form className="collection-dialog-form" onSubmit={handleAddMember}>
-          <FormField error={usernameError} disabled={busy}>
+          <FormField error={fieldError(addMemberMutation.error, "username")} disabled={busy}>
             <FormField.Label>{t("collections:share_dialog.username_label")}</FormField.Label>
             <FormField.Input
               type="text"
@@ -152,35 +150,28 @@ export function ShareCollectionDialog({
             <FormField.Error />
           </FormField>
 
-          <div className="momiji-field">
-            <span id={roleLabelId} className="field-label">
-              {t("collections:share_dialog.role_label")}
-            </span>
-            <SegmentedControl
-              mode="radio"
-              ariaLabelledBy={roleLabelId}
-              value={role}
-              options={roleOptions}
-              disabled={busy}
-              onChange={setRole}
-            />
-          </div>
+          <SegmentedFieldGroup
+            label={t("collections:share_dialog.role_label")}
+            value={role}
+            options={roleOptions}
+            disabled={busy}
+            onChange={setRole}
+          />
 
           <div>
-            <button
+            <Button
               type="submit"
-              className="btn btn-primary"
+              variant="primary"
               disabled={busy || !username.trim()}
               aria-busy={addMemberMutation.isPending || undefined}
             >
-              <Icon name="plus" className="icon-sm" />
-              <span>{t("collections:share_dialog.invite_action")}</span>
-            </button>
+              {t("collections:share_dialog.invite_action")}
+            </Button>
           </div>
         </form>
 
         {activeError && (
-          <OverlayErrorBanner
+          <ApiErrorBanner
             error={activeError}
             namespace="collections"
             highlightedFields={["username"]}
@@ -195,21 +186,19 @@ export function ShareCollectionDialog({
           <p className="field-hint">{t("collections:share_dialog.empty_members")}</p>
         ) : (
           <ul className="collection-members-list">
-            {members.map((member) => {
-              const display = member.displayName.trim() || `@${member.username}`;
-              return (
-                <li key={member.userId} className="collection-member-row">
-                  <div className="collection-member-identity">
-                    <UserAvatar
-                      username={member.username}
-                      displayName={member.displayName}
-                      size="sm"
-                    />
-                    <div className="collection-member-names">
-                      <strong>{display}</strong>
-                      <span className="collection-member-username">@{member.username}</span>
-                    </div>
-                  </div>
+            {members.map((member, index) => (
+              <Fragment key={member.userId}>
+                {index > 0 && (
+                  <li aria-hidden="true">
+                    <Divider variant="subtle" spacing="none" />
+                  </li>
+                )}
+                <li className="collection-member-row">
+                  <UserIdentity
+                    displayName={member.displayName}
+                    username={member.username}
+                    size="sm"
+                  />
                   <div className="collection-member-controls">
                     <SegmentedControl
                       size="sm"
@@ -224,9 +213,9 @@ export function ShareCollectionDialog({
                         updateMemberMutation.mutate({ userId: member.userId, role: nextRole });
                       }}
                     />
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost"
+                    <Button
+                      variant="danger-ghost"
+                      leadingIcon="trash"
                       disabled={busy}
                       aria-label={`${t("collections:share_dialog.remove_member")} ${member.username}`}
                       onClick={() => {
@@ -235,13 +224,12 @@ export function ShareCollectionDialog({
                         removeMemberMutation.mutate(member.userId);
                       }}
                     >
-                      <Icon name="trash" className="icon-sm" />
-                      <span>{t("collections:share_dialog.remove_member")}</span>
-                    </button>
+                      {t("collections:share_dialog.remove_member")}
+                    </Button>
                   </div>
                 </li>
-              );
-            })}
+              </Fragment>
+            ))}
           </ul>
         )}
       </div>

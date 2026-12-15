@@ -7,7 +7,6 @@ import { hasCapability, type MeProfile } from "@momiji/core/auth";
 import type { AddItemsOutcomeSummary } from "@momiji/core/collections";
 import { isSupportedLocale, type LocaleCode } from "@momiji/core/i18n";
 import type { TFunction } from "i18next";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 export function canPublishCollections(
@@ -19,14 +18,6 @@ export function canPublishCollections(
 export function useCollectionsLocale(): LocaleCode {
   const { i18n } = useTranslation();
   return isSupportedLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
-}
-
-export function useDocumentTitle(title: string): void {
-  useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.title = title;
-    }
-  }, [title]);
 }
 
 /** Formats a single-line reading preview for a collection entry summary + custom readings. */

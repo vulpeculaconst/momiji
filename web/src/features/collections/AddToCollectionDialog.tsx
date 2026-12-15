@@ -1,20 +1,16 @@
 import "./collections.css";
 import type { IncludeComponentsMode, OverlayEntryKind } from "@momiji/core/api";
-import {
-  COLLECTION_LIMITS,
-  collectionKeys,
-  formatAddItemsOutcome,
-  INCLUDE_COMPONENTS_MODES,
-} from "@momiji/core/collections";
+import { COLLECTION_LIMITS, collectionKeys, formatAddItemsOutcome } from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { FormField, Icon, ModalDialog, Popover, useToast } from "../../ui";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { getCollectionFieldErrorText } from "./CollectionFieldError";
+import { Button, FormField, ModalDialog, Surface, useToast } from "../../ui";
+import { CollectionTargetList } from "./CollectionTargetList";
 import { type EditableDeckNode, useEditableDeckTree } from "./deckTree";
+import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
 import { formatAddItemsToast, useCollectionsLocale } from "./shared";
 
 export interface AddToCollectionDialogProps {
@@ -23,13 +19,6 @@ export interface AddToCollectionDialogProps {
   entryId: string;
   entryKind: OverlayEntryKind;
   entryLabel: string;
-}
-
-function getDepthIndentClass(depth: number): string {
-  if (depth <= 0) {
-    return "";
-  }
-  return "collection-target-children";
 }
 
 export function AddToCollectionDialog({
@@ -43,6 +32,7 @@ export function AddToCollectionDialog({
   const locale = useCollectionsLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const fieldError = useApiFieldError("collections");
 
   const editableQuery = useEditableDeckTree(open && Boolean(entryId), entryId);
   const decks = editableQuery.nodes;
@@ -160,8 +150,6 @@ export function AddToCollectionDialog({
   };
 
   const busy = addItemsMutation.isPending || createDeckMutation.isPending;
-  const quickTitleError = getCollectionFieldErrorText(createDeckMutation.error, "title", t);
-  const noteError = getCollectionFieldErrorText(addItemsMutation.error, "note", t);
 
   return (
     <ModalDialog
@@ -181,7 +169,7 @@ export function AddToCollectionDialog({
           )}
 
           {editableQuery.isError && (
-            <OverlayErrorBanner error={editableQuery.error} namespace="collections" />
+            <ApiErrorBanner error={editableQuery.error} namespace="collections" />
           )}
 
           {!editableQuery.isPending && decks.length === 0 && !creatingDeck && (
@@ -190,22 +178,27 @@ export function AddToCollectionDialog({
 
           {!creatingDeck ? (
             <div>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
+                leadingIcon="plus"
                 disabled={busy}
                 onClick={() => {
                   createDeckMutation.reset();
                   setCreatingDeck(true);
                 }}
               >
-                <Icon name="plus" className="icon-sm" />
-                <span>{t("collections:actions.new_collection")}</span>
-              </button>
+                {t("collections:actions.new_collection")}
+              </Button>
             </div>
           ) : (
-            <div className="collection-add-child-form">
-              <FormField error={quickTitleError} disabled={busy}>
+            <Surface
+              variant="well"
+              tone="recessed"
+              padding="md"
+              radius="squircle-sm"
+              className="collection-add-child-form"
+            >
+              <FormField error={fieldError(createDeckMutation.error, "title")} disabled={busy}>
                 <FormField.Label>{t("collections:form.title_label")}</FormField.Label>
                 <FormField.Input
                   type="text"
@@ -227,24 +220,22 @@ export function AddToCollectionDialog({
                 />
                 <FormField.Error />
               </FormField>
-              <OverlayErrorBanner
+              <ApiErrorBanner
                 error={createDeckMutation.error}
                 namespace="collections"
                 highlightedFields={["title"]}
               />
               <div className="collection-save-row">
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                <Button
+                  variant="secondary"
                   disabled={busy || !newDeckTitle.trim()}
                   aria-busy={createDeckMutation.isPending || undefined}
                   onClick={handleCreateDeck}
                 >
                   {t("collections:form.create_submit")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
+                </Button>
+                <Button
+                  variant="ghost"
                   disabled={busy}
                   onClick={() => {
                     createDeckMutation.reset();
@@ -252,80 +243,30 @@ export function AddToCollectionDialog({
                   }}
                 >
                   {t("collections:actions.cancel")}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Surface>
           )}
 
           {decks.length > 0 && (
-            <div className="momiji-field">
-              <span className="field-label">{t("collections:add_dialog.select_collection")}</span>
-              <ul className="collection-dialog-target-list">
-                {decks.map((deck) => {
-                  const isSelected = selectedTargetId === deck.id;
-                  return (
-                    <li key={deck.id} className={getDepthIndentClass(deck.depth)}>
-                      <button
-                        type="button"
-                        className="collection-target-btn"
-                        aria-pressed={isSelected}
-                        onClick={() => applyDeckDefaults(deck)}
-                      >
-                        <span>
-                          {deck.title}{" "}
-                          <span className="collection-tabular-meta">
-                            ({t("collections:counts.items", { count: deck.itemCount })})
-                          </span>
-                        </span>
-                        {deck.containsEntry && deck.depth === 0 && (
-                          <span className="badge">
-                            {t("collections:items.already_in_collection")}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+            <CollectionTargetList
+              targets={decks}
+              selectedId={selectedTargetId}
+              onSelect={applyDeckDefaults}
+              label={t("collections:add_dialog.select_collection")}
+              showContainsBadge
+              disabled={busy}
+            />
           )}
 
           {entryKind === "kanji" && (
             <div className="collection-inline-actions">
-              <Popover align="start">
-                <Popover.Trigger className="btn btn-secondary" disabled={busy}>
-                  <span>
-                    {t("collections:quick_add.components_chip", {
-                      mode: t(`collections:add_dialog.include_${includeComponents}`),
-                    })}
-                  </span>
-                  <Icon name="chevron-down" className="icon-sm" />
-                </Popover.Trigger>
-                <Popover.Content
-                  className="collection-components-popover"
-                  ariaLabel={t("collections:add_dialog.include_components_label")}
-                >
-                  {({ close }) => (
-                    <div>
-                      {INCLUDE_COMPONENTS_MODES.map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          aria-pressed={includeComponents === mode}
-                          className="collection-components-option"
-                          onClick={() => {
-                            setIncludeComponents(mode);
-                            close();
-                          }}
-                        >
-                          <span>{t(`collections:add_dialog.include_${mode}`)}</span>
-                          {includeComponents === mode && <Icon name="check" className="icon-sm" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </Popover.Content>
-              </Popover>
+              <IncludeComponentsPicker
+                align="start"
+                value={includeComponents}
+                onChange={setIncludeComponents}
+                disabled={busy}
+              />
             </div>
           )}
 
@@ -341,7 +282,7 @@ export function AddToCollectionDialog({
             </label>
           )}
 
-          <FormField error={noteError} disabled={busy}>
+          <FormField error={fieldError(addItemsMutation.error, "note")} disabled={busy}>
             <FormField.Label>{t("collections:add_dialog.note_label")}</FormField.Label>
             <FormField.Input
               type="text"
@@ -355,7 +296,7 @@ export function AddToCollectionDialog({
           </FormField>
 
           {addItemsMutation.isError && (
-            <OverlayErrorBanner
+            <ApiErrorBanner
               error={addItemsMutation.error}
               namespace="collections"
               highlightedFields={["note"]}
@@ -364,17 +305,17 @@ export function AddToCollectionDialog({
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             {t("collections:actions.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={busy || !selectedTargetId}
             aria-busy={addItemsMutation.isPending || undefined}
           >
             {t("collections:actions.add")}
-          </button>
+          </Button>
         </ModalDialog.Footer>
       </form>
     </ModalDialog>

@@ -1,37 +1,44 @@
 import "./collections.css";
-import { ApiError, type OverlayEntryKind } from "@momiji/core/api";
+import type { OverlayEntryKind } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   BookmarkShubunBadge,
-  ConfirmDialog,
+  Button,
+  ButtonLink,
+  Divider,
+  EmptyState,
   EntryRow,
   FormattedTime,
   FormField,
   Icon,
+  ListPagination,
+  PageHeader,
   Popover,
   SegmentedControl,
   type SegmentedControlOption,
-  UserAvatar,
+  UserIdentity,
   useToast,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { useOverlayBadgesLookup } from "../overlays";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
+import { CollectionNotFoundState } from "./CollectionNotFoundState";
+import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
 import {
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
   getEntryLexiconPath,
   useCollectionsLocale,
-  useDocumentTitle,
 } from "./shared";
 
 const VIEW_ITEMS_PAGE_SIZE = 50;
@@ -43,7 +50,6 @@ export function CollectionViewPage() {
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const toast = useToast();
 
   const headingId = useId();
@@ -52,7 +58,6 @@ export function CollectionViewPage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const search = useDebouncedSearch(
     debouncedQuery,
@@ -146,26 +151,7 @@ export function CollectionViewPage() {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: () => apiClient.collections.remove(collectionId ?? ""),
-    onSuccess: async () => {
-      const parentId = collection?.parentId;
-      setDeleteOpen(false);
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-      if (collection?.title) {
-        toast.show(
-          t("collections:delete_dialog.deleted_toast", { title: collection.title }),
-          "success",
-        );
-      }
-      if (parentId) {
-        await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(parentId) });
-        void navigate(`/decks/${encodeURIComponent(parentId)}`, { replace: true });
-      } else {
-        void navigate("/decks", { replace: true });
-      }
-    },
-  });
+  const deleteDialog = useDeleteCollection(collection);
 
   if (detailQuery.isPending) {
     return (
@@ -178,225 +164,182 @@ export function CollectionViewPage() {
   }
 
   if (detailQuery.isError) {
-    const isNotFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404;
-    return (
-      <section className="collections-page">
-        <div className="collection-breadcrumb">
-          <Link className="collection-back-link" to="/decks">
-            <Icon name="arrow-left" className="icon-sm" />
-            <span>{t("collections:actions.back_to_collections")}</span>
-          </Link>
-        </div>
-        {isNotFound ? (
-          <div className="collections-empty">
-            <h1>{t("collections:err.collection.not_found")}</h1>
-            <Link className="btn btn-secondary" to="/decks">
-              {t("collections:actions.back_to_collections")}
-            </Link>
-          </div>
-        ) : (
-          <OverlayErrorBanner error={detailQuery.error} namespace="collections" />
-        )}
-      </section>
-    );
+    return <CollectionNotFoundState error={detailQuery.error} />;
   }
 
   if (!collection) {
     return null;
   }
 
-  const ownerName = collection.owner.displayName.trim() || `@${collection.owner.username}`;
   const hasChildren = collection.children.length > 0;
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
-  const deleteBody =
-    hasChildren || collection.depth > 0
-      ? t("collections:delete_dialog.body_nested", { title: collection.title })
-      : t("collections:delete_dialog.body_deck", { title: collection.title });
   const personalOverlaysAllowed = collection.effectiveSettings.learnerOverlayPolicy.allowOverlays;
   const showOverflowMenu =
     collection.permissions.canClone || collection.permissions.canDelete || isAuthenticated;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
-      <nav
-        className="collection-breadcrumb"
-        aria-label={t("collections:actions.back_to_collections")}
-      >
-        <Link className="collection-breadcrumb-link" to="/decks">
-          {t("collections:hub.title")}
-        </Link>
-        {collection.ancestors.map((ancestor) => (
-          <Fragment key={ancestor.id}>
-            <span className="collection-breadcrumb-sep" aria-hidden="true">
-              /
-            </span>
-            <Link
-              className="collection-breadcrumb-link"
-              to={`/decks/${encodeURIComponent(ancestor.id)}`}
-            >
-              {ancestor.title}
-            </Link>
-          </Fragment>
-        ))}
-        <span className="collection-breadcrumb-sep" aria-hidden="true">
-          /
-        </span>
-        <span className="collection-breadcrumb-current" aria-current="page">
-          {collection.title}
-        </span>
-      </nav>
-
-      <header className="collections-head">
-        <div className="collections-head-copy">
-          <div className="collection-card-badges">
-            <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
-            {collection.isSubscribed && (
-              <span className="chip">
-                <Icon name="bookmark-shiori" className="icon-sm" />
-                <span>{t("collections:actions.subscribed")}</span>
+      {collection.ancestors.length > 0 && (
+        <nav
+          className="collection-breadcrumb"
+          aria-label={t("collections:actions.back_to_collections")}
+        >
+          <Link className="collection-breadcrumb-link" to="/decks">
+            {t("collections:hub.title")}
+          </Link>
+          {collection.ancestors.map((ancestor) => (
+            <Fragment key={ancestor.id}>
+              <span className="collection-breadcrumb-sep" aria-hidden="true">
+                /
               </span>
+              <Link
+                className="collection-breadcrumb-link"
+                to={`/decks/${encodeURIComponent(ancestor.id)}`}
+              >
+                {ancestor.title}
+              </Link>
+            </Fragment>
+          ))}
+          <span className="collection-breadcrumb-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="collection-breadcrumb-current" aria-current="page">
+            {collection.title}
+          </span>
+        </nav>
+      )}
+
+      <PageHeader
+        backLink={
+          collection.ancestors.length === 0
+            ? { to: "/decks", label: t("collections:actions.back_to_collections") }
+            : undefined
+        }
+        title={collection.title}
+        titleId={headingId}
+        lead={collection.description.trim() || undefined}
+        divider
+        actions={
+          <div className="collections-head-actions">
+            {collection.permissions.canEdit && (
+              <ButtonLink
+                variant="primary"
+                leadingIcon="pencil"
+                to={`/decks/${encodeURIComponent(collection.id)}/edit`}
+              >
+                {t("collections:actions.edit")}
+              </ButtonLink>
             )}
-          </div>
-          <h1 id={headingId}>{collection.title}</h1>
-          {collection.description.trim() && (
-            <p className="hero-lead prose">{collection.description}</p>
-          )}
-          <div className="collection-card-meta">
-            <span className="collection-owner-inline">
-              <UserAvatar
-                username={collection.owner.username}
-                displayName={collection.owner.displayName}
-                size="xs"
-              />
-              <span>{ownerName}</span>
-            </span>
-
-            <span className="collection-tabular-meta">
-              {collection.childCount > 0
-                ? `${t("collections:counts.decks", { count: collection.childCount })} · ${t("collections:counts.items", { count: collection.totalItemCount })}`
-                : t("collections:counts.items", { count: collection.itemCount })}
-            </span>
-
-            <FormattedTime
-              value={collection.updatedAt}
-              mode="auto"
-              className="collection-tabular-meta"
-            />
-          </div>
-        </div>
-
-        <div className="collections-head-actions">
-          {collection.permissions.canEdit && (
-            <Link
-              className="btn btn-primary"
-              to={`/decks/${encodeURIComponent(collection.id)}/edit`}
-            >
-              <Icon name="pencil" className="icon-sm" />
-              <span>{t("collections:actions.edit")}</span>
-            </Link>
-          )}
-          {collection.permissions.canManageMembers && (
-            <button type="button" className="btn btn-secondary" onClick={() => setShareOpen(true)}>
-              <Icon name="users" className="icon-sm" />
-              <span>{t("collections:actions.share")}</span>
-            </button>
-          )}
-          {collection.permissions.canSubscribe && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              aria-pressed={collection.isSubscribed}
-              disabled={subscribeMutation.isPending}
-              onClick={() => subscribeMutation.mutate(!collection.isSubscribed)}
-            >
-              <span>
+            {collection.permissions.canManageMembers && (
+              <Button variant="secondary" leadingIcon="users" onClick={() => setShareOpen(true)}>
+                {t("collections:actions.share")}
+              </Button>
+            )}
+            {collection.permissions.canSubscribe && (
+              <Button
+                variant="secondary"
+                leadingIcon={collection.isSubscribed ? "check" : "plus"}
+                aria-pressed={collection.isSubscribed}
+                disabled={subscribeMutation.isPending}
+                onClick={() => subscribeMutation.mutate(!collection.isSubscribed)}
+              >
                 {collection.isSubscribed
                   ? t("collections:actions.subscribed")
                   : t("collections:actions.subscribe")}
-              </span>
-            </button>
-          )}
-          {showOverflowMenu && (
-            <Popover align="end">
-              <Popover.Trigger
-                className="btn btn-secondary collection-overflow-btn"
-                aria-label={t("collections:actions.more_actions")}
-              >
-                <Icon name="more-horizontal" className="icon-sm" />
-              </Popover.Trigger>
-              <Popover.Content
-                className="collection-overflow-popover"
-                ariaLabel={t("collections:actions.more_actions")}
-              >
-                {({ close }) => (
-                  <>
-                    {isAuthenticated &&
-                      (personalOverlaysAllowed ? (
-                        <label className="check-row collection-overflow-toggle">
-                          <input
-                            type="checkbox"
-                            checked={collection.applyPersonalOverlays}
-                            disabled={preferencesMutation.isPending}
-                            onChange={(event) => {
-                              preferencesMutation.mutate(event.target.checked);
-                            }}
-                          />
-                          <span>{t("collections:settings.apply_personal_overlays_label")}</span>
-                        </label>
-                      ) : (
-                        <p className="collection-overflow-notice">
-                          <Icon name="lock" className="icon-sm" />
-                          <span>{t("collections:settings.personal_overlays_disabled_notice")}</span>
-                        </p>
-                      ))}
+              </Button>
+            )}
+            {showOverflowMenu && (
+              <Popover align="end">
+                <Popover.Trigger
+                  className="btn btn-secondary btn-icon"
+                  aria-label={t("collections:actions.more_actions")}
+                >
+                  <Icon name="more-horizontal" className="icon-sm" />
+                </Popover.Trigger>
+                <Popover.Content ariaLabel={t("collections:actions.more_actions")}>
+                  {isAuthenticated &&
+                    (personalOverlaysAllowed ? (
+                      <label className="check-row collection-overflow-toggle">
+                        <input
+                          type="checkbox"
+                          checked={collection.applyPersonalOverlays}
+                          disabled={preferencesMutation.isPending}
+                          onChange={(event) => {
+                            preferencesMutation.mutate(event.target.checked);
+                          }}
+                        />
+                        <span>{t("collections:settings.apply_personal_overlays_label")}</span>
+                      </label>
+                    ) : (
+                      <p className="collection-overflow-notice">
+                        <Icon name="lock" className="icon-sm" />
+                        <span>{t("collections:settings.personal_overlays_disabled_notice")}</span>
+                      </p>
+                    ))}
 
-                    {isAuthenticated &&
-                      (collection.permissions.canClone || collection.permissions.canDelete) && (
-                        <div className="collection-overflow-divider" />
-                      )}
-
-                    {collection.permissions.canClone && (
-                      <button
-                        type="button"
-                        className="collection-overflow-item"
-                        onClick={() => {
-                          close();
-                          setCloneOpen(true);
-                        }}
-                      >
-                        <Icon name="copy" className="icon-sm" />
-                        <span>{t("collections:actions.clone")}</span>
-                      </button>
+                  {isAuthenticated &&
+                    (collection.permissions.canClone || collection.permissions.canDelete) && (
+                      <Popover.Divider />
                     )}
 
-                    {collection.permissions.canDelete && (
-                      <button
-                        type="button"
-                        className="collection-overflow-item collection-overflow-danger"
-                        onClick={() => {
-                          close();
-                          deleteMutation.reset();
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Icon name="trash" className="icon-sm" />
-                        <span>{t("collections:actions.delete")}</span>
-                      </button>
-                    )}
-                  </>
-                )}
-              </Popover.Content>
-            </Popover>
+                  {collection.permissions.canClone && (
+                    <Popover.MenuItem icon="copy" onClick={() => setCloneOpen(true)}>
+                      {t("collections:actions.clone")}
+                    </Popover.MenuItem>
+                  )}
+
+                  {collection.permissions.canDelete && (
+                    <Popover.MenuItem
+                      variant="danger"
+                      icon="trash"
+                      onClick={deleteDialog.openConfirm}
+                    >
+                      {t("collections:actions.delete")}
+                    </Popover.MenuItem>
+                  )}
+                </Popover.Content>
+              </Popover>
+            )}
+          </div>
+        }
+      />
+
+      <div className="collection-card-meta">
+        <span className="collection-card-badges">
+          <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
+          {collection.isSubscribed && (
+            <span className="chip">
+              <Icon name="bookmark-shiori" className="icon-sm" />
+              <span>{t("collections:actions.subscribed")}</span>
+            </span>
           )}
-        </div>
-      </header>
+        </span>
+
+        <UserIdentity
+          displayName={collection.owner.displayName}
+          username={collection.owner.username}
+          size="xs"
+        />
+
+        <span className="collection-tabular-meta">
+          {collection.childCount > 0
+            ? `${t("collections:counts.decks", { count: collection.childCount })} · ${t("collections:counts.items", { count: collection.totalItemCount })}`
+            : t("collections:counts.items", { count: collection.itemCount })}
+        </span>
+
+        <FormattedTime
+          value={collection.updatedAt}
+          mode="auto"
+          className="collection-tabular-meta"
+        />
+      </div>
 
       {subscribeMutation.isError && (
-        <OverlayErrorBanner error={subscribeMutation.error} namespace="collections" />
+        <ApiErrorBanner error={subscribeMutation.error} namespace="collections" />
       )}
       {preferencesMutation.isError && (
-        <OverlayErrorBanner error={preferencesMutation.error} namespace="collections" />
+        <ApiErrorBanner error={preferencesMutation.error} namespace="collections" />
       )}
 
       {hasChildren && (
@@ -434,6 +377,8 @@ export function CollectionViewPage() {
           </ul>
         </section>
       )}
+
+      {hasChildren && showEntriesSection && <Divider variant="section" spacing="none" />}
 
       {showEntriesSection && (
         <section className="collection-section">
@@ -477,7 +422,7 @@ export function CollectionViewPage() {
           )}
 
           {itemsQuery.isError && (
-            <OverlayErrorBanner error={itemsQuery.error} namespace="collections" />
+            <ApiErrorBanner error={itemsQuery.error} namespace="collections" />
           )}
 
           {itemsQuery.isPending ? (
@@ -485,10 +430,11 @@ export function CollectionViewPage() {
               {t("collections:hub.loading")}
             </p>
           ) : items.length === 0 ? (
-            <div className="collections-empty">
-              <h3>{t("collections:items.empty_title")}</h3>
-              <p className="prose">{t("collections:items.empty_body")}</p>
-            </div>
+            <EmptyState
+              density="compact"
+              title={t("collections:items.empty_title")}
+              description={t("collections:items.empty_body")}
+            />
           ) : (
             <ul className="collection-entry-list">
               {items.map((item) => {
@@ -541,52 +487,48 @@ export function CollectionViewPage() {
             </ul>
           )}
 
-          {itemsQuery.hasNextPage && (
-            <div className="bookmarks-pagination">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={itemsQuery.isFetchingNextPage}
-                onClick={() => void itemsQuery.fetchNextPage()}
-              >
-                {t("collections:hub.load_more")}
-              </button>
-            </div>
+          {items.length > 0 && (
+            <ListPagination
+              summary={t("collections:hub.showing", { shown: items.length, total: itemTotal })}
+              hasMore={itemsQuery.hasNextPage}
+              isLoading={itemsQuery.isFetchingNextPage}
+              onLoadMore={() => void itemsQuery.fetchNextPage()}
+              loadMoreLabel={t("collections:hub.load_more")}
+            />
           )}
         </section>
       )}
 
       {(collection.prevSibling || collection.nextSibling) && (
-        <nav className="collection-unit-nav" aria-label={t("collections:decks_tree.heading")}>
-          {collection.prevSibling ? (
-            <Link
-              className="btn btn-secondary"
-              to={`/decks/${encodeURIComponent(collection.prevSibling.id)}`}
-            >
-              <Icon name="arrow-left" className="icon-sm" />
-              <span>
+        <>
+          <Divider variant="section" spacing="none" />
+          <nav className="collection-unit-nav" aria-label={t("collections:decks_tree.heading")}>
+            {collection.prevSibling ? (
+              <ButtonLink
+                variant="secondary"
+                leadingIcon="arrow-left"
+                to={`/decks/${encodeURIComponent(collection.prevSibling.id)}`}
+              >
                 {t("collections:decks_tree.prev_sibling", {
                   title: collection.prevSibling.title,
                 })}
-              </span>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {collection.nextSibling && (
-            <Link
-              className="btn btn-secondary"
-              to={`/decks/${encodeURIComponent(collection.nextSibling.id)}`}
-            >
-              <span>
+              </ButtonLink>
+            ) : (
+              <span />
+            )}
+            {collection.nextSibling && (
+              <ButtonLink
+                variant="secondary"
+                trailingIcon="arrow-right"
+                to={`/decks/${encodeURIComponent(collection.nextSibling.id)}`}
+              >
                 {t("collections:decks_tree.next_sibling", {
                   title: collection.nextSibling.title,
                 })}
-              </span>
-              <Icon name="arrow-right" className="icon-sm" />
-            </Link>
-          )}
-        </nav>
+              </ButtonLink>
+            )}
+          </nav>
+        </>
       )}
 
       <ShareCollectionDialog
@@ -604,24 +546,15 @@ export function CollectionViewPage() {
         initialDescription={collection.description}
       />
 
-      <ConfirmDialog
-        open={deleteOpen}
-        title={t("collections:delete_dialog.title")}
-        description={deleteBody}
-        confirmLabel={t("collections:delete_dialog.confirm")}
-        cancelLabel={t("collections:actions.cancel")}
-        variant="danger"
-        busy={deleteMutation.isPending}
-        onConfirm={() => deleteMutation.mutate()}
-        onCancel={() => {
-          deleteMutation.reset();
-          setDeleteOpen(false);
-        }}
-      >
-        {deleteMutation.isError && (
-          <OverlayErrorBanner error={deleteMutation.error} namespace="collections" />
-        )}
-      </ConfirmDialog>
+      <DeleteCollectionConfirm
+        open={deleteDialog.open}
+        collectionTitle={collection.title}
+        isNested={hasChildren || collection.depth > 0}
+        isPending={deleteDialog.isPending}
+        error={deleteDialog.error}
+        onConfirm={deleteDialog.confirmDelete}
+        onCancel={deleteDialog.closeConfirm}
+      />
     </section>
   );
 }

@@ -1,20 +1,21 @@
 import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
-import { COLLECTION_LIMITS, collectionKeys } from "@momiji/core/collections";
+import { collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { FormField, ModalDialog, useToast } from "../../ui";
+import { Button, ModalDialog, useToast } from "../../ui";
 import {
   createEmptyOverlayValue,
   EntryOverlayEditor,
   type EntryOverlayValue,
   editorValueToPutCollectionOverlay,
-  OverlayErrorBanner,
   overlayDtoToEditorValue,
 } from "../overlays";
 import type { EntryOverlayEditorHandle } from "../overlays/EntryOverlayEditor";
-import { getCollectionFieldErrorText } from "./CollectionFieldError";
+import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionTargetList } from "./CollectionTargetList";
 import { useEditableDeckTree } from "./deckTree";
 import type { useCollectionsLocale } from "./shared";
 
@@ -62,9 +63,6 @@ export function CreateChildDeckDialog({
     }
   }, [open, resetMutation]);
 
-  const titleError = getCollectionFieldErrorText(createChildMutation.error, "title", t);
-  const descError = getCollectionFieldErrorText(createChildMutation.error, "description", t);
-
   return (
     <ModalDialog
       open={open}
@@ -82,35 +80,17 @@ export function CreateChildDeckDialog({
         }}
       >
         <ModalDialog.Body className="collection-dialog-form">
-          <FormField error={titleError} disabled={createChildMutation.isPending}>
-            <FormField.Label>{t("collections:form.title_label")}</FormField.Label>
-            <FormField.Input
-              type="text"
-              maxLength={COLLECTION_LIMITS.maxTitle}
-              placeholder={t("collections:form.title_placeholder")}
-              required
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onClear={() => setTitle("")}
-            />
-            <FormField.Error />
-          </FormField>
-
-          <FormField error={descError} disabled={createChildMutation.isPending}>
-            <FormField.Label>{t("collections:form.description_label")}</FormField.Label>
-            <FormField.Textarea
-              className="collection-textarea"
-              maxLength={COLLECTION_LIMITS.maxDescription}
-              placeholder={t("collections:form.description_placeholder")}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              onClear={() => setDescription("")}
-            />
-            <FormField.Error />
-          </FormField>
+          <CollectionMetaFields
+            title={title}
+            onTitleChange={setTitle}
+            description={description}
+            onDescriptionChange={setDescription}
+            error={createChildMutation.error}
+            disabled={createChildMutation.isPending}
+          />
 
           {createChildMutation.isError && (
-            <OverlayErrorBanner
+            <ApiErrorBanner
               error={createChildMutation.error}
               namespace="collections"
               highlightedFields={["title", "description"]}
@@ -119,22 +99,17 @@ export function CreateChildDeckDialog({
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={createChildMutation.isPending}
-            onClick={onClose}
-          >
+          <Button variant="ghost" disabled={createChildMutation.isPending} onClick={onClose}>
             {t("collections:actions.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={createChildMutation.isPending || !title.trim()}
             aria-busy={createChildMutation.isPending || undefined}
           >
             {t("collections:form.create_submit")}
-          </button>
+          </Button>
         </ModalDialog.Footer>
       </form>
     </ModalDialog>
@@ -240,7 +215,7 @@ export function CollectionItemOverlayModal({
               {t("collections:hub.loading")}
             </p>
           ) : effectiveQuery.isError ? (
-            <OverlayErrorBanner error={effectiveQuery.error} namespace="collections" />
+            <ApiErrorBanner error={effectiveQuery.error} namespace="collections" />
           ) : (
             item && (
               <EntryOverlayEditor
@@ -263,17 +238,12 @@ export function CollectionItemOverlayModal({
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={saveOverlayMutation.isPending}
-            onClick={onClose}
-          >
+          <Button variant="ghost" disabled={saveOverlayMutation.isPending} onClick={onClose}>
             {t("overlays:editor.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={
               saveOverlayMutation.isPending ||
               effectiveQuery.isPending ||
@@ -283,7 +253,7 @@ export function CollectionItemOverlayModal({
             aria-busy={saveOverlayMutation.isPending || undefined}
           >
             {t("overlays:editor.save")}
-          </button>
+          </Button>
         </ModalDialog.Footer>
       </form>
     </ModalDialog>
@@ -383,53 +353,32 @@ export function MoveItemDialog({
           ) : targets.length === 0 ? (
             <p className="prose">{t("collections:items.move_empty")}</p>
           ) : (
-            <div className="momiji-field">
-              <span className="field-label">{t("collections:items.move_select_label")}</span>
-              <ul className="collection-dialog-target-list">
-                {targets.map((deck) => (
-                  <li
-                    key={deck.id}
-                    className={deck.depth > 0 ? "collection-target-children" : undefined}
-                  >
-                    <button
-                      type="button"
-                      className="collection-target-btn"
-                      aria-pressed={targetId === deck.id}
-                      onClick={() => setTargetId(deck.id)}
-                    >
-                      <span>{deck.title}</span>
-                      <span className="collection-tabular-meta">
-                        {t("collections:counts.items", { count: deck.itemCount })}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <CollectionTargetList
+              targets={targets}
+              selectedId={targetId}
+              onSelect={(deck) => setTargetId(deck.id)}
+              label={t("collections:items.move_select_label")}
+              disabled={moveMutation.isPending}
+            />
           )}
 
           {moveMutation.isError && (
-            <OverlayErrorBanner error={moveMutation.error} namespace="collections" />
+            <ApiErrorBanner error={moveMutation.error} namespace="collections" />
           )}
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={moveMutation.isPending}
-            onClick={onClose}
-          >
+          <Button variant="ghost" disabled={moveMutation.isPending} onClick={onClose}>
             {t("collections:actions.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={moveMutation.isPending || !targetId}
             aria-busy={moveMutation.isPending || undefined}
           >
             {t("collections:actions.move")}
-          </button>
+          </Button>
         </ModalDialog.Footer>
       </form>
     </ModalDialog>

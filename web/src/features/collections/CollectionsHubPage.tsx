@@ -1,12 +1,10 @@
 import "./collections.css";
 import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
 import {
-  COLLECTION_LIMITS,
   type CollectionFilterState,
   type CollectionScope,
   collectionKeys,
   countActiveCollectionFilters,
-  INCLUDE_COMPONENTS_MODES,
   parseCollectionFilters,
   serializeCollectionFilters,
   toCollectionListParams,
@@ -27,31 +25,32 @@ import CollectionPublishedEmptySvg from "../../icons/collection-published-empty.
 import CollectionSharedEmptySvg from "../../icons/collection-shared-empty.svg?react";
 import CollectionSubscribedEmptySvg from "../../icons/collection-subscribed-empty.svg?react";
 import CollectionWahonEmptySvg from "../../icons/collection-wahon-empty.svg?react";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
-  FallenLeavesIllustration,
+  Button,
+  Divider,
+  EmptyState,
   FormattedTime,
   FormField,
   getTabId,
   Icon,
   type IconName,
+  ListPagination,
   ModalDialog,
-  SegmentedControl,
-  type SegmentedControlOption,
+  PageHeader,
+  Surface,
   type TabItem,
   Tabs,
-  UserAvatar,
+  UserIdentity,
   useToast,
 } from "../../ui";
 import { useAuth } from "../auth";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import {
-  CollectionFieldError,
-  getCollectionFieldErrorText,
-  hasCollectionFieldError,
-} from "./CollectionFieldError";
-import { canPublishCollections, useDocumentTitle } from "./shared";
+import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionPolicyFields } from "./CollectionPolicyFields";
+import { canPublishCollections } from "./shared";
 
 const COLLECTIONS_PAGE_SIZE = 24;
 const HUB_TABS: readonly CollectionScope[] = [
@@ -91,9 +90,6 @@ export function CollectionsHubPage() {
   const headingId = useId();
   const tabBaseId = useId();
   const tabPanelId = useId();
-  const createVisLabelId = useId();
-  const createVisErrId = useId();
-  const createCompLabelId = useId();
 
   useDocumentTitle(t("collections:meta.hub_title"));
 
@@ -190,27 +186,6 @@ export function CollectionsHubPage() {
     },
   });
 
-  const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(
-    () => [
-      { value: "private", label: t("collections:visibility.private") },
-      { value: "published", label: t("collections:visibility.published") },
-    ],
-    [t],
-  );
-
-  const includeCompOptions = useMemo<readonly SegmentedControlOption<IncludeComponentsMode>[]>(
-    () =>
-      INCLUDE_COMPONENTS_MODES.map((mode) => ({
-        value: mode,
-        label: t(`collections:add_dialog.include_${mode}`),
-      })),
-    [t],
-  );
-
-  const titleError = getCollectionFieldErrorText(createMutation.error, "title", t);
-  const descError = getCollectionFieldErrorText(createMutation.error, "description", t);
-  const hasCreateVisErr = hasCollectionFieldError(createMutation.error, "visibility");
-
   const handleOpenCreate = () => {
     createMutation.reset();
     setNewTitle("");
@@ -262,20 +237,30 @@ export function CollectionsHubPage() {
   const emptyArt = EMPTY_ART_BY_SCOPE[activeScope];
   const EmptyArtSvg = emptyArt.Component;
 
+  const emptyAction =
+    activeFilterCount > 0 ? (
+      <Button variant="secondary" onClick={clearFilters}>
+        {t("collections:hub.empty.clear_filters")}
+      </Button>
+    ) : activeScope === "mine" ? (
+      <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+        {t("collections:hub.new_collection")}
+      </Button>
+    ) : undefined;
+
   return (
     <section className="collections-page" aria-labelledby={headingId}>
-      <header className="collections-head">
-        <div className="collections-head-copy">
-          <h1 id={headingId}>{t("collections:hub.title")}</h1>
-          <p className="hero-lead prose">{t("collections:hub.lead")}</p>
-        </div>
-        <div className="collections-head-actions">
-          <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
-            <Icon name="plus" className="icon-sm" />
-            <span>{t("collections:hub.new_collection")}</span>
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        title={t("collections:hub.title")}
+        titleId={headingId}
+        lead={t("collections:hub.lead")}
+        divider={false}
+        actions={
+          <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+            {t("collections:hub.new_collection")}
+          </Button>
+        }
+      />
 
       <Tabs
         idBase={tabBaseId}
@@ -310,19 +295,18 @@ export function CollectionsHubPage() {
             />
           </FormField>
 
-          <button
-            type="button"
-            className="btn btn-ghost"
+          <Button
+            variant="ghost"
             disabled={activeFilterCount === 0}
             aria-label={t("collections:hub.empty.clear_filters")}
             onClick={clearFilters}
           >
             {t("collections:hub.filters.clear")}
-          </button>
+          </Button>
         </div>
 
         {collectionsQuery.isError && (
-          <OverlayErrorBanner error={collectionsQuery.error} namespace="collections" />
+          <ApiErrorBanner error={collectionsQuery.error} namespace="collections" />
         )}
 
         {collectionsQuery.isPending && (
@@ -332,14 +316,10 @@ export function CollectionsHubPage() {
         )}
 
         {!collectionsQuery.isPending && !collectionsQuery.isError && items.length === 0 && (
-          <section
-            className="collections-empty collections-empty--illustrated"
-            aria-label={emptyTitle}
-            aria-live="polite"
-          >
-            <div className="collections-empty-top">
-              {activeFilterCount > 0 ? (
-                <FallenLeavesIllustration />
+          <EmptyState
+            illustration={
+              activeFilterCount > 0 ? (
+                "fallen-leaves"
               ) : (
                 <EmptyArtSvg
                   className="collections-empty-art"
@@ -347,103 +327,70 @@ export function CollectionsHubPage() {
                   aria-hidden="true"
                   focusable="false"
                 />
-              )}
-              <div className="collections-empty-copy">
-                <h2>{emptyTitle}</h2>
-                <p className="prose">{emptyBody}</p>
-              </div>
-            </div>
-            {(activeFilterCount > 0 || activeScope === "mine") && (
-              <div className="collections-empty-actions">
-                {activeFilterCount > 0 ? (
-                  <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-                    {t("collections:hub.empty.clear_filters")}
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
-                    <Icon name="plus" className="icon-sm" />
-                    <span>{t("collections:hub.new_collection")}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
+              )
+            }
+            title={emptyTitle}
+            description={emptyBody}
+            aria-label={emptyTitle}
+            action={emptyAction}
+          />
         )}
 
         {items.length > 0 && (
           <ul className="collections-list">
-            {items.map((col) => {
-              const ownerName = col.owner.displayName.trim() || `@${col.owner.username}`;
-              return (
-                <li key={col.id} className="collection-card-row">
-                  <Link
-                    className="collection-card-link"
-                    to={`/decks/${encodeURIComponent(col.id)}`}
-                  >
-                    <div className="collection-card-top">
-                      <span className="collection-card-title">{col.title}</span>
-                      <span className="collection-card-badges">
-                        <span className="badge">
-                          {t(`collections:visibility.${col.visibility}`)}
+            {items.map((col) => (
+              <li key={col.id} className="collection-card-row">
+                <Link className="collection-card-link" to={`/decks/${encodeURIComponent(col.id)}`}>
+                  <div className="collection-card-top">
+                    <span className="collection-card-title">{col.title}</span>
+                    <span className="collection-card-badges">
+                      <span className="badge">{t(`collections:visibility.${col.visibility}`)}</span>
+                      {col.isSubscribed && (
+                        <span className="chip">
+                          <Icon name="bookmark-shiori" className="icon-sm" />
+                          <span>{t("collections:actions.subscribed")}</span>
                         </span>
-                        {col.isSubscribed && (
-                          <span className="chip">
-                            <Icon name="bookmark-shiori" className="icon-sm" />
-                            <span>{t("collections:actions.subscribed")}</span>
-                          </span>
-                        )}
-                      </span>
-                    </div>
+                      )}
+                    </span>
+                  </div>
 
-                    {col.description.trim() && (
-                      <p className="collection-card-desc prose">{col.description}</p>
-                    )}
+                  {col.description.trim() && (
+                    <p className="collection-card-desc prose">{col.description}</p>
+                  )}
 
-                    <div className="collection-card-meta">
-                      <span className="collection-owner-inline">
-                        <UserAvatar
-                          username={col.owner.username}
-                          displayName={col.owner.displayName}
-                          size="xs"
-                        />
-                        <span>{ownerName}</span>
-                      </span>
+                  <div className="collection-card-meta">
+                    <UserIdentity
+                      displayName={col.owner.displayName}
+                      username={col.owner.username}
+                      size="xs"
+                    />
 
-                      <span className="collection-tabular-meta">
-                        {col.childCount > 0
-                          ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
-                          : t("collections:counts.items", { count: col.itemCount })}
-                      </span>
+                    <span className="collection-tabular-meta">
+                      {col.childCount > 0
+                        ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
+                        : t("collections:counts.items", { count: col.itemCount })}
+                    </span>
 
-                      <FormattedTime
-                        value={col.updatedAt}
-                        mode="auto"
-                        className="collection-tabular-meta"
-                      />
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
+                    <FormattedTime
+                      value={col.updatedAt}
+                      mode="auto"
+                      className="collection-tabular-meta"
+                    />
+                  </div>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
 
         {items.length > 0 && (
-          <div className="bookmarks-pagination">
-            <p className="collection-tabular-meta">
-              {t("collections:hub.showing", { shown: items.length, total })}
-            </p>
-            {collectionsQuery.hasNextPage && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={collectionsQuery.isFetchingNextPage}
-                onClick={() => void collectionsQuery.fetchNextPage()}
-              >
-                {t("collections:hub.load_more")}
-              </button>
-            )}
-          </div>
+          <ListPagination
+            summary={t("collections:hub.showing", { shown: items.length, total })}
+            hasMore={collectionsQuery.hasNextPage}
+            isLoading={collectionsQuery.isFetchingNextPage}
+            onLoadMore={() => void collectionsQuery.fetchNextPage()}
+            loadMoreLabel={t("collections:hub.load_more")}
+          />
         )}
       </div>
 
@@ -459,134 +406,50 @@ export function CollectionsHubPage() {
       >
         <form onSubmit={handleCreateSubmit}>
           <ModalDialog.Body className="collection-dialog-form">
-            <FormField error={titleError} disabled={createMutation.isPending}>
-              <FormField.Label>{t("collections:form.title_label")}</FormField.Label>
-              <FormField.Input
-                type="text"
-                maxLength={COLLECTION_LIMITS.maxTitle}
-                placeholder={t("collections:form.title_placeholder")}
-                required
-                value={newTitle}
-                onChange={(event) => setNewTitle(event.target.value)}
-                onClear={() => setNewTitle("")}
-              />
-              <FormField.Error />
-            </FormField>
+            <CollectionMetaFields
+              title={newTitle}
+              onTitleChange={setNewTitle}
+              description={newDescription}
+              onDescriptionChange={setNewDescription}
+              error={createMutation.error}
+              disabled={createMutation.isPending}
+            />
 
-            <FormField error={descError} disabled={createMutation.isPending}>
-              <FormField.Label>{t("collections:form.description_label")}</FormField.Label>
-              <FormField.Textarea
-                className="collection-textarea"
-                maxLength={COLLECTION_LIMITS.maxDescription}
-                placeholder={t("collections:form.description_placeholder")}
-                value={newDescription}
-                onChange={(event) => setNewDescription(event.target.value)}
-                onClear={() => setNewDescription("")}
-              />
-              <FormField.Error />
-            </FormField>
-
-            <details className="collections-details">
-              <summary className="collections-details-summary">
-                <Icon name="sliders" className="icon-sm" />
-                <span>{t("collections:form.more_options")}</span>
-              </summary>
-              <div className="collections-details-body">
-                {allowPublish && (
-                  <div className="momiji-field">
-                    <span id={createVisLabelId} className="field-label">
-                      {t("collections:form.visibility_label")}
-                    </span>
-                    <SegmentedControl
-                      mode="radio"
-                      ariaLabelledBy={createVisLabelId}
-                      value={newVisibility}
-                      options={visibilityOptions}
-                      invalid={hasCreateVisErr}
-                      describedBy={hasCreateVisErr ? createVisErrId : undefined}
-                      disabled={createMutation.isPending}
-                      onChange={setNewVisibility}
-                    />
-                    <CollectionFieldError
-                      id={createVisErrId}
-                      error={createMutation.error}
-                      field="visibility"
-                    />
-                  </div>
-                )}
-
-                <div className="momiji-field">
-                  <span id={createCompLabelId} className="field-label">
-                    {t("collections:settings.default_components_label")}
-                  </span>
-                  <SegmentedControl
-                    mode="radio"
-                    ariaLabelledBy={createCompLabelId}
-                    value={newIncludeComponents}
-                    options={includeCompOptions}
+            <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
+              <details className="collections-details">
+                <summary className="collections-details-summary">
+                  <Icon name="sliders" className="icon-sm" />
+                  <span>{t("collections:form.more_options")}</span>
+                </summary>
+                <Divider variant="inset" spacing="none" />
+                <div className="collections-details-body">
+                  <CollectionPolicyFields
+                    variant="modal"
+                    showVisibility={allowPublish}
+                    visibility={newVisibility}
+                    onVisibilityChange={setNewVisibility}
+                    allowPublishedOption={allowPublish}
+                    defaultIncludeComponents={newIncludeComponents}
+                    onDefaultIncludeComponentsChange={setNewIncludeComponents}
+                    defaultSkipEarlier={newSkipEarlier}
+                    onDefaultSkipEarlierChange={setNewSkipEarlier}
+                    allowOverlays={allowOverlays}
+                    onAllowOverlaysChange={setAllowOverlays}
+                    allowReadings={allowReadings}
+                    onAllowReadingsChange={setAllowReadings}
+                    allowMeanings={allowMeanings}
+                    onAllowMeaningsChange={setAllowMeanings}
+                    allowMnemonics={allowMnemonics}
+                    onAllowMnemonicsChange={setAllowMnemonics}
+                    error={createMutation.error}
                     disabled={createMutation.isPending}
-                    onChange={setNewIncludeComponents}
                   />
                 </div>
-
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={newSkipEarlier}
-                    disabled={createMutation.isPending}
-                    onChange={(event) => setNewSkipEarlier(event.target.checked)}
-                  />
-                  <span>{t("collections:settings.default_skip_earlier_label")}</span>
-                </label>
-
-                <div className="collection-settings-group">
-                  <h3 className="collection-settings-group-title">
-                    {t("collections:settings.learner_policy_heading")}
-                  </h3>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={allowOverlays}
-                      disabled={createMutation.isPending}
-                      onChange={(event) => setAllowOverlays(event.target.checked)}
-                    />
-                    <span>{t("collections:settings.allow_overlays_label")}</span>
-                  </label>
-                  <div className="collection-policy-checks">
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={allowReadings}
-                        disabled={createMutation.isPending || !allowOverlays}
-                        onChange={(event) => setAllowReadings(event.target.checked)}
-                      />
-                      <span>{t("collections:settings.allow_readings_label")}</span>
-                    </label>
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={allowMeanings}
-                        disabled={createMutation.isPending || !allowOverlays}
-                        onChange={(event) => setAllowMeanings(event.target.checked)}
-                      />
-                      <span>{t("collections:settings.allow_meanings_label")}</span>
-                    </label>
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={allowMnemonics}
-                        disabled={createMutation.isPending || !allowOverlays}
-                        onChange={(event) => setAllowMnemonics(event.target.checked)}
-                      />
-                      <span>{t("collections:settings.allow_mnemonics_label")}</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </details>
+              </details>
+            </Surface>
 
             {createMutation.isError && (
-              <OverlayErrorBanner
+              <ApiErrorBanner
                 error={createMutation.error}
                 namespace="collections"
                 highlightedFields={
@@ -597,9 +460,8 @@ export function CollectionsHubPage() {
           </ModalDialog.Body>
 
           <ModalDialog.Footer>
-            <button
-              type="button"
-              className="btn btn-ghost"
+            <Button
+              variant="ghost"
               disabled={createMutation.isPending}
               onClick={() => {
                 createMutation.reset();
@@ -607,15 +469,15 @@ export function CollectionsHubPage() {
               }}
             >
               {t("collections:actions.cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="btn btn-primary"
+              variant="primary"
               disabled={createMutation.isPending || !newTitle.trim()}
               aria-busy={createMutation.isPending || undefined}
             >
               {t("collections:form.create_submit")}
-            </button>
+            </Button>
           </ModalDialog.Footer>
         </form>
       </ModalDialog>

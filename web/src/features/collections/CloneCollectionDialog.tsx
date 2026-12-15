@@ -1,13 +1,13 @@
 import "./collections.css";
-import { COLLECTION_LIMITS, collectionKeys } from "@momiji/core/collections";
+import { collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { FormField, ModalDialog } from "../../ui";
-import { OverlayErrorBanner } from "../overlays/OverlayErrorBanner";
-import { getCollectionFieldErrorText } from "./CollectionFieldError";
+import { Button, ModalDialog } from "../../ui";
+import { CollectionMetaFields } from "./CollectionMetaFields";
 
 export interface CloneCollectionDialogProps {
   open: boolean;
@@ -63,7 +63,7 @@ export function CloneCollectionDialog({
       resetClone();
     }
     const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
-    setTitle(candidate.slice(0, COLLECTION_LIMITS.maxTitle));
+    setTitle(candidate.slice(0, 120));
     setDescription(initialDescription);
     setIncludeNotes(true);
   }, [initialDescription, initialTitle, open, resetClone, t]);
@@ -72,9 +72,6 @@ export function CloneCollectionDialog({
     event.preventDefault();
     cloneMutation.mutate();
   };
-
-  const titleError = getCollectionFieldErrorText(cloneMutation.error, "title", t);
-  const descError = getCollectionFieldErrorText(cloneMutation.error, "description", t);
 
   return (
     <ModalDialog
@@ -86,30 +83,18 @@ export function CloneCollectionDialog({
     >
       <form onSubmit={handleSubmit}>
         <ModalDialog.Body className="collection-dialog-form">
-          <FormField error={titleError} disabled={cloneMutation.isPending}>
-            <FormField.Label>{t("collections:clone_dialog.title_label")}</FormField.Label>
-            <FormField.Input
-              type="text"
-              maxLength={COLLECTION_LIMITS.maxTitle}
-              required
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onClear={() => setTitle("")}
-            />
-            <FormField.Error />
-          </FormField>
-
-          <FormField error={descError} disabled={cloneMutation.isPending}>
-            <FormField.Label>{t("collections:clone_dialog.description_label")}</FormField.Label>
-            <FormField.Textarea
-              className="collection-textarea"
-              maxLength={COLLECTION_LIMITS.maxDescription}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              onClear={() => setDescription("")}
-            />
-            <FormField.Error />
-          </FormField>
+          <CollectionMetaFields
+            title={title}
+            onTitleChange={setTitle}
+            description={description}
+            onDescriptionChange={setDescription}
+            error={cloneMutation.error}
+            disabled={cloneMutation.isPending}
+            titleLabel={t("collections:clone_dialog.title_label")}
+            titlePlaceholder=""
+            descriptionLabel={t("collections:clone_dialog.description_label")}
+            descriptionPlaceholder=""
+          />
 
           <label className="check-row">
             <input
@@ -122,7 +107,7 @@ export function CloneCollectionDialog({
           </label>
 
           {cloneMutation.isError && (
-            <OverlayErrorBanner
+            <ApiErrorBanner
               error={cloneMutation.error}
               namespace="collections"
               highlightedFields={["title", "description"]}
@@ -131,22 +116,17 @@ export function CloneCollectionDialog({
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={cloneMutation.isPending}
-            onClick={onClose}
-          >
+          <Button variant="ghost" disabled={cloneMutation.isPending} onClick={onClose}>
             {t("collections:actions.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={cloneMutation.isPending || !title.trim()}
             aria-busy={cloneMutation.isPending || undefined}
           >
             {t("collections:clone_dialog.submit")}
-          </button>
+          </Button>
         </ModalDialog.Footer>
       </form>
     </ModalDialog>
