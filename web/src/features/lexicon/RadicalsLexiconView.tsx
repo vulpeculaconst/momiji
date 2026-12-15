@@ -6,7 +6,6 @@ import {
   getDefaultRadicalSortOrder,
   getEffectiveRadicalSort,
   getEffectiveRadicalSortOrder,
-  type LexiconSortOrder,
   type LexiconViewMode,
   parseRadicalFilters,
   RADICAL_POSITIONS,
@@ -22,13 +21,22 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import {
+  AlertBanner,
+  Button,
+  Divider,
+  Icon,
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
 import { RadicalResultList } from "./RadicalResultList";
+import { SortControl } from "./SortControl";
 import {
   getPositionIconName,
   LEXICON_PAGE_SIZE,
@@ -67,8 +75,6 @@ export function RadicalsLexiconView({
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
-  const sortId = `${baseId}-sort`;
-  const sortLabelId = `${baseId}-sort-label`;
   const posId = `${baseId}-position`;
   const posLabelId = `${baseId}-position-label`;
   const morePanelId = `${baseId}-more-panel`;
@@ -217,7 +223,10 @@ export function RadicalsLexiconView({
           </label>
 
           <div className="lexicon-filter-inline">
-            <label className="lexicon-filter-inline-label" htmlFor="radical-filter-strokes">
+            <label
+              className="field-kicker lexicon-filter-inline-label"
+              htmlFor="radical-filter-strokes"
+            >
               {t("filters.exact_strokes_label")}
             </label>
             <input
@@ -232,85 +241,33 @@ export function RadicalsLexiconView({
             />
           </div>
 
-          <div className="lexicon-filter-sort">
-            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
-              {t("filters.sort_label")}
-            </label>
-            <div className="lexicon-sort-pair">
-              <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
-                value={effectiveSort}
-                options={sortOptions}
-                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
-              />
-              {(() => {
-                const directionLabel =
-                  effectiveOrder === undefined
-                    ? t("sort.direction_relevance_disabled")
-                    : effectiveOrder === "asc"
-                      ? t("sort.direction_asc")
-                      : t("sort.direction_desc");
-                return (
-                  <button
-                    type="button"
-                    className="lexicon-sort-dir-btn"
-                    disabled={effectiveOrder === undefined}
-                    aria-label={directionLabel}
-                    title={directionLabel}
-                    onClick={() => {
-                      if (effectiveOrder === undefined) {
-                        return;
-                      }
-                      const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
-                      updateFilters({
-                        ...filters,
-                        order: nextOrder === defaultOrder ? undefined : nextOrder,
-                      });
-                    }}
-                  >
-                    <Icon
-                      name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
-                      className="icon-sm"
-                    />
-                  </button>
-                );
-              })()}
-            </div>
-          </div>
+          <SortControl
+            value={effectiveSort}
+            options={sortOptions}
+            order={effectiveOrder}
+            defaultOrder={defaultOrder}
+            onSortChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+            onOrderChange={(nextOrder) => updateFilters({ ...filters, order: nextOrder })}
+          />
 
-          <button
-            type="button"
-            className="btn btn-secondary lexicon-more-toggle"
-            aria-expanded={moreOpen}
-            aria-controls={morePanelId}
-            data-active={secondaryCount > 0 ? "true" : undefined}
-            onClick={() => setMoreOpen((prev) => !prev)}
-          >
-            <Icon name="sliders" className="icon-sm" />
-            <span>{t("filters.more_filters")}</span>
-            {secondaryCount > 0 && (
-              <span className="badge lexicon-more-badge">{secondaryCount}</span>
-            )}
-            <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
-          </button>
+          <MoreFiltersDisclosure.Toggle
+            panelId={morePanelId}
+            open={moreOpen}
+            activeCount={secondaryCount}
+            onToggle={() => setMoreOpen((prev) => !prev)}
+          />
 
           {hasClearableFilters && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              aria-label={t("filters.clear_all")}
-              onClick={clearAllFilters}
-            >
+            <Button variant="ghost" aria-label={t("filters.clear_all")} onClick={clearAllFilters}>
               {t("filters.clear")}
-            </button>
+            </Button>
           )}
         </div>
 
         {moreOpen && (
-          <div id={morePanelId} className="lexicon-filter-more-panel">
+          <MoreFiltersDisclosure.Panel id={morePanelId}>
             <div className="lexicon-filter-field">
-              <label id={posLabelId} className="lexicon-field-label" htmlFor={posId}>
+              <label id={posLabelId} className="field-kicker" htmlFor={posId}>
                 {t("filters.position_label")}
               </label>
               <ThemedSelect
@@ -328,7 +285,7 @@ export function RadicalsLexiconView({
             </div>
 
             <div className="lexicon-filter-field">
-              <label className="lexicon-field-label" htmlFor="radical-filter-kangxi-num">
+              <label className="field-kicker" htmlFor="radical-filter-kangxi-num">
                 {t("filters.kangxi_number_label")}
               </label>
               <input
@@ -343,9 +300,11 @@ export function RadicalsLexiconView({
                 onChange={(event) => handleKangxiNumberChange(event.target.value)}
               />
             </div>
-          </div>
+          </MoreFiltersDisclosure.Panel>
         )}
       </section>
+
+      <Divider variant="section" spacing="none" />
 
       <div className="lexicon-toolbar">
         <div className="lexicon-toolbar-meta">
@@ -379,16 +338,16 @@ export function RadicalsLexiconView({
       </div>
 
       {radicalsQuery.isError && (
-        <section className="lexicon-empty-state" role="alert">
-          <p>{errorMessage}</p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void radicalsQuery.refetch()}
-          >
-            {t("pagination.retry")}
-          </button>
-        </section>
+        <AlertBanner
+          tone="error"
+          action={
+            <Button variant="secondary" onClick={() => void radicalsQuery.refetch()}>
+              {t("pagination.retry")}
+            </Button>
+          }
+        >
+          {errorMessage}
+        </AlertBanner>
       )}
 
       {!radicalsQuery.isPending &&

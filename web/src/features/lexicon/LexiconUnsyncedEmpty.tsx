@@ -1,19 +1,18 @@
 import { Trans, useTranslation } from "react-i18next";
+import { EmptyState } from "../../ui";
 
 export function LexiconUnsyncedEmpty() {
   const { t } = useTranslation("lexicon");
 
   return (
-    <section className="lexicon-empty-state" aria-live="polite">
-      <div className="lexicon-empty-copy">
-        <h2>{t("empty.unsynced_title")}</h2>
-        <p className="prose">
-          <Trans
-            i18nKey="lexicon:empty.unsynced_body"
-            components={{ cmd: <code>momiji sync</code> }}
-          />
-        </p>
-      </div>
-    </section>
+    <EmptyState
+      title={t("empty.unsynced_title")}
+      description={
+        <Trans
+          i18nKey="lexicon:empty.unsynced_body"
+          components={{ cmd: <code>momiji sync</code> }}
+        />
+      }
+    />
   );
 }

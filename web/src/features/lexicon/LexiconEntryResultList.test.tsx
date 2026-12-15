@@ -144,7 +144,7 @@ describe("LexiconEntryResultList", () => {
 
     // Kanji uses open glyph; radical uses framed seal glyph or slug emblem.
     expect(screen.getByText("響")).toHaveClass("index-row-char");
-    expect(screen.getByText("氵")).toHaveClass("lexicon-radical-glyph-frame");
+    expect(screen.getByText("氵")).toHaveClass("entry-row-radical-frame");
     expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
 
     expect(screen.getByText("echo, resound")).toBeInTheDocument();
@@ -184,8 +184,8 @@ describe("LexiconEntryResultList", () => {
 
     expect(screen.getByText("響")).toHaveClass("index-row-char");
     expect(screen.getByText("氵")).toHaveClass(
-      "lexicon-radical-glyph-frame",
-      "lexicon-radical-glyph-frame--tile",
+      "entry-row-radical-frame",
+      "scholar-tile-radical-frame",
     );
     expect(screen.getByText("N1")).toBeInTheDocument();
     expect(screen.getByText("20")).toHaveAttribute("aria-hidden", "true");

@@ -27,7 +27,7 @@ export function LexiconScopeControl({ value, onScopeChange }: LexiconScopeContro
 
   return (
     <div className="lexicon-scope-group">
-      <span id={labelId} className="lexicon-field-label">
+      <span id={labelId} className="field-kicker lexicon-scope-label">
         {t("scopes.label")}
       </span>
       <SegmentedControl

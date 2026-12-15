@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { FallenLeavesIllustration } from "../../ui";
+import { Button, EmptyState } from "../../ui";
 
 export interface LexiconNoMatchesEmptyProps {
   title: string;
@@ -11,19 +11,15 @@ export function LexiconNoMatchesEmpty({ title, body, onClearFilters }: LexiconNo
   const { t } = useTranslation("lexicon");
 
   return (
-    <section className="lexicon-empty-state lexicon-empty-state--horizontal" aria-live="polite">
-      <div className="lexicon-empty-top">
-        <FallenLeavesIllustration />
-        <div className="lexicon-empty-copy">
-          <h2>{title}</h2>
-          <p className="prose">{body}</p>
-        </div>
-      </div>
-      <div className="lexicon-empty-actions">
-        <button type="button" className="btn btn-secondary" onClick={onClearFilters}>
+    <EmptyState
+      illustration="fallen-leaves"
+      title={title}
+      description={body}
+      action={
+        <Button variant="secondary" onClick={onClearFilters}>
           {t("empty.clear_filters")}
-        </button>
-      </div>
-    </section>
+        </Button>
+      }
+    />
   );
 }

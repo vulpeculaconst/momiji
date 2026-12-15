@@ -2,7 +2,7 @@ import "./SearchSyntaxHelp.css";
 import type { LexiconScope } from "@momiji/core/lexicon";
 import { Fragment, type ReactNode, useId, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Icon, Popover, type PopoverAlign, type PopoverPlacement } from "../../ui";
+import { Divider, Icon, Popover, type PopoverAlign, type PopoverPlacement } from "../../ui";
 
 type FilterValueHint =
   { kind: "tokens"; tokens: readonly string[] } | { kind: "jlpt" } | { kind: "strokes" };
@@ -278,7 +278,10 @@ export function SearchSyntaxHelp({
       onOpenChange={onOpenChange}
       className={className}
     >
-      <Popover.Trigger className="search-help-trigger" aria-label={t("search_help.trigger_aria")}>
+      <Popover.Trigger
+        className="btn btn-secondary btn-icon search-help-trigger"
+        aria-label={t("search_help.trigger_aria")}
+      >
         <Icon name="help-circle" className="icon-sm" />
       </Popover.Trigger>
       <Popover.Content ariaLabelledBy={titleId} className="search-help-popover">
@@ -288,10 +291,14 @@ export function SearchSyntaxHelp({
               <h3 id={titleId} className="search-help-title">
                 {t("search_help.title")}
               </h3>
-              <Popover.Close className="search-help-close" aria-label={t("search_help.close")}>
+              <Popover.Close
+                className="btn btn-ghost btn-icon search-help-close"
+                aria-label={t("search_help.close")}
+              >
                 <Icon name="close" className="icon-sm" />
               </Popover.Close>
             </div>
+            <Divider variant="inset" spacing="none" />
             <div className="search-help-content">
               <div className="search-help-rules">
                 <p className="search-help-rule">{t("search_help.kana_rule")}</p>
@@ -311,10 +318,14 @@ export function SearchSyntaxHelp({
                 ) : null}
               </div>
 
+              <Divider variant="inset" spacing="none" />
+
               <div className="search-help-groups">
                 {groups.map((group) => (
                   <section key={group.id} className="search-help-group">
-                    <h4 className="search-help-group-heading">{t(group.headingKey)}</h4>
+                    <h4 className="field-kicker search-help-group-heading">
+                      {t(group.headingKey)}
+                    </h4>
                     <dl className="search-help-dl">
                       {group.items.map((item) => (
                         <div key={item.id} className="search-help-row">

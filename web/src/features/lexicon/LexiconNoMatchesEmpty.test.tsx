@@ -24,8 +24,8 @@ describe("LexiconNoMatchesEmpty", () => {
       </I18nextProvider>,
     );
 
-    const section = container.querySelector("section.lexicon-empty-state--horizontal");
-    expect(section).toHaveAttribute("aria-live", "polite");
+    const section = screen.getByRole("status");
+    expect(section).toHaveClass("momiji-empty-state");
     expect(screen.getByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
     expect(screen.getByText("Try broadening your search.")).toBeInTheDocument();
     expect(container.querySelector(".momiji-fallen-leaves")).toHaveAttribute("aria-hidden", "true");

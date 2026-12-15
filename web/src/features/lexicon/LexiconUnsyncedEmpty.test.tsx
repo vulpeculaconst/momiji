@@ -18,8 +18,8 @@ describe("LexiconUnsyncedEmpty", () => {
       </I18nextProvider>,
     );
 
-    const section = container.querySelector("section.lexicon-empty-state");
-    expect(section).toHaveAttribute("aria-live", "polite");
+    const section = container.querySelector("section.momiji-empty-state");
+    expect(section).toHaveAttribute("role", "status");
     expect(screen.getByRole("heading", { name: "Lexicon not synced yet" })).toBeInTheDocument();
     const cmd = screen.getByText("momiji sync");
     expect(cmd.tagName).toBe("CODE");

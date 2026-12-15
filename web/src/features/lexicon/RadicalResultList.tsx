@@ -3,10 +3,10 @@ import type { OverlayBadgeDTO, RadicalListItem } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import { isLocaleFallback, type LexiconViewMode } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { BookmarkShubunBadge, EntryRow } from "../../ui";
 import { RadicalPositionsLine } from "./LexiconEntryResultList";
 import { RadicalEmblem } from "./RadicalEmblem";
+import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export interface RadicalResultListProps {
   items: readonly RadicalListItem[];
@@ -31,12 +31,13 @@ export function RadicalResultList({
       {items.map((item) => {
         const fallback = isLocaleFallback(locale, item.resolvedLocale);
         const isBookmarked = badgeMap.get(item.id)?.bookmarked === true;
+        const path = `/lexicon/radicals/${encodeURIComponent(item.id)}`;
 
         if (viewMode === "rows") {
           return (
-            <li key={item.id} className="index-row-item">
+            <li key={item.id}>
               <EntryRow
-                to={`/lexicon/radicals/${encodeURIComponent(item.id)}`}
+                to={path}
                 emblem={
                   <RadicalEmblem
                     character={item.character}
@@ -87,34 +88,36 @@ export function RadicalResultList({
         }
 
         return (
-          <li key={item.id}>
-            <Link
-              className="scholar-tile-link"
-              to={`/lexicon/radicals/${encodeURIComponent(item.id)}`}
-            >
-              <div className="scholar-tile-head">
-                <RadicalEmblem
-                  character={item.character}
-                  slug={item.slug}
-                  charClassName="index-row-char"
-                  slugClassName="radical-slug-emblem"
+          <ScholarTile
+            key={item.id}
+            to={path}
+            emblem={
+              <RadicalEmblem
+                character={item.character}
+                slug={item.slug}
+                charClassName="entry-row-radical-frame scholar-tile-radical-frame"
+                slugClassName="radical-slug-emblem"
+              />
+            }
+            meta={
+              <>
+                {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                {item.kangxiNumber !== null && (
+                  <ScholarTileBadge
+                    shortLabel={`#${item.kangxiNumber}`}
+                    srLabel={t("radical_detail.kangxi_number", { number: item.kangxiNumber })}
+                  />
+                )}
+                <ScholarTileBadge
+                  shortLabel={item.strokeCount}
+                  srLabel={t("counts.strokes", { count: item.strokeCount })}
                 />
-                <span className="scholar-tile-meta">
-                  {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                  {item.kangxiNumber !== null && (
-                    <span className="badge">#{item.kangxiNumber}</span>
-                  )}
-                  <span className="badge">{item.strokeCount}</span>
-                </span>
-              </div>
-              <span className="index-row-meaning">{item.name}</span>
-              {item.japaneseName && (
-                <span className="index-row-readings" lang="ja">
-                  {item.japaneseName}
-                </span>
-              )}
-            </Link>
-          </li>
+              </>
+            }
+            title={item.name}
+            subtitle={item.japaneseName || undefined}
+            subtitleLang={item.japaneseName ? "ja" : undefined}
+          />
         );
       })}
     </ul>

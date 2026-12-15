@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { ListPagination } from "../../ui";
 
 export interface LexiconPaginationProps {
   hasNextPage: boolean;
@@ -22,19 +23,13 @@ export function LexiconPagination({
   }
 
   return (
-    <div className="lexicon-pagination">
-      {hasNextPage ? (
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={isFetchingNextPage}
-          onClick={onLoadMore}
-        >
-          {isFetchingNextPage ? t("pagination.loading_more") : t("pagination.load_more")}
-        </button>
-      ) : (
-        shown >= total && <p className="lexicon-end-note">{t("pagination.end_of_list")}</p>
-      )}
-    </div>
+    <ListPagination
+      summary={!hasNextPage && shown >= total ? t("pagination.end_of_list") : undefined}
+      hasMore={hasNextPage}
+      isLoading={isFetchingNextPage}
+      onLoadMore={onLoadMore}
+      loadMoreLabel={t("pagination.load_more")}
+      loadingLabel={t("pagination.loading_more")}
+    />
   );
 }

@@ -1,10 +1,11 @@
+import "./shared.css";
 import type { KanjiListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import { isLocaleFallback, type LexiconViewMode } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { BookmarkShubunBadge, EntryRow } from "../../ui";
 import { buildKanjiPreviewCopy } from "./LexiconEntryResultList";
+import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export interface KanjiResultListProps {
   items: readonly KanjiListItem[];
@@ -28,12 +29,13 @@ export function KanjiResultList({ items, viewMode, locale, badgeMap }: KanjiResu
         const fallback = isLocaleFallback(locale, item.resolvedLocale);
         const isBookmarked = badgeMap.get(item.id)?.bookmarked === true;
         const hasFootMeta = item.compositionType === "phono_semantic" || fallback;
+        const path = `/lexicon/kanji/${encodeURIComponent(item.id)}`;
 
         if (viewMode === "rows") {
           return (
-            <li key={item.id} className="index-row-item">
+            <li key={item.id}>
               <EntryRow
-                to={`/lexicon/kanji/${encodeURIComponent(item.id)}`}
+                to={path}
                 emblem={
                   <span className="entry-row-kanji index-row-char" lang="ja">
                     {item.character}
@@ -77,31 +79,32 @@ export function KanjiResultList({ items, viewMode, locale, badgeMap }: KanjiResu
         }
 
         return (
-          <li key={item.id}>
-            <Link
-              className="scholar-tile-link"
-              to={`/lexicon/kanji/${encodeURIComponent(item.id)}`}
-            >
-              <div className="scholar-tile-head">
-                <span className="index-row-char" lang="ja">
-                  {item.character}
-                </span>
-                <span className="scholar-tile-meta">
-                  {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                  {item.jlptLevel !== null && item.jlptLevel !== undefined && (
-                    <span className="badge">{t("jlpt.short", { level: item.jlptLevel })}</span>
-                  )}
-                  <span className="badge">{item.strokeCount}</span>
-                </span>
-              </div>
-              <span className="index-row-meaning">{meaningText}</span>
-              {readingsText && (
-                <span className="index-row-readings" lang="ja">
-                  {readingsText}
-                </span>
-              )}
-            </Link>
-          </li>
+          <ScholarTile
+            key={item.id}
+            to={path}
+            emblem={
+              <span className="index-row-char" lang="ja">
+                {item.character}
+              </span>
+            }
+            meta={
+              <>
+                {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                {item.jlptLevel !== null && item.jlptLevel !== undefined && (
+                  <span className="badge lexicon-tabular-badge">
+                    {t("jlpt.short", { level: item.jlptLevel })}
+                  </span>
+                )}
+                <ScholarTileBadge
+                  shortLabel={item.strokeCount}
+                  srLabel={t("counts.strokes", { count: item.strokeCount })}
+                />
+              </>
+            }
+            title={meaningText}
+            subtitle={readingsText || undefined}
+            subtitleLang={readingsText ? "ja" : undefined}
+          />
         );
       })}
     </ul>

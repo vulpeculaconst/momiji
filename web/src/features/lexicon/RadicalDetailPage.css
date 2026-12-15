@@ -37,17 +37,31 @@
     min-block-size: 2.75rem;
     padding-inline: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
-    background-color: var(--color-surface);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
     color: var(--color-text);
+    box-shadow: 0 2px 0 var(--detent-neutral);
     text-decoration: none;
     font-size: var(--text-sm);
     font-weight: 600;
+    transition:
+      transform 110ms var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
       background-color: var(--color-accent-subtle);
       border-color: var(--color-accent-fill);
       color: var(--color-accent);
+    }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: 0 0 0 var(--detent-neutral);
     }
   }
 
@@ -57,28 +71,26 @@
     line-height: 1;
   }
 
-  .radical-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+  @media (prefers-reduced-motion: reduce) {
+    .radical-variant-link {
+      transition: none;
+
+      &:active {
+        transform: none;
+      }
+    }
   }
 
-  .radical-view-all-link {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-block-size: 2.75rem;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-squircle-sm);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 0.22em;
+  @media (forced-colors: active) {
+    .radical-variant-link {
+      border-color: ButtonText;
 
-    &:hover {
-      background-color: var(--color-wash-hover);
+      &:hover {
+        forced-color-adjust: none;
+        background-color: Highlight;
+        border-color: Highlight;
+        color: HighlightText;
+      }
     }
   }
 }

@@ -12,7 +12,6 @@ import {
   KANJI_SORT_OPTIONS,
   type KanjiFilterState,
   type KanjiSortOption,
-  type LexiconSortOrder,
   type LexiconViewMode,
   parseKanjiFilters,
   RIKU_SHO_TYPES,
@@ -26,6 +25,9 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import {
+  AlertBanner,
+  Button,
+  Divider,
   Icon,
   SegmentedControl,
   type SegmentedControlOption,
@@ -39,6 +41,8 @@ import { KanjiResultList } from "./KanjiResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
+import { SortControl } from "./SortControl";
 import {
   getRikushoIconName,
   LEXICON_PAGE_SIZE,
@@ -66,8 +70,6 @@ export function KanjiLexiconView({
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
-  const sortId = `${baseId}-sort`;
-  const sortLabelId = `${baseId}-sort-label`;
   const gradeId = `${baseId}-grade`;
   const gradeLabelId = `${baseId}-grade-label`;
   const compId = `${baseId}-composition`;
@@ -235,85 +237,33 @@ export function KanjiLexiconView({
             }}
           />
 
-          <div className="lexicon-filter-sort">
-            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
-              {t("filters.sort_label")}
-            </label>
-            <div className="lexicon-sort-pair">
-              <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
-                value={effectiveSort}
-                options={sortOptions}
-                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
-              />
-              {(() => {
-                const directionLabel =
-                  effectiveOrder === undefined
-                    ? t("sort.direction_relevance_disabled")
-                    : effectiveOrder === "asc"
-                      ? t("sort.direction_asc")
-                      : t("sort.direction_desc");
-                return (
-                  <button
-                    type="button"
-                    className="lexicon-sort-dir-btn"
-                    disabled={effectiveOrder === undefined}
-                    aria-label={directionLabel}
-                    title={directionLabel}
-                    onClick={() => {
-                      if (effectiveOrder === undefined) {
-                        return;
-                      }
-                      const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
-                      updateFilters({
-                        ...filters,
-                        order: nextOrder === defaultOrder ? undefined : nextOrder,
-                      });
-                    }}
-                  >
-                    <Icon
-                      name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
-                      className="icon-sm"
-                    />
-                  </button>
-                );
-              })()}
-            </div>
-          </div>
+          <SortControl
+            value={effectiveSort}
+            options={sortOptions}
+            order={effectiveOrder}
+            defaultOrder={defaultOrder}
+            onSortChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+            onOrderChange={(nextOrder) => updateFilters({ ...filters, order: nextOrder })}
+          />
 
-          <button
-            type="button"
-            className="btn btn-secondary lexicon-more-toggle"
-            aria-expanded={moreOpen}
-            aria-controls={morePanelId}
-            data-active={secondaryCount > 0 ? "true" : undefined}
-            onClick={() => setMoreOpen((prev) => !prev)}
-          >
-            <Icon name="sliders" className="icon-sm" />
-            <span>{t("filters.more_filters")}</span>
-            {secondaryCount > 0 && (
-              <span className="badge lexicon-more-badge">{secondaryCount}</span>
-            )}
-            <Icon name="chevron-down" className="icon-sm lexicon-more-chevron" />
-          </button>
+          <MoreFiltersDisclosure.Toggle
+            panelId={morePanelId}
+            open={moreOpen}
+            activeCount={secondaryCount}
+            onToggle={() => setMoreOpen((prev) => !prev)}
+          />
 
           {hasClearableFilters && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              aria-label={t("filters.clear_all")}
-              onClick={clearAllFilters}
-            >
+            <Button variant="ghost" aria-label={t("filters.clear_all")} onClick={clearAllFilters}>
               {t("filters.clear")}
-            </button>
+            </Button>
           )}
         </div>
 
         {moreOpen && (
-          <div id={morePanelId} className="lexicon-filter-more-panel">
+          <MoreFiltersDisclosure.Panel id={morePanelId}>
             <div className="lexicon-filter-field">
-              <label id={gradeLabelId} className="lexicon-field-label" htmlFor={gradeId}>
+              <label id={gradeLabelId} className="field-kicker" htmlFor={gradeId}>
                 {t("filters.grade_label")}
               </label>
               <ThemedSelect
@@ -331,7 +281,7 @@ export function KanjiLexiconView({
             </div>
 
             <fieldset className="lexicon-fieldset">
-              <legend className="lexicon-field-label">{t("filters.strokes_label")}</legend>
+              <legend className="field-kicker">{t("filters.strokes_label")}</legend>
               <StrokeRangeSlider
                 minBound={1}
                 maxBound={30}
@@ -351,7 +301,7 @@ export function KanjiLexiconView({
             </fieldset>
 
             <div className="lexicon-filter-field">
-              <label id={compLabelId} className="lexicon-field-label" htmlFor={compId}>
+              <label id={compLabelId} className="field-kicker" htmlFor={compId}>
                 {t("filters.composition_label")}
               </label>
               <ThemedSelect
@@ -367,9 +317,11 @@ export function KanjiLexiconView({
                 }
               />
             </div>
-          </div>
+          </MoreFiltersDisclosure.Panel>
         )}
       </section>
+
+      <Divider variant="section" spacing="none" />
 
       <div className="lexicon-toolbar">
         <div className="lexicon-toolbar-meta">
@@ -401,16 +353,16 @@ export function KanjiLexiconView({
       </div>
 
       {kanjiQuery.isError && (
-        <section className="lexicon-empty-state" role="alert">
-          <p>{errorMessage}</p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void kanjiQuery.refetch()}
-          >
-            {t("pagination.retry")}
-          </button>
-        </section>
+        <AlertBanner
+          tone="error"
+          action={
+            <Button variant="secondary" onClick={() => void kanjiQuery.refetch()}>
+              {t("pagination.retry")}
+            </Button>
+          }
+        >
+          {errorMessage}
+        </AlertBanner>
       )}
 
       {!kanjiQuery.isPending &&

@@ -9,7 +9,6 @@ import {
   LEXICON_ALL_SORT_OPTIONS,
   type LexiconAllFilterState,
   type LexiconAllSortOption,
-  type LexiconSortOrder,
   type LexiconViewMode,
   parseLexiconAllFilters,
   serializeLexiconAllFilters,
@@ -20,13 +19,22 @@ import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon, Popover, StrokeRangeSlider, ThemedSelect, type ThemedSelectOption } from "../../ui";
+import {
+  AlertBanner,
+  Button,
+  Divider,
+  Icon,
+  Popover,
+  StrokeRangeSlider,
+  type ThemedSelectOption,
+} from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { useOverlayBadgesLookup } from "../overlays";
 import { LexiconEntryResultList } from "./LexiconEntryResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { SortControl } from "./SortControl";
 import {
   LEXICON_PAGE_SIZE,
   useCurrentLocale,
@@ -69,8 +77,6 @@ export function LexiconAllView({
   const { t } = useTranslation("lexicon");
   const locale = useCurrentLocale();
   const baseId = useId();
-  const sortId = `${baseId}-sort`;
-  const sortLabelId = `${baseId}-sort-label`;
   const strokeTitleId = `${baseId}-strokes-title`;
   const formatPosition = usePositionLabel();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -150,53 +156,18 @@ export function LexiconAllView({
     return `${minVal} – ${t("counts.strokes", { count: maxVal })}`;
   }, [filters.maxStrokes, filters.minStrokes, hasStrokeFilter, t]);
 
-  const directionLabel =
-    effectiveOrder === undefined
-      ? t("sort.direction_relevance_disabled")
-      : effectiveOrder === "asc"
-        ? t("sort.direction_asc")
-        : t("sort.direction_desc");
-
   return (
     <div className="lexicon-main-col">
       <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
         <div className="lexicon-filter-bar-row">
-          <div className="lexicon-filter-sort">
-            <label id={sortLabelId} className="lexicon-filter-inline-label" htmlFor={sortId}>
-              {t("filters.sort_label")}
-            </label>
-            <div className="lexicon-sort-pair">
-              <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
-                value={effectiveSort}
-                options={sortOptions}
-                onChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
-              />
-              <button
-                type="button"
-                className="lexicon-sort-dir-btn"
-                disabled={effectiveOrder === undefined}
-                aria-label={directionLabel}
-                title={directionLabel}
-                onClick={() => {
-                  if (effectiveOrder === undefined) {
-                    return;
-                  }
-                  const nextOrder: LexiconSortOrder = effectiveOrder === "asc" ? "desc" : "asc";
-                  updateFilters({
-                    ...filters,
-                    order: nextOrder === defaultOrder ? undefined : nextOrder,
-                  });
-                }}
-              >
-                <Icon
-                  name={effectiveOrder === "asc" ? "sort-asc" : "sort-desc"}
-                  className="icon-sm"
-                />
-              </button>
-            </div>
-          </div>
+          <SortControl
+            value={effectiveSort}
+            options={sortOptions}
+            order={effectiveOrder}
+            defaultOrder={defaultOrder}
+            onSortChange={(val) => updateFilters({ ...filters, sort: val, order: undefined })}
+            onOrderChange={(nextOrder) => updateFilters({ ...filters, order: nextOrder })}
+          />
 
           <Popover placement="bottom" align="start">
             <Popover.Trigger
@@ -212,7 +183,7 @@ export function LexiconAllView({
               {({ close }) => (
                 <div className="lexicon-stroke-popover-body">
                   <fieldset className="lexicon-fieldset">
-                    <legend id={strokeTitleId} className="lexicon-field-label">
+                    <legend id={strokeTitleId} className="field-kicker">
                       {t("filters.strokes_label")}
                     </legend>
                     <StrokeRangeSlider
@@ -236,22 +207,24 @@ export function LexiconAllView({
                     />
                   </fieldset>
                   {hasStrokeFilter && (
-                    <div className="lexicon-stroke-popover-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => {
-                          updateFilters({
-                            ...filters,
-                            minStrokes: undefined,
-                            maxStrokes: undefined,
-                          });
-                          close();
-                        }}
-                      >
-                        {t("all.stroke_filter_reset")}
-                      </button>
-                    </div>
+                    <>
+                      <Divider variant="inset" spacing="none" />
+                      <div className="lexicon-stroke-popover-actions">
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            updateFilters({
+                              ...filters,
+                              minStrokes: undefined,
+                              maxStrokes: undefined,
+                            });
+                            close();
+                          }}
+                        >
+                          {t("all.stroke_filter_reset")}
+                        </Button>
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -259,17 +232,14 @@ export function LexiconAllView({
           </Popover>
 
           {hasClearableFilters && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              aria-label={t("filters.clear_all")}
-              onClick={clearAllFilters}
-            >
+            <Button variant="ghost" aria-label={t("filters.clear_all")} onClick={clearAllFilters}>
               {t("filters.clear")}
-            </button>
+            </Button>
           )}
         </div>
       </section>
+
+      <Divider variant="section" spacing="none" />
 
       <div className="lexicon-toolbar">
         <div className="lexicon-toolbar-meta">
@@ -294,20 +264,23 @@ export function LexiconAllView({
       </div>
 
       {entriesQuery.isError && (
-        <section className="lexicon-empty-state" role="alert">
-          <p>{errorMessage}</p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() =>
-              void (entriesQuery.isFetchNextPageError
-                ? entriesQuery.fetchNextPage()
-                : entriesQuery.refetch())
-            }
-          >
-            {t("pagination.retry")}
-          </button>
-        </section>
+        <AlertBanner
+          tone="error"
+          action={
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void (entriesQuery.isFetchNextPageError
+                  ? entriesQuery.fetchNextPage()
+                  : entriesQuery.refetch())
+              }
+            >
+              {t("pagination.retry")}
+            </Button>
+          }
+        >
+          {errorMessage}
+        </AlertBanner>
       )}
 
       {!entriesQuery.isPending &&

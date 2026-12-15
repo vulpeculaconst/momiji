@@ -13,16 +13,6 @@
     min-inline-size: 0;
   }
 
-  .lexicon-field-label {
-    margin: 0;
-    padding: 0;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-
   .lexicon-scope-control {
     inline-size: 100%;
     grid-auto-columns: minmax(0, 1fr);
@@ -38,8 +28,6 @@
   .lexicon-filter-bar {
     display: grid;
     gap: var(--space-3);
-    padding-block-end: var(--space-4);
-    border-block-end: 1px solid var(--color-border);
     min-inline-size: 0;
   }
 
@@ -67,11 +55,6 @@
   }
 
   .lexicon-filter-inline-label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
     white-space: nowrap;
   }
 
@@ -85,54 +68,6 @@
   .lexicon-filter-sort .themed-select {
     inline-size: 12.5rem;
     max-inline-size: 100%;
-  }
-
-  .lexicon-sort-dir-btn {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    padding: 0;
-    border-style: solid;
-    border-color: var(--color-border-strong);
-    border-width: 1.2px 2px 2px 1.2px;
-    border-radius: var(--radius-squircle-sm);
-    background-color: var(--color-surface-elevated);
-    color: var(--color-text);
-    box-shadow: 0 2px 0 var(--detent-neutral);
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      transform 105ms var(--ease-out);
-
-    &:focus-visible {
-      border-color: var(--color-focus);
-    }
-
-    &:disabled {
-      opacity: 1;
-      background-color: var(--color-surface);
-      color: var(--color-text-muted);
-      border: 1.5px dashed var(--color-border-strong);
-      box-shadow: none;
-      transform: none;
-      cursor: not-allowed;
-    }
-
-    &:hover:not(:disabled) {
-      background-color: var(--color-surface);
-      border-color: var(--color-text);
-    }
-
-    &:active:not(:disabled) {
-      transform: scale(0.98) translateY(1px);
-      box-shadow: none;
-    }
   }
 
   .lexicon-filter-strokes-input {
@@ -176,10 +111,6 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: var(--space-4) var(--space-5);
     align-items: start;
-    padding: var(--space-4);
-    border-radius: var(--radius-squircle);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface);
   }
 
   .lexicon-filter-field {
@@ -254,7 +185,7 @@
     border-radius: var(--radius-squircle-sm);
     border-style: solid;
     border-color: var(--color-accent-fill);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-width: var(--border-carved);
     background-color: var(--color-accent-subtle);
     color: var(--color-accent);
     box-shadow: 0 2px 0 var(--detent-neutral);
@@ -279,31 +210,8 @@
 
   .index-row-list {
     list-style: none;
-    border-block-start: 1px solid var(--color-border);
-  }
-
-  .index-row-item {
-    border-block-end: 1px solid var(--color-border);
-  }
-
-  .index-row-link {
-    inline-size: 100%;
-    min-block-size: 4.5rem;
-    padding-block: var(--space-3);
-    padding-inline: var(--space-2);
     display: grid;
-    grid-template-columns: 3.75rem minmax(0, 1fr) auto;
-    gap: var(--space-3);
-    align-items: center;
-    text-align: start;
-    text-decoration: none;
-    color: inherit;
-    border-radius: var(--radius-squircle-sm);
-    transition: background-color var(--duration-fast) var(--ease-out);
-
-    &:hover {
-      background-color: var(--color-wash-hover);
-    }
+    gap: var(--space-1);
   }
 
   .index-row-char {
@@ -313,19 +221,6 @@
     line-height: 1.1;
     text-align: center;
     color: var(--color-text);
-  }
-
-  .index-row-body {
-    display: grid;
-    gap: 2px;
-    min-inline-size: 0;
-  }
-
-  .index-row-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2);
   }
 
   .index-row-meaning {
@@ -338,14 +233,6 @@
     font-family: var(--font-ja);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-  }
-
-  .index-row-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-1);
   }
 
   .radical-row-positions {
@@ -363,17 +250,6 @@
     align-items: center;
     gap: var(--space-1);
     white-space: nowrap;
-  }
-
-  @container lexicon-results (max-width: 34rem) {
-    .index-row-link {
-      grid-template-columns: 3.25rem minmax(0, 1fr);
-    }
-
-    .index-row-meta {
-      grid-column: 2;
-      justify-content: flex-start;
-    }
   }
 
   .scholar-tile-grid {
@@ -404,7 +280,7 @@
     border-radius: var(--radius-squircle);
     border-style: solid;
     border-color: var(--color-border-strong);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-width: var(--border-carved);
     background-color: var(--color-surface-elevated);
     box-shadow: 0 2px 0 var(--detent-neutral);
     display: grid;
@@ -449,6 +325,57 @@
     min-inline-size: 0;
   }
 
+  .scholar-tile-radical-frame {
+    inline-size: 3rem;
+    block-size: 3rem;
+    font-size: 1.75rem;
+  }
+
+  .lexicon-tabular-badge {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lexicon-tile-body {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .lexicon-tile-meaning {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .lexicon-tile-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lexicon-tile-foot {
+    margin-block-start: auto;
+    padding-block-start: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .lexicon-tile-foot-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
   .radical-slug-emblem {
     display: inline-flex;
     align-items: center;
@@ -456,7 +383,7 @@
     padding-inline: var(--space-2);
     padding-block: var(--space-1);
     border-radius: var(--radius-squircle-sm);
-    border: 1px dashed var(--color-border-strong);
+    border: 1px solid var(--color-border);
     background-color: var(--color-surface);
     color: var(--color-text-secondary);
     font-family: var(--font-mono);
@@ -464,94 +391,6 @@
     font-weight: 500;
     text-align: center;
     overflow-wrap: anywhere;
-  }
-
-  .lexicon-empty-state {
-    border-block-start: 1px solid var(--color-border);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-5);
-    padding-block: var(--space-8);
-
-    & p {
-      color: var(--color-text-secondary);
-    }
-  }
-
-  .lexicon-empty-top {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-4);
-    min-inline-size: 0;
-  }
-
-  .lexicon-empty-copy {
-    display: grid;
-    gap: var(--space-2);
-    justify-items: start;
-    min-inline-size: 0;
-
-    & h2 {
-      text-wrap: balance;
-    }
-
-    & p {
-      text-wrap: pretty;
-    }
-  }
-
-  .lexicon-empty-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    flex: none;
-  }
-
-  .lexicon-empty-top .momiji-fallen-leaves {
-    inline-size: 4.75rem;
-    block-size: 4.75rem;
-  }
-
-  @container lexicon-results (min-width: 36rem) {
-    .lexicon-empty-top {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--space-5);
-    }
-  }
-
-  @container lexicon-results (min-width: 36rem) and (max-width: 43.999rem) {
-    .lexicon-empty-actions {
-      padding-inline-start: calc(4.75rem + var(--space-5));
-    }
-  }
-
-  @container lexicon-results (min-width: 44rem) {
-    .lexicon-empty-state--horizontal {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-6);
-    }
-
-    .lexicon-empty-state--horizontal .lexicon-empty-top {
-      flex: 1 1 auto;
-    }
-  }
-
-  .lexicon-pagination {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    padding-block-start: var(--space-3);
-  }
-
-  .lexicon-end-note {
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
   }
 
   .monograph-colophon {
@@ -567,11 +406,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    justify-self: start;
     padding-block: var(--space-2);
     padding-inline: var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface);
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
   }
@@ -597,10 +434,6 @@
 
   .monograph-shell {
     container: monograph / inline-size;
-    padding: var(--space-6);
-    border-radius: var(--radius-squircle);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface-elevated);
     display: grid;
     gap: var(--space-6);
   }
@@ -627,10 +460,6 @@
   .monograph-kanji-halo {
     inline-size: 10.5rem;
     block-size: 10.5rem;
-    padding: var(--space-3);
-    border-radius: var(--radius-squircle);
-    border: 1.2px solid var(--color-border-strong);
-    background-color: var(--color-surface);
     display: grid;
     place-items: center;
   }
@@ -659,6 +488,31 @@
     gap: var(--space-3);
   }
 
+  .monograph-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .monograph-view-all-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+    }
+  }
+
   .monograph-chips-row {
     display: flex;
     flex-wrap: wrap;
@@ -675,8 +529,8 @@
     display: grid;
     gap: var(--space-3);
     margin: 0;
-    padding-block: var(--space-3);
-    border-block: 1px solid var(--color-border);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-border);
   }
 
   .reading-group-row {
@@ -684,14 +538,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     align-items: baseline;
-
-    & dt {
-      font-size: var(--text-xs);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--color-text-muted);
-    }
 
     & dd {
       margin: 0;
@@ -705,6 +551,31 @@
     .reading-group-row {
       grid-template-columns: 7.5rem minmax(0, 1fr);
       gap: var(--space-3);
+    }
+  }
+
+  .kanji-notes-list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+  }
+
+  .kanji-note-entry {
+    display: grid;
+    gap: var(--space-1);
+
+    /* Retained on dt until overlays/ adopts .field-kicker directly. */
+    & dt {
+      font-size: var(--text-xs);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-text-muted);
+    }
+
+    & dd {
+      margin: 0;
+      color: var(--color-text);
     }
   }
 
@@ -730,8 +601,8 @@
     border-radius: var(--radius-squircle-sm);
     border-style: solid;
     border-color: var(--color-border-strong);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
-    background-color: var(--color-surface);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
     box-shadow: 0 2px 0 var(--detent-neutral);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -759,42 +630,12 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .lexicon-more-chevron,
-    .lexicon-sort-dir-btn {
-      transition: none;
-    }
-
-    .lexicon-sort-dir-btn:active:not(:disabled),
-    .cross-filter-pill:active,
-    .scholar-tile-link:active,
-    .monograph-kanji-card:active {
-      transform: none;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .lexicon-filter-more-panel,
-    .lexicon-sort-dir-btn,
-    .cross-filter-pill,
-    .scholar-tile-link,
-    .monograph-kanji-card {
-      border-color: ButtonText;
-    }
-
-    .lexicon-sort-dir-btn:disabled {
-      border-color: GrayText;
-      color: GrayText;
-    }
-
-    .lexicon-more-toggle:is([aria-expanded="true"], [data-active="true"]),
-    .cross-filter-pill {
-      forced-color-adjust: none;
-      --icon-accent: HighlightText;
-      background-color: Highlight;
-      border-color: Highlight;
-      color: HighlightText;
-    }
+  .monograph-kanji-card-head {
+    inline-size: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-1);
   }
 
   .monograph-kanji-card-char {
@@ -808,5 +649,35 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--color-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lexicon-more-chevron {
+      transition: none;
+    }
+
+    .cross-filter-pill:active,
+    .scholar-tile-link:active,
+    .monograph-kanji-card:active {
+      transform: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .cross-filter-pill,
+    .scholar-tile-link,
+    .monograph-kanji-card,
+    .radical-slug-emblem {
+      border-color: ButtonText;
+    }
+
+    .lexicon-more-toggle:is([aria-expanded="true"], [data-active="true"]),
+    .cross-filter-pill {
+      forced-color-adjust: none;
+      --icon-accent: HighlightText;
+      background-color: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
   }
 }

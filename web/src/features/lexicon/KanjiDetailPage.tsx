@@ -14,13 +14,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { BookmarkShubunBadge, Icon } from "../../ui";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { AlertBanner, Button, EmptyState, Icon, IconButton, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import {
   EntryOverlayHeaderActions,
   EntrySynonymsSection,
-  OverlayErrorBanner,
   PersonalStudyNotesSection,
   useEntryOverlay,
   useOverlayBadgesLookup,
@@ -34,13 +35,13 @@ import {
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
+import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { RadicalEmblem } from "./RadicalEmblem";
 import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
 import {
   getPositionIconName,
   getRikushoIconName,
   useCurrentLocale,
-  useDocumentTitle,
   useLexiconErrorMessage,
   usePositionLabel,
 } from "./shared";
@@ -270,20 +271,23 @@ export function KanjiDetailPage() {
     return (
       <div className="kanji-detail-wrap">
         {backLink}
-        <section className="lexicon-empty-state" role={isNotFound ? undefined : "alert"}>
-          <h1>{isNotFound ? t("kanji_detail.not_found_title") : errorMessage}</h1>
-          {isNotFound ? (
-            <p className="prose">{t("kanji_detail.not_found_body")}</p>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void detailQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          )}
-        </section>
+        {isNotFound ? (
+          <EmptyState
+            title={t("kanji_detail.not_found_title")}
+            description={t("kanji_detail.not_found_body")}
+          />
+        ) : (
+          <AlertBanner
+            tone="error"
+            action={
+              <Button variant="secondary" onClick={() => void detailQuery.refetch()}>
+                {t("pagination.retry")}
+              </Button>
+            }
+          >
+            {errorMessage}
+          </AlertBanner>
+        )}
       </div>
     );
   }
@@ -366,7 +370,7 @@ export function KanjiDetailPage() {
 
     return (
       <div className="reading-group-row">
-        <dt>{dtLabel}</dt>
+        <dt className="field-kicker">{dtLabel}</dt>
         <dd>
           {displayReadings.length === 0 ? (
             <p className="loading-indicator">{t("overlays:readings.all_hidden_hint")}</p>
@@ -415,10 +419,11 @@ export function KanjiDetailPage() {
                       managingReadings &&
                       !readingsLocked &&
                       !personalCustomReadingKeys.has(readingNaturalKey(reading)) && (
-                        <button
-                          type="button"
+                        <IconButton
+                          variant="ghost"
+                          icon={isHidden ? "eye" : "eye-off"}
+                          pressed={isHidden}
                           className="reading-toggle-btn"
-                          aria-pressed={isHidden}
                           aria-label={t(
                             isHidden
                               ? "overlays:readings.unhide_aria"
@@ -427,9 +432,7 @@ export function KanjiDetailPage() {
                           )}
                           disabled={patchOverlay.isPending}
                           onClick={() => handleToggleReading(reading)}
-                        >
-                          <Icon name={isHidden ? "eye" : "eye-off"} className="icon-sm" />
-                        </button>
+                        />
                       )}
                   </li>
                 );
@@ -456,18 +459,29 @@ export function KanjiDetailPage() {
       <article className="monograph-shell">
         <div className="monograph-top-grid">
           <div className="monograph-hero-box">
-            <div className="monograph-kanji-halo">
+            <Surface
+              variant="carved"
+              padding="sm"
+              radius="squircle"
+              className="monograph-kanji-halo"
+            >
               <span className="monograph-hero-char" lang="ja">
                 {kanji.character}
               </span>
-            </div>
+            </Surface>
           </div>
 
           <div className="kanji-meanings-block">
             {fallback && (
-              <p className="locale-fallback-notice" role="status">
+              <Surface
+                variant="well"
+                padding="none"
+                radius="squircle-sm"
+                className="locale-fallback-notice"
+                role="status"
+              >
                 {t("locale_fallback.notice")}
-              </p>
+              </Surface>
             )}
 
             <div className="monograph-header-row">
@@ -535,37 +549,37 @@ export function KanjiDetailPage() {
               data-managing={managingReadings ? "true" : undefined}
             >
               <div className="kanji-readings-header">
-                <h2 id="kanji-readings-heading" className="lexicon-field-label">
+                <h2 id="kanji-readings-heading" className="field-kicker">
                   {t("kanji_detail.readings_heading")}
                 </h2>
                 {isAuthenticated && hasAnyReadings && !readingsLocked && (
                   <div className="kanji-readings-header-actions">
                     {!managingReadings ? (
-                      <button
+                      <Button
                         ref={manageReadingsBtnRef}
-                        type="button"
-                        className="btn btn-ghost manage-readings-btn"
+                        variant="ghost"
+                        leadingIcon="sliders"
+                        className="manage-readings-btn"
                         onClick={() => {
                           patchOverlay.reset();
                           shouldFocusReadingsToggleRef.current = true;
                           setManagingReadings(true);
                         }}
                       >
-                        <Icon name="sliders" className="icon-sm" />
-                        <span>{t("overlays:readings.manage")}</span>
-                      </button>
+                        {t("overlays:readings.manage")}
+                      </Button>
                     ) : (
-                      <button
+                      <Button
                         ref={doneManagingBtnRef}
-                        type="button"
-                        className="btn btn-secondary manage-readings-done-btn"
+                        variant="secondary"
+                        className="manage-readings-done-btn"
                         onClick={() => {
                           shouldFocusReadingsToggleRef.current = true;
                           setManagingReadings(false);
                         }}
                       >
-                        <span>{t("overlays:readings.done")}</span>
-                      </button>
+                        {t("overlays:readings.done")}
+                      </Button>
                     )}
                   </div>
                 )}
@@ -582,23 +596,23 @@ export function KanjiDetailPage() {
                   </dl>
                   {isAuthenticated && validHiddenReadings.length > 0 && !managingReadings && (
                     <div className="hidden-readings-bar">
-                      <button
-                        type="button"
-                        className="btn btn-ghost reveal-hidden-btn"
+                      <Button
+                        variant="ghost"
+                        leadingIcon={showHiddenReadings ? "eye-off" : "eye"}
+                        className="reveal-hidden-btn"
                         onClick={() => setShowHiddenReadings((prev) => !prev)}
                       >
-                        <Icon name={showHiddenReadings ? "eye-off" : "eye"} className="icon-sm" />
-                        <span>
-                          {showHiddenReadings
-                            ? t("overlays:readings.hide_hidden")
-                            : t("overlays:readings.show_hidden", {
-                                count: validHiddenReadings.length,
-                              })}
-                        </span>
-                      </button>
+                        {showHiddenReadings
+                          ? t("overlays:readings.hide_hidden")
+                          : t("overlays:readings.show_hidden", {
+                              count: validHiddenReadings.length,
+                            })}
+                      </Button>
                     </div>
                   )}
-                  {patchOverlay.isError && <OverlayErrorBanner error={patchOverlay.error} />}
+                  {patchOverlay.isError && (
+                    <ApiErrorBanner error={patchOverlay.error} namespace="overlays" />
+                  )}
                 </>
               )}
             </section>
@@ -612,7 +626,7 @@ export function KanjiDetailPage() {
 
           {kanji.kangxiRadical && (
             <div className="kanji-structure-group">
-              <span className="lexicon-field-label">{t("kanji_detail.kangxi_radical")}</span>
+              <span className="field-kicker">{t("kanji_detail.kangxi_radical")}</span>
               <div>
                 <Link
                   className="kanji-structure-link"
@@ -639,7 +653,7 @@ export function KanjiDetailPage() {
           )}
 
           <div className="kanji-structure-group">
-            <span className="lexicon-field-label">{t("kanji_detail.components_heading")}</span>
+            <span className="field-kicker">{t("kanji_detail.components_heading")}</span>
             {sortedComponents.length === 0 ? (
               <p className="loading-indicator">{t("kanji_detail.components_empty")}</p>
             ) : (
@@ -651,8 +665,12 @@ export function KanjiDetailPage() {
                       : `/lexicon/kanji/${comp.componentId}`;
                   const isPhonetic = comp.role === "phonetic";
                   return (
-                    <li
+                    <Surface
+                      as="li"
                       key={`${comp.kind}:${comp.componentId}:${comp.role}:${comp.sortOrder}`}
+                      variant="well"
+                      padding="sm"
+                      radius="squircle-sm"
                       className="kanji-component-row"
                     >
                       <Link className="kanji-structure-link" to={targetPath}>
@@ -689,7 +707,7 @@ export function KanjiDetailPage() {
                           </Link>
                         )}
                       </div>
-                    </li>
+                    </Surface>
                   );
                 })}
               </ul>
@@ -698,9 +716,7 @@ export function KanjiDetailPage() {
 
           {kanji.derivedRadicals.length > 0 && (
             <div className="kanji-structure-group">
-              <span className="lexicon-field-label">
-                {t("kanji_detail.derived_radicals_heading")}
-              </span>
+              <span className="field-kicker">{t("kanji_detail.derived_radicals_heading")}</span>
               <ul className="kanji-derived-list">
                 {kanji.derivedRadicals.map((rad) => (
                   <li key={rad.id}>
@@ -746,7 +762,9 @@ export function KanjiDetailPage() {
                   )}
                   {effective.deckNote.trim() && (
                     <div className="kanji-note-entry">
-                      <dt>{t("collections:study_context.deck_note_heading")}</dt>
+                      <dt className="field-kicker">
+                        {t("collections:study_context.deck_note_heading")}
+                      </dt>
                       <dd className="prose">{effective.deckNote}</dd>
                     </div>
                   )}
@@ -755,13 +773,13 @@ export function KanjiDetailPage() {
                 <>
                   {kanji.meaningMnemonic.trim() && (
                     <div className="kanji-note-entry">
-                      <dt>{t("kanji_detail.meaning_mnemonic")}</dt>
+                      <dt className="field-kicker">{t("kanji_detail.meaning_mnemonic")}</dt>
                       <dd className="prose">{kanji.meaningMnemonic}</dd>
                     </div>
                   )}
                   {kanji.readingMnemonic.trim() && (
                     <div className="kanji-note-entry">
-                      <dt>{t("kanji_detail.reading_mnemonic")}</dt>
+                      <dt className="field-kicker">{t("kanji_detail.reading_mnemonic")}</dt>
                       <dd className="prose">{kanji.readingMnemonic}</dd>
                     </div>
                   )}
@@ -769,7 +787,7 @@ export function KanjiDetailPage() {
               )}
               {kanji.etymologyNote.trim() && (
                 <div className="kanji-note-entry">
-                  <dt>{t("kanji_detail.etymology")}</dt>
+                  <dt className="field-kicker">{t("kanji_detail.etymology")}</dt>
                   <dd className="prose">{kanji.etymologyNote}</dd>
                 </div>
               )}
@@ -804,63 +822,16 @@ export function KanjiDetailPage() {
         )}
 
         {kanji.usedInKanjiCount > 0 && (
-          <section className="monograph-section" aria-labelledby="kanji-used-in-heading">
-            <div className="kanji-section-head">
-              <div>
-                <h2 id="kanji-used-in-heading">{t("kanji_detail.used_in_heading")}</h2>
-                <p className="loading-indicator">
-                  {t("counts.used_in_kanji", { count: kanji.usedInKanjiCount })}
-                </p>
-              </div>
-              <Link
-                className="kanji-view-all-link"
-                to={buildLexiconPath("kanji", [["componentId", kanji.id]])}
-              >
-                <span>{t("kanji_detail.used_in_view_all", { character: kanji.character })}</span>
-                <Icon name="arrow-right" className="icon-sm" />
-              </Link>
-            </div>
-
-            {usedInQuery.isPending && (
-              <p className="loading-indicator" role="status">
-                {t("pagination.loading")}
-              </p>
-            )}
-
-            {usedInQuery.data && usedInQuery.data.items.length > 0 && (
-              <ul className="monograph-kanji-grid">
-                {usedInQuery.data.items.map((item) => {
-                  const itemMeanings = splitKanjiMeanings(item.meanings);
-                  const gloss = (
-                    itemMeanings.primary.length > 0 ? itemMeanings.primary : itemMeanings.secondary
-                  )
-                    .map((m) => m.text)
-                    .join(", ");
-
-                  return (
-                    <li key={item.id}>
-                      <Link className="monograph-kanji-card" to={`/lexicon/kanji/${item.id}`}>
-                        <div className="monograph-kanji-card-head">
-                          <span className="monograph-kanji-card-char" lang="ja">
-                            {item.character}
-                          </span>
-                          {usedInBadges.get(item.id)?.bookmarked && (
-                            <BookmarkShubunBadge size="xs" />
-                          )}
-                        </div>
-                        <span className="monograph-kanji-card-gloss">{gloss}</span>
-                        <span className="badge">
-                          {item.jlptLevel
-                            ? `${t("jlpt.short", { level: item.jlptLevel })} · ${item.strokeCount}`
-                            : t("counts.strokes", { count: item.strokeCount })}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <MonographKanjiPreviewGrid
+            headingId="kanji-used-in-heading"
+            heading={t("kanji_detail.used_in_heading")}
+            countLabel={t("counts.used_in_kanji", { count: kanji.usedInKanjiCount })}
+            viewAllTo={buildLexiconPath("kanji", [["componentId", kanji.id]])}
+            viewAllLabel={t("kanji_detail.used_in_view_all", { character: kanji.character })}
+            isLoading={usedInQuery.isPending}
+            items={usedInQuery.data?.items}
+            badgeMap={usedInBadges}
+          />
         )}
 
         <footer className="monograph-colophon">

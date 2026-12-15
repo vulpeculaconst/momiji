@@ -1498,13 +1498,11 @@ describe("Lexicon Browser", () => {
     const { container } = await renderLexicon("/lexicon?kind=kanji&q=zzzzzz");
 
     expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
-    const emptySection = container.querySelector(".lexicon-empty-state--horizontal");
-    expect(emptySection).toBeInTheDocument();
+    const emptySection = container.querySelector("section.momiji-empty-state");
+    expect(emptySection).toHaveAttribute("role", "status");
+    expect(emptySection?.querySelector(".momiji-empty-top .momiji-empty-copy")).toBeInTheDocument();
     expect(
-      emptySection?.querySelector(".lexicon-empty-top .lexicon-empty-copy"),
-    ).toBeInTheDocument();
-    expect(
-      emptySection?.querySelector(".lexicon-empty-actions button.btn-secondary"),
+      emptySection?.querySelector(".momiji-empty-actions button.btn-secondary"),
     ).toHaveTextContent("Clear all filters");
 
     const leaves = container.querySelector(".momiji-fallen-leaves") as HTMLElement | null;

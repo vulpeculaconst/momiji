@@ -7,7 +7,7 @@ import {
 } from "@momiji/core/i18n";
 import { LEXICON_VIEW_MODES, type LexiconViewMode, type RikushoType } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import type { IconName } from "../../ui";
@@ -56,14 +56,6 @@ export function useLexiconViewMode(): [LexiconViewMode, (mode: LexiconViewMode) 
 export function useCurrentLocale(): LocaleCode {
   const { i18n } = useTranslation();
   return isSupportedLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
-}
-
-export function useDocumentTitle(title: string): void {
-  useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.title = title;
-    }
-  }, [title]);
 }
 
 export type CrossFilterKind = "radical" | "component" | "phonetic" | "canonicalRadical";

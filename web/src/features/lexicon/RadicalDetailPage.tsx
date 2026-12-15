@@ -1,13 +1,14 @@
 import "./shared.css";
 import "./RadicalDetailPage.css";
 import { ApiError, type KanjiMeaning } from "@momiji/core/api";
-import { buildLexiconPath, isLocaleFallback, splitKanjiMeanings } from "@momiji/core/lexicon";
+import { buildLexiconPath, isLocaleFallback } from "@momiji/core/lexicon";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { BookmarkShubunBadge, Icon } from "../../ui";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import {
   EntryOverlayHeaderActions,
@@ -23,11 +24,11 @@ import {
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
+import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { RadicalEmblem } from "./RadicalEmblem";
 import {
   getPositionIconName,
   useCurrentLocale,
-  useDocumentTitle,
   useLexiconErrorMessage,
   usePositionLabel,
 } from "./shared";
@@ -134,20 +135,23 @@ export function RadicalDetailPage() {
     return (
       <div className="radical-detail-wrap">
         {backLink}
-        <section className="lexicon-empty-state" role={isNotFound ? undefined : "alert"}>
-          <h1>{isNotFound ? t("radical_detail.not_found_title") : errorMessage}</h1>
-          {isNotFound ? (
-            <p className="prose">{t("radical_detail.not_found_body")}</p>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void detailQuery.refetch()}
-            >
-              {t("pagination.retry")}
-            </button>
-          )}
-        </section>
+        {isNotFound ? (
+          <EmptyState
+            title={t("radical_detail.not_found_title")}
+            description={t("radical_detail.not_found_body")}
+          />
+        ) : (
+          <AlertBanner
+            tone="error"
+            action={
+              <Button variant="secondary" onClick={() => void detailQuery.refetch()}>
+                {t("pagination.retry")}
+              </Button>
+            }
+          >
+            {errorMessage}
+          </AlertBanner>
+        )}
       </div>
     );
   }
@@ -183,21 +187,32 @@ export function RadicalDetailPage() {
       <article className="monograph-shell">
         <div className="monograph-top-grid">
           <div className="monograph-hero-box">
-            <div className="monograph-kanji-halo">
+            <Surface
+              variant="carved"
+              padding="sm"
+              radius="squircle"
+              className="monograph-kanji-halo"
+            >
               <RadicalEmblem
                 character={radical.character}
                 slug={radical.slug}
                 charClassName="monograph-hero-char"
                 slugClassName="monograph-hero-slug"
               />
-            </div>
+            </Surface>
           </div>
 
           <div className="radical-header-block">
             {fallback && (
-              <p className="locale-fallback-notice" role="status">
+              <Surface
+                variant="well"
+                padding="none"
+                radius="squircle-sm"
+                className="locale-fallback-notice"
+                role="status"
+              >
                 {t("locale_fallback.notice")}
-              </p>
+              </Surface>
             )}
 
             <div className="monograph-header-row">
@@ -246,7 +261,7 @@ export function RadicalDetailPage() {
 
             <dl className="radical-meta-dl">
               <div className="reading-group-row">
-                <dt>{t("radical_detail.positions_heading")}</dt>
+                <dt className="field-kicker">{t("radical_detail.positions_heading")}</dt>
                 <dd>
                   {radical.positions.length === 0 ? (
                     <span className="loading-indicator">{t("radical_detail.positions_empty")}</span>
@@ -266,7 +281,7 @@ export function RadicalDetailPage() {
 
               {radical.canonicalRadicalId && (
                 <div className="reading-group-row">
-                  <dt>{t("radical_detail.canonical_heading")}</dt>
+                  <dt className="field-kicker">{t("radical_detail.canonical_heading")}</dt>
                   <dd>
                     <Link
                       className="radical-variant-link"
@@ -292,7 +307,7 @@ export function RadicalDetailPage() {
 
               {radical.originKanji && (
                 <div className="reading-group-row">
-                  <dt>{t("radical_detail.origin_kanji_heading")}</dt>
+                  <dt className="field-kicker">{t("radical_detail.origin_kanji_heading")}</dt>
                   <dd>
                     <Link
                       className="radical-variant-link"
@@ -314,7 +329,7 @@ export function RadicalDetailPage() {
 
         {radical.variants.length > 0 && (
           <section className="monograph-section" aria-labelledby="radical-variants-heading">
-            <div className="radical-section-head">
+            <div className="monograph-section-head">
               <div>
                 <h2 id="radical-variants-heading">{t("radical_detail.variants_heading")}</h2>
                 <p className="loading-indicator">
@@ -322,7 +337,7 @@ export function RadicalDetailPage() {
                 </p>
               </div>
               <Link
-                className="radical-view-all-link"
+                className="monograph-view-all-link"
                 to={buildLexiconPath("radicals", [["canonicalRadicalId", radical.id]])}
               >
                 <span>{t("radical_detail.variants_heading")}</span>
@@ -364,7 +379,9 @@ export function RadicalDetailPage() {
                 )}
                 {effective.deckNote.trim() && (
                   <div className="kanji-note-entry">
-                    <dt>{t("collections:study_context.deck_note_heading")}</dt>
+                    <dt className="field-kicker">
+                      {t("collections:study_context.deck_note_heading")}
+                    </dt>
                     <dd className="prose">{effective.deckNote}</dd>
                   </div>
                 )}
@@ -401,63 +418,16 @@ export function RadicalDetailPage() {
         )}
 
         {radical.usedInKanjiCount > 0 && (
-          <section className="monograph-section" aria-labelledby="radical-used-in-heading">
-            <div className="radical-section-head">
-              <div>
-                <h2 id="radical-used-in-heading">{t("radical_detail.used_in_heading")}</h2>
-                <p className="loading-indicator">
-                  {t("counts.used_in_kanji", { count: radical.usedInKanjiCount })}
-                </p>
-              </div>
-              <Link
-                className="radical-view-all-link"
-                to={buildLexiconPath("kanji", [["radicalId", radical.id]])}
-              >
-                <span>{t("radical_detail.used_in_view_all")}</span>
-                <Icon name="arrow-right" className="icon-sm" />
-              </Link>
-            </div>
-
-            {usedInQuery.isPending && (
-              <p className="loading-indicator" role="status">
-                {t("pagination.loading")}
-              </p>
-            )}
-
-            {usedInQuery.data && usedInQuery.data.items.length > 0 && (
-              <ul className="monograph-kanji-grid">
-                {usedInQuery.data.items.map((item) => {
-                  const itemMeanings = splitKanjiMeanings(item.meanings);
-                  const gloss = (
-                    itemMeanings.primary.length > 0 ? itemMeanings.primary : itemMeanings.secondary
-                  )
-                    .map((m) => m.text)
-                    .join(", ");
-
-                  return (
-                    <li key={item.id}>
-                      <Link className="monograph-kanji-card" to={`/lexicon/kanji/${item.id}`}>
-                        <div className="monograph-kanji-card-head">
-                          <span className="monograph-kanji-card-char" lang="ja">
-                            {item.character}
-                          </span>
-                          {usedInBadges.get(item.id)?.bookmarked && (
-                            <BookmarkShubunBadge size="xs" />
-                          )}
-                        </div>
-                        <span className="monograph-kanji-card-gloss">{gloss}</span>
-                        <span className="badge">
-                          {item.jlptLevel
-                            ? `${t("jlpt.short", { level: item.jlptLevel })} · ${item.strokeCount}`
-                            : t("counts.strokes", { count: item.strokeCount })}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <MonographKanjiPreviewGrid
+            headingId="radical-used-in-heading"
+            heading={t("radical_detail.used_in_heading")}
+            countLabel={t("counts.used_in_kanji", { count: radical.usedInKanjiCount })}
+            viewAllTo={buildLexiconPath("kanji", [["radicalId", radical.id]])}
+            viewAllLabel={t("radical_detail.used_in_view_all")}
+            isLoading={usedInQuery.isPending}
+            items={usedInQuery.data?.items}
+            badgeMap={usedInBadges}
+          />
         )}
 
         {radical.character && (

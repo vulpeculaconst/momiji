@@ -1,3 +1,4 @@
+import "./shared.css";
 import "./DeckStudyContext.css";
 import type {
   CollectionDetailDTO,
@@ -10,9 +11,8 @@ import type { LocaleCode } from "@momiji/core/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Icon } from "../../ui";
+import { Button, ButtonLink, Icon, Surface } from "../../ui";
 import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "../overlays";
 
 const VALID_LOCKED_CATEGORIES: ReadonlySet<string> = new Set(["readings", "meanings", "mnemonics"]);
@@ -100,7 +100,11 @@ export function DeckContextBanner({
   const { t } = useTranslation(["collections"]);
 
   return (
-    <aside
+    <Surface
+      as="aside"
+      variant="well"
+      padding="none"
+      radius="squircle"
       className="deck-context-banner"
       aria-label={t("collections:study_context.banner_label", { title: deckTitle })}
     >
@@ -117,11 +121,14 @@ export function DeckContextBanner({
         )}
       </div>
 
-      <Link className="btn btn-secondary" to={`/decks/${encodeURIComponent(deckId)}`}>
-        <Icon name="arrow-left" className="icon-sm" />
-        <span>{t("collections:study_context.back_to_deck", { title: deckTitle })}</span>
-      </Link>
-    </aside>
+      <ButtonLink
+        variant="secondary"
+        leadingIcon="arrow-left"
+        to={`/decks/${encodeURIComponent(deckId)}`}
+      >
+        {t("collections:study_context.back_to_deck", { title: deckTitle })}
+      </ButtonLink>
+    </Surface>
   );
 }
 
@@ -161,44 +168,50 @@ export function MnemonicWithPeek({
         {(canPeekDeck || canPeekBase) && (
           <div className="deck-mnemonic-peeks">
             {canPeekDeck && (
-              <button
-                type="button"
-                className="btn btn-ghost deck-mnemonic-peek-btn"
+              <Button
+                variant="ghost"
+                leadingIcon={showDeck ? "eye-off" : "eye"}
+                className="deck-mnemonic-peek-btn"
                 aria-expanded={showDeck}
                 onClick={() => setShowDeck((prev) => !prev)}
               >
-                <Icon name={showDeck ? "eye-off" : "eye"} className="icon-sm" />
-                <span>{t("collections:study_context.show_deck_mnemonic")}</span>
-              </button>
+                {t("collections:study_context.show_deck_mnemonic")}
+              </Button>
             )}
             {canPeekBase && (
-              <button
-                type="button"
-                className="btn btn-ghost deck-mnemonic-peek-btn"
+              <Button
+                variant="ghost"
+                leadingIcon={showBase ? "eye-off" : "eye"}
+                className="deck-mnemonic-peek-btn"
                 aria-expanded={showBase}
                 onClick={() => setShowBase((prev) => !prev)}
               >
-                <Icon name={showBase ? "eye-off" : "eye"} className="icon-sm" />
-                <span>{t("collections:study_context.show_base_mnemonic")}</span>
-              </button>
+                {t("collections:study_context.show_base_mnemonic")}
+              </Button>
             )}
           </div>
         )}
         {showDeck && canPeekDeck && (
-          <div className="deck-mnemonic-peek-box">
-            <span className="deck-mnemonic-peek-label">
-              {t("collections:study_context.source_collection")}
-            </span>
+          <Surface
+            variant="well"
+            padding="sm"
+            radius="squircle-sm"
+            className="deck-mnemonic-peek-box"
+          >
+            <span className="field-kicker">{t("collections:study_context.source_collection")}</span>
             <p className="prose">{trimmedDeck}</p>
-          </div>
+          </Surface>
         )}
         {showBase && canPeekBase && (
-          <div className="deck-mnemonic-peek-box">
-            <span className="deck-mnemonic-peek-label">
-              {t("collections:study_context.source_base")}
-            </span>
+          <Surface
+            variant="well"
+            padding="sm"
+            radius="squircle-sm"
+            className="deck-mnemonic-peek-box"
+          >
+            <span className="field-kicker">{t("collections:study_context.source_base")}</span>
             <p className="prose">{trimmedBase}</p>
-          </div>
+          </Surface>
         )}
       </dd>
     </div>

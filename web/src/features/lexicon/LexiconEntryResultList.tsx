@@ -15,9 +15,9 @@ import {
   splitKanjiMeanings,
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { BookmarkShubunBadge, EntryRow, Icon } from "../../ui";
 import { RadicalEmblem } from "./RadicalEmblem";
+import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 import { getPositionIconName } from "./shared";
 
 export interface LexiconEntryResultListProps {
@@ -102,12 +102,13 @@ export function LexiconEntryResultList({
             ? buildKanjiPreviewCopy(kanji.meanings, kanji.readings, item.character ?? item.id)
             : { meaningText: item.character ?? item.id, readingsText: "" };
           const hasKanjiFootMeta = kanji?.compositionType === "phono_semantic" || fallback;
+          const kanjiPath = `/lexicon/kanji/${encodeURIComponent(item.id)}`;
 
           if (viewMode === "rows") {
             return (
-              <li key={item.id} className="index-row-item">
+              <li key={item.id}>
                 <EntryRow
-                  to={`/lexicon/kanji/${encodeURIComponent(item.id)}`}
+                  to={kanjiPath}
                   emblem={
                     <span className="entry-row-kanji index-row-char" lang="ja">
                       {item.character}
@@ -154,61 +155,50 @@ export function LexiconEntryResultList({
           }
 
           return (
-            <li key={item.id}>
-              <Link
-                className="scholar-tile-link lexicon-entry-tile-link"
-                to={`/lexicon/kanji/${encodeURIComponent(item.id)}`}
-              >
-                <div className="scholar-tile-head">
-                  <span className="index-row-char" lang="ja">
-                    {item.character}
-                  </span>
-                  <span className="scholar-tile-meta">
-                    {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                    {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
-                      <span className="badge lexicon-tabular-badge">
-                        {t("jlpt.short", { level: kanji.jlptLevel })}
+            <ScholarTile
+              key={item.id}
+              to={kanjiPath}
+              className="lexicon-entry-tile-link"
+              emblem={
+                <span className="index-row-char" lang="ja">
+                  {item.character}
+                </span>
+              }
+              meta={
+                <>
+                  {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                  {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
+                    <span className="badge lexicon-tabular-badge">
+                      {t("jlpt.short", { level: kanji.jlptLevel })}
+                    </span>
+                  )}
+                  <ScholarTileBadge
+                    shortLabel={item.strokeCount}
+                    srLabel={t("counts.strokes", { count: item.strokeCount })}
+                  />
+                </>
+              }
+              title={meaningText}
+              subtitle={readingsText || undefined}
+              subtitleLang={readingsText ? "ja" : undefined}
+              footerStart={
+                <span className="lexicon-kind-tag lexicon-kind-tag--kanji">{t("kind.kanji")}</span>
+              }
+              footerEnd={
+                hasKanjiFootMeta ? (
+                  <>
+                    {kanji?.compositionType === "phono_semantic" && (
+                      <span className="chip chip-phonetic">{t("composition.phono_semantic")}</span>
+                    )}
+                    {fallback && (
+                      <span className="badge">
+                        {locale}→{item.resolvedLocale}
                       </span>
                     )}
-                    <span className="badge lexicon-tabular-badge">
-                      <span aria-hidden="true">{item.strokeCount}</span>
-                      <span className="visually-hidden">
-                        {t("counts.strokes", { count: item.strokeCount })}
-                      </span>
-                    </span>
-                  </span>
-                </div>
-
-                <div className="lexicon-tile-body">
-                  <span className="index-row-meaning lexicon-tile-meaning">{meaningText}</span>
-                  {readingsText && (
-                    <span className="index-row-readings lexicon-tile-sub" lang="ja">
-                      {readingsText}
-                    </span>
-                  )}
-                </div>
-
-                <div className="lexicon-tile-foot">
-                  <span className="lexicon-kind-tag lexicon-kind-tag--kanji">
-                    {t("kind.kanji")}
-                  </span>
-                  {hasKanjiFootMeta && (
-                    <span className="lexicon-tile-foot-meta">
-                      {kanji?.compositionType === "phono_semantic" && (
-                        <span className="chip chip-phonetic">
-                          {t("composition.phono_semantic")}
-                        </span>
-                      )}
-                      {fallback && (
-                        <span className="badge">
-                          {locale}→{item.resolvedLocale}
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </div>
-              </Link>
-            </li>
+                  </>
+                ) : undefined
+              }
+            />
           );
         }
 
@@ -220,17 +210,18 @@ export function LexiconEntryResultList({
         const kangxiNumber = radical?.kangxiNumber;
         const radicalPositionsText = radicalPositions.map(formatPosition).join(", ");
         const hasRadicalFootMeta = radicalPositions.length > 0 || fallback;
+        const radicalPath = `/lexicon/radicals/${encodeURIComponent(item.id)}`;
 
         if (viewMode === "rows") {
           return (
-            <li key={item.id} className="index-row-item">
+            <li key={item.id}>
               <EntryRow
-                to={`/lexicon/radicals/${encodeURIComponent(item.id)}`}
+                to={radicalPath}
                 emblem={
                   <RadicalEmblem
                     character={item.character}
                     slug={radicalSlug}
-                    charClassName="lexicon-radical-glyph-frame"
+                    charClassName="entry-row-radical-frame"
                     slugClassName="radical-slug-emblem"
                   />
                 }
@@ -279,73 +270,64 @@ export function LexiconEntryResultList({
         }
 
         return (
-          <li key={item.id}>
-            <Link
-              className="scholar-tile-link lexicon-entry-tile-link"
-              to={`/lexicon/radicals/${encodeURIComponent(item.id)}`}
-            >
-              <div className="scholar-tile-head">
-                <RadicalEmblem
-                  character={item.character}
-                  slug={radicalSlug}
-                  charClassName="lexicon-radical-glyph-frame lexicon-radical-glyph-frame--tile"
-                  slugClassName="radical-slug-emblem"
+          <ScholarTile
+            key={item.id}
+            to={radicalPath}
+            className="lexicon-entry-tile-link"
+            emblem={
+              <RadicalEmblem
+                character={item.character}
+                slug={radicalSlug}
+                charClassName="entry-row-radical-frame scholar-tile-radical-frame"
+                slugClassName="radical-slug-emblem"
+              />
+            }
+            meta={
+              <>
+                {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                {kangxiNumber !== null && kangxiNumber !== undefined && (
+                  <ScholarTileBadge
+                    shortLabel={`#${kangxiNumber}`}
+                    srLabel={t("radical_detail.kangxi_number", { number: kangxiNumber })}
+                  />
+                )}
+                <ScholarTileBadge
+                  shortLabel={item.strokeCount}
+                  srLabel={t("counts.strokes", { count: item.strokeCount })}
                 />
-                <span className="scholar-tile-meta">
-                  {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                  {kangxiNumber !== null && kangxiNumber !== undefined && (
-                    <span className="badge lexicon-tabular-badge">
-                      <span aria-hidden="true">#{kangxiNumber}</span>
-                      <span className="visually-hidden">
-                        {t("radical_detail.kangxi_number", { number: kangxiNumber })}
-                      </span>
+              </>
+            }
+            title={radicalName}
+            subtitle={radicalJa || undefined}
+            subtitleLang={radicalJa ? "ja" : undefined}
+            footerStart={
+              <span className="lexicon-kind-tag lexicon-kind-tag--radical">
+                {t("kind.radical")}
+              </span>
+            }
+            footerEnd={
+              hasRadicalFootMeta ? (
+                <>
+                  {radicalPositions.length > 0 && (
+                    <span className="lexicon-tile-positions" title={radicalPositionsText}>
+                      {radicalPositions.slice(0, 3).map((pos) => {
+                        const posIcon = getPositionIconName(pos);
+                        return posIcon ? (
+                          <Icon key={pos} name={posIcon} className="icon-sm" />
+                        ) : null;
+                      })}
+                      <span className="visually-hidden">{radicalPositionsText}</span>
                     </span>
                   )}
-                  <span className="badge lexicon-tabular-badge">
-                    <span aria-hidden="true">{item.strokeCount}</span>
-                    <span className="visually-hidden">
-                      {t("counts.strokes", { count: item.strokeCount })}
+                  {fallback && (
+                    <span className="badge">
+                      {locale}→{item.resolvedLocale}
                     </span>
-                  </span>
-                </span>
-              </div>
-
-              <div className="lexicon-tile-body">
-                <span className="index-row-meaning lexicon-tile-meaning">{radicalName}</span>
-                {radicalJa && (
-                  <span className="index-row-readings lexicon-tile-sub" lang="ja">
-                    {radicalJa}
-                  </span>
-                )}
-              </div>
-
-              <div className="lexicon-tile-foot">
-                <span className="lexicon-kind-tag lexicon-kind-tag--radical">
-                  {t("kind.radical")}
-                </span>
-                {hasRadicalFootMeta && (
-                  <span className="lexicon-tile-foot-meta">
-                    {radicalPositions.length > 0 && (
-                      <span className="lexicon-tile-positions" title={radicalPositionsText}>
-                        {radicalPositions.slice(0, 3).map((pos) => {
-                          const posIcon = getPositionIconName(pos);
-                          return posIcon ? (
-                            <Icon key={pos} name={posIcon} className="icon-sm" />
-                          ) : null;
-                        })}
-                        <span className="visually-hidden">{radicalPositionsText}</span>
-                      </span>
-                    )}
-                    {fallback && (
-                      <span className="badge">
-                        {locale}→{item.resolvedLocale}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </div>
-            </Link>
-          </li>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
         );
       })}
     </ul>

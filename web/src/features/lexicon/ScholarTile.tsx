@@ -1,0 +1,72 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+
+export interface ScholarTileBadgeProps {
+  shortLabel: ReactNode;
+  srLabel: string;
+}
+
+/** Tabular badge rendering a compact visual glyph/number with a screen-reader label. */
+export function ScholarTileBadge({ shortLabel, srLabel }: ScholarTileBadgeProps) {
+  return (
+    <span className="badge lexicon-tabular-badge">
+      <span aria-hidden="true">{shortLabel}</span>
+      <span className="visually-hidden">{srLabel}</span>
+    </span>
+  );
+}
+
+export interface ScholarTileProps {
+  to: string;
+  emblem: ReactNode;
+  meta: ReactNode;
+  title: string;
+  subtitle?: string;
+  subtitleLang?: string;
+  footerStart?: ReactNode;
+  footerEnd?: ReactNode;
+  className?: string;
+}
+
+/** Interactive carved reference tile shared across All, Kanji, and Radical scholar grids. */
+export function ScholarTile({
+  to,
+  emblem,
+  meta,
+  title,
+  subtitle,
+  subtitleLang,
+  footerStart,
+  footerEnd,
+  className,
+}: ScholarTileProps) {
+  const hasFooter = Boolean(footerStart || footerEnd);
+  const linkClasses = ["scholar-tile-link", className].filter(Boolean).join(" ");
+
+  return (
+    <li>
+      <Link className={linkClasses} to={to}>
+        <div className="scholar-tile-head">
+          {emblem}
+          <span className="scholar-tile-meta">{meta}</span>
+        </div>
+
+        <div className="lexicon-tile-body">
+          <span className="index-row-meaning lexicon-tile-meaning">{title}</span>
+          {subtitle && (
+            <span className="index-row-readings lexicon-tile-sub" lang={subtitleLang}>
+              {subtitle}
+            </span>
+          )}
+        </div>
+
+        {hasFooter && (
+          <div className="lexicon-tile-foot">
+            {footerStart}
+            {footerEnd && <span className="lexicon-tile-foot-meta">{footerEnd}</span>}
+          </div>
+        )}
+      </Link>
+    </li>
+  );
+}
