@@ -53,8 +53,6 @@
   }
 
   .home-jump-section {
-    border-block-start: 1px solid var(--color-border);
-    padding-block-start: var(--space-4);
     display: grid;
     gap: var(--space-3);
 
@@ -71,25 +69,10 @@
   }
 
   .home-jump-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: 2.75rem;
     min-inline-size: 2.75rem;
-    padding-inline: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
-    background-color: var(--color-surface-elevated);
-    color: var(--color-text);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    text-decoration: none;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
 
     &:hover {
       background-color: var(--color-accent-subtle);
@@ -109,8 +92,6 @@
   }
 
   .home-ledger {
-    border-block-start: 2px solid var(--color-border-strong);
-    padding-block-start: var(--space-4);
     display: grid;
     gap: var(--space-4);
   }
@@ -129,6 +110,11 @@
     padding-block: var(--space-2);
     border-block-end: 1px solid var(--color-border);
     font-size: var(--text-sm);
+
+    &:last-child {
+      border-block-end: none;
+      padding-block-end: 0;
+    }
 
     & dt {
       color: var(--color-text-secondary);
@@ -150,10 +136,6 @@
   }
 
   .home-unsynced-notice {
-    padding: var(--space-4);
-    border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
-    background-color: var(--color-surface);
     display: grid;
     gap: var(--space-2);
   }
@@ -169,10 +151,6 @@
   }
 
   .home-upcoming-band {
-    padding: var(--space-4);
-    border-radius: var(--radius-squircle);
-    border: 1px dashed var(--color-border-strong);
-    background-color: var(--color-surface);
     display: grid;
     gap: var(--space-3);
   }
@@ -193,8 +171,6 @@
     display: grid;
     gap: var(--space-3);
     list-style: none;
-    padding-block-start: var(--space-2);
-    border-block-start: 1px solid var(--color-border);
   }
 
   .home-upcoming-item {
@@ -205,5 +181,11 @@
       font-size: var(--text-sm);
       font-weight: 600;
     }
+  }
+
+  .home-muted-copy {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    margin: 0;
   }
 }

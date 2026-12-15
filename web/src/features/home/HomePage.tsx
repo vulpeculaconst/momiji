@@ -2,12 +2,13 @@ import "./HomePage.css";
 import { buildLexiconPath, JLPT_LEVELS } from "@momiji/core/lexicon";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcutPlatform } from "../../lib/shortcuts";
-import { FormField, Icon } from "../../ui";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { Button, ButtonLink, Divider, FormField, Icon, Surface } from "../../ui";
 
 const STROKE_BANDS = [
   { id: "1-8", range: "1–8", min: 1, max: 8 },
@@ -27,9 +28,7 @@ export function HomePage() {
   const [query, setQuery] = useState("");
   const shortcutHint = formatShortcutHint("Mod+K", platform);
 
-  useEffect(() => {
-    document.title = t("home.meta.title");
-  }, [t]);
+  useDocumentTitle(t("home.meta.title"));
 
   const kanjiLedgerQuery = useQuery({
     queryKey: ["home", "ledger", "kanji"],
@@ -92,37 +91,45 @@ export function HomePage() {
                   onClear={() => setQuery("")}
                 />
               </FormField>
-              <button type="submit" className="btn btn-primary">
+              <Button type="submit" variant="primary">
                 {t("home.search.submit")}
-              </button>
+              </Button>
             </form>
             <p className="home-search-hint">
               {t("home.search.shortcut_hint", { shortcut: shortcutHint })}
             </p>
           </div>
 
+          <Divider variant="section" spacing="none" />
+
           <div className="home-jump-section">
             <h2>{t("home.jumps.jlpt_heading")}</h2>
             <ul className="home-jump-list">
               {JLPT_LEVELS.map((level) => (
                 <li key={level}>
-                  <Link
+                  <ButtonLink
+                    variant="secondary"
+                    size="sm"
                     className="home-jump-link"
                     to={buildLexiconPath("kanji", [["jlpt", String(level)]])}
                   >
                     {t("lexicon:jlpt.short", { level })}
-                  </Link>
+                  </ButtonLink>
                 </li>
               ))}
             </ul>
           </div>
+
+          <Divider variant="section" spacing="none" />
 
           <div className="home-jump-section">
             <h2>{t("home.jumps.strokes_heading")}</h2>
             <ul className="home-jump-list">
               {STROKE_BANDS.map((band) => (
                 <li key={band.id}>
-                  <Link
+                  <ButtonLink
+                    variant="secondary"
+                    size="sm"
                     className="home-jump-link home-jump-link-wide"
                     to={buildLexiconPath("kanji", [
                       ["minStrokes", String(band.min)],
@@ -130,7 +137,7 @@ export function HomePage() {
                     ])}
                   >
                     {t("home.jumps.strokes_label", { range: band.range })}
-                  </Link>
+                  </ButtonLink>
                 </li>
               ))}
             </ul>
@@ -139,6 +146,7 @@ export function HomePage() {
 
         <aside className="home-aside">
           <section className="home-ledger" aria-labelledby={ledgerHeadingId}>
+            <Divider variant="section" spacing="none" />
             <h2 id={ledgerHeadingId}>{t("home.ledger.heading")}</h2>
 
             {isLedgerLoading ? (
@@ -159,48 +167,70 @@ export function HomePage() {
             )}
 
             {isUnsynced && (
-              <div className="home-unsynced-notice" role="status">
+              <Surface
+                variant="well"
+                padding="md"
+                radius="squircle-sm"
+                role="status"
+                className="home-unsynced-notice"
+              >
                 <p className="home-unsynced-title">
                   <Icon name="db" className="icon-sm" />
                   <span>{t("home.ledger.unsynced_title")}</span>
                 </p>
-                <p className="status-card-body">
+                <p className="home-muted-copy">
                   <Trans
                     i18nKey="home.ledger.unsynced_body"
                     ns="common"
                     components={{ cmd: <code>momiji sync</code> }}
                   />
                 </p>
-              </div>
+              </Surface>
             )}
 
             <div className="home-ledger-actions">
-              <Link className="btn btn-secondary" to={buildLexiconPath("kanji")}>
+              <ButtonLink
+                variant="secondary"
+                trailingIcon="arrow-right"
+                to={buildLexiconPath("kanji")}
+              >
                 {t("home.jumps.browse_kanji")}
-              </Link>
-              <Link className="btn btn-secondary" to={buildLexiconPath("radicals")}>
+              </ButtonLink>
+              <ButtonLink
+                variant="secondary"
+                trailingIcon="arrow-right"
+                to={buildLexiconPath("radicals")}
+              >
                 {t("home.jumps.browse_radicals")}
-              </Link>
+              </ButtonLink>
             </div>
           </section>
 
-          <section className="home-upcoming-band" aria-labelledby={upcomingHeadingId}>
+          <Surface
+            as="section"
+            variant="well"
+            padding="md"
+            radius="squircle"
+            className="home-upcoming-band"
+            aria-labelledby={upcomingHeadingId}
+          >
             <div className="home-upcoming-head">
               <h2 id={upcomingHeadingId}>{t("home.upcoming.heading")}</h2>
               <span className="badge">{t("home.upcoming.badge")}</span>
             </div>
-            <p className="status-card-body">{t("home.upcoming.lead")}</p>
+            <p className="home-muted-copy">{t("home.upcoming.lead")}</p>
+            <Divider variant="inset" spacing="none" />
             <ul className="home-upcoming-list">
               <li className="home-upcoming-item">
                 <h3>{t("home.upcoming.study_title")}</h3>
-                <p className="status-card-body">{t("home.upcoming.study_body")}</p>
+                <p className="home-muted-copy">{t("home.upcoming.study_body")}</p>
               </li>
               <li className="home-upcoming-item">
                 <h3>{t("home.upcoming.courses_title")}</h3>
-                <p className="status-card-body">{t("home.upcoming.courses_body")}</p>
+                <p className="home-muted-copy">{t("home.upcoming.courses_body")}</p>
               </li>
             </ul>
-          </section>
+          </Surface>
         </aside>
       </div>
     </section>
