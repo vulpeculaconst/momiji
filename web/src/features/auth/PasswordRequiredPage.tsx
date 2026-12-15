@@ -1,34 +1,27 @@
-import "./auth.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import { apiClient } from "../../lib/api";
-import { useToast } from "../../ui";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { Button, FormField, useToast } from "../../ui";
+import { AuthFolioCard } from "./AuthFolioCard";
 import { ME_QUERY_KEY, useAuth } from "./AuthProvider";
-import { FieldErrorText, FormErrorBanner, hasFieldError } from "./FormFeedback";
+import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 
 export function PasswordRequiredPage() {
   const { t } = useTranslation("auth");
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
-
-  const headingId = useId();
-  const currentPasswordId = useId();
-  const currentPasswordErrId = useId();
-  const newPasswordId = useId();
-  const newPasswordErrId = useId();
-  const confirmPasswordId = useId();
+  const getFieldError = useAuthFieldError();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [mismatchError, setMismatchError] = useState<string | null>(null);
 
-  useEffect(() => {
-    document.title = t("password_required.meta_title");
-  }, [t]);
+  useDocumentTitle(t("password_required.meta_title"));
 
   const changeMutation = useMutation({
     mutationFn: () =>
@@ -57,98 +50,66 @@ export function PasswordRequiredPage() {
     changeMutation.mutate();
   };
 
+  const currentPasswordError = getFieldError(changeMutation.error, "currentPassword");
+  const newPasswordError = getFieldError(changeMutation.error, "newPassword");
+
   return (
-    <section className="auth-folio" aria-labelledby={headingId}>
-      <div className="auth-card">
-        <div className="auth-card-head">
-          <span className="eyebrow">{t("password_required.eyebrow")}</span>
-          <h1 id={headingId}>{t("password_required.title")}</h1>
-          <p className="hero-lead">{t("password_required.lead")}</p>
+    <AuthFolioCard
+      eyebrow={t("password_required.eyebrow")}
+      title={t("password_required.title")}
+      lead={t("password_required.lead")}
+    >
+      <AuthErrorBanner
+        error={changeMutation.error}
+        inlineMessage={mismatchError}
+        highlightedFields={["currentPassword", "newPassword"]}
+      />
+
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <FormField error={currentPasswordError}>
+          <FormField.Label>{t("fields.current_password")}</FormField.Label>
+          <FormField.Input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          <FormField.Error />
+        </FormField>
+
+        <FormField error={newPasswordError}>
+          <FormField.Label>{t("fields.new_password")}</FormField.Label>
+          <FormField.Input
+            type="password"
+            autoComplete="new-password"
+            required
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <FormField.Error />
+        </FormField>
+
+        <FormField invalid={mismatchError !== null}>
+          <FormField.Label>{t("fields.confirm_password")}</FormField.Label>
+          <FormField.Input
+            type="password"
+            autoComplete="new-password"
+            required
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </FormField>
+
+        <div className="auth-actions">
+          <Button type="submit" variant="primary" disabled={changeMutation.isPending}>
+            {t("actions.update_password")}
+          </Button>
+          <Button variant="ghost" onClick={() => void logout()}>
+            {t("password_required.sign_out")}
+          </Button>
         </div>
-
-        <FormErrorBanner
-          error={changeMutation.error}
-          inlineMessage={mismatchError}
-          highlightedFields={["currentPassword", "newPassword"]}
-        />
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <div className="field-stack">
-            <label className="field-label" htmlFor={currentPasswordId}>
-              {t("fields.current_password")}
-            </label>
-            <input
-              id={currentPasswordId}
-              type="password"
-              className="field-control"
-              autoComplete="current-password"
-              required
-              aria-invalid={hasFieldError(changeMutation.error, "currentPassword") || undefined}
-              aria-describedby={
-                hasFieldError(changeMutation.error, "currentPassword")
-                  ? currentPasswordErrId
-                  : undefined
-              }
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-            <FieldErrorText
-              id={currentPasswordErrId}
-              error={changeMutation.error}
-              field="currentPassword"
-            />
-          </div>
-
-          <div className="field-stack">
-            <label className="field-label" htmlFor={newPasswordId}>
-              {t("fields.new_password")}
-            </label>
-            <input
-              id={newPasswordId}
-              type="password"
-              className="field-control"
-              autoComplete="new-password"
-              required
-              aria-invalid={hasFieldError(changeMutation.error, "newPassword") || undefined}
-              aria-describedby={
-                hasFieldError(changeMutation.error, "newPassword") ? newPasswordErrId : undefined
-              }
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-            <FieldErrorText
-              id={newPasswordErrId}
-              error={changeMutation.error}
-              field="newPassword"
-            />
-          </div>
-
-          <div className="field-stack">
-            <label className="field-label" htmlFor={confirmPasswordId}>
-              {t("fields.confirm_password")}
-            </label>
-            <input
-              id={confirmPasswordId}
-              type="password"
-              className="field-control"
-              autoComplete="new-password"
-              required
-              aria-invalid={mismatchError !== null || undefined}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </div>
-
-          <div className="auth-actions">
-            <button type="submit" className="btn btn-primary" disabled={changeMutation.isPending}>
-              {t("actions.update_password")}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
-              {t("password_required.sign_out")}
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
+      </form>
+    </AuthFolioCard>
   );
 }

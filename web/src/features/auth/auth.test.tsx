@@ -792,15 +792,17 @@ describe("Momiji Auth & Admin UI Flows", () => {
     expect(
       within(loginMain).queryByText("Please check the highlighted fields."),
     ).not.toBeInTheDocument();
-    expect(loginMain.querySelector(".auth-alert-error")).toBeNull();
+    expect(loginMain.querySelector('.momiji-alert-banner[data-tone="error"]')).toBeNull();
 
     loginIssueField = "clientType";
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() => {
-      expect(loginMain.querySelector(".auth-alert-error")).not.toBeNull();
+      expect(loginMain.querySelector('.momiji-alert-banner[data-tone="error"]')).not.toBeNull();
     });
-    const bannerAlert = loginMain.querySelector(".auth-alert-error") as HTMLElement;
+    const bannerAlert = loginMain.querySelector(
+      '.momiji-alert-banner[data-tone="error"]',
+    ) as HTMLElement;
     expect(bannerAlert).toHaveAttribute("role", "alert");
     expect(
       within(bannerAlert).queryByText("Please check the highlighted fields."),

@@ -15,10 +15,6 @@
     inline-size: min(100%, 30rem);
     display: grid;
     gap: var(--space-5);
-    padding: var(--space-6);
-    border-radius: var(--radius-squircle);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface);
   }
 
   .auth-card-head {
@@ -31,6 +27,7 @@
     gap: var(--space-4);
   }
 
+  /* TODO(slice-6): remove .field-stack, .field-label, .field-hint after settings/ migrates to <FormField>. */
   .field-stack {
     display: grid;
     gap: var(--space-1);
@@ -48,41 +45,6 @@
     color: var(--color-text-muted);
   }
 
-  .auth-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    font-size: var(--text-sm);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface-elevated);
-  }
-
-  .auth-alert-error {
-    border-color: var(--color-danger);
-    background-color: var(--color-danger-bg);
-    color: var(--color-danger);
-  }
-
-  .auth-alert-info {
-    border-color: var(--color-indigo-border);
-    background-color: var(--color-indigo-soft);
-    color: var(--color-text);
-  }
-
-  .auth-alert-body {
-    display: grid;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
-  .auth-issue-list {
-    margin-inline-start: var(--space-4);
-    display: grid;
-    gap: 2px;
-  }
-
   .auth-actions {
     display: flex;
     flex-wrap: wrap;
@@ -93,8 +55,6 @@
   .auth-footer-links {
     display: grid;
     gap: var(--space-2);
-    padding-block-start: var(--space-3);
-    border-block-start: 1px solid var(--color-border);
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
   }

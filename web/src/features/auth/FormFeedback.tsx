@@ -1,8 +1,86 @@
-import { ApiError } from "@momiji/core/api";
+import "./auth.css";
 import { resolveApiErrorTranslation, resolveValidationIssueTranslation } from "@momiji/core/i18n";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon } from "../../ui";
+import {
+  AlertBanner,
+  extractFieldError,
+  hasApiFieldError,
+  Icon,
+  resolveFieldErrors,
+} from "../../ui";
 
+/**
+ * Translates an API `ValidationIssue` for `field` in the `"auth"` i18n namespace,
+ * returning `undefined` when no validation issue exists for that field.
+ */
+export function useAuthFieldError() {
+  const { t } = useTranslation(["auth", "common"]);
+  return useCallback(
+    (error: unknown, field: string): string | undefined => {
+      const issue = extractFieldError(error, field);
+      if (!issue) {
+        return undefined;
+      }
+      const lookup = resolveValidationIssueTranslation(issue, "auth");
+      return t(lookup.keys, lookup.params);
+    },
+    [t],
+  );
+}
+
+/**
+ * Auth-scoped error banner backed by shared `<AlertBanner tone="error">`,
+ * partitioning 422 validation issues already highlighted inline.
+ */
+export function AuthErrorBanner({
+  error,
+  inlineMessage,
+  highlightedFields,
+  className,
+}: {
+  error?: unknown;
+  inlineMessage?: string | null;
+  highlightedFields?: readonly string[];
+  className?: string;
+}) {
+  const { t } = useTranslation(["auth", "common"]);
+
+  if (inlineMessage) {
+    return (
+      <AlertBanner tone="error" className={className}>
+        {inlineMessage}
+      </AlertBanner>
+    );
+  }
+
+  if (!error) {
+    return null;
+  }
+
+  const { isValidation, issues, unhighlightedIssues, bannerSuppressed } = resolveFieldErrors(
+    error,
+    highlightedFields,
+  );
+  if (bannerSuppressed) {
+    return null;
+  }
+
+  const suppressHeadline = isValidation && issues.length > 0;
+  const lookup = resolveApiErrorTranslation(error, "auth");
+  const translatedIssues = unhighlightedIssues.map((issue) => {
+    const issueLookup = resolveValidationIssueTranslation(issue, "auth");
+    return t(issueLookup.keys, issueLookup.params);
+  });
+
+  return (
+    <AlertBanner tone="error" className={className} issues={translatedIssues}>
+      {!suppressHeadline ? t(lookup.keys, lookup.params) : undefined}
+    </AlertBanner>
+  );
+}
+
+/* TODO(slice-6): remove FormErrorBanner, hasFieldError, and FieldErrorText once settings/ migrates to <FormField> and <AlertBanner>. */
 export function FormErrorBanner({
   error,
   inlineMessage,
@@ -12,71 +90,18 @@ export function FormErrorBanner({
   inlineMessage?: string | null;
   highlightedFields?: readonly string[];
 }) {
-  const { t } = useTranslation(["auth", "common"]);
-
-  if (inlineMessage) {
-    return (
-      <div className="auth-alert auth-alert-error" role="alert">
-        <Icon name="alert" className="icon-sm" />
-        <span>{inlineMessage}</span>
-      </div>
-    );
-  }
-
-  if (!error) {
-    return null;
-  }
-
-  const lookup = resolveApiErrorTranslation(error, "auth");
-  const issues = error instanceof ApiError ? error.issues : [];
-  const isValidation = error instanceof ApiError && error.code === "validation.failed";
-  const highlightedSet = highlightedFields ? new Set(highlightedFields) : null;
-  const visibleIssues =
-    isValidation && highlightedSet
-      ? issues.filter((issue) => !issue.field || !highlightedSet.has(issue.field))
-      : issues;
-
-  if (isValidation && issues.length > 0 && visibleIssues.length === 0) {
-    return null;
-  }
-
-  const suppressHeadline = isValidation && issues.length > 0;
-
   return (
-    <div className="auth-alert auth-alert-error" role="alert">
-      <Icon name="alert" className="icon-sm" />
-      <div className="auth-alert-body">
-        {!suppressHeadline && <p>{t(lookup.keys, lookup.params)}</p>}
-        {suppressHeadline && visibleIssues.length === 1 && visibleIssues[0] ? (
-          <p>
-            {(() => {
-              const issueLookup = resolveValidationIssueTranslation(visibleIssues[0], "auth");
-              return t(issueLookup.keys, issueLookup.params);
-            })()}
-          </p>
-        ) : (
-          visibleIssues.length > 0 && (
-            <ul className="auth-issue-list">
-              {visibleIssues.map((issue) => {
-                const issueLookup = resolveValidationIssueTranslation(issue, "auth");
-                return (
-                  <li
-                    key={`${issue.field ?? "field"}-${issue.code}-${JSON.stringify(issue.params ?? {})}`}
-                  >
-                    {t(issueLookup.keys, issueLookup.params)}
-                  </li>
-                );
-              })}
-            </ul>
-          )
-        )}
-      </div>
-    </div>
+    <AuthErrorBanner
+      error={error}
+      inlineMessage={inlineMessage}
+      highlightedFields={highlightedFields}
+      className="auth-alert-error"
+    />
   );
 }
 
 export function hasFieldError(error: unknown, field: string): boolean {
-  return error instanceof ApiError && Boolean(error.issueFor(field));
+  return hasApiFieldError(error, field);
 }
 
 export function FieldErrorText({
@@ -88,19 +113,15 @@ export function FieldErrorText({
   field: string;
   id?: string;
 }) {
-  const { t } = useTranslation(["auth", "common"]);
-  if (!(error instanceof ApiError)) {
+  const getFieldError = useAuthFieldError();
+  const message = getFieldError(error, field);
+  if (!message) {
     return null;
   }
-  const issue = error.issueFor(field);
-  if (!issue) {
-    return null;
-  }
-  const lookup = resolveValidationIssueTranslation(issue, "auth");
   return (
     <p id={id} className="field-error" role="alert">
       <Icon name="alert" className="icon-sm" />
-      <span>{t(lookup.keys, lookup.params)}</span>
+      <span>{message}</span>
     </p>
   );
 }
