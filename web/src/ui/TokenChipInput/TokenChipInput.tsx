@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useOptionalFormField } from "../FormField/FormField";
 import { Icon } from "../Icon/Icon";
 
 export interface TokenChipInputMessages {
@@ -43,6 +44,8 @@ export interface TokenChipInputProps {
   suggestionsLabel?: string;
   hint?: string;
   error?: string | null;
+  invalid?: boolean;
+  describedBy?: string;
   messages?: TokenChipInputMessages;
   disabled?: boolean;
   className?: string;
@@ -69,15 +72,19 @@ export function TokenChipInput({
   suggestionsLabel,
   hint,
   error: externalError,
+  invalid,
+  describedBy,
   messages,
-  disabled = false,
+  disabled,
   className,
 }: TokenChipInputProps) {
   const { t } = useTranslation("overlays");
+  const formField = useOptionalFormField();
   const generatedId = useId();
-  const inputId = id ?? generatedId;
-  const hintId = `${inputId}-hint`;
-  const errorId = `${inputId}-error`;
+  const resolvedDisabled = disabled ?? formField?.disabled ?? false;
+  const inputId = id ?? formField?.inputId ?? generatedId;
+  const hintId = formField ? `${inputId}-token-hint` : `${inputId}-hint`;
+  const errorId = formField ? `${inputId}-token-error` : `${inputId}-error`;
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [inputValue, setInputValue] = useState("");
@@ -165,7 +172,7 @@ export function TokenChipInput({
   };
 
   const commitInputValue = (raw: string) => {
-    if (disabled) {
+    if (resolvedDisabled) {
       return;
     }
     const candidates = commitOnComma ? raw.split(",") : [raw];
@@ -176,7 +183,7 @@ export function TokenChipInput({
   };
 
   const removeTokenAt = (index: number) => {
-    if (disabled) {
+    if (resolvedDisabled) {
       return;
     }
     setLocalError(null);
@@ -188,7 +195,7 @@ export function TokenChipInput({
       event.preventDefault();
       return;
     }
-    if (disabled) {
+    if (resolvedDisabled) {
       return;
     }
     if (commitOnEnter && event.key === "Enter") {
@@ -223,8 +230,14 @@ export function TokenChipInput({
     setInputValue(nextRaw);
   };
 
-  const describedBy =
+  const localDescribedBy =
     [hint ? hintId : null, activeError ? errorId : null].filter(Boolean).join(" ") || undefined;
+  const mergedExtraDescribedBy =
+    [describedBy, localDescribedBy].filter(Boolean).join(" ") || undefined;
+  const resolvedDescribedBy = formField
+    ? formField.getDescribedBy(mergedExtraDescribedBy)
+    : mergedExtraDescribedBy;
+  const isInvalid = Boolean(activeError) || (invalid ?? Boolean(formField?.isInvalid));
 
   const resolvedAddLabel = addLabel ?? t("tags.add", "Add");
   const atTokenLimit = maxTokens !== undefined && tokens.length >= maxTokens;
@@ -246,10 +259,10 @@ export function TokenChipInput({
         {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking inside the chip box delegates focus to the embedded input */}
         <div
           className="token-chip-box"
-          data-invalid={activeError ? "true" : undefined}
-          data-disabled={disabled ? "true" : undefined}
+          data-invalid={isInvalid ? "true" : undefined}
+          data-disabled={resolvedDisabled ? "true" : undefined}
           onClick={(event) => {
-            if (disabled) {
+            if (resolvedDisabled) {
               return;
             }
             if (event.target instanceof Element && event.target.closest("button, input")) {
@@ -266,7 +279,7 @@ export function TokenChipInput({
                   <button
                     type="button"
                     className="token-chip-remove"
-                    disabled={disabled}
+                    disabled={resolvedDisabled}
                     aria-label={
                       formatRemoveLabel
                         ? formatRemoveLabel(token)
@@ -290,10 +303,10 @@ export function TokenChipInput({
             className="token-chip-input"
             value={inputValue}
             placeholder={placeholder}
-            disabled={disabled}
+            disabled={resolvedDisabled}
             aria-label={!label ? ariaLabel : undefined}
-            aria-invalid={activeError ? "true" : undefined}
-            aria-describedby={describedBy}
+            aria-invalid={isInvalid ? "true" : undefined}
+            aria-describedby={resolvedDescribedBy}
             onChange={(e) => handleInputChange(e.target.value)}
             onKeyDown={handleKeyDown}
           />
@@ -302,7 +315,7 @@ export function TokenChipInput({
               type="button"
               className="token-chip-clear-btn"
               aria-label={clearAllAriaLabel ?? clearAllLabel}
-              disabled={disabled}
+              disabled={resolvedDisabled}
               onClick={() => {
                 setLocalError(null);
                 onChange([]);
@@ -316,7 +329,7 @@ export function TokenChipInput({
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={disabled || inputValue.trim().length === 0}
+          disabled={resolvedDisabled || inputValue.trim().length === 0}
           onClick={() => commitInputValue(inputValue)}
         >
           {resolvedAddLabel}
@@ -341,7 +354,7 @@ export function TokenChipInput({
               key={suggestion}
               type="button"
               className="token-suggest-btn"
-              disabled={disabled || atTokenLimit}
+              disabled={resolvedDisabled || atTokenLimit}
               onClick={() => {
                 validateAndAddTokens([suggestion]);
               }}

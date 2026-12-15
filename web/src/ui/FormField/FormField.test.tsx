@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef, type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SegmentedControl } from "../SegmentedControl/SegmentedControl";
 import { FormField, useFormField } from "./FormField";
 
 async function renderWithI18n(ui: ReactElement) {
@@ -328,5 +329,53 @@ describe("FormField", () => {
     expect(lookupInput).toHaveFocus();
     expect(lookupWrap.querySelector("svg.field-affix-icon--end")).toBeInTheDocument();
     expect(container.querySelectorAll(".field-clear-wrap")).toHaveLength(3);
+  });
+
+  it("renders FormField.Group with span label, aria-labelledby, aria-describedby, aria-invalid, and div/fieldset modes", async () => {
+    const onChange = vi.fn();
+    await renderWithI18n(
+      <>
+        <FormField id="vis-field" hint="Choose who can see this deck." error="Visibility required.">
+          <FormField.Group as="div" label="Visibility">
+            <SegmentedControl
+              ariaLabel="Visibility options"
+              value="private"
+              onChange={onChange}
+              options={[
+                { value: "private", label: "Private" },
+                { value: "published", label: "Published" },
+              ]}
+            />
+          </FormField.Group>
+          <FormField.Hint />
+          <FormField.Error />
+        </FormField>
+
+        <FormField id="fieldset-field" disabled>
+          <FormField.Group label="Role actions">
+            <button type="button">Invite</button>
+          </FormField.Group>
+        </FormField>
+      </>,
+    );
+
+    const groupLabel = screen.getByText("Visibility");
+    expect(groupLabel.tagName).toBe("SPAN");
+    expect(groupLabel).toHaveClass("field-label");
+    expect(groupLabel).toHaveAttribute("id", "vis-field-label");
+
+    const group = screen.getByRole("group", { name: "Visibility" });
+    expect(group.tagName).toBe("DIV");
+    expect(group).toHaveClass("field-group");
+    expect(group).toHaveAttribute("aria-labelledby", "vis-field-label");
+    expect(group).toHaveAttribute("aria-describedby", "vis-field-hint vis-field-error");
+    expect(group).toHaveAttribute("aria-invalid", "true");
+    expect(group).toHaveAttribute("data-invalid", "true");
+
+    const fieldsetGroup = screen.getByRole("group", { name: "Role actions" });
+    expect(fieldsetGroup.tagName).toBe("FIELDSET");
+    expect(fieldsetGroup).toBeDisabled();
+    expect(fieldsetGroup).toHaveAttribute("data-disabled", "true");
+    expect(screen.getByRole("button", { name: "Invite" })).toBeDisabled();
   });
 });

@@ -47,7 +47,9 @@
 
   button.entry-row:disabled {
     opacity: 1;
+    background-color: var(--color-surface);
     color: var(--color-text-muted);
+    border: var(--border-disabled) dashed var(--color-border-strong);
     cursor: not-allowed;
   }
 
@@ -231,6 +233,11 @@
   }
 
   @media (forced-colors: active) {
+    button.entry-row:disabled {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
     .entry-row-radical-frame,
     .entry-row-deck-frame {
       border-color: ButtonText;

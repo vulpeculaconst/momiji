@@ -8,8 +8,19 @@
   }
 
   .tabs-bar[data-bordered="true"] {
+    position: relative;
     padding-block-end: var(--space-3);
-    border-block-end: 1px solid var(--color-border);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block-end: 0;
+      inset-inline: 0;
+      block-size: 1.5px;
+      border-radius: var(--radius-full);
+      background: var(--divider-fade);
+      pointer-events: none;
+    }
   }
 
   .tabs-tab {
@@ -21,7 +32,7 @@
       opacity: 1;
       background-color: var(--color-surface);
       color: var(--color-text-muted);
-      border: 1.5px dashed var(--color-border-strong);
+      border: var(--border-disabled) dashed var(--color-border-strong);
       cursor: not-allowed;
     }
   }
@@ -40,7 +51,7 @@
     min-inline-size: 1.5rem;
     padding-inline: 0.45rem;
     padding-block: 0.1rem;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-squircle-sm);
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
     font-family: var(--font-mono);
@@ -59,10 +70,19 @@
   }
 
   @media (forced-colors: active) {
+    .tabs-bar[data-bordered="true"]::after {
+      background: CanvasText;
+    }
+
     .tabs-tab:disabled,
     .tabs-tab:disabled:hover {
       border-color: GrayText;
       color: GrayText;
+    }
+
+    .tabs-tab-count {
+      border-color: CanvasText;
+      color: CanvasText;
     }
   }
 }

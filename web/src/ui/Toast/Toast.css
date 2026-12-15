@@ -21,20 +21,11 @@
     padding-inline: var(--space-4) var(--space-2);
     border-style: solid;
     border-color: var(--color-border-strong);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-width: var(--border-carved);
     border-radius: var(--radius-squircle);
     background-color: var(--color-surface-elevated);
     color: var(--color-text);
-    box-shadow:
-      0 2px 0 var(--detent-neutral),
-      var(--shadow-md);
-    transition:
-      opacity var(--duration-normal) var(--ease-out),
-      transform var(--duration-normal) var(--ease-out),
-      inset-block-end var(--duration-normal) var(--ease-out),
-      display var(--duration-normal) var(--ease-out),
-      overlay var(--duration-normal) var(--ease-out);
-    transition-behavior: allow-discrete;
+    box-shadow: var(--shadow-md);
 
     &[data-level="success"] {
       border-color: var(--color-success);
@@ -47,10 +38,13 @@
 
     @media (prefers-reduced-motion: no-preference) {
       transform: translateY(0.5rem);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition-duration: 0.08s;
+      transition:
+        opacity var(--duration-normal) var(--ease-out),
+        transform var(--duration-normal) var(--ease-out),
+        inset-block-end var(--duration-normal) var(--ease-out),
+        display var(--duration-normal) var(--ease-out),
+        overlay var(--duration-normal) var(--ease-out);
+      transition-behavior: allow-discrete;
     }
   }
 
@@ -83,16 +77,16 @@
       inset-block-end: auto;
       inset-inline-end: var(--space-4);
       inset-inline-start: auto;
-      transition:
-        opacity var(--duration-normal) var(--ease-out),
-        transform var(--duration-normal) var(--ease-out),
-        inset-block-start var(--duration-normal) var(--ease-out),
-        display var(--duration-normal) var(--ease-out),
-        overlay var(--duration-normal) var(--ease-out);
-      transition-behavior: allow-discrete;
 
       @media (prefers-reduced-motion: no-preference) {
         transform: translateY(-0.5rem);
+        transition:
+          opacity var(--duration-normal) var(--ease-out),
+          transform var(--duration-normal) var(--ease-out),
+          inset-block-start var(--duration-normal) var(--ease-out),
+          display var(--duration-normal) var(--ease-out),
+          overlay var(--duration-normal) var(--ease-out);
+        transition-behavior: allow-discrete;
       }
     }
 
@@ -136,6 +130,16 @@
       background-color: var(--color-wash-hover);
       border-color: var(--color-border-strong);
       color: var(--color-text);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .toast[popover] {
+      border: 2px solid CanvasText;
+    }
+
+    .toast-close:hover:not(:disabled) {
+      border-color: ButtonText;
     }
   }
 }

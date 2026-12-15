@@ -44,7 +44,7 @@
     &:disabled {
       opacity: 1;
       background-color: var(--color-surface);
-      border-width: 1.5px;
+      border-width: var(--border-disabled);
       border-style: dashed;
       border-color: var(--color-border-strong);
       color: var(--color-text-muted);
@@ -61,6 +61,21 @@
   @media (prefers-reduced-motion: reduce) {
     .reorder-drag-handle {
       transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .reorder-drag-handle {
+      color: ButtonText;
+
+      &:hover:not(:disabled) {
+        border-color: ButtonText;
+      }
+
+      &:disabled {
+        border-color: GrayText;
+        color: GrayText;
+      }
     }
   }
 }

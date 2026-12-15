@@ -30,7 +30,7 @@
     padding-inline: var(--space-2);
     border-style: solid;
     border-color: var(--color-border-strong);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
+    border-width: var(--border-carved);
     border-radius: var(--radius-squircle);
     background-color: var(--color-surface-elevated);
     color: var(--color-text);
@@ -46,7 +46,7 @@
     }
 
     &[data-invalid="true"] {
-      border-width: 2px;
+      border-width: var(--border-danger);
       border-color: var(--color-danger);
       background-color: var(--color-danger-bg);
     }
@@ -55,7 +55,7 @@
       opacity: 1;
       background-color: var(--color-surface);
       color: var(--color-text-muted);
-      border: 1.5px dashed var(--color-border-strong);
+      border: var(--border-disabled) dashed var(--color-border-strong);
       cursor: not-allowed;
     }
   }
@@ -74,7 +74,7 @@
     min-block-size: 2.75rem;
     padding-inline-start: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-border);
     background-color: var(--color-surface);
     color: var(--color-text);
     font-size: var(--text-sm);
@@ -144,7 +144,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-block-size: 2.25rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
     padding-inline: var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-squircle-sm);
@@ -183,9 +184,9 @@
   .token-input-error {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-    font-weight: 600;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: 500;
     color: var(--color-danger);
   }
 
@@ -242,6 +243,17 @@
 
     .token-chip-box[data-invalid="true"] {
       border: 2.5px solid Mark;
+    }
+
+    .token-chip-box[data-disabled="true"],
+    .token-suggest-btn:disabled {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    .token-chip-remove:disabled,
+    .token-chip-clear-btn:disabled {
+      color: GrayText;
     }
   }
 }

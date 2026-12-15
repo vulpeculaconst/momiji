@@ -64,6 +64,14 @@ export interface FormFieldTextareaProps extends TextareaHTMLAttributes<HTMLTextA
 export type FormFieldHintProps = HTMLAttributes<HTMLParagraphElement>;
 export type FormFieldErrorProps = HTMLAttributes<HTMLParagraphElement>;
 
+export interface FormFieldGroupProps extends HTMLAttributes<HTMLElement> {
+  label?: ReactNode;
+  labelId?: string;
+  as?: "fieldset" | "div";
+  invalid?: boolean;
+  disabled?: boolean;
+}
+
 interface FormFieldRegistrationContextValue {
   setMountedHint: (mounted: boolean) => void;
   setMountedError: (mounted: boolean) => void;
@@ -79,6 +87,11 @@ export function useFormField(): FormFieldContextValue {
     throw new Error("useFormField must be used within FormField");
   }
   return ctx;
+}
+
+/** Returns the nearest enclosing `<FormField>` context, or `null` when used standalone. */
+export function useOptionalFormField(): FormFieldContextValue | null {
+  return useContext(FormFieldContext);
 }
 
 function useMergedRef<T>(externalRef: Ref<T> | undefined) {
@@ -355,6 +368,80 @@ function FormFieldError({ id, className, role, children, ...props }: FormFieldEr
 }
 
 /**
+ * Semantic group wrapper (`<fieldset>` by default, or `div[role="group"]`) with
+ * `<span id={labelId} className="field-label">` so non-`<input>` controls like `SegmentedControl`
+ * or button lists inherit `aria-labelledby`, `aria-describedby`, and `aria-invalid` inside `<FormField>`.
+ */
+function FormFieldGroup({
+  label,
+  labelId,
+  as = "fieldset",
+  invalid,
+  disabled,
+  className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
+  children,
+  ...rest
+}: FormFieldGroupProps) {
+  const ctx = useFormField();
+  const resolvedLabelId = labelId ?? ctx.labelId;
+  const resolvedInvalid = invalid ?? ctx.isInvalid;
+  const resolvedDisabled = disabled ?? ctx.disabled;
+  const groupClassName = className ? `field-group ${className}` : "field-group";
+  const hasLabel = label !== undefined && label !== null && label !== false;
+  const resolvedAriaLabelledBy = ariaLabelledBy ?? (hasLabel ? resolvedLabelId : undefined);
+  const resolvedAriaLabel = !resolvedAriaLabelledBy ? ariaLabel : undefined;
+  const resolvedDescribedBy = ctx.getDescribedBy(ariaDescribedBy);
+
+  const groupElement =
+    as === "fieldset" ? (
+      <fieldset
+        className={groupClassName}
+        disabled={resolvedDisabled}
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={resolvedAriaLabelledBy}
+        aria-invalid={ariaInvalid ?? (resolvedInvalid || undefined)}
+        aria-describedby={resolvedDescribedBy}
+        data-invalid={resolvedInvalid ? "true" : undefined}
+        data-disabled={resolvedDisabled ? "true" : undefined}
+        {...rest}
+      >
+        {children}
+      </fieldset>
+    ) : (
+      // biome-ignore lint/a11y/useSemanticElements: callers may opt into div[role="group"] when avoiding nested fieldsets
+      <div
+        role="group"
+        className={groupClassName}
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={resolvedAriaLabelledBy}
+        aria-invalid={ariaInvalid ?? (resolvedInvalid || undefined)}
+        aria-describedby={resolvedDescribedBy}
+        aria-disabled={resolvedDisabled || undefined}
+        data-invalid={resolvedInvalid ? "true" : undefined}
+        data-disabled={resolvedDisabled ? "true" : undefined}
+        {...rest}
+      >
+        {children}
+      </div>
+    );
+
+  return (
+    <>
+      {hasLabel && (
+        <span id={resolvedLabelId} className="field-label">
+          {label}
+        </span>
+      )}
+      {groupElement}
+    </>
+  );
+}
+
+/**
  * Compound form field wrapper providing shared `useId()` wiring, `aria-invalid`/`aria-describedby`
  * context, accessible validation alerts, and zero-reflow inset clear buttons.
  */
@@ -446,4 +533,5 @@ export const FormField = Object.assign(FormFieldRoot, {
   Textarea: FormFieldTextarea,
   Hint: FormFieldHint,
   Error: FormFieldError,
+  Group: FormFieldGroup,
 });

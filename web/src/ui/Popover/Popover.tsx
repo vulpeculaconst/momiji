@@ -4,10 +4,12 @@ import {
   createContext,
   type ReactNode,
   type ToggleEvent as ReactToggleEvent,
+  type Ref,
   type RefObject,
   useContext,
   useRef,
 } from "react";
+import { Icon, type IconName } from "../Icon/Icon";
 import { type PopoverAlign, type PopoverPlacement, useAnchorPopover } from "./useAnchorPopover";
 
 export type { PopoverAlign, PopoverPlacement };
@@ -31,6 +33,19 @@ export interface PopoverContentProps {
 }
 
 export type PopoverCloseProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
+
+export type PopoverMenuItemVariant = "default" | "danger";
+
+export interface PopoverMenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
+  variant?: PopoverMenuItemVariant;
+  icon?: IconName;
+  closeOnClick?: boolean;
+}
+
+export interface PopoverDividerProps {
+  className?: string;
+}
 
 interface PopoverContextValue {
   align: PopoverAlign;
@@ -196,8 +211,53 @@ function PopoverClose({ onClick, children, ...props }: PopoverCloseProps) {
   );
 }
 
+/** Accessible action item inside `Popover.Content` that optionally closes the popover on click. */
+function PopoverMenuItem({
+  variant = "default",
+  icon,
+  closeOnClick = true,
+  type = "button",
+  className,
+  onClick,
+  children,
+  ref,
+  ...props
+}: PopoverMenuItemProps) {
+  const close = usePopoverClose();
+  const itemClasses = className ? `momiji-popover-item ${className}` : "momiji-popover-item";
+  return (
+    <button
+      ref={ref}
+      type={type}
+      className={itemClasses}
+      data-variant={variant === "danger" ? "danger" : undefined}
+      onClick={(event) => {
+        onClick?.(event);
+        if (closeOnClick && !event.defaultPrevented) {
+          close();
+        }
+      }}
+      {...props}
+    >
+      {icon && <Icon name={icon} className="icon-sm" />}
+      {children}
+    </button>
+  );
+}
+
+/** Tapered sumi ink separator for grouping items inside `Popover.Content`. */
+function PopoverDivider({ className }: PopoverDividerProps) {
+  const dividerClasses = className
+    ? `momiji-popover-divider ${className}`
+    : "momiji-popover-divider";
+  // biome-ignore lint/a11y/noAriaHiddenOnFocusable: <hr> is a non-focusable decorative separator
+  return <hr className={dividerClasses} aria-hidden="true" />;
+}
+
 export const Popover = Object.assign(PopoverRoot, {
   Trigger: PopoverTrigger,
   Content: PopoverContent,
   Close: PopoverClose,
+  MenuItem: PopoverMenuItem,
+  Divider: PopoverDivider,
 });

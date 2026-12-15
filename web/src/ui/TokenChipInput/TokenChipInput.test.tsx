@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { FormField } from "../FormField/FormField";
 import { TokenChipInput } from "./TokenChipInput";
 
 function TokenChipInputHarness({
@@ -136,5 +137,33 @@ describe("TokenChipInput", () => {
       </I18nextProvider>,
     );
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+  });
+
+  it("inherits inputId, invalid, describedBy, and disabled from enclosing FormField when omitted", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <FormField
+          id="deck-tags"
+          hint="Up to 5 tags."
+          error="At least one tag is required."
+          disabled
+        >
+          <FormField.Label>Deck tags</FormField.Label>
+          <TokenChipInput tokens={["jlpt-n5"]} onChange={() => {}} />
+          <FormField.Hint />
+          <FormField.Error />
+        </FormField>
+      </I18nextProvider>,
+    );
+
+    const input = screen.getByLabelText("Deck tags");
+    const chipBox = container.querySelector(".token-chip-box") as HTMLElement;
+    expect(input).toHaveAttribute("id", "deck-tags");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", "deck-tags-hint deck-tags-error");
+    expect(input).toBeDisabled();
+    expect(chipBox).toHaveAttribute("data-invalid", "true");
+    expect(chipBox).toHaveAttribute("data-disabled", "true");
   });
 });
