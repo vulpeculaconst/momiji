@@ -24,4 +24,3 @@ export {
   usePatchOverlayMutation,
   useToggleBookmarkMutation,
 } from "./hooks";
-export { OverlayErrorBanner } from "./OverlayErrorBanner";

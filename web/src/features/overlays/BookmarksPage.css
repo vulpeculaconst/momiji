@@ -113,15 +113,6 @@
     color: var(--color-accent);
   }
 
-  /* TODO(slice-8): delete .bookmarks-pagination after collections/ migrates to <ListPagination>. */
-  .bookmarks-pagination {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    padding-block-start: var(--space-3);
-  }
-
   @media (max-width: 38rem) {
     .bookmark-row {
       grid-template-columns: minmax(0, 1fr);

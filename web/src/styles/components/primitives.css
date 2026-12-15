@@ -18,12 +18,6 @@
     margin-inline-start: var(--space-2);
   }
 
-  /* @deprecated Retained until feature slices migrate remaining empty/lead copy to EmptyState. */
-  .status-card-body {
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
-  }
-
   /* Static flat 0px chips & badges (non-interactive) */
   .chip,
   .badge {

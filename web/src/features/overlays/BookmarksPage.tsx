@@ -14,6 +14,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -35,7 +36,6 @@ import {
   type ThemedSelectOption,
 } from "../../ui";
 import { useOverlayTags, useToggleBookmarkMutation } from "./hooks";
-import { OverlayErrorBanner } from "./OverlayErrorBanner";
 
 const BOOKMARKS_PAGE_SIZE = 24;
 type BookmarksTab = "bookmarks" | "all";
@@ -279,8 +279,12 @@ export function BookmarksPage() {
           </div>
         </div>
 
-        {overlaysQuery.isError && <OverlayErrorBanner error={overlaysQuery.error} />}
-        {toggleBookmark.isError && <OverlayErrorBanner error={toggleBookmark.error} />}
+        {overlaysQuery.isError && (
+          <ApiErrorBanner error={overlaysQuery.error} namespace="overlays" />
+        )}
+        {toggleBookmark.isError && (
+          <ApiErrorBanner error={toggleBookmark.error} namespace="overlays" />
+        )}
 
         {overlaysQuery.isPending && (
           <p className="loading-indicator" role="status">

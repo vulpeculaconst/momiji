@@ -1,3 +1,4 @@
+import "../lexicon/shared.css";
 import "./EntryOverlayControls.css";
 import type { KanjiMeaning, KanjiReading, OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
 import { isSupportedLocale } from "@momiji/core/i18n";
@@ -13,6 +14,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import {
   BookmarkButton,
   Button,
@@ -35,7 +37,6 @@ import {
   overlayDtoToEditorValue,
 } from "./EntryOverlayEditor";
 import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "./hooks";
-import { OverlayErrorBanner } from "./OverlayErrorBanner";
 
 export function EntryOverlayHeaderActions({
   entryId,
@@ -184,7 +185,7 @@ export function EntrySynonymsSection({
       shouldFocusTriggerRef.current = true;
       setAdding(false);
     } catch {
-      // Surfaced via OverlayErrorBanner.
+      // Surfaced via ApiErrorBanner.
     }
   };
 
@@ -200,7 +201,7 @@ export function EntrySynonymsSection({
         synonyms: baseSynonyms.filter((_, itemIndex) => itemIndex !== index),
       });
     } catch {
-      // Surfaced via OverlayErrorBanner.
+      // Surfaced via ApiErrorBanner.
     }
   };
 
@@ -315,7 +316,7 @@ export function EntrySynonymsSection({
           <span>{localError}</span>
         </p>
       )}
-      {patchMutation.isError && <OverlayErrorBanner error={patchMutation.error} />}
+      {patchMutation.isError && <ApiErrorBanner error={patchMutation.error} namespace="overlays" />}
     </div>
   );
 }
@@ -441,7 +442,7 @@ export function PersonalStudyNotesSection({
       setEditing(false);
       toast.show(t("overlays:notes.saved_toast"), "success");
     } catch {
-      // Surfaced via OverlayErrorBanner.
+      // Surfaced via ApiErrorBanner.
     }
   };
 
@@ -458,7 +459,7 @@ export function PersonalStudyNotesSection({
       setEditing(false);
       toast.show(t("overlays:notes.cleared_toast"), "success");
     } catch {
-      // Surfaced via OverlayErrorBanner.
+      // Surfaced via ApiErrorBanner.
     }
   };
 
@@ -575,7 +576,7 @@ export function PersonalStudyNotesSection({
             disabled={patchMutation.isPending}
           />
 
-          {!confirmClearOpen && <OverlayErrorBanner error={patchMutation.error} />}
+          {!confirmClearOpen && <ApiErrorBanner error={patchMutation.error} namespace="overlays" />}
 
           <div className="overlay-notes-footer">
             {hasSavedNotes ? (
@@ -750,7 +751,7 @@ export function PersonalStudyNotesSection({
           setConfirmClearOpen(false);
         }}
       >
-        <OverlayErrorBanner error={patchMutation.error} />
+        <ApiErrorBanner error={patchMutation.error} namespace="overlays" />
       </ConfirmDialog>
     </section>
   );

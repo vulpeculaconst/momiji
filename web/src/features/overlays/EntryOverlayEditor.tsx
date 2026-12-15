@@ -30,6 +30,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import {
   AlertBanner,
   Button,
@@ -40,7 +41,6 @@ import {
   Surface,
   TokenChipInput,
 } from "../../ui";
-import { OverlayErrorBanner } from "./OverlayErrorBanner";
 
 export type EntryOverlayEditorMode = "collection" | "personal";
 export type EntryOverlaySelectionMode = "all_except_hidden" | "selected_only";
@@ -1205,7 +1205,7 @@ export function EntryOverlayEditor({
       {typeof error === "string" && error.length > 0 ? (
         <AlertBanner tone="error">{error}</AlertBanner>
       ) : (
-        <OverlayErrorBanner
+        <ApiErrorBanner
           error={error}
           namespace={mode === "collection" ? ["collections", "overlays"] : "overlays"}
         />
