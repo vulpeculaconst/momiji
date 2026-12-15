@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FormField } from "../FormField/FormField";
 import { ThemedSelect } from "./ThemedSelect";
 
 describe("ThemedSelect", () => {
@@ -139,5 +140,28 @@ describe("ThemedSelect", () => {
     fireEvent.keyDown(trigger, { key: "Escape" });
     expect(hideSpy).toHaveBeenCalledTimes(1);
     expect(listbox.style.getPropertyValue("top")).toBe("");
+  });
+
+  it("wires id, labelId, disabled, invalid, and describedBy from enclosing FormField context", () => {
+    render(
+      <FormField error="Choose a valid role." disabled>
+        <FormField.Label>Member role</FormField.Label>
+        <ThemedSelect
+          value="user"
+          onChange={() => {}}
+          options={[
+            { value: "user", label: "User" },
+            { value: "curator", label: "Curator" },
+          ]}
+        />
+        <FormField.Error />
+      </FormField>,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Member role" });
+    const errorEl = screen.getByRole("alert");
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-invalid", "true");
+    expect(trigger).toHaveAttribute("aria-describedby", errorEl.id);
   });
 });

@@ -101,6 +101,8 @@
       inset: auto;
       margin: 0;
       margin-block-start: var(--space-2);
+      max-block-size: calc(100% - var(--space-3));
+      overflow-y: auto;
       position-area: block-end span-inline-end;
       position-try-fallbacks:
         flip-inline,

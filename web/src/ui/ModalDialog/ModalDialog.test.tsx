@@ -252,4 +252,32 @@ describe("ModalDialog & ConfirmDialog", () => {
     await renderWithI18n(<InitialFocusHarness />);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search query" }));
   });
+
+  it("ignores Escape and native cancel events while a descendant [popover]:popover-open is open", async () => {
+    const onClose = vi.fn();
+    await renderWithI18n(
+      <ModalDialog open title="With popover" onClose={onClose}>
+        <ModalDialog.Body>
+          <p>Body</p>
+        </ModalDialog.Body>
+      </ModalDialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "With popover" });
+    const originalQuerySelector = dialog.querySelector.bind(dialog);
+    const popoverSpy = vi.spyOn(dialog, "querySelector").mockImplementation((selector: string) => {
+      if (selector === "[popover]:popover-open") {
+        return document.createElement("div");
+      }
+      return originalQuerySelector(selector);
+    });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    popoverSpy.mockRestore();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

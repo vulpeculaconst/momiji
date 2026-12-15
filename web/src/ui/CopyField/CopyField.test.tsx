@@ -81,4 +81,61 @@ describe("CopyField", () => {
     expect(input).toHaveFocus();
     expect(screen.getByText("Clipboard unavailable — copy manually.")).toBeInTheDocument();
   });
+
+  it("falls back when clipboard.writeText rejects, resets copied label after 2.5s, and resets when value changes", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockRejectedValue(new Error("Permission denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: execCommand,
+    });
+
+    const { rerender } = render(
+      <CopyField
+        label="Invite link"
+        value="https://momiji.test/register#first"
+        copyLabel="Copy link"
+        copiedLabel="Copied!"
+        unavailableLabel="Manual copy required."
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    });
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+
+    // If execCommand throws and clipboard rejects, show unavailable feedback and reset on value change.
+    execCommand.mockImplementation(() => {
+      throw new Error("execCommand failed");
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    });
+    expect(screen.getByText("Manual copy required.")).toBeInTheDocument();
+
+    rerender(
+      <CopyField
+        label="Invite link"
+        value="https://momiji.test/register#second"
+        copyLabel="Copy link"
+        copiedLabel="Copied!"
+        unavailableLabel="Manual copy required."
+      />,
+    );
+    expect(screen.queryByText("Manual copy required.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
 });

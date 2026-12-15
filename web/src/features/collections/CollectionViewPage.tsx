@@ -223,11 +223,7 @@ export function CollectionViewPage() {
         actions={
           <div className="collections-head-actions">
             {collection.permissions.canEdit && (
-              <ButtonLink
-                variant="primary"
-                leadingIcon="pencil"
-                to={`/decks/${encodeURIComponent(collection.id)}/edit`}
-              >
+              <ButtonLink variant="primary" to={`/decks/${encodeURIComponent(collection.id)}/edit`}>
                 {t("collections:actions.edit")}
               </ButtonLink>
             )}
@@ -433,7 +429,7 @@ export function CollectionViewPage() {
             <EmptyState
               density="compact"
               title={t("collections:items.empty_title")}
-              description={t("collections:items.empty_body")}
+              description={t("collections:items.view_empty_body")}
             />
           ) : (
             <ul className="collection-entry-list">

@@ -46,27 +46,53 @@
     }
   }
 
-  .segmented-control[data-columns="3"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  @media (min-width: 30.0625rem) {
+    .segmented-control[data-columns="3"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
 
-    & > .segmented-control-item:not(:only-child):is(:nth-child(3), :nth-child(-n + 3):last-child) {
-      border-start-end-radius: var(--radius-strip-outer);
+      &
+        > .segmented-control-item:not(:only-child):is(
+          :nth-child(3),
+          :nth-child(-n + 3):last-child
+        ) {
+        border-start-end-radius: var(--radius-strip-outer);
+      }
+
+      & > .segmented-control-item:not(:only-child):nth-child(3n + 1):nth-last-child(-n + 3) {
+        border-end-start-radius: var(--radius-strip-outer);
+      }
     }
 
-    & > .segmented-control-item:not(:only-child):nth-child(3n + 1):nth-last-child(-n + 3) {
-      border-end-start-radius: var(--radius-strip-outer);
+    .segmented-control[data-columns="4"] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+
+      &
+        > .segmented-control-item:not(:only-child):is(
+          :nth-child(4),
+          :nth-child(-n + 4):last-child
+        ) {
+        border-start-end-radius: var(--radius-strip-outer);
+      }
+
+      & > .segmented-control-item:not(:only-child):nth-child(4n + 1):nth-last-child(-n + 4) {
+        border-end-start-radius: var(--radius-strip-outer);
+      }
     }
   }
 
-  .segmented-control[data-columns="4"] {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  @media (max-width: 30rem) {
+    .segmented-control:is([data-columns="3"], [data-columns="4"]) {
+      grid-template-columns: minmax(0, 1fr);
 
-    & > .segmented-control-item:not(:only-child):is(:nth-child(4), :nth-child(-n + 4):last-child) {
-      border-start-end-radius: var(--radius-strip-outer);
-    }
+      & > .segmented-control-item:not(:only-child):first-child {
+        border-start-start-radius: var(--radius-strip-outer);
+        border-start-end-radius: var(--radius-strip-outer);
+      }
 
-    & > .segmented-control-item:not(:only-child):nth-child(4n + 1):nth-last-child(-n + 4) {
-      border-end-start-radius: var(--radius-strip-outer);
+      & > .segmented-control-item:not(:only-child):last-child {
+        border-end-start-radius: var(--radius-strip-outer);
+        border-end-end-radius: var(--radius-strip-outer);
+      }
     }
   }
 

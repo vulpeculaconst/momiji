@@ -554,31 +554,6 @@
     }
   }
 
-  .kanji-notes-list {
-    display: grid;
-    gap: var(--space-4);
-    margin: 0;
-  }
-
-  .kanji-note-entry {
-    display: grid;
-    gap: var(--space-1);
-
-    /* Retained on dt until overlays/ adopts .field-kicker directly. */
-    & dt {
-      font-size: var(--text-xs);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--color-text-muted);
-    }
-
-    & dd {
-      margin: 0;
-      color: var(--color-text);
-    }
-  }
-
   .monograph-kanji-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));

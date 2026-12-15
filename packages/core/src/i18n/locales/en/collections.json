@@ -170,6 +170,7 @@
     "heading": "Entries",
     "empty_title": "No entries yet",
     "empty_body": "Search above to add kanji or radicals to this deck.",
+    "view_empty_body": "This deck does not have any kanji or radicals yet.",
     "customize_title": "Customize {{entry}} in deck",
     "overlay_saved_toast": "Deck entry customizations saved.",
     "move_title": "Move {{entry}} to another deck",

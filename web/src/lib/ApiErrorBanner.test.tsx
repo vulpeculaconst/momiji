@@ -67,20 +67,36 @@ describe("ApiErrorBanner and useApiFieldError", () => {
       code: "validation.failed",
       message: "Validation failed",
       issues: [
-        { field: "title", code: "validation.required" },
+        { field: "email", code: "auth.email_taken" },
         { field: "extra", code: "validation.required" },
+        { code: "collections.forbidden_operation" },
       ],
     });
 
     render(
       <TestI18nWrapper i18n={i18n}>
-        <ApiErrorBanner error={err} namespace="collections" highlightedFields={["title"]} />
+        <ApiErrorBanner
+          error={err}
+          namespace={["collections", "common"]}
+          highlightedFields={["email"]}
+        />
       </TestI18nWrapper>,
     );
 
     const banner = screen.getByRole("alert");
     expect(banner.textContent).not.toContain("Please check");
+    expect(banner).not.toHaveTextContent(/email/i);
     expect(banner).toHaveTextContent(/required/i);
+  });
+
+  it("renders null when error and inlineMessage are absent", async () => {
+    const i18n = await createI18n();
+    const { container } = render(
+      <TestI18nWrapper i18n={i18n}>
+        <ApiErrorBanner namespace="auth" />
+      </TestI18nWrapper>,
+    );
+    expect(container.firstChild).toBeNull();
   });
 
   it("renders inlineMessage directly without requiring an ApiError", async () => {

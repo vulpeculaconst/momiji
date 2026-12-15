@@ -68,7 +68,7 @@
     font-weight: 500;
     padding: var(--space-1);
     border-radius: var(--radius-squircle-sm);
-    border: 1px dashed var(--color-border-strong);
+    border: var(--border-hairline) solid var(--color-border-strong);
     background-color: var(--color-surface);
     color: var(--color-text-secondary);
     text-align: center;

@@ -1,4 +1,3 @@
-import "../lexicon/shared.css";
 import "./EntryOverlayControls.css";
 import type { KanjiMeaning, KanjiReading, OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
 import { isSupportedLocale } from "@momiji/core/i18n";
