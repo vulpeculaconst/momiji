@@ -288,18 +288,314 @@
         color: var(--color-danger);
       }
 
-      .guide-select-wrap {
-        position: relative;
-        display: block;
+      .guide-select-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        inline-size: 100%;
+        min-block-size: 2.75rem;
+        padding-inline: var(--space-4);
+        padding-block: var(--space-2);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        color: var(--color-text);
+        box-shadow: none;
+        font-size: var(--text-base);
+        text-align: start;
+        cursor: pointer;
       }
 
       .guide-select-chevron {
-        position: absolute;
-        inset-inline-end: 0.95rem;
-        inset-block-start: 50%;
-        transform: translateY(-50%);
-        pointer-events: none;
+        flex: none;
         color: var(--color-text-secondary);
+      }
+
+      /* Surface Taxonomy, Tapered Dividers & Shared Composition Specimens */
+      .guide-surface-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+        gap: var(--space-5);
+        align-items: stretch;
+      }
+
+      .guide-surface-well {
+        display: grid;
+        gap: var(--space-3);
+        align-content: start;
+        padding: var(--space-5);
+        border: none;
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface);
+        box-shadow: none;
+      }
+
+      .guide-surface-carved {
+        display: grid;
+        gap: var(--space-3);
+        align-content: start;
+        padding: var(--space-5);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        box-shadow: none;
+      }
+
+      .guide-surface-interactive {
+        display: grid;
+        gap: var(--space-3);
+        align-content: start;
+        padding: var(--space-5);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        box-shadow: 0 2px 0 var(--detent-neutral);
+        color: var(--color-text);
+        text-align: start;
+        cursor: pointer;
+        transition:
+          transform 110ms var(--ease-out),
+          background-color var(--duration-fast) var(--ease-out),
+          border-color var(--duration-fast) var(--ease-out),
+          box-shadow var(--duration-fast) var(--ease-out);
+
+        &:hover {
+          background-color: var(--color-surface);
+          border-color: var(--color-text);
+        }
+
+        &:active {
+          transform: scale(0.98) translateY(1px);
+          box-shadow: none;
+        }
+      }
+
+      .guide-divider {
+        display: block;
+        inline-size: 100%;
+        block-size: 1.5px;
+        margin: 0;
+        border: 0;
+        border-radius: var(--radius-full);
+        background: var(--divider-fade);
+      }
+
+      .guide-divider-inset {
+        inline-size: auto;
+        margin-inline: var(--space-3);
+      }
+
+      .guide-overlay-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+        gap: var(--space-6);
+        align-items: start;
+      }
+
+      .guide-modal-specimen {
+        display: grid;
+        overflow: hidden;
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        box-shadow: var(--shadow-md);
+      }
+
+      .guide-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-4) var(--space-5) var(--space-3);
+      }
+
+      .guide-modal-body {
+        display: grid;
+        gap: var(--space-3);
+        padding: 0 var(--space-5) var(--space-5);
+      }
+
+      .guide-modal-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-5);
+        background-color: var(--color-surface);
+      }
+
+      .guide-copyfield {
+        display: grid;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border: none;
+        border-radius: var(--radius-squircle-sm);
+        background-color: var(--color-surface-recessed);
+      }
+
+      .guide-copyfield-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      .guide-copyfield-val {
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        color: var(--color-text);
+        overflow-wrap: anywhere;
+      }
+
+      .guide-popover-specimen {
+        display: grid;
+        gap: 2px;
+        inline-size: min(100%, 17rem);
+        padding: var(--space-2);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        box-shadow: var(--shadow-md);
+      }
+
+      .guide-popover-item {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        inline-size: 100%;
+        min-block-size: 2.75rem;
+        padding-inline: var(--space-3);
+        padding-block: var(--space-2);
+        border: 0;
+        border-radius: var(--radius-squircle-sm);
+        background: transparent;
+        color: var(--color-text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        text-align: start;
+        cursor: pointer;
+
+        &:hover {
+          background-color: var(--color-wash-hover);
+        }
+      }
+
+      .guide-popover-item-danger {
+        color: var(--color-danger);
+      }
+
+      .guide-toast-specimen {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        inline-size: min(100%, 22rem);
+        padding-block: var(--space-2);
+        padding-inline: var(--space-4) var(--space-2);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface-elevated);
+        color: var(--color-text);
+        box-shadow: var(--shadow-md);
+      }
+
+      .guide-banner-stack {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .guide-banner {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-squircle-sm);
+        font-size: var(--text-sm);
+      }
+
+      .guide-banner-info {
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        border: none;
+      }
+
+      .guide-banner-success {
+        background-color: var(--color-success-bg);
+        color: var(--color-success);
+        border: var(--border-hairline) solid var(--color-success);
+      }
+
+      .guide-banner-error {
+        background-color: var(--color-danger-bg);
+        color: var(--color-danger);
+        border: var(--border-danger) solid var(--color-danger);
+      }
+
+      .guide-identity {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+      }
+
+      .guide-avatar-squircle {
+        display: grid;
+        place-items: center;
+        inline-size: 2.5rem;
+        block-size: 2.5rem;
+        border-radius: 38%;
+        border: 1.5px solid light-dark(#94a8bd, #4e6685);
+        background-color: light-dark(#e7ecef, #252422);
+        color: light-dark(#1b365d, #9abce8);
+        font-weight: 700;
+        font-size: var(--text-sm);
+        flex: none;
+      }
+
+      .guide-identity-text {
+        display: grid;
+        gap: 1px;
+      }
+
+      .guide-identity-name {
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--color-text);
+      }
+
+      @media (forced-colors: active) {
+        .guide-select-trigger,
+        .guide-surface-carved,
+        .guide-surface-interactive,
+        .guide-modal-specimen,
+        .guide-popover-specimen,
+        .guide-toast-specimen {
+          border-color: ButtonText;
+        }
+
+        .guide-surface-well,
+        .guide-copyfield,
+        .guide-banner-info {
+          border: 1px solid CanvasText;
+        }
+
+        .guide-banner-success,
+        .guide-banner-error {
+          border-color: Highlight;
+          color: Highlight;
+        }
       }
 
       .guide-empty-spread {
@@ -616,6 +912,7 @@
         <a class="guide-nav-link" href="#tokens">Tokens</a>
         <a class="guide-nav-link" href="#typography">Typography</a>
         <a class="guide-nav-link" href="#primitives">Primitives</a>
+        <a class="guide-nav-link" href="#surfaces">Surfaces &amp; Dividers</a>
         <a class="guide-nav-link" href="#do-dont">Do &amp; Don&rsquo;t</a>
         <a class="guide-nav-link" href="#boundary">Boundary</a>
       </nav>
@@ -660,14 +957,21 @@
           <div class="guide-swatch-stamp" style="background-color: var(--color-surface);"></div>
           <span class="guide-swatch-name">Secondary Tint</span>
           <span class="guide-mono"><code>--color-surface</code> · #F1ECE1 / #1D1C1B</span>
-          <span class="guide-swatch-role">Static chips, disabled ground, muted surfaces.</span>
+          <span class="guide-swatch-role">Borderless tonal wells on <code>--color-bg</code>, static chips, disabled ground.</span>
         </div>
 
         <div class="guide-swatch">
           <div class="guide-swatch-stamp" style="background-color: var(--color-surface-elevated);"></div>
           <span class="guide-swatch-name">Elevated Surface</span>
           <span class="guide-mono"><code>--color-surface-elevated</code> · #FFFDF9 / #252422</span>
-          <span class="guide-swatch-role">Form inputs, FSRS strip, Kanji halo, toasts.</span>
+          <span class="guide-swatch-role">Form inputs, FSRS strip, carved cards, floating overlays.</span>
+        </div>
+
+        <div class="guide-swatch">
+          <div class="guide-swatch-stamp" style="background-color: var(--color-surface-recessed);"></div>
+          <span class="guide-swatch-name">Recessed Well</span>
+          <span class="guide-mono"><code>--color-surface-recessed</code> · #F1ECE1 / #141413</span>
+          <span class="guide-swatch-role">Nested wells (<code>CopyField</code>) inside elevated modals &amp; overlays.</span>
         </div>
 
         <div class="guide-swatch">
@@ -702,7 +1006,7 @@
           <div class="guide-swatch-stamp" style="background-color: var(--color-indigo); border-color: var(--color-indigo-border);"></div>
           <span class="guide-swatch-name">River Prussian Indigo</span>
           <span class="guide-mono">#1B365D / #6E95CC–#89AFE0</span>
-          <span class="guide-swatch-role">Active tab brush, <code>2.5px</code> focus ring, <code>Phonetic</code> cues, <code>Klee One</code>.</span>
+          <span class="guide-swatch-role"><code>2.5px</code> keyboard focus rings and <code>Phonetic</code> metadata chips &amp; links.</span>
         </div>
       </div>
 
@@ -811,6 +1115,23 @@
               <span>Delete</span>
             </button>
             <button type="button" class="btn btn-secondary" disabled>Disabled</button>
+            <button type="button" class="btn btn-secondary btn-icon" aria-label="Edit bookmark">
+              <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon" aria-label="Close panel">
+              <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-danger-ghost btn-icon" aria-label="Remove item">
+              <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+                <path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/>
+              </svg>
+            </button>
           </div>
 
           <h3>Calm Unified Corner-vs-Middle FSRS 1&ndash;4 Strip</h3>
@@ -884,20 +1205,17 @@
 
         <!-- Right column: Forms, 422 Validation, Checkbox, Static Chips -->
         <div class="guide-kit-group">
-          <h3>Course Form, 422 Validation &amp; Static Chips</h3>
+          <h3>Option B2 Flat-Carved Fields, 422 Validation &amp; Chips</h3>
 
           <div class="guide-field">
-            <label class="guide-field-label" for="demo-course-select">Course</label>
-            <div class="guide-select-wrap">
-              <select class="field-select" id="demo-course-select">
-                <option selected>Japanisch II · Lektion 6</option>
-                <option>Japanisch I · Lektion 12</option>
-                <option>Kanji Grundkurs · Modul 3</option>
-              </select>
-              <svg class="guide-select-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <span class="field-kicker">Top-Layer Picker (Flat-Carved Trigger)</span>
+            <button type="button" class="guide-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span>Japanisch II · Lektion 6</span>
+              <svg class="icon icon-sm guide-select-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6"/>
               </svg>
-            </div>
+            </button>
+            <p class="guide-field-hint"><code>ThemedSelect</code> uses <code>var(--border-carved)</code> with <code>box-shadow: none</code>, matching text inputs.</p>
           </div>
 
           <div class="guide-field">
@@ -918,16 +1236,23 @@
             </div>
           </div>
 
+          <div class="guide-field">
+            <label class="guide-field-label" for="demo-disabled-input">Locked Course Code (<code>:disabled</code>)</label>
+            <input class="field-control" id="demo-disabled-input" type="text" value="JAP-206" disabled>
+          </div>
+
           <label class="check-row">
             <input type="checkbox" id="demo-furigana-toggle" checked>
             <span>Show furigana</span>
           </label>
 
-          <h3>Static Metadata Chips (0px Elevation)</h3>
+          <h3>Static Metadata Chips &amp; Semantic Badges (0px Elevation)</h3>
           <div class="guide-row">
             <span class="chip">Radical · <span lang="ja">音</span></span>
             <span class="chip chip-phonetic">Phonetic · <span lang="ja">郷</span></span>
-            <span class="chip">Course · Japanisch II · Lektion 6</span>
+            <span class="badge badge-muted">Curator</span>
+            <span class="badge badge-success">Active</span>
+            <span class="badge badge-danger">Revoked</span>
           </div>
         </div>
       </div>
@@ -996,6 +1321,140 @@
             alpha-matted illustrations rest directly on Warm Washi and Charcoal Dark without opaque sticker boxes.
           </p>
           <button type="button" class="btn btn-primary" id="demo-back-btn">Back to Review</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3B: Surface Grammar, Dividers, Overlays & Shared Specimens -->
+    <section class="guide-section" id="surfaces" aria-labelledby="surfaces-heading">
+      <div class="guide-section-head">
+        <h2 id="surfaces-heading">Surface Grammar, Tapered Dividers &amp; Shared Specimens</h2>
+        <p class="guide-section-lead">
+          Three explicit surface tiers on top of the unboxed <code>--color-bg</code> folio canvas,
+          paired with Tapered Sumi Ink dividers (<code>--divider-fade</code>), unified carved
+          overlays, and shared status/identity primitives.
+        </p>
+      </div>
+
+      <div class="guide-surface-grid">
+        <div class="guide-surface-well">
+          <span class="field-kicker">Tier 2 · &lt;Surface variant="well"&gt;</span>
+          <strong>Borderless Tonal Paper Well</strong>
+          <p class="guide-swatch-role">
+            Uses <code>--color-surface</code> on <code>--color-bg</code> pages with zero border and
+            zero shadow (<code>1px solid CanvasText</code> in <code>forced-colors</code>).
+          </p>
+        </div>
+
+        <div class="guide-surface-carved">
+          <span class="field-kicker">Tier 3A · &lt;Surface variant="carved"&gt;</span>
+          <strong>Carved Woodblock Focal Card</strong>
+          <p class="guide-swatch-role">
+            Uses <code>--color-surface-elevated</code>, <code>--border-carved</code>, and
+            <code>box-shadow: none</code> for standalone focal panels (e.g. Auth folio cards).
+          </p>
+        </div>
+
+        <button type="button" class="guide-surface-interactive">
+          <span class="field-kicker">Tier 3A · &lt;Surface variant="interactive"&gt;</span>
+          <strong>Interactive Reference Tile</strong>
+          <span class="guide-swatch-role">
+            Carries <code>0 2px 0 var(--detent-neutral)</code> detent and active settle strictly
+            because the surface is pressable.
+          </span>
+        </button>
+      </div>
+
+      <div class="guide-kit-group">
+        <h3>Tapered Sumi Ink &lt;Divider&gt; (<code>--divider-fade</code>)</h3>
+        <hr class="guide-divider" aria-hidden="true">
+        <p class="guide-field-hint">
+          <code>variant="section"</code>: <code>1.5px</code> height, <code>border-radius: 9999px</code>,
+          transparent edge taper fading to <code>--color-border</code> (<code>CanvasText</code> in
+          <code>forced-colors</code>).
+        </p>
+      </div>
+
+      <div class="guide-overlay-grid">
+        <div class="guide-modal-specimen" role="region" aria-label="Unified ModalDialog and CopyField specimen">
+          <div class="guide-modal-head">
+            <strong>Unified ModalDialog + CopyField</strong>
+            <button type="button" class="btn btn-ghost btn-icon" aria-label="Close modal preview">
+              <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+              </svg>
+            </button>
+          </div>
+          <div class="guide-modal-body">
+            <div class="guide-copyfield">
+              <span class="field-kicker">Invite Link · --color-surface-recessed</span>
+              <div class="guide-copyfield-row">
+                <code class="guide-copyfield-val">https://momiji.example/invite/9f3c-8a12</code>
+                <button type="button" class="btn btn-secondary">Copy</button>
+              </div>
+            </div>
+            <p class="guide-field-hint">
+              Toggle Charcoal Dark above to verify <code>--color-surface-recessed</code>
+              (<code>#141413</code>) nested inside elevated <code>#252422</code> modal surfaces.
+            </p>
+          </div>
+          <div class="guide-modal-footer">
+            <button type="button" class="btn btn-ghost">Close</button>
+            <button type="button" class="btn btn-primary">Done</button>
+          </div>
+        </div>
+
+        <div class="guide-kit-group">
+          <div class="guide-popover-specimen" role="region" aria-label="Unified Popover specimen">
+            <button type="button" class="guide-popover-item">Account settings</button>
+            <button type="button" class="guide-popover-item">Manage invites</button>
+            <hr class="guide-divider guide-divider-inset" aria-hidden="true">
+            <button type="button" class="guide-popover-item guide-popover-item-danger">Sign out</button>
+          </div>
+
+          <div class="guide-toast-specimen" role="status">
+            <span class="toast-message">Unified Toast (carved + <code>--shadow-md</code>, zero detent)</span>
+            <button type="button" class="btn btn-ghost btn-icon" aria-label="Dismiss toast preview">
+              <svg class="icon icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-kit-grid">
+        <div class="guide-kit-group">
+          <h3>&lt;AlertBanner&gt; Tones (Zero Indigo)</h3>
+          <div class="guide-banner-stack">
+            <div class="guide-banner guide-banner-info" role="status">
+              <span><strong>Info:</strong> Borderless <code>--color-surface</code> tonal well for calm operational notices.</span>
+            </div>
+            <div class="guide-banner guide-banner-success" role="status">
+              <span><strong>Success:</strong> Course invite link created and ready to copy.</span>
+            </div>
+            <div class="guide-banner guide-banner-error" role="alert">
+              <span><strong>Error:</strong> Unable to save entry — check reading format and try again.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="guide-kit-group">
+          <h3>&lt;UserIdentity&gt; &amp; &lt;EmptyState&gt;</h3>
+          <div class="guide-row">
+            <div class="guide-identity">
+              <span class="guide-avatar-squircle" aria-hidden="true">AK</span>
+              <div class="guide-identity-text">
+                <span class="guide-identity-name">Aoi Kobayashi</span>
+                <span class="guide-mono">@aoi_k</span>
+              </div>
+            </div>
+            <span class="badge badge-muted">Curator</span>
+            <span class="badge badge-success">Active</span>
+          </div>
+          <p class="guide-field-hint">
+            See <code>EmptyState</code> below (<code>FallenLeavesIllustration</code> + editorial copy + primary CTA) replacing legacy <code>.status-card-body</code>.
+          </p>
         </div>
       </div>
     </section>
@@ -1112,11 +1571,11 @@
         <!-- Pair 4 -->
         <div class="guide-pair">
           <div class="guide-pair-col">
-            <span class="guide-pair-label guide-pair-label-do">Do · Unboxed Hairlines &amp; Stripe-Free Toast</span>
+            <span class="guide-pair-label guide-pair-label-do">Do · Tapered Sumi Divider &amp; Stripe-Free Toast</span>
             <div class="guide-pair-stage">
-              <div class="surface-card" style="inline-size: 100%; padding-block-start: var(--space-3);">
-                <strong>Quiet Band Rhythm</strong>
-                <p class="guide-pair-note">1px hairline separator above open paper; squircle toast uses full border (<code>1.2px 2.2px 2.2px 1.2px</code>), zero side stripe.</p>
+              <hr class="guide-divider" aria-hidden="true">
+              <div class="guide-pair-note">
+                <strong>Quiet Band Rhythm</strong>: Tapered <code>--divider-fade</code> separates open folio bands; unified overlays use full <code>var(--border-carved)</code> edges and zero side stripes.
               </div>
             </div>
           </div>
@@ -1205,10 +1664,10 @@
         <div class="guide-boundary-col">
           <h3>Locked Tokens &amp; Primitives</h3>
           <ul class="guide-bullet-list">
-            <li>Warm Washi / Charcoal Dark <code>light-dark()</code> tokens, contrast floors (<code>&gt;= 4.5:1</code> / <code>&gt;= 3.0:1</code>), <code>opacity: 1</code> on <code>:disabled</code>, and <code>forced-colors: active</code>.</li>
+            <li>Warm Washi / Charcoal Dark <code>light-dark()</code> tokens (including <code>--color-surface-recessed</code>), contrast floors (<code>&gt;= 4.5:1</code> / <code>&gt;= 3.0:1</code>), <code>opacity: 1</code> on <code>:disabled</code>, and <code>forced-colors: active</code>.</li>
             <li>Six self-hosted <code>@fontsource</code> packages in <code>fonts.css</code> and <code>&lt;ruby&gt;</code> vertical clearance in <code>base.css</code>.</li>
-            <li>Squircle radii, woodblock borders, corner-vs-middle strips, calm neutral FSRS <code>1&ndash;4</code> strip, flat <code>0px</code> chips, and hollow dashed Oxblood danger + <code>422</code> states.</li>
-            <li><code>&gt;= 44&times;44px</code> hitboxes, Popover toast docking, and standalone <code>web/src/icons/*.svg</code> pipeline.</li>
+            <li>Squircle radii, <code>--border-*</code> tokens, Option B2 flat-carved form fields vs. tactile button/tile detents, unified floating overlays, <code>--divider-fade</code> tapered dividers, calm FSRS <code>1&ndash;4</code> strip, flat <code>0px</code> chips &amp; semantic <code>.badge-*</code> variants, and hollow dashed Oxblood danger + <code>422</code> states.</li>
+            <li>Shared primitives (<code>Button</code>/<code>ButtonLink</code>/<code>IconButton</code>, <code>Surface</code>, <code>Divider</code>, <code>AlertBanner</code>, <code>EmptyState</code>, <code>PageHeader</code>, <code>ListPagination</code>, <code>CopyField</code>, <code>UserIdentity</code>, <code>Popover.MenuItem</code>/<code>Divider</code>, <code>FormField.Group</code>), <code>&gt;= 44&times;44px</code> hitboxes, and standalone <code>web/src/icons/*.svg</code> pipeline.</li>
           </ul>
         </div>
 

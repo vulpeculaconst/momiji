@@ -29,9 +29,10 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 | Role | Tokens (`tokens.css`) | Warm Washi Light | Neutral Charcoal Dark | Usage |
 | --- | --- | --- | --- | --- |
 | Page Ground | `--color-bg` (`--washi-50` / `--sumi-950`) | `#FAF7F0` | `#141413` | Main study canvas; matte low-glare reading ground |
-| Secondary Tint | `--color-surface` (`--washi-100` / `--sumi-900`) | `#F1ECE1` | `#1D1C1B` | Static chips, secondary containers, disabled grounds |
-| Elevated Surface | `--color-surface-elevated` (`--washi-0` / `--sumi-800`) | `#FFFDF9` | `#252422` | Kanji hero halo, form inputs, FSRS strip, toasts |
-| Hairline Border | `--color-border` (`--sumi-700` dark) | `#D7CFC0` | `#383633` | Band dividers, static chip outlines, subtle separators |
+| Secondary Tint | `--color-surface` (`--washi-100` / `--sumi-900`) | `#F1ECE1` | `#1D1C1B` | Borderless tonal wells on `--color-bg`, static chips, disabled grounds |
+| Elevated Surface | `--color-surface-elevated` (`--washi-0` / `--sumi-800`) | `#FFFDF9` | `#252422` | Kanji hero halo, form inputs, FSRS strip, carved cards, floating overlays |
+| Recessed Well | `--color-surface-recessed` (`--washi-100` / `--sumi-950`) | `#F1ECE1` | `#141413` | Tonal wells (`<CopyField>`, nested info boxes) inside elevated modals/overlays |
+| Hairline Border | `--color-border` (`--sumi-700` dark) | `#D7CFC0` | `#383633` | Tapered `--divider-fade` rules, static chip outlines, subtle separators |
 | Strong Edge | `--color-border-strong` | `#7D7466` | `#807A70` | Interactive control edges, input rims, disabled dashed rims |
 | Primary Ink | `--color-text` | `#1A1918` | `#F2EFE8` | Body copy, headings, Kanji strokes |
 | Secondary / Muted Ink | `--color-text-secondary`, `--color-text-muted` | `#5A5349` | `#B5AFA4` | Captions, `<rt>` furigana, hints, interval labels |
@@ -45,7 +46,7 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 2. **Hollow Oxblood Dashed Danger & `422` Validation**:
    - Tokens: `--color-danger` (`#9E1D1A` Light / `#F58880` Dark), `--color-danger-bg` (`#FCECE9` Light / `#2D1B1A` Dark).
    - **Destructive Actions (`Delete`)**: Must remain unmistakably subordinate to Primary Vermilion. Style `.btn-danger` / `.btn-danger-ghost` with a **hollow neutral ground** (`var(--color-surface-elevated)`), **`2px dashed` Oxblood rim**, `box-shadow: none`, and an inline `trash`, `alert`, or `log-out` SVG (`web/src/icons/trash.svg`, `alert.svg`, `log-out.svg`). Hover shifts background to `--color-danger-bg` (with solid border). Never use solid Vermilion fill for destructive buttons.
-   - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `2px solid` `--color-danger` border + `--color-danger-bg` fill, paired with feature-level `.field-error` styling (e.g., `SmokeNotesPage.css`) containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
+   - **API `422` Validation**: Invalid fields (`[aria-invalid="true"]`) apply a `var(--border-danger) solid` (`2px`) `--color-danger` border + `--color-danger-bg` fill, paired with `.field-error` styling (`primitives.css` / `FormField.Error`) containing inline `alert.svg` (`16×16`) and text linked via `aria-describedby`.
 
 3. **River Prussian Indigo Secondary (Focus & Phonetic Metadata)**:
    - Tokens: `--color-indigo` / `--color-indigo-border` (`#1B365D` Light / `#6E95CC` Dark), `--color-indigo-text` (`#1B365D` Light / `#89AFE0` Dark), `--color-indigo-soft` (`#E7ECEF` Light / `#252422` Dark — neutral charcoal in Dark so zero blue background slab), `--color-focus` (`var(--color-indigo-text)`).
@@ -87,22 +88,57 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 ## Shape, Control Physics & Calm Unified FSRS Strip
 
-1. **Organic Hand-Carved Squircles**:
-   - Primary controls, stroke frames, and toasts use `--radius-squircle: 18px 14px 20px 15px / 14px 18px 15px 19px`.
-   - Compact pills, chips, and icon buttons use `--radius-squircle-sm: 12px 9px 14px 10px / 10px 12px 9px 13px`.
-2. **Variable Woodblock Edge & Tactile Detent**:
-   - Standalone secondary buttons, form fields, stroke boxes, and toasts carry an asymmetric carved border `border-width: 1.2px 2.2px 2.2px 1.2px` and subtle bottom detent `box-shadow: 0 2px 0 var(--detent-neutral)` (`--detent-primary` on primary CTAs).
+1. **Organic Hand-Carved Squircles & Border Tokens**:
+   - Primary controls, containers, stroke frames, and floating overlays use `--radius-squircle: 18px 14px 20px 15px / 14px 18px 15px 19px`.
+   - Compact pills, chips, hover rows, and icon buttons use `--radius-squircle-sm: 12px 9px 14px 10px / 10px 12px 9px 13px`.
+   - Inline `<code>` and `.kbd-pill` tokens use `--radius-code: 7px 6px 8px 6px`. (`--radius-md` is removed; `--radius-sm` is `@deprecated` and retained solely for `SearchSyntaxHelp.css` until Slice 7 cleanup.)
+   - Standardized border-width tokens in `tokens.css`: `--border-carved: 1.2px 2.2px 2.2px 1.2px`, `--border-hairline: 1px`, `--border-disabled: 1.5px`, and `--border-danger: 2px`.
+   - Elevation shadow tokens: `--shadow-sm` (slider thumbs) and `--shadow-md` (floating overlays and skip-link).
+2. **Option B2 — Flat-Carved Form Fields vs. Tactile Detents**:
+   - **Form fields are flat-carved (`0px` detent)**: `Input`, `Textarea`, `TokenChipInput`, and `ThemedSelect` triggers carry `border-width: var(--border-carved)` on `--color-border-strong` with `box-shadow: none` so every input type aligns on the same calm baseline.
+   - **Tactile detents are reserved strictly for pressable buttons & interactive tiles**: `.btn`, `.btn-secondary`, `.btn-strip`, `.fsrs-btn`, `.scholar-tile-link`, `.monograph-kanji-card`, and `<Surface variant="interactive">` carry `box-shadow: 0 2px 0 var(--detent-neutral)` (`--detent-primary` on `.btn-primary`).
    - Active press settles cleanly (`transform: scale(0.98) translateY(1px); box-shadow: none;`), suppressed under `@media (prefers-reduced-motion: reduce)`.
 3. **Corner-vs-Middle Grouped Strips (`.fsrs-strip`, `.btn-strip`, `.locale-switcher-group`)**:
    - Outer ends carry `18px` outer squircle corners (`--radius-strip-outer`); inner seams carry `7px` corners (`--radius-strip-inner`) separated by `3px–4px` gaps—reading as one unified instrument rather than perforated tickets.
    - Desktop FSRS strips lay out as `repeat(4, minmax(0, 1fr))`; mobile wraps to a `2×2` grid with outer corners adjusted per quadrant.
 4. **Calm Unified FSRS `1–4` Strip**:
-   - All four buttons (`1 Again`, `2 Hard`, `3 Good`, `4 Easy`) share the calm neutral `var(--color-surface-elevated)` ground, `1.2px 2px 2px 1.2px` carved edge, uniform `0 2px 0 var(--detent-neutral)` detent, and tabular monospace intervals. **Never** use a 4-color traffic-light / rainbow patchwork.
+   - All four buttons (`1 Again`, `2 Hard`, `3 Good`, `4 Easy`) share the calm neutral `var(--color-surface-elevated)` ground, `var(--border-carved)` edge, uniform `0 2px 0 var(--detent-neutral)` detent, and tabular monospace intervals. **Never** use a 4-color traffic-light / rainbow patchwork.
 5. **Flat Static Metadata Chips (`0px` Elevation)**:
-   - Informational badges (`Radical · 音`, `Phonetic · 郷`, `Course · ...`) sit flat on `var(--color-surface)` (or `--color-indigo-soft` for `Phonetic`) with `1px solid` borders, `box-shadow: none`, and `cursor: default`, making clickable vs. non-interactive unmistakable.
+   - Informational badges (`.chip`, `.badge`, `.badge-muted`, `.badge-danger`, `.badge-success`, `.chip-phonetic`) sit flat on `var(--color-surface)` (or status/indigo soft tints) with `1px solid` borders, `box-shadow: none`, and `cursor: default`, making clickable vs. non-interactive unmistakable.
 6. **Touch & Pointer Hitboxes**:
-   - Every interactive control (buttons, tabs, checkboxes via `44×44px` input hit area, locale/theme buttons, toast close button) enforces `>= 44×44px` (`2.75rem`) minimum target size; FSRS buttons enforce `>= 56px` height.
-   - Popover toasts (`<div className="toast" popover="manual">` in `web/src/ui/Toast/ToastProvider.tsx`) dock clear of header navigation and bottom FSRS controls (moving to top-end on viewports `<= 54rem`).
+   - Every interactive control (buttons, `.btn-icon` `2.75rem × 2.75rem`, tabs, checkboxes via `44×44px` input hit area, locale/theme buttons, `TokenChipInput` clear button, toast close button) enforces `>= 44×44px` (`2.75rem`) minimum target size; FSRS buttons enforce `>= 56px` height.
+   - Popover toasts (`<div className="toast" popover="manual">` in `web/src/ui/Toast/ToastProvider.tsx`) use the unified floating overlay recipe (`--radius-squircle`, `var(--border-carved)`, `var(--shadow-md)` without stacked detents) and dock clear of header navigation and bottom FSRS controls (moving to top-end on viewports `<= 54rem`).
+
+---
+
+## Surface & Card Taxonomy
+
+Every container in Momiji maps to one of three explicit tiers (`web/src/ui/Surface/`):
+
+1. **Tier 1 — Unboxed Folio Canvas (`--color-bg`)**:
+   - Default ground for study sessions, monographs, lists, and settings sections. Organize content with generous vertical spacing and Tapered Sumi Ink `<Divider>` bands rather than wrapping whole pages in card cages.
+2. **Tier 2 — Borderless Tonal Paper Well (`<Surface variant="well">`)**:
+   - Quiet structural grouping (`border: none`, `box-shadow: none`, `--radius-squircle`) for callouts, metadata blocks, `AlertBanner tone="info"`, and ephemeral secret boxes.
+   - Uses `--color-surface` (`#F1ECE1` / `#1D1C1B`) when sitting on `--color-bg`, and **`tone="recessed"` (`--color-surface-recessed`, `#F1ECE1` / `#141413`)** when nested inside an elevated `--color-surface-elevated` modal or overlay (e.g. `<CopyField>` inside `ModalDialog`) so Charcoal Dark preserves clear tonal separation (`#141413` well inside `#252422` dialog).
+   - Under `@media (forced-colors: active)`, wells add `border: 1px solid CanvasText` so boundaries remain legible when background fills are stripped.
+3. **Tier 3A — Carved Woodblock Focal Card / Tile (`<Surface variant="carved" | "interactive">`)**:
+   - `--color-surface-elevated`, `--radius-squircle`, `border: solid var(--color-border-strong); border-width: var(--border-carved);` (`2px solid CanvasText` in `forced-colors`).
+   - `variant="carved"` (`box-shadow: none`): standalone focal surfaces (Auth folio cards, dedicated focal callouts).
+   - `variant="interactive"` (`box-shadow: 0 2px 0 var(--detent-neutral)` + press settle): clickable cards and lexicon reference tiles (`.scholar-tile-link`, `.monograph-kanji-card`).
+4. **Tier 3B — Unified Floating Overlays (`ModalDialog`, `Popover`, `ThemedSelect` listbox, `Toast`)**:
+   - All top-layer overlays share one recipe: `--color-surface-elevated`, `--radius-squircle`, `border: solid var(--color-border-strong); border-width: var(--border-carved);`, `box-shadow: var(--shadow-md)` (never stacked with a button detent), and `2px solid CanvasText` in `forced-colors`.
+   - Separate overlay headers/footers with `--color-surface` tonal bands + padding or inset `--divider-fade` rules—never straight edge-to-edge `1px` borders hitting squircle corners.
+
+---
+
+## Separator & Divider Grammar
+
+1. **Whitespace & Tonal Rhythm First**: Prefer generous spacing (`--space-5`–`--space-8`) and `<Surface variant="well">` tonal shifts over drawing lines.
+2. **Zero Intra-Container Straight `1px` Lines**: Never draw straight edge-to-edge `1px` lines inside squircle containers, never stack adjacent rules (`PageHeader` + `Tabs bordered`), and never create horizontal+vertical T-junctions across columns.
+3. **Interactive Lists via Gap + Hover Wash**: Separate interactive list rows (`EntryRow`, search results, `Popover.MenuItem`, settings lists) using `gap` (`--space-1` / `2px`) and `--radius-squircle-sm` hover washes (`--color-wash-hover`) rather than per-row `1px` rules.
+4. **Tapered Sumi Ink `<Divider>` (`--divider-fade`)**:
+   - `1.5px` height, `border: 0`, `border-radius: var(--radius-full)` (`9999px`), `background: var(--divider-fade)` (`linear-gradient(to right, transparent, var(--color-border) 12%, var(--color-border) 88%, transparent)`, switching to `CanvasText` ends in `@media (forced-colors: active)`).
+   - Use `variant="section"` for open folio section transitions, `variant="inset"` (`margin-inline: var(--space-3)`) inside rounded cards/popovers (`Popover.Divider`), and `variant="subtle"` for low-emphasis breaks.
 
 ---
 
@@ -134,7 +170,7 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 ## Unboxed Layout & Anti-Slop Rules
 
-- **Unboxed Page Rhythm**: Separate study and form bands with generous vertical spacing and `1px solid var(--color-border)` hairlines—never wrap everything in nested boxes-in-boxes or SaaS card grids.
+- **Unboxed Page Rhythm**: Separate study and form bands with generous vertical spacing, `<Surface variant="well">` tonal paper rhythm, and Tapered Sumi Ink `<Divider>` rules (`--divider-fade`)—never wrap everything in nested boxes-in-boxes or SaaS card grids.
 - **No Arbitrary 90° Right Angles**: Never ship raw `0–6px` rectangular boxes on buttons, inputs, or content panels; adhere to squircle tokens and `>= 7px` strip seams.
 - **No AI-UI Color Stripes**: Never use `border-inline-start: 4px solid ...` or top accent bars on toasts, alerts, or cards.
 - **No Emoji UI Icons & Clean Geometric Duotone SVG Contract**: Always author minimal standalone `.svg` files in `web/src/icons/*.svg` (with Clean Geometric corners `rx="1.75"`–`"2.25"` so `16px`/`18px` kanji diagrams stay square), registered via [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx). Use selective Sumi (`currentColor`) + Momiji Vermilion (`var(--icon-accent, var(--color-accent))`) duotone where two semantic layers exist (9 structural positions, 6 Rikusho compositions, and focal UI glyphs `sliders`, `sun`, `moon`, overriding `--icon-accent: HighlightText` on active forced-color rows), keeping utility glyphs single-tone. See [`SVG_WORKFLOW_EVAL.md`](SVG_WORKFLOW_EVAL.md) for the asset workflow and scheduled evaluation spike.
@@ -149,13 +185,22 @@ All color tokens live in [`web/src/styles/tokens.css`](../../web/src/styles/toke
 
 - All color tokens, `light-dark()` pairings, contrast floors, `:disabled` (`opacity: 1`), and `forced-colors: active` in `tokens.css`, plus `prefers-reduced-motion` rules in `web/src/styles/base.css` and `web/src/ui/Toast/Toast.css`.
 - The 6 self-hosted `@fontsource` fonts (`fonts.css`) and `<ruby>` clearance rules (`base.css`).
-- Squircle radii, variable woodblock border weights, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` detent physics, flat `0px` static chips, hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, toast popover docking (`web/src/ui/Toast/Toast.css`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
-- **Button Taxonomy, Selection Controls & Dialog Boundaries**: Role-strict button variants (`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`/`.btn-danger-ghost`, `.token-suggest-btn`, strict icon-only exceptions), `SegmentedControl` vs. Top-Layer `ThemedSelect` vs. `.check-row` selection hierarchy, and the `<= 6`-field / copy-once secret `ModalDialog` vs. dedicated-page boundary with zero modal stacking.
-- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` Momiji Vermilion underline navigation + compact `Mod+K` Spotlight trigger, backed by compound `Popover` (`popover="auto"`).
-- **Tabs (`web/src/ui/Tabs/`)**: Use shared `<Tabs>` (`.mode-tabs` / `.mode-tab` with `--radius-squircle-sm` hover and `2.5px` Vermilion active underline, `>= 44×44px` hitboxes, optional tabular counts, `bordered` hairline, and `endSlot`) for tab strips so features never hand-roll unrounded tab buttons.
-- **Themed Pickers, Segmented Strips & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/SegmentedControl/`, `web/src/ui/StrokeRangeSlider/`)**: Top-Layer ARIA combobox/listbox (`ThemedSelect`) with `popover="auto"`, CSS Anchor Positioning flip fallbacks, `>= 44px` option rows, `invalid`/`describedBy`, optional SVG icons, and Momiji Vermilion checked state; `.btn-strip` `SegmentedControl` (`>= 44×44px`); dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress, Vermilion track/thumb accents, Indigo `:focus-visible`, and separate WebKit/Firefox pseudo-element blocks.
-- **Compound Form Fields & Clearable Controls (`web/src/ui/FormField/`, `web/src/ui/TokenChipInput/`)**: Shared `<FormField>` React Context wrapper (`Label`, `Input`, `Textarea`, `Hint`, `Error`, `useFormField`) providing automatic single-`useId()` label/hint/error wiring, `aria-invalid`, `aria-describedby`, and `role="alert"` validation errors; clearable inputs/textareas render a zero-reflow `44×44px` inset `×` button (center-right for inputs, top-right for `--multiline` textareas) that restores input focus, while `TokenChipInput` uses a zero-reflow trailing `Clear` text button inside `.token-chip-box` to avoid duplicate `×` confusion beside per-chip `×`.
-- **Interactive Reference Tiles (`web/src/features/lexicon/shared.css`)**: Scholar Index grid tiles and monograph preview tiles share the asymmetric carved border (`1.2px 2.2px 2.2px 1.2px`) and `0 2px 0 var(--detent-neutral)` detent physics.
+- Squircle radii, `--border-carved`/`--border-hairline`/`--border-disabled`/`--border-danger` border tokens, `--divider-fade`, `--shadow-sm`/`--shadow-md`, Option B2 flat-carved form fields vs. tactile button/tile detents, corner-vs-middle grouped strip geometry, calm uniform FSRS `1–4` strip, flat `0px` static chips & semantic `.badge-*` variants (`.badge-muted`, `.badge-danger`, `.badge-success`), hollow dashed Oxblood danger + `422` validation styling, `>= 44×44px` hitboxes, unified floating overlays (`ModalDialog`, `Popover`, `ThemedSelect`, `Toast`), and the standalone SVG icon pipeline (`web/src/ui/Icon/Icon.tsx`).
+- **Button Taxonomy, Selection Controls & Dialog Boundaries**: Shared `Button`, `ButtonLink`, and `IconButton` (`web/src/ui/Button/`, `.btn` + `.btn-icon`) enforcing role-strict variants (`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`/`.btn-danger-ghost`, `.token-suggest-btn`, strict icon-only exceptions); `SegmentedControl` vs. Top-Layer `ThemedSelect` vs. `.check-row` selection hierarchy; and the `<= 6`-field / copy-once secret `ModalDialog` vs. dedicated-page boundary with zero modal stacking.
+- **Surfaces, Dividers, Headers, Status & Identity Primitives**:
+  - `Surface` (`web/src/ui/Surface/`): 3-tier `well` (`default` / `recessed` via `--color-surface-recessed`), `carved`, and `interactive` container taxonomy.
+  - `Divider` (`web/src/ui/Divider/`): Tapered Sumi Ink `section`, `inset`, and `subtle` dividers powered by `--divider-fade`.
+  - `PageHeader` (`web/src/ui/PageHeader/`): Standardized back link, `.eyebrow`, title + `.heading-ja`, lead, actions, and optional tapered `divider`.
+  - `AlertBanner` (`web/src/ui/AlertBanner/`): Inline `error` / `info` / `success` status banners (zero Indigo) and `extractFieldError` helper.
+  - `EmptyState` (`web/src/ui/EmptyState/`): Unified editorial empty view (`FallenLeavesIllustration` support, title, description, CTA; replacing legacy `.status-card-body`).
+  - `ListPagination` (`web/src/ui/ListPagination/`): Tabular summary + `.btn-secondary` load-more control.
+  - `CopyField` (`web/src/ui/CopyField/`): Ephemeral copy-once secret box built on `<Surface variant="well" tone="recessed">` (zero Indigo misuse).
+  - `UserIdentity` (`web/src/ui/UserIdentity/`): `<UserAvatar>` paired with display name, monospace `@username`, and optional trailing badge.
+- **App Shell & Navigation (`web/src/ui/AppShell/`)**: Single-row header on mobile (`<= 48rem`) paired with a fixed thumb-friendly bottom bar (`env(safe-area-inset-bottom)` + footer clearance), and Desktop/Tablet `.mode-tabs` Momiji Vermilion underline navigation + compact `Mod+K` Spotlight trigger, backed by compound `Popover` (`popover="auto"`, `Popover.MenuItem`, `Popover.Divider`).
+- **Tabs (`web/src/ui/Tabs/`)**: Use shared `<Tabs>` (`.mode-tabs` / `.mode-tab` with `--radius-squircle-sm` hover and `2.5px` Vermilion active underline, `>= 44×44px` hitboxes, `--radius-squircle-sm` tabular counts, `bordered` tapered `--divider-fade` rule, and `endSlot`) for tab strips so features never hand-roll unrounded tab buttons.
+- **Themed Pickers, Segmented Strips & Range Sliders (`web/src/ui/ThemedSelect/`, `web/src/ui/SegmentedControl/`, `web/src/ui/StrokeRangeSlider/`)**: Top-Layer ARIA combobox/listbox (`ThemedSelect`) with `popover="auto"`, CSS Anchor Positioning flip fallbacks, `>= 44px` option rows, flat-carved Option B2 trigger, `invalid`/`describedBy`, optional SVG icons, and Momiji Vermilion checked state; `.btn-strip` `SegmentedControl` (`>= 44×44px`); dual-thumb native range slider (`StrokeRangeSlider`) using CSP-safe CSSOM track progress, Vermilion track/thumb accents, Indigo `:focus-visible`, and separate WebKit/Firefox pseudo-element blocks.
+- **Compound Form Fields & Clearable Controls (`web/src/ui/FormField/`, `web/src/ui/TokenChipInput/`)**: Shared `<FormField>` React Context wrapper (`Label`, `Input`, `Textarea`, `Group`, `Hint`, `Error`, `useFormField`) providing automatic single-`useId()` label/hint/error wiring, `aria-invalid`, `aria-describedby`, and `role="alert"` validation errors; clearable inputs/textareas render a zero-reflow `44×44px` inset `×` button (center-right for inputs, top-right for `--multiline` textareas) that restores input focus, while `TokenChipInput` (inheriting `useFormField()` when un-overridden) uses a `>= 44×44px` trailing `Clear` text button inside `.token-chip-box` to avoid duplicate `×` confusion beside per-chip `×`.
+- **Interactive Reference Tiles (`web/src/features/lexicon/shared.css`)**: Scholar Index grid tiles and monograph preview tiles share `var(--border-carved)` (`1.2px 2.2px 2.2px 1.2px`) and `0 2px 0 var(--detent-neutral)` detent physics.
 - **Kanji Stroke Order Diagram (`web/src/features/lexicon/StrokeOrderDiagram.tsx` / `.css`)**: Progressive step-by-step wrapped `auto-fill` squircle grid (`4.75rem` desktop / `4.125rem` narrow mobile) inside `KanjiDetailPage` using `--radius-squircle-sm`, `0px` elevation (`box-shadow: none`), `cursor: default`, warm dotted `2×2` crosshair (`light-dark(var(--washi-300), var(--sumi-600))`, `1.65` stroke, `2.2 4.4` rounded dashes) inside `viewBox="-2 -2 113 113"`, Sumi prior strokes (`3.6`), Momiji Vermilion active stroke (`4.0`) + surface-haloed start dot (`r="3.4"`), zero visible step numerals (retaining `<ol>` + localized `.visually-hidden` `"Step k of N"` labels), and a right-aligned `KanjiVG` link (`--color-text-secondary`, `LinkText` in `forced-colors`, `>= 44×44px` hitbox) to `/attributions`.
 
 ### Free for Feature Slices to Design
