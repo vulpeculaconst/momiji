@@ -92,7 +92,7 @@ Run `make help` to list all available targets (including `fmt`, `lint`, `test`, 
 | `packages/core/` | DOM-free `@momiji/core` (`openapi-fetch` client, `i18next` `en`/`de` catalogs + parity tests, `version`, `KeyValueStorage`) |
 | `web/` | React 19 + Vite + `vite-plugin-pwa` frontend, Tatsutagawa CSS (`src/styles/`), standalone SVGs (`src/icons/*.svg`) |
 | `web/embed.go` | Embeds `web/dist/` (`//go:embed all:dist`) into the Go binary |
-| `docs/architecture/` | Locked-in [Backend](docs/architecture/BACKEND.md) and [Frontend](docs/architecture/FRONTEND.md) guides |
+| `docs/architecture/` | Locked-in [Backend](docs/architecture/BACKEND.md) and [Frontend](docs/architecture/FRONTEND.md) guides, plus evolving alpha [Learning Model](docs/architecture/LEARNING_MODEL.md) |
 | `docs/design/` | [Visual Design Spec](docs/design/DESIGN.md) and static [HTML/CSS mocks](docs/design/mocks/README.md) |
 | `.agents/skills/` | Workspace skills (`openapi-go-api`, `go-sqlite-sqlc`, `react-pwa-ui`, `design-loop`, `architect-review`) |
 
@@ -144,5 +144,6 @@ Once you are ready to replace the smoke demo with real SRS domain slices (e.g., 
 - [Agent Rules (`AGENTS.md`)](AGENTS.md)
 - [Backend Architecture](docs/architecture/BACKEND.md)
 - [Frontend Architecture](docs/architecture/FRONTEND.md)
+- [Learning Model (Alpha)](docs/architecture/LEARNING_MODEL.md)
 - [Visual Design Specification](docs/design/DESIGN.md)
 - [Third-Party Notices & Lexicon Attribution](THIRD_PARTY_NOTICES.md)

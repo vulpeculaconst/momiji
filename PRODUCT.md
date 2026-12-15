@@ -13,11 +13,11 @@ web (PWA with offline-capable SRS review queue, plus shared TypeScript core read
 
 ## Product Purpose
 
-Momiji is a multi-user Kanji & Radical Spaced Repetition System (SRS) built for university Japanese coursework. It combines dependency-ordered character understanding, stroke-order writing practice, personal mnemonics, and calm active recall in one study workspace.
+Momiji is a multi-user Kanji & Radical Spaced Repetition System (SRS) built for university Japanese coursework and multi-source self-study. It combines dependency-ordered character understanding, stroke-order writing practice, personal mnemonics, and calm active recall in one study workspace—tracking canonical learner knowledge across university classes, external courses, and book-mining decks so already-learned kanji, meanings, and readings are not re-taught from scratch.
 
 ## Positioning
 
-Momiji bridges dependency-ordered radical → kanji → compound progression and mnemonic support with university course flexibility and stroke-order practice—without rigid curriculum lock-in or cluttered power-user setup. Default collections introduce radicals first and unlock Kanji using only learned components, while learners and instructors can author custom course collections with custom meanings, readings, radicals, phonetic components (形声), and character origins/etymology, plus fast radical lookup.
+Momiji bridges dependency-ordered radical → kanji → compound progression and mnemonic support with university course flexibility and stroke-order practice—without rigid curriculum lock-in or cluttered power-user setup. Default collections introduce radicals first and unlock Kanji using only learned components, while learners and instructors can author custom course collections and book-mining decks with custom meanings, readings, radicals, phonetic components (形声), and character origins/etymology, plus fast radical lookup.
 
 ## Operating Context
 
