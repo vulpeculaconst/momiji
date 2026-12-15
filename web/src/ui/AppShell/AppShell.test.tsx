@@ -242,4 +242,43 @@ describe("AppShell", () => {
       cleanup();
     }
   });
+
+  it("collapses locale switcher and theme toggle into header preferences popover on compact viewports", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === "(max-width: 36rem)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AppShell>
+            <p>Compact header body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const prefsTrigger = screen.getByRole("button", { name: "Display and language" });
+    expect(prefsTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelectorAll(".locale-switcher")).toHaveLength(1);
+    expect(container.querySelectorAll(".theme-toggle")).toHaveLength(1);
+
+    fireEvent.click(prefsTrigger);
+    expect(prefsTrigger).toHaveAttribute("aria-expanded", "true");
+
+    const popover = container.querySelector(".header-prefs-popover") as HTMLElement;
+    expect(within(popover).getByText("Language")).toBeInTheDocument();
+    expect(within(popover).getByText("Theme")).toBeInTheDocument();
+
+    const deButton = within(popover).getByRole("button", { name: "DE (Deutsch)" });
+    fireEvent.click(deButton);
+    expect(deButton).toHaveAttribute("aria-current", "true");
+  });
 });

@@ -15,6 +15,7 @@
     "sign_in": "Anmelden",
     "account": "Konto",
     "account_menu_label": "Kontomenü",
+    "preferences_menu_label": "Darstellung & Sprache",
     "settings": "Einstellungen",
     "account_settings": "Konto & Sitzungen",
     "admin_users": "Benutzer",
@@ -22,6 +23,7 @@
     "sign_out": "Abmelden"
   },
   "theme": {
+    "label": "Design",
     "dark_label": "Dunkles Design"
   },
   "locale": {

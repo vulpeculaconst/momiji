@@ -15,6 +15,7 @@
     "sign_in": "Sign in",
     "account": "Account",
     "account_menu_label": "Account menu",
+    "preferences_menu_label": "Display and language",
     "settings": "Settings",
     "account_settings": "Account & Sessions",
     "admin_users": "Users",
@@ -22,6 +23,7 @@
     "sign_out": "Sign out"
   },
   "theme": {
+    "label": "Theme",
     "dark_label": "Dark theme"
   },
   "locale": {

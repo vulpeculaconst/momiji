@@ -80,9 +80,10 @@
     display: none;
   }
 
-  @media (max-width: 48rem) {
+  @media (max-width: 66rem) {
     .site-header-nav,
-    .spotlight-trigger {
+    .spotlight-trigger,
+    .account-signin-link {
       display: none;
     }
 
@@ -144,6 +145,27 @@
         background-color: var(--color-accent-subtle);
       }
     }
+  }
+
+  .header-prefs-popover {
+    min-inline-size: 13.5rem;
+  }
+
+  .header-prefs-popover.momiji-popover-panel:where(
+    :popover-open,
+    .\:popover-open,
+    [data-open="true"]
+  ) {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .header-prefs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
   }
 
   .account-avatar-trigger {
