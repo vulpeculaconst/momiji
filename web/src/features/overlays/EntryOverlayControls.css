@@ -1,34 +1,4 @@
 @layer components {
-  .monograph-shell .field-label {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--color-text);
-  }
-
-  .overlay-alert-error {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-danger);
-    background-color: var(--color-danger-bg);
-    color: var(--color-danger);
-    font-size: var(--text-sm);
-  }
-
-  .overlay-alert-body {
-    display: grid;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
-  .overlay-issue-list {
-    margin-inline-start: var(--space-4);
-    display: grid;
-    gap: 2px;
-  }
-
   .monograph-header-row {
     display: flex;
     flex-wrap: wrap;
@@ -65,14 +35,6 @@
     min-block-size: 2.75rem;
   }
 
-  .overlay-synonyms-label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
-  }
-
   .overlay-synonyms-list {
     display: contents;
     list-style: none;
@@ -84,7 +46,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-block-size: 2rem;
+    min-block-size: 2.25rem;
     padding-block: 0.125rem;
     padding-inline: var(--space-3) var(--space-1);
     border-radius: var(--radius-squircle-sm);
@@ -145,39 +107,6 @@
     }
   }
 
-  .overlay-add-synonym-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-block-size: 2.75rem;
-    padding-inline: var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    border: 1px dashed var(--color-border-strong);
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-
-    &:disabled {
-      opacity: 1;
-      background-color: var(--color-surface);
-      color: var(--color-text-muted);
-      border-width: 1.5px;
-      cursor: not-allowed;
-    }
-
-    &:hover:not(:disabled) {
-      background-color: var(--color-wash-hover);
-      border-color: var(--color-text);
-      color: var(--color-text);
-    }
-  }
-
   .overlay-synonym-inline-form {
     display: inline-flex;
     align-items: center;
@@ -191,56 +120,6 @@
     min-block-size: 2.75rem;
     padding-block: var(--space-1);
     padding-inline: var(--space-3);
-  }
-
-  .overlay-synonym-confirm-btn,
-  .overlay-synonym-cancel-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    padding: 0;
-    border-style: solid;
-    border-color: var(--color-border-strong);
-    border-width: 1.2px 2.2px 2.2px 1.2px;
-    border-radius: var(--radius-squircle-sm);
-    background-color: var(--color-surface-elevated);
-    box-shadow: 0 2px 0 var(--detent-neutral);
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-  }
-
-  .overlay-synonym-confirm-btn {
-    color: var(--color-accent);
-  }
-
-  .overlay-synonym-cancel-btn {
-    color: var(--color-text-secondary);
-  }
-
-  .overlay-synonym-confirm-btn:disabled,
-  .overlay-synonym-cancel-btn:disabled {
-    opacity: 1;
-    background-color: var(--color-surface);
-    color: var(--color-text-muted);
-    border: 1.5px dashed var(--color-border-strong);
-    box-shadow: none;
-    cursor: not-allowed;
-  }
-
-  .overlay-synonym-confirm-btn:hover:not(:disabled) {
-    background-color: var(--color-accent-subtle);
-    border-color: var(--color-accent-fill);
-  }
-
-  .overlay-synonym-cancel-btn:hover:not(:disabled) {
-    background-color: var(--color-wash-hover);
-    border-color: var(--color-text);
-    color: var(--color-text);
   }
 
   .overlay-synonym-error {
@@ -306,5 +185,15 @@
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     margin: 0;
+  }
+
+  @media (forced-colors: active) {
+    .overlay-synonym-pill {
+      border-color: ButtonText;
+    }
+
+    .overlay-synonym-remove {
+      color: ButtonText;
+    }
   }
 }

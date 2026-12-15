@@ -11,17 +11,24 @@ import {
   toOverlayListParams,
 } from "@momiji/core/overlays";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   BookmarkButton,
+  Button,
+  ButtonLink,
+  EmptyState,
+  EntryRow,
   FormattedTime,
   FormField,
   getTabId,
   Icon,
+  ListPagination,
+  PageHeader,
   type TabItem,
   Tabs,
   ThemedSelect,
@@ -42,12 +49,6 @@ export function BookmarksPage() {
   const headingId = useId();
   const tabBaseId = useId();
   const tabPanelId = useId();
-  const kindId = useId();
-  const kindLabelId = useId();
-  const tagId = useId();
-  const tagLabelId = useId();
-  const sortId = useId();
-  const sortLabelId = useId();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => parseOverlayFilters(searchParams), [searchParams]);
@@ -62,9 +63,7 @@ export function BookmarksPage() {
     [activeTab, filters],
   );
 
-  useEffect(() => {
-    document.title = t("meta.bookmarks_title");
-  }, [t]);
+  useDocumentTitle(t("meta.bookmarks_title"));
 
   const updateFilters = useCallback(
     (next: OverlayFilterState, replace = false) => {
@@ -187,18 +186,20 @@ export function BookmarksPage() {
 
   return (
     <section className="bookmarks-page" aria-labelledby={headingId}>
-      <header className="bookmarks-head">
-        <div className="bookmarks-head-copy">
-          <span className="eyebrow">{t("bookmarks_page.eyebrow")}</span>
-          <h1 id={headingId}>{t("bookmarks_page.title")}</h1>
-          <p className="hero-lead prose">{t("bookmarks_page.lead")}</p>
-        </div>
-        {!overlaysQuery.isPending && !overlaysQuery.isError && (
-          <p className="bookmarks-count-summary" aria-live="polite">
-            {t("bookmarks_page.total", { count: total })}
-          </p>
-        )}
-      </header>
+      <PageHeader
+        titleId={headingId}
+        eyebrow={t("bookmarks_page.eyebrow")}
+        title={t("bookmarks_page.title")}
+        lead={t("bookmarks_page.lead")}
+        divider={false}
+        actions={
+          !overlaysQuery.isPending && !overlaysQuery.isError ? (
+            <p className="bookmarks-count-summary" aria-live="polite">
+              {t("bookmarks_page.total", { count: total })}
+            </p>
+          ) : undefined
+        }
+      />
 
       <Tabs
         idBase={tabBaseId}
@@ -236,58 +237,45 @@ export function BookmarksPage() {
           </div>
 
           <div className="bookmarks-filter-row">
-            <div className="bookmarks-filter-group">
-              <label id={kindLabelId} className="field-label" htmlFor={kindId}>
-                {t("bookmarks_page.kind_label")}
-              </label>
+            <FormField className="bookmarks-filter-group">
+              <FormField.Label>{t("bookmarks_page.kind_label")}</FormField.Label>
               <ThemedSelect
-                id={kindId}
-                labelId={kindLabelId}
                 value={filters.kind ?? ""}
                 options={kindOptions}
                 onChange={(val) =>
                   updateFilters({ ...filters, kind: val === "" ? undefined : val })
                 }
               />
-            </div>
+            </FormField>
 
-            <div className="bookmarks-filter-group">
-              <label id={tagLabelId} className="field-label" htmlFor={tagId}>
-                {t("bookmarks_page.tag_label")}
-              </label>
+            <FormField className="bookmarks-filter-group">
+              <FormField.Label>{t("bookmarks_page.tag_label")}</FormField.Label>
               <ThemedSelect
-                id={tagId}
-                labelId={tagLabelId}
                 value={filters.tag ?? ""}
                 options={tagOptions}
                 onChange={(val) => updateFilters({ ...filters, tag: val === "" ? undefined : val })}
               />
-            </div>
+            </FormField>
 
-            <div className="bookmarks-filter-group">
-              <label id={sortLabelId} className="field-label" htmlFor={sortId}>
-                {t("bookmarks_page.sort_label")}
-              </label>
+            <FormField className="bookmarks-filter-group">
+              <FormField.Label>{t("bookmarks_page.sort_label")}</FormField.Label>
               <ThemedSelect
-                id={sortId}
-                labelId={sortLabelId}
                 value={filters.sort ?? "updated_desc"}
                 options={sortOptions}
                 onChange={(val) =>
                   updateFilters({ ...filters, sort: val === "updated_desc" ? undefined : val })
                 }
               />
-            </div>
+            </FormField>
 
-            <button
-              type="button"
-              className="btn btn-ghost"
+            <Button
+              variant="ghost"
               aria-label={t("bookmarks_page.clear_filters")}
               disabled={!hasActiveFilters}
               onClick={clearFilters}
             >
               {t("bookmarks_page.clear")}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -301,26 +289,23 @@ export function BookmarksPage() {
         )}
 
         {isEmpty && (
-          <section className="bookmarks-empty-state" aria-label={emptyTitle} aria-live="polite">
-            <div className="bookmarks-empty-top">
-              <Icon name="bookmark-hanko-empty" className="bookmarks-empty-hanko" />
-              <div className="bookmarks-empty-copy">
-                <h2>{emptyTitle}</h2>
-                <p className="prose">{emptyBody}</p>
-              </div>
-            </div>
-            <div className="bookmarks-empty-actions">
-              {hasActiveFilters ? (
-                <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+          <EmptyState
+            illustration={<Icon name="bookmark-hanko-empty" className="bookmarks-empty-hanko" />}
+            title={emptyTitle}
+            description={emptyBody}
+            aria-label={emptyTitle}
+            action={
+              hasActiveFilters ? (
+                <Button variant="secondary" onClick={clearFilters}>
                   {t("bookmarks_page.clear_filters")}
-                </button>
+                </Button>
               ) : (
-                <Link className="btn btn-primary" to="/lexicon">
+                <ButtonLink variant="primary" to="/lexicon">
                   {t("bookmarks_page.browse_lexicon")}
-                </Link>
-              )}
-            </div>
-          </section>
+                </ButtonLink>
+              )
+            }
+          />
         )}
 
         {items.length > 0 && (
@@ -342,24 +327,29 @@ export function BookmarksPage() {
 
               return (
                 <li key={item.entry.entryId} className="bookmark-row">
-                  <Link className="bookmark-row-link" to={entryPath}>
-                    {item.entry.character ? (
-                      <span className="bookmark-row-glyph" lang="ja">
-                        {item.entry.character}
-                      </span>
-                    ) : (
-                      <span className="bookmark-row-slug">{item.entry.slug || kindLabel}</span>
-                    )}
-
-                    <span className="bookmark-row-body">
-                      <span className="bookmark-row-heading">
-                        <span className="bookmark-row-title">{item.entry.displayName}</span>
-                        {item.synonyms.length > 0 && (
-                          <span className="bookmark-row-synonyms">{item.synonyms.join(" · ")}</span>
-                        )}
-                      </span>
-                      {excerpt && <span className="bookmark-row-excerpt">{excerpt}</span>}
-                      <span className="bookmark-row-meta">
+                  <EntryRow
+                    to={entryPath}
+                    className="bookmark-row-link"
+                    emblem={
+                      item.entry.character ? (
+                        <span className="entry-row-kanji" lang="ja">
+                          {item.entry.character}
+                        </span>
+                      ) : (
+                        <span className="bookmark-row-slug">{item.entry.slug || kindLabel}</span>
+                      )
+                    }
+                    title={item.entry.displayName}
+                    titleBadges={
+                      item.synonyms.length > 0 ? (
+                        <span className="bookmark-row-synonyms">{item.synonyms.join(" · ")}</span>
+                      ) : undefined
+                    }
+                    summary={
+                      excerpt ? <span className="bookmark-row-excerpt">{excerpt}</span> : undefined
+                    }
+                    meta={
+                      <>
                         <span className="chip">{kindLabel}</span>
                         {item.tags.map((tag) => (
                           <span key={tag} className="quiet-tag">
@@ -371,9 +361,9 @@ export function BookmarksPage() {
                           mode="auto"
                           className="bookmark-row-time"
                         />
-                      </span>
-                    </span>
-                  </Link>
+                      </>
+                    }
+                  />
 
                   <BookmarkButton
                     className="bookmark-row-btn"
@@ -396,21 +386,13 @@ export function BookmarksPage() {
         )}
 
         {items.length > 0 && (
-          <div className="bookmarks-pagination">
-            <p className="bookmarks-count-summary">
-              {t("bookmarks_page.showing", { shown: items.length, total })}
-            </p>
-            {overlaysQuery.hasNextPage && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={overlaysQuery.isFetchingNextPage}
-                onClick={() => void overlaysQuery.fetchNextPage()}
-              >
-                {t("bookmarks_page.load_more")}
-              </button>
-            )}
-          </div>
+          <ListPagination
+            summary={t("bookmarks_page.showing", { shown: items.length, total })}
+            hasMore={Boolean(overlaysQuery.hasNextPage)}
+            isLoading={overlaysQuery.isFetchingNextPage}
+            loadMoreLabel={t("bookmarks_page.load_more")}
+            onLoadMore={() => void overlaysQuery.fetchNextPage()}
+          />
         )}
       </div>
     </section>

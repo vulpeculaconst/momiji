@@ -444,11 +444,11 @@ describe("Overlays & Bookmarks UI", () => {
         "Bookmark a kanji or radical while browsing the lexicon to collect it here.",
       ),
     ).toBeInTheDocument();
-    const emptySection = emptyRender.container.querySelector("section.bookmarks-empty-state");
-    const emptyTop = emptySection?.querySelector(".bookmarks-empty-top");
+    const emptySection = emptyRender.container.querySelector("section.momiji-empty-state");
+    const emptyTop = emptySection?.querySelector(".momiji-empty-top");
     const emptyIcon = emptyTop?.querySelector("svg.bookmarks-empty-hanko");
-    const emptyCopy = emptyTop?.querySelector(".bookmarks-empty-copy");
-    const emptyActions = emptySection?.querySelector(".bookmarks-empty-actions");
+    const emptyCopy = emptyTop?.querySelector(".momiji-empty-copy");
+    const emptyActions = emptySection?.querySelector(".momiji-empty-actions");
     expect(emptySection).toBeInTheDocument();
     expect(emptyTop).toBeInTheDocument();
     expect(emptyIcon).toBeInTheDocument();
@@ -613,7 +613,7 @@ describe("Overlays & Bookmarks UI", () => {
     const cancelDraftInput = screen.getByRole("textbox", { name: "Add custom synonym" });
     fireEvent.change(cancelDraftInput, { target: { value: "blossom" } });
     const cancelSynBtn = within(synonymsRegion).getByRole("button", { name: "Cancel" });
-    expect(cancelSynBtn).toHaveClass("overlay-synonym-cancel-btn");
+    expect(cancelSynBtn).toHaveClass("btn-icon", "btn-ghost");
     fireEvent.click(cancelSynBtn);
     expect(screen.queryByRole("textbox", { name: "Add custom synonym" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOptionalFormField } from "../FormField/FormField";
 import { Icon, type IconName } from "../Icon/Icon";
 import { useAnchorPopover } from "../Popover/useAnchorPopover";
 
@@ -38,13 +39,20 @@ export function ThemedSelect<T extends string = string>({
   value,
   options,
   onChange,
-  disabled = false,
-  invalid = false,
+  disabled,
+  invalid,
   describedBy,
   className,
 }: ThemedSelectProps<T>) {
+  const formField = useOptionalFormField();
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
+
+  const resolvedId = id ?? formField?.inputId;
+  const resolvedLabelId = labelId ?? (ariaLabel ? undefined : formField?.labelId);
+  const resolvedDisabled = disabled ?? formField?.disabled ?? false;
+  const resolvedInvalid = invalid ?? formField?.isInvalid ?? false;
+  const resolvedDescribedBy = formField ? formField.getDescribedBy(describedBy) : describedBy;
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
@@ -54,7 +62,7 @@ export function ThemedSelect<T extends string = string>({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const isOpen = open && !disabled;
+  const isOpen = open && !resolvedDisabled;
   const selectedIndex = options.findIndex((opt) => opt.value === value);
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : options[0];
 
@@ -76,10 +84,10 @@ export function ThemedSelect<T extends string = string>({
   });
 
   useEffect(() => {
-    if (disabled && open) {
+    if (resolvedDisabled && open) {
       setOpen(false);
     }
-  }, [disabled, open]);
+  }, [resolvedDisabled, open]);
 
   useEffect(() => {
     if (!isOpen || safeActiveIndex < 0) {
@@ -122,7 +130,7 @@ export function ThemedSelect<T extends string = string>({
     const wasOpen = wasOpenOnPointerDownRef.current;
     wasOpenOnPointerDownRef.current = false;
 
-    if (disabled || options.length === 0) {
+    if (resolvedDisabled || options.length === 0) {
       return;
     }
     if (isOpen || wasOpen) {
@@ -133,7 +141,7 @@ export function ThemedSelect<T extends string = string>({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (disabled || isImeComposingEvent(event.nativeEvent) || options.length === 0) {
+    if (resolvedDisabled || isImeComposingEvent(event.nativeEvent) || options.length === 0) {
       return;
     }
 
@@ -206,17 +214,17 @@ export function ThemedSelect<T extends string = string>({
       <button
         ref={triggerRef}
         type="button"
-        id={id}
+        id={resolvedId}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={listboxId}
-        aria-labelledby={labelId}
+        aria-labelledby={resolvedLabelId}
         aria-label={ariaLabel}
-        aria-invalid={invalid ? "true" : undefined}
-        aria-describedby={describedBy}
+        aria-invalid={resolvedInvalid ? "true" : undefined}
+        aria-describedby={resolvedDescribedBy}
         aria-activedescendant={isOpen ? activeOptionId : undefined}
-        disabled={disabled}
+        disabled={resolvedDisabled}
         className="themed-select-trigger"
         onPointerDown={handleTriggerPointerDown}
         onClick={handleTriggerClick}
@@ -233,7 +241,7 @@ export function ThemedSelect<T extends string = string>({
         ref={listboxRef}
         id={listboxId}
         role="listbox"
-        aria-labelledby={labelId}
+        aria-labelledby={resolvedLabelId}
         aria-label={ariaLabel}
         popover={useNativePopover ? "auto" : undefined}
         data-placement={resolvedPlacement}

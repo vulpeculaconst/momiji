@@ -30,7 +30,16 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { FormField, Icon, SegmentedControl, TokenChipInput } from "../../ui";
+import {
+  AlertBanner,
+  Button,
+  Divider,
+  FormField,
+  Icon,
+  SegmentedControl,
+  Surface,
+  TokenChipInput,
+} from "../../ui";
 import { OverlayErrorBanner } from "./OverlayErrorBanner";
 
 export type EntryOverlayEditorMode = "collection" | "personal";
@@ -329,7 +338,7 @@ function LockedBadge({
   t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
   return (
-    <span className="entry-overlay-lock-badge">
+    <span className="badge">
       <Icon name="lock" className="icon-sm" />
       <span>
         {deckTitle
@@ -708,6 +717,7 @@ export function EntryOverlayEditor({
 
   const classes = className ? `entry-overlay-editor ${className}` : "entry-overlay-editor";
   const referenceDeckTitle = deckReference?.deckTitle ?? deckReference?.lockedByDeckTitle;
+  const wellTone = hideFooter ? "recessed" : "default";
 
   const editorBody = (
     <>
@@ -721,7 +731,13 @@ export function EntryOverlayEditor({
           </div>
 
           {readingsLocked ? (
-            <div className="entry-overlay-readonly-block">
+            <Surface
+              variant="well"
+              tone={wellTone}
+              padding="sm"
+              radius="squircle-sm"
+              className="entry-overlay-readonly-block"
+            >
               <ul className="entry-overlay-pill-list">
                 {(deckReference?.effectiveReadings && deckReference.effectiveReadings.length > 0
                   ? deckReference.effectiveReadings.map((r) => ({
@@ -744,7 +760,7 @@ export function EntryOverlayEditor({
                   </li>
                 ))}
               </ul>
-            </div>
+            </Surface>
           ) : (
             <>
               {canonicalReadings.length > 0 && (
@@ -769,22 +785,22 @@ export function EntryOverlayEditor({
                       onChange={handleChangeReadingMode}
                     />
                     <div className="entry-overlay-quick-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost entry-overlay-quick-btn"
+                      <Button
+                        variant="ghost"
+                        className="entry-overlay-quick-btn"
                         disabled={isSaving}
                         onClick={() => handleQuickReadings("all")}
                       >
                         {t("overlays:editor.quick_all")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost entry-overlay-quick-btn"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="entry-overlay-quick-btn"
                         disabled={isSaving || !canonicalReadings.some((r) => r.isPrimary)}
                         onClick={() => handleQuickReadings("primary")}
                       >
                         {t("overlays:editor.quick_primary")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -792,7 +808,7 @@ export function EntryOverlayEditor({
                     {readingGroups.map((group) =>
                       group.items.length > 0 ? (
                         <div key={group.type} className="entry-overlay-group">
-                          <span className="entry-overlay-group-label">{group.label}</span>
+                          <span className="field-kicker">{group.label}</span>
                           <ul className="entry-overlay-pill-list" aria-label={group.label}>
                             {group.items.map((reading) => {
                               const key = readingNaturalKey(reading);
@@ -826,7 +842,7 @@ export function EntryOverlayEditor({
 
               {draft.customReadings.length > 0 && (
                 <div className="entry-overlay-group">
-                  <span className="entry-overlay-group-label">
+                  <span className="field-kicker">
                     {t("overlays:editor.custom_readings_heading")}
                   </span>
                   <ul
@@ -860,7 +876,13 @@ export function EntryOverlayEditor({
               )}
 
               {composerOpen ? (
-                <div className="entry-overlay-composer">
+                <Surface
+                  variant="well"
+                  tone={wellTone}
+                  padding="sm"
+                  radius="squircle-sm"
+                  className="entry-overlay-composer"
+                >
                   <SegmentedControl
                     size="sm"
                     mode="radio"
@@ -899,17 +921,15 @@ export function EntryOverlayEditor({
                     </FormField>
 
                     <div className="entry-overlay-composer-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
+                      <Button
+                        variant="secondary"
                         disabled={isSaving || customDotInput.trim().length === 0}
                         onClick={handleAddCustomReading}
                       >
                         {t("overlays:editor.reading_add_confirm")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
+                      </Button>
+                      <Button
+                        variant="ghost"
                         disabled={isSaving}
                         onClick={() => {
                           setCustomError(null);
@@ -918,7 +938,7 @@ export function EntryOverlayEditor({
                         }}
                       >
                         {t("overlays:editor.reading_cancel")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                   {parsedPreview && (
@@ -927,7 +947,7 @@ export function EntryOverlayEditor({
                       <strong lang="ja">{parsedPreview}</strong>
                     </p>
                   )}
-                </div>
+                </Surface>
               ) : (
                 <div>
                   <button
@@ -949,6 +969,8 @@ export function EntryOverlayEditor({
         </section>
       )}
 
+      {entryKind === "kanji" && <Divider variant="inset" spacing="none" />}
+
       <section className="entry-overlay-section" aria-labelledby={meaningsHeadingId}>
         <div className="entry-overlay-section-head">
           <h3 id={meaningsHeadingId} className="entry-overlay-section-title">
@@ -958,7 +980,13 @@ export function EntryOverlayEditor({
         </div>
 
         {meaningsLocked ? (
-          <div className="entry-overlay-readonly-block">
+          <Surface
+            variant="well"
+            tone={wellTone}
+            padding="sm"
+            radius="squircle-sm"
+            className="entry-overlay-readonly-block"
+          >
             <ul className="entry-overlay-pill-list">
               {(deckReference?.effectiveMeanings && deckReference.effectiveMeanings.length > 0
                 ? deckReference.effectiveMeanings
@@ -976,7 +1004,7 @@ export function EntryOverlayEditor({
                 </li>
               ))}
             </ul>
-          </div>
+          </Surface>
         ) : (
           <>
             {sortedMeanings.length > 0 && (
@@ -1001,27 +1029,27 @@ export function EntryOverlayEditor({
                     onChange={handleChangeMeaningMode}
                   />
                   <div className="entry-overlay-quick-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost entry-overlay-quick-btn"
+                    <Button
+                      variant="ghost"
+                      className="entry-overlay-quick-btn"
                       disabled={isSaving}
                       onClick={() => handleQuickMeanings("all")}
                     >
                       {t("overlays:editor.quick_all")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost entry-overlay-quick-btn"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="entry-overlay-quick-btn"
                       disabled={isSaving || !sortedMeanings.some((m) => m.isPrimary)}
                       onClick={() => handleQuickMeanings("primary")}
                     >
                       {t("overlays:editor.quick_primary")}
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 <div className="entry-overlay-group">
-                  <span className="entry-overlay-group-label">
+                  <span className="field-kicker">
                     {t("overlays:editor.canonical_meanings_label")}
                   </span>
                   <ul
@@ -1073,6 +1101,8 @@ export function EntryOverlayEditor({
         )}
       </section>
 
+      <Divider variant="inset" spacing="none" />
+
       <section className="entry-overlay-section" aria-labelledby={mnemonicsHeadingId}>
         <div className="entry-overlay-section-head">
           <h3 id={mnemonicsHeadingId} className="entry-overlay-section-title">
@@ -1082,9 +1112,15 @@ export function EntryOverlayEditor({
         </div>
 
         {hasDeckReferenceText && (
-          <div className="entry-overlay-reference-block">
+          <Surface
+            variant="well"
+            tone={wellTone}
+            padding="sm"
+            radius="squircle-sm"
+            className="entry-overlay-reference-block"
+          >
             <div className="entry-overlay-reference-header">
-              <span>
+              <span className="field-kicker">
                 {referenceDeckTitle
                   ? t("overlays:editor.deck_reference_named", {
                       title: referenceDeckTitle,
@@ -1112,7 +1148,7 @@ export function EntryOverlayEditor({
                 </div>
               )}
             </dl>
-          </div>
+          </Surface>
         )}
 
         {mnemonicsLocked ? (
@@ -1167,10 +1203,7 @@ export function EntryOverlayEditor({
       </section>
 
       {typeof error === "string" && error.length > 0 ? (
-        <div className="overlay-alert-error" role="alert">
-          <Icon name="alert" className="icon-sm" />
-          <span>{error}</span>
-        </div>
+        <AlertBanner tone="error">{error}</AlertBanner>
       ) : (
         <OverlayErrorBanner
           error={error}
@@ -1188,36 +1221,33 @@ export function EntryOverlayEditor({
     <form className={classes} onSubmit={handleSubmit}>
       {editorBody}
 
+      <Divider variant="inset" spacing="none" />
+
       <div className="entry-overlay-editor-footer">
         {hasAnyResettableUnlock ? (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={isSaving}
-            onClick={handleResetPersonal}
-          >
+          <Button variant="ghost" disabled={isSaving} onClick={handleResetPersonal}>
             {deckReference
               ? t("overlays:editor.reset_to_deck")
               : t("overlays:editor.reset_to_base")}
-          </button>
+          </Button>
         ) : (
           <span />
         )}
 
         <div className="entry-overlay-footer-actions">
           {onCancel && (
-            <button type="button" className="btn btn-ghost" disabled={isSaving} onClick={onCancel}>
+            <Button variant="ghost" disabled={isSaving} onClick={onCancel}>
               {t("overlays:editor.cancel")}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="submit"
-            className="btn btn-primary"
+            variant="primary"
             disabled={isSaving}
             aria-busy={isSaving || undefined}
           >
             {t("overlays:editor.save")}
-          </button>
+          </Button>
         </div>
       </div>
     </form>

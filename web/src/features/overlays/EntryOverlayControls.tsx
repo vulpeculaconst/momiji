@@ -15,9 +15,11 @@ import {
 import { useTranslation } from "react-i18next";
 import {
   BookmarkButton,
+  Button,
   ConfirmDialog,
   FormField,
   Icon,
+  IconButton,
   ModalDialog,
   TokenChipInput,
   useToast,
@@ -67,10 +69,9 @@ export function EntryOverlayHeaderActions({
           })
         }
       />
-      <button type="button" className="btn btn-secondary" onClick={() => setAddDialogOpen(true)}>
-        <Icon name="layers" className="icon-sm" />
-        <span>{t("collections:actions.add_to_collection")}</span>
-      </button>
+      <Button variant="secondary" leadingIcon="layers" onClick={() => setAddDialogOpen(true)}>
+        {t("collections:actions.add_to_collection")}
+      </Button>
 
       <AddToCollectionDialog
         open={addDialogOpen}
@@ -233,7 +234,7 @@ export function EntrySynonymsSection({
       <div className="overlay-synonyms-row">
         {synonyms.length > 0 && (
           <>
-            <span className="overlay-synonyms-label">{t("overlays:synonyms.heading")}</span>
+            <span className="field-kicker">{t("overlays:synonyms.heading")}</span>
             <ul className="overlay-synonyms-list" aria-label={t("overlays:synonyms.heading")}>
               {synonyms.map((synonym, index) => (
                 <li key={synonym} className="overlay-synonym-pill">
@@ -277,32 +278,28 @@ export function EntrySynonymsSection({
                 onKeyDown={handleKeyDown}
                 onBlur={handleBlur}
               />
-              <button
-                type="button"
-                className="overlay-synonym-confirm-btn"
+              <IconButton
+                variant="secondary"
+                icon="check"
                 aria-label={t("overlays:synonyms.confirm")}
                 disabled={patchMutation.isPending || draftValue.trim().length === 0}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => void handleCommit()}
-              >
-                <Icon name="check" className="icon-sm" />
-              </button>
-              <button
-                type="button"
-                className="overlay-synonym-cancel-btn"
+              />
+              <IconButton
+                variant="ghost"
+                icon="close"
                 aria-label={t("overlays:synonyms.cancel")}
                 disabled={patchMutation.isPending}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => cancelAdding(true)}
-              >
-                <Icon name="close" className="icon-sm" />
-              </button>
+              />
             </span>
           ) : (
             <button
               ref={addTriggerRef}
               type="button"
-              className="overlay-add-synonym-btn"
+              className="token-suggest-btn"
               disabled={atLimit || patchMutation.isPending}
               onClick={startAdding}
             >
@@ -485,27 +482,25 @@ export function PersonalStudyNotesSection({
         <h2 id={headingId}>{t("overlays:notes.heading")}</h2>
         {!editing && !allCategoriesLocked && (
           <div className="overlay-notes-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
+            <Button
+              variant="secondary"
+              leadingIcon="sliders"
               onClick={() => {
                 patchMutation.reset();
                 setCustomizeOpen(true);
               }}
             >
-              <Icon name="sliders" className="icon-sm" />
-              <span>{t("overlays:notes.customize_button")}</span>
-            </button>
+              {t("overlays:notes.customize_button")}
+            </Button>
             {!mnemonicsLocked && (
-              <button
+              <Button
                 ref={editTriggerRef}
-                type="button"
-                className="btn btn-secondary"
+                variant="secondary"
+                leadingIcon="pencil"
                 onClick={startEdit}
               >
-                <Icon name="pencil" className="icon-sm" />
-                <span>{t("overlays:notes.edit")}</span>
-              </button>
+                {t("overlays:notes.edit")}
+              </Button>
             )}
           </div>
         )}
@@ -584,26 +579,24 @@ export function PersonalStudyNotesSection({
 
           <div className="overlay-notes-footer">
             {hasSavedNotes ? (
-              <button
-                type="button"
-                className="btn btn-danger-ghost"
+              <Button
+                variant="danger-ghost"
+                leadingIcon="trash"
                 disabled={patchMutation.isPending}
                 onClick={() => {
                   patchMutation.reset();
                   setConfirmClearOpen(true);
                 }}
               >
-                <Icon name="trash" className="icon-sm" />
-                <span>{t("overlays:notes.clear")}</span>
-              </button>
+                {t("overlays:notes.clear")}
+              </Button>
             ) : (
               <span />
             )}
 
             <div className="overlay-inline-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
+              <Button
+                variant="ghost"
                 disabled={patchMutation.isPending}
                 onClick={() => {
                   patchMutation.reset();
@@ -612,15 +605,15 @@ export function PersonalStudyNotesSection({
                 }}
               >
                 {t("overlays:notes.cancel")}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className="btn btn-primary"
+                variant="primary"
                 disabled={patchMutation.isPending}
                 aria-busy={patchMutation.isPending || undefined}
               >
                 {t("overlays:notes.save")}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
@@ -713,33 +706,32 @@ export function PersonalStudyNotesSection({
 
           <ModalDialog.Footer>
             {!allCategoriesLocked && (
-              <button
-                type="button"
-                className="btn btn-ghost entry-overlay-reset-btn"
+              <Button
+                variant="ghost"
+                className="entry-overlay-reset-btn"
                 disabled={patchMutation.isPending}
                 onClick={() => overlayEditorRef.current?.resetPersonal()}
               >
                 {deckReference
                   ? t("overlays:editor.reset_to_deck")
                   : t("overlays:editor.reset_to_base")}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              className="btn btn-ghost"
+            <Button
+              variant="ghost"
               disabled={patchMutation.isPending}
               onClick={() => setCustomizeOpen(false)}
             >
               {t("overlays:editor.cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="btn btn-primary"
+              variant="primary"
               disabled={patchMutation.isPending}
               aria-busy={patchMutation.isPending || undefined}
             >
               {t("overlays:editor.save")}
-            </button>
+            </Button>
           </ModalDialog.Footer>
         </form>
       </ModalDialog>
