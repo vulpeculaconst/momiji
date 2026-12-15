@@ -1575,3 +1575,485 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		t.Fatalf("MoveItem shared-as-viewer target = %v, want ErrNotFound", err)
 	}
 }
+
+func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	// Seed identical-glyph tree pair (radTree 木 <-> kanjiTree 木) and compound kanji.
+	radTreeID, radTreePub := seedRadical(t, f.database, "tree", "木", "Tree")
+	kanjiTreeID, kanjiTreePub := seedKanji(t, f.database, "木", "tree", &radTreeID)
+	linkKanjiComponent(t, f.database, kanjiTreeID, radTreeID, 0)
+	if _, err := f.database.WriteQueries().UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radTreeID, KanjiID: kanjiTreeID,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji(tree): %v", err)
+	}
+
+	kanjiSakuraID, kanjiSakuraPub := seedKanji(t, f.database, "桜", "cherry blossom", &radTreeID)
+	linkKanjiComponent(t, f.database, kanjiSakuraID, radTreeID, 0)
+
+	kanjiPineID, kanjiPinePub := seedKanji(t, f.database, "松", "pine", &radTreeID)
+	linkKanjiComponent(t, f.database, kanjiPineID, radTreeID, 0)
+
+	kanjiForestID, kanjiForestPub := seedKanji(t, f.database, "林", "grove", nil)
+	linkKanjiComponent(t, f.database, kanjiForestID, kanjiTreeID, 0)
+
+	// Seed positional/shape variants that MUST NEVER be suppressed:
+	// 1) 氵 (sanzui) has originKanji 水, distinct character from 水.
+	// 2) ⺼ (meat-moon) has originKanji 肉, distinct character from 肉 and 月.
+	radSanzuiID, radSanzuiPub := seedRadical(t, f.database, "water-left", "氵", "Three-Dot Water")
+	kanjiWaterID, kanjiWaterPub := seedKanji(t, f.database, "水", "water", nil)
+	if _, err := f.database.WriteQueries().UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radSanzuiID, KanjiID: kanjiWaterID,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji(sanzui): %v", err)
+	}
+	kanjiSeaID, kanjiSeaPub := seedKanji(t, f.database, "海", "sea", nil)
+	linkKanjiComponent(t, f.database, kanjiSeaID, radSanzuiID, 0)
+
+	radMeatMoonID, radMeatMoonPub := seedRadical(t, f.database, "meat-moon", "⺼", "Meat (Moon)")
+	kanjiMeatID, kanjiMeatPub := seedKanji(t, f.database, "肉", "meat", nil)
+	if _, err := f.database.WriteQueries().UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radMeatMoonID, KanjiID: kanjiMeatID,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji(meat-moon): %v", err)
+	}
+	_, kanjiMoonPub := seedKanji(t, f.database, "月", "moon", nil)
+	kanjiArmID, kanjiArmPub := seedKanji(t, f.database, "腕", "arm", &radMeatMoonID)
+	linkKanjiComponent(t, f.database, kanjiArmID, radMeatMoonID, 0)
+
+	direct := collections.IncludeComponentsDirect
+	recursive := collections.IncludeComponentsRecursive
+	skipTrue := true
+	skipFalse := false
+
+	// 1. Same-batch dedup + dependency ordering ([桜, 木] -> [木, 桜]; [木, 桜] -> [木, 桜]; note preserved; recursive [林, 桜]).
+	batchReverseDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Batch Reverse"})
+	if err != nil {
+		t.Fatalf("Create batchReverseDeck: %v", err)
+	}
+	resBatchRev, err := f.svc.AddItems(ctx, f.owner.principal, batchReverseDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSakuraPub, Note: "a"},
+			{EntryID: kanjiTreePub, Note: "b"},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("AddItems [桜, 木]: %v", err)
+	}
+	if len(resBatchRev.Added) != 2 ||
+		resBatchRev.Added[0].EntryID != kanjiTreePub || resBatchRev.Added[0].AddedAsComponent ||
+		resBatchRev.Added[1].EntryID != kanjiSakuraPub || resBatchRev.Added[1].AddedAsComponent ||
+		len(resBatchRev.SkippedAlreadyPresent) != 0 || len(resBatchRev.SkippedCoveredByEarlierItems) != 0 {
+		t.Fatalf("AddItems [桜, 木] = %+v, want [木(explicit), 桜(explicit)] with empty skips", resBatchRev)
+	}
+	listedBatchRev, err := f.svc.ListItems(ctx, f.owner.principal, batchReverseDeck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listedBatchRev.Items) != 2 ||
+		listedBatchRev.Items[0].Entry.ID != kanjiTreePub || listedBatchRev.Items[0].Note != "b" ||
+		listedBatchRev.Items[1].Entry.ID != kanjiSakuraPub || listedBatchRev.Items[1].Note != "a" {
+		t.Fatalf("expected kanjiTree note \"b\" and sakura note \"a\" preserved in order, got %+v / %v", listedBatchRev.Items, err)
+	}
+
+	batchForwardDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Batch Forward"})
+	resBatchFwd, err := f.svc.AddItems(ctx, f.owner.principal, batchForwardDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiTreePub},
+			{EntryID: kanjiSakuraPub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("AddItems [木, 桜]: %v", err)
+	}
+	if len(resBatchFwd.Added) != 2 ||
+		resBatchFwd.Added[0].EntryID != kanjiTreePub || resBatchFwd.Added[0].AddedAsComponent ||
+		resBatchFwd.Added[1].EntryID != kanjiSakuraPub || resBatchFwd.Added[1].AddedAsComponent {
+		t.Fatalf("AddItems [木, 桜] = %+v, want [木(explicit), 桜(explicit)]", resBatchFwd.Added)
+	}
+
+	recBatchDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Batch Recursive"})
+	resRecBatch, err := f.svc.AddItems(ctx, f.owner.principal, recBatchDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiForestPub},
+			{EntryID: kanjiSakuraPub},
+		},
+		IncludeComponents: &recursive,
+	})
+	if err != nil {
+		t.Fatalf("AddItems [林, 桜] recursive: %v", err)
+	}
+	if len(resRecBatch.Added) != 3 ||
+		resRecBatch.Added[0].EntryID != kanjiTreePub || !resRecBatch.Added[0].AddedAsComponent ||
+		resRecBatch.Added[1].EntryID != kanjiForestPub || resRecBatch.Added[1].AddedAsComponent ||
+		resRecBatch.Added[2].EntryID != kanjiSakuraPub || resRecBatch.Added[2].AddedAsComponent {
+		t.Fatalf("AddItems [林, 桜] recursive = %+v, want [木(comp), 林(explicit), 桜(explicit)]", resRecBatch.Added)
+	}
+
+	// 2. Explicit radical add is NEVER suppressed (same batch, existing deck, earlier tree).
+	explicitBatchDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Explicit Batch"})
+	resExpBatch, err := f.svc.AddItems(ctx, f.owner.principal, explicitBatchDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: radTreePub},
+			{EntryID: kanjiTreePub},
+			{EntryID: kanjiSakuraPub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil || len(resExpBatch.Added) != 3 ||
+		resExpBatch.Added[0].EntryID != radTreePub || resExpBatch.Added[0].AddedAsComponent ||
+		resExpBatch.Added[1].EntryID != kanjiTreePub || resExpBatch.Added[1].AddedAsComponent ||
+		resExpBatch.Added[2].EntryID != kanjiSakuraPub || resExpBatch.Added[2].AddedAsComponent {
+		t.Fatalf("AddItems explicit [radTree, 木, 桜] = (%+v, %v), want all 3 explicit", resExpBatch.Added, err)
+	}
+
+	// 3. Target-deck already has identical-glyph kanji -> suppresses auto-added radical (and keeps explicit radical).
+	targetDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Target Deck"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, targetDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kanjiTreePub}},
+	}); err != nil {
+		t.Fatalf("seed targetDeck with 木: %v", err)
+	}
+	resTargetAdd, err := f.svc.AddItems(ctx, f.owner.principal, targetDeck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiSakuraPub}},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("AddItems 桜 to deck with 木: %v", err)
+	}
+	if len(resTargetAdd.Added) != 1 || resTargetAdd.Added[0].EntryID != kanjiSakuraPub ||
+		resTargetAdd.Added[0].AddedAsComponent ||
+		len(resTargetAdd.SkippedAlreadyPresent) != 0 ||
+		len(resTargetAdd.SkippedCoveredByEarlierItems) != 0 ||
+		resTargetAdd.TotalItems != 2 {
+		t.Fatalf("targetDeck AddItems(桜) = %+v, want Added=[桜(explicit)], empty skips, TotalItems=2", resTargetAdd)
+	}
+	listedTargetAdd, err := f.svc.ListItems(ctx, f.owner.principal, targetDeck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listedTargetAdd.Items) != 2 ||
+		listedTargetAdd.Items[0].Entry.ID != kanjiTreePub || listedTargetAdd.Items[1].Entry.ID != kanjiSakuraPub {
+		t.Fatalf("targetDeck DB items after suppression = %+v / %v, want [木, 桜]", listedTargetAdd.Items, err)
+	}
+	// Target-deck already contains 木 + same-batch [桜, 木] -> SkippedAlreadyPresent reports 木, radTree stays suppressed, 桜 added.
+	resTargetBatch, err := f.svc.AddItems(ctx, f.owner.principal, targetDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiPinePub},
+			{EntryID: kanjiTreePub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("targetDeck AddItems([松, 木]): %v", err)
+	}
+	if len(resTargetBatch.Added) != 1 || resTargetBatch.Added[0].EntryID != kanjiPinePub ||
+		len(resTargetBatch.SkippedAlreadyPresent) != 1 || resTargetBatch.SkippedAlreadyPresent[0].EntryID != kanjiTreePub ||
+		len(resTargetBatch.SkippedCoveredByEarlierItems) != 0 || resTargetBatch.TotalItems != 3 {
+		t.Fatalf("targetDeck AddItems([松, 木]) = %+v, want Added=[松], SkippedAlreadyPresent=[木], TotalItems=3", resTargetBatch)
+	}
+	// Explicit add of radTree into targetDeck MUST succeed even though kanjiTree is present.
+	resTargetExpRad, err := f.svc.AddItems(ctx, f.owner.principal, targetDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: radTreePub}},
+	})
+	if err != nil || len(resTargetExpRad.Added) != 1 || resTargetExpRad.Added[0].EntryID != radTreePub || resTargetExpRad.TotalItems != 4 {
+		t.Fatalf("explicit add radTree into deck with 木 = (%+v, %v), want radTree added", resTargetExpRad, err)
+	}
+
+	// 4. Earlier-tree collection has identical-glyph kanji (skip=true vs skip=false, explicit add, tie-break).
+	course, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Course"})
+	lesson1, _ := f.svc.CreateChild(ctx, f.owner.principal, course.ID, collections.CreateChildInput{Title: "Lesson 1"})
+	lesson2, _ := f.svc.CreateChild(ctx, f.owner.principal, course.ID, collections.CreateChildInput{Title: "Lesson 2"})
+	lesson3, _ := f.svc.CreateChild(ctx, f.owner.principal, course.ID, collections.CreateChildInput{Title: "Lesson 3"})
+
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, lesson1.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kanjiTreePub}},
+	}); err != nil {
+		t.Fatalf("seed lesson1 with 木: %v", err)
+	}
+
+	// 4a. skipEarlierItems=true -> radTree covered by Lesson 1.
+	resL2SkipTrue, err := f.svc.AddItems(ctx, f.owner.principal, lesson2.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiSakuraPub}},
+		IncludeComponents: &direct,
+		SkipEarlierItems:  &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("lesson2 AddItems(桜, skip=true): %v", err)
+	}
+	if len(resL2SkipTrue.Added) != 1 || resL2SkipTrue.Added[0].EntryID != kanjiSakuraPub ||
+		resL2SkipTrue.Added[0].AddedAsComponent ||
+		len(resL2SkipTrue.SkippedAlreadyPresent) != 0 ||
+		len(resL2SkipTrue.SkippedCoveredByEarlierItems) != 1 ||
+		resL2SkipTrue.SkippedCoveredByEarlierItems[0].EntryID != radTreePub ||
+		resL2SkipTrue.SkippedCoveredByEarlierItems[0].CoveredByCollection.ID != lesson1.ID ||
+		resL2SkipTrue.TotalItems != 1 {
+		t.Fatalf("lesson2 skip=true = %+v, want Added=[桜(explicit)] + Covered=[radTree by lesson1], TotalItems=1", resL2SkipTrue)
+	}
+	listedL2, err := f.svc.ListItems(ctx, f.owner.principal, lesson2.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listedL2.Items) != 1 || listedL2.Items[0].Entry.ID != kanjiSakuraPub {
+		t.Fatalf("lesson2 DB items after earlier-tree suppression = %+v / %v, want [桜]", listedL2.Items, err)
+	}
+
+	// 4b. CheckItemPresence MUST remain unchanged (kanjiTree covered by lesson1, radTree NOT covered).
+	presence, err := f.svc.CheckItemPresence(ctx, f.owner.principal, lesson2.ID, []string{radTreePub, kanjiTreePub})
+	if err != nil {
+		t.Fatalf("CheckItemPresence(lesson2): %v", err)
+	}
+	if len(presence.PresentIDs) != 0 {
+		t.Fatalf("CheckItemPresence(lesson2) PresentIDs = %+v, want []", presence.PresentIDs)
+	}
+	if covKanji, ok := presence.CoveredByEarlier[kanjiTreePub]; !ok || covKanji.ID != lesson1.ID {
+		t.Fatalf("CheckItemPresence expected kanjiTree covered by lesson1, got %+v", presence)
+	}
+	if _, ok := presence.CoveredByEarlier[radTreePub]; ok {
+		t.Fatalf("CheckItemPresence must NOT mark radTree covered when only kanjiTree is earlier: %+v", presence)
+	}
+
+	// 4c. Explicit add of radTree in Lesson 2 with skipEarlierItems=true MUST still insert radTree.
+	resL2ExpRad, err := f.svc.AddItems(ctx, f.owner.principal, lesson2.ID, collections.AddItemsInput{
+		Entries:          []collections.AddItemEntryInput{{EntryID: radTreePub}},
+		SkipEarlierItems: &skipTrue,
+	})
+	if err != nil || len(resL2ExpRad.Added) != 1 || resL2ExpRad.Added[0].EntryID != radTreePub {
+		t.Fatalf("lesson2 explicit radTree with skip=true = (%+v, %v), want radTree added", resL2ExpRad, err)
+	}
+
+	// 4d. Earliest-collection tie-break: Lesson 1 has 木 (kanji), Lesson 2 now has radTree (radical).
+	// Lesson 3 adding 松 with skip=true must attribute radTree coverage to Lesson 1 (pre-order earliest).
+	resL3Tie, err := f.svc.AddItems(ctx, f.owner.principal, lesson3.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiPinePub}},
+		IncludeComponents: &direct,
+		SkipEarlierItems:  &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("lesson3 AddItems(松, skip=true): %v", err)
+	}
+	if len(resL3Tie.Added) != 1 || resL3Tie.Added[0].EntryID != kanjiPinePub ||
+		len(resL3Tie.SkippedCoveredByEarlierItems) != 1 ||
+		resL3Tie.SkippedCoveredByEarlierItems[0].EntryID != radTreePub ||
+		resL3Tie.SkippedCoveredByEarlierItems[0].CoveredByCollection.ID != lesson1.ID {
+		t.Fatalf("lesson3 tie-break = %+v, want Added=[松] and radTree coverage attributed to lesson1 (%s)", resL3Tie, lesson1.ID)
+	}
+
+	// 4e. skipEarlierItems=false -> radTree IS added as component in a fresh lesson after Lesson 1.
+	lesson4, _ := f.svc.CreateChild(ctx, f.owner.principal, course.ID, collections.CreateChildInput{Title: "Lesson 4"})
+	resL4NoSkip, err := f.svc.AddItems(ctx, f.owner.principal, lesson4.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiSakuraPub}},
+		IncludeComponents: &direct,
+		SkipEarlierItems:  &skipFalse,
+	})
+	if err != nil {
+		t.Fatalf("lesson4 AddItems(桜, skip=false): %v", err)
+	}
+	if len(resL4NoSkip.Added) != 2 ||
+		resL4NoSkip.Added[0].EntryID != radTreePub || !resL4NoSkip.Added[0].AddedAsComponent ||
+		resL4NoSkip.Added[1].EntryID != kanjiSakuraPub || resL4NoSkip.Added[1].AddedAsComponent {
+		t.Fatalf("lesson4 skip=false = %+v, want [radTree(comp), 桜(explicit)]", resL4NoSkip.Added)
+	}
+
+	// 5. One-way kanji -> radical invariant (radical in Lesson 1 NEVER suppresses kanji in Lesson 2).
+	radFirstCourse, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Rad First Course"})
+	rfL1, _ := f.svc.CreateChild(ctx, f.owner.principal, radFirstCourse.ID, collections.CreateChildInput{Title: "RF Lesson 1"})
+	rfL2, _ := f.svc.CreateChild(ctx, f.owner.principal, radFirstCourse.ID, collections.CreateChildInput{Title: "RF Lesson 2"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, rfL1.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: radTreePub}},
+	}); err != nil {
+		t.Fatalf("seed rfL1 with radTree: %v", err)
+	}
+	resRFL2, err := f.svc.AddItems(ctx, f.owner.principal, rfL2.ID, collections.AddItemsInput{
+		Entries:          []collections.AddItemEntryInput{{EntryID: kanjiTreePub}},
+		SkipEarlierItems: &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("rfL2 AddItems(木, skip=true): %v", err)
+	}
+	if len(resRFL2.Added) != 1 || resRFL2.Added[0].EntryID != kanjiTreePub || len(resRFL2.SkippedCoveredByEarlierItems) != 0 {
+		t.Fatalf("rfL2 = %+v, want kanjiTree added (one-way invariant)", resRFL2)
+	}
+
+	// 6. Positional/shape variants (氵 vs 水, ⺼ vs 肉/月) MUST NEVER be suppressed across batch, target, or earlier tree.
+	varBatchDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Variants Batch"})
+	resVarBatch, err := f.svc.AddItems(ctx, f.owner.principal, varBatchDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSeaPub},
+			{EntryID: kanjiWaterPub},
+			{EntryID: kanjiArmPub},
+			{EntryID: kanjiMeatPub},
+			{EntryID: kanjiMoonPub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("variants same-batch AddItems: %v", err)
+	}
+	wantVarBatch := []struct {
+		id   string
+		comp bool
+	}{
+		{radSanzuiPub, true},
+		{kanjiSeaPub, false},
+		{kanjiWaterPub, false},
+		{radMeatMoonPub, true},
+		{kanjiArmPub, false},
+		{kanjiMeatPub, false},
+		{kanjiMoonPub, false},
+	}
+	if len(resVarBatch.Added) != len(wantVarBatch) {
+		t.Fatalf("variants batch added len = %d, want %d; got %+v", len(resVarBatch.Added), len(wantVarBatch), resVarBatch.Added)
+	}
+	for i, w := range wantVarBatch {
+		if resVarBatch.Added[i].EntryID != w.id || resVarBatch.Added[i].AddedAsComponent != w.comp {
+			t.Fatalf("variants batch[%d] = %+v, want (%s, comp=%v)", i, resVarBatch.Added[i], w.id, w.comp)
+		}
+	}
+
+	varTargetDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Variants Target"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, varTargetDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiWaterPub},
+			{EntryID: kanjiMeatPub},
+			{EntryID: kanjiMoonPub},
+		},
+	}); err != nil {
+		t.Fatalf("seed varTargetDeck: %v", err)
+	}
+	resVarTarget, err := f.svc.AddItems(ctx, f.owner.principal, varTargetDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSeaPub},
+			{EntryID: kanjiArmPub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("variants target AddItems: %v", err)
+	}
+	if len(resVarTarget.Added) != 4 ||
+		resVarTarget.Added[0].EntryID != radSanzuiPub || !resVarTarget.Added[0].AddedAsComponent ||
+		resVarTarget.Added[1].EntryID != kanjiSeaPub ||
+		resVarTarget.Added[2].EntryID != radMeatMoonPub || !resVarTarget.Added[2].AddedAsComponent ||
+		resVarTarget.Added[3].EntryID != kanjiArmPub {
+		t.Fatalf("variants target = %+v, want [氵(comp), 海, ⺼(comp), 腕]", resVarTarget.Added)
+	}
+
+	varCourse, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Variants Course"})
+	varL1, _ := f.svc.CreateChild(ctx, f.owner.principal, varCourse.ID, collections.CreateChildInput{Title: "Var L1"})
+	varL2, _ := f.svc.CreateChild(ctx, f.owner.principal, varCourse.ID, collections.CreateChildInput{Title: "Var L2"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, varL1.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiWaterPub},
+			{EntryID: kanjiMeatPub},
+			{EntryID: kanjiMoonPub},
+		},
+	}); err != nil {
+		t.Fatalf("seed varL1: %v", err)
+	}
+	resVarL2, err := f.svc.AddItems(ctx, f.owner.principal, varL2.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSeaPub},
+			{EntryID: kanjiArmPub},
+		},
+		IncludeComponents: &direct,
+		SkipEarlierItems:  &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("variants earlier-tree AddItems: %v", err)
+	}
+	if len(resVarL2.Added) != 4 ||
+		resVarL2.Added[0].EntryID != radSanzuiPub || !resVarL2.Added[0].AddedAsComponent ||
+		resVarL2.Added[1].EntryID != kanjiSeaPub ||
+		resVarL2.Added[2].EntryID != radMeatMoonPub || !resVarL2.Added[2].AddedAsComponent ||
+		resVarL2.Added[3].EntryID != kanjiArmPub ||
+		len(resVarL2.SkippedCoveredByEarlierItems) != 0 {
+		t.Fatalf("variants earlier-tree = %+v, want [氵(comp), 海, ⺼(comp), 腕] with 0 skipped", resVarL2)
+	}
+
+	// 7. Mixed per-entry IncludeComponents overrides, symmetric earlier-tree tie-break, and cycle across rewritten edge.
+	noneMode := collections.IncludeComponentsNone
+	mixedDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Mixed Overrides"})
+	resMixed, err := f.svc.AddItems(ctx, f.owner.principal, mixedDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSakuraPub, IncludeComponents: &direct},
+			{EntryID: kanjiTreePub, IncludeComponents: &noneMode},
+		},
+	})
+	if err != nil {
+		t.Fatalf("mixed [桜(direct), 木(none)]: %v", err)
+	}
+	if len(resMixed.Added) != 2 ||
+		resMixed.Added[0].EntryID != kanjiTreePub || resMixed.Added[0].AddedAsComponent ||
+		resMixed.Added[1].EntryID != kanjiSakuraPub || resMixed.Added[1].AddedAsComponent {
+		t.Fatalf("mixed [桜(direct), 木(none)] = %+v, want [木(explicit), 桜(explicit)]", resMixed.Added)
+	}
+
+	mixedExplicitRadDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Mixed Explicit Rad"})
+	resMixedExp, err := f.svc.AddItems(ctx, f.owner.principal, mixedExplicitRadDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSakuraPub, IncludeComponents: &direct},
+			{EntryID: radTreePub, IncludeComponents: &noneMode},
+			{EntryID: kanjiTreePub, IncludeComponents: &noneMode},
+		},
+	})
+	if err != nil {
+		t.Fatalf("mixed [桜(direct), radTree(none), 木(none)]: %v", err)
+	}
+	if len(resMixedExp.Added) != 3 ||
+		resMixedExp.Added[0].EntryID != radTreePub || resMixedExp.Added[0].AddedAsComponent ||
+		resMixedExp.Added[1].EntryID != kanjiSakuraPub || resMixedExp.Added[1].AddedAsComponent ||
+		resMixedExp.Added[2].EntryID != kanjiTreePub || resMixedExp.Added[2].AddedAsComponent {
+		t.Fatalf("mixed explicit rad = %+v, want [radTree(explicit), 桜(explicit), 木(explicit)]", resMixedExp.Added)
+	}
+
+	// Symmetric tie-break: L1 has radTree, L2 has kanjiTree -> L3 adding 桜 attributes coverage to L1.
+	symCourse, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Sym Course"})
+	symL1, _ := f.svc.CreateChild(ctx, f.owner.principal, symCourse.ID, collections.CreateChildInput{Title: "Sym L1"})
+	symL2, _ := f.svc.CreateChild(ctx, f.owner.principal, symCourse.ID, collections.CreateChildInput{Title: "Sym L2"})
+	symL3, _ := f.svc.CreateChild(ctx, f.owner.principal, symCourse.ID, collections.CreateChildInput{Title: "Sym L3"})
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, symL1.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: radTreePub}},
+	}); err != nil {
+		t.Fatalf("seed symL1: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, symL2.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kanjiTreePub}},
+	}); err != nil {
+		t.Fatalf("seed symL2: %v", err)
+	}
+	resSymL3, err := f.svc.AddItems(ctx, f.owner.principal, symL3.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiSakuraPub}},
+		IncludeComponents: &direct,
+		SkipEarlierItems:  &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("symL3 AddItems(桜): %v", err)
+	}
+	if len(resSymL3.Added) != 1 || resSymL3.Added[0].EntryID != kanjiSakuraPub ||
+		len(resSymL3.SkippedCoveredByEarlierItems) != 1 ||
+		resSymL3.SkippedCoveredByEarlierItems[0].EntryID != radTreePub ||
+		resSymL3.SkippedCoveredByEarlierItems[0].CoveredByCollection.ID != symL1.ID {
+		t.Fatalf("symL3 tie-break = %+v, want radTree covered by symL1 (%s)", resSymL3, symL1.ID)
+	}
+
+	// Cycle across rewritten identical-glyph radical edges (A -> radB, B -> radA).
+	radA, _ := seedRadical(t, f.database, "cyc-a", "甲", "Cycle A")
+	radB, _ := seedRadical(t, f.database, "cyc-b", "乙", "Cycle B")
+	kA, kAPub := seedKanji(t, f.database, "甲", "cycle a", nil)
+	kB, kBPub := seedKanji(t, f.database, "乙", "cycle b", nil)
+	linkKanjiComponent(t, f.database, kA, radB, 0)
+	linkKanjiComponent(t, f.database, kB, radA, 0)
+
+	cycDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Cycle Rewrite"})
+	resCyc, err := f.svc.AddItems(ctx, f.owner.principal, cycDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kAPub},
+			{EntryID: kBPub},
+		},
+		IncludeComponents: &recursive,
+	})
+	if err != nil {
+		t.Fatalf("cycle rewrite AddItems: %v", err)
+	}
+	if len(resCyc.Added) != 2 ||
+		resCyc.Added[0].EntryID != kBPub || resCyc.Added[0].AddedAsComponent ||
+		resCyc.Added[1].EntryID != kAPub || resCyc.Added[1].AddedAsComponent {
+		t.Fatalf("cycle rewrite = %+v, want [kB(explicit), kA(explicit)]", resCyc.Added)
+	}
+}

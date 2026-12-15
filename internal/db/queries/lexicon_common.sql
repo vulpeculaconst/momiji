@@ -112,3 +112,11 @@ WHERE kc.kanji_id IN (sqlc.slice('kanji_ids'))
       )
   )
 ORDER BY kc.kanji_id ASC, kc.sort_order ASC, kc.component_id ASC;
+
+-- name: ListIdenticalGlyphKanjiByRadicalIDs :many
+SELECT r.id AS radical_id, k.id AS kanji_id
+FROM radicals r
+JOIN kanji k ON k.character = r.character
+WHERE r.id IN (sqlc.slice('radical_ids'))
+  AND r.character IS NOT NULL
+ORDER BY r.id ASC;

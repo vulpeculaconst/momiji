@@ -171,6 +171,53 @@ func (q *Queries) ListEntryTagsByEntryIDs(ctx context.Context, entryIds []int64)
 	return items, nil
 }
 
+const listIdenticalGlyphKanjiByRadicalIDs = `-- name: ListIdenticalGlyphKanjiByRadicalIDs :many
+SELECT r.id AS radical_id, k.id AS kanji_id
+FROM radicals r
+JOIN kanji k ON k.character = r.character
+WHERE r.id IN (/*SLICE:radical_ids*/?)
+  AND r.character IS NOT NULL
+ORDER BY r.id ASC
+`
+
+type ListIdenticalGlyphKanjiByRadicalIDsRow struct {
+	RadicalID int64
+	KanjiID   int64
+}
+
+func (q *Queries) ListIdenticalGlyphKanjiByRadicalIDs(ctx context.Context, radicalIds []int64) ([]ListIdenticalGlyphKanjiByRadicalIDsRow, error) {
+	query := listIdenticalGlyphKanjiByRadicalIDs
+	var queryParams []interface{}
+	if len(radicalIds) > 0 {
+		for _, v := range radicalIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:radical_ids*/?", strings.Repeat(",?", len(radicalIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:radical_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIdenticalGlyphKanjiByRadicalIDsRow{}
+	for rows.Next() {
+		var i ListIdenticalGlyphKanjiByRadicalIDsRow
+		if err := rows.Scan(&i.RadicalID, &i.KanjiID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKanjiComponentsByKanjiIDs = `-- name: ListKanjiComponentsByKanjiIDs :many
 SELECT kc.kanji_id, kc.component_id, cle.kind AS component_kind, kc.sort_order
 FROM kanji_components kc

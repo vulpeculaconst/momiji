@@ -108,7 +108,9 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 	}
 
 	var result AddItemsResult
+	var suppressedEquivalentCount int
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		suppressedEquivalentCount = 0
 		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
@@ -164,6 +166,10 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		for _, cand := range ordered {
 			if existingSet[cand.EntryID] {
 				skippedPresentIDs = append(skippedPresentIDs, cand.EntryID)
+				continue
+			}
+			if isSuppressedByExistingKanji(cand, existingSet) {
+				suppressedEquivalentCount++
 				continue
 			}
 			if colRef, covered := coveredBy[cand.EntryID]; covered {
@@ -222,9 +228,13 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			}
 		}
 
-		summaryIDs := make([]int64, 0, len(ordered))
-		for _, c := range ordered {
-			summaryIDs = append(summaryIDs, c.EntryID)
+		summaryIDs := make([]int64, 0, len(inserted)+len(skippedPresentIDs)+len(skippedCovered))
+		for _, ins := range inserted {
+			summaryIDs = append(summaryIDs, ins.entryID)
+		}
+		summaryIDs = append(summaryIDs, skippedPresentIDs...)
+		for _, cov := range skippedCovered {
+			summaryIDs = append(summaryIDs, cov.entryID)
 		}
 		summariesByID, err := loadLexiconSummariesByID(ctx, q, summaryIDs, normIn.locale)
 		if err != nil {
@@ -287,6 +297,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		slog.Int("added_count", len(result.Added)),
 		slog.Int("skipped_present_count", len(result.SkippedAlreadyPresent)),
 		slog.Int("skipped_earlier_items_count", len(result.SkippedCoveredByEarlierItems)),
+		slog.Int("suppressed_equivalent_radicals_count", suppressedEquivalentCount),
 	)
 	return result, nil
 }
@@ -1138,6 +1149,10 @@ func componentRank(m IncludeComponentsMode) int {
 	}
 }
 
+func isSuppressedByExistingKanji(cand expandedCandidate, existingSet map[int64]bool) bool {
+	return cand.AddedAsComponent && cand.EquivalentKanjiID != 0 && existingSet[cand.EquivalentKanjiID]
+}
+
 func loadEarlierTreeCoverage(
 	ctx context.Context,
 	q *sqlcgen.Queries,
@@ -1159,10 +1174,21 @@ func loadEarlierTreeCoverage(
 		return coveredBy, nil
 	}
 
+	seenCandID := make(map[int64]struct{}, len(ordered))
 	candidateIDs := make([]int64, 0, len(ordered))
 	for _, c := range ordered {
-		if !existingSet[c.EntryID] {
+		if existingSet[c.EntryID] || isSuppressedByExistingKanji(c, existingSet) {
+			continue
+		}
+		if _, ok := seenCandID[c.EntryID]; !ok {
+			seenCandID[c.EntryID] = struct{}{}
 			candidateIDs = append(candidateIDs, c.EntryID)
+		}
+		if c.AddedAsComponent && c.EquivalentKanjiID != 0 {
+			if _, ok := seenCandID[c.EquivalentKanjiID]; !ok {
+				seenCandID[c.EquivalentKanjiID] = struct{}{}
+				candidateIDs = append(candidateIDs, c.EquivalentKanjiID)
+			}
 		}
 	}
 	if len(candidateIDs) == 0 {
@@ -1191,13 +1217,34 @@ func loadEarlierTreeCoverage(
 		return nil, fmt.Errorf("collections: list covered entries in earlier collections: %w", err)
 	}
 
-	bestOrder := make(map[int64]int, len(covRows))
+	earliestOrderByEntryID := make(map[int64]int, len(covRows))
+	earliestColByEntryID := make(map[int64]CollectionNavRef, len(covRows))
 	for _, cr := range covRows {
 		ord := orderByColID[cr.CollectionID]
-		prevOrd, exists := bestOrder[cr.EntryID]
+		prevOrd, exists := earliestOrderByEntryID[cr.EntryID]
 		if !exists || ord < prevOrd {
-			bestOrder[cr.EntryID] = ord
-			coveredBy[cr.EntryID] = refByColID[cr.CollectionID]
+			earliestOrderByEntryID[cr.EntryID] = ord
+			earliestColByEntryID[cr.EntryID] = refByColID[cr.CollectionID]
+		}
+	}
+
+	for _, c := range ordered {
+		if existingSet[c.EntryID] || isSuppressedByExistingKanji(c, existingSet) {
+			continue
+		}
+		bestOrd, ok := earliestOrderByEntryID[c.EntryID]
+		var bestRef CollectionNavRef
+		if ok {
+			bestRef = earliestColByEntryID[c.EntryID]
+		}
+		if c.AddedAsComponent && c.EquivalentKanjiID != 0 {
+			if eqOrd, eqOk := earliestOrderByEntryID[c.EquivalentKanjiID]; eqOk && (!ok || eqOrd < bestOrd) {
+				bestRef = earliestColByEntryID[c.EquivalentKanjiID]
+				ok = true
+			}
+		}
+		if ok {
+			coveredBy[c.EntryID] = bestRef
 		}
 	}
 	return coveredBy, nil

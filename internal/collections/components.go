@@ -3,6 +3,7 @@ package collections
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -15,15 +16,16 @@ type resolvedTarget struct {
 }
 
 type expandedCandidate struct {
-	EntryID          int64
-	Note             string
-	AddedAsComponent bool
+	EntryID           int64
+	Note              string
+	AddedAsComponent  bool
+	EquivalentKanjiID int64
 }
 
 // expandComponentClosure resolves per-entry direct or recursive component dependencies
-// with immediate node capping and deterministic post-order DFS emission (components
-// precede their parent kanji; cycle-safe via inStack). Self-radical edges are excluded
-// by the component queries.
+// with immediate node capping, deterministic post-order DFS emission (components
+// precede their parent kanji; cycle-safe via inStack), and same-batch identical-glyph
+// kanji->radical equivalence. Self-radical edges are excluded by the component queries.
 func expandComponentClosure(
 	ctx context.Context,
 	q *sqlcgen.Queries,
@@ -34,11 +36,15 @@ func expandComponentClosure(
 	}
 
 	discovered := make(map[int64]struct{}, len(submitted))
+	entryKindByID := make(map[int64]EntryKind, len(submitted))
+	explicitSet := make(map[int64]bool, len(submitted))
 	maxBudget := make(map[int64]int, len(submitted))
 	var frontier []int64
 
 	for _, t := range submitted {
 		discovered[t.EntryID] = struct{}{}
+		entryKindByID[t.EntryID] = t.Kind
+		explicitSet[t.EntryID] = true
 		if len(discovered) > MaxExpandedEntriesPerRequest {
 			return nil, ErrExpansionLimitExceeded
 		}
@@ -114,6 +120,7 @@ func expandComponentClosure(
 				}
 				seenChild[childID] = struct{}{}
 				children = append(children, childID)
+				entryKindByID[childID] = childKind
 
 				if _, ok := discovered[childID]; !ok {
 					discovered[childID] = struct{}{}
@@ -145,6 +152,51 @@ func expandComponentClosure(
 		frontier = nextFrontier
 	}
 
+	autoRadicalIDs := make([]int64, 0)
+	for id := range discovered {
+		if entryKindByID[id] == EntryKindRadical && !explicitSet[id] {
+			autoRadicalIDs = append(autoRadicalIDs, id)
+		}
+	}
+	slices.Sort(autoRadicalIDs)
+
+	var eqKanjiByRad map[int64]int64
+	if len(autoRadicalIDs) > 0 {
+		eqRows, err := q.ListIdenticalGlyphKanjiByRadicalIDs(ctx, autoRadicalIDs)
+		if err != nil {
+			return nil, fmt.Errorf("collections: list identical glyph kanji by radical ids: %w", err)
+		}
+		eqKanjiByRad = make(map[int64]int64, len(eqRows))
+		replaceRadWithKanji := make(map[int64]int64, len(eqRows))
+		for _, row := range eqRows {
+			eqKanjiByRad[row.RadicalID] = row.KanjiID
+			if entryKindByID[row.KanjiID] == EntryKindKanji {
+				replaceRadWithKanji[row.RadicalID] = row.KanjiID
+			}
+		}
+		if len(replaceRadWithKanji) > 0 {
+			for parentID, children := range childrenOf {
+				seenRewritten := make(map[int64]struct{}, len(children))
+				rewritten := make([]int64, 0, len(children))
+				for _, childID := range children {
+					nextID := childID
+					if eqKanjiID, ok := replaceRadWithKanji[childID]; ok {
+						nextID = eqKanjiID
+					}
+					if nextID == parentID {
+						continue
+					}
+					if _, dup := seenRewritten[nextID]; dup {
+						continue
+					}
+					seenRewritten[nextID] = struct{}{}
+					rewritten = append(rewritten, nextID)
+				}
+				childrenOf[parentID] = rewritten
+			}
+		}
+	}
+
 	inStack := make(map[int64]bool, len(discovered))
 	emittedIdx := make(map[int64]int, len(discovered))
 	ordered := make([]expandedCandidate, 0, len(discovered))
@@ -164,8 +216,9 @@ func expandComponentClosure(
 		delete(inStack, id)
 		emittedIdx[id] = len(ordered)
 		ordered = append(ordered, expandedCandidate{
-			EntryID:          id,
-			AddedAsComponent: true,
+			EntryID:           id,
+			AddedAsComponent:  true,
+			EquivalentKanjiID: eqKanjiByRad[id],
 		})
 	}
 
@@ -174,6 +227,7 @@ func expandComponentClosure(
 		idx := emittedIdx[t.EntryID]
 		ordered[idx].AddedAsComponent = false
 		ordered[idx].Note = t.Note
+		ordered[idx].EquivalentKanjiID = 0
 	}
 
 	return ordered, nil
