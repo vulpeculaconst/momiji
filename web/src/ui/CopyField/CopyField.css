@@ -1,0 +1,39 @@
+@layer components {
+  .momiji-copy-field {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .momiji-copy-field-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .momiji-copy-field-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .momiji-copy-field-note {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .momiji-copy-field-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .momiji-copy-field-input {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+}

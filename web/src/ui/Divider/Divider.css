@@ -1,0 +1,46 @@
+@layer components {
+  .momiji-divider {
+    border: 0;
+    block-size: 1.5px;
+    border-radius: var(--radius-full);
+    background: var(--divider-fade);
+    margin-block: 0;
+    margin-inline: 0;
+
+    &[data-variant="inset"] {
+      margin-inline: var(--space-3);
+    }
+
+    &[data-variant="subtle"] {
+      opacity: 0.7;
+    }
+
+    &[data-spacing="none"] {
+      margin-block: 0;
+    }
+
+    &[data-spacing="sm"] {
+      margin-block: var(--space-2);
+    }
+
+    &[data-spacing="md"] {
+      margin-block: var(--space-4);
+    }
+
+    &[data-spacing="lg"] {
+      margin-block: var(--space-6);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .momiji-divider {
+      background: linear-gradient(
+        to right,
+        transparent,
+        CanvasText 12%,
+        CanvasText 88%,
+        transparent
+      );
+    }
+  }
+}

@@ -1,0 +1,7 @@
+@layer components {
+  .btn-sm {
+    min-block-size: 2.75rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+}

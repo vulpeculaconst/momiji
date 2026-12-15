@@ -1,0 +1,99 @@
+@layer components {
+  .momiji-alert-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+
+    &[data-tone="error"] {
+      border: var(--border-danger, 2px) solid var(--color-danger);
+      background-color: var(--color-danger-bg);
+      color: var(--color-danger);
+    }
+
+    &[data-tone="info"] {
+      border: 0;
+      background-color: var(--color-surface);
+      color: var(--color-text);
+
+      &[data-surface="recessed"] {
+        background-color: var(--color-surface-recessed);
+      }
+    }
+
+    &[data-tone="success"] {
+      border: var(--border-hairline, 1px) solid var(--color-success);
+      background-color: var(--color-success-bg);
+      color: var(--color-success);
+    }
+  }
+
+  .momiji-alert-main {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+
+  .momiji-alert-icon {
+    flex: none;
+    margin-block-start: 0.1875rem;
+  }
+
+  .momiji-alert-body {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    flex: 1 1 auto;
+  }
+
+  .momiji-alert-title {
+    font-weight: 600;
+  }
+
+  .momiji-alert-content {
+    min-inline-size: 0;
+  }
+
+  .momiji-alert-issues {
+    margin: 0;
+    margin-inline-start: var(--space-4);
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+
+  .momiji-alert-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    flex: none;
+    align-self: center;
+  }
+
+  @media (forced-colors: active) {
+    .momiji-alert-banner {
+      background-color: Canvas;
+      color: CanvasText;
+
+      &[data-tone="error"] {
+        border: 2px solid Highlight;
+      }
+
+      &[data-tone="success"] {
+        border: 1.5px solid Highlight;
+      }
+
+      &[data-tone="info"] {
+        border: 1px solid CanvasText;
+      }
+    }
+  }
+}

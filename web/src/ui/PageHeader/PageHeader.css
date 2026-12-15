@@ -1,0 +1,44 @@
+@layer components {
+  .momiji-page-header {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .momiji-page-header-back-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .momiji-page-header-back {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+
+  .momiji-page-header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .momiji-page-header-copy {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+    flex: 1 1 18rem;
+    min-inline-size: 0;
+  }
+
+  .momiji-page-header-title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .momiji-page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    flex: none;
+  }
+}
