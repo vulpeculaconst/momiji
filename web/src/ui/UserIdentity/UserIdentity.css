@@ -8,6 +8,10 @@
     &[data-size="xs"] {
       gap: var(--space-2);
     }
+
+    &[data-size="lg"] {
+      gap: var(--space-4);
+    }
   }
 
   .momiji-user-identity-body {
@@ -25,7 +29,8 @@
     overflow-wrap: anywhere;
   }
 
-  .momiji-user-identity[data-size="md"] .momiji-user-identity-name {
+  .momiji-user-identity[data-size="md"] .momiji-user-identity-name,
+  .momiji-user-identity[data-size="lg"] .momiji-user-identity-name {
     font-size: var(--text-base);
   }
 

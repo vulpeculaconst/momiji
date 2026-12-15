@@ -32,4 +32,11 @@ describe("UserIdentity", () => {
     expect(screen.getByText("kenji")).toHaveClass("momiji-user-identity-name");
     expect(screen.getByText("@kenji")).toHaveClass("momiji-user-identity-handle");
   });
+
+  it("supports lg avatar sizing for profile headers", () => {
+    const { container } = render(<UserIdentity username="hana" displayName="Hana" size="lg" />);
+
+    expect(container.querySelector(".momiji-user-identity")).toHaveAttribute("data-size", "lg");
+    expect(container.querySelector(".user-avatar")).toHaveAttribute("data-size", "lg");
+  });
 });

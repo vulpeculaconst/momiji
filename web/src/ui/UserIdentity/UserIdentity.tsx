@@ -2,7 +2,7 @@ import "./UserIdentity.css";
 import type { ReactNode } from "react";
 import { UserAvatar, type UserAvatarSize } from "../UserAvatar/UserAvatar";
 
-export type UserIdentitySize = Exclude<UserAvatarSize, "lg">;
+export type UserIdentitySize = UserAvatarSize;
 
 export interface UserIdentityProps {
   displayName?: string | null;
