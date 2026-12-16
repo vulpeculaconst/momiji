@@ -30,3 +30,28 @@ if (typeof OriginalRequest === "function") {
     value: CompatRequest,
   });
 }
+
+// jsdom 26 does not yet register the HTML <search> landmark element in its element map,
+// returning HTMLUnknownElement instead of HTMLElement and triggering React 19's unknown-tag error.
+if (
+  typeof Document !== "undefined" &&
+  typeof HTMLElement !== "undefined" &&
+  typeof document !== "undefined" &&
+  Object.prototype.toString.call(document.createElement("search")) === "[object HTMLUnknownElement]"
+) {
+  const originalCreateElement = Document.prototype.createElement;
+  Document.prototype.createElement = function createElement(
+    tagName: string,
+    options?: ElementCreationOptions,
+  ) {
+    const element = originalCreateElement.call(this, tagName, options);
+    if (
+      typeof tagName === "string" &&
+      tagName.toLowerCase() === "search" &&
+      Object.prototype.toString.call(element) === "[object HTMLUnknownElement]"
+    ) {
+      Object.setPrototypeOf(element, HTMLElement.prototype);
+    }
+    return element;
+  };
+}
