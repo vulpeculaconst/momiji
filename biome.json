@@ -13,6 +13,7 @@
       "!!docs/design/guide",
       "!!docs/design/mocks",
       "!!package-lock.json",
+      "!!.release-please-manifest.json",
       "!!.agent",
       "!!.agents",
       "!!.impeccable",

@@ -1,0 +1,137 @@
+name: Security
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - go.mod
+      - go.sum
+      - package.json
+      - package-lock.json
+      - "packages/*/package.json"
+      - web/package.json
+      - Containerfile
+      - .github/workflows/security.yml
+  push:
+    branches:
+      - main
+    paths:
+      - go.mod
+      - go.sum
+      - package.json
+      - package-lock.json
+      - "packages/*/package.json"
+      - web/package.json
+      - Containerfile
+      - .github/workflows/security.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go-vulncheck:
+    name: Go Vulnerability Check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  npm-audit:
+    name: npm Dependency Audit
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit all workspace dependencies (informational)
+        run: npm audit --audit-level=high || true
+
+  container-scheduled-scan:
+    name: Scheduled GHCR Image Scan
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Resolve GHCR image reference
+        id: vars
+        run: |
+          repo_lower="${GITHUB_REPOSITORY,,}"
+          echo "image=ghcr.io/${repo_lower}:main" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check whether :main image exists
+        id: check
+        env:
+          IMAGE_REF: ${{ steps.vars.outputs.image }}
+        run: |
+          if docker manifest inspect "$IMAGE_REF" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No published image found at $IMAGE_REF yet; skipping scan."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scan GHCR image (table)
+        if: steps.check.outputs.exists == 'true'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.vars.outputs.image }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Generate Trivy SARIF report
+        if: steps.check.outputs.exists == 'true'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.vars.outputs.image }}
+          format: sarif
+          output: trivy-scheduled.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy SARIF report
+        if: steps.check.outputs.exists == 'true'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-scheduled.sarif

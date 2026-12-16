@@ -1,0 +1,54 @@
+name: Dependabot Auto-Merge
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: write
+  pull-requests: write
+  security-events: read
+
+jobs:
+  automerge:
+    name: Auto-Merge Non-Major Dependabot PR
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          alert-lookup: true
+
+      - name: Skip major updates
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        run: |
+          echo "Major dependency updates require manual review (${{ steps.metadata.outputs.dependency-names }})."
+
+      - name: Approve and enable auto-merge for non-major updates
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          ALERT_STATE: ${{ steps.metadata.outputs.alert-state }}
+          GHSA_ID: ${{ steps.metadata.outputs.ghsa-id }}
+        run: |
+          set -euo pipefail
+
+          gh pr review --approve "$PR_URL" || true
+
+          subject="$PR_TITLE"
+          if [ -n "$ALERT_STATE" ] || [ -n "$GHSA_ID" ]; then
+            stripped="${PR_TITLE#build(deps): }"
+            stripped="${stripped#ci(deps): }"
+            stripped="${stripped#fix(deps): }"
+            subject="fix(deps): ${stripped}"
+          fi
+
+          gh pr merge --auto --squash --subject "$subject" "$PR_URL"

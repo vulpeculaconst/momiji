@@ -2,6 +2,8 @@
 
 This directory provides a production-oriented Docker Compose setup for running Momiji in a non-root (`65532:65532`) read-only distroless container with persistent SQLite storage.
 
+Pre-built multi-architecture images (`linux/amd64` and `linux/arm64`) are published to GHCR at `ghcr.io/vulpeculaconst/momiji`.
+
 ## 1. Quick Start
 
 ```bash
@@ -10,12 +12,14 @@ cp .env.example .env
 
 Review `.env` before starting:
 
+- **Image tag (`MOMIJI_IMAGE`)**: Defaults to `ghcr.io/vulpeculaconst/momiji:main`. Pin a specific release tag (for example `ghcr.io/vulpeculaconst/momiji:0.1.0-alpha.0`) for reproducible deployments, or `:latest` once stable `0.1.0+` releases are published.
 - **Behind an HTTPS reverse proxy (recommended)**: keep `MOMIJI_ALLOW_INSECURE_COOKIES=false`, set `MOMIJI_PUBLIC_BASE_URL=https://your-domain.example`, and set `MOMIJI_TRUSTED_PROXIES` to your proxy IP/CIDR (for example `127.0.0.1,172.16.0.0/12`).
-- **Local plain-HTTP LAN only** (such as `http://raspberrypi.local:8080`): set `MOMIJI_ALLOW_INSECURE_COOKIES=true` so browser session cookies work without TLS.
+- **Local plain-HTTP LAN only** (such as `http://momiji.local:8080`): set `MOMIJI_ALLOW_INSECURE_COOKIES=true` so browser session cookies work without TLS.
 
-Start Momiji:
+Pull and start Momiji:
 
 ```bash
+docker compose pull
 docker compose up -d
 ```
 
@@ -25,35 +29,30 @@ On an empty database with `MOMIJI_ALLOW_INITIAL_SETUP=true` and `MOMIJI_SETUP_TO
 docker compose logs momiji
 ```
 
-## 2. Deploying on Raspberry Pi 5 (`linux/arm64`)
+## 2. Building Locally (Optional)
 
-A Raspberry Pi 5 running 64-bit Raspberry Pi OS or Ubuntu uses `linux/arm64`. Cross-build the container image from the repository root on your workstation:
+If you prefer building from source instead of pulling pre-built multi-arch images from GHCR, uncomment the `build:` block in `compose.yaml` or run from the repository root:
 
 ```bash
-# Single-architecture build for Raspberry Pi 5 (64-bit)
+# Native single-architecture build
+make image
+
+# Cross-build a specific architecture (e.g. linux/arm64)
 make image IMAGE_PLATFORM=linux/arm64
 
-# Or push a multi-architecture image index (amd64 + arm64) to a registry
-make image-multiarch \
-  IMAGE_PLATFORMS=linux/amd64,linux/arm64 \
-  IMAGE_NAME=ghcr.io/<your-org>/momiji \
-  IMAGE_PUSH=true
+# Multi-architecture OCI archive or registry push
+make image-multiarch IMAGE_PLATFORMS=linux/amd64,linux/arm64
 ```
 
-### Transferring a locally built image without a registry
-
-If you built locally with `make image IMAGE_PLATFORM=linux/arm64` (using `podman` or `docker`):
+To transfer a locally built single-arch image without a registry:
 
 ```bash
-# Save on workstation (use podman save or docker save)
-podman save -o momiji-arm64.tar momiji:latest
-scp momiji-arm64.tar pi@raspberrypi.local:/tmp/
-
-# Load on Raspberry Pi 5
-ssh pi@raspberrypi.local 'docker load -i /tmp/momiji-arm64.tar && rm -f /tmp/momiji-arm64.tar'
+docker save -o momiji-image.tar momiji:latest   # or podman save
+scp momiji-image.tar user@target-host:/tmp/
+ssh user@target-host 'docker load -i /tmp/momiji-image.tar && rm -f /tmp/momiji-image.tar'
 ```
 
-Then run `docker compose up -d` on the Pi with `MOMIJI_IMAGE=momiji:latest` in `.env`.
+Then set `MOMIJI_IMAGE=momiji:latest` in `.env` and run `docker compose up -d`.
 
 ## 3. Syncing the Lexicon
 
@@ -93,7 +92,33 @@ Set `MOMIJI_ENABLE_JOBS_API=true` in `.env` and recreate the service (`docker co
 
 ### Optional German kanji meanings & offline local archives
 
-- **German kanji meanings (opt-in)**: set `MOMIJI_SYNC_JMDICT_URL=https://www.edrdg.org/pub/Nihongo/JMdict.gz` and/or `MOMIJI_SYNC_KANJI_DE_URL=<https-url>` in `.env`.
+- **EDRDG `JMdict.gz` (human-curated standalone words)**: Set `MOMIJI_SYNC_JMDICT_URL=https://www.edrdg.org/pub/Nihongo/JMdict.gz` in `.env` (or place `JMdict.gz` / `JMdict` in `./sources/`). Momiji extracts single-kanji entries whose readings match KANJIDIC2 `on`/`kun` readings.
+- **Curated German Overlay (`kanji_glosses_de.json` / `.json.gz`)**: Set `MOMIJI_SYNC_KANJI_DE_URL=<https-url>` in `.env` (or place `kanji_glosses_de.json(.gz)` in `./sources/`). Overlay entries take precedence over `JMdict.gz` and fill bound-morpheme kanji; unverified entries (`"verified": false`) are skipped by default unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES=true` is set.
+
+  ```json
+  {
+    "schemaVersion": 1,
+    "source": {
+      "name": "Course German Kanji Glossary",
+      "holder": "Example University",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "sourceUrl": "https://example.edu/kanji-de",
+      "notice": "Attribution text surfaced in /api/v1/lexicon/attributions."
+    },
+    "entries": [
+      {
+        "character": "学",
+        "meanings": ["lernen", "Wissenschaft", "Schule"],
+        "origin": "human",
+        "verified": true
+      }
+    ]
+  }
+  ```
+
+  (`origin` must be `"human"`, `"external"`, or `"ai_assisted"`.)
+
 - **Disable KanjiVG stroke-order download**: leave `MOMIJI_SYNC_KANJIVG_URL` commented out to keep the default KanjiVG release, or uncomment `MOMIJI_SYNC_KANJIVG_URL=` (explicit empty string) in `.env` / `compose.yaml` to skip KanjiVG.
 - **Offline / pre-downloaded sources**: place `kanjidic2.xml(.gz)`, `kradfile(.gz)`, and optional `JMdict(.gz)`, `kanji_glosses_de.json(.gz)`, or `kanjivg-*.zip` in `./sources/`, uncomment `- ./sources:/sources:ro` in `compose.yaml`, and either set `MOMIJI_SYNC_SOURCE_DIR=/sources` in `.env` or run:
 

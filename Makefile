@@ -76,7 +76,12 @@ fmt: fmt-go fmt-web ## Format Go and frontend source files
 lint-go: ## Run go vet, golangci-lint, and verify Go formatting
 	go vet ./...
 	$(GOLANGCI_LINT) run ./...
-	$(GOLANGCI_LINT) fmt --diff ./...
+	@fmt_diff="$$($(GOLANGCI_LINT) fmt --diff ./...)"; \
+	if [ -n "$$fmt_diff" ]; then \
+		printf '%s\n' "$$fmt_diff"; \
+		echo "lint-go: unformatted Go files detected. Run 'make fmt-go'." >&2; \
+		exit 1; \
+	fi
 
 lint-web: ## Run Biome check (lint + format + import sorting) on frontend files
 	npm run lint

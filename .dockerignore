@@ -1,6 +1,9 @@
-# Git & VCS
+# Git, CI & release automation
 .git
 .gitignore
+.github
+release-please-config.json
+.release-please-manifest.json
 
 # Dependencies & build outputs
 node_modules

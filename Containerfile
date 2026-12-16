@@ -65,6 +65,7 @@ ARG MOMIJI_BUILD_DATE="unknown"
 LABEL org.opencontainers.image.title="Momiji" \
       org.opencontainers.image.description="Multi-user Kanji & Radical Spaced Repetition System (SRS)" \
       org.opencontainers.image.source="https://github.com/vulpeculaconst/momiji" \
+      org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${MOMIJI_VERSION}" \
       org.opencontainers.image.revision="${MOMIJI_COMMIT}" \
       org.opencontainers.image.created="${MOMIJI_BUILD_DATE}"

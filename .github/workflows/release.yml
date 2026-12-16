@@ -1,0 +1,329 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional existing v* tag to publish (e.g. v0.1.0-alpha.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Manage Release PR & Tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      should_publish: ${{ steps.resolve.outputs.should_publish }}
+      tag_name: ${{ steps.resolve.outputs.tag_name }}
+      version: ${{ steps.resolve.outputs.version }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+      is_stable: ${{ steps.resolve.outputs.is_stable }}
+      major: ${{ steps.resolve.outputs.major }}
+      minor: ${{ steps.resolve.outputs.minor }}
+      manual_tag: ${{ steps.resolve.outputs.manual_tag }}
+    steps:
+      - name: Run Release Please
+        id: rp
+        if: github.event_name == 'push'
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Resolve release target
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RP_CREATED: ${{ steps.rp.outputs.release_created }}
+          RP_TAG_NAME: ${{ steps.rp.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+
+          should_publish="false"
+          manual_tag="false"
+          tag_name=""
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid SemVer tag '$INPUT_TAG' (expected vX.Y.Z or vX.Y.Z-pre)" >&2
+              exit 1
+            fi
+            should_publish="true"
+            manual_tag="true"
+            tag_name="$INPUT_TAG"
+          elif [ "$RP_CREATED" = "true" ]; then
+            should_publish="true"
+            tag_name="$RP_TAG_NAME"
+          fi
+
+          if [ "$should_publish" != "true" ]; then
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          version="${tag_name#v}"
+          if [[ "$version" == *-* ]]; then
+            is_prerelease="true"
+            is_stable="false"
+          else
+            is_prerelease="false"
+            is_stable="true"
+          fi
+
+          core_ver="${version%%-*}"
+          IFS='.' read -r major minor _ <<< "$core_ver"
+
+          {
+            echo "should_publish=true"
+            echo "tag_name=${tag_name}"
+            echo "version=${version}"
+            echo "is_prerelease=${is_prerelease}"
+            echo "is_stable=${is_stable}"
+            echo "major=${major}"
+            echo "minor=${minor}"
+            echo "manual_tag=${manual_tag}"
+          } >> "$GITHUB_OUTPUT"
+
+  verify-release:
+    name: Verify Release State
+    needs: [release-please]
+    if: needs.release-please.outputs.should_publish == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.vars.outputs.commit }}
+      build_date: ${{ steps.vars.outputs.build_date }}
+      repo_lower: ${{ steps.vars.outputs.repo_lower }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            tools.sum
+            golangci-lint.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run release-check gate
+        run: make release-check
+
+      - name: Resolve release build metadata
+        id: vars
+        run: |
+          {
+            echo "commit=$(git rev-parse --short=12 HEAD)"
+            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "repo_lower=${GITHUB_REPOSITORY,,}"
+          } >> "$GITHUB_OUTPUT"
+
+  publish-image:
+    name: Publish Multi-Arch Release Image
+    needs: [release-please, verify-release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ needs.verify-release.outputs.repo_lower }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ needs.release-please.outputs.version }}
+            type=sha,prefix=sha-,format=short
+            type=raw,value=${{ needs.release-please.outputs.major }}.${{ needs.release-please.outputs.minor }},enable=${{ needs.release-please.outputs.is_stable == 'true' }}
+            type=raw,value=${{ needs.release-please.outputs.major }},enable=${{ needs.release-please.outputs.is_stable == 'true' && needs.release-please.outputs.major != '0' }}
+            type=raw,value=latest,enable=${{ needs.release-please.outputs.is_stable == 'true' }}
+
+      - name: Build amd64 image for Trivy scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64
+          load: true
+          tags: momiji:release-scan
+          build-args: |
+            MOMIJI_VERSION=${{ needs.release-please.outputs.version }}
+            MOMIJI_COMMIT=${{ needs.verify-release.outputs.commit }}
+            MOMIJI_BUILD_DATE=${{ needs.verify-release.outputs.build_date }}
+            MOMIJI_DIRTY=false
+          cache-from: type=gha,scope=momiji-amd64
+
+      - name: Scan release image for fixable CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: momiji:release-scan
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Build and push multi-arch GHCR release image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            MOMIJI_VERSION=${{ needs.release-please.outputs.version }}
+            MOMIJI_COMMIT=${{ needs.verify-release.outputs.commit }}
+            MOMIJI_BUILD_DATE=${{ needs.verify-release.outputs.build_date }}
+            MOMIJI_DIRTY=false
+          cache-from: |
+            type=gha,scope=momiji-amd64
+            type=gha,scope=momiji-arm64
+            type=gha,scope=momiji-multiarch
+          cache-to: type=gha,mode=max,scope=momiji-multiarch
+
+      - name: Attest container build provenance
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ needs.verify-release.outputs.repo_lower }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  publish-binaries:
+    name: Build & Upload Static Release Binaries
+    needs: [release-please, verify-release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Build production frontend assets
+        env:
+          MOMIJI_VERSION: ${{ needs.release-please.outputs.version }}
+          MOMIJI_COMMIT: ${{ needs.verify-release.outputs.commit }}
+          MOMIJI_BUILD_DATE: ${{ needs.verify-release.outputs.build_date }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Cross-compile and package static Linux binaries
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+          COMMIT: ${{ needs.verify-release.outputs.commit }}
+          BUILD_DATE: ${{ needs.verify-release.outputs.build_date }}
+        run: |
+          set -euo pipefail
+          pkg="github.com/vulpeculaconst/momiji/internal/buildinfo"
+          ldflags="-s -w -X ${pkg}.version=${VERSION} -X ${pkg}.commit=${COMMIT} -X ${pkg}.buildDate=${BUILD_DATE} -X ${pkg}.dirty=false"
+
+          mkdir -p release-assets
+          for arch in amd64 arm64; do
+            stage="dist/linux_${arch}"
+            mkdir -p "$stage"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="$ldflags" -o "${stage}/momiji" ./cmd/momiji
+            if [ "$arch" = "amd64" ]; then
+              "./${stage}/momiji" --version
+            fi
+            cp LICENSE README.md THIRD_PARTY_NOTICES.md "${stage}/"
+            tar -C "$stage" -czf "release-assets/momiji_${VERSION}_linux_${arch}.tar.gz" momiji LICENSE README.md THIRD_PARTY_NOTICES.md
+          done
+
+          (cd release-assets && sha256sum ./*.tar.gz > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Attest binary archive provenance
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-assets/*.tar.gz
+
+      - name: Upload binaries and checksums to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          IS_PRERELEASE: ${{ needs.release-please.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            args=(--title "$TAG" --generate-notes)
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG" "${args[@]}"
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
