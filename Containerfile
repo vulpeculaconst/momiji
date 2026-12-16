@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: Build React 19 + Vite PWA production bundle (web/dist)
-FROM --platform=$BUILDPLATFORM docker.io/library/node:25-alpine AS web-builder
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26-alpine AS web-builder
 WORKDIR /src
 
 COPY package.json package-lock.json ./
