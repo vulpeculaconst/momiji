@@ -1,54 +1,92 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request_target:
+  workflow_run:
+    workflows:
+      - CI
     types:
-      - opened
-      - synchronize
-      - reopened
+      - completed
 
 permissions:
   contents: write
   pull-requests: write
-  security-events: read
 
 jobs:
   automerge:
     name: Auto-Merge Non-Major Dependabot PR
-    if: github.actor == 'dependabot[bot]'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-24.04
     steps:
-      - name: Fetch Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          alert-lookup: true
-
-      - name: Skip major updates
-        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
-        run: |
-          echo "Major dependency updates require manual review (${{ steps.metadata.outputs.dependency-names }})."
-
-      - name: Approve and enable auto-merge for non-major updates
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+      - name: Evaluate and auto-merge Dependabot PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          ALERT_STATE: ${{ steps.metadata.outputs.alert-state }}
-          GHSA_ID: ${{ steps.metadata.outputs.ghsa-id }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
 
-          gh pr review --approve "$PR_URL" || true
+          pr_json="$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open --json number,url,title,body,labels,headRefOid)"
+          pr_info="$(printf '%s' "$pr_json" | python3 -c '
+          import json, re, sys
 
-          subject="$PR_TITLE"
-          if [ -n "$ALERT_STATE" ] || [ -n "$GHSA_ID" ]; then
-            stripped="${PR_TITLE#build(deps): }"
+          prs = json.load(sys.stdin)
+          if not prs:
+              sys.exit(0)
+
+          pr = prs[0]
+          title = pr["title"]
+          body = pr.get("body") or ""
+          labels = [l["name"].lower() for l in pr.get("labels") or []]
+
+          # Grouped PRs in dependabot.yml are restricted to minor/patch updates.
+          is_grouped = "group" in title.lower()
+          is_major = False
+          if not is_grouped:
+              m = re.search(r"from\s+v?(\d+)(?:\.\d+)*\s+to\s+v?(\d+)(?:\.\d+)*", title, re.IGNORECASE)
+              if m and int(m.group(2)) > int(m.group(1)):
+                  is_major = True
+
+          is_security = (
+              any("security" in l for l in labels)
+              or bool(re.search(r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", body, re.IGNORECASE))
+          )
+
+          print(json.dumps({
+              "number": pr["number"],
+              "url": pr["url"],
+              "title": title,
+              "is_major": is_major,
+              "is_security": is_security,
+          }))
+          ')"
+
+          if [ -z "$pr_info" ]; then
+            echo "No matching open PR found for branch $HEAD_BRANCH; skipping."
+            exit 0
+          fi
+
+          is_major="$(printf '%s' "$pr_info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["is_major"])')"
+          if [ "$is_major" = "True" ]; then
+            echo "Major dependency update requires manual review; skipping auto-merge."
+            exit 0
+          fi
+
+          pr_url="$(printf '%s' "$pr_info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
+          pr_title="$(printf '%s' "$pr_info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["title"])')"
+          is_security="$(printf '%s' "$pr_info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["is_security"])')"
+
+          gh pr review --repo "$REPO" --approve "$pr_url" || true
+
+          subject="$pr_title"
+          if [ "$is_security" = "True" ]; then
+            stripped="${pr_title#build(deps): }"
             stripped="${stripped#ci(deps): }"
             stripped="${stripped#fix(deps): }"
             subject="fix(deps): ${stripped}"
           fi
 
-          gh pr merge --auto --squash --subject "$subject" "$PR_URL"
+          gh pr merge --repo "$REPO" --auto --squash --subject "$subject" "$pr_url"
