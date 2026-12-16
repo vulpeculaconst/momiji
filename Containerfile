@@ -39,6 +39,7 @@ COPY --from=web-builder /src/web/dist ./web/dist
 
 ARG TARGETOS=linux
 ARG TARGETARCH
+ARG TARGETVARIANT=""
 ARG MOMIJI_VERSION=""
 ARG MOMIJI_COMMIT="unknown"
 ARG MOMIJI_BUILD_DATE="unknown"
@@ -46,7 +47,9 @@ ARG MOMIJI_DIRTY="false"
 
 RUN --mount=type=cache,target=/root/.cache/go-build \
     VER="${MOMIJI_VERSION:-$(tr -d '[:space:]' < VERSION)}" && \
-    CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
+    GOARM_VAL="" && \
+    if [ "${TARGETARCH}" = "arm" ]; then GOARM_VAL="${TARGETVARIANT#v}"; fi && \
+    CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" GOARM="${GOARM_VAL}" \
     go build -trimpath \
       -ldflags="-s -w -X github.com/vulpeculaconst/momiji/internal/buildinfo.version=${VER} -X github.com/vulpeculaconst/momiji/internal/buildinfo.commit=${MOMIJI_COMMIT} -X github.com/vulpeculaconst/momiji/internal/buildinfo.buildDate=${MOMIJI_BUILD_DATE} -X github.com/vulpeculaconst/momiji/internal/buildinfo.dirty=${MOMIJI_DIRTY}" \
       -o /out/momiji ./cmd/momiji && \

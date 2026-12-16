@@ -170,7 +170,7 @@ Before enabling study/SRS feature slices (`/api/v1/study/*`), keep every Milesto
 - **Database Tests**: Test queries, `WriteTx`, `query_only(1)`, `STRICT` constraints, and `:execrows` against real SQLite files in `t.TempDir()`.
 - **HTTP Integration Tests**: Use `net/http/httptest` against `server.NewServer` to assert JSON DTO shapes, `201` + `Location`, `204`, `400`, `403` CSRF, `404` JSON isolation, `413` `MaxBodyBytes`, `415`, `422` `issues[]`, CSP headers, and SPA/PWA static cache headers.
 - **Formatting & Linting (`make fmt`, `make lint`)**: Respects `.editorconfig` and runs `go vet ./...`, `golangci-lint` v2 (`run` + `fmt --diff` with `gofumpt`, `goimports`, and `depguard`, excluding generated `internal/db/sqlcgen/`), and Biome v2 (`biome check .`).
-- **Verification & Release Gate (`make check`, `make release-check`, `make hooks`, `make image`)**:
+- **Verification & Release Gate (`make check`, `make release-check`, `make hooks`, `make image`, `make image-multiarch`)**:
   - `make check` runs `lint` + `test` (`go test -race ./...`, TypeScript checks, and Vitest suites).
   - `make release-check` verifies a clean Git tree, `VERSION`/tag parity, zero diff from `make generate` (`api/openapi.yaml`, `internal/db/sqlcgen/`, `packages/core/src/api/schema.d.ts`), and `make check`.
-  - `make hooks` enables zero-dependency `.githooks/` (`pre-commit` staged lint/fmt + `pre-push` `make check`); `make image` builds `Containerfile` via `CONTAINER_ENGINE` (auto-detecting `docker` or `podman`).
+  - `make hooks` enables zero-dependency `.githooks/` (`pre-commit` staged lint/fmt + `pre-push` `make check`); `make image` (single-arch, optional `IMAGE_PLATFORM=linux/arm64`) and `make image-multiarch` (`IMAGE_PLATFORMS=linux/amd64,linux/arm64`) build `Containerfile` via `CONTAINER_ENGINE` (auto-detecting `docker` with `buildx` or `podman`).

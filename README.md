@@ -54,9 +54,12 @@ make hooks
 
 # 6. (Optional) Build multi-stage distroless container image (Docker or Podman)
 make image
+make image IMAGE_PLATFORM=linux/arm64          # cross-build single architecture (or arm64, linux/arm/v7)
+make image-multiarch                           # multi-arch index (default: linux/amd64,linux/arm64)
+make image-multiarch IMAGE_PLATFORMS=linux/amd64,linux/arm64 IMAGE_NAME=ghcr.io/org/momiji IMAGE_PUSH=true
 ```
 
-Run `make help` to list all available targets (including `fmt`, `lint`, `test`, `release-check`, `hooks`, and `image`; override `CONTAINER_ENGINE=podman` if needed).
+Run `make help` to list all available targets (including `fmt`, `lint`, `test`, `release-check`, `hooks`, `image`, and `image-multiarch`; override `CONTAINER_ENGINE=podman` if needed). For a ready-to-run deployment and lexicon-sync guide, see [examples/docker-compose](examples/docker-compose/README.md).
 
 ## Versioning & Release Workflow
 
@@ -70,6 +73,7 @@ Run `make help` to list all available targets (including `fmt`, `lint`, `test`, 
 | :--- | :--- |
 | `VERSION` | Canonical bare SemVer release version (`0.1.0`) shared by Go, Vite, and OCI images |
 | `Containerfile` / `.dockerignore` | Multi-stage (`docker.io/library/node:24-alpine` → `docker.io/library/golang:1.27-alpine` → `distroless/static:nonroot`) OCI build (Docker/Podman) |
+| `examples/docker-compose/` | Ready-to-run Docker Compose deployment example, Raspberry Pi 5 (`linux/arm64`) deploy notes, and lexicon sync guide |
 | `.githooks/` | Zero-dependency Git `pre-commit` (staged lint/format) and `pre-push` (`make check`) hooks enabled via `make hooks` |
 | `.editorconfig` / `biome.json` | Repo-wide editor hygiene and Biome v2 TS/React/CSS/JSON formatting, linting, and import-boundary guardrails |
 | `golangci-lint.mod` / `.golangci.yml` | Isolated Go `golangci-lint` v2 toolchain (`gofumpt`, `goimports`, curated linters, `depguard` layer checks) |

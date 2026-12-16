@@ -1,0 +1,56 @@
+services:
+  momiji:
+    image: ${MOMIJI_IMAGE:-momiji:latest}
+    # To build directly from a local repository checkout instead of pulling/loading an image:
+    # build:
+    #   context: ../..
+    #   dockerfile: Containerfile
+    restart: unless-stopped
+    ports:
+      # Use "127.0.0.1:${MOMIJI_PORT:-8080}:8080" when fronted by a local reverse proxy (Caddy/Nginx/Traefik).
+      - "${MOMIJI_PORT:-8080}:8080"
+    environment:
+      MOMIJI_ADDR: ":8080"
+      MOMIJI_DB_PATH: "/data/momiji.db"
+      MOMIJI_LOG_LEVEL: ${MOMIJI_LOG_LEVEL:-info}
+      MOMIJI_LOG_FORMAT: ${MOMIJI_LOG_FORMAT:-json}
+
+      # Authentication, bootstrap & HTTP proxy settings
+      MOMIJI_REGISTRATION_MODE: ${MOMIJI_REGISTRATION_MODE:-invite}
+      MOMIJI_ALLOW_INITIAL_SETUP: ${MOMIJI_ALLOW_INITIAL_SETUP:-true}
+      MOMIJI_SETUP_TOKEN: ${MOMIJI_SETUP_TOKEN:-}
+      MOMIJI_PUBLIC_LEXICON_READ: ${MOMIJI_PUBLIC_LEXICON_READ:-false}
+      MOMIJI_ALLOW_INSECURE_COOKIES: ${MOMIJI_ALLOW_INSECURE_COOKIES:-false}
+      MOMIJI_PUBLIC_BASE_URL: ${MOMIJI_PUBLIC_BASE_URL:-}
+      MOMIJI_TRUSTED_PROXIES: ${MOMIJI_TRUSTED_PROXIES:-}
+      MOMIJI_TRUSTED_ORIGINS: ${MOMIJI_TRUSTED_ORIGINS:-}
+
+      # Lexicon synchronization settings
+      MOMIJI_SYNC_ON_STARTUP: ${MOMIJI_SYNC_ON_STARTUP:-false}
+      MOMIJI_ENABLE_JOBS_API: ${MOMIJI_ENABLE_JOBS_API:-false}
+      MOMIJI_SYNC_SCOPE: ${MOMIJI_SYNC_SCOPE:-standard}
+      MOMIJI_SYNC_MODE: ${MOMIJI_SYNC_MODE:-merge}
+      MOMIJI_SYNC_SOURCE_DIR: ${MOMIJI_SYNC_SOURCE_DIR:-}
+      MOMIJI_SYNC_JMDICT_URL: ${MOMIJI_SYNC_JMDICT_URL:-}
+      MOMIJI_SYNC_KANJI_DE_URL: ${MOMIJI_SYNC_KANJI_DE_URL:-}
+      MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES: ${MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES:-false}
+      # Leave MOMIJI_SYNC_KANJIVG_URL unset to keep the built-in KanjiVG stroke-order default.
+      # Setting an explicitly empty value (MOMIJI_SYNC_KANJIVG_URL=) disables KanjiVG sync.
+      # MOMIJI_SYNC_KANJIVG_URL: ""
+    volumes:
+      # Named volume owned by UID/GID 65532 (distroless nonroot user).
+      - momiji-data:/data
+      # Optional local read-only archive directory for offline/custom lexicon sync (set MOMIJI_SYNC_SOURCE_DIR=/sources).
+      # - ./sources:/sources:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Note: The distroless runtime image has no shell or curl, so an in-container healthcheck is omitted.
+    # Probe GET /healthz on port 8080 from your reverse proxy or host monitor.
+
+volumes:
+  momiji-data:

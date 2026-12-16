@@ -19,6 +19,7 @@ data
 
 # Documentation, editor & agent tooling
 docs
+examples
 *.md
 .agent
 .agents
