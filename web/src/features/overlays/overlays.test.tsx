@@ -569,8 +569,10 @@ describe("Overlays & Bookmarks UI", () => {
     expect(document.querySelector(".momiji-confetti-canvas")).toBeNull();
 
     // compositionType sits with canonical chips, NOT inside .hidden-readings-bar
+    await waitFor(() => {
+      expect(container.querySelector(".hidden-readings-bar")).toBeInTheDocument();
+    });
     const hiddenBar = container.querySelector(".hidden-readings-bar") as HTMLElement;
-    expect(hiddenBar).toBeInTheDocument();
     expect(within(hiddenBar).queryByText("Phono-Semantic")).not.toBeInTheDocument();
     expect(container.querySelector(".monograph-chips-row")).toHaveTextContent("Phono-Semantic");
 
@@ -1037,7 +1039,7 @@ describe("Overlays & Bookmarks UI", () => {
     const notesHeading = await screen.findByRole("heading", { name: "Personal study notes" });
     const notesSection = notesHeading.closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    fireEvent.click(within(notesSection).getByRole("button", { name: "Clear all notes" }));
+    fireEvent.click(await within(notesSection).findByRole("button", { name: "Clear all notes" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "Clear personal notes?" });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Clear all notes" }));
     expect(await within(confirmDialog).findByRole("alert")).toBeInTheDocument();

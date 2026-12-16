@@ -986,7 +986,7 @@ describe("Lexicon Browser", () => {
     );
     const detailPosBadge = screen.getByText("Left").closest(".badge");
     expect(detailPosBadge?.querySelector("svg.icon")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /水.*Water/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /水.*Water/ })).toHaveAttribute(
       "href",
       "/lexicon/radicals/rad_mizu",
     );

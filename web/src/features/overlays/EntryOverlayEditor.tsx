@@ -18,6 +18,7 @@ import {
   readingNaturalKey,
 } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import type { TFunction } from "i18next";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -335,7 +336,7 @@ function LockedBadge({
   t,
 }: {
   deckTitle?: string;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction<readonly ["overlays", "common"]>;
 }) {
   return (
     <span className="badge">
