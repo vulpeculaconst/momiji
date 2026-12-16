@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "i18next": "^25.0.0",
-    "openapi-fetch": "^0.14.0"
+    "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {
     "@momiji/tsconfig": "*",
