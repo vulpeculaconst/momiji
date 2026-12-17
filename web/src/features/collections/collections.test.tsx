@@ -307,32 +307,41 @@ async function renderQuickAddBar({
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const detail = makeDetail({
-    id: "col_quick",
-    title: "Quick Deck",
-    depth: 0,
-    parentId: null,
-    children: [],
-    earlierCollectionCount: 0,
-    ...collectionOverrides,
-  });
+  const makeCollection = (overrides?: Partial<CollectionDetailDTO>) =>
+    makeDetail({
+      id: "col_quick",
+      title: "Quick Deck",
+      depth: 0,
+      parentId: null,
+      children: [],
+      earlierCollectionCount: 0,
+      ...collectionOverrides,
+      ...overrides,
+    });
+  const detail = makeCollection();
+  const renderQuickAdd = (collection: CollectionDetailDTO) => (
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <ToastProvider>
+          <QuickAddBar
+            collection={collection}
+            currentUserId="usr_1"
+            existingEntryIds={new Set(existingEntryIds)}
+            onOpenNewDeckDialog={() => {}}
+          />
+        </ToastProvider>
+      </QueryClientProvider>
+    </I18nextProvider>
+  );
+  const result = render(renderQuickAdd(detail));
 
   return {
     detail,
-    ...render(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <ToastProvider>
-            <QuickAddBar
-              collection={detail}
-              currentUserId="usr_1"
-              existingEntryIds={new Set(existingEntryIds)}
-              onOpenNewDeckDialog={() => {}}
-            />
-          </ToastProvider>
-        </QueryClientProvider>
-      </I18nextProvider>,
-    ),
+    ...result,
+    rerenderQuickAdd: (overrides?: Partial<CollectionDetailDTO>) => {
+      const next = makeCollection(overrides);
+      result.rerender(renderQuickAdd(next));
+    },
   };
 }
 
@@ -2310,7 +2319,6 @@ describe("QuickAddBar Combobox integration", () => {
         screen.getByRole("option", { name: /Grammar Drills.*Clone here/ }),
       ).not.toHaveAttribute("aria-disabled"),
     );
-    fireEvent.keyDown(input, { key: "Home" });
     expect(input).toHaveAttribute(
       "aria-activedescendant",
       screen.getByRole("option", { name: /Grammar Drills.*Move here/ }).id,
@@ -2337,7 +2345,7 @@ describe("QuickAddBar Combobox integration", () => {
         "aria-disabled",
       ),
     );
-    fireEvent.keyDown(input, { key: "End" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
     const createOption = screen.getByRole("option", { name: /Create deck "Grammar"/ });
     expect(input).toHaveAttribute("aria-activedescendant", createOption.id);
     fireEvent.keyDown(input, { key: "Enter" });
@@ -2364,9 +2372,11 @@ describe("QuickAddBar Combobox integration", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Searching…");
     expect(input).toHaveAttribute("aria-expanded", "true");
     const listbox = screen.getByRole("listbox", { name: "Quick-add results" });
+    const popover = container.querySelector(".collection-quick-popover") as HTMLElement;
     const initialLoading = container.querySelector(".collection-quick-loading") as HTMLElement;
     expect(initialLoading).toBeInTheDocument();
-    expect(listbox.contains(initialLoading)).toBe(true);
+    expect(listbox.contains(initialLoading)).toBe(false);
+    expect(popover.contains(initialLoading)).toBe(true);
     expect(within(initialLoading).getByText("Searching…")).toBeInTheDocument();
     expect(initialLoading.querySelector(".collection-quick-spinner")).not.toBeNull();
     expect(container.querySelector(".momiji-combobox-empty")).toBeNull();
@@ -2389,10 +2399,39 @@ describe("QuickAddBar Combobox integration", () => {
       { timeout: 3000 },
     );
     expect(container.querySelector(".collection-quick-loading")).toBeNull();
-    expect(within(listbox).getByText("No matching kanji, radicals, or decks found.")).toHaveClass(
-      "momiji-combobox-empty",
-    );
+    const emptyState = within(popover).getByText("No matching kanji, radicals, or decks found.");
+    expect(emptyState).toHaveClass("momiji-combobox-empty");
+    expect(listbox.contains(emptyState)).toBe(false);
+    expect(popover.contains(emptyState)).toBe(true);
     expect(within(listbox).getByRole("option", { name: /Create deck "火"/ })).toBeInTheDocument();
+  });
+
+  it("hides the Decks scope at max nesting depth and falls back to All from an existing Decks scope", async () => {
+    stubQuickAddFetch({
+      entriesByQuery: { 水: [makeKanjiSearchEntry("k_mizu", "水", "water")] },
+      decks: [],
+    });
+    const { rerenderQuickAdd } = await renderQuickAddBar({
+      collectionOverrides: { depth: 1 },
+    });
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    fireEvent.change(input, { target: { value: "水" } });
+    await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
+
+    const scopeGroup = screen.getByRole("group", { name: "Quick-add scope" });
+    fireEvent.click(within(scopeGroup).getByRole("button", { name: "Decks" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: /water/ })).not.toBeInTheDocument(),
+    );
+
+    rerenderQuickAdd({ depth: 5 });
+    expect(within(scopeGroup).queryByRole("button", { name: "Decks" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: /water/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No matching kanji, radicals, or decks found."),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps deck results scoped out of Kanji and Radical scopes with the same query", async () => {

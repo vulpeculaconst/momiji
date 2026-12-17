@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +25,8 @@ interface OptionSpec {
   disabled?: boolean;
   closeOnSelect?: boolean;
   onSelect?: (value: string) => void;
+  onClick?: () => void;
+  onPointerDown?: () => void;
 }
 
 function TestCombobox({
@@ -61,6 +63,8 @@ function TestCombobox({
                 disabled={option.disabled}
                 closeOnSelect={option.closeOnSelect}
                 onSelect={option.onSelect}
+                onClick={option.onClick}
+                onPointerDown={option.onPointerDown}
               >
                 {option.label}
               </Option>
@@ -202,7 +206,7 @@ function mockRect(rect: Partial<DOMRect>): DOMRect {
   };
 }
 
-function stubNativePopoverSupport(anchorPositioning: boolean) {
+function stubNativePopoverCapabilities(anchorPositioning: boolean) {
   Object.defineProperty(HTMLElement.prototype, "popover", {
     configurable: true,
     writable: true,
@@ -453,7 +457,7 @@ describe("Combobox", () => {
     expect(input).toHaveAttribute("aria-activedescendant", beta.id);
 
     // Removing the active option clamps to the first enabled remaining option.
-    fireEvent.keyDown(input, { key: "End" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant", alpha.id);
     fireEvent.click(screen.getByRole("button", { name: "Remove alpha" }));
     expect(input).toHaveAttribute("aria-activedescendant", beta.id);
@@ -475,9 +479,9 @@ describe("Combobox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reorder options" }));
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant", gamma.id);
-    fireEvent.keyDown(input, { key: "End" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant", beta.id);
-    fireEvent.keyDown(input, { key: "Home" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant", alpha.id);
   });
 
@@ -544,7 +548,7 @@ describe("Combobox", () => {
     }
   });
 
-  it("supports keyboard wrapping, disabled skipping, Home/End, Enter, and Tab", async () => {
+  it("supports keyboard wrapping, disabled skipping, native Home/End editing, Enter, and Tab", async () => {
     const optionOnSelect = vi.fn();
     const rootOnSelect = vi.fn();
     await renderCombobox({
@@ -577,9 +581,15 @@ describe("Combobox", () => {
 
     fireEvent.keyDown(input, { key: "ArrowUp" });
     expect(input).toHaveAttribute("aria-activedescendant", delta.id);
-    fireEvent.keyDown(input, { key: "Home" });
-    expect(input).toHaveAttribute("aria-activedescendant", beta.id);
-    fireEvent.keyDown(input, { key: "End" });
+
+    // Home/End remain native text-caret editing keys and do not move the active option.
+    const homeEvent = createEvent.keyDown(input, { key: "Home" });
+    fireEvent(input, homeEvent);
+    expect(homeEvent.defaultPrevented).toBe(false);
+    expect(input).toHaveAttribute("aria-activedescendant", delta.id);
+    const endEvent = createEvent.keyDown(input, { key: "End" });
+    fireEvent(input, endEvent);
+    expect(endEvent.defaultPrevented).toBe(false);
     expect(input).toHaveAttribute("aria-activedescendant", delta.id);
 
     fireEvent.keyDown(input, { key: "Enter" });
@@ -587,9 +597,8 @@ describe("Combobox", () => {
     expect(rootOnSelect).toHaveBeenCalledWith("delta");
     expect(input).toHaveAttribute("aria-expanded", "false");
 
-    // Enter on the active option invokes option and root handlers.
+    // Enter on the auto-highlighted active option invokes option and root handlers.
     fireEvent.change(input, { target: { value: "item2" } });
-    fireEvent.keyDown(input, { key: "Home" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(optionOnSelect).toHaveBeenCalledWith("beta");
     expect(rootOnSelect).toHaveBeenLastCalledWith("beta");
@@ -782,9 +791,17 @@ describe("Combobox", () => {
 
   it("ignores disabled options and root disabled state", async () => {
     const onSelect = vi.fn();
+    const disabledClick = vi.fn();
+    const disabledPointerDown = vi.fn();
     await renderCombobox({
       options: [
-        { value: "alpha", label: "Alpha", disabled: true },
+        {
+          value: "alpha",
+          label: "Alpha",
+          disabled: true,
+          onClick: disabledClick,
+          onPointerDown: disabledPointerDown,
+        },
         { value: "beta", label: "Beta" },
       ],
       comboboxProps: { onSelect },
@@ -794,7 +811,14 @@ describe("Combobox", () => {
     fireEvent.change(input, { target: { value: "item" } });
     const alpha = screen.getByRole("option", { name: "Alpha" });
     expect(alpha).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(alpha);
+    const pointerDownEvent = createEvent.pointerDown(alpha);
+    fireEvent(alpha, pointerDownEvent);
+    expect(pointerDownEvent.defaultPrevented).toBe(true);
+    expect(disabledPointerDown).not.toHaveBeenCalled();
+    const clickEvent = createEvent.click(alpha);
+    fireEvent(alpha, clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(disabledClick).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
     expect(input).toHaveAttribute("aria-expanded", "true");
 
@@ -1007,7 +1031,7 @@ describe("Combobox", () => {
   });
 
   it("rebinds CSS anchor positioning and fallback measurements when the input frame changes", async () => {
-    stubNativePopoverSupport(true);
+    stubNativePopoverCapabilities(true);
     const { container } = await renderWithI18n(<AnchorSwitchHarness />);
     const input = screen.getByRole("combobox", { name: "Anchor switch search" });
     const panel = container.querySelector(".momiji-combobox-popover") as HTMLElement;

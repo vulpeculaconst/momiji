@@ -10,6 +10,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { assignRef } from "../assignRef";
 import {
   type ComboboxOptionRecord,
   sanitizeComboboxId,
@@ -38,16 +39,6 @@ export interface OptionProps
   onSelect?: (value: string) => void;
   trailing?: ReactNode;
   children?: ReactNode;
-}
-
-function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") {
-    ref(node);
-    return;
-  }
-  if (ref) {
-    ref.current = node;
-  }
 }
 
 /**
@@ -150,6 +141,10 @@ export function Option({
   const resolvedSelected = ctx ? isActive : (selected ?? ariaSelected ?? active);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (resolvedDisabled) {
+      event.preventDefault();
+      return;
+    }
     onPointerDown?.(event);
     if (!ctx) {
       return;
@@ -166,8 +161,12 @@ export function Option({
   };
 
   const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (resolvedDisabled) {
+      event.preventDefault();
+      return;
+    }
     onClick?.(event);
-    if (!ctx || event.defaultPrevented || resolvedDisabled) {
+    if (!ctx || event.defaultPrevented) {
       return;
     }
     const record = recordRef.current;

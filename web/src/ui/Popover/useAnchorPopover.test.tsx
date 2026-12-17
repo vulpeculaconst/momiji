@@ -97,11 +97,23 @@ function mockRect(rect: Partial<DOMRect>): DOMRect {
   };
 }
 
-function stubNativePopoverSupport(anchorPositioning: boolean) {
+function stubNativePopoverCapabilities(anchorPositioning: boolean) {
   Object.defineProperty(HTMLElement.prototype, "popover", {
     configurable: true,
     writable: true,
     value: null,
+  });
+  const showPopover = vi.fn();
+  const hidePopover = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "showPopover", {
+    configurable: true,
+    writable: true,
+    value: showPopover,
+  });
+  Object.defineProperty(HTMLElement.prototype, "hidePopover", {
+    configurable: true,
+    writable: true,
+    value: hidePopover,
   });
   vi.stubGlobal("CSS", {
     supports: vi.fn((condition: string) =>
@@ -110,6 +122,7 @@ function stubNativePopoverSupport(anchorPositioning: boolean) {
         : false,
     ),
   });
+  return { showPopover, hidePopover };
 }
 
 function UncontrolledHarness() {
@@ -218,6 +231,14 @@ describe("useAnchorPopover", () => {
     HTMLElement.prototype,
     "popover",
   );
+  const originalShowPopoverDescriptor = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "showPopover",
+  );
+  const originalHidePopoverDescriptor = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "hidePopover",
+  );
   const originalInnerWidth = window.innerWidth;
   const originalInnerHeight = window.innerHeight;
 
@@ -234,6 +255,16 @@ describe("useAnchorPopover", () => {
       Object.defineProperty(HTMLElement.prototype, "popover", originalPopoverDescriptor);
     } else {
       Reflect.deleteProperty(HTMLElement.prototype, "popover");
+    }
+    if (originalShowPopoverDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, "showPopover", originalShowPopoverDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    }
+    if (originalHidePopoverDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, "hidePopover", originalHidePopoverDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
     }
   });
 
@@ -270,12 +301,19 @@ describe("useAnchorPopover", () => {
   });
 
   it("leaves native auto mode to UA light dismiss", () => {
-    stubNativePopoverSupport(true);
-    render(<HookHarness initialOpen />);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(true);
+    render(<HookHarness />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
     const panel = screen.getByTestId("panel");
+    showPopover.mockClear();
+    hidePopover.mockClear();
 
     expect(panel).toHaveAttribute("popover", "auto");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(showPopover).toHaveBeenCalled();
+    expect(hidePopover).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(trigger);
     fireEvent.pointerDown(panel);
@@ -284,15 +322,19 @@ describe("useAnchorPopover", () => {
   });
 
   it("keeps native manual popover open on anchor/panel pointerdown and closes on outside pointerdown", () => {
-    stubNativePopoverSupport(false);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(false);
     const onOpenChange = vi.fn();
-    render(<HookHarness initialOpen popoverMode="manual" onOpenChange={onOpenChange} />);
+    render(<HookHarness popoverMode="manual" onOpenChange={onOpenChange} />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
     const panel = screen.getByTestId("panel");
-    const hidePopover = vi.fn();
-    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
+    showPopover.mockClear();
+    hidePopover.mockClear();
 
     expect(panel).toHaveAttribute("popover", "manual");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(showPopover).toHaveBeenCalled();
 
     fireEvent.pointerDown(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -307,7 +349,7 @@ describe("useAnchorPopover", () => {
   });
 
   it("binds CSS anchor positioning to anchorRef and cleans up in manual native mode", () => {
-    stubNativePopoverSupport(true);
+    stubNativePopoverCapabilities(true);
     const { unmount } = render(<HookHarness initialOpen popoverMode="manual" useDistinctAnchor />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
     const anchor = screen.getByTestId("anchor");
@@ -326,13 +368,15 @@ describe("useAnchorPopover", () => {
   });
 
   it("uses anchorRef for coordinates, min-width, and containment while trigger keyboard handling stays intact", () => {
-    stubNativePopoverSupport(false);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(false);
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
     render(<HookHarness matchTriggerMinWidth popoverMode="manual" useDistinctAnchor />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
     const anchor = screen.getByTestId("anchor");
     const panel = screen.getByTestId("panel");
+    showPopover.mockClear();
+    hidePopover.mockClear();
 
     vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
       mockRect({ top: 0, bottom: 10, left: 0, right: 10, width: 10, height: 10 }),
@@ -346,6 +390,8 @@ describe("useAnchorPopover", () => {
 
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(showPopover).toHaveBeenCalled();
+    const showCallsAfterFirstOpen = showPopover.mock.calls.length;
     expect(panel.style.getPropertyValue("top")).toBe("152px");
     expect(panel.style.getPropertyValue("left")).toBe("300px");
     expect(panel.style.getPropertyValue("min-width")).toBe("320px");
@@ -364,14 +410,14 @@ describe("useAnchorPopover", () => {
     fireEvent.keyDown(panel, { key: "Escape" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(trigger);
+    expect(hidePopover).toHaveBeenCalledTimes(1);
 
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const hidePopover = vi.fn();
-    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
+    expect(showPopover.mock.calls.length).toBeGreaterThan(showCallsAfterFirstOpen);
     fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(hidePopover).toHaveBeenCalledTimes(2);
   });
 
   it("uses anchorRef for legacy fallback clearance and containment", () => {
@@ -427,12 +473,10 @@ describe("useAnchorPopover", () => {
   });
 
   it("closes native manual popover on non-IME Escape from the trigger and ignores IME Escape", () => {
-    stubNativePopoverSupport(false);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(false);
     render(<HookHarness initialOpen popoverMode="manual" />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
-    const panel = screen.getByTestId("panel");
-    const hidePopover = vi.fn();
-    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
+    expect(showPopover).toHaveBeenCalledTimes(1);
 
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Escape", isComposing: true });
@@ -447,11 +491,12 @@ describe("useAnchorPopover", () => {
   });
 
   it("synchronizes controlled open from native toggle events via handleToggle", () => {
-    stubNativePopoverSupport(false);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(false);
     const onOpenChange = vi.fn();
     render(<HookHarness initialOpen popoverMode="manual" onOpenChange={onOpenChange} />);
     const trigger = screen.getByRole("button", { name: "Trigger" });
     const panel = screen.getByTestId("panel");
+    expect(showPopover).toHaveBeenCalledTimes(1);
 
     const toggleEvent = new Event("toggle");
     Object.defineProperty(toggleEvent, "newState", { value: "closed" });
@@ -459,10 +504,11 @@ describe("useAnchorPopover", () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(hidePopover).toHaveBeenCalledTimes(1);
   });
 
   it("hides an orphaned native manual popover when controlled open transitions to uncontrolled", () => {
-    stubNativePopoverSupport(false);
+    const { showPopover, hidePopover } = stubNativePopoverCapabilities(false);
     render(<ControlledThenUncontrolledHarness />);
     const trigger = screen.getByRole("button", { name: "Controlled trigger" });
     const panel = screen.getByTestId("controlled-panel");
@@ -470,19 +516,19 @@ describe("useAnchorPopover", () => {
     vi.spyOn(panel, "matches").mockImplementation((selector) => {
       return selector === ":popover-open" ? popoverOpen : false;
     });
-    const hidePopover = vi.fn(() => {
+    hidePopover.mockImplementation(() => {
       popoverOpen = false;
     });
-    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(showPopover).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Release control" }));
     expect(hidePopover).toHaveBeenCalledTimes(1);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
   it("recomputes native fallback coordinates when panel content grows via ResizeObserver", () => {
-    stubNativePopoverSupport(false);
+    stubNativePopoverCapabilities(false);
     const resize = stubResizeObserver();
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
