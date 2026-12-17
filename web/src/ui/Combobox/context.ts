@@ -31,7 +31,6 @@ export interface ComboboxContextValue {
   options: readonly ComboboxOptionRecord[];
   enabledOptions: readonly ComboboxOptionRecord[];
   activeOption: ComboboxOptionRecord | null;
-  activeValue: string | null;
   closeOnSelect: boolean;
   getInputValue: () => string;
   setOpen: (open: boolean) => void;

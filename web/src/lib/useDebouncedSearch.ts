@@ -10,6 +10,7 @@ export function useDebouncedSearch(
   const timerRef = useRef<number | null>(null);
   const onCommitRef = useRef(onCommit);
   onCommitRef.current = onCommit;
+  const pendingInternalCommitRef = useRef<{ value: string | undefined } | null>(null);
 
   const cancelPending = useCallback(() => {
     if (timerRef.current !== null) {
@@ -19,26 +20,37 @@ export function useDebouncedSearch(
   }, []);
 
   useEffect(() => {
+    const pending = pendingInternalCommitRef.current;
+    if (pending && (pending.value ?? "") === (urlQuery ?? "")) {
+      pendingInternalCommitRef.current = null;
+      return;
+    }
     cancelPending();
+    pendingInternalCommitRef.current = null;
     setInputValue(urlQuery ?? "");
   }, [urlQuery, cancelPending]);
 
   useEffect(() => cancelPending, [cancelPending]);
+
+  const commit = useCallback((nextQuery: string | undefined) => {
+    pendingInternalCommitRef.current = { value: nextQuery };
+    onCommitRef.current(nextQuery);
+  }, []);
 
   const scheduleCommit = useCallback(
     (rawValue: string) => {
       cancelPending();
       const trimmed = rawValue.trim();
       if (trimmed.length === 0) {
-        onCommitRef.current(undefined);
+        commit(undefined);
         return;
       }
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        onCommitRef.current(trimmed);
+        commit(trimmed);
       }, delayMs);
     },
-    [cancelPending, delayMs],
+    [cancelPending, commit, delayMs],
   );
 
   const handleChange = useCallback(
@@ -69,21 +81,22 @@ export function useDebouncedSearch(
     (rawValue: string) => {
       cancelPending();
       const trimmed = rawValue.trim();
-      onCommitRef.current(trimmed.length > 0 ? trimmed : undefined);
+      commit(trimmed.length > 0 ? trimmed : undefined);
     },
-    [cancelPending],
+    [cancelPending, commit],
   );
 
   const clear = useCallback(() => {
     cancelPending();
     isComposingRef.current = false;
     setInputValue("");
-    onCommitRef.current(undefined);
-  }, [cancelPending]);
+    commit(undefined);
+  }, [cancelPending, commit]);
 
   const resetInput = useCallback(() => {
     cancelPending();
     isComposingRef.current = false;
+    pendingInternalCommitRef.current = null;
     setInputValue("");
   }, [cancelPending]);
 

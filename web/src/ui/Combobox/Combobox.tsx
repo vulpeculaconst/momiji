@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { assignRef } from "../assignRef";
 import { FieldInputFrame, useOptionalFormField } from "../FormField/FormField";
 import type { IconName } from "../Icon/Icon";
 import { useAnchorPopover } from "../Popover/useAnchorPopover";
@@ -82,16 +83,6 @@ export interface ComboboxStatusProps extends Omit<HTMLAttributes<HTMLDivElement>
 }
 
 export type ComboboxEmptyProps = HTMLAttributes<HTMLDivElement>;
-
-function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") {
-    ref(node);
-    return;
-  }
-  if (ref) {
-    ref.current = node;
-  }
-}
 
 function ComboboxRoot({
   inputValue: inputValueProp,
@@ -460,7 +451,6 @@ function ComboboxRoot({
       options,
       enabledOptions,
       activeOption,
-      activeValue: resolvedActiveValue,
       closeOnSelect,
       getInputValue,
       setOpen,
@@ -495,7 +485,6 @@ function ComboboxRoot({
       panelId,
       placement,
       registerOption,
-      resolvedActiveValue,
       selectOption,
       setActiveFromPointer,
       setActiveValue,
@@ -637,19 +626,6 @@ function ComboboxInput({
     }
 
     if (!ctx.isOpen) {
-      return;
-    }
-
-    if (key === "Home" || key === "End") {
-      if (enabled.length === 0) {
-        return;
-      }
-      const next = key === "Home" ? enabled[0] : enabled[enabled.length - 1];
-      if (!next) {
-        return;
-      }
-      event.preventDefault();
-      ctx.setActiveValue(next.value, "keyboard");
       return;
     }
 

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Option } from "./Option";
@@ -9,7 +9,7 @@ describe("Option", () => {
     cleanup();
   });
 
-  it("renders standalone active/selected/disabled state, standard div props, refs, and handlers", () => {
+  it("renders standalone active/selected state, standard div props, refs, and handlers", () => {
     const ref = createRef<HTMLDivElement>();
     const onClick = vi.fn();
     const onMouseEnter = vi.fn();
@@ -21,7 +21,6 @@ describe("Option", () => {
         aria-label="Water"
         selected
         active
-        disabled
         className="custom-option"
         onClick={onClick}
         onMouseEnter={onMouseEnter}
@@ -34,7 +33,7 @@ describe("Option", () => {
     expect(option).toHaveClass("option", "custom-option");
     expect(option).not.toHaveClass("momiji-combobox-option");
     expect(option).toHaveAttribute("data-active", "true");
-    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).not.toHaveAttribute("aria-disabled");
     expect(option).toHaveAttribute("aria-selected", "true");
     expect(option).toHaveAttribute("tabindex", "-1");
     expect(ref.current).toBe(option);
@@ -74,6 +73,27 @@ describe("Option", () => {
     const trailing = option.querySelector(".option-trailing");
     expect(trailing).not.toBeNull();
     expect(within(trailing as HTMLElement).getByText("3 strokes")).toHaveClass("badge");
+  });
+
+  it("blocks caller pointerdown/click handlers when disabled while preventing defaults", () => {
+    const onClick = vi.fn();
+    const onPointerDown = vi.fn();
+    render(
+      <Option disabled onClick={onClick} onPointerDown={onPointerDown}>
+        Disabled option
+      </Option>,
+    );
+
+    const option = screen.getByRole("option", { name: "Disabled option" });
+    const pointerDownEvent = createEvent.pointerDown(option);
+    fireEvent(option, pointerDownEvent);
+    expect(pointerDownEvent.defaultPrevented).toBe(true);
+    expect(onPointerDown).not.toHaveBeenCalled();
+
+    const clickEvent = createEvent.click(option);
+    fireEvent(option, clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
   });
 
   it("reflects disabled, selected, and busy state from standard ARIA props", () => {

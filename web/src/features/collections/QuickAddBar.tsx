@@ -97,18 +97,29 @@ export function QuickAddBar({
   const activeQuery = (debouncedQuery ?? "").trim();
   const isStaleQuery = hasQuery && trimmedInput !== activeQuery;
   const showResults = hasQuery && activeQuery.length > 0 && !isStaleQuery;
+  const canNestChild = collection.depth < COLLECTION_LIMITS.maxDepth;
+  const effectiveScope = scope === "decks" && !canNestChild ? "all" : scope;
+
+  useEffect(() => {
+    if (!canNestChild && scope === "decks") {
+      setScope("all");
+    }
+  }, [canNestChild, scope]);
+
   const extractedKanji = useMemo(
-    () => (scope === "all" || scope === "kanji" ? extractKanjiCharacters(activeQuery) : []),
-    [activeQuery, scope],
+    () =>
+      effectiveScope === "all" || effectiveScope === "kanji"
+        ? extractKanjiCharacters(activeQuery)
+        : [],
+    [activeQuery, effectiveScope],
   );
   const isMultiKanjiQuery = extractedKanji.length >= 2;
-  const canNestChild = collection.depth < COLLECTION_LIMITS.maxDepth;
-  const decksScope = scope === "all" || scope === "decks";
-  const entriesEnabled = showResults && scope !== "decks";
+  const decksScope = effectiveScope === "all" || effectiveScope === "decks";
+  const entriesEnabled = showResults && effectiveScope !== "decks";
   const decksEnabled = showResults && canNestChild && decksScope;
 
   const entriesQuery = useQuery({
-    queryKey: ["collections", "quickAdd", "entries", locale, scope, activeQuery],
+    queryKey: ["collections", "quickAdd", "entries", locale, effectiveScope, activeQuery],
     enabled: entriesEnabled,
     queryFn: async ({ signal }) => {
       if (isMultiKanjiQuery) {
@@ -137,14 +148,20 @@ export function QuickAddBar({
       const res = await apiClient.lexicon.listEntries(
         {
           q: activeQuery,
-          ...(scope === "kanji" || scope === "radical" ? { kind: scope } : {}),
+          ...(effectiveScope === "kanji" || effectiveScope === "radical"
+            ? { kind: effectiveScope }
+            : {}),
           locale,
           sort: "relevance",
           limit: 8,
         },
         { signal },
       );
-      if (scope === "all" && Array.from(activeQuery).length === 1 && extractedKanji.length === 1) {
+      if (
+        effectiveScope === "all" &&
+        Array.from(activeQuery).length === 1 &&
+        extractedKanji.length === 1
+      ) {
         return [...res.items].sort((a, b) => {
           const aScore = a.character === activeQuery ? (a.kind === "kanji" ? 0 : 1) : 2;
           const bScore = b.character === activeQuery ? (b.kind === "kanji" ? 0 : 1) : 2;
@@ -328,15 +345,17 @@ export function QuickAddBar({
     activationModalityRef.current = "pointer";
   }, []);
 
-  const scopeOptions = useMemo<readonly SegmentedControlOption<QuickAddScope>[]>(
-    () => [
+  const scopeOptions = useMemo<readonly SegmentedControlOption<QuickAddScope>[]>(() => {
+    const options: SegmentedControlOption<QuickAddScope>[] = [
       { value: "all", label: t("collections:quick_add.scope_all") },
       { value: "kanji", label: t("collections:quick_add.scope_kanji") },
       { value: "radical", label: t("collections:quick_add.scope_radical") },
-      { value: "decks", label: t("collections:quick_add.scope_decks") },
-    ],
-    [t],
-  );
+    ];
+    if (canNestChild) {
+      options.push({ value: "decks", label: t("collections:quick_add.scope_decks") });
+    }
+    return options;
+  }, [canNestChild, t]);
 
   const isSearching =
     hasQuery &&
@@ -387,13 +406,13 @@ export function QuickAddBar({
               }}
             />
             <Combobox.Popover className="collection-quick-popover">
+              {isSearching && (
+                <div className="collection-quick-loading" aria-hidden="true">
+                  <span className="collection-quick-spinner" />
+                  <span>{t("collections:quick_add.searching")}</span>
+                </div>
+              )}
               <Combobox.Listbox ariaLabel={t("collections:quick_add.results_label")}>
-                {isSearching && (
-                  <div className="collection-quick-loading" aria-hidden="true">
-                    <span className="collection-quick-spinner" />
-                    <span>{t("collections:quick_add.searching")}</span>
-                  </div>
-                )}
                 {showResults && isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
                   <Option
                     key="batch-add"
@@ -586,10 +605,6 @@ export function QuickAddBar({
                   </Combobox.Group>
                 )}
 
-                {showEmpty && (
-                  <Combobox.Empty>{t("collections:quick_add.no_matches")}</Combobox.Empty>
-                )}
-
                 {showCreateDeckOption && !isSearching && (
                   <Option
                     key="create-deck"
@@ -623,6 +638,9 @@ export function QuickAddBar({
                   </Option>
                 )}
               </Combobox.Listbox>
+              {showEmpty && (
+                <Combobox.Empty>{t("collections:quick_add.no_matches")}</Combobox.Empty>
+              )}
             </Combobox.Popover>
             <Combobox.Status>{statusText}</Combobox.Status>
           </Combobox>
@@ -633,7 +651,7 @@ export function QuickAddBar({
             size="sm"
             mode="toggle"
             ariaLabel={t("collections:quick_add.scope_label")}
-            value={scope}
+            value={effectiveScope}
             options={scopeOptions}
             onChange={(nextScope) => {
               setScope(nextScope);
@@ -644,7 +662,7 @@ export function QuickAddBar({
             }}
           />
 
-          {scope !== "decks" && (
+          {effectiveScope !== "decks" && (
             <IncludeComponentsPicker
               align="end"
               value={includeComponents}

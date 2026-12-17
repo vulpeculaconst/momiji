@@ -144,6 +144,10 @@ describe("SpotlightDialog", () => {
 
   it("queries /api/v1/lexicon/entries with strokes default, relevance search, EntryRow rendering, and Load more", async () => {
     const requestedUrls: string[] = [];
+    let resolveCursor: () => void = () => {};
+    const cursorGate = new Promise<void>((resolve) => {
+      resolveCursor = resolve;
+    });
 
     vi.stubGlobal(
       "fetch",
@@ -154,6 +158,7 @@ describe("SpotlightDialog", () => {
 
         if (url.includes("/api/v1/lexicon/entries")) {
           if (url.includes("cursor=cur2")) {
+            await cursorGate;
             return jsonResponse(
               makeEntriesPage([makeKanjiEntry("k_7", 6), makeRadicalEntry("r_7", 6)], 8, 7),
             );
@@ -249,9 +254,23 @@ describe("SpotlightDialog", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Open all in Lexicon" })).toBeInTheDocument();
 
-    // Clicking "Load more" fetches cursor page with limit=10 and keeps Spotlight open.
+    // The listbox owns only option/group content; "Load more" is an external control.
+    const listbox = within(dialog).getByRole("listbox");
+    expect(within(listbox).queryAllByRole("button")).toHaveLength(0);
     const loadMoreBtn = within(dialog).getByRole("button", { name: "Load more" });
+    expect(listbox.contains(loadMoreBtn)).toBe(false);
+
+    // Clicking "Load more" fetches cursor page with limit=10 and keeps Spotlight open.
     fireEvent.click(loadMoreBtn);
+    const loadingMoreBtn = await within(dialog).findByRole("button", {
+      name: "Loading more…",
+    });
+    expect(loadingMoreBtn).toBeDisabled();
+    expect(loadingMoreBtn.closest('[role="listbox"]')).toBeNull();
+    expect(within(dialog).getByText("meaning-k_1")).toBeInTheDocument();
+    await act(async () => {
+      resolveCursor();
+    });
 
     expect(await within(dialog).findByText("meaning-k_7")).toBeInTheDocument();
     expect(within(dialog).getByText("radical-r_7")).toBeInTheDocument();
@@ -595,6 +614,66 @@ describe("SpotlightDialog", () => {
           .length,
       ).toBeGreaterThan(emptyRequestsBefore);
     });
+  });
+
+  it("hides stale query results during debounce/fetch transitions and blocks Enter from activating stale entries or actions", async () => {
+    let resolveWater: () => void = () => {};
+    const waterGate = new Promise<void>((resolve) => {
+      resolveWater = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/lexicon/entries")) {
+          if (url.includes("q=water")) {
+            await waterGate;
+            return jsonResponse(makeEntriesPage([makeKanjiEntry("k_water", 0)], 1, 0));
+          }
+          return jsonResponse(
+            makeEntriesPage([makeKanjiEntry("k_old", 0), makeRadicalEntry("r_old", 0)], 8, 7),
+          );
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("meaning-k_old");
+    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    expect(within(dialog).getByRole("option", { name: "Open all 8 in Kanji" })).toBeInTheDocument();
+
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "water" } });
+
+    // During debounce the old entry/action options disappear and Enter is inert.
+    expect(within(dialog).queryByText("meaning-k_old")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("option")).not.toBeInTheDocument();
+    expect(combobox).not.toHaveAttribute("aria-activedescendant");
+    expect(within(dialog).getByText("Searching lexicon…")).toBeInTheDocument();
+    fireEvent.keyDown(combobox, { key: "Enter" });
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.getByTestId("location-echo")).toHaveTextContent("/");
+
+    // After debounce while the new query is still fetching, stale options stay hidden.
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
+    expect(within(dialog).queryByText("meaning-k_old")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("option")).not.toBeInTheDocument();
+    expect(combobox).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(combobox, { key: "Enter" });
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.getByTestId("location-echo")).toHaveTextContent("/");
+    vi.useRealTimers();
+
+    await act(async () => {
+      resolveWater();
+    });
+    expect(await within(dialog).findByText("meaning-k_water")).toBeInTheDocument();
+    expect(within(dialog).queryByText("meaning-k_old")).not.toBeInTheDocument();
   });
 
   it("cancels a pending debounced search and resets query state when closing", async () => {

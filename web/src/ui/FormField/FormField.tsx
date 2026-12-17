@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { assignRef } from "../assignRef";
 import { Icon, type IconName } from "../Icon/Icon";
 
 export type FormFieldElement = "div" | "search";
@@ -178,16 +179,6 @@ function FormFieldLabel({ id, htmlFor, className, ...props }: FormFieldLabelProp
       {...props}
     />
   );
-}
-
-function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") {
-    ref(node);
-    return;
-  }
-  if (ref) {
-    ref.current = node;
-  }
 }
 
 /**

@@ -142,16 +142,25 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     enabled: open,
   });
 
+  const isStaleQuery =
+    trimmedQuery !== debouncedQuery || (trimmedQuery.length > 0 && entriesQuery.isPending);
+
   const entryItems = useMemo(
-    () => entriesQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_ENTRY_ITEMS,
-    [entriesQuery.data],
+    () =>
+      isStaleQuery
+        ? EMPTY_ENTRY_ITEMS
+        : (entriesQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_ENTRY_ITEMS),
+    [entriesQuery.data, isStaleQuery],
   );
 
-  const total = entriesQuery.data?.pages[0]?.total ?? entryItems.length;
-  const kanjiTotal = entriesQuery.data?.pages[0]?.kanjiTotal ?? 0;
-  const radicalTotal = entriesQuery.data?.pages[0]?.radicalTotal ?? 0;
+  const total = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.total ?? entryItems.length);
+  const kanjiTotal = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.kanjiTotal ?? 0);
+  const radicalTotal = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.radicalTotal ?? 0);
 
   const options = useMemo<SpotlightOption[]>(() => {
+    if (isStaleQuery) {
+      return [];
+    }
     const list: SpotlightOption[] = [];
     let shownKanji = 0;
     let shownRadicals = 0;
@@ -248,6 +257,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     canAccessPersonal,
     entriesQuery.isPending,
     entryItems,
+    isStaleQuery,
     kanjiTotal,
     radicalTotal,
     t,
@@ -574,18 +584,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                   );
                 })}
               </ul>
-              {total > entryItems.length && Boolean(entriesQuery.hasNextPage) && (
-                <Button
-                  variant="secondary"
-                  className="spotlight-show-more-btn"
-                  disabled={entriesQuery.isFetchingNextPage}
-                  onClick={() => void entriesQuery.fetchNextPage()}
-                >
-                  {entriesQuery.isFetchingNextPage
-                    ? t("spotlight.loading_more")
-                    : t("lexicon:pagination.load_more")}
-                </Button>
-              )}
             </div>
           )}
 
@@ -630,6 +628,20 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
             </ul>
           )}
         </div>
+        {entryOptions.length > 0 &&
+          total > entryItems.length &&
+          Boolean(entriesQuery.hasNextPage) && (
+            <Button
+              variant="secondary"
+              className="spotlight-show-more-btn"
+              disabled={entriesQuery.isFetchingNextPage}
+              onClick={() => void entriesQuery.fetchNextPage()}
+            >
+              {entriesQuery.isFetchingNextPage
+                ? t("spotlight.loading_more")
+                : t("lexicon:pagination.load_more")}
+            </Button>
+          )}
       </ModalDialog.Body>
 
       <ModalDialog.Footer className="spotlight-dialog-footer">
