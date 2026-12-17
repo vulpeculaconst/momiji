@@ -245,17 +245,6 @@
     margin-block-start: var(--space-1);
   }
 
-  .momiji-combobox-option.collection-quick-option {
-    padding: 0;
-    gap: 0;
-  }
-
-  .collection-quick-option > .entry-row {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    border-color: transparent;
-  }
-
   .collection-quick-option[aria-disabled="true"] .entry-row-title,
   .collection-quick-option[aria-disabled="true"] .entry-row-subtitle,
   .collection-quick-option[aria-disabled="true"] .entry-row-summary,

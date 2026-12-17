@@ -23,6 +23,7 @@ import {
   EntryRow,
   FormField,
   Icon,
+  Option,
   SegmentedControl,
   type SegmentedControlOption,
   useToast,
@@ -394,7 +395,7 @@ export function QuickAddBar({
                   </div>
                 )}
                 {showResults && isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
-                  <Combobox.Option
+                  <Option
                     key="batch-add"
                     value={`batch:${activeQuery}`}
                     disabled={addMutation.isPending}
@@ -434,7 +435,7 @@ export function QuickAddBar({
                         ) : undefined
                       }
                     />
-                  </Combobox.Option>
+                  </Option>
                 )}
 
                 {showResults && entryResults.length > 0 && (
@@ -461,7 +462,7 @@ export function QuickAddBar({
                             };
 
                       return (
-                        <Combobox.Option
+                        <Option
                           key={entry.id}
                           value={`entry:${entry.id}`}
                           disabled={inDeck || isRowPending}
@@ -520,7 +521,7 @@ export function QuickAddBar({
                               ) : undefined
                             }
                           />
-                        </Combobox.Option>
+                        </Option>
                       );
                     })}
                   </Combobox.Group>
@@ -541,7 +542,7 @@ export function QuickAddBar({
                       actions.push({ mode: "clone", label: t("collections:actions.clone_here") });
 
                       return actions.map(({ mode, label }) => (
-                        <Combobox.Option
+                        <Option
                           key={`${deck.id}:${mode}`}
                           value={`deck-${mode}:${deck.id}`}
                           disabled={isPending}
@@ -579,7 +580,7 @@ export function QuickAddBar({
                               </>
                             }
                           />
-                        </Combobox.Option>
+                        </Option>
                       ));
                     })}
                   </Combobox.Group>
@@ -590,7 +591,7 @@ export function QuickAddBar({
                 )}
 
                 {showCreateDeckOption && !isSearching && (
-                  <Combobox.Option
+                  <Option
                     key="create-deck"
                     value={`create-deck:${activeQuery}`}
                     disabled={hasPendingQuickAddMutation}
@@ -619,7 +620,7 @@ export function QuickAddBar({
                         ) : undefined
                       }
                     />
-                  </Combobox.Option>
+                  </Option>
                 )}
               </Combobox.Listbox>
             </Combobox.Popover>

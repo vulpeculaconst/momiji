@@ -5,7 +5,6 @@ export {
   type ComboboxGroupProps,
   type ComboboxInputProps,
   type ComboboxListboxProps,
-  type ComboboxOptionProps,
   type ComboboxPlacement,
   type ComboboxPopoverProps,
   type ComboboxProps,

@@ -54,35 +54,9 @@
     gap: var(--space-1);
   }
 
-  .spotlight-result-btn {
-    inline-size: 100%;
-    min-block-size: 3rem;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    border: 1.5px solid transparent;
-    background-color: transparent;
-    color: var(--color-text);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    text-align: start;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out);
-
-    &:hover,
-    &[data-active="true"] {
-      background-color: var(--color-accent-subtle);
-      border-color: var(--color-accent-fill);
-    }
-  }
-
   .spotlight-action-btn {
+    gap: var(--space-3);
     color: var(--color-accent);
-    font-size: var(--text-sm);
-    font-weight: 600;
   }
 
   .spotlight-dialog-footer {
@@ -94,16 +68,6 @@
   @media (max-width: 48rem), (hover: none) {
     .spotlight-dialog-footer {
       display: none;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .spotlight-result-btn:hover,
-    .spotlight-result-btn[data-active="true"] {
-      forced-color-adjust: none;
-      background-color: Highlight;
-      border-color: Highlight;
-      color: HighlightText;
     }
   }
 }

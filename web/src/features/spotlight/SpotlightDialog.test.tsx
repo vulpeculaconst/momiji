@@ -223,9 +223,16 @@ describe("SpotlightDialog", () => {
         (el) => el.id.startsWith("spotlight-kanji-") || el.id.startsWith("spotlight-radical-"),
       );
     expect(entryOptions).toHaveLength(4);
-    expect(entryOptions[0]).toHaveClass("entry-row");
-    expect(entryOptions[0]).toHaveAttribute("data-density", "compact");
+    expect(entryOptions[0]).toHaveClass("option");
+    expect(entryOptions[0]).not.toHaveClass("entry-row");
     expect(entryOptions[0]).toHaveAttribute("id", "spotlight-kanji-k_1");
+    const firstEntryRow = entryOptions[0]?.querySelector(".entry-row");
+    expect(firstEntryRow).not.toBeNull();
+    if (firstEntryRow) {
+      expect(firstEntryRow).toHaveClass("entry-row");
+      expect(firstEntryRow).toHaveAttribute("data-density", "compact");
+      expect(firstEntryRow).not.toHaveAttribute("role");
+    }
     expect(entryOptions[1]).toHaveAttribute("id", "spotlight-radical-r_1");
     expect(entryOptions[3]).toHaveAttribute("id", "spotlight-radical-r_2");
     const fourthEntry = entryOptions[3];
@@ -409,6 +416,240 @@ describe("SpotlightDialog", () => {
         "/lexicon?kind=radical&q=water",
       );
     });
+  });
+
+  it("shares active styling hooks across keyboard and mouse hover for entries and actions", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/lexicon/entries")) {
+          if (url.includes("q=water")) {
+            return jsonResponse(
+              makeEntriesPage([makeKanjiEntry("k_1", 0), makeRadicalEntry("r_1", 0)], 8, 7),
+            );
+          }
+          return jsonResponse(makeEntriesPage([], 0, 0));
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "water" } });
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
+    vi.useRealTimers();
+
+    await within(dialog).findByText("meaning-k_1");
+    const entryOptions = within(dialog)
+      .getAllByRole("option")
+      .filter(
+        (el) => el.id.startsWith("spotlight-kanji-") || el.id.startsWith("spotlight-radical-"),
+      );
+    expect(entryOptions).toHaveLength(2);
+    const firstEntry = entryOptions[0];
+    const secondEntry = entryOptions[1];
+    expect(firstEntry).toBeDefined();
+    expect(secondEntry).toBeDefined();
+    if (!firstEntry || !secondEntry) {
+      return;
+    }
+
+    // Initial active entry uses the shared active hooks and Spotlight listbox semantics.
+    expect(firstEntry).toHaveAttribute("data-active", "true");
+    expect(firstEntry).toHaveAttribute("aria-selected", "true");
+    expect(secondEntry).toHaveAttribute("aria-selected", "false");
+    expect(secondEntry).not.toHaveAttribute("data-active");
+    expect(combobox).toHaveAttribute("aria-activedescendant", firstEntry.id);
+
+    // Pointer hover moves the active option and keeps aria-selected in sync.
+    fireEvent.mouseEnter(secondEntry);
+    expect(secondEntry).toHaveAttribute("data-active", "true");
+    expect(secondEntry).toHaveAttribute("aria-selected", "true");
+    expect(firstEntry).not.toHaveAttribute("data-active");
+    expect(firstEntry).toHaveAttribute("aria-selected", "false");
+    expect(combobox).toHaveAttribute("aria-activedescendant", secondEntry.id);
+
+    // Action rows share the option skin and active hooks without changing listbox semantics.
+    const openKanji = within(dialog).getByRole("option", { name: "Open all 8 in Kanji" });
+    expect(openKanji).toHaveClass("option", "spotlight-action-btn");
+    expect(openKanji).not.toHaveClass("momiji-combobox-option");
+    fireEvent.mouseEnter(openKanji);
+    expect(openKanji).toHaveAttribute("data-active", "true");
+    expect(openKanji).toHaveAttribute("aria-selected", "true");
+    expect(secondEntry).toHaveAttribute("aria-selected", "false");
+    expect(secondEntry).not.toHaveAttribute("data-active");
+    expect(combobox).toHaveAttribute("aria-activedescendant", openKanji.id);
+
+    // Keyboard navigation continues from the pointer-hovered action.
+    fireEvent.keyDown(combobox, { key: "ArrowDown" });
+    const openRadicals = within(dialog).getByRole("option", { name: "Open all 7 in Radicals" });
+    expect(openRadicals).toHaveAttribute("data-active", "true");
+    expect(openRadicals).toHaveAttribute("aria-selected", "true");
+    expect(openKanji).toHaveAttribute("aria-selected", "false");
+    expect(openKanji).not.toHaveAttribute("data-active");
+    expect(combobox).toHaveAttribute("aria-activedescendant", openRadicals.id);
+  });
+
+  it("debounces search at 180ms, ignores mid-composition input, and commits composition end", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.includes("/api/v1/lexicon/entries")) {
+          if (url.includes("q=%E9%9F%BF") || url.includes("q=響")) {
+            return jsonResponse(makeEntriesPage([makeKanjiEntry("k_hibiki", 0)], 1, 0));
+          }
+          return jsonResponse(makeEntriesPage([], 0, 0));
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/Type a kanji/);
+    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+
+    vi.useFakeTimers();
+    fireEvent.compositionStart(combobox);
+    fireEvent.change(combobox, { target: { value: "ひび" } });
+    expect(combobox).toHaveValue("ひび");
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(combobox).toHaveValue("ひび");
+    expect(requestedUrls.some((u) => u.includes("q="))).toBe(false);
+
+    fireEvent.compositionEnd(combobox, { target: { value: "響" } });
+    expect(combobox).toHaveValue("響");
+    act(() => {
+      vi.advanceTimersByTime(179);
+    });
+    expect(requestedUrls.some((u) => u.includes("q=%E9%9F%BF"))).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("q=%E9%9F%BF"))).toBe(true);
+    });
+    expect(await within(dialog).findByText("meaning-k_hibiki")).toBeInTheDocument();
+  });
+
+  it("resets the debounced query immediately for empty or whitespace input", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.includes("/api/v1/lexicon/entries")) {
+          if (url.includes("q=water")) {
+            return jsonResponse(makeEntriesPage([makeKanjiEntry("k_1", 0)], 1, 0));
+          }
+          return jsonResponse(makeEntriesPage([], 0, 0));
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/Type a kanji/);
+    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "water" } });
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
+    vi.useRealTimers();
+    await within(dialog).findByText("meaning-k_1");
+
+    const emptyRequestsBefore = requestedUrls.filter(
+      (u) => u.includes("/api/v1/lexicon/entries") && !u.includes("q="),
+    ).length;
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "   " } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    vi.useRealTimers();
+
+    expect(combobox).toHaveValue("   ");
+    await waitFor(() => {
+      expect(
+        requestedUrls.filter((u) => u.includes("/api/v1/lexicon/entries") && !u.includes("q="))
+          .length,
+      ).toBeGreaterThan(emptyRequestsBefore);
+    });
+  });
+
+  it("cancels a pending debounced search and resets query state when closing", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        requestedUrls.push(url);
+        if (url.includes("/api/v1/lexicon/entries")) {
+          return jsonResponse(makeEntriesPage([], 0, 0));
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderSpotlight();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/Type a kanji/);
+    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+
+    vi.useFakeTimers();
+    fireEvent.change(combobox, { target: { value: "water" } });
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.keyDown(combobox, { key: "Escape" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+
+    expect(dialog).not.toHaveAttribute("open");
+    expect(combobox).toHaveValue("");
+    expect(requestedUrls.some((u) => u.includes("q=water"))).toBe(false);
+
+    requestedUrls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
+    const reopenedDialog = await screen.findByRole("dialog");
+    const reopenedCombobox = within(reopenedDialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+    expect(reopenedCombobox).toHaveValue("");
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) =>
+            u.includes("/api/v1/lexicon/entries") &&
+            u.includes("limit=6") &&
+            u.includes("sort=strokes"),
+        ),
+      ).toBe(true);
+    });
+    expect(requestedUrls.some((u) => u.includes("q=water"))).toBe(false);
   });
 
   it("focuses the search input on open, does not autofocus while closed, exposes search input hints, and restores focus on close", async () => {
