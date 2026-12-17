@@ -5,6 +5,7 @@ import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FormField } from "../FormField/FormField";
+import { Option } from "../Option/Option";
 import { Combobox, type ComboboxProps } from "./Combobox";
 
 async function renderWithI18n(ui: ReactElement) {
@@ -54,7 +55,7 @@ function TestCombobox({
         <Combobox.Listbox ariaLabel="Results">
           <Combobox.Group label="Items">
             {options.map((option) => (
-              <Combobox.Option
+              <Option
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
@@ -62,7 +63,7 @@ function TestCombobox({
                 onSelect={option.onSelect}
               >
                 {option.label}
-              </Combobox.Option>
+              </Option>
             ))}
           </Combobox.Group>
         </Combobox.Listbox>
@@ -109,8 +110,8 @@ function ControlledHarness({
       <Combobox.Input aria-label="Controlled search" />
       <Combobox.Popover>
         <Combobox.Listbox ariaLabel="Controlled results">
-          <Combobox.Option value="alpha">Alpha</Combobox.Option>
-          <Combobox.Option value="beta">Beta</Combobox.Option>
+          <Option value="alpha">Alpha</Option>
+          <Option value="beta">Beta</Option>
         </Combobox.Listbox>
       </Combobox.Popover>
     </Combobox>
@@ -149,18 +150,18 @@ function AsyncHarness() {
               {options
                 .filter((option) => option.value === "beta")
                 .map((option) => (
-                  <Combobox.Option key={option.value} value={option.value}>
+                  <Option key={option.value} value={option.value}>
                     {option.label}
-                  </Combobox.Option>
+                  </Option>
                 ))}
             </Combobox.Group>
             <Combobox.Group label="Group B">
               {options
                 .filter((option) => option.value === "alpha")
                 .map((option) => (
-                  <Combobox.Option key={option.value} value={option.value}>
+                  <Option key={option.value} value={option.value}>
                     {option.label}
-                  </Combobox.Option>
+                  </Option>
                 ))}
             </Combobox.Group>
             {options.length === 0 && <Combobox.Empty>No results yet</Combobox.Empty>}
@@ -228,9 +229,9 @@ function ReorderHarness() {
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Reorder results">
             {order.map((value) => (
-              <Combobox.Option key={value} value={value}>
+              <Option key={value} value={value}>
                 {value}
-              </Combobox.Option>
+              </Option>
             ))}
           </Combobox.Listbox>
         </Combobox.Popover>
@@ -250,8 +251,8 @@ function CleanupHarness() {
         <Combobox.Input aria-label="Cleanup search" />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Cleanup results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
-            {showBeta && <Combobox.Option value="beta">Beta</Combobox.Option>}
+            <Option value="alpha">Alpha</Option>
+            {showBeta && <Option value="beta">Beta</Option>}
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>
@@ -270,8 +271,8 @@ function DisabledToggleHarness() {
         <Combobox.Input aria-label="Disabled toggle search" />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Disabled toggle results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
-            <Combobox.Option value="beta">Beta</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
+            <Option value="beta">Beta</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>
@@ -295,7 +296,7 @@ function AnchorSwitchHarness() {
         />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Anchor switch results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>
@@ -352,6 +353,7 @@ describe("Combobox", () => {
 
     const alpha = screen.getByRole("option", { name: "Alpha", hidden: true });
     const beta = screen.getByRole("option", { name: "Beta", hidden: true });
+    expect(alpha).toHaveClass("option", "momiji-combobox-option");
     expect(alpha).toHaveAttribute("aria-selected", "false");
     expect(beta).not.toHaveAttribute("aria-disabled");
 
@@ -512,13 +514,13 @@ describe("Combobox", () => {
             <Combobox.Input aria-label="Duplicate value search" />
             <Combobox.Popover>
               <Combobox.Listbox ariaLabel="Duplicate value results">
-                <Combobox.Option value="alpha">Alpha</Combobox.Option>
-                <Combobox.Option value="alpha">Alpha again</Combobox.Option>
+                <Option value="alpha">Alpha</Option>
+                <Option value="alpha">Alpha again</Option>
               </Combobox.Listbox>
             </Combobox.Popover>
           </Combobox>,
         ),
-      ).rejects.toThrow(/Combobox\.Option value "alpha" must be unique/);
+      ).rejects.toThrow(/Option value "alpha" must be unique/);
 
       await expect(
         renderWithI18n(
@@ -526,17 +528,17 @@ describe("Combobox", () => {
             <Combobox.Input aria-label="Duplicate id search" />
             <Combobox.Popover>
               <Combobox.Listbox ariaLabel="Duplicate id results">
-                <Combobox.Option value="alpha" id="shared-option">
+                <Option value="alpha" id="shared-option">
                   Alpha
-                </Combobox.Option>
-                <Combobox.Option value="beta" id="shared-option">
+                </Option>
+                <Option value="beta" id="shared-option">
                   Beta
-                </Combobox.Option>
+                </Option>
               </Combobox.Listbox>
             </Combobox.Popover>
           </Combobox>,
         ),
-      ).rejects.toThrow(/Combobox\.Option id "shared-option" must be unique/);
+      ).rejects.toThrow(/Option id "shared-option" must be unique/);
     } finally {
       consoleError.mockRestore();
     }
@@ -802,7 +804,7 @@ describe("Combobox", () => {
         <Combobox.Input aria-label="Disabled search" />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Disabled results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>,
@@ -933,7 +935,7 @@ describe("Combobox", () => {
           <Combobox.Input />
           <Combobox.Popover>
             <Combobox.Listbox ariaLabel="Field results">
-              <Combobox.Option value="alpha">Alpha</Combobox.Option>
+              <Option value="alpha">Alpha</Option>
             </Combobox.Listbox>
           </Combobox.Popover>
         </Combobox>
@@ -959,7 +961,7 @@ describe("Combobox", () => {
           <Combobox.Input />
           <Combobox.Popover>
             <Combobox.Listbox ariaLabel="Disabled field results">
-              <Combobox.Option value="alpha">Alpha</Combobox.Option>
+              <Option value="alpha">Alpha</Option>
             </Combobox.Listbox>
           </Combobox.Popover>
         </Combobox>
@@ -976,7 +978,7 @@ describe("Combobox", () => {
         <Combobox.Input aria-label="Position search" />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Position results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
         <Combobox.Status className="custom-status">Visible status sibling</Combobox.Status>
@@ -1033,8 +1035,8 @@ describe("Combobox", () => {
         <Combobox.Input aria-label="Search" />
         <Combobox.Popover matchAnchorWidth={false}>
           <Combobox.Listbox ariaLabel="Results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
-            <Combobox.Option value="beta">Beta</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
+            <Option value="beta">Beta</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>,
@@ -1054,8 +1056,8 @@ describe("Combobox", () => {
         <Combobox.Input aria-label="Search" />
         <Combobox.Popover>
           <Combobox.Listbox ariaLabel="Results">
-            <Combobox.Option value="alpha">Alpha</Combobox.Option>
-            <Combobox.Option value="beta">Beta</Combobox.Option>
+            <Option value="alpha">Alpha</Option>
+            <Option value="beta">Beta</Option>
           </Combobox.Listbox>
         </Combobox.Popover>
       </Combobox>,

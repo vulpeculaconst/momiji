@@ -1,7 +1,6 @@
 import "./Combobox.css";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
-  createContext,
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ChangeEvent as ReactChangeEvent,
@@ -10,26 +9,28 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type Ref,
-  type RefObject,
   useCallback,
-  useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { FieldInputFrame, useOptionalFormField } from "../FormField/FormField";
 import type { IconName } from "../Icon/Icon";
+import { useAnchorPopover } from "../Popover/useAnchorPopover";
 import {
-  type PopoverAlign,
-  type PopoverPlacement,
-  useAnchorPopover,
-} from "../Popover/useAnchorPopover";
+  type ComboboxActiveSource,
+  type ComboboxAlign,
+  ComboboxContext,
+  type ComboboxContextValue,
+  type ComboboxOptionRecord,
+  type ComboboxPlacement,
+  sanitizeComboboxId,
+  useComboboxContext,
+} from "./context";
 
-export type ComboboxAlign = PopoverAlign;
-export type ComboboxPlacement = PopoverPlacement;
+export type { ComboboxAlign, ComboboxPlacement } from "./context";
 
 export interface ComboboxProps {
   inputValue?: string;
@@ -76,83 +77,11 @@ export interface ComboboxGroupProps extends Omit<HTMLAttributes<HTMLDivElement>,
   label?: ReactNode;
 }
 
-/**
- * Non-focusable listbox option row. `value` must be unique within the enclosing Combobox,
- * and any explicit `id` must also be unique. Duplicate values or ids throw a descriptive error
- * during registration/update rather than silently corrupting navigation or selection.
- */
-export interface ComboboxOptionProps
-  extends Omit<HTMLAttributes<HTMLDivElement>, "role" | "onSelect" | "aria-disabled"> {
-  ref?: Ref<HTMLDivElement>;
-  value: string;
-  disabled?: boolean;
-  closeOnSelect?: boolean;
-  onSelect?: (value: string) => void;
-}
-
 export interface ComboboxStatusProps extends Omit<HTMLAttributes<HTMLDivElement>, "role"> {
   children?: ReactNode;
 }
 
 export type ComboboxEmptyProps = HTMLAttributes<HTMLDivElement>;
-
-type ActiveSource = "keyboard" | "pointer" | "auto";
-
-interface ComboboxOptionRecord {
-  id: string;
-  element: HTMLElement;
-  value: string;
-  disabled: boolean;
-  closeOnSelect?: boolean;
-  onSelect?: (value: string) => void;
-}
-
-interface ComboboxContextValue {
-  baseId: string;
-  inputId: string;
-  listboxId: string;
-  panelId: string;
-  inputRef: RefObject<HTMLInputElement | null>;
-  anchorRef: RefObject<HTMLElement | null>;
-  panelRef: RefObject<HTMLElement | null>;
-  inputValue: string;
-  isOpen: boolean;
-  disabled: boolean;
-  align: ComboboxAlign;
-  placement: ComboboxPlacement;
-  options: readonly ComboboxOptionRecord[];
-  enabledOptions: readonly ComboboxOptionRecord[];
-  activeOption: ComboboxOptionRecord | null;
-  activeValue: string | null;
-  closeOnSelect: boolean;
-  getInputValue: () => string;
-  setOpen: (open: boolean) => void;
-  openPopup: (initialActiveValue?: string) => void;
-  closePopup: () => void;
-  clearInput: () => void;
-  setInputValueFromInput: (value: string) => void;
-  setActiveValue: (value: string | null, source?: ActiveSource) => void;
-  setActiveFromPointer: (value: string, event: ReactPointerEvent<HTMLElement>) => void;
-  syncOptions: () => void;
-  registerOption: (id: string, record: ComboboxOptionRecord) => void;
-  unregisterOption: (id: string) => void;
-  updateOption: (id: string, value: string, disabled: boolean) => void;
-  selectOption: (record: ComboboxOptionRecord) => void;
-}
-
-const ComboboxContext = createContext<ComboboxContextValue | null>(null);
-
-function useComboboxContext(componentName: string): ComboboxContextValue {
-  const ctx = useContext(ComboboxContext);
-  if (!ctx) {
-    throw new Error(`${componentName} must be used within Combobox`);
-  }
-  return ctx;
-}
-
-function sanitizeId(rawId: string, fallback: string): string {
-  return rawId.replace(/[^a-zA-Z0-9_-]/g, "") || fallback;
-}
 
 function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
   if (typeof ref === "function") {
@@ -182,7 +111,7 @@ function ComboboxRoot({
   className,
   children,
 }: ComboboxProps) {
-  const baseId = sanitizeId(useId(), "combobox");
+  const baseId = sanitizeComboboxId(useId(), "combobox");
   const inputId = `${baseId}-input`;
   const listboxId = `${baseId}-listbox`;
   const panelId = `${baseId}-popover`;
@@ -300,10 +229,10 @@ function ComboboxRoot({
           continue;
         }
         if (existing.id === id) {
-          throw new Error(`Combobox.Option id "${id}" must be unique within a Combobox.`);
+          throw new Error(`Option id "${id}" must be unique within a Combobox.`);
         }
         if (existing.value === value) {
-          throw new Error(`Combobox.Option value "${value}" must be unique within a Combobox.`);
+          throw new Error(`Option value "${value}" must be unique within a Combobox.`);
         }
       }
     },
@@ -403,7 +332,7 @@ function ComboboxRoot({
   );
 
   const setActiveValue = useCallback(
-    (value: string | null, source: ActiveSource = "auto") => {
+    (value: string | null, source: ComboboxActiveSource = "auto") => {
       if (source === "keyboard" || source === "pointer") {
         modalityRef.current = source;
       }
@@ -841,7 +770,7 @@ function ComboboxGroup({
   "aria-labelledby": ariaLabelledBy,
   ...rest
 }: ComboboxGroupProps) {
-  const labelId = `${sanitizeId(useId(), "group")}-label`;
+  const labelId = `${sanitizeComboboxId(useId(), "group")}-label`;
   const hasLabel = label !== undefined && label !== null && label !== false;
   const resolvedLabelledBy = ariaLabelledBy ?? (hasLabel ? labelId : undefined);
   const resolvedAriaLabel = !resolvedLabelledBy ? ariaLabel : undefined;
@@ -860,120 +789,6 @@ function ComboboxGroup({
           {label}
         </div>
       )}
-      {children}
-    </div>
-  );
-}
-
-function ComboboxOption({
-  value,
-  disabled = false,
-  closeOnSelect,
-  onSelect,
-  id,
-  className,
-  children,
-  ref,
-  onPointerMove,
-  onPointerDown,
-  onClick,
-  ...rest
-}: ComboboxOptionProps) {
-  const ctx = useComboboxContext("Combobox.Option");
-  const {
-    registerOption,
-    unregisterOption,
-    updateOption,
-    syncOptions,
-    setActiveFromPointer,
-    selectOption,
-  } = ctx;
-  const generatedId = useId();
-  const optionId = id ?? `momiji-combobox-option-${sanitizeId(generatedId, "0")}`;
-  const elementRef = useRef<HTMLDivElement | null>(null);
-  const recordRef = useRef<ComboboxOptionRecord | null>(null);
-  const latestRef = useRef({ value, disabled, closeOnSelect, onSelect });
-  latestRef.current = { value, disabled, closeOnSelect, onSelect };
-
-  const setElementRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      elementRef.current = node;
-      assignRef(ref, node);
-    },
-    [ref],
-  );
-
-  useLayoutEffect(() => {
-    const element = elementRef.current;
-    if (!element) {
-      return;
-    }
-    const record: ComboboxOptionRecord = {
-      id: optionId,
-      element,
-      value: latestRef.current.value,
-      disabled: latestRef.current.disabled,
-      closeOnSelect: latestRef.current.closeOnSelect,
-      onSelect: latestRef.current.onSelect,
-    };
-    recordRef.current = record;
-    registerOption(optionId, record);
-    return () => {
-      recordRef.current = null;
-      unregisterOption(optionId);
-    };
-  }, [optionId, registerOption, unregisterOption]);
-
-  useLayoutEffect(() => {
-    const record = recordRef.current;
-    if (!record) {
-      return;
-    }
-    record.closeOnSelect = latestRef.current.closeOnSelect;
-    record.onSelect = latestRef.current.onSelect;
-    syncOptions();
-  });
-
-  useLayoutEffect(() => {
-    updateOption(optionId, value, disabled);
-  }, [optionId, value, disabled, updateOption]);
-
-  const isActive = ctx.activeOption?.id === optionId;
-
-  return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard selection is owned by the combobox input via aria-activedescendant; option rows stay non-focusable
-    <div
-      {...rest}
-      ref={setElementRef}
-      id={optionId}
-      role="option"
-      tabIndex={-1}
-      aria-selected={isActive}
-      aria-disabled={disabled || undefined}
-      data-active={isActive ? "true" : undefined}
-      className={className ? `momiji-combobox-option ${className}` : "momiji-combobox-option"}
-      onPointerDown={(event) => {
-        onPointerDown?.(event);
-        event.preventDefault();
-      }}
-      onPointerMove={(event) => {
-        onPointerMove?.(event);
-        if (event.defaultPrevented || disabled) {
-          return;
-        }
-        setActiveFromPointer(value, event);
-      }}
-      onClick={(event) => {
-        onClick?.(event);
-        if (event.defaultPrevented || disabled) {
-          return;
-        }
-        const record = recordRef.current;
-        if (record) {
-          selectOption(record);
-        }
-      }}
-    >
       {children}
     </div>
   );
@@ -1016,7 +831,6 @@ export const Combobox = Object.assign(ComboboxRoot, {
   Popover: ComboboxPopover,
   Listbox: ComboboxListbox,
   Group: ComboboxGroup,
-  Option: ComboboxOption,
   Status: ComboboxStatus,
   Empty: ComboboxEmpty,
 });

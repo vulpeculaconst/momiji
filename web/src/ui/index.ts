@@ -35,7 +35,6 @@ export {
   type ComboboxGroupProps,
   type ComboboxInputProps,
   type ComboboxListboxProps,
-  type ComboboxOptionProps,
   type ComboboxPlacement,
   type ComboboxPopoverProps,
   type ComboboxProps,
@@ -94,6 +93,7 @@ export {
   type ModalDialogProps,
   type ModalDialogSize,
 } from "./ModalDialog/ModalDialog";
+export { Option, type OptionProps } from "./Option/Option";
 export {
   PageHeader,
   type PageHeaderBackLink,

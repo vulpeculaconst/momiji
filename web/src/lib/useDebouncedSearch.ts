@@ -28,10 +28,14 @@ export function useDebouncedSearch(
   const scheduleCommit = useCallback(
     (rawValue: string) => {
       cancelPending();
+      const trimmed = rawValue.trim();
+      if (trimmed.length === 0) {
+        onCommitRef.current(undefined);
+        return;
+      }
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        const trimmed = rawValue.trim();
-        onCommitRef.current(trimmed.length > 0 ? trimmed : undefined);
+        onCommitRef.current(trimmed);
       }, delayMs);
     },
     [cancelPending, delayMs],
