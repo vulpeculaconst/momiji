@@ -1,11 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createRef, type ReactElement, useState } from "react";
+import { createRef, type ReactElement, useCallback, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SegmentedControl } from "../SegmentedControl/SegmentedControl";
-import { FormField, useFormField } from "./FormField";
+import { FieldInputFrame, FormField, useFormField } from "./FormField";
 
 async function renderWithI18n(ui: ReactElement) {
   const i18n = await createI18nInstance({
@@ -16,6 +16,30 @@ async function renderWithI18n(ui: ReactElement) {
     i18n,
     ...render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>),
   };
+}
+
+function FrameRefSwitchHarness() {
+  const [affix, setAffix] = useState(false);
+  const [frameTag, setFrameTag] = useState("none");
+  const handleFrameRef = useCallback((node: HTMLElement | null) => {
+    setFrameTag(node?.tagName ?? "none");
+  }, []);
+
+  return (
+    <div>
+      <button type="button" onClick={() => setAffix((current) => !current)}>
+        Toggle frame affix
+      </button>
+      <FieldInputFrame
+        aria-label="Frame target"
+        frameRef={handleFrameRef}
+        startIcon={affix ? "search" : undefined}
+        onClear={affix ? () => {} : undefined}
+        clearLabel="Clear frame target"
+      />
+      <span data-testid="frame-tag">{frameTag}</span>
+    </div>
+  );
 }
 
 function CustomContextControl() {
@@ -377,5 +401,19 @@ describe("FormField", () => {
     expect(fieldsetGroup).toBeDisabled();
     expect(fieldsetGroup).toHaveAttribute("data-disabled", "true");
     expect(screen.getByRole("button", { name: "Invite" })).toBeDisabled();
+  });
+
+  it("switches FieldInputFrame frameRef between input and affix wrapper when affixes toggle", async () => {
+    const { container } = await renderWithI18n(<FrameRefSwitchHarness />);
+    expect(screen.getByTestId("frame-tag")).toHaveTextContent("INPUT");
+    expect(container.querySelector(".field-clear-wrap")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle frame affix" }));
+    expect(container.querySelector(".field-clear-wrap")).not.toBeNull();
+    expect(screen.getByTestId("frame-tag")).toHaveTextContent("DIV");
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle frame affix" }));
+    expect(container.querySelector(".field-clear-wrap")).toBeNull();
+    expect(screen.getByTestId("frame-tag")).toHaveTextContent("INPUT");
   });
 });

@@ -54,6 +54,16 @@ export interface FormFieldInputProps extends InputHTMLAttributes<HTMLInputElemen
   showClear?: boolean;
 }
 
+export interface FieldInputFrameProps extends InputHTMLAttributes<HTMLInputElement> {
+  ref?: Ref<HTMLInputElement>;
+  frameRef?: Ref<HTMLElement>;
+  startIcon?: IconName;
+  endIcon?: IconName;
+  onClear?: () => void;
+  clearLabel?: string;
+  showClear?: boolean;
+}
+
 export interface FormFieldTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   ref?: Ref<HTMLTextAreaElement>;
   onClear?: () => void;
@@ -147,6 +157,9 @@ function ClearFieldButton({
       aria-label={label}
       title={label}
       disabled={disabled}
+      onPointerDown={(event) => {
+        event.preventDefault();
+      }}
       onClick={onClick}
     >
       <Icon name="close" className="icon-sm" />
@@ -167,6 +180,112 @@ function FormFieldLabel({ id, htmlFor, className, ...props }: FormFieldLabelProp
   );
 }
 
+function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
+  if (typeof ref === "function") {
+    ref(node);
+    return;
+  }
+  if (ref) {
+    ref.current = node;
+  }
+}
+
+/**
+ * Shared input + optional affix/clear frame used by `FormField.Input` and `Combobox.Input`
+ * so both controls reuse the same `.field-control` / `.field-clear-*` visual grammar.
+ */
+export function FieldInputFrame({
+  id,
+  className,
+  disabled,
+  ref: externalRef,
+  frameRef,
+  startIcon,
+  endIcon,
+  onClear,
+  clearLabel,
+  showClear,
+  value,
+  ...rest
+}: FieldInputFrameProps) {
+  const { t } = useTranslation("common");
+  const { localRef, refCallback } = useMergedRef(externalRef);
+  const inputNodeRef = useRef<HTMLInputElement | null>(null);
+  const wrapperNodeRef = useRef<HTMLDivElement | null>(null);
+
+  const shouldShowClear = Boolean(
+    onClear && (showClear ?? (typeof value === "string" && value.length > 0)),
+  );
+  const shouldShowEndIcon = Boolean(endIcon && !shouldShowClear);
+  const hasAffixWrapper = Boolean(onClear || startIcon || endIcon);
+  const resolvedClearLabel = clearLabel ?? t("actions.clear", "Clear");
+
+  const setInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      inputNodeRef.current = node;
+      refCallback(node);
+    },
+    [refCallback],
+  );
+
+  const setFrameElementRef = useCallback((node: HTMLDivElement | null) => {
+    wrapperNodeRef.current = node;
+  }, []);
+
+  useLayoutEffect(() => {
+    const frameNode = hasAffixWrapper ? wrapperNodeRef.current : inputNodeRef.current;
+    assignRef(frameRef, frameNode);
+    return () => {
+      assignRef(frameRef, null);
+    };
+  }, [frameRef, hasAffixWrapper]);
+
+  const inputElement = (
+    <input
+      ref={setInputRef}
+      id={id}
+      className={buildControlClassName(
+        className,
+        startIcon ? "field-has-start-icon" : undefined,
+        shouldShowEndIcon ? "field-has-end-icon" : undefined,
+        shouldShowClear ? "field-clear-input" : undefined,
+      )}
+      disabled={disabled}
+      value={value}
+      {...rest}
+    />
+  );
+
+  if (!hasAffixWrapper) {
+    return inputElement;
+  }
+
+  return (
+    <div ref={setFrameElementRef} className="field-clear-wrap">
+      {startIcon && (
+        <Icon name={startIcon} className="icon-sm field-affix-icon field-affix-icon--start" />
+      )}
+      {inputElement}
+      {shouldShowEndIcon && endIcon && (
+        <Icon name={endIcon} className="icon-sm field-affix-icon field-affix-icon--end" />
+      )}
+      {shouldShowClear && (
+        <ClearFieldButton
+          label={resolvedClearLabel}
+          disabled={Boolean(disabled)}
+          onClick={() => {
+            if (disabled) {
+              return;
+            }
+            onClear?.();
+            localRef.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function FormFieldInput({
   id,
   className,
@@ -182,61 +301,23 @@ function FormFieldInput({
   ...rest
 }: FormFieldInputProps) {
   const ctx = useFormField();
-  const { t } = useTranslation("common");
-  const { localRef, refCallback } = useMergedRef(externalRef);
-
   const resolvedDisabled = disabled ?? ctx.disabled;
-  const shouldShowClear = Boolean(
-    onClear && (showClear ?? (typeof rest.value === "string" && rest.value.length > 0)),
-  );
-  const shouldShowEndIcon = Boolean(endIcon && !shouldShowClear);
-  const hasAffixWrapper = Boolean(onClear || startIcon || endIcon);
-  const resolvedClearLabel = clearLabel ?? t("actions.clear", "Clear");
 
-  const inputElement = (
-    <input
-      ref={refCallback}
+  return (
+    <FieldInputFrame
+      ref={externalRef}
       id={id ?? ctx.inputId}
-      className={buildControlClassName(
-        className,
-        startIcon ? "field-has-start-icon" : undefined,
-        shouldShowEndIcon ? "field-has-end-icon" : undefined,
-        shouldShowClear ? "field-clear-input" : undefined,
-      )}
+      className={className}
       disabled={resolvedDisabled}
       aria-invalid={ariaInvalid ?? (ctx.isInvalid || undefined)}
       aria-describedby={ctx.getDescribedBy(ariaDescribedBy)}
+      startIcon={startIcon}
+      endIcon={endIcon}
+      onClear={onClear}
+      clearLabel={clearLabel}
+      showClear={showClear}
       {...rest}
     />
-  );
-
-  if (!hasAffixWrapper) {
-    return inputElement;
-  }
-
-  return (
-    <div className="field-clear-wrap">
-      {startIcon && (
-        <Icon name={startIcon} className="icon-sm field-affix-icon field-affix-icon--start" />
-      )}
-      {inputElement}
-      {shouldShowEndIcon && endIcon && (
-        <Icon name={endIcon} className="icon-sm field-affix-icon field-affix-icon--end" />
-      )}
-      {shouldShowClear && (
-        <ClearFieldButton
-          label={resolvedClearLabel}
-          disabled={resolvedDisabled}
-          onClick={() => {
-            if (resolvedDisabled) {
-              return;
-            }
-            onClear?.();
-            localRef.current?.focus();
-          }}
-        />
-      )}
-    </div>
   );
 }
 

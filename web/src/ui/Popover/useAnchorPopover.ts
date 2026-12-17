@@ -139,7 +139,22 @@ export function useAnchorPopover({
   const lastReportedOpenRef = useRef(isOpen);
   lastReportedOpenRef.current = isOpen;
 
-  const prevControlledOpenRef = useRef(false);
+  const prevOpenForNativeRef = useRef(isOpen);
+  const nativeHiddenByCloseRef = useRef(false);
+
+  const anchorElementRef = useRef<HTMLElement | null | undefined>(undefined);
+  const [anchorVersion, setAnchorVersion] = useState(0);
+  useLayoutEffect(() => {
+    const currentAnchor = anchorRef.current;
+    if (anchorElementRef.current === currentAnchor) {
+      return;
+    }
+    const wasInitialized = anchorElementRef.current !== undefined;
+    anchorElementRef.current = currentAnchor;
+    if (wasInitialized) {
+      setAnchorVersion((version) => version + 1);
+    }
+  });
 
   const notifyOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -157,6 +172,7 @@ export function useAnchorPopover({
   const open = useCallback(() => {
     if (useNativePopover) {
       showNativePopover(panelRef.current as PopoverPanelElement | null);
+      nativeHiddenByCloseRef.current = false;
     }
     notifyOpenChange(true);
   }, [useNativePopover, panelRef, notifyOpenChange]);
@@ -169,7 +185,7 @@ export function useAnchorPopover({
     );
     if (useNativePopover) {
       hideNativePopover(panelRef.current as PopoverPanelElement | null);
-      prevControlledOpenRef.current = false;
+      nativeHiddenByCloseRef.current = true;
     }
     notifyOpenChange(false);
     if (shouldRestoreFocus) {
@@ -187,6 +203,7 @@ export function useAnchorPopover({
 
   // Path A1: Bind CSS Anchor Positioning identifiers via CSSOM without inline style attributes.
   useLayoutEffect(() => {
+    void anchorVersion;
     if (!useNativePopover || !supportsAnchorPositioning) {
       return;
     }
@@ -202,27 +219,41 @@ export function useAnchorPopover({
       anchorEl.style.removeProperty("anchor-name");
       panelEl.style.removeProperty("position-anchor");
     };
-  }, [useNativePopover, supportsAnchorPositioning, sanitizedId, anchorRef, panelRef]);
+  }, [
+    useNativePopover,
+    supportsAnchorPositioning,
+    sanitizedId,
+    anchorRef,
+    panelRef,
+    anchorVersion,
+  ]);
 
-  // Path A: Synchronize optional controlled `open` prop to native popover state.
+  // Synchronize native popover state to the current open value, including transitions
+  // between controlled and uncontrolled modes so manual top-layer popovers never orphan.
   useLayoutEffect(() => {
-    if (!useNativePopover || !isControlled) {
+    if (!useNativePopover) {
       return;
     }
     const panelEl = panelRef.current as PopoverPanelElement | null;
     if (!panelEl) {
       return;
     }
-    if (controlledOpen) {
-      showNativePopover(panelEl);
-    } else if (prevControlledOpenRef.current || isPanelPopoverOpen(panelEl)) {
+    if (isOpen) {
+      if (isControlled) {
+        showNativePopover(panelEl);
+      }
+      nativeHiddenByCloseRef.current = false;
+    } else if (nativeHiddenByCloseRef.current) {
+      nativeHiddenByCloseRef.current = false;
+    } else if (prevOpenForNativeRef.current || isControlled || isPanelPopoverOpen(panelEl)) {
       hideNativePopover(panelEl);
     }
-    prevControlledOpenRef.current = Boolean(controlledOpen);
-  }, [useNativePopover, isControlled, controlledOpen, panelRef]);
+    prevOpenForNativeRef.current = isOpen;
+  }, [useNativePopover, isOpen, isControlled, panelRef]);
 
   // Path A2: Native Top Layer without CSS Anchor Positioning -> viewport-clamped CSSOM coords.
   useLayoutEffect(() => {
+    void anchorVersion;
     if (!useNativePopover || supportsAnchorPositioning) {
       return;
     }
@@ -258,7 +289,10 @@ export function useAnchorPopover({
       }
 
       if (matchTriggerMinWidth) {
-        const minWidth = Math.round(Math.max(anchorRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX));
+        const viewportCap = Math.max(0, window.innerWidth - viewportMarginPx * 2);
+        const minWidth = Math.round(
+          Math.min(Math.max(anchorRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX), viewportCap),
+        );
         currentPanel.style.setProperty("min-width", `${minWidth}px`);
       }
 
@@ -301,9 +335,22 @@ export function useAnchorPopover({
     };
 
     updateCoordinates();
+    const resizeObserverCtor = typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined;
+    let resizeObserver: ResizeObserver | undefined;
+    if (resizeObserverCtor) {
+      resizeObserver = new resizeObserverCtor(() => {
+        updateCoordinates();
+      });
+      resizeObserver.observe(panelEl);
+      const anchorEl = anchorRef.current;
+      if (anchorEl) {
+        resizeObserver.observe(anchorEl);
+      }
+    }
     window.addEventListener("scroll", updateCoordinates, { capture: true, passive: true });
     window.addEventListener("resize", updateCoordinates, { passive: true });
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener("scroll", updateCoordinates, { capture: true });
       window.removeEventListener("resize", updateCoordinates);
       panelEl.style.removeProperty("top");
@@ -324,31 +371,138 @@ export function useAnchorPopover({
     matchTriggerMinWidth,
     anchorRef,
     panelRef,
+    anchorVersion,
   ]);
 
-  // Path B: Check viewport clearance on open when native popover is unavailable.
+  // Path B: Wrapper-relative fallback. Anchor position and width to the actual anchor frame
+  // (not the containing block's full height/width) and re-run on async panel growth.
   useLayoutEffect(() => {
+    void anchorVersion;
     if (useNativePopover) {
       return;
     }
+    const panelEl = panelRef.current;
+    const clearFallbackCoordinates = () => {
+      if (!panelEl) {
+        return;
+      }
+      panelEl.style.removeProperty("inset-block-start");
+      panelEl.style.removeProperty("inset-block-end");
+      panelEl.style.removeProperty("inset-inline-start");
+      panelEl.style.removeProperty("inset-inline-end");
+      panelEl.style.removeProperty("top");
+      panelEl.style.removeProperty("bottom");
+      panelEl.style.removeProperty("left");
+      panelEl.style.removeProperty("right");
+    };
     if (!isOpen) {
+      clearFallbackCoordinates();
       setResolvedPlacement(placement);
       return;
     }
-    const rect = anchorRef.current?.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.bottom === 0)) {
-      setResolvedPlacement(placement);
-      return;
+
+    const updateFallbackLayout = () => {
+      const anchorEl = anchorRef.current;
+      const currentPanel = panelRef.current;
+      const anchorRect = anchorEl?.getBoundingClientRect();
+      if (
+        !anchorEl ||
+        !currentPanel ||
+        !anchorRect ||
+        (anchorRect.width === 0 &&
+          anchorRect.height === 0 &&
+          anchorRect.top === 0 &&
+          anchorRect.bottom === 0)
+      ) {
+        setResolvedPlacement(placement);
+        return;
+      }
+
+      const panelRect = currentPanel.getBoundingClientRect();
+      const panelHeight = panelRect.height || currentPanel.offsetHeight || fallbackPanelHeight;
+      const spaceBelow = window.innerHeight - anchorRect.bottom - viewportMarginPx;
+      const spaceAbove = anchorRect.top - viewportMarginPx;
+      const nextPlacement: PopoverPlacement =
+        placement === "bottom"
+          ? spaceBelow < panelHeight + gapPx && spaceAbove > spaceBelow
+            ? "top"
+            : "bottom"
+          : spaceAbove < panelHeight + gapPx && spaceBelow > spaceAbove
+            ? "bottom"
+            : "top";
+      setResolvedPlacement(nextPlacement);
+
+      const panelWidth =
+        panelRect.width ||
+        currentPanel.offsetWidth ||
+        (matchTriggerMinWidth ? Math.max(anchorRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX) : 192);
+      const rawTop =
+        nextPlacement === "bottom"
+          ? anchorRect.bottom + gapPx
+          : anchorRect.top - panelHeight - gapPx;
+      const maxTop = Math.max(
+        viewportMarginPx,
+        window.innerHeight - panelHeight - viewportMarginPx,
+      );
+      const clampedTop = Math.min(Math.max(viewportMarginPx, rawTop), maxTop);
+      const rawLeft = align === "end" ? anchorRect.right - panelWidth : anchorRect.left;
+      const maxLeft = Math.max(viewportMarginPx, window.innerWidth - panelWidth - viewportMarginPx);
+      const clampedLeft = Math.min(Math.max(viewportMarginPx, rawLeft), maxLeft);
+
+      const containingBlock =
+        currentPanel.offsetParent instanceof HTMLElement
+          ? currentPanel.offsetParent
+          : currentPanel.parentElement;
+      const containerRect = containingBlock?.getBoundingClientRect();
+      const containerLeft = containerRect?.left ?? 0;
+      const containerTop = containerRect?.top ?? 0;
+
+      currentPanel.style.setProperty(
+        "inset-block-start",
+        `${Math.round(clampedTop - containerTop)}px`,
+      );
+      currentPanel.style.setProperty("inset-block-end", "auto");
+      currentPanel.style.setProperty(
+        "inset-inline-start",
+        `${Math.round(clampedLeft - containerLeft)}px`,
+      );
+      currentPanel.style.setProperty("inset-inline-end", "auto");
+    };
+
+    updateFallbackLayout();
+    const resizeObserverCtor = typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined;
+    let resizeObserver: ResizeObserver | undefined;
+    if (resizeObserverCtor) {
+      resizeObserver = new resizeObserverCtor(() => {
+        updateFallbackLayout();
+      });
+      if (panelRef.current) {
+        resizeObserver.observe(panelRef.current);
+      }
+      const anchorEl = anchorRef.current;
+      if (anchorEl) {
+        resizeObserver.observe(anchorEl);
+      }
     }
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const panelHeight = panelRef.current?.getBoundingClientRect().height || fallbackPanelHeight;
-    if (placement === "bottom") {
-      setResolvedPlacement(spaceBelow < panelHeight && spaceAbove > spaceBelow ? "top" : "bottom");
-    } else {
-      setResolvedPlacement(spaceAbove < panelHeight && spaceBelow > spaceAbove ? "bottom" : "top");
-    }
-  }, [useNativePopover, isOpen, placement, fallbackPanelHeight, anchorRef, panelRef]);
+    window.addEventListener("resize", updateFallbackLayout);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", updateFallbackLayout);
+      clearFallbackCoordinates();
+    };
+  }, [
+    useNativePopover,
+    isOpen,
+    placement,
+    align,
+    gapPx,
+    viewportMarginPx,
+    fallbackPanelHeight,
+    matchTriggerMinWidth,
+    anchorRef,
+    panelRef,
+    anchorVersion,
+  ]);
 
   // Escape key handling (both Path B and native popover inside <dialog> so Escape never leaks).
   useEffect(() => {
