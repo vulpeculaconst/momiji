@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.2](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-17)
+
+
+### Features
+
+* **web:** center mobile nav search keycap and align bottom bar safe areas ([07269fe](https://github.com/vulpeculaconst/momiji/commit/07269fed7aa7e892ea1dbc08b6ebc9640fd057bf))
+
 ## [0.1.0-alpha.1](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.0...v0.1.0-alpha.1) (2026-12-16)
 
 
