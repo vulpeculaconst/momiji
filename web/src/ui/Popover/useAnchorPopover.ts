@@ -12,6 +12,7 @@ import {
 
 export type PopoverAlign = "start" | "end";
 export type PopoverPlacement = "bottom" | "top";
+export type PopoverMode = "auto" | "manual";
 
 export interface PopoverCapabilities {
   supportsNativePopover: boolean;
@@ -24,6 +25,7 @@ export interface UseAnchorPopoverOptions {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerRef: RefObject<HTMLElement | null>;
+  anchorRef?: RefObject<HTMLElement | null>;
   panelRef: RefObject<HTMLElement | null>;
   gapPx?: number;
   viewportMarginPx?: number;
@@ -31,6 +33,7 @@ export interface UseAnchorPopoverOptions {
   matchTriggerMinWidth?: boolean;
   closeOnEscape?: boolean;
   closeOnOutsidePointerDown?: boolean;
+  popoverMode?: PopoverMode;
 }
 
 export interface UseAnchorPopoverResult {
@@ -95,10 +98,11 @@ function hideNativePopover(panelEl: PopoverPanelElement | null) {
 }
 
 /**
- * Shared Top-Layer popover & positioning hook for `Popover` and `ThemedSelect`.
- * Enables native `popover="auto"` whenever supported (decoupled from CSS Anchor Positioning)
- * so popovers escape `<dialog>` clipping in all modern browsers, with CSSOM coordinates or
- * wrapper-relative positioning as progressive fallbacks.
+ * Shared Top-Layer popover & positioning hook for `Popover`, `ThemedSelect`, and comboboxes.
+ * Enables native Top Layer (`popover="auto"` or `popover="manual"`) whenever supported
+ * (decoupled from CSS Anchor Positioning) so popovers escape `<dialog>` clipping in all modern
+ * browsers, with CSSOM coordinates or wrapper-relative positioning as progressive fallbacks.
+ * `anchorRef` optionally decouples the positioned anchor from the keyboard/focus trigger ref.
  */
 export function useAnchorPopover({
   align = "start",
@@ -106,6 +110,7 @@ export function useAnchorPopover({
   open: controlledOpen,
   onOpenChange,
   triggerRef,
+  anchorRef: anchorRefProp,
   panelRef,
   gapPx = 8,
   viewportMarginPx = 8,
@@ -113,10 +118,12 @@ export function useAnchorPopover({
   matchTriggerMinWidth = false,
   closeOnEscape = true,
   closeOnOutsidePointerDown = true,
+  popoverMode = "auto",
 }: UseAnchorPopoverOptions): UseAnchorPopoverResult {
   const [{ supportsNativePopover, supportsAnchorPositioning }] =
     useState(detectPopoverCapabilities);
   const useNativePopover = supportsNativePopover;
+  const anchorRef = anchorRefProp ?? triggerRef;
 
   const rawId = useId();
   const sanitizedId = rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "0";
@@ -183,19 +190,19 @@ export function useAnchorPopover({
     if (!useNativePopover || !supportsAnchorPositioning) {
       return;
     }
-    const triggerEl = triggerRef.current;
+    const anchorEl = anchorRef.current;
     const panelEl = panelRef.current;
-    if (!triggerEl || !panelEl) {
+    if (!anchorEl || !panelEl) {
       return;
     }
     const ident = `--popover-${sanitizedId}`;
-    triggerEl.style.setProperty("anchor-name", ident);
+    anchorEl.style.setProperty("anchor-name", ident);
     panelEl.style.setProperty("position-anchor", ident);
     return () => {
-      triggerEl.style.removeProperty("anchor-name");
+      anchorEl.style.removeProperty("anchor-name");
       panelEl.style.removeProperty("position-anchor");
     };
-  }, [useNativePopover, supportsAnchorPositioning, sanitizedId, triggerRef, panelRef]);
+  }, [useNativePopover, supportsAnchorPositioning, sanitizedId, anchorRef, panelRef]);
 
   // Path A: Synchronize optional controlled `open` prop to native popover state.
   useLayoutEffect(() => {
@@ -234,24 +241,24 @@ export function useAnchorPopover({
     }
 
     const updateCoordinates = () => {
-      const triggerEl = triggerRef.current;
+      const anchorEl = anchorRef.current;
       const currentPanel = panelRef.current;
-      if (!triggerEl || !currentPanel) {
+      if (!anchorEl || !currentPanel) {
         return;
       }
-      const triggerRect = triggerEl.getBoundingClientRect();
+      const anchorRect = anchorEl.getBoundingClientRect();
       if (
-        triggerRect.width === 0 &&
-        triggerRect.height === 0 &&
-        triggerRect.top === 0 &&
-        triggerRect.bottom === 0
+        anchorRect.width === 0 &&
+        anchorRect.height === 0 &&
+        anchorRect.top === 0 &&
+        anchorRect.bottom === 0
       ) {
         setResolvedPlacement(placement);
         return;
       }
 
       if (matchTriggerMinWidth) {
-        const minWidth = Math.round(Math.max(triggerRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX));
+        const minWidth = Math.round(Math.max(anchorRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX));
         currentPanel.style.setProperty("min-width", `${minWidth}px`);
       }
 
@@ -259,11 +266,11 @@ export function useAnchorPopover({
       const panelWidth =
         panelRect.width ||
         currentPanel.offsetWidth ||
-        (matchTriggerMinWidth ? Math.max(triggerRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX) : 192);
+        (matchTriggerMinWidth ? Math.max(anchorRect.width, DEFAULT_FALLBACK_MIN_WIDTH_PX) : 192);
       const panelHeight = panelRect.height || currentPanel.offsetHeight || fallbackPanelHeight;
 
-      const spaceBelow = window.innerHeight - triggerRect.bottom - viewportMarginPx;
-      const spaceAbove = triggerRect.top - viewportMarginPx;
+      const spaceBelow = window.innerHeight - anchorRect.bottom - viewportMarginPx;
+      const spaceAbove = anchorRect.top - viewportMarginPx;
       const nextPlacement: PopoverPlacement =
         placement === "bottom"
           ? spaceBelow < panelHeight + gapPx && spaceAbove > spaceBelow
@@ -277,15 +284,15 @@ export function useAnchorPopover({
 
       const rawTop =
         nextPlacement === "bottom"
-          ? triggerRect.bottom + gapPx
-          : triggerRect.top - panelHeight - gapPx;
+          ? anchorRect.bottom + gapPx
+          : anchorRect.top - panelHeight - gapPx;
       const maxTop = Math.max(
         viewportMarginPx,
         window.innerHeight - panelHeight - viewportMarginPx,
       );
       const clampedTop = Math.min(Math.max(viewportMarginPx, rawTop), maxTop);
 
-      const rawLeft = align === "end" ? triggerRect.right - panelWidth : triggerRect.left;
+      const rawLeft = align === "end" ? anchorRect.right - panelWidth : anchorRect.left;
       const maxLeft = Math.max(viewportMarginPx, window.innerWidth - panelWidth - viewportMarginPx);
       const clampedLeft = Math.min(Math.max(viewportMarginPx, rawLeft), maxLeft);
 
@@ -315,7 +322,7 @@ export function useAnchorPopover({
     viewportMarginPx,
     fallbackPanelHeight,
     matchTriggerMinWidth,
-    triggerRef,
+    anchorRef,
     panelRef,
   ]);
 
@@ -328,7 +335,7 @@ export function useAnchorPopover({
       setResolvedPlacement(placement);
       return;
     }
-    const rect = triggerRef.current?.getBoundingClientRect();
+    const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect || (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.bottom === 0)) {
       setResolvedPlacement(placement);
       return;
@@ -341,7 +348,7 @@ export function useAnchorPopover({
     } else {
       setResolvedPlacement(spaceAbove < panelHeight && spaceBelow > spaceAbove ? "bottom" : "top");
     }
-  }, [useNativePopover, isOpen, placement, fallbackPanelHeight, triggerRef, panelRef]);
+  }, [useNativePopover, isOpen, placement, fallbackPanelHeight, anchorRef, panelRef]);
 
   // Escape key handling (both Path B and native popover inside <dialog> so Escape never leaks).
   useEffect(() => {
@@ -373,16 +380,18 @@ export function useAnchorPopover({
     };
   }, [useNativePopover, isOpen, closeOnEscape, close, triggerRef, panelRef]);
 
-  // Path B: Outside pointerdown light dismiss.
+  // Outside pointerdown light dismiss. Native `auto` popovers handle this in the UA;
+  // native `manual` popovers have no light dismiss, so manual mode keeps the JS path.
+  const useJsOutsidePointerDismiss = !useNativePopover || popoverMode === "manual";
   useEffect(() => {
-    if (useNativePopover || !isOpen || !closeOnOutsidePointerDown) {
+    if (!useJsOutsidePointerDismiss || !isOpen || !closeOnOutsidePointerDown) {
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) {
         return;
       }
-      if (triggerRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) {
+      if (anchorRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) {
         return;
       }
       close();
@@ -391,7 +400,7 @@ export function useAnchorPopover({
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [useNativePopover, isOpen, closeOnOutsidePointerDown, close, triggerRef, panelRef]);
+  }, [useJsOutsidePointerDismiss, isOpen, closeOnOutsidePointerDown, close, anchorRef, panelRef]);
 
   const handleToggle = useCallback(
     (event: ReactToggleEvent<HTMLElement>) => {
