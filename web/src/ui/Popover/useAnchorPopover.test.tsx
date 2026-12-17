@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type PopoverMode, useAnchorPopover } from "./useAnchorPopover";
@@ -32,6 +32,7 @@ function HookHarness({
     triggerId,
     panelId,
     open: show,
+    handleToggle,
   } = useAnchorPopover({
     open,
     onOpenChange: (next) => {
@@ -70,6 +71,7 @@ function HookHarness({
         data-resolved-placement={resolvedPlacement}
         data-open={isOpen ? "true" : undefined}
         popover={useNativePopover ? resolvedMode : undefined}
+        onToggle={handleToggle}
       >
         <button type="button">Inside panel</button>
       </div>
@@ -108,6 +110,107 @@ function stubNativePopoverSupport(anchorPositioning: boolean) {
         : false,
     ),
   });
+}
+
+function UncontrolledHarness() {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const { isOpen, useNativePopover, triggerId, panelId, toggle, close, handleToggle } =
+    useAnchorPopover({
+      triggerRef,
+      panelRef,
+      popoverMode: "manual",
+    });
+
+  return (
+    <div>
+      <button
+        type="button"
+        ref={triggerRef}
+        id={triggerId}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={toggle}
+      >
+        Uncontrolled trigger
+      </button>
+      <button type="button" onClick={close}>
+        Close hook
+      </button>
+      <button type="button">Outside</button>
+      <div
+        ref={panelRef}
+        id={panelId}
+        data-testid="uncontrolled-panel"
+        data-open={isOpen ? "true" : undefined}
+        popover={useNativePopover ? "manual" : undefined}
+        onToggle={handleToggle}
+      />
+    </div>
+  );
+}
+
+function ControlledThenUncontrolledHarness() {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [controlled, setControlled] = useState(true);
+  const [open, setOpen] = useState(true);
+  const { isOpen, useNativePopover, triggerId, panelId, handleToggle } = useAnchorPopover({
+    open: controlled ? open : undefined,
+    onOpenChange: setOpen,
+    triggerRef,
+    panelRef,
+    popoverMode: "manual",
+  });
+
+  return (
+    <div>
+      <button type="button" onClick={() => setControlled(false)}>
+        Release control
+      </button>
+      <button
+        type="button"
+        ref={triggerRef}
+        id={triggerId}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+      >
+        Controlled trigger
+      </button>
+      <div
+        ref={panelRef}
+        id={panelId}
+        data-testid="controlled-panel"
+        data-open={isOpen ? "true" : undefined}
+        popover={useNativePopover ? "manual" : undefined}
+        onToggle={handleToggle}
+      />
+    </div>
+  );
+}
+
+function stubResizeObserver() {
+  const callbacks: Array<() => void> = [];
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  class MockResizeObserver {
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = disconnect;
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(() => callback([], this as unknown as ResizeObserver));
+    }
+  }
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  return {
+    observe,
+    disconnect,
+    trigger: () => {
+      for (const callback of callbacks) {
+        callback();
+      }
+    },
+  };
 }
 
 describe("useAnchorPopover", () => {
@@ -299,5 +402,154 @@ describe("useAnchorPopover", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("supports uncontrolled open/toggle/close and outside dismiss", () => {
+    render(<UncontrolledHarness />);
+    const trigger = screen.getByRole("button", { name: "Uncontrolled trigger" });
+    const panel = screen.getByTestId("uncontrolled-panel");
+
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toHaveAttribute("data-open", "true");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Close hook" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes native manual popover on non-IME Escape from the trigger and ignores IME Escape", () => {
+    stubNativePopoverSupport(false);
+    render(<HookHarness initialOpen popoverMode="manual" />);
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    const panel = screen.getByTestId("panel");
+    const hidePopover = vi.fn();
+    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Escape", isComposing: true });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(trigger, { key: "Escape", keyCode: 229 });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("synchronizes controlled open from native toggle events via handleToggle", () => {
+    stubNativePopoverSupport(false);
+    const onOpenChange = vi.fn();
+    render(<HookHarness initialOpen popoverMode="manual" onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    const panel = screen.getByTestId("panel");
+
+    const toggleEvent = new Event("toggle");
+    Object.defineProperty(toggleEvent, "newState", { value: "closed" });
+    fireEvent(panel, toggleEvent);
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hides an orphaned native manual popover when controlled open transitions to uncontrolled", () => {
+    stubNativePopoverSupport(false);
+    render(<ControlledThenUncontrolledHarness />);
+    const trigger = screen.getByRole("button", { name: "Controlled trigger" });
+    const panel = screen.getByTestId("controlled-panel");
+    let popoverOpen = true;
+    vi.spyOn(panel, "matches").mockImplementation((selector) => {
+      return selector === ":popover-open" ? popoverOpen : false;
+    });
+    const hidePopover = vi.fn(() => {
+      popoverOpen = false;
+    });
+    (panel as HTMLDivElement & { hidePopover?: () => void }).hidePopover = hidePopover;
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Release control" }));
+    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("recomputes native fallback coordinates when panel content grows via ResizeObserver", () => {
+    stubNativePopoverSupport(false);
+    const resize = stubResizeObserver();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
+    const { unmount } = render(<HookHarness initialOpen popoverMode="manual" />);
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    const panel = screen.getByTestId("panel");
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+      mockRect({ top: 500, bottom: 544, left: 100, right: 400, width: 300, height: 44 }),
+    );
+    let panelHeight = 120;
+    vi.spyOn(panel, "getBoundingClientRect").mockImplementation(() =>
+      mockRect({ top: 0, left: 0, width: 200, height: panelHeight }),
+    );
+
+    act(() => {
+      resize.trigger();
+    });
+    expect(panel).toHaveAttribute("data-resolved-placement", "bottom");
+    expect(panel.style.getPropertyValue("top")).toBe("552px");
+    expect(resize.observe).toHaveBeenCalledWith(panel);
+    expect(resize.observe).toHaveBeenCalledWith(trigger);
+
+    panelHeight = 400;
+    act(() => {
+      resize.trigger();
+    });
+    expect(panel).toHaveAttribute("data-resolved-placement", "top");
+    expect(panel.style.getPropertyValue("top")).toBe("92px");
+
+    unmount();
+    expect(resize.disconnect).toHaveBeenCalled();
+  });
+
+  it("clamps legacy fallback horizontally and repositions on ResizeObserver growth", () => {
+    const resize = stubResizeObserver();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 600 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 720 });
+    const { unmount } = render(<HookHarness initialOpen />);
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    const panel = screen.getByTestId("panel");
+    const container = panel.parentElement as HTMLElement;
+    vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
+      mockRect({ top: 0, left: 500, width: 100, height: 100 }),
+    );
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+      mockRect({ top: 500, bottom: 540, left: 520, right: 580, width: 60, height: 40 }),
+    );
+    let panelHeight = 120;
+    vi.spyOn(panel, "getBoundingClientRect").mockImplementation(() =>
+      mockRect({ top: 0, left: 0, width: 200, height: panelHeight }),
+    );
+
+    act(() => {
+      resize.trigger();
+    });
+    expect(panel).toHaveAttribute("data-resolved-placement", "bottom");
+    expect(panel.style.getPropertyValue("inset-inline-start")).toBe("-108px");
+    expect(panel.style.getPropertyValue("inset-block-start")).toBe("548px");
+
+    panelHeight = 400;
+    act(() => {
+      resize.trigger();
+    });
+    expect(panel).toHaveAttribute("data-resolved-placement", "top");
+    expect(panel.style.getPropertyValue("inset-block-start")).toBe("92px");
+
+    unmount();
+    expect(resize.disconnect).toHaveBeenCalled();
   });
 });
