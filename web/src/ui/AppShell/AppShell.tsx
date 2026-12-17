@@ -8,7 +8,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
-import { Icon } from "../Icon/Icon";
+import { Icon, type IconName } from "../Icon/Icon";
 import { LocaleSwitcher } from "../LocaleSwitcher/LocaleSwitcher";
 import { Popover } from "../Popover/Popover";
 import { PwaStatus } from "../PwaStatus/PwaStatus";
@@ -53,6 +53,21 @@ export interface AppShellAccount {
   canManageInvites?: boolean;
 }
 
+type MobileNavItem =
+  | {
+      kind: "link";
+      id: string;
+      to: string;
+      icon: IconName;
+      label: string;
+      current: boolean;
+    }
+  | {
+      kind: "search";
+      id: "search";
+      label: string;
+    };
+
 export interface AppShellProps {
   children: ReactNode;
   buildInfo?: BuildInfo;
@@ -95,6 +110,60 @@ export function AppShell({
 
   const accountDisplayName = account?.displayName?.trim() || null;
   const accountLabel = account ? accountDisplayName || account.username : t("nav.account");
+
+  const mobileDestinations: Extract<MobileNavItem, { kind: "link" }>[] = [];
+  if (showLexiconNav) {
+    mobileDestinations.push(
+      { id: "home", kind: "link", to: "/", icon: "home", label: t("nav.home"), current: isHome },
+      {
+        id: "lexicon",
+        kind: "link",
+        to: "/lexicon",
+        icon: "book-open",
+        label: t("nav.lexicon"),
+        current: isLexicon,
+      },
+    );
+    if (showPersonalNav) {
+      mobileDestinations.push(
+        {
+          id: "decks",
+          kind: "link",
+          to: "/decks",
+          icon: "layers",
+          label: t("nav.collections"),
+          current: isCollections,
+        },
+        {
+          id: "bookmarks",
+          kind: "link",
+          to: "/bookmarks",
+          icon: isBookmarks ? "bookmark-hanko-stamped" : "bookmark-hanko",
+          label: t("nav.bookmarks"),
+          current: isBookmarks,
+        },
+      );
+    }
+  }
+  if (!account && showSignInLink) {
+    mobileDestinations.push({
+      id: "sign-in",
+      kind: "link",
+      to: "/login",
+      icon: "user",
+      label: t("nav.sign_in"),
+      current: pathname === "/login",
+    });
+  }
+
+  const mobileNavItems: MobileNavItem[] = [...mobileDestinations];
+  if (onOpenSpotlight) {
+    mobileNavItems.splice(Math.ceil(mobileDestinations.length / 2), 0, {
+      kind: "search",
+      id: "search",
+      label: t("nav.search"),
+    });
+  }
 
   return (
     <>
@@ -276,77 +345,37 @@ export function AppShell({
           )}
         </div>
       </footer>
-      <nav className="mobile-bottom-nav" aria-label={t("nav.mobile_label")}>
-        <ul className="mobile-bottom-list">
-          {showLexiconNav && (
-            <>
-              <li>
-                <Link className="mobile-nav-item" to="/" aria-current={isHome ? "page" : undefined}>
-                  <Icon name="home" className="icon-md" />
-                  <span>{t("nav.home")}</span>
-                </Link>
-              </li>
-              <li>
-                <Link
-                  className="mobile-nav-item"
-                  to="/lexicon"
-                  aria-current={isLexicon ? "page" : undefined}
-                >
-                  <Icon name="book-open" className="icon-md" />
-                  <span>{t("nav.lexicon")}</span>
-                </Link>
-              </li>
-              {showPersonalNav && (
-                <>
-                  <li>
-                    <Link
-                      className="mobile-nav-item"
-                      to="/decks"
-                      aria-current={isCollections ? "page" : undefined}
-                    >
-                      <Icon name="layers" className="icon-md" />
-                      <span>{t("nav.collections")}</span>
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      className="mobile-nav-item"
-                      to="/bookmarks"
-                      aria-current={isBookmarks ? "page" : undefined}
-                    >
-                      <Icon
-                        name={isBookmarks ? "bookmark-hanko-stamped" : "bookmark-hanko"}
-                        className="icon-md"
-                      />
-                      <span>{t("nav.bookmarks")}</span>
-                    </Link>
-                  </li>
-                </>
-              )}
-            </>
-          )}
-          {onOpenSpotlight && (
-            <li>
-              <button type="button" className="mobile-nav-item" onClick={onOpenSpotlight}>
-                <Icon name="search" className="icon-md" />
-                <span>{t("nav.search")}</span>
-              </button>
-            </li>
-          )}
-          {!account && showSignInLink && (
-            <li>
-              <Link
-                className="mobile-nav-item"
-                to="/login"
-                aria-current={pathname === "/login" ? "page" : undefined}
-              >
-                <Icon name="user" className="icon-md" />
-                <span>{t("nav.sign_in")}</span>
-              </Link>
-            </li>
-          )}
-        </ul>
-      </nav>
+      {mobileNavItems.length > 0 && (
+        <nav className="mobile-bottom-nav" aria-label={t("nav.mobile_label")}>
+          <ul className="mobile-bottom-list">
+            {mobileNavItems.map((item) =>
+              item.kind === "search" ? (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="mobile-nav-item mobile-nav-search"
+                    onClick={onOpenSpotlight}
+                  >
+                    <Icon name="search" className="icon-md" />
+                    <span className="mobile-nav-label">{item.label}</span>
+                  </button>
+                </li>
+              ) : (
+                <li key={item.id}>
+                  <Link
+                    className="mobile-nav-item"
+                    to={item.to}
+                    aria-current={item.current ? "page" : undefined}
+                  >
+                    <Icon name={item.icon} className="icon-md" />
+                    <span className="mobile-nav-label">{item.label}</span>
+                  </Link>
+                </li>
+              ),
+            )}
+          </ul>
+        </nav>
+      )}
     </>
   );
 }

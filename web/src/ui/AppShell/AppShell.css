@@ -97,10 +97,11 @@
       inset-block-end: 0;
       inset-inline: 0;
       z-index: 40;
-      background-color: var(--color-surface-elevated);
+      background-color: var(--color-surface);
       border-block-start: 1px solid var(--color-border);
-      padding-block: var(--space-1) max(var(--space-2), env(safe-area-inset-bottom));
-      padding-inline: var(--space-2);
+      padding-block: var(--space-1) max(var(--space-2), env(safe-area-inset-bottom, 0px));
+      padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px))
+        max(var(--space-2), env(safe-area-inset-right, 0px));
     }
 
     .mobile-bottom-list {
@@ -111,23 +112,28 @@
       list-style: none;
       max-inline-size: 32rem;
       margin-inline: auto;
+
+      & > li {
+        min-inline-size: 0;
+      }
     }
 
     .mobile-nav-item {
+      position: relative;
       inline-size: 100%;
       min-block-size: 3rem;
-      min-inline-size: 2.75rem;
+      min-inline-size: min(100%, 2.75rem);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 2px;
-      padding-inline: var(--space-1);
+      padding-block: 0.25rem 0.375rem;
+      padding-inline: 2px;
       border: 0;
       border-radius: var(--radius-squircle-sm);
       background: transparent;
       color: var(--color-text-secondary);
-      font-size: 0.6875rem;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
@@ -135,14 +141,81 @@
         background-color var(--duration-fast) var(--ease-out),
         color var(--duration-fast) var(--ease-out);
 
-      &:hover {
-        background-color: var(--color-wash-hover);
-        color: var(--color-text);
+      &:focus-visible {
+        z-index: 2;
       }
 
       &[aria-current="page"] {
         color: var(--color-accent);
         background-color: var(--color-accent-subtle);
+
+        &::after {
+          content: "";
+          position: absolute;
+          inset-block-end: 3px;
+          inset-inline-start: 50%;
+          translate: -50% 0;
+          inline-size: 1.25rem;
+          block-size: 2.5px;
+          border-radius: var(--radius-full);
+          background-color: var(--color-accent-fill);
+          pointer-events: none;
+        }
+      }
+    }
+
+    @media (hover: hover) {
+      .mobile-nav-item:not([aria-current="page"], .mobile-nav-search):hover {
+        background-color: var(--color-wash-hover);
+        color: var(--color-text);
+      }
+    }
+
+    .mobile-nav-label {
+      font-size: clamp(0.625rem, 2.6vi, 0.6875rem);
+      line-height: 1.15;
+      max-inline-size: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mobile-nav-search {
+      background-color: var(--color-surface-elevated);
+      color: var(--color-text);
+      border-style: solid;
+      border-color: var(--color-border-strong);
+      border-width: var(--border-carved);
+      border-radius: var(--radius-squircle-sm);
+      box-shadow: 0 2px 0 var(--detent-neutral);
+      transition:
+        transform 110ms var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+
+      & .icon {
+        color: var(--color-accent);
+      }
+
+      &:active {
+        transform: scale(0.98) translateY(1px);
+        box-shadow: none;
+      }
+    }
+
+    @media (hover: hover) {
+      .mobile-nav-search:hover {
+        background-color: var(--color-surface-hover);
+        border-color: var(--color-text);
+        color: var(--color-text);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .mobile-nav-search:active {
+        transform: none;
       }
     }
   }
@@ -278,6 +351,35 @@
   @media (forced-colors: active) {
     .spotlight-trigger {
       border-color: ButtonText;
+    }
+
+    .mobile-nav-item[aria-current="page"] {
+      forced-color-adjust: none;
+      --icon-accent: HighlightText;
+      --hanko-cutout: Highlight;
+      background-color: Highlight;
+      color: HighlightText;
+
+      &::after {
+        background-color: HighlightText;
+      }
+    }
+
+    .mobile-nav-search {
+      background-color: ButtonFace;
+      color: ButtonText;
+      border-color: ButtonText;
+      box-shadow: none;
+
+      & .icon {
+        color: ButtonText;
+      }
+    }
+
+    .mobile-nav-search:hover {
+      background-color: ButtonFace;
+      color: ButtonText;
+      border-color: Highlight;
     }
 
     .account-popover-head::after {

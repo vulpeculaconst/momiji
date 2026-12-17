@@ -10,13 +10,26 @@
     position: fixed;
     inset-block-start: auto;
     inset-inline-start: auto;
-    inset-block-end: calc(var(--space-4) + var(--toast-offset, 0px));
-    inset-inline-end: var(--space-4);
+    inset-block-end: calc(
+      var(--space-4) +
+      env(safe-area-inset-bottom, 0px) +
+      var(--toast-offset, 0px)
+    );
+    inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px));
     margin: 0;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    inline-size: min(22rem, calc(100vi - 2 * var(--space-4)));
+    inline-size: min(
+      22rem,
+      calc(
+        100vi -
+        2 *
+        var(--space-4) -
+        env(safe-area-inset-left, 0px) -
+        env(safe-area-inset-right, 0px)
+      )
+    );
     padding-block: var(--space-2);
     padding-inline: var(--space-4) var(--space-2);
     border-style: solid;
@@ -71,11 +84,15 @@
     }
   }
 
-  @media (max-width: 54rem) {
+  @media (max-width: 66rem) {
     .toast[popover] {
-      inset-block-start: calc(var(--space-4) + var(--toast-offset, 0px));
+      inset-block-start: calc(
+        var(--space-4) +
+        env(safe-area-inset-top, 0px) +
+        var(--toast-offset, 0px)
+      );
       inset-block-end: auto;
-      inset-inline-end: var(--space-4);
+      inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px));
       inset-inline-start: auto;
 
       @media (prefers-reduced-motion: no-preference) {

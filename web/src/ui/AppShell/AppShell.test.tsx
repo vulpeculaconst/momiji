@@ -95,8 +95,16 @@ describe("AppShell", () => {
     fireEvent.click(within(popover).getByRole("button", { name: "Sign out" }));
     expect(onLogout).toHaveBeenCalledTimes(1);
 
-    // Mobile bottom nav has 5 destinations with icons.
+    // Mobile bottom nav has 5 destinations with Search centered in DOM order.
     const mobileNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    const mobileListItems = within(mobileNav).getAllByRole("listitem");
+    expect(mobileListItems.map((el) => el.textContent)).toEqual([
+      "Home",
+      "Lexicon",
+      "Search",
+      "Decks",
+      "Bookmarks",
+    ]);
     const mobileItems = within(mobileNav).getAllByRole("link");
     expect(mobileItems.map((el) => el.textContent)).toEqual([
       "Home",
@@ -110,6 +118,7 @@ describe("AppShell", () => {
     );
     const mobileSearch = within(mobileNav).getByRole("button", { name: "Search" });
     expect(mobileSearch).toBeInTheDocument();
+    expect(mobileSearch).toHaveClass("mobile-nav-search");
     expect(mobileNav.querySelectorAll("svg")).toHaveLength(5);
 
     fireEvent.click(mobileSearch);
@@ -280,5 +289,134 @@ describe("AppShell", () => {
     const deButton = within(popover).getByRole("button", { name: "DE (Deutsch)" });
     fireEvent.click(deButton);
     expect(deButton).toHaveAttribute("aria-current", "true");
+  });
+
+  it("centers Search in 3-item mobile nav", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppShell showLexiconNav onOpenSpotlight={vi.fn()} showSignInLink={false}>
+            <p>Public without sign-in link</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const threeItemNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(
+      within(threeItemNav)
+        .getAllByRole("listitem")
+        .map((el) => el.textContent),
+    ).toEqual(["Home", "Search", "Lexicon"]);
+  });
+
+  it("orders 4-item signed-out mobile nav cleanly", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/lexicon"]}>
+          <AppShell showLexiconNav onOpenSpotlight={vi.fn()} showSignInLink>
+            <p>Public with sign-in link</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const fourItemNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(
+      within(fourItemNav)
+        .getAllByRole("listitem")
+        .map((el) => el.textContent),
+    ).toEqual(["Home", "Lexicon", "Search", "Sign in"]);
+  });
+
+  it("renders sign-in-only mobile nav when only sign-in link is available", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/login"]}>
+          <AppShell showLexiconNav={false} showSignInLink>
+            <p>Private login body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const signInOnlyNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(
+      within(signInOnlyNav)
+        .getAllByRole("listitem")
+        .map((el) => el.textContent),
+    ).toEqual(["Sign in"]);
+    expect(within(signInOnlyNav).getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("renders search-only mobile nav when only spotlight is available", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppShell showLexiconNav={false} onOpenSpotlight={vi.fn()} showSignInLink={false}>
+            <p>Search only body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const searchOnlyNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(
+      within(searchOnlyNav)
+        .getAllByRole("listitem")
+        .map((el) => el.textContent),
+    ).toEqual(["Search"]);
+  });
+
+  it("marks Bookmarks active in primary and mobile nav on /bookmarks", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/bookmarks"]}>
+          <AppShell account={{ username: "hana" }} onOpenSpotlight={vi.fn()}>
+            <p>Bookmarks body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
+    const mobileNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(within(primaryNav).getByRole("link", { name: "Bookmarks" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(mobileNav).getByRole("link", { name: "Bookmarks" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("omits mobile bottom navigation when no mobile nav items exist", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/setup"]}>
+          <AppShell showLexiconNav={false} showSignInLink={false}>
+            <p>Setup body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
   });
 });

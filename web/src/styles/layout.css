@@ -1,12 +1,21 @@
 @layer layout {
   .container {
-    inline-size: min(100% - 2 * var(--space-4), var(--measure-container));
+    inline-size: min(
+      100% -
+      2 *
+      var(--space-4) -
+      env(safe-area-inset-left, 0px) -
+      env(safe-area-inset-right, 0px),
+      var(--measure-container)
+    );
     margin-inline: auto;
   }
 
   .site-header {
     border-block-end: 1px solid var(--color-border);
     background-color: var(--color-bg);
+    padding-block-start: env(safe-area-inset-top, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 
   .site-header-inner {
@@ -69,6 +78,7 @@
   .site-main {
     flex: 1 0 auto;
     padding-block: var(--space-8) var(--space-12);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
@@ -94,6 +104,7 @@
   .site-footer {
     border-block-start: 1px solid var(--color-border);
     padding-block: var(--space-5);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
@@ -125,11 +136,15 @@
     }
 
     .site-main {
-      padding-block: var(--space-6) 6.5rem;
+      padding-block: var(--space-6) var(--space-10);
     }
 
-    .site-footer {
-      padding-block-end: 6rem;
+    html:has(.mobile-bottom-nav) {
+      scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    body:has(.mobile-bottom-nav) .site-footer {
+      padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
     }
   }
 
