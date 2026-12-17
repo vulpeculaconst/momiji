@@ -12,27 +12,19 @@ import {
 } from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   Button,
-  Divider,
+  Combobox,
   EntryRow,
   FormField,
   Icon,
   SegmentedControl,
   type SegmentedControlOption,
-  Surface,
   useToast,
 } from "../../ui";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
@@ -44,10 +36,6 @@ type QuickAddScope = "all" | "kanji" | "radical" | "decks";
 
 const EMPTY_ENTRIES: readonly LexiconEntryListItem[] = [];
 const EMPTY_DECKS: readonly CollectionSummaryDTO[] = [];
-
-type ActionableQuickOption =
-  | { type: "entry"; id: string; entry: LexiconEntryListItem; label: string }
-  | { type: "create_deck"; id: string; title: string };
 
 export interface QuickAddBarProps {
   collection: CollectionDetailDTO;
@@ -74,6 +62,7 @@ export function QuickAddBar({
   const queryClient = useQueryClient();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const activationModalityRef = useRef<"keyboard" | "pointer">("keyboard");
 
   const [scope, setScope] = useState<QuickAddScope>("all");
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
@@ -83,7 +72,7 @@ export function QuickAddBar({
   const [skipEarlierItems, setSkipEarlierItems] = useState<boolean>(
     collection.effectiveSettings.defaultSkipEarlierItems,
   );
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [open, setOpen] = useState(false);
   const [pendingEntryIds, setPendingEntryIds] = useState<ReadonlySet<string>>(() => new Set());
   const [pendingDeckIds, setPendingDeckIds] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -99,23 +88,27 @@ export function QuickAddBar({
     debouncedQuery,
     useCallback((nextQ) => {
       setDebouncedQuery(nextQ);
-      setActiveIndex(0);
     }, []),
   );
 
   const trimmedInput = search.inputValue.trim();
+  const hasQuery = trimmedInput.length > 0;
   const activeQuery = (debouncedQuery ?? "").trim();
-  const showResults = trimmedInput.length > 0 && activeQuery.length > 0;
+  const isStaleQuery = hasQuery && trimmedInput !== activeQuery;
+  const showResults = hasQuery && activeQuery.length > 0 && !isStaleQuery;
   const extractedKanji = useMemo(
     () => (scope === "all" || scope === "kanji" ? extractKanjiCharacters(activeQuery) : []),
     [activeQuery, scope],
   );
   const isMultiKanjiQuery = extractedKanji.length >= 2;
   const canNestChild = collection.depth < COLLECTION_LIMITS.maxDepth;
+  const decksScope = scope === "all" || scope === "decks";
+  const entriesEnabled = showResults && scope !== "decks";
+  const decksEnabled = showResults && canNestChild && decksScope;
 
   const entriesQuery = useQuery({
     queryKey: ["collections", "quickAdd", "entries", locale, scope, activeQuery],
-    enabled: showResults && scope !== "decks",
+    enabled: entriesEnabled,
     queryFn: async ({ signal }) => {
       if (isMultiKanjiQuery) {
         const chars = extractedKanji.slice(0, 20);
@@ -161,19 +154,19 @@ export function QuickAddBar({
     },
   });
 
-  const entryResults = entriesQuery.data ?? EMPTY_ENTRIES;
+  const entryResults = entriesEnabled ? (entriesQuery.data ?? EMPTY_ENTRIES) : EMPTY_ENTRIES;
   const resultEntryIds = useMemo(() => entryResults.map((e) => e.id), [entryResults]);
 
   const presenceQuery = useQuery({
     queryKey: collectionKeys.presence(collection.id, resultEntryIds),
-    enabled: showResults && resultEntryIds.length > 0,
+    enabled: entriesEnabled && resultEntryIds.length > 0,
     queryFn: ({ signal }) =>
       apiClient.collections.checkPresence(collection.id, { entryIds: resultEntryIds }, { signal }),
   });
 
   const decksQuery = useQuery({
     queryKey: ["collections", "quickAdd", "decks", collection.id, activeQuery],
-    enabled: showResults && canNestChild && (scope === "all" || scope === "decks"),
+    enabled: decksEnabled,
     queryFn: async ({ signal }) => {
       const res = await apiClient.collections.list(
         { q: activeQuery, excludeSubtreeOf: collection.id, limit: 6 },
@@ -183,14 +176,22 @@ export function QuickAddBar({
     },
   });
 
+  const entriesError = entriesEnabled && entriesQuery.isError ? entriesQuery.error : null;
+  const decksError = decksEnabled && decksQuery.isError ? decksQuery.error : null;
+  const searchError = entriesError ?? decksError;
+  const searchHasError = entriesError !== null || decksError !== null;
+
   const childIdSet = useMemo(
     () => new Set(collection.children.map((c) => c.id)),
     [collection.children],
   );
 
   const deckResults = useMemo(
-    () => (decksQuery.data ?? EMPTY_DECKS).filter((d) => !childIdSet.has(d.id)),
-    [childIdSet, decksQuery.data],
+    () =>
+      decksEnabled
+        ? (decksQuery.data ?? EMPTY_DECKS).filter((d) => !childIdSet.has(d.id))
+        : EMPTY_DECKS,
+    [childIdSet, decksEnabled, decksQuery.data],
   );
 
   const presentIdsSet = useMemo(() => {
@@ -241,6 +242,7 @@ export function QuickAddBar({
       });
     },
     onSuccess: async (result, vars) => {
+      setOpen(false);
       const summary = formatAddItemsOutcome(result);
       const feedback = formatAddItemsToast(summary, vars.label, t);
       toast.show(feedback.message, feedback.variant);
@@ -253,7 +255,6 @@ export function QuickAddBar({
         }),
       ]);
       if (vars.fromKeyboard) {
-        inputRef.current?.focus();
         inputRef.current?.select();
       }
     },
@@ -280,6 +281,7 @@ export function QuickAddBar({
       });
     },
     onSuccess: async (_updated, vars) => {
+      setOpen(false);
       toast.show(
         vars.mode === "move"
           ? t("collections:decks_tree.attach_moved_toast", { title: vars.title })
@@ -299,6 +301,7 @@ export function QuickAddBar({
       apiClient.collections.createChild(collection.id, { title: title.trim() }),
     onSuccess: async (created) => {
       search.clear();
+      setOpen(false);
       toast.show(
         t("collections:decks_tree.created_child_toast", { title: created.title }),
         "success",
@@ -313,78 +316,16 @@ export function QuickAddBar({
     () => entryResults.filter((entry) => !presentIdsSet.has(entry.id)),
     [entryResults, presentIdsSet],
   );
-
-  const actionableOptions = useMemo<ActionableQuickOption[]>(() => {
-    const opts: ActionableQuickOption[] = [];
-    for (const entry of entryResults) {
-      if (!presentIdsSet.has(entry.id)) {
-        opts.push({
-          type: "entry",
-          id: entry.id,
-          entry,
-          label: getEntryDisplayLabel(entry),
-        });
-      }
-    }
-    if (canNestChild && (scope === "all" || scope === "decks") && activeQuery.length > 0) {
-      opts.push({ type: "create_deck", id: "__create_deck__", title: activeQuery });
-    }
-    return opts;
-  }, [activeQuery, canNestChild, entryResults, presentIdsSet, scope]);
-
-  const safeActiveIndex =
-    actionableOptions.length > 0
-      ? Math.min(Math.max(activeIndex, 0), actionableOptions.length - 1)
-      : -1;
-  const activeOption = safeActiveIndex >= 0 ? actionableOptions[safeActiveIndex] : undefined;
-
-  const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (isImeComposingEvent(event.nativeEvent)) {
-      return;
-    }
-
-    if (event.key === "Escape") {
-      if (trimmedInput.length > 0) {
-        event.preventDefault();
-        search.clear();
-        setActiveIndex(0);
-      }
-      return;
-    }
-
-    if (event.key === "ArrowDown") {
-      if (actionableOptions.length === 0) {
-        return;
-      }
-      event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % actionableOptions.length);
-      return;
-    }
-
-    if (event.key === "ArrowUp") {
-      if (actionableOptions.length === 0) {
-        return;
-      }
-      event.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + actionableOptions.length) % actionableOptions.length);
-      return;
-    }
-
-    if (event.key === "Enter" && activeOption) {
-      event.preventDefault();
-      if (activeOption.type === "entry") {
-        if (!pendingEntryIds.has(activeOption.entry.id)) {
-          addMutation.mutate({
-            entryIds: [activeOption.entry.id],
-            label: activeOption.label,
-            fromKeyboard: true,
-          });
-        }
-      } else if (!createInlineDeckMutation.isPending) {
-        createInlineDeckMutation.mutate(activeOption.title);
-      }
-    }
-  };
+  const showCreateDeckOption = showResults && canNestChild && decksScope;
+  const hasPendingQuickAddMutation =
+    addMutation.isPending ||
+    attachChildMutation.isPending ||
+    createInlineDeckMutation.isPending ||
+    pendingEntryIds.size > 0 ||
+    pendingDeckIds.size > 0;
+  const markPointerActivation = useCallback(() => {
+    activationModalityRef.current = "pointer";
+  }, []);
 
   const scopeOptions = useMemo<readonly SegmentedControlOption<QuickAddScope>[]>(
     () => [
@@ -397,9 +338,25 @@ export function QuickAddBar({
   );
 
   const isSearching =
-    showResults &&
-    ((scope !== "decks" && entriesQuery.isFetching) ||
-      ((scope === "all" || scope === "decks") && canNestChild && decksQuery.isFetching));
+    hasQuery &&
+    (activeQuery.length === 0 ||
+      isStaleQuery ||
+      (entriesEnabled && entriesQuery.isFetching) ||
+      (decksEnabled && decksQuery.isFetching));
+
+  const resultCount = entryResults.length + deckResults.length;
+  const showEmpty = showResults && !isSearching && !searchHasError && resultCount === 0;
+  let statusText = "";
+  if (hasQuery) {
+    if (isSearching) {
+      statusText = t("collections:quick_add.searching");
+    } else if (!searchHasError && showResults) {
+      statusText =
+        resultCount > 0
+          ? t("collections:quick_add.results", { count: resultCount })
+          : t("collections:quick_add.no_matches");
+    }
+  }
 
   return (
     <div className="collection-quick-add">
@@ -408,26 +365,266 @@ export function QuickAddBar({
           <FormField.Label className="visually-hidden">
             {t("collections:quick_add.search_label")}
           </FormField.Label>
-          <FormField.Input
-            ref={inputRef}
-            type="search"
-            startIcon="search"
-            placeholder={t("collections:quick_add.search_placeholder")}
-            autoComplete="off"
-            value={search.inputValue}
-            onChange={(event) => {
-              search.handleChange(event.target.value);
-              setActiveIndex(0);
-            }}
-            onClear={() => {
-              search.clear();
-              setActiveIndex(0);
-            }}
-            clearLabel={t("common:spotlight.clear_search")}
-            onCompositionStart={search.handleCompositionStart}
-            onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
-            onKeyDown={handleInputKeyDown}
-          />
+          <Combobox
+            inputValue={search.inputValue}
+            onInputValueChange={search.handleChange}
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <Combobox.Input
+              ref={inputRef}
+              startIcon="search"
+              placeholder={t("collections:quick_add.search_placeholder")}
+              onClear={() => search.clear()}
+              clearLabel={t("common:spotlight.clear_search")}
+              onCompositionStart={search.handleCompositionStart}
+              onCompositionEnd={(event) => search.handleCompositionEnd(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (!isImeComposingEvent(event.nativeEvent)) {
+                  activationModalityRef.current = "keyboard";
+                }
+              }}
+            />
+            <Combobox.Popover className="collection-quick-popover">
+              <Combobox.Listbox ariaLabel={t("collections:quick_add.results_label")}>
+                {isSearching && (
+                  <div className="collection-quick-loading" aria-hidden="true">
+                    <span className="collection-quick-spinner" />
+                    <span>{t("collections:quick_add.searching")}</span>
+                  </div>
+                )}
+                {showResults && isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
+                  <Combobox.Option
+                    key="batch-add"
+                    value={`batch:${activeQuery}`}
+                    disabled={addMutation.isPending}
+                    aria-busy={addMutation.isPending || undefined}
+                    className="collection-quick-option"
+                    onPointerDown={markPointerActivation}
+                    onSelect={() => {
+                      if (addMutation.isPending) {
+                        return;
+                      }
+                      const fromKeyboard = activationModalityRef.current === "keyboard";
+                      addMutation.mutate({
+                        entryIds: addableBatchEntries.map((e) => e.id),
+                        label: t("collections:counts.items", {
+                          count: addableBatchEntries.length,
+                        }),
+                        fromKeyboard,
+                      });
+                    }}
+                  >
+                    <EntryRow
+                      density="compact"
+                      align="center"
+                      emblem={
+                        <span className="entry-row-deck-frame">
+                          <Icon name="plus" className="icon-sm" />
+                        </span>
+                      }
+                      title={t("collections:actions.add_n_matches", {
+                        count: addableBatchEntries.length,
+                      })}
+                      subtitle={extractedKanji.join(" · ")}
+                      subtitleLang="ja"
+                      trailingSlot={
+                        addMutation.isPending ? (
+                          <span className="collection-quick-spinner" aria-hidden="true" />
+                        ) : undefined
+                      }
+                    />
+                  </Combobox.Option>
+                )}
+
+                {showResults && entryResults.length > 0 && (
+                  <Combobox.Group
+                    label={t("collections:items.heading")}
+                    className="collection-quick-group"
+                  >
+                    {entryResults.map((entry) => {
+                      const inDeck = presentIdsSet.has(entry.id);
+                      const coveredRef = coveredByEarlier[entry.id];
+                      const isRowPending = pendingEntryIds.has(entry.id);
+                      const displayLabel = getEntryDisplayLabel(entry);
+
+                      const previewCopy =
+                        entry.kind === "kanji" && entry.kanji
+                          ? buildKanjiPreviewCopy(
+                              entry.kanji.meanings,
+                              entry.kanji.readings,
+                              entry.character ?? entry.id,
+                            )
+                          : {
+                              meaningText: entry.radical?.name || entry.radical?.slug || entry.id,
+                              readingsText: entry.radical?.japaneseName ?? "",
+                            };
+
+                      return (
+                        <Combobox.Option
+                          key={entry.id}
+                          value={`entry:${entry.id}`}
+                          disabled={inDeck || isRowPending}
+                          aria-busy={isRowPending || undefined}
+                          className="collection-quick-option"
+                          onPointerDown={markPointerActivation}
+                          onSelect={() => {
+                            if (inDeck || isRowPending) {
+                              return;
+                            }
+                            const fromKeyboard = activationModalityRef.current === "keyboard";
+                            addMutation.mutate({
+                              entryIds: [entry.id],
+                              label: displayLabel,
+                              fromKeyboard,
+                            });
+                          }}
+                        >
+                          <EntryRow
+                            density="compact"
+                            align="center"
+                            emblem={
+                              entry.kind === "kanji" ? (
+                                <span className="entry-row-kanji" lang="ja">
+                                  {entry.character}
+                                </span>
+                              ) : (
+                                <RadicalEmblem
+                                  character={entry.character}
+                                  slug={entry.radical?.slug ?? entry.id}
+                                  charClassName="entry-row-radical-frame"
+                                  slugClassName="radical-slug-emblem"
+                                />
+                              )
+                            }
+                            title={previewCopy.meaningText}
+                            titleBadges={
+                              coveredRef && !inDeck ? (
+                                <span className="badge">
+                                  {t("collections:quick_add.covered_in", {
+                                    title: coveredRef.title,
+                                  })}
+                                </span>
+                              ) : undefined
+                            }
+                            subtitle={previewCopy.readingsText || undefined}
+                            subtitleLang={previewCopy.readingsText ? "ja" : undefined}
+                            trailingSlot={
+                              inDeck ? (
+                                <span className="badge badge-success">
+                                  <Icon name="check" className="icon-sm" />
+                                  <span>{t("collections:actions.added_in_deck")}</span>
+                                </span>
+                              ) : isRowPending ? (
+                                <span className="collection-quick-spinner" aria-hidden="true" />
+                              ) : undefined
+                            }
+                          />
+                        </Combobox.Option>
+                      );
+                    })}
+                  </Combobox.Group>
+                )}
+
+                {decksEnabled && deckResults.length > 0 && (
+                  <Combobox.Group
+                    label={t("collections:quick_add.matching_decks")}
+                    className="collection-quick-group"
+                  >
+                    {deckResults.flatMap((deck) => {
+                      const isOwner = Boolean(currentUserId && deck.owner.id === currentUserId);
+                      const isPending = pendingDeckIds.has(deck.id);
+                      const actions: Array<{ mode: "move" | "clone"; label: string }> = [];
+                      if (isOwner) {
+                        actions.push({ mode: "move", label: t("collections:actions.move_here") });
+                      }
+                      actions.push({ mode: "clone", label: t("collections:actions.clone_here") });
+
+                      return actions.map(({ mode, label }) => (
+                        <Combobox.Option
+                          key={`${deck.id}:${mode}`}
+                          value={`deck-${mode}:${deck.id}`}
+                          disabled={isPending}
+                          aria-busy={isPending || undefined}
+                          className="collection-quick-option"
+                          onPointerDown={markPointerActivation}
+                          onSelect={() => {
+                            if (pendingDeckIds.has(deck.id)) {
+                              return;
+                            }
+                            attachChildMutation.mutate({
+                              sourceCollectionId: deck.id,
+                              mode,
+                              title: deck.title,
+                            });
+                          }}
+                        >
+                          <EntryRow
+                            density="compact"
+                            align="center"
+                            emblem={
+                              <span className="entry-row-deck-frame">
+                                <Icon name="book-wahon" className="icon-sm" />
+                              </span>
+                            }
+                            title={deck.title}
+                            subtitle={deck.description.trim() || undefined}
+                            summary={t("collections:counts.items", { count: deck.itemCount })}
+                            trailingSlot={
+                              <>
+                                {isPending && (
+                                  <span className="collection-quick-spinner" aria-hidden="true" />
+                                )}
+                                <span className="collection-quick-pill">{label}</span>
+                              </>
+                            }
+                          />
+                        </Combobox.Option>
+                      ));
+                    })}
+                  </Combobox.Group>
+                )}
+
+                {showEmpty && (
+                  <Combobox.Empty>{t("collections:quick_add.no_matches")}</Combobox.Empty>
+                )}
+
+                {showCreateDeckOption && !isSearching && (
+                  <Combobox.Option
+                    key="create-deck"
+                    value={`create-deck:${activeQuery}`}
+                    disabled={hasPendingQuickAddMutation}
+                    aria-busy={hasPendingQuickAddMutation || undefined}
+                    className="collection-quick-option"
+                    onPointerDown={markPointerActivation}
+                    onSelect={() => {
+                      if (hasPendingQuickAddMutation) {
+                        return;
+                      }
+                      createInlineDeckMutation.mutate(activeQuery);
+                    }}
+                  >
+                    <EntryRow
+                      density="compact"
+                      align="center"
+                      emblem={
+                        <span className="entry-row-deck-frame">
+                          <Icon name="plus" className="icon-sm" />
+                        </span>
+                      }
+                      title={t("collections:decks_tree.create_inline", { query: activeQuery })}
+                      trailingSlot={
+                        hasPendingQuickAddMutation ? (
+                          <span className="collection-quick-spinner" aria-hidden="true" />
+                        ) : undefined
+                      }
+                    />
+                  </Combobox.Option>
+                )}
+              </Combobox.Listbox>
+            </Combobox.Popover>
+            <Combobox.Status>{statusText}</Combobox.Status>
+          </Combobox>
         </FormField>
 
         <div className="collection-quick-add-controls">
@@ -439,7 +636,10 @@ export function QuickAddBar({
             options={scopeOptions}
             onChange={(nextScope) => {
               setScope(nextScope);
-              setActiveIndex(0);
+              if (search.inputValue.trim().length > 0) {
+                setOpen(true);
+                inputRef.current?.focus();
+              }
             }}
           />
 
@@ -462,213 +662,13 @@ export function QuickAddBar({
         </div>
       </div>
 
+      {searchError !== null && <ApiErrorBanner error={searchError} namespace="collections" />}
       {addMutation.isError && <ApiErrorBanner error={addMutation.error} namespace="collections" />}
       {attachChildMutation.isError && (
         <ApiErrorBanner error={attachChildMutation.error} namespace="collections" />
       )}
       {createInlineDeckMutation.isError && (
         <ApiErrorBanner error={createInlineDeckMutation.error} namespace="collections" />
-      )}
-
-      {showResults && (
-        <Surface
-          variant="well"
-          padding="sm"
-          radius="squircle"
-          className="collection-quick-results"
-          aria-live="polite"
-        >
-          {isSearching && (
-            <p className="field-hint" role="status">
-              {t("collections:quick_add.searching")}
-            </p>
-          )}
-
-          {isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
-            <>
-              <div className="collection-quick-batch-bar">
-                <span className="field-hint">{extractedKanji.join(" · ")}</span>
-                <Button
-                  variant="secondary"
-                  disabled={addMutation.isPending}
-                  onClick={() =>
-                    addMutation.mutate({
-                      entryIds: addableBatchEntries.map((e) => e.id),
-                      label: t("collections:counts.items", { count: addableBatchEntries.length }),
-                      fromKeyboard: true,
-                    })
-                  }
-                >
-                  {t("collections:actions.add_n_matches", { count: addableBatchEntries.length })}
-                </Button>
-              </div>
-              <Divider variant="inset" spacing="none" />
-            </>
-          )}
-
-          {entryResults.length > 0 && (
-            <ul className="collection-quick-result-list">
-              {entryResults.map((entry) => {
-                const inDeck = presentIdsSet.has(entry.id);
-                const coveredRef = coveredByEarlier[entry.id];
-                const isRowPending = pendingEntryIds.has(entry.id);
-                const isActive =
-                  activeOption?.type === "entry" && activeOption.entry.id === entry.id;
-                const displayLabel = getEntryDisplayLabel(entry);
-
-                const previewCopy =
-                  entry.kind === "kanji" && entry.kanji
-                    ? buildKanjiPreviewCopy(
-                        entry.kanji.meanings,
-                        entry.kanji.readings,
-                        entry.character ?? entry.id,
-                      )
-                    : {
-                        meaningText: entry.radical?.name || entry.radical?.slug || entry.id,
-                        readingsText: entry.radical?.japaneseName ?? "",
-                      };
-
-                return (
-                  <li key={entry.id}>
-                    <EntryRow
-                      density="compact"
-                      align="center"
-                      active={isActive}
-                      emblem={
-                        entry.kind === "kanji" ? (
-                          <span className="entry-row-kanji" lang="ja">
-                            {entry.character}
-                          </span>
-                        ) : (
-                          <RadicalEmblem
-                            character={entry.character}
-                            slug={entry.radical?.slug ?? entry.id}
-                            charClassName="entry-row-radical-frame"
-                            slugClassName="radical-slug-emblem"
-                          />
-                        )
-                      }
-                      title={previewCopy.meaningText}
-                      titleBadges={
-                        coveredRef && !inDeck ? (
-                          <span className="badge">
-                            {t("collections:quick_add.covered_in", { title: coveredRef.title })}
-                          </span>
-                        ) : undefined
-                      }
-                      subtitle={previewCopy.readingsText || undefined}
-                      subtitleLang={previewCopy.readingsText ? "ja" : undefined}
-                      trailingSlot={
-                        inDeck ? (
-                          <span className="badge badge-success">
-                            <Icon name="check" className="icon-sm" />
-                            <span>{t("collections:actions.added_in_deck")}</span>
-                          </span>
-                        ) : (
-                          <Button
-                            variant="secondary"
-                            leadingIcon="plus"
-                            disabled={isRowPending}
-                            aria-busy={isRowPending || undefined}
-                            onClick={() =>
-                              addMutation.mutate({
-                                entryIds: [entry.id],
-                                label: displayLabel,
-                              })
-                            }
-                          >
-                            {t("collections:actions.add")}
-                          </Button>
-                        )
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {deckResults.length > 0 && canNestChild && (
-            <ul className="collection-quick-result-list">
-              {deckResults.map((deck) => {
-                const isOwner = Boolean(currentUserId && deck.owner.id === currentUserId);
-                const isPending = pendingDeckIds.has(deck.id);
-                return (
-                  <li key={deck.id}>
-                    <EntryRow
-                      density="compact"
-                      align="center"
-                      emblem={
-                        <span className="entry-row-deck-frame">
-                          <Icon name="book-wahon" className="icon-sm" />
-                        </span>
-                      }
-                      title={deck.title}
-                      subtitle={deck.description.trim() || undefined}
-                      summary={t("collections:counts.items", { count: deck.itemCount })}
-                      trailingSlot={
-                        <div className="collection-inline-actions">
-                          {isOwner && (
-                            <Button
-                              variant="secondary"
-                              disabled={isPending}
-                              onClick={() =>
-                                attachChildMutation.mutate({
-                                  sourceCollectionId: deck.id,
-                                  mode: "move",
-                                  title: deck.title,
-                                })
-                              }
-                            >
-                              {t("collections:actions.move_here")}
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            disabled={isPending}
-                            onClick={() =>
-                              attachChildMutation.mutate({
-                                sourceCollectionId: deck.id,
-                                mode: "clone",
-                                title: deck.title,
-                              })
-                            }
-                          >
-                            {t("collections:actions.clone_here")}
-                          </Button>
-                        </div>
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {canNestChild && (scope === "all" || scope === "decks") && activeQuery.length > 0 && (
-            <EntryRow
-              as="button"
-              density="compact"
-              align="center"
-              active={activeOption?.type === "create_deck"}
-              disabled={createInlineDeckMutation.isPending}
-              emblem={
-                <span className="entry-row-deck-frame">
-                  <Icon name="plus" className="icon-sm" />
-                </span>
-              }
-              title={t("collections:decks_tree.create_inline", { query: activeQuery })}
-              onClick={() => createInlineDeckMutation.mutate(activeQuery)}
-            />
-          )}
-
-          {!isSearching &&
-            entryResults.length === 0 &&
-            deckResults.length === 0 &&
-            !(canNestChild && (scope === "all" || scope === "decks")) && (
-              <p className="field-hint">{t("collections:quick_add.no_matches")}</p>
-            )}
-        </Surface>
       )}
     </div>
   );

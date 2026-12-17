@@ -163,6 +163,10 @@
     "scope_decks": "Decks",
     "components_chip": "Components: {{mode}}",
     "covered_in": "In {{title}}",
+    "matching_decks": "Matching decks",
+    "results_label": "Quick-add results",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results",
     "no_matches": "No matching kanji, radicals, or decks found.",
     "searching": "Searching…"
   },

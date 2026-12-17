@@ -163,6 +163,10 @@
     "scope_decks": "Stapel",
     "components_chip": "Bestandteile: {{mode}}",
     "covered_in": "In {{title}}",
+    "matching_decks": "Passende Stapel",
+    "results_label": "Schnellsuche-Ergebnisse",
+    "results_one": "{{count}} Treffer",
+    "results_other": "{{count}} Treffer",
     "no_matches": "Keine passenden Kanji, Radikale oder Stapel gefunden.",
     "searching": "Wird gesucht…"
   },

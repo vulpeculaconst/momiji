@@ -7,7 +7,7 @@ import {
 } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +22,7 @@ import {
   CollectionViewPage,
   ShareCollectionDialog,
 } from "./index";
+import { QuickAddBar } from "./QuickAddBar";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -267,6 +268,187 @@ async function renderDecksRoutes(initialEntry: string) {
       </QueryClientProvider>
     </I18nextProvider>,
   );
+}
+
+function makeKanjiSearchEntry(id: string, character: string, meaning: string) {
+  return {
+    kind: "kanji",
+    id,
+    character,
+    kanji: {
+      id,
+      character,
+      strokeCount: 4,
+      jlptLevel: 5,
+      resolvedLocale: "en",
+      meanings: [{ text: meaning, isPrimary: true, sortOrder: 0 }],
+      readings: [],
+    },
+  };
+}
+
+function makeRadicalSearchEntry(id: string, character: string, name: string, japaneseName = "") {
+  return {
+    kind: "radical",
+    id,
+    character,
+    radical: { slug: name.toLowerCase(), japaneseName, name, kangxiNumber: 1 },
+  };
+}
+
+async function renderQuickAddBar({
+  existingEntryIds = [],
+  collectionOverrides,
+}: {
+  existingEntryIds?: string[];
+  collectionOverrides?: Partial<CollectionDetailDTO>;
+} = {}) {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const detail = makeDetail({
+    id: "col_quick",
+    title: "Quick Deck",
+    depth: 0,
+    parentId: null,
+    children: [],
+    earlierCollectionCount: 0,
+    ...collectionOverrides,
+  });
+
+  return {
+    detail,
+    ...render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <QuickAddBar
+              collection={detail}
+              currentUserId="usr_1"
+              existingEntryIds={new Set(existingEntryIds)}
+              onOpenNewDeckDialog={() => {}}
+            />
+          </ToastProvider>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    ),
+  };
+}
+
+function stubQuickAddFetch({
+  entriesByQuery = {},
+  presentIds = new Set<string>(),
+  coveredByEarlier = {},
+  decks = [],
+  addDelay,
+  attachDelay,
+  createDelay,
+  entriesDelay,
+  entriesError = false,
+  decksError = false,
+}: {
+  entriesByQuery?: Record<string, unknown[]>;
+  presentIds?: Set<string>;
+  coveredByEarlier?: Record<string, { title: string; depth: number }>;
+  decks?: CollectionSummaryDTO[];
+  addDelay?: () => Promise<void>;
+  attachDelay?: () => Promise<void>;
+  createDelay?: () => Promise<void>;
+  entriesDelay?: () => Promise<void>;
+  entriesError?: boolean;
+  decksError?: boolean;
+}) {
+  const addCalls: Array<Record<string, unknown>> = [];
+  const attachCalls: Array<Record<string, unknown>> = [];
+  const createChildCalls: Array<Record<string, unknown>> = [];
+  const entriesCalls: string[] = [];
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      const readBody = async () => {
+        const rawBody =
+          input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+        return JSON.parse(rawBody) as Record<string, unknown>;
+      };
+
+      if (url.includes("/api/v1/lexicon/entries")) {
+        if (entriesError) {
+          return jsonResponse({ code: "internal_error", message: "Search failed" }, 500);
+        }
+        const parsedUrl = new URL(url, "http://localhost");
+        const q = parsedUrl.searchParams.get("q") ?? "";
+        entriesCalls.push(q);
+        if (entriesDelay) {
+          await entriesDelay();
+        }
+        const kind = parsedUrl.searchParams.get("kind");
+        const allItems = entriesByQuery[q] ?? [];
+        const items = kind
+          ? allItems.filter((item) => (item as { kind?: string }).kind === kind)
+          : allItems;
+        return jsonResponse({ items, total: items.length });
+      }
+      if (url.includes("/api/v1/collections?") && method === "GET") {
+        if (decksError) {
+          return jsonResponse({ code: "internal_error", message: "Search failed" }, 500);
+        }
+        const q = new URL(url, "http://localhost").searchParams.get("q") ?? "";
+        const filtered = q
+          ? decks.filter((deck) => deck.title.toLowerCase().includes(q.toLowerCase()))
+          : decks;
+        return jsonResponse({ items: filtered, total: filtered.length });
+      }
+      if (url.includes("/api/v1/collections/col_quick/items/presence") && method === "POST") {
+        return jsonResponse({ presentIds: [...presentIds], coveredByEarlier });
+      }
+      if (url.includes("/api/v1/collections/col_quick/items") && method === "POST") {
+        const body = await readBody();
+        addCalls.push(body);
+        const entries = (body.entries ?? []) as Array<{ entryId: string }>;
+        if (addDelay) {
+          await addDelay();
+        }
+        for (const entry of entries) {
+          presentIds.add(entry.entryId);
+        }
+        return jsonResponse({
+          added: entries.map((entry) => ({
+            entryId: entry.entryId,
+            kind: "kanji",
+            addedAsComponent: false,
+          })),
+          addedCount: entries.length,
+          skippedAlreadyPresentCount: 0,
+          skippedEarlierCount: 0,
+          skippedAlreadyPresent: [],
+          skippedCoveredByEarlierItems: [],
+        });
+      }
+      if (url.includes("/api/v1/collections/col_quick/children/attach") && method === "POST") {
+        const body = await readBody();
+        attachCalls.push(body);
+        if (attachDelay) {
+          await attachDelay();
+        }
+        return jsonResponse(makeDetail({ id: "col_quick", title: "Quick Deck" }));
+      }
+      if (url.includes("/api/v1/collections/col_quick/children") && method === "POST") {
+        const body = await readBody();
+        createChildCalls.push(body);
+        if (createDelay) {
+          await createDelay();
+        }
+        return jsonResponse(makeDetail({ id: "col_inline", title: String(body.title ?? "") }), 201);
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    }),
+  );
+
+  return { addCalls, attachCalls, createChildCalls, entriesCalls, presentIds };
 }
 
 describe("Decks Feature UI", () => {
@@ -945,25 +1127,33 @@ describe("Decks Feature UI", () => {
     // Components popover defaults to effectiveSettings.defaultIncludeComponents ("Direct")
     expect(screen.getByRole("button", { name: /Components: Direct/ })).toBeInTheDocument();
 
-    // Quick-Add: paste multiple kanji triggers "Add 2 matches" + Enter quick-add selects query text
-    const quickInput = screen.getByRole("searchbox", {
+    // Quick-Add: paste multiple kanji triggers "Add 2 matches" option + Enter selects query text
+    const quickInput = screen.getByRole("combobox", {
       name: "Add kanji, radicals, or decks",
     }) as HTMLInputElement;
+    quickInput.focus();
     const selectSpy = vi.spyOn(quickInput, "select");
     fireEvent.change(quickInput, { target: { value: "水木" } });
 
-    expect(
-      await screen.findByRole("button", { name: "Add 2 matches" }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 2 matches/ },
+      { timeout: 3000 },
+    );
+    await waitFor(() => expect(batchOption).toHaveAttribute("aria-selected", "true"));
 
-    // Keyboard Enter adds highlighted item, fires toast, keeps focus, selects text
+    // Batch add is the first keyboard-reachable option, fires toast, keeps focus, selects text
     fireEvent.keyDown(quickInput, { key: "Enter" });
     await waitFor(() => {
-      expect(addPayloads.length).toBeGreaterThanOrEqual(1);
+      expect(addPayloads).toContainEqual(
+        expect.objectContaining({
+          entries: [{ entryId: "k_mizu" }, { entryId: "k_ki" }],
+        }),
+      );
     });
     expect(selectSpy).toHaveBeenCalled();
     expect(
-      (await screen.findAllByText(/Added 水 \(\+2 components, 1 skipped\)/)).length,
+      (await screen.findAllByText(/Added 2 entries \(\+2 components, 1 skipped\)/)).length,
     ).toBeGreaterThanOrEqual(1);
 
     // Item row shows quiet overlay micro-summary + Customize modal + Move to deck modal
@@ -1399,7 +1589,7 @@ describe("Decks Feature UI", () => {
     expect(filteredRender.container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
   });
 
-  it("covers ReorderControls PUT /children/order & /items/order + aria-live, QuickAddBar Components popover / +Add / batch / exact kanji priority / Decks scope / attach, and Settings tab", async () => {
+  it("covers ReorderControls PUT /children/order & /items/order + aria-live, QuickAddBar Components popover / batch / exact kanji priority / Decks scope / attach, and Settings tab", async () => {
     const childOrderPayloads: string[][] = [];
     const itemOrderPayloads: string[][] = [];
     const addPayloads: Array<Record<string, unknown>> = [];
@@ -1735,11 +1925,13 @@ describe("Decks Feature UI", () => {
     expect(skipCheckbox).not.toBeChecked();
 
     // 3. Single kanji "食" prioritizes kind="kanji" over kind="radical" on Enter, and sends toggled popover settings.
-    const quickInput = screen.getByRole("searchbox", {
+    const quickInput = screen.getByRole("combobox", {
       name: "Add kanji, radicals, or decks",
     });
     fireEvent.change(quickInput, { target: { value: "食" } });
     expect(await screen.findByText("eat", {}, { timeout: 3000 })).toBeInTheDocument();
+    const eatOption = screen.getByText("eat").closest('[role="option"]') as HTMLElement;
+    await waitFor(() => expect(eatOption).toHaveAttribute("aria-selected", "true"));
     fireEvent.keyDown(quickInput, { key: "Enter" });
     await waitFor(() => {
       expect(addPayloads).toHaveLength(1);
@@ -1750,25 +1942,28 @@ describe("Decks Feature UI", () => {
       skipEarlierItems: false,
     });
 
-    // 4. Single row "+ Add" keeps results panel open and transitions row to "In deck".
+    // 4. Selecting a row closes the popup.
     fireEvent.change(quickInput, { target: { value: "火" } });
     expect(await screen.findByText("fire", {}, { timeout: 3000 })).toBeInTheDocument();
-    const resultsBox = container.querySelector(".collection-quick-results") as HTMLElement;
-    const singleAddBtn = within(resultsBox).getByRole("button", { name: "Add" });
-    fireEvent.click(singleAddBtn);
+    expect(container.querySelector(".collection-quick-results")).toBeNull();
+    const resultsBox = container.querySelector(".collection-quick-popover") as HTMLElement;
+    const fireOption = within(resultsBox).getByRole("option", { name: /fire/ });
+    fireEvent.click(fireOption);
+    expect(quickInput).toHaveAttribute("aria-expanded", "false");
     await waitFor(() => {
-      expect(within(resultsBox).getByText("In deck")).toBeInTheDocument();
+      expect(addPayloads).toContainEqual(
+        expect.objectContaining({ entries: [{ entryId: "k_hi" }] }),
+      );
     });
-    expect(resultsBox).toBeInTheDocument();
 
-    // 5. Multi-kanji "水木": clicking "Add 2 matches" sends batch payload containing both IDs.
+    // 5. Multi-kanji "水木": activating "Add 2 matches" sends batch payload containing both IDs.
     fireEvent.change(quickInput, { target: { value: "水木" } });
-    const batchBtn = await screen.findByRole(
-      "button",
-      { name: "Add 2 matches" },
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 2 matches/ },
       { timeout: 3000 },
     );
-    fireEvent.click(batchBtn);
+    fireEvent.click(batchOption);
     await waitFor(() => {
       expect(addPayloads).toContainEqual(
         expect.objectContaining({
@@ -1777,35 +1972,43 @@ describe("Decks Feature UI", () => {
       );
     });
 
-    // 6. Decks scope: Move here, Clone here, and inline deck creation.
+    // 6. Decks scope: Move here, Clone here, and inline deck creation (each closes the popup).
     const scopeGroup = screen.getByRole("group", { name: "Quick-add scope" });
     fireEvent.click(within(scopeGroup).getByRole("button", { name: "Decks" }));
     fireEvent.change(quickInput, { target: { value: "Grammar" } });
-    const createInlineBtn = await screen.findByRole(
-      "button",
-      { name: 'Create deck "Grammar"' },
-      { timeout: 3000 },
-    );
-    expect(await screen.findByText("Grammar Drills", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: /Grammar Drills.*Move here/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    fireEvent.click(screen.getByRole("option", { name: /Move here/ }));
     await waitFor(() => {
       expect(attachPayloads).toContainEqual({
         sourceCollectionId: "col_owned_attach",
         mode: "move",
       });
     });
+    expect(quickInput).toHaveAttribute("aria-expanded", "false");
+    await screen.findByText(/Moved "Grammar Drills" into this deck\./);
+    fireEvent.focus(quickInput);
+    await waitFor(() => expect(quickInput).toHaveAttribute("aria-expanded", "true"));
 
-    const cloneButtons = screen.getAllByRole("button", { name: "Clone here" });
-    fireEvent.click(cloneButtons[1] as HTMLButtonElement);
+    fireEvent.click(screen.getByRole("option", { name: /Grammar Public.*Clone here/ }));
     await waitFor(() => {
       expect(attachPayloads).toContainEqual({
         sourceCollectionId: "col_other_attach",
         mode: "clone",
       });
     });
-
-    fireEvent.click(createInlineBtn);
+    expect(quickInput).toHaveAttribute("aria-expanded", "false");
+    await screen.findByText(/Cloned "Grammar Public" into this deck\./);
+    fireEvent.focus(quickInput);
+    await waitFor(() => expect(quickInput).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Create deck "Grammar"/ })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Create deck "Grammar"/ }));
     await waitFor(() => {
       expect(createChildPayloads).toEqual([{ title: "Grammar" }]);
     });
@@ -1864,5 +2067,600 @@ describe("Decks Feature UI", () => {
       within(rootPanel).queryByRole("checkbox", { name: /Inherit from parent deck/ }),
     ).not.toBeInTheDocument();
     expect(within(rootPanel).getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
+  });
+});
+
+describe("QuickAddBar Combobox integration", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("renders an anchored Combobox popup with hover sync, pointerdown focus retention, outside dismissal, two-stage Escape, badges, and concise status", async () => {
+    stubQuickAddFetch({
+      entriesByQuery: {
+        食: [
+          makeRadicalSearchEntry("rad_shoku", "食", "Food", "しょく"),
+          makeKanjiSearchEntry("k_taberu", "食", "eat"),
+        ],
+        火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
+      },
+      coveredByEarlier: { k_taberu: { title: "Earlier Deck", depth: 0 } },
+    });
+    const { container } = await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const panel = container.querySelector(".collection-quick-popover") as HTMLElement;
+    expect(container.querySelector(".collection-quick-results")).toBeNull();
+    expect(panel).toHaveAttribute("hidden");
+
+    input.focus();
+    fireEvent.change(input, { target: { value: "食" } });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(panel).not.toHaveAttribute("hidden");
+    const listbox = screen.getByRole("listbox", { name: "Quick-add results" });
+    expect(within(listbox).queryAllByRole("button")).toHaveLength(0);
+
+    await waitFor(
+      () => expect(within(listbox).getByRole("option", { name: /Food/ })).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
+    const kanjiOption = within(listbox).getByRole("option", { name: /\beat\b/ });
+    const radicalOption = within(listbox).getByRole("option", { name: /Food/ });
+    expect(within(listbox).getAllByRole("option")[0]).toBe(kanjiOption);
+    await waitFor(() =>
+      expect(within(kanjiOption).getByText("In Earlier Deck")).toBeInTheDocument(),
+    );
+    await waitFor(() => expect(kanjiOption).toHaveAttribute("data-active", "true"));
+    expect(input).toHaveAttribute("aria-activedescendant", kanjiOption.id);
+    expect(kanjiOption).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("2 results"));
+
+    fireEvent(
+      radicalOption,
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 10,
+        clientY: 20,
+      }),
+    );
+    expect(radicalOption).toHaveAttribute("data-active", "true");
+    expect(radicalOption).toHaveAttribute("aria-selected", "true");
+    expect(kanjiOption).not.toHaveAttribute("data-active");
+    expect(input).toHaveAttribute("aria-activedescendant", radicalOption.id);
+
+    expect(fireEvent.pointerDown(radicalOption)).toBe(false);
+
+    fireEvent.change(input, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    expect(fireOption).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 result"));
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "New deck" }));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("火");
+    expect(panel).toHaveAttribute("hidden");
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("火");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveValue("");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes after batch add, exposes batch add first without redundant Add pills, and keeps pending guards when reopened", async () => {
+    let resolveAdd: () => void = () => {};
+    const addGate = new Promise<void>((resolve) => {
+      resolveAdd = resolve;
+    });
+    const { addCalls, createChildCalls, presentIds } = stubQuickAddFetch({
+      entriesByQuery: {
+        水: [makeKanjiSearchEntry("k_mizu", "水", "water")],
+        木: [makeKanjiSearchEntry("k_ki", "木", "tree")],
+        火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
+      },
+      presentIds: new Set(["k_hi"]),
+      addDelay: () => addGate,
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "水木" } });
+
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 2 matches/ },
+      { timeout: 3000 },
+    );
+    const listbox = screen.getByRole("listbox", { name: "Quick-add results" });
+    await waitFor(
+      () => expect(within(listbox).getByRole("option", { name: /water/ })).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
+    const waterOption = within(listbox).getByRole("option", { name: /water/ });
+    expect(within(listbox).getAllByRole("option")[0]).toBe(batchOption);
+    expect(within(waterOption).queryByText("Add")).not.toBeInTheDocument();
+    expect(waterOption.querySelector(".collection-quick-pill")).toBeNull();
+    await waitFor(() => expect(batchOption).toHaveAttribute("aria-selected", "true"));
+    expect(input).toHaveAttribute("aria-activedescendant", batchOption.id);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("2 results"));
+
+    expect(fireEvent.pointerDown(batchOption)).toBe(false);
+    fireEvent.click(batchOption);
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(batchOption).toHaveAttribute("aria-disabled", "true"));
+    expect(batchOption).toHaveAttribute("aria-busy", "true");
+    expect(batchOption.querySelector(".collection-quick-spinner")).not.toBeNull();
+    const pendingWaterOption = within(listbox).getByRole("option", { name: /water/ });
+    expect(pendingWaterOption).toHaveAttribute("aria-disabled", "true");
+    expect(pendingWaterOption.querySelector(".collection-quick-spinner")).not.toBeNull();
+    const pendingCreateOption = within(listbox).getByRole("option", {
+      name: /Create deck "水木"/,
+    });
+    await waitFor(() => expect(pendingCreateOption).toHaveAttribute("aria-disabled", "true"));
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    expect(pendingCreateOption).not.toHaveAttribute("data-active");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(addCalls).toHaveLength(1);
+    expect(createChildCalls).toHaveLength(0);
+    expect(fireEvent.pointerDown(batchOption)).toBe(false);
+    fireEvent.click(batchOption);
+    expect(addCalls).toHaveLength(1);
+
+    await act(async () => {
+      resolveAdd();
+    });
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "false"));
+    expect(presentIds.has("k_mizu")).toBe(true);
+    expect(presentIds.has("k_ki")).toBe(true);
+    expect(input).toHaveValue("水木");
+
+    fireEvent.change(input, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    await waitFor(() =>
+      expect(within(listbox).getByRole("option", { name: /fire/ })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
+    );
+    expect(fireOption).toHaveTextContent("In deck");
+    expect(within(fireOption).queryByText("Add")).not.toBeInTheDocument();
+    const createFireOption = await screen.findByRole(
+      "option",
+      { name: /Create deck "火"/ },
+      { timeout: 3000 },
+    );
+    await waitFor(() => expect(createFireOption).toHaveAttribute("data-active", "true"));
+    expect(input).toHaveAttribute("aria-activedescendant", createFireOption.id);
+  });
+
+  it("keeps an active query open across scope switching and makes deck Move/Clone and create-deck options keyboard reachable", async () => {
+    const { attachCalls, createChildCalls } = stubQuickAddFetch({
+      entriesByQuery: { 水: [makeKanjiSearchEntry("k_mizu", "水", "water")] },
+      decks: [
+        makeSummary({
+          id: "col_owned",
+          title: "Grammar Drills",
+          owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+        }),
+        makeSummary({
+          id: "col_other",
+          title: "Grammar Public",
+          owner: { id: "usr_2", username: "ken", displayName: "Ken" },
+        }),
+        makeSummary({
+          id: "col_water",
+          title: "水 Deck",
+          owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+        }),
+      ],
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "水" } });
+    await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
+
+    const scopeGroup = screen.getByRole("group", { name: "Quick-add scope" });
+    const decksScope = within(scopeGroup).getByRole("button", { name: "Decks" });
+    fireEvent.pointerDown(decksScope);
+    decksScope.focus();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("水");
+    expect(document.activeElement).toBe(decksScope);
+
+    fireEvent.click(decksScope);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).toBe(input);
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: /water/ })).not.toBeInTheDocument(),
+    );
+    await screen.findByRole("option", { name: /水 Deck.*Clone here/ }, { timeout: 3000 });
+
+    fireEvent.change(input, { target: { value: "Grammar" } });
+    const moveOption = await screen.findByRole(
+      "option",
+      { name: /Grammar Drills.*Move here/ },
+      { timeout: 3000 },
+    );
+    await waitFor(() => expect(moveOption).toHaveAttribute("data-active", "true"));
+    expect(input).toHaveAttribute("aria-activedescendant", moveOption.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(attachCalls).toContainEqual({
+        sourceCollectionId: "col_owned",
+        mode: "move",
+      }),
+    );
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await screen.findByText(/Moved "Grammar Drills" into this deck\./);
+
+    fireEvent.focus(input);
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("option", { name: /Grammar Drills.*Clone here/ }),
+      ).not.toHaveAttribute("aria-disabled"),
+    );
+    fireEvent.keyDown(input, { key: "Home" });
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: /Grammar Drills.*Move here/ }).id,
+    );
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const ownedCloneOption = screen.getByRole("option", {
+      name: /Grammar Drills.*Clone here/,
+    });
+    expect(input).toHaveAttribute("aria-activedescendant", ownedCloneOption.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(attachCalls).toContainEqual({
+        sourceCollectionId: "col_owned",
+        mode: "clone",
+      }),
+    );
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await screen.findByText(/Cloned "Grammar Drills" into this deck\./);
+
+    fireEvent.focus(input);
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Create deck "Grammar"/ })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+    fireEvent.keyDown(input, { key: "End" });
+    const createOption = screen.getByRole("option", { name: /Create deck "Grammar"/ });
+    expect(input).toHaveAttribute("aria-activedescendant", createOption.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(createChildCalls).toEqual([{ title: "Grammar" }]));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(input).toHaveValue(""));
+  });
+
+  it("shows a visible loading indicator during debounce/fetch and delays the no-match empty state", async () => {
+    let resolveEntries: () => void = () => {};
+    const entriesGate = new Promise<void>((resolve) => {
+      resolveEntries = resolve;
+    });
+    const { entriesCalls } = stubQuickAddFetch({
+      entriesByQuery: {},
+      decks: [],
+      entriesDelay: () => entriesGate,
+    });
+    const { container } = await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    fireEvent.change(input, { target: { value: "火" } });
+
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("status")).toHaveTextContent("Searching…");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    const listbox = screen.getByRole("listbox", { name: "Quick-add results" });
+    const initialLoading = container.querySelector(".collection-quick-loading") as HTMLElement;
+    expect(initialLoading).toBeInTheDocument();
+    expect(listbox.contains(initialLoading)).toBe(true);
+    expect(within(initialLoading).getByText("Searching…")).toBeInTheDocument();
+    expect(initialLoading.querySelector(".collection-quick-spinner")).not.toBeNull();
+    expect(container.querySelector(".momiji-combobox-empty")).toBeNull();
+
+    await waitFor(() => expect(entriesCalls).toContain("火"), { timeout: 3000 });
+    expect(container.querySelector(".collection-quick-loading")).not.toBeNull();
+    expect(container.querySelector(".momiji-combobox-empty")).toBeNull();
+    expect(
+      within(listbox).queryByText("No matching kanji, radicals, or decks found."),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveEntries();
+    });
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "No matching kanji, radicals, or decks found.",
+        ),
+      { timeout: 3000 },
+    );
+    expect(container.querySelector(".collection-quick-loading")).toBeNull();
+    expect(within(listbox).getByText("No matching kanji, radicals, or decks found.")).toHaveClass(
+      "momiji-combobox-empty",
+    );
+    expect(within(listbox).getByRole("option", { name: /Create deck "火"/ })).toBeInTheDocument();
+  });
+
+  it("keeps deck results scoped out of Kanji and Radical scopes with the same query", async () => {
+    stubQuickAddFetch({
+      entriesByQuery: {
+        水: [
+          makeKanjiSearchEntry("k_mizu", "水", "water"),
+          makeRadicalSearchEntry("rad_mizu", "水", "Water Radical", "すい"),
+        ],
+      },
+      decks: [
+        makeSummary({
+          id: "col_water",
+          title: "水 Deck",
+          owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+        }),
+      ],
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "水" } });
+    await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
+    expect(
+      await screen.findByRole("option", { name: /水 Deck.*Move here/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Matching decks" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("3 results"));
+
+    const scopeGroup = screen.getByRole("group", { name: "Quick-add scope" });
+    fireEvent.click(within(scopeGroup).getByRole("button", { name: "Kanji" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 result"));
+    expect(screen.queryByRole("group", { name: "Matching decks" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Move here/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Clone here/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Water Radical/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /water/ })).toBeInTheDocument();
+
+    fireEvent.click(within(scopeGroup).getByRole("button", { name: "Radicals" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 result"));
+    expect(screen.queryByRole("group", { name: "Matching decks" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Move here/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Clone here/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /water/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Water Radical/ })).toBeInTheDocument();
+  });
+
+  it("reports entry and deck search errors instead of no-match or result-count messaging", async () => {
+    stubQuickAddFetch({ entriesError: true, decksError: true });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    fireEvent.change(input, { target: { value: "火" } });
+    await waitFor(
+      () => expect(document.querySelector(".momiji-alert-banner")).toHaveAttribute("role", "alert"),
+      { timeout: 3000 },
+    );
+    expect(
+      screen.queryByText("No matching kanji, radicals, or decks found."),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector(".momiji-combobox-empty")).toBeNull();
+    expect(document.querySelector(".collection-quick-loading")).toBeNull();
+    expect(screen.getByRole("status")).not.toHaveTextContent(/No matching|result/);
+
+    cleanup();
+    stubQuickAddFetch({
+      entriesByQuery: { 水: [makeKanjiSearchEntry("k_mizu", "水", "water")] },
+      decksError: true,
+    });
+    await renderQuickAddBar();
+    const secondInput = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    fireEvent.change(secondInput, { target: { value: "水" } });
+    expect(
+      await screen.findByRole("option", { name: /water/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    await waitFor(
+      () => expect(document.querySelector(".momiji-alert-banner")).toHaveAttribute("role", "alert"),
+      { timeout: 3000 },
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status")).not.toHaveTextContent(/No matching|result/),
+    );
+    expect(document.querySelector(".momiji-combobox-empty")).toBeNull();
+  });
+
+  it("hides stale results and create-deck actions while raw input is debouncing", async () => {
+    const { addCalls, createChildCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        水: [makeKanjiSearchEntry("k_mizu", "水", "water")],
+        木: [makeKanjiSearchEntry("k_ki", "木", "tree")],
+      },
+    });
+    await renderQuickAddBar();
+    // Loading is visible and Empty is absent during the stale debounce window.
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "水" } });
+    const waterOption = await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
+    await screen.findByRole("option", { name: /Create deck "水"/ }, { timeout: 3000 });
+    await waitFor(() => expect(waterOption).toHaveAttribute("data-active", "true"));
+
+    fireEvent.change(input, { target: { value: "木" } });
+    expect(screen.queryByRole("option", { name: /water/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Create deck "水"/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Searching…");
+    expect(document.querySelector(".collection-quick-loading")).not.toBeNull();
+    expect(document.querySelector(".momiji-combobox-empty")).toBeNull();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(addCalls).toHaveLength(0);
+    expect(createChildCalls).toHaveLength(0);
+
+    const treeOption = await screen.findByRole("option", { name: /tree/ }, { timeout: 3000 });
+    await screen.findByRole("option", { name: /Create deck "木"/ }, { timeout: 3000 });
+    await waitFor(() => expect(treeOption).toHaveAttribute("data-active", "true"));
+  });
+
+  it("closes after add and selects the query for keyboard activation but not pointer activation", async () => {
+    let resolveAdd: () => void = () => {};
+    const addGate = new Promise<void>((resolve) => {
+      resolveAdd = resolve;
+    });
+    const { addCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
+        水: [makeKanjiSearchEntry("k_mizu", "水", "water")],
+      },
+      addDelay: () => addGate,
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, or decks",
+    }) as HTMLInputElement;
+    input.focus();
+    const selectSpy = vi.spyOn(input, "select");
+    fireEvent.change(input, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    await waitFor(() => expect(fireOption).toHaveAttribute("data-active", "true"));
+    expect(fireEvent.pointerDown(fireOption)).toBe(false);
+    fireEvent.click(fireOption);
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await act(async () => {
+      resolveAdd();
+    });
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "false"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(selectSpy).not.toHaveBeenCalled();
+
+    selectSpy.mockClear();
+    fireEvent.change(input, { target: { value: "水" } });
+    const waterOption = await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
+    await waitFor(() => expect(waterOption).toHaveAttribute("data-active", "true"));
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(addCalls).toHaveLength(2));
+    await waitFor(() => expect(selectSpy).toHaveBeenCalled());
+    expect(input).toHaveValue("水");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("clears active highlight and disables create-deck while a deck mutation is pending", async () => {
+    let resolveAttach: () => void = () => {};
+    const attachGate = new Promise<void>((resolve) => {
+      resolveAttach = resolve;
+    });
+    const { attachCalls, createChildCalls } = stubQuickAddFetch({
+      entriesByQuery: {},
+      decks: [
+        makeSummary({
+          id: "col_owned",
+          title: "Grammar Drills",
+          owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+        }),
+      ],
+      attachDelay: () => attachGate,
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "Grammar" } });
+    const moveOption = await screen.findByRole(
+      "option",
+      { name: /Grammar Drills.*Move here/ },
+      { timeout: 3000 },
+    );
+    await waitFor(() => expect(moveOption).toHaveAttribute("data-active", "true"));
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(attachCalls).toHaveLength(1));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    const listbox = screen.getByRole("listbox", { name: "Quick-add results" });
+    const createOption = within(listbox).getByRole("option", {
+      name: /Create deck "Grammar"/,
+    });
+    await waitFor(() => expect(createOption).toHaveAttribute("aria-disabled", "true"));
+    expect(createOption.querySelector(".collection-quick-spinner")).not.toBeNull();
+    expect(moveOption).not.toHaveAttribute("data-active");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    expect(createOption).not.toHaveAttribute("data-active");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(attachCalls).toHaveLength(1);
+    expect(createChildCalls).toHaveLength(0);
+
+    await act(async () => {
+      resolveAttach();
+    });
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.focus(input);
+    await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Create deck "Grammar"/ })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Grammar Drills.*Move here/ })).toHaveAttribute(
+        "data-active",
+        "true",
+      ),
+    );
+  });
+
+  it("closes the popup when inline create resolves after being reopened during pending", async () => {
+    let resolveCreate: () => void = () => {};
+    const createGate = new Promise<void>((resolve) => {
+      resolveCreate = resolve;
+    });
+    const { createChildCalls } = stubQuickAddFetch({
+      entriesByQuery: {},
+      decks: [],
+      createDelay: () => createGate,
+    });
+    await renderQuickAddBar();
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "New Deck" } });
+    const createOption = await screen.findByRole(
+      "option",
+      { name: /Create deck "New Deck"/ },
+      { timeout: 3000 },
+    );
+    await waitFor(() => expect(createOption).toHaveAttribute("data-active", "true"));
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(createChildCalls).toHaveLength(1));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    const reopenedCreateOption = screen.getByRole("option", {
+      name: /Create deck "New Deck"/,
+    });
+    expect(reopenedCreateOption).toHaveAttribute("aria-disabled", "true");
+    expect(reopenedCreateOption).not.toHaveAttribute("data-active");
+    expect(reopenedCreateOption.querySelector(".collection-quick-spinner")).not.toBeNull();
+
+    await act(async () => {
+      resolveCreate();
+    });
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("option", { name: /Create deck/ })).not.toBeInTheDocument();
   });
 });
