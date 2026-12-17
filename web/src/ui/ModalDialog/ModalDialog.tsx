@@ -8,8 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useContext,
-  useEffect,
   useId,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -149,16 +149,56 @@ function ModalDialogRoot({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
+  const wasOpenRef = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+    const dialog = dialogRef.current;
+    const viewport = window.visualViewport;
+    if (!dialog || !viewport) {
+      return;
+    }
+
+    const syncViewport = () => {
+      const height = viewport.height;
+      if (!Number.isFinite(height) || height <= 0) {
+        return;
+      }
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      const offsetTop = Math.max(0, viewport.offsetTop);
+      const bottom = Math.max(0, layoutHeight - offsetTop - height);
+      dialog.style.setProperty("--modal-viewport-block-size", `${height}px`);
+      dialog.style.setProperty("--modal-viewport-block-start", `${offsetTop}px`);
+      dialog.style.setProperty("--modal-viewport-block-end", `${bottom}px`);
+    };
+
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+      dialog.style.removeProperty("--modal-viewport-block-size");
+      dialog.style.removeProperty("--modal-viewport-block-start");
+      dialog.style.removeProperty("--modal-viewport-block-end");
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {
       return;
     }
 
     if (open) {
+      if (wasOpenRef.current) {
+        return;
+      }
+      wasOpenRef.current = true;
       if (
         document.activeElement instanceof HTMLElement &&
         !dialog.contains(document.activeElement)
@@ -172,26 +212,31 @@ function ModalDialogRoot({
           dialog.setAttribute("open", "");
         }
       }
-      if (!dialog.contains(document.activeElement)) {
-        const preferred = initialFocusRef?.current;
-        const focusTarget =
-          preferred && dialog.contains(preferred)
-            ? preferred
-            : dialog.querySelector<HTMLElement>(
-                "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
-              );
-        focusTarget?.focus();
+      const preferred = initialFocusRef?.current;
+      let focusTarget: HTMLElement | null = null;
+      if (preferred && dialog.contains(preferred)) {
+        focusTarget = preferred;
+      } else if (!dialog.contains(document.activeElement)) {
+        focusTarget = dialog.querySelector<HTMLElement>(
+          "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
+        );
       }
-    } else if (dialog.open || dialog.hasAttribute("open")) {
-      if (typeof dialog.close === "function") {
-        dialog.close();
-      } else {
-        dialog.removeAttribute("open");
+      if (focusTarget && document.activeElement !== focusTarget) {
+        focusTarget.focus({ preventScroll: true });
       }
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev?.isConnected) {
-        prev.focus();
+    } else {
+      wasOpenRef.current = false;
+      if (dialog.open || dialog.hasAttribute("open")) {
+        if (typeof dialog.close === "function") {
+          dialog.close();
+        } else {
+          dialog.removeAttribute("open");
+        }
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev?.isConnected) {
+          prev.focus({ preventScroll: true });
+        }
       }
     }
   }, [initialFocusRef, open]);

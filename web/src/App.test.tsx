@@ -463,6 +463,9 @@ describe("Momiji React App", () => {
     const combobox = within(dialog).getByRole("combobox", {
       name: "Search kanji and radicals",
     });
+    expect(document.activeElement).toBe(combobox);
+    expect(combobox).toHaveAttribute("inputmode", "search");
+    expect(combobox).toHaveAttribute("enterkeyhint", "search");
 
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "響" } });
@@ -502,6 +505,46 @@ describe("Momiji React App", () => {
     await waitFor(() => {
       expect(dialog).not.toHaveAttribute("open");
       expect(document.activeElement).toBe(triggerBtn);
+    });
+  });
+
+  it("focuses the Spotlight search input from header and mobile bottom-nav triggers and restores focus", async () => {
+    vi.stubGlobal("fetch", mockLexiconFetch());
+
+    await renderApp();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const headerTrigger = await screen.findByRole("button", { name: /Open quick search/ });
+    headerTrigger.focus();
+    fireEvent.click(headerTrigger);
+    const headerDialog = await screen.findByRole("dialog");
+    const headerCombobox = within(headerDialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+    expect(document.activeElement).toBe(headerCombobox);
+    expect(headerCombobox).toHaveAttribute("inputmode", "search");
+    expect(headerCombobox).toHaveAttribute("enterkeyhint", "search");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(headerDialog).not.toHaveAttribute("open");
+      expect(document.activeElement).toBe(headerTrigger);
+    });
+
+    const mobileNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    const mobileSearch = within(mobileNav).getByRole("button", { name: "Search" });
+    mobileSearch.focus();
+    fireEvent.click(mobileSearch);
+    const mobileDialog = await screen.findByRole("dialog");
+    const mobileCombobox = within(mobileDialog).getByRole("combobox", {
+      name: "Search kanji and radicals",
+    });
+    expect(document.activeElement).toBe(mobileCombobox);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(mobileDialog).not.toHaveAttribute("open");
+      expect(document.activeElement).toBe(mobileSearch);
     });
   });
 

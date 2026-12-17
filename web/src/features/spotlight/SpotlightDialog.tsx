@@ -366,6 +366,8 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
             <FormField.Input
               ref={inputRef}
               type="search"
+              inputMode="search"
+              enterKeyHint="search"
               startIcon="search"
               role="combobox"
               aria-expanded={open}
@@ -374,6 +376,9 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
               aria-activedescendant={activeOption?.id}
               placeholder={t("spotlight.placeholder")}
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);

@@ -410,4 +410,42 @@ describe("SpotlightDialog", () => {
       );
     });
   });
+
+  it("focuses the search input on open, does not autofocus while closed, exposes search input hints, and restores focus on close", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(makeEntriesPage([makeKanjiEntry("k_1", 0), makeRadicalEntry("r_1", 0)], 2, 1)),
+      ),
+    );
+
+    const { container } = await renderSpotlight({ initialOpen: false });
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(input).not.toBeNull();
+    if (!input) {
+      return;
+    }
+    expect(input).toHaveAttribute("role", "combobox");
+    expect(input).toHaveAttribute("inputmode", "search");
+    expect(input).toHaveAttribute("enterkeyhint", "search");
+    expect(input).toHaveAttribute("autocorrect", "off");
+    expect(input).toHaveAttribute("autocapitalize", "none");
+    expect(input).toHaveAttribute("spellcheck", "false");
+    expect(document.activeElement).not.toBe(input);
+
+    const openButton = screen.getByRole("button", { name: "Open Spotlight" });
+    openButton.focus();
+    fireEvent.click(openButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAttribute("open");
+    expect(document.activeElement).toBe(input);
+
+    // Escape dispatched on the focused combobox bubbles through the dialog's key handler.
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => {
+      expect(dialog).not.toHaveAttribute("open");
+      expect(document.activeElement).toBe(openButton);
+    });
+  });
 });

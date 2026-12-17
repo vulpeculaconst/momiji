@@ -19,6 +19,102 @@ async function renderWithI18n(ui: ReactElement) {
   };
 }
 
+function stubShowModal(impl: (this: HTMLDialogElement) => void) {
+  const original = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    writable: true,
+    value: vi.fn(impl),
+  });
+  return () => {
+    if (original) {
+      Object.defineProperty(HTMLDialogElement.prototype, "showModal", original);
+    } else {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    }
+  };
+}
+
+function installVisualViewport(viewport: unknown) {
+  const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: viewport,
+  });
+  return () => {
+    if (original) {
+      Object.defineProperty(window, "visualViewport", original);
+    } else {
+      Reflect.deleteProperty(window, "visualViewport");
+    }
+  };
+}
+
+function readModalDialogCss(): string {
+  const nodeProcess = (
+    globalThis as {
+      process?: {
+        cwd?: () => string;
+        getBuiltinModule?: (id: string) => {
+          readFileSync: (path: string, encoding: "utf8") => string;
+        };
+      };
+    }
+  ).process;
+  const fs = nodeProcess?.getBuiltinModule?.("node:fs");
+  const cwd = nodeProcess?.cwd?.();
+  if (!fs || !cwd) {
+    return "";
+  }
+  return fs.readFileSync(`${cwd}/src/ui/ModalDialog/ModalDialog.css`, "utf8");
+}
+
+function installClientHeight(value: number) {
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    value,
+  });
+  return () => {
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+  };
+}
+
+type ViewportListenerType = "resize" | "scroll";
+
+function createVisualViewportStub(initial: { height: number; offsetTop?: number }) {
+  const listeners: Record<ViewportListenerType, EventListenerOrEventListenerObject[]> = {
+    resize: [],
+    scroll: [],
+  };
+  const viewport = {
+    height: initial.height,
+    offsetTop: initial.offsetTop ?? 0,
+    addEventListener: vi.fn((type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === "resize" || type === "scroll") {
+        listeners[type].push(listener);
+      }
+    }),
+    removeEventListener: vi.fn((type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === "resize" || type === "scroll") {
+        const index = listeners[type].indexOf(listener);
+        if (index >= 0) {
+          listeners[type].splice(index, 1);
+        }
+      }
+    }),
+  };
+  const emit = (type: ViewportListenerType) => {
+    for (const listener of [...listeners[type]]) {
+      if (typeof listener === "function") {
+        listener(new Event(type));
+      } else {
+        listener.handleEvent(new Event(type));
+      }
+    }
+  };
+  return { viewport, listeners, emit };
+}
+
 function ModalDialogHarness() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,6 +184,27 @@ function InitialFocusHarness() {
   );
 }
 
+function UnstableInitialFocusHarness() {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [, setRevision] = useState(0);
+  return (
+    <>
+      <button type="button" onClick={() => setRevision((revision) => revision + 1)}>
+        Rerender dialog
+      </button>
+      <ModalDialog
+        open
+        title="Unstable focus target"
+        initialFocusRef={{ current: inputRef.current }}
+        onClose={vi.fn()}
+      >
+        <input ref={inputRef} aria-label="Search query" />
+        <button type="button">Other action</button>
+      </ModalDialog>
+    </>
+  );
+}
+
 describe("ModalDialog & ConfirmDialog", () => {
   afterEach(() => {
     cleanup();
@@ -110,10 +227,12 @@ describe("ModalDialog & ConfirmDialog", () => {
     fireEvent.keyDown(dialog, { key: "Escape", isComposing: true });
     expect(dialog).toHaveAttribute("open");
 
-    // Normal Escape closes dialog and restores focus.
+    // Normal Escape closes dialog and restores focus without scrolling.
+    const restoreFocusSpy = vi.spyOn(trigger, "focus");
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(dialog).not.toHaveAttribute("open");
     expect(document.activeElement).toBe(trigger);
+    expect(restoreFocusSpy).toHaveBeenCalledWith({ preventScroll: true });
 
     // Reopen and verify busy blocks Escape, close button, and backdrop pointer clicks.
     fireEvent.click(trigger);
@@ -279,5 +398,261 @@ describe("ModalDialog & ConfirmDialog", () => {
     popoverSpy.mockRestore();
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves focus to initialFocusRef even when native showModal focuses another descendant", async () => {
+    const restoreShowModal = stubShowModal(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+      this.querySelector<HTMLElement>(".modal-dialog-close")?.focus();
+    });
+    const inputFocusSpy = vi.spyOn(HTMLInputElement.prototype, "focus");
+
+    try {
+      await renderWithI18n(<InitialFocusHarness />);
+      const input = screen.getByRole("textbox", { name: "Search query" });
+      expect(document.activeElement).toBe(input);
+      expect(inputFocusSpy).toHaveBeenCalledTimes(1);
+      expect(inputFocusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      restoreShowModal();
+    }
+  });
+
+  it("does not issue an extra focus call when showModal already focused initialFocusRef", async () => {
+    const restoreShowModal = stubShowModal(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+      this.querySelector<HTMLElement>("input")?.focus();
+    });
+    const inputFocusSpy = vi.spyOn(HTMLInputElement.prototype, "focus");
+
+    try {
+      await renderWithI18n(<InitialFocusHarness />);
+      const input = screen.getByRole("textbox", { name: "Search query" });
+      expect(document.activeElement).toBe(input);
+      expect(inputFocusSpy).toHaveBeenCalledTimes(1);
+      expect(inputFocusSpy).toHaveBeenCalledWith();
+      expect(inputFocusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      restoreShowModal();
+    }
+  });
+
+  it("focuses the first focusable element with preventScroll when no initialFocusRef is set", async () => {
+    const restoreShowModal = stubShowModal(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    });
+
+    try {
+      await renderWithI18n(<ModalDialogHarness />);
+      const trigger = screen.getByRole("button", { name: "Open modal" });
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.modal-dialog");
+      const closeButton = dialog?.querySelector<HTMLButtonElement>(".modal-dialog-close");
+      expect(closeButton).not.toBeNull();
+      if (!closeButton) {
+        return;
+      }
+      const closeFocusSpy = vi.spyOn(closeButton, "focus");
+      trigger.focus();
+      fireEvent.click(trigger);
+
+      expect(document.activeElement).toBe(closeButton);
+      expect(closeFocusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      restoreShowModal();
+    }
+  });
+
+  it("does not re-steal focus when initialFocusRef identity changes while already open", async () => {
+    await renderWithI18n(<UnstableInitialFocusHarness />);
+    const otherAction = screen.getByRole("button", { name: "Other action" });
+    otherAction.focus();
+    expect(document.activeElement).toBe(otherAction);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rerender dialog" }));
+    expect(document.activeElement).toBe(otherAction);
+  });
+
+  it("tracks visualViewport bounds, cleans up across repeated open/close, and cleans up on unmount while open", async () => {
+    const { viewport, listeners, emit } = createVisualViewportStub({
+      height: 420,
+      offsetTop: 30,
+    });
+    const restoreVisualViewport = installVisualViewport(viewport);
+    const restoreClientHeight = installClientHeight(800);
+
+    try {
+      const { unmount } = await renderWithI18n(<ModalDialogHarness />);
+      const trigger = screen.getByRole("button", { name: "Open modal" });
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.modal-dialog");
+      expect(dialog).not.toBeNull();
+      if (!dialog) {
+        return;
+      }
+      const expectNoViewportState = () => {
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("");
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("");
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("");
+        expect(listeners.resize).toHaveLength(0);
+        expect(listeners.scroll).toHaveLength(0);
+      };
+      expectNoViewportState();
+
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog", { name: "Add to collection" })).toBe(dialog);
+      expect(listeners.resize).toHaveLength(1);
+      expect(listeners.scroll).toHaveLength(1);
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("420px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("30px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("350px");
+
+      viewport.height = 300;
+      viewport.offsetTop = 20;
+      emit("resize");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("300px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("20px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("480px");
+
+      viewport.offsetTop = 40;
+      emit("scroll");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("40px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("460px");
+
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(dialog).not.toHaveAttribute("open");
+      expectNoViewportState();
+
+      fireEvent.click(trigger);
+      expect(listeners.resize).toHaveLength(1);
+      expect(listeners.scroll).toHaveLength(1);
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("300px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("40px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("460px");
+
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(dialog).not.toHaveAttribute("open");
+      expectNoViewportState();
+
+      fireEvent.click(trigger);
+      expect(listeners.resize).toHaveLength(1);
+      expect(listeners.scroll).toHaveLength(1);
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("40px");
+
+      unmount();
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("");
+      expect(listeners.resize).toHaveLength(0);
+      expect(listeners.scroll).toHaveLength(0);
+    } finally {
+      restoreVisualViewport();
+      restoreClientHeight();
+    }
+  });
+
+  it("leaves viewport state unset when visualViewport is unavailable", async () => {
+    const restoreVisualViewport = installVisualViewport(undefined);
+    try {
+      await renderWithI18n(<ModalDialogHarness />);
+      const trigger = screen.getByRole("button", { name: "Open modal" });
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.modal-dialog");
+      expect(dialog).not.toBeNull();
+      if (!dialog) {
+        return;
+      }
+
+      fireEvent.click(trigger);
+      expect(dialog).toHaveAttribute("open");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("");
+    } finally {
+      restoreVisualViewport();
+    }
+  });
+
+  it("ignores zero, negative, and non-finite visualViewport heights until a valid height is reported", async () => {
+    const { viewport, listeners, emit } = createVisualViewportStub({
+      height: 0,
+      offsetTop: 10,
+    });
+    const restoreVisualViewport = installVisualViewport(viewport);
+    const restoreClientHeight = installClientHeight(800);
+
+    try {
+      await renderWithI18n(<ModalDialogHarness />);
+      const trigger = screen.getByRole("button", { name: "Open modal" });
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.modal-dialog");
+      expect(dialog).not.toBeNull();
+      if (!dialog) {
+        return;
+      }
+
+      fireEvent.click(trigger);
+      expect(listeners.resize).toHaveLength(1);
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("");
+
+      for (const invalidHeight of [Number.NaN, Number.POSITIVE_INFINITY, -20]) {
+        viewport.height = invalidHeight;
+        emit("resize");
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("");
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("");
+        expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("");
+      }
+
+      viewport.height = 320;
+      emit("resize");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-size")).toBe("320px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-start")).toBe("10px");
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("470px");
+    } finally {
+      restoreVisualViewport();
+      restoreClientHeight();
+    }
+  });
+
+  it("falls back to window.innerHeight when documentElement.clientHeight is unavailable", async () => {
+    const { viewport } = createVisualViewportStub({ height: 400, offsetTop: 50 });
+    const restoreVisualViewport = installVisualViewport(viewport);
+    const restoreClientHeight = installClientHeight(0);
+    const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 600,
+    });
+
+    try {
+      await renderWithI18n(<ModalDialogHarness />);
+      const trigger = screen.getByRole("button", { name: "Open modal" });
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.modal-dialog");
+      expect(dialog).not.toBeNull();
+      if (!dialog) {
+        return;
+      }
+
+      fireEvent.click(trigger);
+      expect(dialog.style.getPropertyValue("--modal-viewport-block-end")).toBe("150px");
+    } finally {
+      restoreVisualViewport();
+      restoreClientHeight();
+      if (originalInnerHeight) {
+        Object.defineProperty(window, "innerHeight", originalInnerHeight);
+      } else {
+        Reflect.deleteProperty(window, "innerHeight");
+      }
+    }
+  });
+
+  it("reserves safe-area insets in dialog bounds and sizing", () => {
+    const css = readModalDialogCss();
+    expect(css.length).toBeGreaterThan(0);
+    for (const edge of ["top", "bottom", "left", "right"]) {
+      expect(css).toContain(`env(safe-area-inset-${edge}, 0px)`);
+    }
+    expect(css).toContain("--modal-safe-block-start");
+    expect(css).toContain("--modal-safe-block-end");
+    expect(css).toContain("--modal-safe-viewport-block-size");
+    expect(css).toContain("inset-block-start: var(--modal-safe-block-start)");
+    expect(css).toContain("inset-block-end: var(--modal-safe-block-end)");
+    expect(css).toContain("max-inline-size: var(--modal-available-inline-size)");
   });
 });

@@ -1,8 +1,36 @@
 @layer components {
   .modal-dialog {
+    --modal-safe-block-start: max(
+      var(--modal-viewport-block-start, 0px),
+      env(safe-area-inset-top, 0px)
+    );
+    --modal-safe-block-end: max(
+      var(--modal-viewport-block-end, 0px),
+      env(safe-area-inset-bottom, 0px)
+    );
+    --modal-safe-viewport-block-size: calc(
+      var(--modal-viewport-block-size, 100dvb) -
+      max(0px, calc(env(safe-area-inset-top, 0px) - var(--modal-viewport-block-start, 0px))) -
+      max(0px, calc(env(safe-area-inset-bottom, 0px) - var(--modal-viewport-block-end, 0px)))
+    );
+    --modal-max-block-size: min(
+      88dvb,
+      44rem,
+      calc(var(--modal-viewport-block-size, 100dvb) * 0.88),
+      var(--modal-safe-viewport-block-size)
+    );
+    --modal-available-inline-size: calc(
+      100% -
+      2 *
+      var(--space-4) -
+      env(safe-area-inset-left, 0px) -
+      env(safe-area-inset-right, 0px)
+    );
     margin: auto;
-    inline-size: min(calc(100% - 2 * var(--space-4)), 34rem);
-    max-block-size: min(88dvb, 44rem);
+    inline-size: min(var(--modal-available-inline-size), 34rem);
+    max-block-size: var(--modal-max-block-size);
+    inset-block-start: var(--modal-safe-block-start);
+    inset-block-end: var(--modal-safe-block-end);
     padding: 0;
     border-radius: var(--radius-squircle);
     border-style: solid;
@@ -14,19 +42,19 @@
     overflow: hidden;
 
     &[data-size="sm"] {
-      inline-size: min(calc(100% - 2 * var(--space-4)), 26rem);
+      inline-size: min(var(--modal-available-inline-size), 26rem);
     }
 
     &[data-size="md"] {
-      inline-size: min(calc(100% - 2 * var(--space-4)), 34rem);
+      inline-size: min(var(--modal-available-inline-size), 34rem);
     }
 
     &[data-size="lg"] {
-      inline-size: min(calc(100% - 2 * var(--space-4)), 42rem);
+      inline-size: min(var(--modal-available-inline-size), 42rem);
     }
 
     &:modal {
-      max-inline-size: calc(100% - 2 * var(--space-4));
+      max-inline-size: var(--modal-available-inline-size);
     }
 
     &::backdrop {
@@ -37,7 +65,7 @@
   .modal-dialog-inner {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    max-block-size: min(88dvb, 44rem);
+    max-block-size: var(--modal-max-block-size);
   }
 
   .modal-dialog-inner:has(> form > .modal-dialog-footer) {
