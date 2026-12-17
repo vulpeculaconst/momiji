@@ -232,23 +232,101 @@
     }
   }
 
-  .collection-quick-results {
-    display: grid;
-    gap: var(--space-2);
+  .momiji-combobox-popover.collection-quick-popover {
+    padding: var(--space-2);
+    max-inline-size: min(28rem, calc(100vi - 2 * var(--space-4)));
   }
 
-  .collection-quick-batch-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .collection-quick-result-list {
-    list-style: none;
-    display: grid;
+  .momiji-combobox-group.collection-quick-group {
     gap: var(--space-1);
+  }
+
+  .collection-quick-group + .collection-quick-group {
+    margin-block-start: var(--space-1);
+  }
+
+  .momiji-combobox-option.collection-quick-option {
+    padding: 0;
+    gap: 0;
+  }
+
+  .collection-quick-option > .entry-row {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    border-color: transparent;
+  }
+
+  .collection-quick-option[aria-disabled="true"] .entry-row-title,
+  .collection-quick-option[aria-disabled="true"] .entry-row-subtitle,
+  .collection-quick-option[aria-disabled="true"] .entry-row-summary,
+  .collection-quick-option[aria-disabled="true"] .entry-row-kanji {
+    color: var(--color-text-muted);
+  }
+
+  .collection-quick-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-block: 0.125rem;
+    padding-inline: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .collection-quick-option[data-active="true"] .collection-quick-pill {
+    border-color: var(--color-accent-fill);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-accent);
+  }
+
+  .collection-quick-option[aria-disabled="true"] .collection-quick-pill {
+    border-style: dashed;
+    border-color: var(--color-border-strong);
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+  }
+
+  .collection-quick-loading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .collection-quick-spinner {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 2px solid var(--color-border-strong);
+    border-block-start-color: var(--color-accent);
+    border-radius: var(--radius-full);
+    animation: collection-quick-spin 700ms linear infinite;
+  }
+
+  .collection-quick-option[aria-disabled="true"] .collection-quick-spinner {
+    border-color: var(--color-border);
+    border-block-start-color: var(--color-text-muted);
+  }
+
+  .collection-quick-popover .momiji-combobox-empty {
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    text-align: start;
+  }
+
+  @keyframes collection-quick-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .collection-form-grid {
@@ -504,6 +582,10 @@
         transform: none;
       }
     }
+
+    .collection-quick-spinner {
+      animation: none;
+    }
   }
 
   @media (forced-colors: active) {
@@ -526,6 +608,42 @@
       background-color: Highlight;
       border-color: Highlight;
       color: HighlightText;
+    }
+
+    .collection-quick-option[aria-disabled="true"] .entry-row-title,
+    .collection-quick-option[aria-disabled="true"] .entry-row-subtitle,
+    .collection-quick-option[aria-disabled="true"] .entry-row-summary,
+    .collection-quick-option[aria-disabled="true"] .entry-row-kanji {
+      color: GrayText;
+    }
+
+    .collection-quick-pill {
+      border-color: ButtonText;
+      background-color: Canvas;
+      color: CanvasText;
+    }
+
+    .collection-quick-option[data-active="true"] .collection-quick-pill {
+      border-color: Highlight;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    .collection-quick-option[aria-disabled="true"] .collection-quick-pill {
+      border-style: dashed;
+      border-color: GrayText;
+      background-color: Canvas;
+      color: GrayText;
+    }
+
+    .collection-quick-spinner {
+      border-color: ButtonText;
+      border-block-start-color: Highlight;
+    }
+
+    .collection-quick-option[aria-disabled="true"] .collection-quick-spinner {
+      border-color: GrayText;
+      border-block-start-color: GrayText;
     }
   }
 }
