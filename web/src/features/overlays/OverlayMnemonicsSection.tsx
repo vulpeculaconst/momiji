@@ -1,10 +1,13 @@
 import type { OverlayEntryKind } from "@momiji/core/api";
-import { OVERLAY_LIMITS } from "@momiji/core/overlays";
+import {
+  type EntryOverlayDeckReference,
+  type EntryOverlayEditorMode,
+  OVERLAY_LIMITS,
+} from "@momiji/core/overlays";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { FormField, Surface } from "../../ui";
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
-import type { EntryOverlayDeckReference, EntryOverlayEditorMode } from "./overlayEditorMapping";
 
 export type OverlayMnemonicField = "meaningMnemonic" | "readingMnemonic" | "note";
 

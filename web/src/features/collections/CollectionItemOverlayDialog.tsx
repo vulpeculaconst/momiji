@@ -1,18 +1,17 @@
 import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
+import {
+  createEmptyOverlayValue,
+  type EntryOverlayValue,
+  editorValueToPutCollectionOverlay,
+  overlayDtoToEditorValue,
+} from "@momiji/core/overlays";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, ModalDialog, useToast } from "../../ui";
-import {
-  createEmptyOverlayValue,
-  EntryOverlayEditor,
-  type EntryOverlayValue,
-  editorValueToPutCollectionOverlay,
-  overlayDtoToEditorValue,
-} from "../overlays";
-import type { EntryOverlayEditorHandle } from "../overlays/EntryOverlayEditor";
+import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
 import type { useCollectionsLocale } from "./useCollectionsLocale";
 
 export function CollectionItemOverlayDialog({

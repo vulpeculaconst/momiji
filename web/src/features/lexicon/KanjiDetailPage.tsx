@@ -7,6 +7,7 @@ import {
   isLocaleFallback,
   JOYO_GRADES,
 } from "@momiji/core/lexicon";
+import { useEntryOverlay, useOverlayBadgesLookup, usePatchOverlayMutation } from "@momiji/react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,9 +20,6 @@ import {
   EntryOverlayHeaderActions,
   EntrySynonymsSection,
   PersonalStudyNotesSection,
-  useEntryOverlay,
-  useOverlayBadgesLookup,
-  usePatchOverlayMutation,
 } from "../overlays";
 import {
   buildDeckReferenceFromEffective,

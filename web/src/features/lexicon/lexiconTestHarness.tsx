@@ -105,18 +105,20 @@ export async function renderLexicon(initialEntry: string, locale: "en" | "de" = 
     ...render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={qc}>
-          <MemoryRouter initialEntries={[initialEntry]}>
-            <Routes>
-              <Route path="/lexicon" element={<LexiconLayout />}>
-                <Route index element={<LexiconPage />} />
-                <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
-                <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
-                <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
-                <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
-              </Route>
-            </Routes>
-            <LocationDisplay />
-          </MemoryRouter>
+          <ApiClientProvider client={apiClient}>
+            <MemoryRouter initialEntries={[initialEntry]}>
+              <Routes>
+                <Route path="/lexicon" element={<LexiconLayout />}>
+                  <Route index element={<LexiconPage />} />
+                  <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
+                  <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                  <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
+                  <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+                </Route>
+              </Routes>
+              <LocationDisplay />
+            </MemoryRouter>
+          </ApiClientProvider>
         </QueryClientProvider>
       </I18nextProvider>,
     ),

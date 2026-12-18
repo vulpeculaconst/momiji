@@ -1,8 +1,24 @@
 import "./EntryOverlayControls.css";
-import type { KanjiMeaning, KanjiReading, OverlayDTO, OverlayEntryKind } from "@momiji/core/api";
+import type {
+  CustomReadingDTO,
+  KanjiMeaning,
+  KanjiReading,
+  OverlayDTO,
+  OverlayEntryKind,
+} from "@momiji/core/api";
 import { isSupportedLocale } from "@momiji/core/i18n";
-import { OVERLAY_LIMITS, validateOverlayToken } from "@momiji/core/overlays";
+import {
+  type EntryOverlayDeckReference,
+  type EntryOverlayLockedCategory,
+  type EntryOverlayValue,
+  editorValueToPatchPersonalOverlay,
+  formatReadingWithOkuriganaPreview,
+  OVERLAY_LIMITS,
+  overlayDtoToEditorValue,
+  validateOverlayToken,
+} from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "@momiji/react";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -27,16 +43,11 @@ import {
 } from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "./EntryOverlayEditor";
-import {
-  type EntryOverlayDeckReference,
-  type EntryOverlayValue,
-  editorValueToPatchPersonalOverlay,
-  formatReadingWithOkuriganaPreview,
-  overlayDtoToEditorValue,
-} from "./overlayEditorMapping";
-import { useOverlayTags } from "./useOverlayTags";
-import { usePatchOverlayMutation } from "./usePatchOverlayMutation";
-import { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";
+
+const EMPTY_SYNONYMS: readonly string[] = [];
+const EMPTY_LOCKED_CATEGORIES: readonly EntryOverlayLockedCategory[] = [];
+const EMPTY_TAGS: readonly string[] = [];
+const EMPTY_CUSTOM_READINGS: readonly CustomReadingDTO[] = [];
 
 export function EntryOverlayHeaderActions({
   entryId,
@@ -50,7 +61,17 @@ export function EntryOverlayHeaderActions({
   overlay: OverlayDTO | undefined;
 }) {
   const { t } = useTranslation(["overlays", "collections"]);
-  const toggleBookmark = useToggleBookmarkMutation();
+  const toast = useToast();
+  const toggleBookmark = useToggleBookmarkMutation({
+    onSuccess: (_updated, vars) => {
+      toast.show(
+        t(
+          vars.nextBookmarked ? "overlays:bookmark.saved_toast" : "overlays:bookmark.removed_toast",
+        ),
+        "success",
+      );
+    },
+  });
   const [addDialogOpen, setAddDialogOpen] = useState(false);
 
   const bookmarked = overlay?.bookmarked ?? false;
@@ -109,7 +130,7 @@ export function EntrySynonymsSection({
   const [localError, setLocalError] = useState<string | null>(null);
   const [trackedEntryId, setTrackedEntryId] = useState(entryId);
 
-  const synonyms = synonymsOverride ?? overlay?.synonyms ?? [];
+  const synonyms = synonymsOverride ?? overlay?.synonyms ?? EMPTY_SYNONYMS;
   const atLimit = synonyms.length >= OVERLAY_LIMITS.maxSynonyms;
 
   if (trackedEntryId !== entryId) {
@@ -397,7 +418,7 @@ export function PersonalStudyNotesSection({
     }
   }, [editing, overlay?.meaningMnemonic, overlay?.readingMnemonic, overlay?.note, overlay?.tags]);
 
-  const lockedCategories = deckReference?.lockedCategories ?? [];
+  const lockedCategories = deckReference?.lockedCategories ?? EMPTY_LOCKED_CATEGORIES;
   const mnemonicsLocked = lockedCategories.includes("mnemonics");
   const allCategoriesLocked =
     lockedCategories.includes("readings") &&
@@ -407,8 +428,8 @@ export function PersonalStudyNotesSection({
   const savedMeaning = overlay?.meaningMnemonic?.trim() ?? "";
   const savedReading = entryKind === "kanji" ? (overlay?.readingMnemonic?.trim() ?? "") : "";
   const savedNote = overlay?.note?.trim() ?? "";
-  const savedTags = overlay?.tags ?? [];
-  const savedCustomReadings = overlay?.customReadings ?? [];
+  const savedTags = overlay?.tags ?? EMPTY_TAGS;
+  const savedCustomReadings = overlay?.customReadings ?? EMPTY_CUSTOM_READINGS;
   const hasSavedNotes = Boolean(
     savedMeaning ||
       savedReading ||

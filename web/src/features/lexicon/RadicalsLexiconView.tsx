@@ -18,6 +18,7 @@ import {
   serializeRadicalFilters,
   toRadicalListParams,
 } from "@momiji/core/lexicon";
+import { useOverlayBadgesLookup } from "@momiji/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,7 +33,6 @@ import {
   type ThemedSelectOption,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
-import { useOverlayBadgesLookup } from "../overlays";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";

@@ -1,6 +1,7 @@
 export * from "./api/index.js";
 export * from "./auth/index.js";
 export * from "./i18n/index.js";
+export * from "./overlays/index.js";
 export * from "./search/index.js";
 export * from "./settings/index.js";
 

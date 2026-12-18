@@ -1,7 +1,7 @@
 import "./collections.css";
 import type { OverlayEntryKind } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
-import { useDebouncedSearch } from "@momiji/react";
+import { useDebouncedSearch, useOverlayBadgesLookup } from "@momiji/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,6 @@ import {
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import { useOverlayBadgesLookup } from "../overlays";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import {

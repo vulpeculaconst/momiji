@@ -1,21 +1,23 @@
 import "./BookmarksPage.css";
-import type { OverlayEntryKind } from "@momiji/core/api";
+import type { OverlayEntryKind, OverlayListItemDTO } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode } from "@momiji/core/i18n";
 import {
+  OVERLAY_LIST_PAGE_SIZE,
   OVERLAY_SORT_OPTIONS,
   type OverlayFilterState,
   type OverlaySortOption,
-  overlayKeys,
   parseOverlayFilters,
   serializeOverlayFilters,
-  toOverlayListParams,
 } from "@momiji/core/overlays";
-import { useDebouncedSearch } from "@momiji/react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useDebouncedSearch,
+  useOverlayListQuery,
+  useOverlayTags,
+  useToggleBookmarkMutation,
+} from "@momiji/react";
 import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -33,11 +35,10 @@ import {
   Tabs,
   ThemedSelect,
   type ThemedSelectOption,
+  useToast,
 } from "../../ui";
-import { useOverlayTags } from "./useOverlayTags";
-import { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";
 
-const BOOKMARKS_PAGE_SIZE = 24;
+const EMPTY_OVERLAY_ITEMS: readonly OverlayListItemDTO[] = [];
 type BookmarksTab = "bookmarks" | "all";
 
 export function BookmarksPage() {
@@ -97,27 +98,21 @@ export function BookmarksPage() {
     ),
   );
 
+  const toast = useToast();
   const tagsQuery = useOverlayTags(true);
-  const toggleBookmark = useToggleBookmarkMutation();
-
-  const listParams = useMemo(
-    () => toOverlayListParams(effectiveFilters, locale, undefined, BOOKMARKS_PAGE_SIZE),
-    [effectiveFilters, locale],
-  );
-
-  const overlaysQuery = useInfiniteQuery({
-    queryKey: overlayKeys.list(listParams),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.overlays.list(
-        toOverlayListParams(effectiveFilters, locale, pageParam, BOOKMARKS_PAGE_SIZE),
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  const toggleBookmark = useToggleBookmarkMutation({
+    onSuccess: (_updated, vars) => {
+      toast.show(
+        t(vars.nextBookmarked ? "bookmark.saved_toast" : "bookmark.removed_toast"),
+        "success",
+      );
+    },
   });
 
+  const overlaysQuery = useOverlayListQuery(effectiveFilters, locale, OVERLAY_LIST_PAGE_SIZE);
+
   const items = useMemo(
-    () => overlaysQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => overlaysQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_OVERLAY_ITEMS,
     [overlaysQuery.data],
   );
   const total = overlaysQuery.data?.pages[0]?.total ?? 0;

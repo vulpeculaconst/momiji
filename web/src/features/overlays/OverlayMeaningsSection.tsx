@@ -1,10 +1,5 @@
 import type { KanjiMeaning } from "@momiji/core/api";
 import { splitKanjiMeanings } from "@momiji/core/lexicon";
-import { OVERLAY_LIMITS } from "@momiji/core/overlays";
-import { useId, useMemo } from "react";
-import { useTranslation } from "react-i18next";
-import { Button, SegmentedControl, Surface, TokenChipInput } from "../../ui";
-import { OverlayLockedBadge } from "./OverlayLockedBadge";
 import {
   applyMeaningQuickPreset,
   type EntryOverlayMeaningRule,
@@ -12,9 +7,14 @@ import {
   type EntryOverlayValue,
   isMeaningSelected,
   normalizeMeaningKey,
+  OVERLAY_LIMITS,
   switchMeaningSelectionMode,
   toggleCanonicalMeaningRule,
-} from "./overlayEditorMapping";
+} from "@momiji/core/overlays";
+import { useId, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { Button, SegmentedControl, Surface, TokenChipInput } from "../../ui";
+import { OverlayLockedBadge } from "./OverlayLockedBadge";
 
 interface OverlayMeaningsSectionProps {
   canonicalMeanings: readonly KanjiMeaning[];

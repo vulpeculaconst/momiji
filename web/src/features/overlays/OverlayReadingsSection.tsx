@@ -1,11 +1,5 @@
 import type { KanjiReading, OverlayReadingType } from "@momiji/core/api";
 import { formatReadingDisplay, groupKanjiReadings } from "@momiji/core/lexicon";
-import { readingNaturalKey } from "@momiji/core/overlays";
-import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { type KeyboardEvent as ReactKeyboardEvent, useId, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { Button, FormField, Icon, SegmentedControl, Surface } from "../../ui";
-import { OverlayLockedBadge } from "./OverlayLockedBadge";
 import {
   applyReadingQuickPreset,
   type EntryOverlayCustomReading,
@@ -16,9 +10,15 @@ import {
   isReadingSelected,
   MAX_CUSTOM_READINGS,
   parseDotReading,
+  readingNaturalKey,
   switchReadingSelectionMode,
   toggleCanonicalReadingRule,
-} from "./overlayEditorMapping";
+} from "@momiji/core/overlays";
+import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import { type KeyboardEvent as ReactKeyboardEvent, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button, FormField, Icon, SegmentedControl, Surface } from "../../ui";
+import { OverlayLockedBadge } from "./OverlayLockedBadge";
 
 interface OverlayReadingsSectionProps {
   canonicalReadings: readonly KanjiReading[];

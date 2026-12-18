@@ -7,13 +7,13 @@ import type {
 } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
+import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "@momiji/core/overlays";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { apiClient } from "../../lib/api";
 import { Button, Icon, Surface } from "../../ui";
-import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "../overlays";
 
 const VALID_LOCKED_CATEGORIES: ReadonlySet<string> = new Set(["readings", "meanings", "mnemonics"]);
 

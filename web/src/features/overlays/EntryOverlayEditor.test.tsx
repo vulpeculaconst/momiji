@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { createEmptyOverlayValue, type EntryOverlayValue } from "@momiji/core/overlays";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -10,7 +11,6 @@ import {
   type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
 } from "./EntryOverlayEditor";
-import { createEmptyOverlayValue, type EntryOverlayValue } from "./overlayEditorMapping";
 
 const SAMPLE_READINGS: readonly KanjiReading[] = [
   { type: "on", reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },

@@ -1,6 +1,14 @@
 import "./EntryOverlayEditor.css";
 import type { KanjiMeaning, KanjiReading, OverlayEntryKind } from "@momiji/core/api";
 import {
+  cloneOverlayValue,
+  type EntryOverlayDeckReference,
+  type EntryOverlayEditorMode,
+  type EntryOverlayLockedCategory,
+  type EntryOverlayValue,
+  resetPersonalOverlayValue,
+} from "@momiji/core/overlays";
+import {
   type FormEvent,
   type Ref,
   useEffect,
@@ -14,14 +22,6 @@ import { AlertBanner, ApiErrorBanner, Button, Divider } from "../../ui";
 import { OverlayMeaningsSection } from "./OverlayMeaningsSection";
 import { OverlayMnemonicsSection } from "./OverlayMnemonicsSection";
 import { OverlayReadingsSection } from "./OverlayReadingsSection";
-import {
-  cloneOverlayValue,
-  type EntryOverlayDeckReference,
-  type EntryOverlayEditorMode,
-  type EntryOverlayLockedCategory,
-  type EntryOverlayValue,
-  resetPersonalOverlayValue,
-} from "./overlayEditorMapping";
 
 export interface EntryOverlayEditorHandle {
   submit: () => void;

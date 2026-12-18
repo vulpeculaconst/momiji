@@ -2,6 +2,7 @@ import "./LexiconMonograph.css";
 import "./RadicalDetailPage.css";
 import { ApiError, type KanjiMeaning } from "@momiji/core/api";
 import { buildLexiconPath, isLocaleFallback } from "@momiji/core/lexicon";
+import { useEntryOverlay, useOverlayBadgesLookup } from "@momiji/react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,8 +15,6 @@ import {
   EntryOverlayHeaderActions,
   EntrySynonymsSection,
   PersonalStudyNotesSection,
-  useEntryOverlay,
-  useOverlayBadgesLookup,
 } from "../overlays";
 import {
   buildDeckReferenceFromEffective,
