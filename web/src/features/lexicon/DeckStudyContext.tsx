@@ -10,8 +10,9 @@ import type { LocaleCode } from "@momiji/core/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { apiClient } from "../../lib/api";
-import { Button, ButtonLink, Icon, Surface } from "../../ui";
+import { Button, Icon, Surface } from "../../ui";
 import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "../overlays";
 
 const VALID_LOCKED_CATEGORIES: ReadonlySet<string> = new Set(["readings", "meanings", "mnemonics"]);
@@ -120,13 +121,14 @@ export function DeckContextBanner({
         )}
       </div>
 
-      <ButtonLink
+      <Button
+        as={Link}
         variant="secondary"
         leadingIcon="arrow-left"
         to={`/decks/${encodeURIComponent(deckId)}`}
       >
         {t("collections:study_context.back_to_deck", { title: deckTitle })}
-      </ButtonLink>
+      </Button>
     </Surface>
   );
 }

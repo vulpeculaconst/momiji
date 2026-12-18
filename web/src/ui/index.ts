@@ -18,8 +18,6 @@ export {
 export { type MomijiBurstOptions, triggerMomijiBurst } from "./BookmarkButton/momijiBurst";
 export {
   Button,
-  ButtonLink,
-  type ButtonLinkProps,
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,

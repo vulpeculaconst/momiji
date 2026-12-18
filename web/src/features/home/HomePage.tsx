@@ -4,11 +4,11 @@ import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcutPlatform } from "../../lib/shortcuts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { Button, ButtonLink, Divider, FormField, Icon, Surface } from "../../ui";
+import { Button, Divider, FormField, Icon, Surface } from "../../ui";
 
 const STROKE_BANDS = [
   { id: "1-8", range: "1–8", min: 1, max: 8 },
@@ -107,14 +107,15 @@ export function HomePage() {
             <ul className="home-jump-list">
               {JLPT_LEVELS.map((level) => (
                 <li key={level}>
-                  <ButtonLink
+                  <Button
+                    as={Link}
                     variant="secondary"
                     size="sm"
                     className="home-jump-link"
                     to={buildLexiconPath("kanji", [["jlpt", String(level)]])}
                   >
                     {t("lexicon:jlpt.short", { level })}
-                  </ButtonLink>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -127,7 +128,8 @@ export function HomePage() {
             <ul className="home-jump-list">
               {STROKE_BANDS.map((band) => (
                 <li key={band.id}>
-                  <ButtonLink
+                  <Button
+                    as={Link}
                     variant="secondary"
                     size="sm"
                     className="home-jump-link home-jump-link-wide"
@@ -137,7 +139,7 @@ export function HomePage() {
                     ])}
                   >
                     {t("home.jumps.strokes_label", { range: band.range })}
-                  </ButtonLink>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -189,20 +191,22 @@ export function HomePage() {
             )}
 
             <div className="home-ledger-actions">
-              <ButtonLink
+              <Button
+                as={Link}
                 variant="secondary"
                 trailingIcon="arrow-right"
                 to={buildLexiconPath("kanji")}
               >
                 {t("home.jumps.browse_kanji")}
-              </ButtonLink>
-              <ButtonLink
+              </Button>
+              <Button
+                as={Link}
                 variant="secondary"
                 trailingIcon="arrow-right"
                 to={buildLexiconPath("radicals")}
               >
                 {t("home.jumps.browse_radicals")}
-              </ButtonLink>
+              </Button>
             </div>
           </section>
 

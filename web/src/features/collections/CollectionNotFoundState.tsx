@@ -1,7 +1,8 @@
 import { ApiError } from "@momiji/core/api";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
-import { ButtonLink, EmptyState } from "../../ui";
+import { Button, EmptyState } from "../../ui";
 
 export interface CollectionNotFoundStateProps {
   error: unknown;
@@ -25,15 +26,16 @@ export function CollectionNotFoundState({
         <EmptyState
           title={t("collections:err.collection.not_found")}
           action={
-            <ButtonLink to={backTo} variant="secondary" leadingIcon="arrow-left">
+            <Button as={Link} to={backTo} variant="secondary" leadingIcon="arrow-left">
               {resolvedBackLabel}
-            </ButtonLink>
+            </Button>
           }
         />
       ) : (
         <>
           <div className="collection-back-row">
-            <ButtonLink
+            <Button
+              as={Link}
               to={backTo}
               variant="ghost"
               size="sm"
@@ -41,7 +43,7 @@ export function CollectionNotFoundState({
               className="collection-back-link"
             >
               {resolvedBackLabel}
-            </ButtonLink>
+            </Button>
           </div>
           <ApiErrorBanner error={error} namespace="collections" />
         </>

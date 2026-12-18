@@ -15,7 +15,6 @@ import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   Button,
-  ButtonLink,
   ConfirmDialog,
   Divider,
   EmptyState,
@@ -92,7 +91,8 @@ export function CollectionEditPage() {
     return (
       <section className="collections-page">
         <div className="collection-back-row">
-          <ButtonLink
+          <Button
+            as={Link}
             to={deckPath}
             variant="ghost"
             size="sm"
@@ -100,14 +100,14 @@ export function CollectionEditPage() {
             className="collection-back-link"
           >
             {t("collections:actions.back_to_deck", { title: collection.title })}
-          </ButtonLink>
+          </Button>
         </div>
         <EmptyState
           title={t("common:err.auth.forbidden")}
           action={
-            <ButtonLink to={deckPath} variant="secondary">
+            <Button as={Link} to={deckPath} variant="secondary">
               {t("collections:actions.done")}
-            </ButtonLink>
+            </Button>
           }
         />
       </section>
@@ -366,7 +366,8 @@ function CollectionEditWorkbench({
         className="collection-breadcrumb"
         aria-label={t("collections:actions.back_to_deck", { title: collection.title })}
       >
-        <ButtonLink
+        <Button
+          as={Link}
           to={deckPath}
           variant="ghost"
           size="sm"
@@ -374,7 +375,7 @@ function CollectionEditWorkbench({
           className="collection-back-link"
         >
           {t("collections:actions.back_to_deck", { title: collection.title })}
-        </ButtonLink>
+        </Button>
         {collection.ancestors.map((anc) => (
           <Fragment key={anc.id}>
             <span className="collection-breadcrumb-sep" aria-hidden="true">
@@ -395,9 +396,9 @@ function CollectionEditWorkbench({
         titleId={headingId}
         divider={false}
         actions={
-          <ButtonLink variant="secondary" to={deckPath}>
+          <Button as={Link} variant="secondary" to={deckPath}>
             {t("collections:actions.done")}
-          </ButtonLink>
+          </Button>
         }
       />
 
@@ -492,7 +493,8 @@ function CollectionEditWorkbench({
                             summary={countText}
                             trailingSlot={
                               <div className="collection-row-actions">
-                                <ButtonLink
+                                <Button
+                                  as={Link}
                                   variant="secondary"
                                   leadingIcon="pencil"
                                   to={`/decks/${encodeURIComponent(child.id)}/edit`}
@@ -500,7 +502,7 @@ function CollectionEditWorkbench({
                                   <span className="collection-action-label-sm">
                                     {t("collections:actions.edit")}
                                   </span>
-                                </ButtonLink>
+                                </Button>
                                 <IconButton
                                   variant="danger-ghost"
                                   icon="trash"

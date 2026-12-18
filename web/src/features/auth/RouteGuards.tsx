@@ -1,7 +1,7 @@
 import { type Capability, hasCapability, resolveAuthGate } from "@momiji/core/auth";
 import { useTranslation } from "react-i18next";
-import { Navigate, Outlet, useLocation } from "react-router";
-import { Button, ButtonLink } from "../../ui";
+import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { Button } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { useAuth } from "./AuthProvider";
 import { AuthErrorBanner } from "./FormFeedback";
@@ -169,9 +169,9 @@ export function RequireCapability({ capability }: { capability: Capability }) {
       <AuthFolioCard
         title={t("common:err.auth.forbidden")}
         footer={
-          <ButtonLink variant="secondary" to="/">
+          <Button as={Link} variant="secondary" to="/">
             {t("auth:settings.back_home")}
-          </ButtonLink>
+          </Button>
         }
       />
     );

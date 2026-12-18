@@ -12,7 +12,6 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   BookmarkShubunBadge,
   Button,
-  ButtonLink,
   Divider,
   EmptyState,
   EntryRow,
@@ -223,9 +222,13 @@ export function CollectionViewPage() {
         actions={
           <div className="collections-head-actions">
             {collection.permissions.canEdit && (
-              <ButtonLink variant="primary" to={`/decks/${encodeURIComponent(collection.id)}/edit`}>
+              <Button
+                as={Link}
+                variant="primary"
+                to={`/decks/${encodeURIComponent(collection.id)}/edit`}
+              >
                 {t("collections:actions.edit")}
-              </ButtonLink>
+              </Button>
             )}
             {collection.permissions.canManageMembers && (
               <Button variant="secondary" leadingIcon="users" onClick={() => setShareOpen(true)}>
@@ -500,7 +503,8 @@ export function CollectionViewPage() {
           <Divider variant="section" spacing="none" />
           <nav className="collection-unit-nav" aria-label={t("collections:decks_tree.heading")}>
             {collection.prevSibling ? (
-              <ButtonLink
+              <Button
+                as={Link}
                 variant="secondary"
                 leadingIcon="arrow-left"
                 to={`/decks/${encodeURIComponent(collection.prevSibling.id)}`}
@@ -508,12 +512,13 @@ export function CollectionViewPage() {
                 {t("collections:decks_tree.prev_sibling", {
                   title: collection.prevSibling.title,
                 })}
-              </ButtonLink>
+              </Button>
             ) : (
               <span />
             )}
             {collection.nextSibling && (
-              <ButtonLink
+              <Button
+                as={Link}
                 variant="secondary"
                 trailingIcon="arrow-right"
                 to={`/decks/${encodeURIComponent(collection.nextSibling.id)}`}
@@ -521,7 +526,7 @@ export function CollectionViewPage() {
                 {t("collections:decks_tree.next_sibling", {
                   title: collection.nextSibling.title,
                 })}
-              </ButtonLink>
+              </Button>
             )}
           </nav>
         </>

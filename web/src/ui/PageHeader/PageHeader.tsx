@@ -1,6 +1,7 @@
 import "./PageHeader.css";
 import type { ReactNode } from "react";
-import { ButtonLink } from "../Button/Button";
+import { Link } from "react-router";
+import { Button } from "../Button/Button";
 import { Divider } from "../Divider/Divider";
 
 export interface PageHeaderBackLink {
@@ -44,7 +45,8 @@ export function PageHeader({
     <header className={classes}>
       {backLink && (
         <div className="momiji-page-header-back-row">
-          <ButtonLink
+          <Button
+            as={Link}
             to={backLink.to}
             variant="ghost"
             size="sm"
@@ -52,7 +54,7 @@ export function PageHeader({
             className="momiji-page-header-back"
           >
             {backLink.label}
-          </ButtonLink>
+          </Button>
         </div>
       )}
       <div className="momiji-page-header-main">

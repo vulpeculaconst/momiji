@@ -13,7 +13,7 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
@@ -21,7 +21,6 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   BookmarkButton,
   Button,
-  ButtonLink,
   EmptyState,
   EntryRow,
   FormattedTime,
@@ -305,9 +304,9 @@ export function BookmarksPage() {
                   {t("bookmarks_page.clear_filters")}
                 </Button>
               ) : (
-                <ButtonLink variant="primary" to="/lexicon">
+                <Button as={Link} variant="primary" to="/lexicon">
                   {t("bookmarks_page.browse_lexicon")}
-                </ButtonLink>
+                </Button>
               )
             }
           />
