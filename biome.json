@@ -114,6 +114,31 @@
       }
     },
     {
+      "includes": ["packages/react/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-dom": "packages/react must remain DOM- and router-free.",
+                  "react-router": "packages/react must remain DOM- and router-free.",
+                  "react-router-dom": "packages/react must remain DOM- and router-free."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/*.css"],
+                    "message": "packages/react must not import CSS files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["web/public/theme-init.js"],
       "linter": {
         "rules": {

@@ -1,0 +1,5 @@
+{
+  "extends": "@momiji/tsconfig/react-native-safe.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

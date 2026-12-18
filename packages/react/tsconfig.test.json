@@ -1,0 +1,4 @@
+{
+  "extends": "@momiji/tsconfig/react.json",
+  "include": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

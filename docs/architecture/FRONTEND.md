@@ -10,16 +10,16 @@ Momiji separates logic, shared React glue, assets, and platform rendering across
 
 | Workspace | Package | Status | `tsconfig` `lib` | Owns |
 | :--- | :--- | :--- | :--- | :--- |
-| `packages/tsconfig` | `@momiji/tsconfig` | Active | — | Layered TypeScript presets (`base.json` → `core.json` / `react.json`). |
+| `packages/tsconfig` | `@momiji/tsconfig` | Active | — | Layered TypeScript presets (`base.json` → `core.json` / `react.json` / `react-native-safe.json`). |
 | `packages/core` | `@momiji/core` | Active | `["ES2023"]` (no DOM, no React) | `openapi-fetch` client + generated `schema.d.ts`, `ApiError` & error-lookup helpers, `i18next` `en`/`de` catalogs & parity tests, pure domain logic (`theme/`, `toast/`, `version/`), `KeyValueStorage` interface, query-key factories, future `ts-fsrs` / `wanakana` / sync queue. |
-| `packages/react` | `@momiji/react` | **Planned** | `["ES2023"]` + JSX (no DOM) | Shared React hooks, context providers, `queryOptions` + TanStack Query hooks, and `i18next` hook glue—zero `react-dom`, router, or CSS imports. |
+| `packages/react` | `@momiji/react` | Active | `["ES2023"]` + JSX (no DOM) | Shared React hooks, context providers, `queryOptions` + TanStack Query hooks, and `i18next` hook glue—zero `react-dom`, router, or CSS imports. |
 | `packages/icons` | `@momiji/icons` | **Planned** | `["ES2023"]` (no React) | Asset-only raw `.svg` sources and a typed `IconName` registry. Each platform renders them with its own adapter (`vite-plugin-svgr` + `lucide-react` on web; `react-native-svg` + `lucide-react-native` on Expo). |
 | `web` | `@momiji/web` | Active | `["ES2023", "DOM", "DOM.Iterable"]` | React 19, React Router (library mode), TanStack Query, `react-i18next`, `vite-plugin-pwa`, global cascade CSS (`src/styles/`), thin UI primitives (`src/ui/`), feature slices (`src/features/`), and current `src/icons/*.svg`. |
 
 **Why three layers instead of universal JSX?** React Native has no DOM elements or CSS, so element polymorphism (`as`) cannot share UI implementations across web and Expo. Web and Expo instead share pure logic (`@momiji/core`), DOM-free hooks (`@momiji/react`), icon assets/names (`@momiji/icons`), and component prop contracts, while keeping platform renderers thin and native.
 
 **Key boundaries & tooling:**
-- Biome (`biome.json`) enforces import boundaries (`packages/core/**` free of React/CSS; `web/src/ui/**` free of `features/*` and `lib/api.ts`), formatting, React hooks, and a11y checks on `make check` and pre-commit/pre-push hooks (`make hooks`).
+- Biome (`biome.json`) enforces import boundaries (`packages/core/**` free of React/CSS; `packages/react/**` free of `react-dom`/router/CSS; `web/src/ui/**` free of `features/*` and `lib/api.ts`), formatting, React hooks, and a11y checks on `make check` and pre-commit/pre-push hooks (`make hooks`).
 - Never hand-edit `packages/core/src/api/schema.d.ts`—regenerate from Go's OpenAPI spec via `make generate`.
 - Workspace `package.json` versions stay pinned to `"0.0.0"` to preserve OCI `npm ci` caching. `web/vite.config.ts` injects `__MOMIJI_*__` build constants (`MOMIJI_VERSION` → `VERSION` → `"dev"`, `MOMIJI_COMMIT`, `MOMIJI_BUILD_DATE`).
 - File layout, promotion rules, naming conventions, and `index.ts` boundary rules are documented in the [`frontend` skill](../../.agents/skills/frontend/SKILL.md).

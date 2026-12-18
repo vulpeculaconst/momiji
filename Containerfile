@@ -6,6 +6,7 @@ WORKDIR /src
 
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
+COPY packages/react/package.json packages/react/
 COPY packages/tsconfig/package.json packages/tsconfig/
 COPY web/package.json web/
 RUN --mount=type=cache,target=/root/.npm npm ci

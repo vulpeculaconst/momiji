@@ -5,6 +5,7 @@
   "exports": {
     "./base.json": "./base.json",
     "./core.json": "./core.json",
-    "./react.json": "./react.json"
+    "./react.json": "./react.json",
+    "./react-native-safe.json": "./react-native-safe.json"
   }
 }
