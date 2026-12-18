@@ -1,18 +1,28 @@
 # Momiji — Agent Rules
 
-Multi-user Kanji & Radical SRS monorepo: Go/SQLite API (`internal/`), React 19 PWA (`web/`), and DOM-free TypeScript core (`packages/core`) for future mobile clients.
+Multi-user Kanji & Radical SRS monorepo: Go/SQLite API (`internal/`, entrypoint `cmd/momiji`), React 19 PWA (`web/`), and DOM-free TypeScript core (`packages/core`) for future mobile clients. npm workspaces cover `packages/*` and `web`; Go 1.27+.
 
 ## Global Invariants
 
 - **Never hand-edit generated files**: `internal/db/sqlcgen/`, `api/openapi.yaml`, and `packages/core/src/api/schema.d.ts` are code-first outputs; run `make generate` after SQL, route, or DTO changes.
 - **No `isDev` / `MOMIJI_ENV` branching**: Use explicit, secure-by-default capability flags across backend, config, and frontend.
-- **Zero external CDNs & one strict static CSP**: Bundle all JS, CSS, fonts, and SVGs locally; zero inline scripts, `'unsafe-inline'`, or `'unsafe-eval'`.
+- **Zero external CDNs & one strict static CSP**: Bundle all JS, CSS, fonts (`@fontsource`), and SVGs locally; zero inline scripts, `'unsafe-inline'`, or `'unsafe-eval'`.
 - **Stdlib-first, strong third-party libs when warranted**: Prefer the Go standard library first; adopt a strong, well-maintained third-party library when it clearly improves on stdlib or fills a gap stdlib does not cover. Keep CLI dev tools in `tools.mod` / `golangci-lint.mod`, never `go.mod`.
 - **Intentional `log/slog` logging**: Log meaningful lifecycle, mutation, security, and error events with `*Context` methods (`server.EnsureContextLogger` propagates `request_id`, zero PII, `sloglint` attr-only) and review every log site for necessity and accurate level (`Debug`/`Info`/`Warn`/`Error`).
 - **Verify before finishing**: Run `make check` (`lint` + `test`); run `make help` for build, migration, and release targets.
+
+## Workflow Commands
+
+- `make dev` starts Vite plus Air hot-reloaded Go API. It intentionally sets `MOMIJI_LOG_FORMAT=text`, `MOMIJI_EXPOSE_OPENAPI=true`, and `MOMIJI_ALLOW_INSECURE_COOKIES=true` for the local Go process.
+- `make generate` runs sqlc, exports `api/openapi.yaml` via `cmd/openapi`, then regenerates TS API types. `make build` depends on `generate` + `assets` and builds a `CGO_ENABLED=0` static binary.
+- `make migrate-create NAME=add_kanji` creates a Goose SQL migration; tooling runs through `go tool -modfile=tools.mod` (and `golangci-lint.mod` for lint).
+- `make hooks` enables `.githooks` (`core.hooksPath`) for pre-commit/pre-push checks.
+- `make test` runs `go test -race ./...`, `npm run typecheck`, then `npm run test` (Vitest across workspaces). `make lint` includes `go vet`, golangci-lint, Go format diff check, and Biome.
 
 ## Read On Demand
 
 - `docs/architecture/BACKEND.md` — before editing `cmd/`, `internal/`, `pkg/`, SQL, HTTP/API, or auth.
 - `docs/architecture/FRONTEND.md` — before editing `packages/core/` or `web/` (architecture, PWA, i18n, UI boundaries).
 - `docs/design/DESIGN.md` — before designing or styling UI, tokens, typography, or SVGs.
+- `CONTRIBUTING.md` — detailed setup, tool-module, and pull-request expectations.
+- `docs/architecture/LEARNING_MODEL.md` — before changing SRS scheduling or rating logic.
