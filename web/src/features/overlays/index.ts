@@ -5,18 +5,25 @@ export {
   PersonalStudyNotesSection,
 } from "./EntryOverlayControls";
 export {
-  createEmptyOverlayValue,
-  type EntryOverlayDeckReference,
   EntryOverlayEditor,
-  type EntryOverlayEditorMode,
+  type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
+} from "./EntryOverlayEditor";
+export {
+  createEmptyOverlayValue,
+  type EntryOverlayCustomReading,
+  type EntryOverlayDeckReference,
+  type EntryOverlayEditorMode,
   type EntryOverlayLockedCategory,
+  type EntryOverlayMeaningRule,
+  type EntryOverlayReadingRule,
+  type EntryOverlaySelectionMode,
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
   editorValueToPutCollectionOverlay,
   formatReadingWithOkuriganaPreview,
   overlayDtoToEditorValue,
-} from "./EntryOverlayEditor";
+} from "./overlayEditorMapping";
 export { useEntryOverlay } from "./useEntryOverlay";
 export { useOverlayBadgesLookup } from "./useOverlayBadgesLookup";
 export { useOverlayTags } from "./useOverlayTags";

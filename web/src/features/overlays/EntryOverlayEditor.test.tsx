@@ -1,16 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 import type { KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EntryOverlayEditor,
+  type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
-  type EntryOverlayValue,
-  formatReadingWithOkuriganaPreview,
-  parseDotReading,
 } from "./EntryOverlayEditor";
+import { createEmptyOverlayValue, type EntryOverlayValue } from "./overlayEditorMapping";
 
 const SAMPLE_READINGS: readonly KanjiReading[] = [
   { type: "on", reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
@@ -25,24 +25,14 @@ const SAMPLE_MEANINGS: readonly KanjiMeaning[] = [
   { text: "meal", isPrimary: false, sortOrder: 2 },
 ];
 
-const EMPTY_VALUE: EntryOverlayValue = {
-  readingSelectionMode: "all_except_hidden",
-  readingRules: [],
-  customReadings: [],
-  meaningSelectionMode: "all_except_hidden",
-  meaningRules: [],
-  synonyms: [],
-  meaningMnemonic: "",
-  readingMnemonic: "",
-  note: "",
-};
+const EMPTY_VALUE: EntryOverlayValue = createEmptyOverlayValue();
 
 async function renderEditor(overrides: Partial<EntryOverlayEditorProps> = {}) {
   const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
   const onSave = vi.fn();
   const onCancel = vi.fn();
 
-  render(
+  const view = render(
     <I18nextProvider i18n={i18n}>
       <EntryOverlayEditor
         mode="collection"
@@ -57,30 +47,13 @@ async function renderEditor(overrides: Partial<EntryOverlayEditorProps> = {}) {
     </I18nextProvider>,
   );
 
-  return { onSave, onCancel };
+  return { i18n, onSave, onCancel, ...view };
 }
 
 describe("EntryOverlayEditor", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-  });
-
-  it("parses dot-notation readings and formats live okurigana previews", () => {
-    expect(parseDotReading("た.べます")).toEqual({
-      ok: true,
-      reading: "た",
-      okurigana: "べます",
-    });
-    expect(parseDotReading("ショク")).toEqual({
-      ok: true,
-      reading: "ショク",
-      okurigana: "",
-    });
-    expect(parseDotReading("た..べます")).toEqual({ ok: false, reason: "invalid" });
-    expect(parseDotReading(".べます")).toEqual({ ok: false, reason: "invalid" });
-    expect(parseDotReading("た.")).toEqual({ ok: false, reason: "invalid" });
-    expect(formatReadingWithOkuriganaPreview("た", "べます")).toBe("た（べます）");
   });
 
   it("toggles canonical readings, switches selection modes cleanly, adds dot-notation custom reading, and saves", async () => {
@@ -158,6 +131,109 @@ describe("EntryOverlayEditor", () => {
     });
   });
 
+  it("validates custom reading composer errors, supports Escape cancel, and removes custom readings", async () => {
+    const { onSave } = await renderEditor();
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+
+    // Open composer, submit invalid dot syntax, then cancel with Escape.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const dotInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(dotInput, { target: { value: "た..べます" } });
+    fireEvent.keyDown(dotInput, { key: "Enter" });
+    expect(
+      within(readingsRegion).getByText(
+        "Use at most one dot to separate reading stem and okurigana (e.g. た.べます).",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(dotInput, { key: "Escape" });
+    expect(within(readingsRegion).queryByLabelText("Dot-notation reading")).not.toBeInTheDocument();
+
+    // Add valid reading via Enter, reject duplicate, then remove it.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const reopenedInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(reopenedInput, { target: { value: "た.べます" } });
+    fireEvent.keyDown(reopenedInput, { key: "Enter" });
+    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const dupInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(dupInput, { target: { value: "た.べます" } });
+    fireEvent.keyDown(dupInput, { key: "Enter" });
+    expect(
+      within(readingsRegion).getByText("This custom reading is already added."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      within(readingsRegion).getByRole("button", { name: "Remove custom reading た（べます）" }),
+    );
+    expect(within(readingsRegion).queryByText("た（べます）")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ customReadings: [] }));
+  });
+
+  it("supports meanings quick presets, mode toggle, and locked meanings read-only view", async () => {
+    const { i18n, onSave, rerender } = await renderEditor();
+    const meaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+
+    fireEvent.click(within(meaningsRegion).getByRole("button", { name: "Primary only" }));
+    expect(within(meaningsRegion).getByRole("button", { name: "eat" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(meaningsRegion).getByRole("button", { name: "meal" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    fireEvent.click(within(meaningsRegion).getByRole("radio", { name: "All except hidden" }));
+    expect(within(meaningsRegion).getByRole("button", { name: "meal" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meaningSelectionMode: "all_except_hidden",
+        meaningRules: [{ locale: "en", meaningNorm: "meal" }],
+      }),
+    );
+
+    // Re-render in locked personal mode for meanings and mnemonics without deck reference text.
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EntryOverlayEditor
+          mode="personal"
+          entryKind="kanji"
+          canonicalReadings={SAMPLE_READINGS}
+          canonicalMeanings={SAMPLE_MEANINGS}
+          value={EMPTY_VALUE}
+          resetKey="locked-case"
+          deckReference={{
+            lockedCategories: ["meanings", "mnemonics"],
+            lockedByDeckTitle: "Core 2k",
+            effectiveMeanings: ["nourish"],
+          }}
+          onSave={onSave}
+        />
+      </I18nextProvider>,
+    );
+
+    const lockedMeaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+    expect(within(lockedMeaningsRegion).getByText("Locked by Core 2k")).toBeInTheDocument();
+    expect(within(lockedMeaningsRegion).getByText("nourish")).toBeInTheDocument();
+    expect(
+      within(lockedMeaningsRegion).queryByLabelText("Custom meanings & synonyms"),
+    ).not.toBeInTheDocument();
+
+    const lockedMnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & Study Note" });
+    expect(within(lockedMnemonicsRegion).getByText("Locked by Core 2k")).toBeInTheDocument();
+    expect(within(lockedMnemonicsRegion).getByText("No overrides set.")).toBeInTheDocument();
+  });
+
   it("renders locked categories read-only with deck attribution and deck reference in personal mode", async () => {
     const { onSave } = await renderEditor({
       mode: "personal",
@@ -194,6 +270,65 @@ describe("EntryOverlayEditor", () => {
         meaningMnemonic: "",
       }),
     );
+  });
+
+  it("supports hideFooter imperative submit/resetPersonal and resetKey draft syncing", async () => {
+    const editorRef = createRef<EntryOverlayEditorHandle>();
+    const { i18n, onSave, rerender } = await renderEditor({
+      ref: editorRef,
+      mode: "personal",
+      hideFooter: true,
+      resetKey: "entry-1",
+      value: { ...EMPTY_VALUE, note: "Initial note" },
+    });
+
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    const noteField = screen.getByLabelText("Study note");
+    fireEvent.change(noteField, { target: { value: "Dirty edit" } });
+
+    // Changing value prop without changing resetKey preserves dirty edits.
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EntryOverlayEditor
+          ref={editorRef}
+          mode="personal"
+          entryKind="kanji"
+          canonicalReadings={SAMPLE_READINGS}
+          canonicalMeanings={SAMPLE_MEANINGS}
+          hideFooter
+          resetKey="entry-1"
+          value={{ ...EMPTY_VALUE, note: "Updated prop value" }}
+          onSave={onSave}
+        />
+      </I18nextProvider>,
+    );
+    expect(screen.getByLabelText("Study note")).toHaveValue("Dirty edit");
+
+    // Changing resetKey resets draft to the new prop value.
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EntryOverlayEditor
+          ref={editorRef}
+          mode="personal"
+          entryKind="kanji"
+          canonicalReadings={SAMPLE_READINGS}
+          canonicalMeanings={SAMPLE_MEANINGS}
+          hideFooter
+          resetKey="entry-2"
+          value={{ ...EMPTY_VALUE, note: "Fresh entry" }}
+          onSave={onSave}
+        />
+      </I18nextProvider>,
+    );
+    expect(screen.getByLabelText("Study note")).toHaveValue("Fresh entry");
+
+    act(() => {
+      editorRef.current?.resetPersonal();
+    });
+    act(() => {
+      editorRef.current?.submit();
+    });
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ note: "" }));
   });
 
   it("omits readings and reading mnemonic for radical entries and displays string errors", async () => {

@@ -1,23 +1,19 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
-import { ApiError, type KanjiReading, type ReadingRuleDTO } from "@momiji/core/api";
+import { ApiError, type KanjiReading } from "@momiji/core/api";
 import {
   buildLexiconPath,
-  formatReadingDisplay,
   groupKanjiReadings,
   isLocaleFallback,
   JOYO_GRADES,
-  splitKanjiMeanings,
 } from "@momiji/core/lexicon";
-import { readingNaturalKey } from "@momiji/core/overlays";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, EmptyState, Icon, IconButton, Surface } from "../../ui";
+import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import {
   EntryOverlayHeaderActions,
@@ -30,53 +26,34 @@ import {
 import {
   buildDeckReferenceFromEffective,
   DeckContextBanner,
-  effectiveReadingsToKanjiReadings,
-  MnemonicWithPeek,
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
-import { getPositionIconName, getRikushoIconName } from "./lexiconIconMap";
+import { KanjiNotesSection } from "./KanjiNotesSection";
+import { KanjiReadingsSection } from "./KanjiReadingsSection";
+import { KanjiStructureSection } from "./KanjiStructureSection";
+import {
+  deriveCustomReadingKeys,
+  deriveDisplayReadings,
+  deriveHiddenReadings,
+  deriveSortedComponents,
+  deriveSplitMeanings,
+  deriveToggledReadingRules,
+} from "./kanjiDetailDerivations";
+import { getRikushoIconName } from "./lexiconIconMap";
 import { useCurrentLocale } from "./lexiconLocale";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
-import { RadicalEmblem } from "./RadicalEmblem";
 import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
 import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
-import { usePositionLabel } from "./usePositionLabel";
 
 export function KanjiDetailPage() {
   const { kanjiId } = useParams<{ kanjiId: string }>();
   const [searchParams] = useSearchParams();
   const deckId = searchParams.get("deck")?.trim() || undefined;
-  const { t } = useTranslation(["lexicon", "overlays", "collections"]);
+  const { t } = useTranslation(["lexicon", "collections"]);
   const locale = useCurrentLocale();
-  const formatPosition = usePositionLabel();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
-  const [showHiddenReadings, setShowHiddenReadings] = useState(false);
-  const [managingReadings, setManagingReadings] = useState(false);
-  const [trackedKanjiId, setTrackedKanjiId] = useState(kanjiId);
-  const manageReadingsBtnRef = useRef<HTMLButtonElement | null>(null);
-  const doneManagingBtnRef = useRef<HTMLButtonElement | null>(null);
-  const shouldFocusReadingsToggleRef = useRef(false);
-
-  if (trackedKanjiId !== kanjiId) {
-    setTrackedKanjiId(kanjiId);
-    setShowHiddenReadings(false);
-    setManagingReadings(false);
-    shouldFocusReadingsToggleRef.current = false;
-  }
-
-  useEffect(() => {
-    if (!shouldFocusReadingsToggleRef.current) {
-      return;
-    }
-    shouldFocusReadingsToggleRef.current = false;
-    if (managingReadings) {
-      doneManagingBtnRef.current?.focus();
-    } else {
-      manageReadingsBtnRef.current?.focus();
-    }
-  }, [managingReadings]);
 
   const detailQuery = useQuery({
     queryKey: ["kanji", "detail", kanjiId, locale],
@@ -130,119 +107,27 @@ export function KanjiDetailPage() {
 
   const errorMessage = useLexiconErrorMessage(detailQuery.error);
 
-  const splitMeanings = useMemo(() => {
-    if (!kanji) {
-      return { primary: [], secondary: [] };
-    }
-    if (effective) {
-      const baseVisible = effective.meanings
-        .filter((m) => m.source === "base")
-        .map((m) => ({
-          text: m.meaning,
-          isPrimary: m.isPrimary,
-          sortOrder: m.sortOrder,
-          resolvedLocale: (m.locale === "de" ? "de" : "en") as "en" | "de",
-        }));
-      if (baseVisible.length > 0) {
-        return splitKanjiMeanings(baseVisible);
-      }
-      if (effective.meanings.length > 0) {
-        const synVisible = effective.meanings.map((m) => ({
-          text: m.meaning,
-          isPrimary: m.isPrimary,
-          sortOrder: m.sortOrder,
-          resolvedLocale: (m.locale === "de" ? "de" : "en") as "en" | "de",
-        }));
-        return splitKanjiMeanings(synVisible);
-      }
-    }
-    return splitKanjiMeanings(kanji.meanings);
-  }, [effective, kanji]);
-
-  const personalCustomReadingKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const r of overlayQuery.data?.customReadings ?? []) {
-      keys.add(readingNaturalKey(r));
-    }
-    return keys;
-  }, [overlayQuery.data?.customReadings]);
-
-  const allDisplayReadings = useMemo<KanjiReading[]>(() => {
-    if (!kanji) {
-      return [];
-    }
-    if (effective) {
-      const visible = effectiveReadingsToKanjiReadings(effective.readings);
-      const hidden = effective.hiddenCanonicalReadings.map((r, index) => ({
-        type: r.readingType,
-        reading: r.reading,
-        okurigana: r.okurigana,
-        isPrimary: false,
-        isJoyo: true,
-        sortOrder: 1000 + index,
-      }));
-      return [...visible, ...hidden];
-    }
-    if (!isAuthenticated || !overlayQuery.data?.customReadings?.length) {
-      return kanji.readings;
-    }
-    const canonicalKeys = new Set(kanji.readings.map((r) => readingNaturalKey(r)));
-    const extraCustom: KanjiReading[] = overlayQuery.data.customReadings
-      .filter((r) => !canonicalKeys.has(readingNaturalKey(r)))
-      .map((r, index) => ({
-        type: r.readingType,
-        reading: r.reading,
-        okurigana: r.okurigana,
-        isPrimary: r.isPrimary ?? false,
-        isJoyo: true,
-        sortOrder: r.sortOrder ?? kanji.readings.length + index + 1,
-      }));
-    return [...kanji.readings, ...extraCustom];
-  }, [effective, isAuthenticated, kanji, overlayQuery.data?.customReadings]);
-
+  const splitMeanings = useMemo(() => deriveSplitMeanings(kanji, effective), [effective, kanji]);
+  const personalCustomReadingKeys = useMemo(
+    () => deriveCustomReadingKeys(overlayQuery.data?.customReadings),
+    [overlayQuery.data?.customReadings],
+  );
+  const allDisplayReadings = useMemo(
+    () =>
+      deriveDisplayReadings(kanji, effective, isAuthenticated, overlayQuery.data?.customReadings),
+    [effective, isAuthenticated, kanji, overlayQuery.data?.customReadings],
+  );
   const groupedReadings = useMemo(
     () => groupKanjiReadings(allDisplayReadings),
     [allDisplayReadings],
   );
-
-  const validHiddenReadings = useMemo(() => {
-    if (!kanji || !isAuthenticated) {
-      return [];
-    }
-    if (effective) {
-      return effective.hiddenCanonicalReadings.map((r, index) => ({
-        type: r.readingType,
-        reading: r.reading,
-        okurigana: r.okurigana,
-        isPrimary: false,
-        isJoyo: true,
-        sortOrder: 1000 + index,
-      }));
-    }
-    const mode = overlayQuery.data?.readingSelectionMode ?? "all_except_hidden";
-    const ruleKeys = new Set(
-      (overlayQuery.data?.readingRules ?? []).map((rule) => readingNaturalKey(rule)),
-    );
-    if (mode === "selected_only") {
-      return kanji.readings.filter((r) => !ruleKeys.has(readingNaturalKey(r)));
-    }
-    return kanji.readings.filter((r) => ruleKeys.has(readingNaturalKey(r)));
-  }, [
-    effective,
-    isAuthenticated,
-    kanji,
-    overlayQuery.data?.readingRules,
-    overlayQuery.data?.readingSelectionMode,
-  ]);
-
-  const hiddenKeysSet = useMemo(
-    () => new Set(validHiddenReadings.map((reading) => readingNaturalKey(reading))),
-    [validHiddenReadings],
+  const validHiddenReadings = useMemo(
+    () => deriveHiddenReadings(kanji, effective, isAuthenticated, overlayQuery.data),
+    [effective, isAuthenticated, kanji, overlayQuery.data],
   );
-
   const sortedComponents = useMemo(
-    () => (kanji ? [...kanji.components].sort((a, b) => a.sortOrder - b.sortOrder) : []),
-    [kanji],
+    () => deriveSortedComponents(kanji?.components),
+    [kanji?.components],
   );
 
   const backLink = (
@@ -299,146 +184,22 @@ export function KanjiDetailPage() {
       : splitMeanings.secondary.map((m) => m.text).join(", ");
   const secondaryText =
     splitMeanings.primary.length > 0 ? splitMeanings.secondary.map((m) => m.text).join(", ") : "";
-
   const fallback = isLocaleFallback(locale, kanji.resolvedLocale);
-  const hasAnyReadings =
-    groupedReadings.on.length > 0 ||
-    groupedReadings.kun.length > 0 ||
-    groupedReadings.nanori.length > 0;
-  const effectiveHasMnemonicOrNote = Boolean(
-    effective &&
-      (effective.meaningMnemonic.trim() ||
-        effective.readingMnemonic.trim() ||
-        effective.deckNote.trim() ||
-        kanji.etymologyNote.trim()),
-  );
-  const hasNotes = effective
-    ? effectiveHasMnemonicOrNote
-    : Boolean(kanji.meaningMnemonic.trim()) ||
-      Boolean(kanji.readingMnemonic.trim()) ||
-      Boolean(kanji.etymologyNote.trim());
 
   const handleToggleReading = (reading: KanjiReading) => {
-    if (!kanji || !isAuthenticated || readingsLocked) {
+    if (!isAuthenticated || readingsLocked) {
       return;
     }
     const mode = overlayQuery.data?.readingSelectionMode ?? "all_except_hidden";
-    const canonicalKeys = new Set(kanji.readings.map((r) => readingNaturalKey(r)));
-    const validRules: ReadingRuleDTO[] = (overlayQuery.data?.readingRules ?? []).filter((rule) =>
-      canonicalKeys.has(readingNaturalKey(rule)),
+    const nextRules = deriveToggledReadingRules(
+      kanji.readings,
+      overlayQuery.data?.readingRules,
+      reading,
     );
-    const targetKey = readingNaturalKey(reading);
-    const exists = validRules.some((rule) => readingNaturalKey(rule) === targetKey);
-    const nextRules: ReadingRuleDTO[] = exists
-      ? validRules.filter((rule) => readingNaturalKey(rule) !== targetKey)
-      : [
-          ...validRules,
-          {
-            readingType: reading.type,
-            reading: reading.reading,
-            okurigana: reading.okurigana,
-          },
-        ];
     patchOverlay.mutate({
       readingSelectionMode: mode,
       readingRules: nextRules,
     });
-  };
-
-  const renderReadingGroup = (
-    groupKey: "on" | "kun" | "nanori",
-    readings: readonly KanjiReading[],
-    showJoyoBadge: boolean,
-  ) => {
-    if (readings.length === 0) {
-      return null;
-    }
-    const displayReadings =
-      !isAuthenticated || managingReadings || showHiddenReadings
-        ? readings
-        : readings.filter((r) => !hiddenKeysSet.has(readingNaturalKey(r)));
-
-    const dtLabel =
-      groupKey === "on"
-        ? t("kanji_detail.readings_on")
-        : groupKey === "kun"
-          ? t("kanji_detail.readings_kun")
-          : t("kanji_detail.readings_nanori");
-
-    return (
-      <div className="reading-group-row">
-        <dt className="field-kicker">{dtLabel}</dt>
-        <dd>
-          {displayReadings.length === 0 ? (
-            <p className="loading-indicator">{t("overlays:readings.all_hidden_hint")}</p>
-          ) : (
-            <ul className="kanji-reading-list">
-              {displayReadings.map((reading) => {
-                const display = formatReadingDisplay(reading);
-                const isHidden = isAuthenticated && hiddenKeysSet.has(readingNaturalKey(reading));
-                const showPrimaryDot = reading.isPrimary && displayReadings.length > 1;
-                const itemClassName = [
-                  "kanji-reading-pill",
-                  managingReadings ? "kanji-reading-pill-managing" : "",
-                  isHidden ? "kanji-reading-pill-hidden" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-
-                return (
-                  <li
-                    key={`${groupKey}:${reading.reading}:${reading.okurigana}:${reading.sortOrder}`}
-                    className={itemClassName}
-                  >
-                    <span
-                      className="kanji-reading-kana"
-                      data-primary={reading.isPrimary ? "true" : undefined}
-                      lang="ja"
-                    >
-                      {display}
-                    </span>
-                    {showPrimaryDot && (
-                      <span
-                        className="reading-primary-dot"
-                        aria-hidden="true"
-                        title={t("kanji_detail.reading_primary")}
-                      />
-                    )}
-                    {reading.isPrimary && (
-                      <span className="visually-hidden">{t("overlays:readings.primary_sr")}</span>
-                    )}
-                    {showJoyoBadge && !reading.isJoyo && (
-                      <span className="reading-non-joyo-tag">
-                        {t("kanji_detail.reading_non_joyo")}
-                      </span>
-                    )}
-                    {isAuthenticated &&
-                      managingReadings &&
-                      !readingsLocked &&
-                      !personalCustomReadingKeys.has(readingNaturalKey(reading)) && (
-                        <IconButton
-                          variant="ghost"
-                          icon={isHidden ? "eye" : "eye-off"}
-                          pressed={isHidden}
-                          className="reading-toggle-btn"
-                          aria-label={t(
-                            isHidden
-                              ? "overlays:readings.unhide_aria"
-                              : "overlays:readings.hide_aria",
-                            { reading: display },
-                          )}
-                          disabled={patchOverlay.isPending}
-                          onClick={() => handleToggleReading(reading)}
-                        />
-                      )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </dd>
-      </div>
-    );
   };
 
   return (
@@ -540,257 +301,35 @@ export function KanjiDetailPage() {
               )}
             </div>
 
-            <section
-              className="primary-readings-panel"
-              aria-labelledby="kanji-readings-heading"
-              data-managing={managingReadings ? "true" : undefined}
-            >
-              <div className="kanji-readings-header">
-                <h2 id="kanji-readings-heading" className="field-kicker">
-                  {t("kanji_detail.readings_heading")}
-                </h2>
-                {isAuthenticated && hasAnyReadings && !readingsLocked && (
-                  <div className="kanji-readings-header-actions">
-                    {!managingReadings ? (
-                      <Button
-                        ref={manageReadingsBtnRef}
-                        variant="ghost"
-                        leadingIcon="sliders"
-                        className="manage-readings-btn"
-                        onClick={() => {
-                          patchOverlay.reset();
-                          shouldFocusReadingsToggleRef.current = true;
-                          setManagingReadings(true);
-                        }}
-                      >
-                        {t("overlays:readings.manage")}
-                      </Button>
-                    ) : (
-                      <Button
-                        ref={doneManagingBtnRef}
-                        variant="secondary"
-                        className="manage-readings-done-btn"
-                        onClick={() => {
-                          shouldFocusReadingsToggleRef.current = true;
-                          setManagingReadings(false);
-                        }}
-                      >
-                        {t("overlays:readings.done")}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {!hasAnyReadings ? (
-                <p className="loading-indicator">{t("kanji_detail.readings_empty")}</p>
-              ) : (
-                <>
-                  <dl className="monograph-readings-dl">
-                    {renderReadingGroup("on", groupedReadings.on, true)}
-                    {renderReadingGroup("kun", groupedReadings.kun, true)}
-                    {renderReadingGroup("nanori", groupedReadings.nanori, false)}
-                  </dl>
-                  {isAuthenticated && validHiddenReadings.length > 0 && !managingReadings && (
-                    <div className="hidden-readings-bar">
-                      <Button
-                        variant="ghost"
-                        leadingIcon={showHiddenReadings ? "eye-off" : "eye"}
-                        className="reveal-hidden-btn"
-                        onClick={() => setShowHiddenReadings((prev) => !prev)}
-                      >
-                        {showHiddenReadings
-                          ? t("overlays:readings.hide_hidden")
-                          : t("overlays:readings.show_hidden", {
-                              count: validHiddenReadings.length,
-                            })}
-                      </Button>
-                    </div>
-                  )}
-                  {patchOverlay.isError && (
-                    <ApiErrorBanner error={patchOverlay.error} namespace="overlays" />
-                  )}
-                </>
-              )}
-            </section>
+            <KanjiReadingsSection
+              key={kanji.id}
+              groupedReadings={groupedReadings}
+              hiddenReadings={validHiddenReadings}
+              personalCustomReadingKeys={personalCustomReadingKeys}
+              isAuthenticated={isAuthenticated}
+              isReadingsLocked={readingsLocked}
+              isMutating={patchOverlay.isPending}
+              mutationError={patchOverlay.isError ? patchOverlay.error : null}
+              onToggleReading={handleToggleReading}
+              onResetMutationError={() => patchOverlay.reset()}
+            />
           </div>
         </div>
 
         <StrokeOrderDiagram character={kanji.character} strokePaths={kanji.strokePaths} />
 
-        <section className="monograph-section" aria-labelledby="kanji-structure-heading">
-          <h2 id="kanji-structure-heading">{t("kanji_detail.structure_heading")}</h2>
+        <KanjiStructureSection
+          kangxiRadical={kanji.kangxiRadical}
+          components={sortedComponents}
+          derivedRadicals={kanji.derivedRadicals}
+        />
 
-          {kanji.kangxiRadical && (
-            <div className="kanji-structure-group">
-              <span className="field-kicker">{t("kanji_detail.kangxi_radical")}</span>
-              <div>
-                <Link
-                  className="kanji-structure-link"
-                  to={`/lexicon/radicals/${kanji.kangxiRadical.id}`}
-                >
-                  <RadicalEmblem
-                    character={kanji.kangxiRadical.character}
-                    slug={kanji.kangxiRadical.slug}
-                    charClassName="kanji-component-glyph"
-                    slugClassName="radical-slug-emblem"
-                  />
-                  <span>{kanji.kangxiRadical.name}</span>
-                  {kanji.kangxiRadical.kangxiNumber !== null &&
-                    kanji.kangxiRadical.kangxiNumber !== undefined && (
-                      <span className="badge">
-                        {t("radical_detail.kangxi_number", {
-                          number: kanji.kangxiRadical.kangxiNumber,
-                        })}
-                      </span>
-                    )}
-                </Link>
-              </div>
-            </div>
-          )}
-
-          <div className="kanji-structure-group">
-            <span className="field-kicker">{t("kanji_detail.components_heading")}</span>
-            {sortedComponents.length === 0 ? (
-              <p className="loading-indicator">{t("kanji_detail.components_empty")}</p>
-            ) : (
-              <ul className="kanji-component-list">
-                {sortedComponents.map((comp) => {
-                  const targetPath =
-                    comp.kind === "radical"
-                      ? `/lexicon/radicals/${comp.componentId}`
-                      : `/lexicon/kanji/${comp.componentId}`;
-                  const isPhonetic = comp.role === "phonetic";
-                  return (
-                    <Surface
-                      as="li"
-                      key={`${comp.kind}:${comp.componentId}:${comp.role}:${comp.sortOrder}`}
-                      variant="well"
-                      padding="sm"
-                      radius="squircle-sm"
-                      className="kanji-component-row"
-                    >
-                      <Link className="kanji-structure-link" to={targetPath}>
-                        <RadicalEmblem
-                          character={comp.character}
-                          slug={comp.slug ?? comp.displayName}
-                          charClassName="kanji-component-glyph"
-                          slugClassName="radical-slug-emblem"
-                        />
-                        <span>{comp.displayName}</span>
-                      </Link>
-
-                      <div className="kanji-component-meta">
-                        <span className={isPhonetic ? "chip chip-phonetic" : "chip"}>
-                          {t(`roles.${comp.role}`)}
-                        </span>
-                        {comp.position &&
-                          (() => {
-                            const posIcon = getPositionIconName(comp.position);
-                            return (
-                              <span className="badge">
-                                {posIcon && <Icon name={posIcon} className="icon-sm" />}
-                                <span>{formatPosition(comp.position)}</span>
-                              </span>
-                            );
-                          })()}
-                        {isPhonetic && (
-                          <Link
-                            className="kanji-phonetic-filter-link"
-                            to={buildLexiconPath("kanji", [["phoneticId", comp.componentId]])}
-                          >
-                            <span>{t("kanji_detail.filter_by_phonetic")}</span>
-                            <Icon name="arrow-right" className="icon-sm" />
-                          </Link>
-                        )}
-                      </div>
-                    </Surface>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {kanji.derivedRadicals.length > 0 && (
-            <div className="kanji-structure-group">
-              <span className="field-kicker">{t("kanji_detail.derived_radicals_heading")}</span>
-              <ul className="kanji-derived-list">
-                {kanji.derivedRadicals.map((rad) => (
-                  <li key={rad.id}>
-                    <Link className="kanji-structure-link" to={`/lexicon/radicals/${rad.id}`}>
-                      <RadicalEmblem
-                        character={rad.character}
-                        slug={rad.slug}
-                        charClassName="kanji-component-glyph"
-                        slugClassName="radical-slug-emblem"
-                      />
-                      <span>{rad.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        {hasNotes && (
-          <section className="monograph-section" aria-labelledby="kanji-notes-heading">
-            <h2 id="kanji-notes-heading">{t("kanji_detail.notes_heading")}</h2>
-            <dl className="kanji-notes-list">
-              {effective ? (
-                <>
-                  {effective.meaningMnemonic.trim() && (
-                    <MnemonicWithPeek
-                      label={t("kanji_detail.meaning_mnemonic")}
-                      text={effective.meaningMnemonic}
-                      source={effective.meaningMnemonicSource}
-                      deckMnemonic={effective.courseMeaningMnemonic}
-                      baseMnemonic={kanji.meaningMnemonic}
-                    />
-                  )}
-                  {effective.readingMnemonic.trim() && (
-                    <MnemonicWithPeek
-                      label={t("kanji_detail.reading_mnemonic")}
-                      text={effective.readingMnemonic}
-                      source={effective.readingMnemonicSource}
-                      deckMnemonic={effective.courseReadingMnemonic}
-                      baseMnemonic={kanji.readingMnemonic}
-                    />
-                  )}
-                  {effective.deckNote.trim() && (
-                    <div className="kanji-note-entry">
-                      <dt className="field-kicker">
-                        {t("collections:study_context.deck_note_heading")}
-                      </dt>
-                      <dd className="prose">{effective.deckNote}</dd>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  {kanji.meaningMnemonic.trim() && (
-                    <div className="kanji-note-entry">
-                      <dt className="field-kicker">{t("kanji_detail.meaning_mnemonic")}</dt>
-                      <dd className="prose">{kanji.meaningMnemonic}</dd>
-                    </div>
-                  )}
-                  {kanji.readingMnemonic.trim() && (
-                    <div className="kanji-note-entry">
-                      <dt className="field-kicker">{t("kanji_detail.reading_mnemonic")}</dt>
-                      <dd className="prose">{kanji.readingMnemonic}</dd>
-                    </div>
-                  )}
-                </>
-              )}
-              {kanji.etymologyNote.trim() && (
-                <div className="kanji-note-entry">
-                  <dt className="field-kicker">{t("kanji_detail.etymology")}</dt>
-                  <dd className="prose">{kanji.etymologyNote}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
-        )}
+        <KanjiNotesSection
+          meaningMnemonic={kanji.meaningMnemonic}
+          readingMnemonic={kanji.readingMnemonic}
+          etymologyNote={kanji.etymologyNote}
+          effective={effective}
+        />
 
         {isAuthenticated && (
           <PersonalStudyNotesSection

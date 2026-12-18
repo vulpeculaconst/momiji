@@ -26,15 +26,14 @@ import {
   useToast,
 } from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
+import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "./EntryOverlayEditor";
 import {
   type EntryOverlayDeckReference,
-  EntryOverlayEditor,
-  type EntryOverlayEditorHandle,
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
   formatReadingWithOkuriganaPreview,
   overlayDtoToEditorValue,
-} from "./EntryOverlayEditor";
+} from "./overlayEditorMapping";
 import { useOverlayTags } from "./useOverlayTags";
 import { usePatchOverlayMutation } from "./usePatchOverlayMutation";
 import { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";

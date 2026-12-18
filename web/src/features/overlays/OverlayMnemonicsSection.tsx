@@ -1,0 +1,145 @@
+import type { OverlayEntryKind } from "@momiji/core/api";
+import { OVERLAY_LIMITS } from "@momiji/core/overlays";
+import { useId } from "react";
+import { useTranslation } from "react-i18next";
+import { FormField, Surface } from "../../ui";
+import { OverlayLockedBadge } from "./OverlayLockedBadge";
+import type { EntryOverlayDeckReference, EntryOverlayEditorMode } from "./overlayEditorMapping";
+
+export type OverlayMnemonicField = "meaningMnemonic" | "readingMnemonic" | "note";
+
+interface OverlayMnemonicsSectionProps {
+  mode: EntryOverlayEditorMode;
+  entryKind: OverlayEntryKind;
+  meaningMnemonic: string;
+  readingMnemonic: string;
+  note: string;
+  isLocked: boolean;
+  deckReference?: EntryOverlayDeckReference;
+  wellTone: "default" | "recessed";
+  isSaving: boolean;
+  onChangeField: (field: OverlayMnemonicField, nextValue: string) => void;
+}
+
+export function OverlayMnemonicsSection({
+  mode,
+  entryKind,
+  meaningMnemonic,
+  readingMnemonic,
+  note,
+  isLocked,
+  deckReference,
+  wellTone,
+  isSaving,
+  onChangeField,
+}: OverlayMnemonicsSectionProps) {
+  const { t } = useTranslation("overlays");
+  const headingId = useId();
+
+  const hasDeckReferenceText =
+    mode === "personal" &&
+    Boolean(
+      deckReference?.meaningMnemonic?.trim() ||
+        (entryKind === "kanji" && deckReference?.readingMnemonic?.trim()) ||
+        deckReference?.note?.trim(),
+    );
+
+  const referenceDeckTitle = deckReference?.deckTitle ?? deckReference?.lockedByDeckTitle;
+
+  return (
+    <section className="entry-overlay-section" aria-labelledby={headingId}>
+      <div className="entry-overlay-section-head">
+        <h3 id={headingId} className="entry-overlay-section-title">
+          {t("overlays:editor.mnemonics_heading")}
+        </h3>
+        {isLocked && <OverlayLockedBadge deckTitle={deckReference?.lockedByDeckTitle} />}
+      </div>
+
+      {hasDeckReferenceText && (
+        <Surface
+          variant="well"
+          tone={wellTone}
+          padding="sm"
+          radius="squircle-sm"
+          className="entry-overlay-reference-block"
+        >
+          <div className="entry-overlay-reference-header">
+            <span className="field-kicker">
+              {referenceDeckTitle
+                ? t("overlays:editor.deck_reference_named", {
+                    title: referenceDeckTitle,
+                  })
+                : t("overlays:editor.deck_reference_heading")}
+            </span>
+          </div>
+          <dl className="entry-overlay-reference-list">
+            {deckReference?.meaningMnemonic?.trim() && (
+              <div className="entry-overlay-reference-item">
+                <dt>{t("overlays:editor.meaning_mnemonic")}</dt>
+                <dd className="prose">{deckReference.meaningMnemonic}</dd>
+              </div>
+            )}
+            {entryKind === "kanji" && deckReference?.readingMnemonic?.trim() && (
+              <div className="entry-overlay-reference-item">
+                <dt>{t("overlays:editor.reading_mnemonic")}</dt>
+                <dd className="prose">{deckReference.readingMnemonic}</dd>
+              </div>
+            )}
+            {deckReference?.note?.trim() && (
+              <div className="entry-overlay-reference-item">
+                <dt>{t("overlays:editor.study_note")}</dt>
+                <dd className="prose">{deckReference.note}</dd>
+              </div>
+            )}
+          </dl>
+        </Surface>
+      )}
+
+      {isLocked ? (
+        !hasDeckReferenceText && (
+          <p className="entry-overlay-muted-copy">{t("overlays:editor.no_custom_values")}</p>
+        )
+      ) : (
+        <div className="entry-overlay-fields">
+          <FormField disabled={isSaving}>
+            <FormField.Label>{t("overlays:editor.meaning_mnemonic")}</FormField.Label>
+            <FormField.Textarea
+              className="entry-overlay-textarea"
+              maxLength={OVERLAY_LIMITS.meaningMnemonic}
+              value={meaningMnemonic}
+              onChange={(event) => onChangeField("meaningMnemonic", event.target.value)}
+              onClear={() => onChangeField("meaningMnemonic", "")}
+              clearLabel={t("overlays:editor.clear_meaning_mnemonic")}
+            />
+          </FormField>
+
+          {entryKind === "kanji" && (
+            <FormField disabled={isSaving}>
+              <FormField.Label>{t("overlays:editor.reading_mnemonic")}</FormField.Label>
+              <FormField.Textarea
+                className="entry-overlay-textarea"
+                maxLength={OVERLAY_LIMITS.readingMnemonic}
+                value={readingMnemonic}
+                onChange={(event) => onChangeField("readingMnemonic", event.target.value)}
+                onClear={() => onChangeField("readingMnemonic", "")}
+                clearLabel={t("overlays:editor.clear_reading_mnemonic")}
+              />
+            </FormField>
+          )}
+
+          <FormField disabled={isSaving}>
+            <FormField.Label>{t("overlays:editor.study_note")}</FormField.Label>
+            <FormField.Textarea
+              className="entry-overlay-textarea"
+              maxLength={OVERLAY_LIMITS.note}
+              value={note}
+              onChange={(event) => onChangeField("note", event.target.value)}
+              onClear={() => onChangeField("note", "")}
+              clearLabel={t("overlays:editor.clear_study_note")}
+            />
+          </FormField>
+        </div>
+      )}
+    </section>
+  );
+}
