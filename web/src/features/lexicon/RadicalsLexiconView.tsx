@@ -1,3 +1,5 @@
+import "./LexiconLayout.css";
+import "./LexiconFilterBar.css";
 import type { RadicalListItem } from "@momiji/core/api";
 import {
   buildLexiconSearchEntries,
@@ -34,17 +36,15 @@ import { useOverlayBadgesLookup } from "../overlays";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { getPositionIconName } from "./lexiconIconMap";
+import { useCurrentLocale } from "./lexiconLocale";
+import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
 import { RadicalResultList } from "./RadicalResultList";
 import { SortControl } from "./SortControl";
-import {
-  getPositionIconName,
-  LEXICON_PAGE_SIZE,
-  useCurrentLocale,
-  useLexiconErrorMessage,
-  usePositionLabel,
-  useResolvedCrossFilterLabel,
-} from "./shared";
+import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+import { usePositionLabel } from "./usePositionLabel";
+import { useResolvedCrossFilterLabel } from "./useResolvedCrossFilterLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
 const DIGITS_RE = /^\d+$/;

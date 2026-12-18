@@ -1,5 +1,5 @@
 import "./LexiconEntryResultList.css";
-import "./shared.css";
+import "./LexiconResults.css";
 import type {
   KanjiMeaning,
   KanjiReading,
@@ -16,9 +16,9 @@ import {
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
 import { BookmarkShubunBadge, EntryRow, Icon } from "../../ui";
+import { getPositionIconName } from "./lexiconIconMap";
 import { RadicalEmblem } from "./RadicalEmblem";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
-import { getPositionIconName } from "./shared";
 
 export interface LexiconEntryResultListProps {
   items: readonly LexiconEntryListItem[];

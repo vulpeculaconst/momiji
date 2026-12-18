@@ -30,8 +30,9 @@ import {
 } from "../../ui";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
+import { formatAddItemsToast } from "./addItemsToast";
 import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
-import { formatAddItemsToast, useCollectionsLocale } from "./shared";
+import { useCollectionsLocale } from "./useCollectionsLocale";
 
 type QuickAddScope = "all" | "kanji" | "radical" | "decks";
 

@@ -1,3 +1,5 @@
+import "./LexiconLayout.css";
+import "./LexiconFilterBar.css";
 import type { KanjiListItem } from "@momiji/core/api";
 import {
   buildLexiconSearchEntries,
@@ -41,15 +43,13 @@ import { KanjiResultList } from "./KanjiResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { getRikushoIconName } from "./lexiconIconMap";
+import { useCurrentLocale } from "./lexiconLocale";
+import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
 import { SortControl } from "./SortControl";
-import {
-  getRikushoIconName,
-  LEXICON_PAGE_SIZE,
-  useCurrentLocale,
-  useLexiconErrorMessage,
-  useResolvedCrossFilterLabel,
-} from "./shared";
+import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+import { useResolvedCrossFilterLabel } from "./useResolvedCrossFilterLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
 const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];

@@ -32,20 +32,18 @@ import {
 } from "../../ui";
 import { useAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import {
-  CollectionItemOverlayModal,
-  CreateChildDeckDialog,
-  MoveItemDialog,
-} from "./CollectionEditModals";
+import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { CollectionSettingsTab } from "./CollectionSettingsTab";
-import { QuickAddBar } from "./QuickAddBar";
+import { CreateChildDeckDialog } from "./CreateChildDeckDialog";
 import {
-  canPublishCollections,
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
-  useCollectionsLocale,
-} from "./shared";
+} from "./collectionEntryFormatting";
+import { canPublishCollections } from "./collectionPermissions";
+import { MoveItemDialog } from "./MoveItemDialog";
+import { QuickAddBar } from "./QuickAddBar";
+import { useCollectionsLocale } from "./useCollectionsLocale";
 
 const EDIT_ITEMS_PAGE_SIZE = 200;
 type EditTab = "content" | "settings";
@@ -700,7 +698,7 @@ function CollectionEditWorkbench({
         )}
       </ConfirmDialog>
 
-      <CollectionItemOverlayModal
+      <CollectionItemOverlayDialog
         item={overlayItem}
         collectionId={collection.id}
         locale={locale}

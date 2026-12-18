@@ -1,4 +1,3 @@
-import "./shared.css";
 import "./DeckStudyContext.css";
 import type {
   CollectionDetailDTO,

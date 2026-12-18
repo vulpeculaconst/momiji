@@ -27,15 +27,13 @@ import {
   ThemedSelect,
   type ThemedSelectOption,
   UserIdentity,
+  useLocaleDateFormatter,
   useToast,
 } from "../../ui";
 import { ME_QUERY_KEY, useAuth } from "../auth";
-import {
-  resolveGeneratedLinkUrl,
-  SettingsLayout,
-  useAdminConfigQuery,
-  useLocaleDateFormatter,
-} from "./SettingsShared";
+import { resolveGeneratedLinkUrl } from "./generatedTokenLink";
+import { SettingsLayout } from "./SettingsLayout";
+import { useAdminConfigQuery } from "./useAdminConfigQuery";
 
 const ADMIN_USERS_QUERY_KEY = ["admin", "users"] as const;
 

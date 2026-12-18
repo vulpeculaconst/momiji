@@ -1,3 +1,5 @@
+import "./RadicalEmblem.css";
+
 export interface RadicalEmblemProps {
   character: string | null | undefined;
   slug: string;

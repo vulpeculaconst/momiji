@@ -1,4 +1,4 @@
-import "./shared.css";
+import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
 import { ApiError, type KanjiReading, type ReadingRuleDTO } from "@momiji/core/api";
 import {
@@ -35,16 +35,13 @@ import {
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
+import { getPositionIconName, getRikushoIconName } from "./lexiconIconMap";
+import { useCurrentLocale } from "./lexiconLocale";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { RadicalEmblem } from "./RadicalEmblem";
 import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
-import {
-  getPositionIconName,
-  getRikushoIconName,
-  useCurrentLocale,
-  useLexiconErrorMessage,
-  usePositionLabel,
-} from "./shared";
+import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+import { usePositionLabel } from "./usePositionLabel";
 
 export function KanjiDetailPage() {
   const { kanjiId } = useParams<{ kanjiId: string }>();

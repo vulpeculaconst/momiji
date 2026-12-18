@@ -16,14 +16,12 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
   Surface,
+  useLocaleDateFormatter,
   useToast,
 } from "../../ui";
-import {
-  resolveGeneratedLinkUrl,
-  SettingsLayout,
-  useAdminConfigQuery,
-  useLocaleDateFormatter,
-} from "./SettingsShared";
+import { resolveGeneratedLinkUrl } from "./generatedTokenLink";
+import { SettingsLayout } from "./SettingsLayout";
+import { useAdminConfigQuery } from "./useAdminConfigQuery";
 
 const ADMIN_INVITES_QUERY_KEY = ["admin", "invites"] as const;
 

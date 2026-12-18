@@ -8,4 +8,16 @@
     display: grid;
     gap: var(--space-6);
   }
+
+  .lexicon-page {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .lexicon-main-col {
+    container: lexicon-results / inline-size;
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
 }

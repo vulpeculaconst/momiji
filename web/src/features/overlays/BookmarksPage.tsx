@@ -35,7 +35,8 @@ import {
   ThemedSelect,
   type ThemedSelectOption,
 } from "../../ui";
-import { useOverlayTags, useToggleBookmarkMutation } from "./hooks";
+import { useOverlayTags } from "./useOverlayTags";
+import { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";
 
 const BOOKMARKS_PAGE_SIZE = 24;
 type BookmarksTab = "bookmarks" | "all";

@@ -1,3 +1,5 @@
+import "./LexiconLayout.css";
+import "./LexiconFilterBar.css";
 import "./LexiconAllView.css";
 import type { LexiconEntryListItem } from "@momiji/core/api";
 import {
@@ -34,13 +36,11 @@ import { LexiconEntryResultList } from "./LexiconEntryResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
+import { useCurrentLocale } from "./lexiconLocale";
+import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { SortControl } from "./SortControl";
-import {
-  LEXICON_PAGE_SIZE,
-  useCurrentLocale,
-  useLexiconErrorMessage,
-  usePositionLabel,
-} from "./shared";
+import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+import { usePositionLabel } from "./usePositionLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
 const EMPTY_LEXICON_ITEMS: readonly LexiconEntryListItem[] = [];

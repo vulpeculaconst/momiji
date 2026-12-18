@@ -8,10 +8,11 @@ import { useTranslation } from "react-i18next";
 import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import { Button, FormField, ModalDialog, Surface, useToast } from "../../ui";
+import { formatAddItemsToast } from "./addItemsToast";
 import { CollectionTargetList } from "./CollectionTargetList";
 import { type EditableDeckNode, useEditableDeckTree } from "./deckTree";
 import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
-import { formatAddItemsToast, useCollectionsLocale } from "./shared";
+import { useCollectionsLocale } from "./useCollectionsLocale";
 
 export interface AddToCollectionDialogProps {
   open: boolean;

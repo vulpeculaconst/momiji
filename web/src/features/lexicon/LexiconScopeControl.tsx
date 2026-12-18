@@ -1,3 +1,4 @@
+import "./LexiconSearchHeader.css";
 import { buildLexiconScopeSwitchPath, type LexiconScope } from "@momiji/core/lexicon";
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";

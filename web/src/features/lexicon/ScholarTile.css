@@ -1,0 +1,108 @@
+@layer components {
+  .scholar-tile-link {
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 8.5rem;
+    padding: var(--space-3);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    box-shadow: 0 2px 0 var(--detent-neutral);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    align-content: space-between;
+    text-align: start;
+    text-decoration: none;
+    color: inherit;
+    overflow-wrap: anywhere;
+    transition:
+      transform 110ms var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background-color: var(--color-surface);
+      border-color: var(--color-text);
+    }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: 0 0 0 var(--detent-neutral);
+    }
+  }
+
+  .scholar-tile-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .scholar-tile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    justify-content: flex-end;
+    min-inline-size: 0;
+  }
+
+  .lexicon-tile-body {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .lexicon-tile-meaning {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .lexicon-tile-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lexicon-tile-foot {
+    margin-block-start: auto;
+    padding-block-start: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .lexicon-tile-foot-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scholar-tile-link:active {
+      transform: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .scholar-tile-link {
+      border-color: ButtonText;
+    }
+  }
+}

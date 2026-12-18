@@ -1,3 +1,4 @@
+import "./LexiconMonograph.css";
 import "./StrokeOrderDiagram.css";
 import { parseSvgPathStartPoint } from "@momiji/core/lexicon";
 import { useId, useMemo } from "react";

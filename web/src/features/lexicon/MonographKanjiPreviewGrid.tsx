@@ -1,3 +1,5 @@
+import "./LexiconMonograph.css";
+import "./LexiconResults.css";
 import type { KanjiListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import { splitKanjiMeanings } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";

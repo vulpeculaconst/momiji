@@ -14,15 +14,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
-import {
-  AddToCollectionDialog,
-  CloneCollectionDialog,
-  CollectionEditPage,
-  CollectionsHubPage,
-  CollectionViewPage,
-  ShareCollectionDialog,
-} from "./index";
+import { AddToCollectionDialog } from "./AddToCollectionDialog";
+import { CloneCollectionDialog } from "./CloneCollectionDialog";
+import { CollectionEditPage } from "./CollectionEditPage";
+import { CollectionsHubPage } from "./CollectionsHubPage";
+import { CollectionViewPage } from "./CollectionViewPage";
 import { QuickAddBar } from "./QuickAddBar";
+import { ShareCollectionDialog } from "./ShareCollectionDialog";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {

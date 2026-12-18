@@ -32,14 +32,14 @@ import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { useOverlayBadgesLookup } from "../overlays";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
-import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
-import { ShareCollectionDialog } from "./ShareCollectionDialog";
 import {
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
   getEntryLexiconPath,
-  useCollectionsLocale,
-} from "./shared";
+} from "./collectionEntryFormatting";
+import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
+import { ShareCollectionDialog } from "./ShareCollectionDialog";
+import { useCollectionsLocale } from "./useCollectionsLocale";
 
 const VIEW_ITEMS_PAGE_SIZE = 50;
 

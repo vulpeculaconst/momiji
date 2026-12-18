@@ -1,0 +1,205 @@
+@layer components {
+  .lexicon-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .lexicon-filter-bar {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .lexicon-filter-bar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .lexicon-filter-inline,
+  .lexicon-filter-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .lexicon-filter-inline-label {
+    white-space: nowrap;
+  }
+
+  .lexicon-sort-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .lexicon-filter-sort .themed-select {
+    inline-size: 12.5rem;
+    max-inline-size: 100%;
+  }
+
+  .lexicon-filter-strokes-input {
+    inline-size: 4.75rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    line-height: 1.25;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lexicon-filter-check {
+    min-block-size: 2.75rem;
+    white-space: nowrap;
+  }
+
+  .lexicon-more-chevron {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .lexicon-more-toggle {
+    &[aria-expanded="true"],
+    &[data-active="true"] {
+      background-color: var(--color-accent-subtle);
+      border-color: var(--color-accent-fill);
+      color: var(--color-accent);
+    }
+
+    &[aria-expanded="true"] .lexicon-more-chevron {
+      transform: rotate(180deg);
+    }
+  }
+
+  .lexicon-more-badge {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lexicon-filter-more-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+  }
+
+  .lexicon-filter-field {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  @media (max-width: 35.999rem) {
+    .lexicon-filter-sort {
+      flex: 1 1 100%;
+    }
+
+    .lexicon-sort-pair {
+      flex: 1 1 auto;
+    }
+
+    .lexicon-filter-sort .themed-select {
+      flex: 1 1 auto;
+      inline-size: auto;
+    }
+  }
+
+  @media (max-width: 28rem) {
+    .lexicon-filter-jlpt.segmented-control[data-size="sm"] > .segmented-control-item {
+      min-inline-size: 2.5rem;
+      padding-inline: var(--space-2);
+    }
+  }
+
+  .lexicon-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .lexicon-toolbar-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .lexicon-results-summary {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .lexicon-active-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .cross-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border-style: solid;
+    border-color: var(--color-accent-fill);
+    border-width: var(--border-carved);
+    background-color: var(--color-accent-subtle);
+    color: var(--color-accent);
+    box-shadow: 0 2px 0 var(--detent-neutral);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      transform 105ms var(--ease-out);
+
+    &:hover {
+      background-color: var(--color-surface-elevated);
+    }
+
+    &:active {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lexicon-more-chevron {
+      transition: none;
+    }
+
+    .cross-filter-pill:active {
+      transform: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .cross-filter-pill {
+      border-color: ButtonText;
+    }
+
+    .lexicon-more-toggle:is([aria-expanded="true"], [data-active="true"]),
+    .cross-filter-pill {
+      forced-color-adjust: none;
+      --icon-accent: HighlightText;
+      background-color: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+  }
+}

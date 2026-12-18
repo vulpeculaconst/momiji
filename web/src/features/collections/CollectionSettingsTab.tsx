@@ -13,7 +13,7 @@ import { Button, Divider, useToast } from "../../ui";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
-import type { useCollectionsLocale } from "./shared";
+import type { useCollectionsLocale } from "./useCollectionsLocale";
 
 export interface CollectionSettingsTabProps {
   collection: CollectionDetailDTO;

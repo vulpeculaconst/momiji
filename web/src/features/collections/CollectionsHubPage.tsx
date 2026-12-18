@@ -50,7 +50,7 @@ import {
 import { useAuth } from "../auth";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
-import { canPublishCollections } from "./shared";
+import { canPublishCollections } from "./collectionPermissions";
 
 const COLLECTIONS_PAGE_SIZE = 24;
 const HUB_TABS: readonly CollectionScope[] = [

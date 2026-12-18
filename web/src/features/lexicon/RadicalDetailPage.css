@@ -9,6 +9,15 @@
     gap: var(--space-3);
   }
 
+  .monograph-hero-slug {
+    font-family: var(--font-mono);
+    font-size: var(--text-base);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   .radical-japanese-name {
     font-family: var(--font-ja);
     font-size: var(--text-lg);

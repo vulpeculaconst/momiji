@@ -1,4 +1,4 @@
-import "./shared.css";
+import "./LexiconResults.css";
 import type { OverlayBadgeDTO, RadicalListItem } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import { isLocaleFallback, type LexiconViewMode } from "@momiji/core/lexicon";

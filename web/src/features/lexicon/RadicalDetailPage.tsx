@@ -1,4 +1,4 @@
-import "./shared.css";
+import "./LexiconMonograph.css";
 import "./RadicalDetailPage.css";
 import { ApiError, type KanjiMeaning } from "@momiji/core/api";
 import { buildLexiconPath, isLocaleFallback } from "@momiji/core/lexicon";
@@ -24,14 +24,12 @@ import {
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
+import { getPositionIconName } from "./lexiconIconMap";
+import { useCurrentLocale } from "./lexiconLocale";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { RadicalEmblem } from "./RadicalEmblem";
-import {
-  getPositionIconName,
-  useCurrentLocale,
-  useLexiconErrorMessage,
-  usePositionLabel,
-} from "./shared";
+import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+import { usePositionLabel } from "./usePositionLabel";
 
 export function RadicalDetailPage() {
   const { radicalId } = useParams<{ radicalId: string }>();

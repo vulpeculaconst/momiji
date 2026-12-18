@@ -35,7 +35,9 @@ import {
   formatReadingWithOkuriganaPreview,
   overlayDtoToEditorValue,
 } from "./EntryOverlayEditor";
-import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "./hooks";
+import { useOverlayTags } from "./useOverlayTags";
+import { usePatchOverlayMutation } from "./usePatchOverlayMutation";
+import { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";
 
 export function EntryOverlayHeaderActions({
   entryId,

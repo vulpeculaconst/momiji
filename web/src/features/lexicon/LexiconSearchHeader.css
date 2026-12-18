@@ -38,6 +38,11 @@
     gap: 0;
   }
 
+  .lexicon-scope-control {
+    inline-size: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
   .lexicon-search-header-scope .lexicon-scope-label {
     position: absolute;
     clip-path: inset(50%);

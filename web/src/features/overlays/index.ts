@@ -17,10 +17,8 @@ export {
   formatReadingWithOkuriganaPreview,
   overlayDtoToEditorValue,
 } from "./EntryOverlayEditor";
-export {
-  useEntryOverlay,
-  useOverlayBadgesLookup,
-  useOverlayTags,
-  usePatchOverlayMutation,
-  useToggleBookmarkMutation,
-} from "./hooks";
+export { useEntryOverlay } from "./useEntryOverlay";
+export { useOverlayBadgesLookup } from "./useOverlayBadgesLookup";
+export { useOverlayTags } from "./useOverlayTags";
+export { usePatchOverlayMutation } from "./usePatchOverlayMutation";
+export { useToggleBookmarkMutation } from "./useToggleBookmarkMutation";

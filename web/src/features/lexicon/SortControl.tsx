@@ -1,3 +1,4 @@
+import "./LexiconFilterBar.css";
 import type { LexiconSortOrder } from "@momiji/core/lexicon";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";

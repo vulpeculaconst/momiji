@@ -13,10 +13,11 @@ import {
   FormField,
   Surface,
   UserIdentity,
+  useLocaleDateFormatter,
   useToast,
 } from "../../ui";
 import { ME_QUERY_KEY, useAuth } from "../auth";
-import { SettingsLayout, useLocaleDateFormatter } from "./SettingsShared";
+import { SettingsLayout } from "./SettingsLayout";
 
 const ME_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 

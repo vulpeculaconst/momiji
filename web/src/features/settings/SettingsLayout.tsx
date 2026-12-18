@@ -1,33 +1,11 @@
-import type { GeneratedTokenLink } from "@momiji/core/auth";
 import { hasCapability } from "@momiji/core/auth";
-import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
-import { apiClient } from "../../lib/api";
-import { Divider, Icon, PageHeader, Surface, useLocaleDateFormatter } from "../../ui";
+import { Divider, Icon, PageHeader, Surface } from "../../ui";
 import { useAuth } from "../auth";
 
-export { useLocaleDateFormatter };
-
-export const ADMIN_CONFIG_QUERY_KEY = ["admin", "config"] as const;
-
-export function useAdminConfigQuery() {
-  return useQuery({
-    queryKey: ADMIN_CONFIG_QUERY_KEY,
-    queryFn: ({ signal }) => apiClient.admin.getConfig({ signal }),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-export function resolveGeneratedLinkUrl(link: GeneratedTokenLink): string {
-  return (
-    link.url ||
-    (typeof window !== "undefined" ? `${window.location.origin}${link.path}` : link.path)
-  );
-}
-
-export function SettingsSidebar() {
+function SettingsSidebar() {
   const { t } = useTranslation("auth");
   const { user } = useAuth();
   const canManageUsers = hasCapability(user, "admin.users");

@@ -1,4 +1,4 @@
-import "./shared.css";
+import "./LexiconLayout.css";
 import {
   buildLexiconPath,
   buildLexiconScopeSwitchPath,
@@ -9,13 +9,14 @@ import {
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { KanjiLexiconView } from "./KanjiLexiconView";
 import { LexiconAllView } from "./LexiconAllView";
 import { LexiconSearchHeader } from "./LexiconSearchHeader";
+import { useLexiconViewMode } from "./lexiconViewMode";
 import { RadicalsLexiconView } from "./RadicalsLexiconView";
 import { appendSearchSnippet } from "./SearchSyntaxHelp";
-import { useDebouncedSearch, useLexiconViewMode } from "./shared";
 
 /**
  * Unified `/lexicon` index view that owns the shared `LexiconSearchHeader`, debounced `?q=`
