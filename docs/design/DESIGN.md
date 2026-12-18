@@ -205,7 +205,7 @@ Every container in Momiji maps to one of three explicit tiers (`web/src/ui/Surfa
 
 ### Free for Feature Slices to Design
 
-Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before designing new UI screens, components, or visual tokens, and pairing `.agent/skills/impeccable` `craft-floor`, `critique`, `audit`, and `polish` hooks for frontend mocks and UI reviews):
+Feature slices under `web/src/features/<feature>/` design their own screen layouts and domain workflows on top of the locked tokens and primitives (running the [Design Loop](../../.agents/skills/design-loop/SKILL.md) before designing new UI screens, components, or visual tokens, and pairing `.agents/skills/impeccable` `craft-floor`, `critique`, `audit`, and `polish` hooks for frontend mocks and UI reviews):
 
 - Screen-level `Reveal Answer` progression, recall cues, and IME-safe (`isComposing` / `keyCode === 229`) shortcut orchestration.
 - Editorial course lists, radical lookup filters, and instructor authoring forms.

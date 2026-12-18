@@ -35,7 +35,7 @@ Preview the mock variants in a real browser via the `browser` subagent (serving 
   - Inspect every new or modified SVG rendered in real Chromium (`browser` subagent) at **actual UI sizes (`16px`, `18px`)** and **magnified (`48px`)** in both Light and Dark mode before promoting.
   - For carved/stamped marks (e.g., hanko seals), render binary `100%` ink vs `0%` paper void using compound `fill-rule="evenodd"` cutouts (never darker secondary vein fills), keeping non-cutout stems in a separate `<path>` if boundaries sit near each other.
   - Follow [`docs/design/SVG_WORKFLOW_EVAL.md`](../../docs/design/SVG_WORKFLOW_EVAL.md) to pick the right pipeline per graphic type (`lucide-react` behind `Icon.tsx` for standard single-tone UI glyphs, parametric Node.js script + render loop for geometric diagram families, alpha-matted rasters for painterly vignettes).
-- **Pair `impeccable` Reference Checks**: Run `.agent/skills/impeccable/scripts/impeccable detect --json web/src/features web/src/ui web/src/styles` and critique against `.agent/skills/impeccable/reference/{craft-floor,critique,audit}.md` before locking UI specs or signing off visual polish.
+- **Pair `impeccable` Reference Checks**: Run `.agents/skills/impeccable/scripts/impeccable detect --json web/src/features web/src/ui web/src/styles` and critique against `.agents/skills/impeccable/reference/{craft-floor,critique,audit}.md` before locking UI specs or signing off visual polish.
 
 ## Step 4: Iterate & Lock In with the User
 

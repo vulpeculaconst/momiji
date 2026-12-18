@@ -22,7 +22,7 @@ Multi-user Kanji & Radical SRS monorepo: Go/SQLite API (`internal/`, entrypoint 
 ## Read On Demand
 
 - `docs/architecture/BACKEND.md` — before editing `cmd/`, `internal/`, `pkg/`, SQL, HTTP/API, or auth.
-- `docs/architecture/FRONTEND.md` — before editing `packages/core/` or `web/` (architecture, PWA, i18n, UI boundaries).
+- `docs/architecture/FRONTEND.md` — before editing `packages/core/` or `web/` (architecture decisions, workspace boundaries, Expo reuse); the `frontend` skill (`.agents/skills/frontend/SKILL.md`) holds the how-to (layout, naming, components, testing).
 - `docs/design/DESIGN.md` — before designing or styling UI, tokens, typography, or SVGs.
 - `CONTRIBUTING.md` — detailed setup, tool-module, and pull-request expectations.
 - `docs/architecture/LEARNING_MODEL.md` — before changing SRS scheduling or rating logic.
