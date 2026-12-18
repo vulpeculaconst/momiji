@@ -1,3 +1,18 @@
+import { expect } from "vitest";
+import { configureAxe } from "vitest-axe";
+import * as axeMatchers from "vitest-axe/matchers";
+
+expect.extend(axeMatchers);
+
+// jsdom does not implement HTMLCanvasElement.prototype.getContext or compute real
+// CSS layout/colors; disable color-contrast globally so axe-core checks DOM a11y
+// semantics without spurious jsdom not-implemented errors.
+configureAxe({
+  globalOptions: {
+    rules: [{ id: "color-contrast", enabled: false }],
+  },
+});
+
 // Bridge jsdom's AbortSignal to Node's native Request/undici AbortSignal in Vitest.
 const OriginalRequest = globalThis.Request;
 

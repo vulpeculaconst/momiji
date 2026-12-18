@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { ApiError } from "@momiji/core/api";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import {
   AlertBanner,
   extractFieldError,
@@ -103,5 +105,32 @@ describe("AlertBanner and field error helpers", () => {
     );
     expect(allHighlighted.bannerSuppressed).toBe(true);
     expect(allHighlighted.unhighlightedIssues).toHaveLength(0);
+  });
+
+  it("handles action clicks via user-event and passes vitest-axe checks", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const { container } = render(
+      <>
+        <AlertBanner
+          tone="error"
+          title="Sync failed"
+          issues={["Connection timed out"]}
+          action={
+            <button type="button" onClick={onRetry}>
+              Retry
+            </button>
+          }
+        />
+        <AlertBanner tone="info" surface="recessed">
+          Offline cache synced.
+        </AlertBanner>
+        <AlertBanner tone="success">Settings saved.</AlertBanner>
+      </>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
