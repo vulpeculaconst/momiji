@@ -1,10 +1,15 @@
 import type { AdminPatchUserInput } from "@momiji/core/api";
-import type { AdminUser, GlobalRole } from "@momiji/core/auth";
-import { useApiFieldError } from "@momiji/react";
+import {
+  type AdminUser,
+  adminKeys,
+  authKeys,
+  buildDirtyUserPatch,
+  type GlobalRole,
+} from "@momiji/core/auth";
+import { useApiClient, useApiFieldError } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import {
   ApiErrorBanner,
   Button,
@@ -14,8 +19,6 @@ import {
   type SegmentedControlOption,
   useToast,
 } from "../../ui";
-import { ME_QUERY_KEY } from "../auth";
-import { ADMIN_USERS_QUERY_KEY, buildDirtyUserPatch } from "./adminUsersPatch";
 
 interface EditUserVars {
   userId: string;
@@ -30,6 +33,7 @@ export interface EditAdminUserDialogProps {
 
 export function EditAdminUserDialog({ target, currentUserId, onClose }: EditAdminUserDialogProps) {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const toast = useToast();
   const getFieldError = useApiFieldError("auth");
@@ -66,9 +70,9 @@ export function EditAdminUserDialog({ target, currentUserId, onClose }: EditAdmi
     onSuccess: async (updated) => {
       onClose();
       toast.show(t("admin_users.user_updated", { username: updated.username }), "success");
-      await queryClient.invalidateQueries({ queryKey: ADMIN_USERS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: adminKeys.users });
       if (currentUserId && updated.id === currentUserId) {
-        await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+        await queryClient.invalidateQueries({ queryKey: authKeys.me });
       }
     },
   });

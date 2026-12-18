@@ -1,9 +1,9 @@
 import { type Capability, hasCapability, resolveAuthGate } from "@momiji/core/auth";
+import { useAuth } from "@momiji/react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { ApiErrorBanner, Button } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
-import { useAuth } from "./AuthProvider";
 
 function AuthLoadingState() {
   const { t } = useTranslation("auth");

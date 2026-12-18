@@ -1,9 +1,9 @@
 import { hasCapability } from "@momiji/core/auth";
+import { useAuth } from "@momiji/react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 import { Divider, Icon, PageHeader, Surface } from "../../ui";
-import { useAuth } from "../auth";
 
 function SettingsSidebar() {
   const { t } = useTranslation("auth");

@@ -1,10 +1,12 @@
 import type { KanjiDetail, KanjiList, RadicalDetail } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { vi } from "vitest";
+import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, LexiconAccessGate, RequireAuth } from "../auth";
 import {
@@ -174,22 +176,24 @@ export async function renderOverlayRoutes(initialEntry: string) {
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[initialEntry]}>
           <ToastProvider>
-            <AuthProvider>
-              <Routes>
-                <Route element={<LexiconAccessGate />}>
-                  <Route path="/lexicon" element={<LexiconLayout />}>
-                    <Route index element={<LexiconPage />} />
-                    <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
-                    <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
-                    <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
-                    <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider subscribeAuthError={subscribeAuthError}>
+                <Routes>
+                  <Route element={<LexiconAccessGate />}>
+                    <Route path="/lexicon" element={<LexiconLayout />}>
+                      <Route index element={<LexiconPage />} />
+                      <Route path="kanji" element={<LexiconListRedirect scope="kanji" />} />
+                      <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
+                      <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
+                      <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+                    </Route>
                   </Route>
-                </Route>
-                <Route element={<RequireAuth />}>
-                  <Route path="/bookmarks" element={<BookmarksPage />} />
-                </Route>
-              </Routes>
-            </AuthProvider>
+                  <Route element={<RequireAuth />}>
+                    <Route path="/bookmarks" element={<BookmarksPage />} />
+                  </Route>
+                </Routes>
+              </AuthProvider>
+            </ApiClientProvider>
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>

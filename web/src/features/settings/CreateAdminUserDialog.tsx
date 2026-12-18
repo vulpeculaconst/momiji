@@ -1,9 +1,8 @@
-import type { GeneratedTokenLink, GlobalRole } from "@momiji/core/auth";
-import { useApiFieldError } from "@momiji/react";
+import { adminKeys, type GeneratedTokenLink, type GlobalRole } from "@momiji/core/auth";
+import { useApiClient, useApiFieldError } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import {
   ApiErrorBanner,
   Button,
@@ -17,7 +16,6 @@ import {
   useLocaleDateFormatter,
   useToast,
 } from "../../ui";
-import { ADMIN_USERS_QUERY_KEY } from "./adminUsersPatch";
 import { resolveGeneratedLinkUrl } from "./generatedTokenLink";
 
 interface CreateUserVars {
@@ -43,6 +41,7 @@ export function CreateAdminUserDialog({
   onClose,
 }: CreateAdminUserDialogProps) {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const toast = useToast();
   const formatDate = useLocaleDateFormatter();
@@ -106,7 +105,7 @@ export function CreateAdminUserDialog({
       }),
     onSuccess: async (res) => {
       toast.show(t("admin_users.user_created", { username: res.user.username }), "success");
-      await queryClient.invalidateQueries({ queryKey: ADMIN_USERS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: adminKeys.users });
       if (res.resetLink) {
         setCreatedResetLink(res.resetLink);
       } else {

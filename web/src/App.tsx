@@ -1,8 +1,9 @@
 import { hasCapability } from "@momiji/core/auth";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
-import { useState } from "react";
+import { ApiClientProvider } from "@momiji/react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, Route, Routes } from "react-router";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router";
 import { AttributionsPage } from "./features/attributions/AttributionsPage";
 import {
   AuthProvider,
@@ -31,6 +32,7 @@ import {
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
+import { apiClient, subscribeAuthError } from "./lib/api";
 import { appBuildInfo } from "./lib/buildInfo";
 import { ShortcutProvider, useShortcutPlatform } from "./lib/shortcuts";
 import { AppShell } from "./ui";
@@ -139,11 +141,21 @@ function AppContent() {
 }
 
 export function App() {
+  const navigate = useNavigate();
+  const handleLogoutNavigate = useCallback(() => {
+    void navigate("/login", { replace: true });
+  }, [navigate]);
+
   return (
-    <ShortcutProvider>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </ShortcutProvider>
+    <ApiClientProvider client={apiClient}>
+      <ShortcutProvider>
+        <AuthProvider
+          onLogoutNavigate={handleLogoutNavigate}
+          subscribeAuthError={subscribeAuthError}
+        >
+          <AppContent />
+        </AuthProvider>
+      </ShortcutProvider>
+    </ApiClientProvider>
   );
 }

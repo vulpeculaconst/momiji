@@ -1,9 +1,9 @@
 import "./settings.css";
-import { useApiFieldError } from "@momiji/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { authKeys } from "@momiji/core/auth";
+import { useApiClient, useApiFieldError, useAuth, useMeSessionsQuery } from "@momiji/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -17,13 +17,11 @@ import {
   useLocaleDateFormatter,
   useToast,
 } from "../../ui";
-import { ME_QUERY_KEY, useAuth } from "../auth";
 import { SettingsLayout } from "./SettingsLayout";
-
-const ME_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 
 export function AccountSettingsPage() {
   const { t } = useTranslation(["auth", "common"]);
+  const apiClient = useApiClient();
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -53,10 +51,7 @@ export function AccountSettingsPage() {
     }
   }, [user, profileDirty]);
 
-  const sessionsQuery = useQuery({
-    queryKey: ME_SESSIONS_QUERY_KEY,
-    queryFn: ({ signal }) => apiClient.me.listSessions({ signal }),
-  });
+  const sessionsQuery = useMeSessionsQuery();
 
   const patchProfileMutation = useMutation({
     mutationFn: (vars: { displayName: string; email: string }) => {
@@ -68,7 +63,7 @@ export function AccountSettingsPage() {
     },
     onSuccess: (updated) => {
       setProfileDirty(false);
-      queryClient.setQueryData(ME_QUERY_KEY, updated);
+      queryClient.setQueryData(authKeys.me, updated);
       toast.show(t("account.profile_saved"), "success");
     },
   });
@@ -80,12 +75,12 @@ export function AccountSettingsPage() {
         newPassword: vars.newPassword,
       }),
     onSuccess: async (res) => {
-      queryClient.setQueryData(ME_QUERY_KEY, res.user);
+      queryClient.setQueryData(authKeys.me, res.user);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       toast.show(t("account.password_saved"), "success");
-      await queryClient.invalidateQueries({ queryKey: ME_SESSIONS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: authKeys.sessions });
     },
   });
 
@@ -93,7 +88,7 @@ export function AccountSettingsPage() {
     mutationFn: (sessionId: string) => apiClient.me.revokeSession(sessionId),
     onSuccess: async () => {
       toast.show(t("account.session_revoked"), "success");
-      await queryClient.invalidateQueries({ queryKey: ME_SESSIONS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: authKeys.sessions });
     },
   });
 
@@ -102,7 +97,7 @@ export function AccountSettingsPage() {
     onSuccess: async () => {
       setConfirmRevokeOthers(false);
       toast.show(t("account.sessions_others_revoked"), "success");
-      await queryClient.invalidateQueries({ queryKey: ME_SESSIONS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: authKeys.sessions });
     },
   });
 

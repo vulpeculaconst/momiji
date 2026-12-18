@@ -5,12 +5,14 @@ import type {
   CollectionSummaryDTO,
 } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
+import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
 import { CollectionEditPage } from "./CollectionEditPage";
@@ -258,16 +260,18 @@ export async function renderDecksRoutes(initialEntry: string) {
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[initialEntry]}>
           <ToastProvider>
-            <AuthProvider>
-              <LocationProbe />
-              <Routes>
-                <Route element={<RequireAuth />}>
-                  <Route path="/decks" element={<CollectionsHubPage />} />
-                  <Route path="/decks/:collectionId" element={<CollectionViewPage />} />
-                  <Route path="/decks/:collectionId/edit" element={<CollectionEditPage />} />
-                </Route>
-              </Routes>
-            </AuthProvider>
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider subscribeAuthError={subscribeAuthError}>
+                <LocationProbe />
+                <Routes>
+                  <Route element={<RequireAuth />}>
+                    <Route path="/decks" element={<CollectionsHubPage />} />
+                    <Route path="/decks/:collectionId" element={<CollectionViewPage />} />
+                    <Route path="/decks/:collectionId/edit" element={<CollectionEditPage />} />
+                  </Route>
+                </Routes>
+              </AuthProvider>
+            </ApiClientProvider>
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>

@@ -1,10 +1,20 @@
 import "./settings.css";
-import { formatTtlDuration, type GeneratedTokenLink, type InviteItem } from "@momiji/core/auth";
-import { useApiFieldError } from "@momiji/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  adminKeys,
+  buildInviteTtlOptions,
+  type GeneratedTokenLink,
+  type InviteItem,
+  resolveInviteStatus,
+} from "@momiji/core/auth";
+import {
+  useAdminConfigQuery,
+  useAdminInvitesQuery,
+  useApiClient,
+  useApiFieldError,
+} from "@momiji/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -22,33 +32,6 @@ import {
 } from "../../ui";
 import { resolveGeneratedLinkUrl } from "./generatedTokenLink";
 import { SettingsLayout } from "./SettingsLayout";
-import { useAdminConfigQuery } from "./useAdminConfigQuery";
-
-const ADMIN_INVITES_QUERY_KEY = ["admin", "invites"] as const;
-
-const INVITE_TTL_PRESETS = [
-  { seconds: 86_400, key: "admin_invites.ttl_1d" },
-  { seconds: 604_800, key: "admin_invites.ttl_7d" },
-  { seconds: 2_592_000, key: "admin_invites.ttl_30d" },
-] as const;
-
-type InviteStatus = "active" | "revoked" | "expired" | "exhausted";
-
-function resolveInviteStatus(invite: InviteItem, nowMs: number): InviteStatus {
-  if (invite.revokedAt) {
-    return "revoked";
-  }
-  if (invite.expiresAt) {
-    const exp = Date.parse(invite.expiresAt);
-    if (!Number.isNaN(exp) && exp <= nowMs) {
-      return "expired";
-    }
-  }
-  if (invite.maxUses !== undefined && invite.useCount >= invite.maxUses) {
-    return "exhausted";
-  }
-  return "active";
-}
 
 interface CreateInviteVars {
   role: "user" | "curator";
@@ -60,6 +43,7 @@ interface CreateInviteVars {
 
 export function AdminInvitesPage() {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const toast = useToast();
   const formatDate = useLocaleDateFormatter();
@@ -81,10 +65,7 @@ export function AdminInvitesPage() {
 
   const adminConfigQuery = useAdminConfigQuery();
 
-  const invitesQuery = useQuery({
-    queryKey: ADMIN_INVITES_QUERY_KEY,
-    queryFn: ({ signal }) => apiClient.admin.listInvites({ limit: 50 }, { signal }),
-  });
+  const invitesQuery = useAdminInvitesQuery();
 
   useEffect(() => {
     if (invitesQuery.dataUpdatedAt > 0) {
@@ -116,7 +97,7 @@ export function AdminInvitesPage() {
     },
     onSuccess: async (res) => {
       setCreatedLink(res.link);
-      await queryClient.invalidateQueries({ queryKey: ADMIN_INVITES_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: adminKeys.invites });
     },
   });
 
@@ -125,7 +106,7 @@ export function AdminInvitesPage() {
     onSuccess: async () => {
       setRevokeTarget(null);
       toast.show(t("admin_invites.invite_revoked"), "success");
-      await queryClient.invalidateQueries({ queryKey: ADMIN_INVITES_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: adminKeys.invites });
     },
   });
 
@@ -137,23 +118,13 @@ export function AdminInvitesPage() {
     [t],
   );
 
-  const inviteTtlOptions = useMemo<readonly SegmentedControlOption<string>[]>(() => {
-    const config = adminConfigQuery.data;
-    const defaultLabel = config
-      ? t("admin_invites.ttl_default_value", {
-          duration: formatTtlDuration(config.inviteDefaultTtlSeconds),
-        })
-      : t("admin_invites.ttl_default");
-    const options: SegmentedControlOption<string>[] = [{ value: "", label: defaultLabel }];
-    const defaultSeconds = config?.inviteDefaultTtlSeconds;
-
-    for (const preset of INVITE_TTL_PRESETS) {
-      if (preset.seconds !== defaultSeconds) {
-        options.push({ value: String(preset.seconds), label: t(preset.key) });
-      }
-    }
-    return options;
-  }, [adminConfigQuery.data, t]);
+  const inviteTtlOptions = useMemo<readonly SegmentedControlOption<string>[]>(
+    () =>
+      buildInviteTtlOptions(adminConfigQuery.data, (key, params) =>
+        params ? t(key, params) : t(key),
+      ),
+    [adminConfigQuery.data, t],
+  );
 
   const items = invitesQuery.data?.items ?? [];
   const totalInvites = invitesQuery.data?.total;

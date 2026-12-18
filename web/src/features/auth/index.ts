@@ -1,11 +1,13 @@
 export {
   AUTH_STATUS_QUERY_KEY,
+  type AuthContextValue,
   AuthProvider,
+  type AuthProviderProps,
   clearUserQueries,
   ME_QUERY_KEY,
   useAuth,
   useOptionalAuth,
-} from "./AuthProvider";
+} from "@momiji/react";
 export { LoginPage } from "./LoginPage";
 export { PasswordRequiredPage } from "./PasswordRequiredPage";
 export { RegisterPage } from "./RegisterPage";

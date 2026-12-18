@@ -1,17 +1,16 @@
-import { useApiFieldError } from "@momiji/react";
+import { useApiClient, useApiFieldError, useAuth } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AlertBanner, ApiErrorBanner, Button, FormField } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
-import { useAuth } from "./AuthProvider";
 import { useFragmentToken } from "./useFragmentToken";
 
 export function RegisterPage() {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const { status, user, applySession } = useAuth();
   const getFieldError = useApiFieldError("auth");
 

@@ -1,16 +1,16 @@
-import { useApiFieldError } from "@momiji/react";
+import { authKeys } from "@momiji/core/auth";
+import { useApiClient, useApiFieldError, useAuth } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { ApiErrorBanner, Button, FormField, useToast } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
-import { ME_QUERY_KEY, useAuth } from "./AuthProvider";
 
 export function PasswordRequiredPage() {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -30,8 +30,8 @@ export function PasswordRequiredPage() {
         newPassword,
       }),
     onSuccess: async (res) => {
-      queryClient.setQueryData(ME_QUERY_KEY, res.user);
-      await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+      queryClient.setQueryData(authKeys.me, res.user);
+      await queryClient.invalidateQueries({ queryKey: authKeys.me });
       toast.show(t("account.password_saved"), "success");
     },
   });

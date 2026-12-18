@@ -1,11 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import type { AdminConfigDTO } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth, RequireCapability } from "../auth";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./index";
@@ -177,25 +179,27 @@ async function renderSettings(opts: RenderSettingsOptions) {
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[initialPath]}>
           <ToastProvider>
-            <AuthProvider>
-              <Routes>
-                <Route path="/settings/account" element={<RequireAuth />}>
-                  <Route index element={<AccountSettingsPage />} />
-                </Route>
-                <Route
-                  path="/settings/admin/users"
-                  element={<RequireCapability capability="admin.users" />}
-                >
-                  <Route index element={<AdminUsersPage />} />
-                </Route>
-                <Route
-                  path="/settings/admin/invites"
-                  element={<RequireCapability capability="admin.invites" />}
-                >
-                  <Route index element={<AdminInvitesPage />} />
-                </Route>
-              </Routes>
-            </AuthProvider>
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider subscribeAuthError={subscribeAuthError}>
+                <Routes>
+                  <Route path="/settings/account" element={<RequireAuth />}>
+                    <Route index element={<AccountSettingsPage />} />
+                  </Route>
+                  <Route
+                    path="/settings/admin/users"
+                    element={<RequireCapability capability="admin.users" />}
+                  >
+                    <Route index element={<AdminUsersPage />} />
+                  </Route>
+                  <Route
+                    path="/settings/admin/invites"
+                    element={<RequireCapability capability="admin.invites" />}
+                  >
+                    <Route index element={<AdminInvitesPage />} />
+                  </Route>
+                </Routes>
+              </AuthProvider>
+            </ApiClientProvider>
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>

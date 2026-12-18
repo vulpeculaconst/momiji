@@ -1,10 +1,20 @@
 import "./settings.css";
-import type { AdminUser, GlobalRole } from "@momiji/core/auth";
-import { useDebouncedSearch } from "@momiji/react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type AdminUser,
+  adminKeys,
+  buildResetTtlOptions,
+  type GlobalRole,
+} from "@momiji/core/auth";
+import {
+  useAdminConfigQuery,
+  useAdminUsersQuery,
+  useApiClient,
+  useAuth,
+  useDebouncedSearch,
+} from "@momiji/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -14,15 +24,12 @@ import {
   ListPagination,
   useToast,
 } from "../../ui";
-import { useAuth } from "../auth";
 import { AdminUserRow } from "./AdminUserRow";
 import { AdminUsersToolbar } from "./AdminUsersToolbar";
-import { ADMIN_USERS_QUERY_KEY, buildResetTtlOptions } from "./adminUsersPatch";
 import { CreateAdminUserDialog } from "./CreateAdminUserDialog";
 import { EditAdminUserDialog } from "./EditAdminUserDialog";
 import { MintResetLinkDialog } from "./MintResetLinkDialog";
 import { SettingsLayout } from "./SettingsLayout";
-import { useAdminConfigQuery } from "./useAdminConfigQuery";
 
 interface RevokeSessionsVars {
   target: AdminUser;
@@ -30,6 +37,7 @@ interface RevokeSessionsVars {
 
 export function AdminUsersPage() {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -66,24 +74,10 @@ export function AdminUsersPage() {
     [adminConfigQuery.data, t],
   );
 
-  const usersQuery = useInfiniteQuery({
-    queryKey: [
-      ...ADMIN_USERS_QUERY_KEY,
-      { q: committedSearch ?? "", role: roleFilter, status: statusFilter },
-    ],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.admin.listUsers(
-        {
-          ...(committedSearch ? { q: committedSearch } : {}),
-          ...(roleFilter ? { role: roleFilter } : {}),
-          ...(statusFilter ? { status: statusFilter } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
-          limit: 20,
-        },
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  const usersQuery = useAdminUsersQuery({
+    q: committedSearch,
+    role: roleFilter,
+    status: statusFilter,
   });
 
   const revokeSessionsMutation = useMutation({
@@ -91,7 +85,7 @@ export function AdminUsersPage() {
     onSuccess: async (_res, vars) => {
       setRevokeTarget(null);
       toast.show(t("admin_users.sessions_revoked", { username: vars.target.username }), "success");
-      await queryClient.invalidateQueries({ queryKey: ADMIN_USERS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: adminKeys.users });
     },
   });
 

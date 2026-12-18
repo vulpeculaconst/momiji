@@ -1,10 +1,12 @@
 import type { KanjiDetail, RadicalDetail } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, vi } from "vitest";
+import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider } from "../auth";
 import {
@@ -140,12 +142,14 @@ export async function renderLexiconWithAuth(initialEntry: string, locale: "en" |
         <QueryClientProvider client={qc}>
           <MemoryRouter initialEntries={[initialEntry]}>
             <ToastProvider>
-              <AuthProvider>
-                <Routes>
-                  <Route path="/lexicon/kanji/:kanjiId" element={<KanjiDetailPage />} />
-                  <Route path="/lexicon/radicals/:radicalId" element={<RadicalDetailPage />} />
-                </Routes>
-              </AuthProvider>
+              <ApiClientProvider client={apiClient}>
+                <AuthProvider subscribeAuthError={subscribeAuthError}>
+                  <Routes>
+                    <Route path="/lexicon/kanji/:kanjiId" element={<KanjiDetailPage />} />
+                    <Route path="/lexicon/radicals/:radicalId" element={<RadicalDetailPage />} />
+                  </Routes>
+                </AuthProvider>
+              </ApiClientProvider>
             </ToastProvider>
           </MemoryRouter>
         </QueryClientProvider>

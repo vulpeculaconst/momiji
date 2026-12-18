@@ -1,9 +1,8 @@
 import type { AdminUser, GeneratedTokenLink } from "@momiji/core/auth";
-import { useApiFieldError } from "@momiji/react";
+import { useApiClient, useApiFieldError } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import {
   ApiErrorBanner,
   Button,
@@ -34,6 +33,7 @@ export function MintResetLinkDialog({
   onClose,
 }: MintResetLinkDialogProps) {
   const { t } = useTranslation("auth");
+  const apiClient = useApiClient();
   const toast = useToast();
   const formatDate = useLocaleDateFormatter();
   const getFieldError = useApiFieldError("auth");

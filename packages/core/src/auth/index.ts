@@ -1,3 +1,9 @@
+import type {
+  AdminConfigDTO,
+  AdminInviteListParams,
+  AdminPatchUserInput,
+  ApiError,
+} from "../api/client.js";
 import type { components } from "../api/schema.js";
 
 export type GlobalRole = "user" | "curator" | "admin";
@@ -294,4 +300,202 @@ export function formatTtlDuration(seconds: number): string {
     }
   }
   return out ? `${prefix}${out}` : "0s";
+}
+
+export interface AdminUserListFilters {
+  q?: string;
+  role?: "" | GlobalRole;
+  status?: "" | "active" | "disabled";
+}
+
+/** TanStack Query key factory for authentication status, current profile, and sessions. */
+export const authKeys = {
+  status: ["auth", "status"] as const,
+  me: ["me"] as const,
+  sessions: ["me", "sessions"] as const,
+} as const;
+
+/** TanStack Query key factory for administration config, user directory, and invites. */
+export const adminKeys = {
+  all: ["admin"] as const,
+  config: ["admin", "config"] as const,
+  users: ["admin", "users"] as const,
+  userList: (filters: AdminUserListFilters = {}) =>
+    [
+      ...adminKeys.users,
+      {
+        q: filters.q ?? "",
+        role: filters.role ?? "",
+        status: filters.status ?? "",
+      },
+    ] as const,
+  invites: ["admin", "invites"] as const,
+  inviteList: (params: AdminInviteListParams = {}) => [...adminKeys.invites, params] as const,
+} as const;
+
+/** Reports whether an unknown thrown value represents an HTTP 401 `auth.unauthorized` API error. */
+export function isUnauthorizedError(
+  err: unknown,
+): err is ApiError & { readonly status: 401; readonly code: "auth.unauthorized" } {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    "code" in err &&
+    (err as { status: unknown }).status === 401 &&
+    (err as { code: unknown }).code === "auth.unauthorized"
+  );
+}
+
+/** Reports whether a cached query should be cancelled and removed on auth session changes. */
+export function isClearableUserQuery(query: { readonly queryKey: readonly unknown[] }): boolean {
+  const isAuthStatus =
+    query.queryKey.length === 2 &&
+    query.queryKey[0] === authKeys.status[0] &&
+    query.queryKey[1] === authKeys.status[1];
+  const isExactMe = query.queryKey.length === 1 && query.queryKey[0] === authKeys.me[0];
+  return !isAuthStatus && !isExactMe;
+}
+
+export type InviteStatus = "active" | "revoked" | "expired" | "exhausted";
+
+/** Resolves the lifecycle status of a registration invite at `nowMs`. */
+export function resolveInviteStatus(invite: InviteItem, nowMs: number): InviteStatus {
+  if (invite.revokedAt) {
+    return "revoked";
+  }
+  if (invite.expiresAt) {
+    const exp = Date.parse(invite.expiresAt);
+    if (!Number.isNaN(exp) && exp <= nowMs) {
+      return "expired";
+    }
+  }
+  if (invite.maxUses !== undefined && invite.useCount >= invite.maxUses) {
+    return "exhausted";
+  }
+  return "active";
+}
+
+export const RESET_TTL_PRESETS = [
+  { seconds: 900, key: "admin_users.ttl_15m" },
+  { seconds: 3600, key: "admin_users.ttl_1h" },
+  { seconds: 86_400, key: "admin_users.ttl_24h" },
+  { seconds: 604_800, key: "admin_users.ttl_7d" },
+] as const;
+
+export type ResetTtlPresetKey = (typeof RESET_TTL_PRESETS)[number]["key"];
+
+export type ResetTtlTranslationKey =
+  "admin_users.ttl_default" | "admin_users.ttl_default_value" | ResetTtlPresetKey;
+
+export interface ResetTtlOption {
+  value: string;
+  label: string;
+}
+
+export const INVITE_TTL_PRESETS = [
+  { seconds: 86_400, key: "admin_invites.ttl_1d" },
+  { seconds: 604_800, key: "admin_invites.ttl_7d" },
+  { seconds: 2_592_000, key: "admin_invites.ttl_30d" },
+] as const;
+
+export type InviteTtlPresetKey = (typeof INVITE_TTL_PRESETS)[number]["key"];
+
+export type InviteTtlTranslationKey =
+  "admin_invites.ttl_default" | "admin_invites.ttl_default_value" | InviteTtlPresetKey;
+
+export interface InviteTtlOption {
+  value: string;
+  label: string;
+}
+
+export interface EditUserDraft {
+  displayName: string;
+  email: string;
+  role: GlobalRole;
+  mustChange: boolean;
+  disabled: boolean;
+}
+
+/** Builds a minimal `PATCH /admin/users/{id}` payload containing only modified fields. */
+export function buildDirtyUserPatch(target: AdminUser, next: EditUserDraft): AdminPatchUserInput {
+  const patch: AdminPatchUserInput = {};
+  const trimmedDisplayName = next.displayName.trim();
+  if (trimmedDisplayName !== (target.displayName ?? "")) {
+    patch.displayName = trimmedDisplayName;
+  }
+  const trimmedEmail = next.email.trim();
+  const prevEmail = target.email ?? "";
+  if (trimmedEmail !== prevEmail) {
+    patch.email = trimmedEmail === "" ? null : trimmedEmail;
+  }
+  if (next.role !== target.globalRole) {
+    patch.globalRole = next.role;
+  }
+  if (next.mustChange !== target.mustChangePassword) {
+    patch.mustChangePassword = next.mustChange;
+  }
+  if (next.disabled !== Boolean(target.disabledAt)) {
+    patch.disabled = next.disabled;
+  }
+  return patch;
+}
+
+/** Builds localized reset-link lifetime selector options bounded by server config. */
+export function buildResetTtlOptions(
+  config: AdminConfigDTO | undefined,
+  translate: (key: ResetTtlTranslationKey, params?: { duration: string }) => string,
+): ResetTtlOption[] {
+  const defaultLabel = config
+    ? translate("admin_users.ttl_default_value", {
+        duration: formatTtlDuration(config.resetLinkDefaultTtlSeconds),
+      })
+    : translate("admin_users.ttl_default");
+  const options: ResetTtlOption[] = [{ value: "", label: defaultLabel }];
+
+  if (!config) {
+    for (const preset of RESET_TTL_PRESETS) {
+      options.push({ value: String(preset.seconds), label: translate(preset.key) });
+    }
+    return options;
+  }
+
+  const maxSeconds = config.resetLinkMaxTtlSeconds;
+  const defaultSeconds = config.resetLinkDefaultTtlSeconds;
+  const keptSeconds = new Set<number>();
+
+  for (const preset of RESET_TTL_PRESETS) {
+    if (preset.seconds <= maxSeconds && preset.seconds !== defaultSeconds) {
+      options.push({ value: String(preset.seconds), label: translate(preset.key) });
+      keptSeconds.add(preset.seconds);
+    }
+  }
+
+  if (maxSeconds > 0 && maxSeconds !== defaultSeconds && !keptSeconds.has(maxSeconds)) {
+    options.push({ value: String(maxSeconds), label: formatTtlDuration(maxSeconds) });
+  }
+
+  return options;
+}
+
+/** Builds localized invite lifetime selector options deduplicated against server default TTL. */
+export function buildInviteTtlOptions(
+  config: AdminConfigDTO | undefined,
+  translate: (key: InviteTtlTranslationKey, params?: { duration: string }) => string,
+): InviteTtlOption[] {
+  const defaultLabel = config
+    ? translate("admin_invites.ttl_default_value", {
+        duration: formatTtlDuration(config.inviteDefaultTtlSeconds),
+      })
+    : translate("admin_invites.ttl_default");
+  const options: InviteTtlOption[] = [{ value: "", label: defaultLabel }];
+  const defaultSeconds = config?.inviteDefaultTtlSeconds;
+
+  for (const preset of INVITE_TTL_PRESETS) {
+    if (preset.seconds !== defaultSeconds) {
+      options.push({ value: String(preset.seconds), label: translate(preset.key) });
+    }
+  }
+
+  return options;
 }

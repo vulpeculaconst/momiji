@@ -10,8 +10,13 @@ type AuthErrorListener = (error: ApiError) => void;
 
 let authErrorListener: AuthErrorListener | null = null;
 
-export function setAuthErrorListener(listener: AuthErrorListener | null): void {
+export function subscribeAuthError(listener: AuthErrorListener): () => void {
   authErrorListener = listener;
+  return () => {
+    if (authErrorListener === listener) {
+      authErrorListener = null;
+    }
+  };
 }
 
 export const apiClient = createApiClient({
