@@ -3,6 +3,7 @@ import type { LexiconEntryListItem } from "@momiji/core/api";
 import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
 import { buildLexiconPath } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import { useDebouncedSearch } from "@momiji/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,7 +18,6 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
-import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import {
   AlertBanner,
   Button,

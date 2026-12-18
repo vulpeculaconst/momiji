@@ -3,11 +3,8 @@ export {
   type AlertBannerProps,
   type AlertBannerSurface,
   type AlertBannerTone,
-  extractFieldError,
-  hasApiFieldError,
-  type ResolvedFieldErrors,
-  resolveFieldErrors,
 } from "./AlertBanner/AlertBanner";
+export { ApiErrorBanner, type ApiErrorBannerProps } from "./AlertBanner/ApiErrorBanner";
 export { AppShell, type AppShellAccount, type AppShellProps } from "./AppShell/AppShell";
 export { BookmarkButton, type BookmarkButtonProps } from "./BookmarkButton/BookmarkButton";
 export {

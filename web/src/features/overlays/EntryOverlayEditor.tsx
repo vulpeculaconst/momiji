@@ -10,8 +10,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
-import { AlertBanner, Button, Divider } from "../../ui";
+import { AlertBanner, ApiErrorBanner, Button, Divider } from "../../ui";
 import { OverlayMeaningsSection } from "./OverlayMeaningsSection";
 import { OverlayMnemonicsSection } from "./OverlayMnemonicsSection";
 import { OverlayReadingsSection } from "./OverlayReadingsSection";

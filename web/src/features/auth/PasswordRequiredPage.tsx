@@ -1,20 +1,20 @@
+import { useApiFieldError } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { Button, FormField, useToast } from "../../ui";
+import { ApiErrorBanner, Button, FormField, useToast } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { ME_QUERY_KEY, useAuth } from "./AuthProvider";
-import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 
 export function PasswordRequiredPage() {
   const { t } = useTranslation("auth");
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const getFieldError = useAuthFieldError();
+  const getFieldError = useApiFieldError("auth");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -59,8 +59,9 @@ export function PasswordRequiredPage() {
       title={t("password_required.title")}
       lead={t("password_required.lead")}
     >
-      <AuthErrorBanner
+      <ApiErrorBanner
         error={changeMutation.error}
+        namespace="auth"
         inlineMessage={mismatchError}
         highlightedFields={["currentPassword", "newPassword"]}
       />

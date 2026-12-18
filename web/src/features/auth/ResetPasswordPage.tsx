@@ -1,13 +1,13 @@
+import { useApiFieldError } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, FormField, useToast } from "../../ui";
+import { AlertBanner, ApiErrorBanner, Button, FormField, useToast } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { clearUserQueries, ME_QUERY_KEY } from "./AuthProvider";
-import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 import { useFragmentToken } from "./useFragmentToken";
 
 export function ResetPasswordPage() {
@@ -15,7 +15,7 @@ export function ResetPasswordPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const getFieldError = useAuthFieldError();
+  const getFieldError = useApiFieldError("auth");
 
   const { token, setToken, tokenScrubbed } = useFragmentToken();
   const [newPassword, setNewPassword] = useState("");
@@ -68,8 +68,9 @@ export function ResetPasswordPage() {
         </AlertBanner>
       )}
 
-      <AuthErrorBanner
+      <ApiErrorBanner
         error={resetMutation.error}
+        namespace="auth"
         inlineMessage={mismatchError}
         highlightedFields={["token", "newPassword"]}
       />

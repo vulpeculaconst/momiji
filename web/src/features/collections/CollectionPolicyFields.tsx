@@ -1,8 +1,8 @@
 import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
 import { INCLUDE_COMPONENTS_MODES } from "@momiji/core/collections";
+import { useApiFieldError } from "@momiji/react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useApiFieldError } from "../../lib/ApiErrorBanner";
 import {
   Divider,
   FormField,

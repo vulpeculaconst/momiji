@@ -1,20 +1,20 @@
 import { validateReturnPath } from "@momiji/core/auth";
+import { useApiFieldError } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { Button, FormField } from "../../ui";
+import { ApiErrorBanner, Button, FormField } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { useAuth } from "./AuthProvider";
-import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 
 export function LoginPage() {
   const { t } = useTranslation("auth");
   const { status, user, applySession } = useAuth();
   const [searchParams] = useSearchParams();
-  const getFieldError = useAuthFieldError();
+  const getFieldError = useApiFieldError("auth");
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -77,7 +77,11 @@ export function LoginPage() {
         </>
       }
     >
-      <AuthErrorBanner error={loginMutation.error} highlightedFields={["identifier", "password"]} />
+      <ApiErrorBanner
+        error={loginMutation.error}
+        namespace="auth"
+        highlightedFields={["identifier", "password"]}
+      />
 
       <form className="auth-form" onSubmit={handleSubmit}>
         <FormField error={identifierError}>

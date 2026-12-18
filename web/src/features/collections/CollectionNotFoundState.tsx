@@ -1,8 +1,7 @@
 import { ApiError } from "@momiji/core/api";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
-import { Button, EmptyState } from "../../ui";
+import { ApiErrorBanner, Button, EmptyState } from "../../ui";
 
 export interface CollectionNotFoundStateProps {
   error: unknown;

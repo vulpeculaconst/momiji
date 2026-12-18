@@ -1,11 +1,12 @@
 import type { AdminPatchUserInput } from "@momiji/core/api";
 import type { AdminUser, GlobalRole } from "@momiji/core/auth";
+import { useApiFieldError } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import {
+  ApiErrorBanner,
   Button,
   FormField,
   ModalDialog,

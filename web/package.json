@@ -21,6 +21,7 @@
     "@fontsource/klee-one": "^5.3.2",
     "@fontsource/zen-old-mincho": "^5.3.2",
     "@momiji/core": "*",
+    "@momiji/react": "*",
     "@tanstack/react-query": "^5.76.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

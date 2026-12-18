@@ -1,10 +1,9 @@
 import { type Capability, hasCapability, resolveAuthGate } from "@momiji/core/auth";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
-import { Button } from "../../ui";
+import { ApiErrorBanner, Button } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { useAuth } from "./AuthProvider";
-import { AuthErrorBanner } from "./FormFeedback";
 
 function AuthLoadingState() {
   const { t } = useTranslation("auth");
@@ -19,7 +18,7 @@ function AuthErrorState({ error, onRetry }: { error: unknown; onRetry: () => voi
   const { t } = useTranslation("auth");
   return (
     <AuthFolioCard title={t("status.error_title")} lead={t("status.error_body")}>
-      <AuthErrorBanner error={error} />
+      <ApiErrorBanner error={error} namespace="auth" />
       <div className="auth-actions">
         <Button variant="primary" onClick={onRetry}>
           {t("status.retry")}

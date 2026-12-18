@@ -11,8 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
-import { ToastProvider } from "../../ui";
+import { ApiErrorBanner, ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
 import { AddToCollectionDialog } from "./AddToCollectionDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";

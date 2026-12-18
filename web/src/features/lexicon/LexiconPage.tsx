@@ -6,10 +6,10 @@ import {
   type LexiconScope,
   parseLexiconScope,
 } from "@momiji/core/lexicon";
+import { useDebouncedSearch } from "@momiji/react";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
-import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { KanjiLexiconView } from "./KanjiLexiconView";
 import { LexiconAllView } from "./LexiconAllView";

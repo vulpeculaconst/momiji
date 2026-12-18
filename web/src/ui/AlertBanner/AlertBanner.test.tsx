@@ -1,17 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { ApiError } from "@momiji/core/api";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
-import {
-  AlertBanner,
-  extractFieldError,
-  hasApiFieldError,
-  resolveFieldErrors,
-} from "./AlertBanner";
+import { AlertBanner } from "./AlertBanner";
 
-describe("AlertBanner and field error helpers", () => {
+describe("AlertBanner", () => {
   afterEach(() => {
     cleanup();
   });
@@ -66,45 +60,6 @@ describe("AlertBanner and field error helpers", () => {
   it("returns null when no content, issues, or action are provided", () => {
     const { container } = render(<AlertBanner tone="error" issues={[]} />);
     expect(container.firstChild).toBeNull();
-  });
-
-  it("extracts and partitions ApiError validation issues cleanly", () => {
-    const err = new ApiError({
-      status: 422,
-      code: "validation.failed",
-      message: "Validation failed",
-      issues: [
-        { field: "username", code: "validation.required" },
-        { field: "email", code: "validation.invalid_email" },
-        { code: "validation.conflict" },
-      ],
-    });
-
-    expect(extractFieldError(err, "username")).toEqual({
-      field: "username",
-      code: "validation.required",
-    });
-    expect(extractFieldError(err, "missing")).toBeUndefined();
-    expect(hasApiFieldError(err, "email")).toBe(true);
-    expect(hasApiFieldError(new Error("boom"), "email")).toBe(false);
-
-    const partitioned = resolveFieldErrors(err, ["username"]);
-    expect(partitioned.isValidation).toBe(true);
-    expect(partitioned.byField.username?.code).toBe("validation.required");
-    expect(partitioned.unhighlightedIssues).toHaveLength(2);
-    expect(partitioned.bannerSuppressed).toBe(false);
-
-    const allHighlighted = resolveFieldErrors(
-      new ApiError({
-        status: 422,
-        code: "validation.failed",
-        message: "Validation failed",
-        issues: [{ field: "username", code: "validation.required" }],
-      }),
-      ["username"],
-    );
-    expect(allHighlighted.bannerSuppressed).toBe(true);
-    expect(allHighlighted.unhighlightedIssues).toHaveLength(0);
   });
 
   it("handles action clicks via user-event and passes vitest-axe checks", async () => {

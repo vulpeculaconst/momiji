@@ -4,9 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { Button, ModalDialog } from "../../ui";
+import { ApiErrorBanner, Button, ModalDialog } from "../../ui";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 
 export interface CloneCollectionDialogProps {

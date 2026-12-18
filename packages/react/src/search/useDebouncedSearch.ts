@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+type TimerHandle = unknown;
+
+interface TimerHost {
+  setTimeout(callback: () => void, delayMs?: number): TimerHandle;
+  clearTimeout(handle: TimerHandle): void;
+}
+
+const timerHost = globalThis as unknown as TimerHost;
+
 export function useDebouncedSearch(
   urlQuery: string | undefined,
   onCommit: (nextQuery: string | undefined) => void,
@@ -7,14 +16,14 @@ export function useDebouncedSearch(
 ) {
   const [inputValue, setInputValue] = useState<string>(urlQuery ?? "");
   const isComposingRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
+  const timerRef = useRef<TimerHandle | null>(null);
   const onCommitRef = useRef(onCommit);
   onCommitRef.current = onCommit;
   const pendingInternalCommitRef = useRef<{ value: string | undefined } | null>(null);
 
   const cancelPending = useCallback(() => {
     if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
+      timerHost.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   }, []);
@@ -45,7 +54,7 @@ export function useDebouncedSearch(
         commit(undefined);
         return;
       }
-      timerRef.current = window.setTimeout(() => {
+      timerRef.current = timerHost.setTimeout(() => {
         timerRef.current = null;
         commit(trimmed);
       }, delayMs);

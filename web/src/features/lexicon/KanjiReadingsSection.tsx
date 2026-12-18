@@ -5,8 +5,7 @@ import { formatReadingDisplay, type GroupedKanjiReadings } from "@momiji/core/le
 import { readingNaturalKey } from "@momiji/core/overlays";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
-import { Button, IconButton } from "../../ui";
+import { ApiErrorBanner, Button, IconButton } from "../../ui";
 
 export interface KanjiReadingsSectionProps {
   groupedReadings: GroupedKanjiReadings;

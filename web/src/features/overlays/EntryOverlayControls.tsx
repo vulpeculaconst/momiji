@@ -13,8 +13,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import {
+  ApiErrorBanner,
   BookmarkButton,
   Button,
   ConfirmDialog,

@@ -1,6 +1,6 @@
 import { COLLECTION_LIMITS } from "@momiji/core/collections";
+import { useApiFieldError } from "@momiji/react";
 import { useTranslation } from "react-i18next";
-import { useApiFieldError } from "../../lib/ApiErrorBanner";
 import { FormField } from "../../ui";
 
 export interface CollectionMetaFieldsProps {

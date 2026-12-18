@@ -1,19 +1,19 @@
+import { useApiFieldError } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, FormField } from "../../ui";
+import { AlertBanner, ApiErrorBanner, Button, FormField } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { useAuth } from "./AuthProvider";
-import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 import { useFragmentToken } from "./useFragmentToken";
 
 export function RegisterPage() {
   const { t } = useTranslation("auth");
   const { status, user, applySession } = useAuth();
-  const getFieldError = useAuthFieldError();
+  const getFieldError = useApiFieldError("auth");
 
   const { token: inviteToken, setToken: setInviteToken, tokenScrubbed } = useFragmentToken();
   const [username, setUsername] = useState("");
@@ -91,8 +91,9 @@ export function RegisterPage() {
         </AlertBanner>
       )}
 
-      <AuthErrorBanner
+      <ApiErrorBanner
         error={registerMutation.error}
+        namespace="auth"
         highlightedFields={
           isInviteMode
             ? ["inviteToken", "username", "displayName", "email", "password"]

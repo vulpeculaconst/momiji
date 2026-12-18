@@ -1,14 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { ApiError } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
-import { cleanup, render, renderHook, screen } from "@testing-library/react";
-import type { i18n as I18nInstance } from "i18next";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
-import { ApiErrorBanner, useApiFieldError } from "./ApiErrorBanner";
+import { ApiErrorBanner } from "./ApiErrorBanner";
 
-function TestI18nWrapper({ i18n, children }: { i18n: I18nInstance; children: ReactNode }) {
+type ProviderI18n = Parameters<typeof I18nextProvider>[0]["i18n"];
+
+function TestI18nWrapper({ i18n, children }: { i18n: ProviderI18n; children: ReactNode }) {
   return <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
 }
 
@@ -19,7 +20,7 @@ async function createI18n() {
   });
 }
 
-describe("ApiErrorBanner and useApiFieldError", () => {
+describe("ApiErrorBanner", () => {
   afterEach(() => {
     cleanup();
   });
@@ -108,21 +109,5 @@ describe("ApiErrorBanner and useApiFieldError", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Session timed out.");
-  });
-
-  it("resolves per-field validation messages via useApiFieldError", async () => {
-    const i18n = await createI18n();
-    const err = new ApiError({
-      status: 422,
-      code: "validation.failed",
-      message: "Validation failed",
-      issues: [{ field: "email", code: "validation.required" }],
-    });
-
-    const { result } = renderHook(() => useApiFieldError("auth"), {
-      wrapper: ({ children }) => <TestI18nWrapper i18n={i18n}>{children}</TestI18nWrapper>,
-    });
-    expect(result.current(err, "email")).toMatch(/required/i);
-    expect(result.current(err, "other")).toBeUndefined();
   });
 });

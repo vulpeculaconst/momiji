@@ -1,18 +1,18 @@
+import { useApiFieldError } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { Button, FormField } from "../../ui";
+import { ApiErrorBanner, Button, FormField } from "../../ui";
 import { AuthFolioCard } from "./AuthFolioCard";
 import { useAuth } from "./AuthProvider";
-import { AuthErrorBanner, useAuthFieldError } from "./FormFeedback";
 
 export function SetupPage() {
   const { t } = useTranslation("auth");
   const { user, applySession } = useAuth();
-  const getFieldError = useAuthFieldError();
+  const getFieldError = useApiFieldError("auth");
 
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -58,8 +58,9 @@ export function SetupPage() {
       lead={t("setup.lead")}
       footer={<p>{t("setup.token_note")}</p>}
     >
-      <AuthErrorBanner
+      <ApiErrorBanner
         error={setupMutation.error}
+        namespace="auth"
         highlightedFields={["setupToken", "username", "displayName", "email", "password"]}
       />
 

@@ -1,10 +1,11 @@
 import type { AdminUser, GeneratedTokenLink } from "@momiji/core/auth";
+import { useApiFieldError } from "@momiji/react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner, useApiFieldError } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
 import {
+  ApiErrorBanner,
   Button,
   CopyField,
   FormField,

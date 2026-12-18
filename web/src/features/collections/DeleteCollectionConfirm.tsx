@@ -4,9 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { ApiErrorBanner } from "../../lib/ApiErrorBanner";
 import { apiClient } from "../../lib/api";
-import { ConfirmDialog, useToast } from "../../ui";
+import { ApiErrorBanner, ConfirmDialog, useToast } from "../../ui";
 
 /** Shared delete mutation and confirmation dialog state for a collection. */
 export function useDeleteCollection(
