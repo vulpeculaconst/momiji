@@ -2,6 +2,7 @@ import { ApiError } from "@momiji/core/api";
 import { resolveApiErrorTranslation, resolveValidationIssueTranslation } from "@momiji/core/i18n";
 import { useTranslation } from "react-i18next";
 
+/** Resolves a localized error string for lexicon queries and validation failures. */
 export function useLexiconErrorMessage(error: unknown): string {
   const { t } = useTranslation(["lexicon", "common"]);
   if (

@@ -1,13 +1,12 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
 import type { DerivedRadicalRef, KangxiRadicalRef, KanjiComponentRef } from "@momiji/core/api";
-import { buildLexiconPath } from "@momiji/core/lexicon";
+import { buildLexiconPath, getPositionIconName } from "@momiji/core/lexicon";
+import { usePositionLabel } from "@momiji/react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Icon, Surface } from "../../ui";
-import { getPositionIconName } from "./lexiconIconMap";
 import { RadicalEmblem } from "./RadicalEmblem";
-import { usePositionLabel } from "./usePositionLabel";
 
 export interface KanjiStructureSectionProps {
   kangxiRadical: KangxiRadicalRef | null | undefined;

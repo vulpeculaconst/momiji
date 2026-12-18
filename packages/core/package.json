@@ -23,6 +23,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@momiji/icons": "*",
     "i18next": "^27.2.13",
     "openapi-fetch": "^0.17.0"
   },

@@ -1,4 +1,5 @@
 import "./RadicalEmblem.css";
+import { formatRadicalDisplayGlyph } from "@momiji/core/lexicon";
 
 export interface RadicalEmblemProps {
   character: string | null | undefined;
@@ -13,12 +14,13 @@ export function RadicalEmblem({
   charClassName,
   slugClassName,
 }: RadicalEmblemProps) {
+  const glyph = formatRadicalDisplayGlyph(character, slug);
   if (character) {
     return (
       <span className={charClassName} lang="ja">
-        {character}
+        {glyph}
       </span>
     );
   }
-  return <span className={slugClassName}>{slug}</span>;
+  return <span className={slugClassName}>{glyph}</span>;
 }

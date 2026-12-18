@@ -5,6 +5,7 @@ import type { LexiconEntryListItem } from "@momiji/core/api";
 import {
   buildLexiconSearchEntries,
   countActiveLexiconAllFilters,
+  formatStrokeBadge,
   getDefaultLexiconAllSortOrder,
   getEffectiveLexiconAllSort,
   getEffectiveLexiconAllSortOrder,
@@ -14,14 +15,17 @@ import {
   type LexiconViewMode,
   parseLexiconAllFilters,
   serializeLexiconAllFilters,
-  toLexiconEntryListParams,
 } from "@momiji/core/lexicon";
-import { useOverlayBadgesLookup } from "@momiji/react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useLexiconEntriesQuery,
+  useLexiconErrorMessage,
+  useLocale,
+  useOverlayBadgesLookup,
+  usePositionLabel,
+} from "@momiji/react";
 import { useCallback, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import {
   AlertBanner,
   Button,
@@ -36,30 +40,10 @@ import { LexiconEntryResultList } from "./LexiconEntryResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
-import { useCurrentLocale } from "./lexiconLocale";
-import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { SortControl } from "./SortControl";
-import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
-import { usePositionLabel } from "./usePositionLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
 const EMPTY_LEXICON_ITEMS: readonly LexiconEntryListItem[] = [];
-
-function formatStrokeBadge(
-  minStrokes: number | undefined,
-  maxStrokes: number | undefined,
-): string | undefined {
-  if (minStrokes === undefined && maxStrokes === undefined) {
-    return undefined;
-  }
-  if (minStrokes !== undefined && maxStrokes !== undefined) {
-    return minStrokes === maxStrokes ? String(minStrokes) : `${minStrokes}–${maxStrokes}`;
-  }
-  if (minStrokes !== undefined) {
-    return `${minStrokes}+`;
-  }
-  return `≤${maxStrokes}`;
-}
 
 export interface LexiconAllViewProps {
   q: string | undefined;
@@ -75,7 +59,7 @@ export function LexiconAllView({
   onResetSearch,
 }: LexiconAllViewProps) {
   const { t } = useTranslation("lexicon");
-  const locale = useCurrentLocale();
+  const locale = useLocale();
   const baseId = useId();
   const strokeTitleId = `${baseId}-strokes-title`;
   const formatPosition = usePositionLabel();
@@ -104,16 +88,7 @@ export function LexiconAllView({
     [setSearchParams],
   );
 
-  const entriesQuery = useInfiniteQuery({
-    queryKey: ["lexicon", "entries", locale, filters],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.lexicon.listEntries(
-        toLexiconEntryListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE),
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const entriesQuery = useLexiconEntriesQuery(filters, locale);
 
   const errorMessage = useLexiconErrorMessage(entriesQuery.error);
 

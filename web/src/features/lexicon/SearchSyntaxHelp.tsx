@@ -1,8 +1,10 @@
 import "./SearchSyntaxHelp.css";
-import type { LexiconScope } from "@momiji/core/lexicon";
+import { appendSearchSnippet, type LexiconScope } from "@momiji/core/lexicon";
 import { Fragment, type ReactNode, useId, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Divider, Icon, Popover, type PopoverAlign, type PopoverPlacement } from "../../ui";
+
+export { appendSearchSnippet };
 
 type FilterValueHint =
   { kind: "tokens"; tokens: readonly string[] } | { kind: "jlpt" } | { kind: "strokes" };
@@ -227,22 +229,6 @@ function renderValueHint(hint: FilterValueHint, scope: LexiconScope): ReactNode 
       }}
     />
   );
-}
-
-/** Appends a syntax snippet cleanly to an existing search query without duplicating trailing tokens. */
-export function appendSearchSnippet(currentQuery: string, snippet: string): string {
-  const trimmed = currentQuery.trim();
-  const cleanSnippet = snippet.trim();
-  if (!cleanSnippet) {
-    return trimmed;
-  }
-  if (!trimmed) {
-    return cleanSnippet;
-  }
-  if (trimmed === cleanSnippet || trimmed.endsWith(` ${cleanSnippet}`)) {
-    return trimmed;
-  }
-  return `${trimmed} ${cleanSnippet}`;
 }
 
 export interface SearchSyntaxHelpProps {

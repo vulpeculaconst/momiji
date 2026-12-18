@@ -1,10 +1,9 @@
 import "./SpotlightDialog.css";
 import type { LexiconEntryListItem } from "@momiji/core/api";
-import { isSupportedLocale, type LocaleCode, resolveApiErrorTranslation } from "@momiji/core/i18n";
-import { buildLexiconPath } from "@momiji/core/lexicon";
+import { resolveApiErrorTranslation } from "@momiji/core/i18n";
+import { appendSearchSnippet, buildKanjiPreviewCopy, buildLexiconPath } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { useDebouncedSearch } from "@momiji/react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useDebouncedSearch, useLocale, useSpotlightEntriesQuery } from "@momiji/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
@@ -16,7 +15,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useShortcut } from "../../lib/shortcuts";
 import {
   AlertBanner,
@@ -30,9 +28,8 @@ import {
   Option,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
-import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import { appendSearchSnippet, SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
+import { SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
 
 export interface SpotlightDialogProps {
   open: boolean;
@@ -54,10 +51,10 @@ type SpotlightOption =
     };
 
 const EMPTY_ENTRY_ITEMS: readonly LexiconEntryListItem[] = [];
-const SUBSEQUENT_PAGE_LIMIT = 10;
 
 export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
-  const { t, i18n } = useTranslation(["common", "lexicon"]);
+  const { t } = useTranslation(["common", "lexicon"]);
+  const locale = useLocale();
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   const canAccessPersonal = Boolean(auth?.user && !auth.user.mustChangePassword);
@@ -84,11 +81,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     resetInput,
   } = useDebouncedSearch("", handleDebouncedQuery, 180);
 
-  const locale: LocaleCode = isSupportedLocale(i18n.resolvedLanguage)
-    ? i18n.resolvedLanguage
-    : "en";
   const trimmedQuery = query.trim();
-  const initialLimit = debouncedQuery ? 8 : 6;
 
   const closeDialog = useCallback(() => {
     setHelpOpen(false);
@@ -124,23 +117,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     }
   }, [open, resetInput]);
 
-  const entriesQuery = useInfiniteQuery({
-    queryKey: ["spotlight", "entries", locale, debouncedQuery, initialLimit],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.lexicon.listEntries(
-        {
-          q: debouncedQuery || undefined,
-          locale,
-          sort: debouncedQuery ? "relevance" : "strokes",
-          cursor: pageParam,
-          limit: pageParam === undefined ? initialLimit : SUBSEQUENT_PAGE_LIMIT,
-        },
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-    enabled: open,
-  });
+  const entriesQuery = useSpotlightEntriesQuery(locale, debouncedQuery, open);
 
   const isStaleQuery =
     trimmedQuery !== debouncedQuery || (trimmedQuery.length > 0 && entriesQuery.isPending);

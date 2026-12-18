@@ -1,13 +1,20 @@
 import "./LexiconMonograph.css";
 import "./RadicalDetailPage.css";
-import { ApiError, type KanjiMeaning } from "@momiji/core/api";
-import { buildLexiconPath, isLocaleFallback } from "@momiji/core/lexicon";
-import { useEntryOverlay, useOverlayBadgesLookup } from "@momiji/react";
-import { useQuery } from "@tanstack/react-query";
+import { ApiError, type KanjiListItem, type KanjiMeaning } from "@momiji/core/api";
+import { buildLexiconPath, getPositionIconName, isLocaleFallback } from "@momiji/core/lexicon";
+import {
+  useEntryOverlay,
+  useLexiconErrorMessage,
+  useLocale,
+  useOverlayBadgesLookup,
+  usePositionLabel,
+  useRadicalCanonicalQuery,
+  useRadicalDetailQuery,
+  useRadicalUsedInQuery,
+} from "@momiji/react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
@@ -23,28 +30,22 @@ import {
   toLockedCategories,
   useDeckStudyContext,
 } from "./DeckStudyContext";
-import { getPositionIconName } from "./lexiconIconMap";
-import { useCurrentLocale } from "./lexiconLocale";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { RadicalEmblem } from "./RadicalEmblem";
-import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
-import { usePositionLabel } from "./usePositionLabel";
+
+const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
 
 export function RadicalDetailPage() {
   const { radicalId } = useParams<{ radicalId: string }>();
   const [searchParams] = useSearchParams();
   const deckId = searchParams.get("deck")?.trim() || undefined;
   const { t } = useTranslation(["lexicon", "collections"]);
-  const locale = useCurrentLocale();
+  const locale = useLocale();
   const formatPosition = usePositionLabel();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
-  const detailQuery = useQuery({
-    queryKey: ["radicals", "detail", radicalId, locale],
-    enabled: Boolean(radicalId),
-    queryFn: ({ signal }) => apiClient.radicals.get(radicalId ?? "", { locale }, { signal }),
-  });
+  const detailQuery = useRadicalDetailQuery(radicalId, locale);
 
   const radical = detailQuery.data;
 
@@ -83,22 +84,16 @@ export function RadicalDetailPage() {
     [radical],
   );
 
-  const canonicalQuery = useQuery({
-    queryKey: ["radicals", "canonicalDetail", radical?.canonicalRadicalId, locale],
-    enabled: Boolean(radical?.canonicalRadicalId),
-    queryFn: ({ signal }) =>
-      apiClient.radicals.get(radical?.canonicalRadicalId ?? "", { locale }, { signal }),
-  });
+  const canonicalQuery = useRadicalCanonicalQuery(radical?.canonicalRadicalId, locale);
 
-  const usedInQuery = useQuery({
-    queryKey: ["radicals", "usedInKanji", radical?.id, locale],
-    enabled: Boolean(radical && radical.usedInKanjiCount > 0),
-    queryFn: ({ signal }) =>
-      apiClient.kanji.list({ radicalId: radical?.id, locale, limit: 16 }, { signal }),
-  });
+  const usedInQuery = useRadicalUsedInQuery(
+    radical?.id,
+    locale,
+    Boolean(radical && radical.usedInKanjiCount > 0),
+  );
 
   const usedInIds = useMemo(
-    () => (usedInQuery.data?.items ?? []).map((item) => item.id),
+    () => (usedInQuery.data?.items ?? EMPTY_KANJI_ITEMS).map((item) => item.id),
     [usedInQuery.data],
   );
   const { badgeMap: usedInBadges } = useOverlayBadgesLookup(usedInIds, isAuthenticated);

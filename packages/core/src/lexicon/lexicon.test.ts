@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { KanjiMeaning, KanjiReading } from "../api/client.js";
 import {
+  appendSearchSnippet,
+  buildKanjiPreviewCopy,
   buildLexiconPath,
   buildLexiconScopeSwitchPath,
   buildLexiconSearchEntries,
@@ -10,7 +12,10 @@ import {
   countActiveRadicalFilters,
   countSecondaryKanjiFilters,
   countSecondaryRadicalFilters,
+  formatRadicalDisplayGlyph,
+  formatRadicalLabel,
   formatReadingDisplay,
+  formatStrokeBadge,
   getDefaultKanjiSortOrder,
   getDefaultLexiconAllSortOrder,
   getDefaultRadicalSortOrder,
@@ -20,15 +25,23 @@ import {
   getEffectiveLexiconAllSortOrder,
   getEffectiveRadicalSort,
   getEffectiveRadicalSortOrder,
+  getPositionIconName,
+  getRikushoIconName,
   groupKanjiReadings,
+  isLexiconViewMode,
   isLocaleFallback,
+  isSafeHttpUrl,
   JLPT_LEVELS,
   JOYO_GRADES,
   KANJI_SORT_OPTIONS,
+  KNOWN_POSITIONS,
   LEXICON_ALL_SORT_OPTIONS,
   LEXICON_KIND_PARAMS,
+  LEXICON_PAGE_SIZE,
   LEXICON_SCOPES,
+  LEXICON_VIEW_MODE_STORAGE_KEY,
   LEXICON_VIEW_MODES,
+  lexiconKeys,
   parseKanjiFilters,
   parseLexiconAllFilters,
   parseLexiconScope,
@@ -38,6 +51,10 @@ import {
   RADICAL_SORT_OPTIONS,
   RIKU_SHO_TYPES,
   SORT_ORDER_OPTIONS,
+  SPOTLIGHT_INITIAL_EMPTY_LIMIT,
+  SPOTLIGHT_INITIAL_SEARCH_LIMIT,
+  SPOTLIGHT_SUBSEQUENT_LIMIT,
+  STROKE_BANDS,
   serializeKanjiFilters,
   serializeLexiconAllFilters,
   serializeRadicalFilters,
@@ -712,5 +729,197 @@ describe("lexicon scope and URL helpers", () => {
     expect(parseSvgPathStartPoint("L10,10")).toBeNull();
     expect(parseSvgPathStartPoint("M10")).toBeNull();
     expect(parseSvgPathStartPoint("")).toBeNull();
+  });
+});
+
+describe("lexicon domain constants, formatters, icons, and query keys", () => {
+  it("exposes pagination, spotlight, view mode, and stroke band constants", () => {
+    expect(LEXICON_PAGE_SIZE).toBe(24);
+    expect(LEXICON_VIEW_MODE_STORAGE_KEY).toBe("momiji_lexicon_view_mode");
+    expect(SPOTLIGHT_INITIAL_EMPTY_LIMIT).toBe(6);
+    expect(SPOTLIGHT_INITIAL_SEARCH_LIMIT).toBe(8);
+    expect(SPOTLIGHT_SUBSEQUENT_LIMIT).toBe(10);
+    expect(STROKE_BANDS).toEqual([
+      { id: "1-8", range: "1–8", min: 1, max: 8 },
+      { id: "9-14", range: "9–14", min: 9, max: 14 },
+      { id: "15-29", range: "15–29", min: 15, max: 29 },
+    ]);
+    expect(KNOWN_POSITIONS.has("hen")).toBe(true);
+    expect(KNOWN_POSITIONS.has("inside")).toBe(true);
+    expect(KNOWN_POSITIONS.has("standalone")).toBe(true);
+
+    expect(isLexiconViewMode("rows")).toBe(true);
+    expect(isLexiconViewMode("grid")).toBe(true);
+    expect(isLexiconViewMode("cards")).toBe(false);
+    expect(isLexiconViewMode(null)).toBe(false);
+    expect(isLexiconViewMode(undefined)).toBe(false);
+  });
+
+  it("validates http(s) URLs and rejects unsafe or malformed schemes", () => {
+    expect(isSafeHttpUrl("https://creativecommons.org/licenses/by-sa/4.0/")).toBe(true);
+    expect(isSafeHttpUrl("http://localhost:8080/docs?x=1#top")).toBe(true);
+    expect(isSafeHttpUrl("  https://example.com/a b  ")).toBe(true);
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("data:text/html,<script>alert(1)</script>")).toBe(false);
+    expect(isSafeHttpUrl("//evil.com/path")).toBe(false);
+    expect(isSafeHttpUrl("https://")).toBe(false);
+    expect(isSafeHttpUrl("https:///path")).toBe(false);
+    expect(isSafeHttpUrl("https://exa mple.com")).toBe(false);
+    expect(isSafeHttpUrl("https://example.com\njavascript:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("")).toBe(false);
+  });
+
+  it("formats radical glyphs, radical labels, stroke badges, kanji previews, and search snippets", () => {
+    expect(formatRadicalDisplayGlyph("氵", "three-drop-water")).toBe("氵");
+    expect(formatRadicalDisplayGlyph(null, "bottom-water")).toBe("bottom-water");
+    expect(formatRadicalDisplayGlyph("", "bottom-water")).toBe("bottom-water");
+
+    expect(formatRadicalLabel("氵", "Water")).toBe("氵 (Water)");
+    expect(formatRadicalLabel(null, "Bottom Water")).toBe("Bottom Water");
+
+    expect(formatStrokeBadge(undefined, undefined)).toBeUndefined();
+    expect(formatStrokeBadge(4, 4)).toBe("4");
+    expect(formatStrokeBadge(4, 12)).toBe("4–12");
+    expect(formatStrokeBadge(4, undefined)).toBe("4+");
+    expect(formatStrokeBadge(undefined, 12)).toBe("≤12");
+
+    expect(
+      buildKanjiPreviewCopy(
+        [
+          { text: "echo", isPrimary: true, sortOrder: 0 },
+          { text: "resound", isPrimary: true, sortOrder: 1 },
+          { text: "reverberate", isPrimary: false, sortOrder: 2 },
+        ],
+        [
+          {
+            type: "on",
+            reading: "キョウ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+          {
+            type: "on",
+            reading: "ケイ",
+            okurigana: "",
+            isPrimary: false,
+            isJoyo: true,
+            sortOrder: 1,
+          },
+          {
+            type: "on",
+            reading: "コウ",
+            okurigana: "",
+            isPrimary: false,
+            isJoyo: false,
+            sortOrder: 2,
+          },
+          {
+            type: "kun",
+            reading: "ひび",
+            okurigana: "く",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+        ],
+        "響",
+      ),
+    ).toEqual({
+      meaningText: "echo, resound",
+      readingsText: "キョウ · ケイ / ひび.く",
+    });
+    expect(buildKanjiPreviewCopy([], [], "響")).toEqual({
+      meaningText: "響",
+      readingsText: "",
+    });
+
+    expect(appendSearchSnippet("", "on:")).toBe("on:");
+    expect(appendSearchSnippet("water", "on:")).toBe("water on:");
+    expect(appendSearchSnippet("water on:", "on:")).toBe("water on:");
+    expect(appendSearchSnippet("on:", "on:")).toBe("on:");
+    expect(appendSearchSnippet("water", "   ")).toBe("water");
+  });
+
+  it("maps positions and rikusho types to strongly typed IconName values", () => {
+    expect(getPositionIconName("hen")).toBe("position-hen");
+    expect(getPositionIconName("inside")).toBe("position-inside");
+    expect(getPositionIconName("standalone")).toBe("position-standalone");
+    expect(getPositionIconName("unknown")).toBeUndefined();
+
+    for (const type of RIKU_SHO_TYPES) {
+      expect(getRikushoIconName(type)).toMatch(/^rikusho-/);
+    }
+    expect(getRikushoIconName("phono_semantic")).toBe("rikusho-phonetic");
+  });
+
+  it("builds stable lexiconKeys tuples", () => {
+    expect(lexiconKeys.all).toEqual(["lexicon"]);
+    expect(lexiconKeys.attributions()).toEqual(["lexicon", "attributions"]);
+    expect(lexiconKeys.homeLedger("kanji")).toEqual(["home", "ledger", "kanji"]);
+    expect(lexiconKeys.homeLedger("radicals")).toEqual(["home", "ledger", "radicals"]);
+    expect(lexiconKeys.entries("en", { q: "water" })).toEqual([
+      "lexicon",
+      "entries",
+      "en",
+      { q: "water" },
+    ]);
+    expect(lexiconKeys.spotlightEntries("en", "water", 8)).toEqual([
+      "spotlight",
+      "entries",
+      "en",
+      "water",
+      8,
+    ]);
+    expect(lexiconKeys.kanjiList("de", { jlpt: [5] })).toEqual([
+      "kanji",
+      "list",
+      "de",
+      { jlpt: [5] },
+    ]);
+    expect(lexiconKeys.kanjiDetail("k_hibiki", "en")).toEqual([
+      "kanji",
+      "detail",
+      "k_hibiki",
+      "en",
+    ]);
+    expect(lexiconKeys.usedInPreview("k_hibiki", "en")).toEqual([
+      "kanji",
+      "usedInPreview",
+      "k_hibiki",
+      "en",
+    ]);
+    expect(lexiconKeys.radicalList("en", { kangxiOnly: true })).toEqual([
+      "radicals",
+      "list",
+      "en",
+      { kangxiOnly: true },
+    ]);
+    expect(lexiconKeys.radicalDetail("rad_sanzui", "en")).toEqual([
+      "radicals",
+      "detail",
+      "rad_sanzui",
+      "en",
+    ]);
+    expect(lexiconKeys.radicalCanonical("rad_mizu", "en")).toEqual([
+      "radicals",
+      "canonicalDetail",
+      "rad_mizu",
+      "en",
+    ]);
+    expect(lexiconKeys.radicalUsedIn("rad_sanzui", "en")).toEqual([
+      "radicals",
+      "usedInKanji",
+      "rad_sanzui",
+      "en",
+    ]);
+    expect(lexiconKeys.crossFilterLabel("radical", "rad_sanzui", "en")).toEqual([
+      "lexicon",
+      "crossFilterLabel",
+      "radical",
+      "rad_sanzui",
+      "en",
+    ]);
   });
 });

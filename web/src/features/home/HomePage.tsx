@@ -1,20 +1,13 @@
 import "./HomePage.css";
-import { buildLexiconPath, JLPT_LEVELS } from "@momiji/core/lexicon";
+import { buildLexiconPath, JLPT_LEVELS, STROKE_BANDS } from "@momiji/core/lexicon";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
-import { useQuery } from "@tanstack/react-query";
+import { useHomeLedgerQuery } from "@momiji/react";
 import { type FormEvent, useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useShortcutPlatform } from "../../lib/shortcuts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { Button, Divider, FormField, Icon, Surface } from "../../ui";
-
-const STROKE_BANDS = [
-  { id: "1-8", range: "1–8", min: 1, max: 8 },
-  { id: "9-14", range: "9–14", min: 9, max: 14 },
-  { id: "15-29", range: "15–29", min: 15, max: 29 },
-] as const;
 
 export function HomePage() {
   const { t, i18n } = useTranslation(["common", "lexicon"]);
@@ -30,15 +23,8 @@ export function HomePage() {
 
   useDocumentTitle(t("home.meta.title"));
 
-  const kanjiLedgerQuery = useQuery({
-    queryKey: ["home", "ledger", "kanji"],
-    queryFn: ({ signal }) => apiClient.kanji.list({ limit: 1 }, { signal }),
-  });
-
-  const radicalsLedgerQuery = useQuery({
-    queryKey: ["home", "ledger", "radicals"],
-    queryFn: ({ signal }) => apiClient.radicals.list({ limit: 1 }, { signal }),
-  });
+  const kanjiLedgerQuery = useHomeLedgerQuery("kanji");
+  const radicalsLedgerQuery = useHomeLedgerQuery("radicals");
 
   const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage || "en");
 

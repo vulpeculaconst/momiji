@@ -1,9 +1,10 @@
 import "./AttributionsPage.css";
+import type { Attribution } from "@momiji/core/api";
 import { resolveApiErrorTranslation } from "@momiji/core/i18n";
-import { useQuery } from "@tanstack/react-query";
+import { isSafeHttpUrl } from "@momiji/core/lexicon";
+import { useAttributionsQuery } from "@momiji/react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   AlertBanner,
@@ -16,14 +17,7 @@ import {
   Surface,
 } from "../../ui";
 
-function isSafeHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
+const EMPTY_ATTRIBUTIONS: readonly Attribution[] = [];
 
 export function AttributionsPage() {
   const { t } = useTranslation("common");
@@ -31,12 +25,9 @@ export function AttributionsPage() {
 
   useDocumentTitle(t("attributions.meta.title"));
 
-  const attributionsQuery = useQuery({
-    queryKey: ["lexicon", "attributions"],
-    queryFn: ({ signal }) => apiClient.lexicon.listAttributions({ signal }),
-  });
+  const attributionsQuery = useAttributionsQuery();
 
-  const items = attributionsQuery.data?.items ?? [];
+  const items = attributionsQuery.data?.items ?? EMPTY_ATTRIBUTIONS;
   const activeItems = items.filter((item) => item.active);
   const errorLookup = attributionsQuery.error
     ? resolveApiErrorTranslation(attributionsQuery.error, "common")

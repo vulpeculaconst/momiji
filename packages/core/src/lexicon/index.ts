@@ -1,3 +1,4 @@
+import type { IconName } from "@momiji/icons";
 import type {
   KanjiListParams,
   KanjiMeaning,
@@ -44,6 +45,33 @@ export const COMPONENT_POSITIONS = [
   "inside",
 ] as const;
 export const LEXICON_VIEW_MODES = ["rows", "grid"] as const;
+export const LEXICON_PAGE_SIZE = 24;
+export const LEXICON_VIEW_MODE_STORAGE_KEY = "momiji_lexicon_view_mode";
+export const SPOTLIGHT_INITIAL_EMPTY_LIMIT = 6;
+export const SPOTLIGHT_INITIAL_SEARCH_LIMIT = 8;
+export const SPOTLIGHT_SUBSEQUENT_LIMIT = 10;
+
+export const STROKE_BANDS = [
+  { id: "1-8", range: "1–8", min: 1, max: 8 },
+  { id: "9-14", range: "9–14", min: 9, max: 14 },
+  { id: "15-29", range: "15–29", min: 15, max: 29 },
+] as const;
+
+export type StrokeBand = (typeof STROKE_BANDS)[number];
+
+export const KNOWN_POSITIONS: ReadonlySet<string> = new Set([
+  "hen",
+  "tsukuri",
+  "kanmuri",
+  "ashi",
+  "tare",
+  "nyou",
+  "kamae",
+  "inside",
+  "standalone",
+]);
+
+export type CrossFilterKind = "radical" | "component" | "phonetic" | "canonicalRadical";
 
 export type JlptLevel = (typeof JLPT_LEVELS)[number];
 export type JoyoGrade = (typeof JOYO_GRADES)[number];
@@ -211,7 +239,7 @@ function isIntInRange(value: number | undefined, min: number, max: number): valu
   return value !== undefined && Number.isInteger(value) && value >= min && value <= max;
 }
 
-function parseIntInRange(raw: string, min: number, max: number): number | undefined {
+export function parseIntInRange(raw: string, min: number, max: number): number | undefined {
   const trimmed = raw.trim();
   if (!DIGITS_ONLY_RE.test(trimmed)) {
     return undefined;
@@ -1169,3 +1197,167 @@ export function buildLexiconScopeSwitchPath(
     }),
   );
 }
+
+/** Reports whether `value` is a valid `LexiconViewMode` (`"rows"` or `"grid"`). */
+export function isLexiconViewMode(value: string | null | undefined): value is LexiconViewMode {
+  return value != null && (LEXICON_VIEW_MODES as readonly string[]).includes(value);
+}
+
+/** Validates that a URL uses an explicit `http:` or `https:` scheme with a non-empty host. */
+export function isSafeHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return false;
+  }
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return false;
+    }
+  }
+  const lower = trimmed.toLowerCase();
+  if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+    return false;
+  }
+  const afterScheme = trimmed.slice(lower.startsWith("https://") ? 8 : 7);
+  const authorityEnd = afterScheme.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? afterScheme : afterScheme.slice(0, authorityEnd);
+  if (!authority || /\s/.test(authority)) {
+    return false;
+  }
+  const host = authority.includes("@")
+    ? authority.slice(authority.lastIndexOf("@") + 1)
+    : authority;
+  return host.length > 0 && !host.startsWith(":");
+}
+
+/** Returns the display glyph for a radical, falling back to its slug when `character` is empty. */
+export function formatRadicalDisplayGlyph(
+  character: string | null | undefined,
+  slug: string,
+): string {
+  return character || slug;
+}
+
+/** Formats a radical label for filter pills (`character (name)` or `name` when glyphless). */
+export function formatRadicalLabel(character: string | null | undefined, name: string): string {
+  return character ? `${character} (${name})` : name;
+}
+
+/** Formats a compact stroke-range badge label (e.g. `"4"`, `"4–12"`, `"4+"`, `"≤12"`). */
+export function formatStrokeBadge(
+  minStrokes: number | undefined,
+  maxStrokes: number | undefined,
+): string | undefined {
+  if (minStrokes === undefined && maxStrokes === undefined) {
+    return undefined;
+  }
+  if (minStrokes !== undefined && maxStrokes !== undefined) {
+    return minStrokes === maxStrokes ? String(minStrokes) : `${minStrokes}–${maxStrokes}`;
+  }
+  if (minStrokes !== undefined) {
+    return `${minStrokes}+`;
+  }
+  return `≤${maxStrokes}`;
+}
+
+const POSITION_ICON_MAP: Record<string, IconName> = {
+  hen: "position-hen",
+  tsukuri: "position-tsukuri",
+  kanmuri: "position-kanmuri",
+  ashi: "position-ashi",
+  tare: "position-tare",
+  nyou: "position-nyou",
+  kamae: "position-kamae",
+  inside: "position-inside",
+  standalone: "position-standalone",
+};
+
+/** Maps a radical/component structural position code to its `@momiji/icons` `IconName`. */
+export function getPositionIconName(position: string): IconName | undefined {
+  return POSITION_ICON_MAP[position];
+}
+
+const RIKUSHO_ICON_MAP: Record<RikushoType, IconName> = {
+  pictograph: "rikusho-pictograph",
+  ideograph: "rikusho-ideograph",
+  compound_ideograph: "rikusho-compound",
+  phono_semantic: "rikusho-phonetic",
+  derivative: "rikusho-derivative",
+  borrowing: "rikusho-borrowing",
+};
+
+/** Maps a Rikusho kanji composition type to its `@momiji/icons` `IconName`. */
+export function getRikushoIconName(type: RikushoType): IconName {
+  return RIKUSHO_ICON_MAP[type];
+}
+
+/** Formats compact primary meaning and on/kun reading preview strings for a kanji index row or tile. */
+export function buildKanjiPreviewCopy(
+  meanings: readonly KanjiMeaning[],
+  readings: readonly KanjiReading[],
+  fallbackText: string,
+): {
+  meaningText: string;
+  readingsText: string;
+} {
+  const { primary, secondary } = splitKanjiMeanings(meanings);
+  const meaningList = primary.length > 0 ? primary : secondary;
+  const meaningText = meaningList.map((m) => m.text).join(", ") || fallbackText;
+  const grouped = groupKanjiReadings(readings);
+  const onPreview = grouped.on
+    .slice(0, 2)
+    .map((r) => formatReadingDisplay(r))
+    .join(" · ");
+  const kunPreview = grouped.kun
+    .slice(0, 2)
+    .map((r) => formatReadingDisplay(r))
+    .join(" · ");
+  const readingsText = [onPreview, kunPreview].filter(Boolean).join(" / ");
+  return { meaningText, readingsText };
+}
+
+/** Appends a syntax snippet cleanly to an existing search query without duplicating trailing tokens. */
+export function appendSearchSnippet(currentQuery: string, snippet: string): string {
+  const trimmed = currentQuery.trim();
+  const cleanSnippet = snippet.trim();
+  if (!cleanSnippet) {
+    return trimmed;
+  }
+  if (!trimmed) {
+    return cleanSnippet;
+  }
+  if (trimmed === cleanSnippet || trimmed.endsWith(` ${cleanSnippet}`)) {
+    return trimmed;
+  }
+  return `${trimmed} ${cleanSnippet}`;
+}
+
+/** TanStack Query key factory for lexicon, attributions, home ledger, and spotlight queries. */
+export const lexiconKeys = {
+  all: ["lexicon"] as const,
+  entries: (locale: LocaleCode, filters: LexiconAllFilterState) =>
+    ["lexicon", "entries", locale, filters] as const,
+  spotlightEntries: (locale: LocaleCode, q: string, initialLimit: number) =>
+    ["spotlight", "entries", locale, q, initialLimit] as const,
+  attributions: () => ["lexicon", "attributions"] as const,
+  homeLedger: (kind: "kanji" | "radicals") => ["home", "ledger", kind] as const,
+  kanjiList: (locale: LocaleCode, filters: KanjiFilterState) =>
+    ["kanji", "list", locale, filters] as const,
+  kanjiDetail: (kanjiId: string | undefined, locale: LocaleCode) =>
+    ["kanji", "detail", kanjiId, locale] as const,
+  usedInPreview: (kanjiId: string | undefined, locale: LocaleCode) =>
+    ["kanji", "usedInPreview", kanjiId, locale] as const,
+  radicalList: (locale: LocaleCode, filters: RadicalFilterState) =>
+    ["radicals", "list", locale, filters] as const,
+  radicalDetail: (radicalId: string | undefined, locale: LocaleCode) =>
+    ["radicals", "detail", radicalId, locale] as const,
+  radicalCanonical: (canonicalRadicalId: string | null | undefined, locale: LocaleCode) =>
+    ["radicals", "canonicalDetail", canonicalRadicalId, locale] as const,
+  radicalUsedIn: (radicalId: string | undefined, locale: LocaleCode) =>
+    ["radicals", "usedInKanji", radicalId, locale] as const,
+  crossFilterLabel: (kind: CrossFilterKind, id: string | undefined, locale: LocaleCode) =>
+    ["lexicon", "crossFilterLabel", kind, id, locale] as const,
+} as const;
+
+export * from "./kanjiDetailDerivations.js";

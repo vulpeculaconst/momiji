@@ -8,7 +8,9 @@ import {
   getDefaultRadicalSortOrder,
   getEffectiveRadicalSort,
   getEffectiveRadicalSortOrder,
+  getPositionIconName,
   type LexiconViewMode,
+  parseIntInRange,
   parseRadicalFilters,
   RADICAL_POSITIONS,
   RADICAL_SORT_OPTIONS,
@@ -16,14 +18,18 @@ import {
   type RadicalPosition,
   type RadicalSortOption,
   serializeRadicalFilters,
-  toRadicalListParams,
 } from "@momiji/core/lexicon";
-import { useOverlayBadgesLookup } from "@momiji/react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useLexiconErrorMessage,
+  useLocale,
+  useOverlayBadgesLookup,
+  usePositionLabel,
+  useRadicalListQuery,
+  useResolvedCrossFilterLabel,
+} from "@momiji/react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import {
   AlertBanner,
   Button,
@@ -36,28 +42,12 @@ import { useOptionalAuth } from "../auth";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
-import { getPositionIconName } from "./lexiconIconMap";
-import { useCurrentLocale } from "./lexiconLocale";
-import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
 import { RadicalResultList } from "./RadicalResultList";
 import { SortControl } from "./SortControl";
-import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
-import { usePositionLabel } from "./usePositionLabel";
-import { useResolvedCrossFilterLabel } from "./useResolvedCrossFilterLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
-const DIGITS_RE = /^\d+$/;
 const EMPTY_RADICAL_ITEMS: readonly RadicalListItem[] = [];
-
-function parseIntInBounds(raw: string, min: number, max: number): number | undefined {
-  const trimmed = raw.trim();
-  if (!DIGITS_RE.test(trimmed)) {
-    return undefined;
-  }
-  const value = Number.parseInt(trimmed, 10);
-  return value >= min && value <= max ? value : undefined;
-}
 
 export interface RadicalsLexiconViewProps {
   q: string | undefined;
@@ -73,7 +63,7 @@ export function RadicalsLexiconView({
   onResetSearch,
 }: RadicalsLexiconViewProps) {
   const { t } = useTranslation("lexicon");
-  const locale = useCurrentLocale();
+  const locale = useLocale();
   const baseId = useId();
   const posId = `${baseId}-position`;
   const posLabelId = `${baseId}-position-label`;
@@ -132,15 +122,7 @@ export function RadicalsLexiconView({
     locale,
   );
 
-  const radicalsQuery = useInfiniteQuery({
-    queryKey: ["radicals", "list", locale, filters],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.radicals.list(toRadicalListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE), {
-        signal,
-      }),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const radicalsQuery = useRadicalListQuery(filters, locale);
 
   const errorMessage = useLexiconErrorMessage(radicalsQuery.error);
 
@@ -186,7 +168,7 @@ export function RadicalsLexiconView({
       updateFilters({ ...filters, strokes: undefined });
       return;
     }
-    const parsed = parseIntInBounds(raw, 1, 32);
+    const parsed = parseIntInRange(raw, 1, 32);
     if (parsed !== undefined) {
       updateFilters({ ...filters, strokes: parsed });
     }
@@ -198,7 +180,7 @@ export function RadicalsLexiconView({
       updateFilters({ ...filters, kangxiNumber: undefined });
       return;
     }
-    const parsed = parseIntInBounds(raw, 1, 214);
+    const parsed = parseIntInRange(raw, 1, 214);
     if (parsed !== undefined) {
       updateFilters({ ...filters, kangxiNumber: parsed });
     }

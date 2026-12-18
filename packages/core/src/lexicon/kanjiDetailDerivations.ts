@@ -7,10 +7,11 @@ import type {
   KanjiReading,
   OverlayDTO,
   ReadingRuleDTO,
-} from "@momiji/core/api";
-import { type SplitKanjiMeanings, splitKanjiMeanings } from "@momiji/core/lexicon";
-import { readingNaturalKey } from "@momiji/core/overlays";
+} from "../api/client.js";
+import { readingNaturalKey } from "../overlays/index.js";
+import { type SplitKanjiMeanings, splitKanjiMeanings } from "./index.js";
 
+/** Splits canonical or deck-effective meanings into primary and secondary groups. */
 export function deriveSplitMeanings(
   kanji: Pick<KanjiDetail, "meanings"> | undefined,
   effective: Pick<EffectiveCollectionItemDTO, "meanings"> | undefined,
@@ -43,6 +44,7 @@ export function deriveSplitMeanings(
   return splitKanjiMeanings(kanji.meanings);
 }
 
+/** Collects natural keys for personal custom readings so canonical toggles skip them. */
 export function deriveCustomReadingKeys(
   customReadings: readonly CustomReadingDTO[] | undefined,
 ): Set<string> {
@@ -53,6 +55,7 @@ export function deriveCustomReadingKeys(
   return keys;
 }
 
+/** Combines canonical, effective deck, and personal custom readings for monograph display. */
 export function deriveDisplayReadings(
   kanji: Pick<KanjiDetail, "readings"> | undefined,
   effective: Pick<EffectiveCollectionItemDTO, "readings" | "hiddenCanonicalReadings"> | undefined,
@@ -98,6 +101,7 @@ export function deriveDisplayReadings(
   return [...kanji.readings, ...extraCustom];
 }
 
+/** Resolves the list of hidden canonical readings for the active study context. */
 export function deriveHiddenReadings(
   kanji: Pick<KanjiDetail, "readings"> | undefined,
   effective: Pick<EffectiveCollectionItemDTO, "hiddenCanonicalReadings"> | undefined,
@@ -125,6 +129,7 @@ export function deriveHiddenReadings(
   return kanji.readings.filter((r) => ruleKeys.has(readingNaturalKey(r)));
 }
 
+/** Returns kanji decomposition components sorted by ascending `sortOrder`. */
 export function deriveSortedComponents(
   components: readonly KanjiComponentRef[] | undefined,
 ): KanjiComponentRef[] {
@@ -134,6 +139,7 @@ export function deriveSortedComponents(
   return [...components].sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+/** Toggles a canonical reading inside personal overlay reading rules and prunes stale entries. */
 export function deriveToggledReadingRules(
   canonicalReadings: readonly KanjiReading[],
   existingRules: readonly ReadingRuleDTO[] | undefined,
@@ -158,6 +164,7 @@ export function deriveToggledReadingRules(
   ];
 }
 
+/** Reports whether a kanji monograph has any non-empty mnemonics, deck notes, or etymology. */
 export function hasKanjiNotesContent(
   kanji: Pick<KanjiDetail, "meaningMnemonic" | "readingMnemonic" | "etymologyNote">,
   effective:

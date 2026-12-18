@@ -1,10 +1,13 @@
 import "./LexiconResults.css";
 import type { KanjiListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
-import { isLocaleFallback, type LexiconViewMode } from "@momiji/core/lexicon";
+import {
+  buildKanjiPreviewCopy,
+  isLocaleFallback,
+  type LexiconViewMode,
+} from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
 import { BookmarkShubunBadge, EntryRow } from "../../ui";
-import { buildKanjiPreviewCopy } from "./LexiconEntryResultList";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export interface KanjiResultListProps {

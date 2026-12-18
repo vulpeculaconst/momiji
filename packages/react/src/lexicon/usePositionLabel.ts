@@ -1,18 +1,8 @@
+import { KNOWN_POSITIONS } from "@momiji/core/lexicon";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-const KNOWN_POSITIONS: ReadonlySet<string> = new Set([
-  "hen",
-  "tsukuri",
-  "kanmuri",
-  "ashi",
-  "tare",
-  "nyou",
-  "kamae",
-  "inside",
-  "standalone",
-]);
-
+/** Returns a memoized formatter translating known radical/component structural positions. */
 export function usePositionLabel(): (position: string) => string {
   const { t } = useTranslation("lexicon");
   return useCallback(

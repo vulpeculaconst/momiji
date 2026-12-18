@@ -1,18 +1,31 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
-import { ApiError, type KanjiReading } from "@momiji/core/api";
+import { ApiError, type KanjiListItem, type KanjiReading } from "@momiji/core/api";
 import {
   buildLexiconPath,
+  deriveCustomReadingKeys,
+  deriveDisplayReadings,
+  deriveHiddenReadings,
+  deriveSortedComponents,
+  deriveSplitMeanings,
+  deriveToggledReadingRules,
+  getRikushoIconName,
   groupKanjiReadings,
   isLocaleFallback,
   JOYO_GRADES,
 } from "@momiji/core/lexicon";
-import { useEntryOverlay, useOverlayBadgesLookup, usePatchOverlayMutation } from "@momiji/react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useEntryOverlay,
+  useKanjiDetailQuery,
+  useKanjiUsedInPreviewQuery,
+  useLexiconErrorMessage,
+  useLocale,
+  useOverlayBadgesLookup,
+  usePatchOverlayMutation,
+} from "@momiji/react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
@@ -30,34 +43,21 @@ import {
 import { KanjiNotesSection } from "./KanjiNotesSection";
 import { KanjiReadingsSection } from "./KanjiReadingsSection";
 import { KanjiStructureSection } from "./KanjiStructureSection";
-import {
-  deriveCustomReadingKeys,
-  deriveDisplayReadings,
-  deriveHiddenReadings,
-  deriveSortedComponents,
-  deriveSplitMeanings,
-  deriveToggledReadingRules,
-} from "./kanjiDetailDerivations";
-import { getRikushoIconName } from "./lexiconIconMap";
-import { useCurrentLocale } from "./lexiconLocale";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
 import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
-import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
+
+const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
 
 export function KanjiDetailPage() {
   const { kanjiId } = useParams<{ kanjiId: string }>();
   const [searchParams] = useSearchParams();
   const deckId = searchParams.get("deck")?.trim() || undefined;
   const { t } = useTranslation(["lexicon", "collections"]);
-  const locale = useCurrentLocale();
+  const locale = useLocale();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
 
-  const detailQuery = useQuery({
-    queryKey: ["kanji", "detail", kanjiId, locale],
-    enabled: Boolean(kanjiId),
-    queryFn: ({ signal }) => apiClient.kanji.get(kanjiId ?? "", { locale }, { signal }),
-  });
+  const detailQuery = useKanjiDetailQuery(kanjiId, locale);
 
   const kanji = detailQuery.data;
 
@@ -86,15 +86,14 @@ export function KanjiDetailPage() {
     [effective, deckQuery.data?.title],
   );
 
-  const usedInQuery = useQuery({
-    queryKey: ["kanji", "usedInPreview", kanji?.id, locale],
-    enabled: Boolean(kanji && kanji.usedInKanjiCount > 0),
-    queryFn: ({ signal }) =>
-      apiClient.kanji.list({ componentId: kanji?.id, locale, limit: 12 }, { signal }),
-  });
+  const usedInQuery = useKanjiUsedInPreviewQuery(
+    kanji?.id,
+    locale,
+    Boolean(kanji && kanji.usedInKanjiCount > 0),
+  );
 
   const usedInIds = useMemo(
-    () => (usedInQuery.data?.items ?? []).map((item) => item.id),
+    () => (usedInQuery.data?.items ?? EMPTY_KANJI_ITEMS).map((item) => item.id),
     [usedInQuery.data],
   );
   const { badgeMap: usedInBadges } = useOverlayBadgesLookup(usedInIds, isAuthenticated);

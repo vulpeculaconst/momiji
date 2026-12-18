@@ -1,9 +1,9 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
 import type { EffectiveCollectionItemDTO } from "@momiji/core/api";
+import { hasKanjiNotesContent } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
 import { MnemonicWithPeek } from "./DeckStudyContext";
-import { hasKanjiNotesContent } from "./kanjiDetailDerivations";
 
 export interface KanjiNotesSectionProps {
   meaningMnemonic: string;

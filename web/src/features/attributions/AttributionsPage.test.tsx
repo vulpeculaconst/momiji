@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { AttributionList } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,6 +11,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
+import { apiClient } from "../../lib/api";
 import { AttributionsPage } from "./AttributionsPage";
 
 const server = setupMswServer();
@@ -30,9 +32,11 @@ async function renderAttributionsPage() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <AttributionsPage />
-        </MemoryRouter>
+        <ApiClientProvider client={apiClient}>
+          <MemoryRouter>
+            <AttributionsPage />
+          </MemoryRouter>
+        </ApiClientProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );

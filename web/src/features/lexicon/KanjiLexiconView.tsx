@@ -8,6 +8,7 @@ import {
   getDefaultKanjiSortOrder,
   getEffectiveKanjiSort,
   getEffectiveKanjiSortOrder,
+  getRikushoIconName,
   JLPT_LEVELS,
   type JlptLevel,
   JOYO_GRADES,
@@ -19,14 +20,17 @@ import {
   RIKU_SHO_TYPES,
   type RikushoType,
   serializeKanjiFilters,
-  toKanjiListParams,
 } from "@momiji/core/lexicon";
-import { useOverlayBadgesLookup } from "@momiji/react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useKanjiListQuery,
+  useLexiconErrorMessage,
+  useLocale,
+  useOverlayBadgesLookup,
+  useResolvedCrossFilterLabel,
+} from "@momiji/react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { apiClient } from "../../lib/api";
 import {
   AlertBanner,
   Button,
@@ -43,13 +47,8 @@ import { KanjiResultList } from "./KanjiResultList";
 import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
-import { getRikushoIconName } from "./lexiconIconMap";
-import { useCurrentLocale } from "./lexiconLocale";
-import { LEXICON_PAGE_SIZE } from "./lexiconPaginationConfig";
 import { MoreFiltersDisclosure } from "./MoreFiltersDisclosure";
 import { SortControl } from "./SortControl";
-import { useLexiconErrorMessage } from "./useLexiconErrorMessage";
-import { useResolvedCrossFilterLabel } from "./useResolvedCrossFilterLabel";
 import { ViewModeToggle } from "./ViewModeToggle";
 
 const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
@@ -68,7 +67,7 @@ export function KanjiLexiconView({
   onResetSearch,
 }: KanjiLexiconViewProps) {
   const { t } = useTranslation("lexicon");
-  const locale = useCurrentLocale();
+  const locale = useLocale();
   const baseId = useId();
   const gradeId = `${baseId}-grade`;
   const gradeLabelId = `${baseId}-grade-label`;
@@ -111,15 +110,7 @@ export function KanjiLexiconView({
   const componentLabel = useResolvedCrossFilterLabel("component", filters.componentId, locale);
   const phoneticLabel = useResolvedCrossFilterLabel("phonetic", filters.phoneticId, locale);
 
-  const kanjiQuery = useInfiniteQuery({
-    queryKey: ["kanji", "list", locale, filters],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.kanji.list(toKanjiListParams(filters, locale, pageParam, LEXICON_PAGE_SIZE), {
-        signal,
-      }),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const kanjiQuery = useKanjiListQuery(filters, locale);
 
   const errorMessage = useLexiconErrorMessage(kanjiQuery.error);
 

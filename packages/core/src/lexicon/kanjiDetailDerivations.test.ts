@@ -1,11 +1,11 @@
+import { describe, expect, it } from "vitest";
 import type {
   CustomReadingDTO,
   EffectiveCollectionItemDTO,
   KanjiComponentRef,
   KanjiDetail,
   KanjiReading,
-} from "@momiji/core/api";
-import { describe, expect, it } from "vitest";
+} from "../api/client.js";
 import {
   deriveCustomReadingKeys,
   deriveDisplayReadings,
@@ -14,7 +14,7 @@ import {
   deriveSplitMeanings,
   deriveToggledReadingRules,
   hasKanjiNotesContent,
-} from "./kanjiDetailDerivations";
+} from "./kanjiDetailDerivations.js";
 
 const ON_READING: KanjiReading = {
   type: "on",

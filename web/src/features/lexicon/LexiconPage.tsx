@@ -1,22 +1,65 @@
 import "./LexiconLayout.css";
 import {
+  appendSearchSnippet,
   buildLexiconPath,
   buildLexiconScopeSwitchPath,
   buildLexiconSearchEntries,
+  isLexiconViewMode,
+  LEXICON_VIEW_MODE_STORAGE_KEY,
   type LexiconScope,
+  type LexiconViewMode,
   parseLexiconScope,
 } from "@momiji/core/lexicon";
-import { useDebouncedSearch } from "@momiji/react";
-import { useCallback, useMemo, useRef } from "react";
+import type { KeyValueStorage } from "@momiji/core/storage";
+import { useDebouncedSearch, useLexiconViewMode } from "@momiji/react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { KanjiLexiconView } from "./KanjiLexiconView";
 import { LexiconAllView } from "./LexiconAllView";
 import { LexiconSearchHeader } from "./LexiconSearchHeader";
-import { useLexiconViewMode } from "./lexiconViewMode";
 import { RadicalsLexiconView } from "./RadicalsLexiconView";
-import { appendSearchSnippet } from "./SearchSyntaxHelp";
+
+const webLexiconViewModeStorage: KeyValueStorage = {
+  getItem: async (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: async (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage errors when site data is restricted.
+    }
+  },
+  removeItem: async (key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors when site data is restricted.
+    }
+  },
+  clear: async () => {
+    try {
+      localStorage.clear();
+    } catch {
+      // Ignore storage errors when site data is restricted.
+    }
+  },
+};
+
+function readInitialLexiconViewMode(): LexiconViewMode {
+  try {
+    const stored = localStorage.getItem(LEXICON_VIEW_MODE_STORAGE_KEY);
+    return isLexiconViewMode(stored) ? stored : "rows";
+  } catch {
+    return "rows";
+  }
+}
 
 /**
  * Unified `/lexicon` index view that owns the shared `LexiconSearchHeader`, debounced `?q=`
@@ -27,7 +70,8 @@ export function LexiconPage() {
   const { t } = useTranslation("lexicon");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [viewMode, setViewMode] = useLexiconViewMode();
+  const [initialViewMode] = useState<LexiconViewMode>(() => readInitialLexiconViewMode());
+  const [viewMode, setViewMode] = useLexiconViewMode(webLexiconViewModeStorage, initialViewMode);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const scope = parseLexiconScope(searchParams);

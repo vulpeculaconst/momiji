@@ -1,24 +1,19 @@
 import "./LexiconEntryResultList.css";
 import "./LexiconResults.css";
-import type {
-  KanjiMeaning,
-  KanjiReading,
-  LexiconEntryListItem,
-  OverlayBadgeDTO,
-} from "@momiji/core/api";
+import type { LexiconEntryListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import {
-  formatReadingDisplay,
-  groupKanjiReadings,
+  buildKanjiPreviewCopy,
+  getPositionIconName,
   isLocaleFallback,
   type LexiconViewMode,
-  splitKanjiMeanings,
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
 import { BookmarkShubunBadge, EntryRow, Icon } from "../../ui";
-import { getPositionIconName } from "./lexiconIconMap";
 import { RadicalEmblem } from "./RadicalEmblem";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
+
+export { buildKanjiPreviewCopy };
 
 export interface LexiconEntryResultListProps {
   items: readonly LexiconEntryListItem[];
@@ -26,30 +21,6 @@ export interface LexiconEntryResultListProps {
   locale: LocaleCode;
   badgeMap: ReadonlyMap<string, OverlayBadgeDTO>;
   formatPosition: (position: string) => string;
-}
-
-export function buildKanjiPreviewCopy(
-  meanings: readonly KanjiMeaning[],
-  readings: readonly KanjiReading[],
-  fallbackText: string,
-): {
-  meaningText: string;
-  readingsText: string;
-} {
-  const { primary, secondary } = splitKanjiMeanings(meanings);
-  const meaningList = primary.length > 0 ? primary : secondary;
-  const meaningText = meaningList.map((m) => m.text).join(", ") || fallbackText;
-  const grouped = groupKanjiReadings(readings);
-  const onPreview = grouped.on
-    .slice(0, 2)
-    .map((r) => formatReadingDisplay(r))
-    .join(" · ");
-  const kunPreview = grouped.kun
-    .slice(0, 2)
-    .map((r) => formatReadingDisplay(r))
-    .join(" · ");
-  const readingsText = [onPreview, kunPreview].filter(Boolean).join(" / ");
-  return { meaningText, readingsText };
 }
 
 export function RadicalPositionsLine({
