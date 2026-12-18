@@ -44,7 +44,7 @@ Present the variants, trade-offs, and screenshots to the user. Iterate on the pr
 ## Step 5: Promote & Verify
 
 1. Promote locked tokens and rules into `web/src/styles/` (`tokens.css`, `app.css`, `base.css`, `fonts.css`, `layout.css`, `components/*.css`, `utilities.css`) and colocated `web/src/ui/*/*.css` / `web/src/features/*/*.css`.
-2. Register standard single-tone UI glyphs (`lucide-react`, `strokeWidth={1.75}`) or standalone custom/duotone `.svg` files (`web/src/icons/*.svg`) in [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx) (preserving `viewBox`, `var(--icon-accent)` / `currentColor`, semantic `<g id="...">` groups where multi-part, and `fill-rule="evenodd"`).
+2. Register standard single-tone UI glyphs (`lucide-react`, `strokeWidth={1.75}`) or standalone custom/duotone `.svg` files (`packages/icons/src/*.svg`) in [`packages/icons/src/index.ts`](../../../packages/icons/src/index.ts) and [`web/src/ui/Icon/Icon.tsx`](../../web/src/ui/Icon/Icon.tsx) (preserving `viewBox`, `var(--icon-accent)` / `currentColor`, semantic `<g id="...">` groups where multi-part, and `fill-rule="evenodd"`).
 3. Wire React components and feature views under `web/src/` (preferring native HTML first, selective `react-aria-components` where warranted, and `<Trans>` components for inline styled copy).
 4. Update [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md) and [`docs/design/guide/index.html`](../../docs/design/guide/index.html) for any newly locked surface patterns, and prune temporary `docs/design/mocks/` folders once promoted.
 5. Run verification:

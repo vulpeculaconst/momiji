@@ -29,8 +29,7 @@ Where does it go? (first match wins)
 5. App-wide web infra (router, buildInfo,    -> web/src/lib/ (NOT a junk drawer; no domain code)
    API client wiring, document-level hooks)
 6. Global CSS foundations                    -> web/src/styles/ (tokens stay in tokens.css for now)
-7. Icons                                     -> packages/icons/src/*.svg (@momiji/icons, planned)
-                                                until then: web/src/icons/*.svg
+7. Icons                                     -> packages/icons/src/*.svg (@momiji/icons)
 ```
 
 ```text

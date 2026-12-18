@@ -1,6 +1,6 @@
 ---
 name: frontend
-description: How to build Momiji frontend code the Momiji way — React 19 + Vite PWA in web/, shared hooks in packages/react, pure TS logic in packages/core. Use when creating or editing components, primitives, hooks, styles, file layout/naming, frontend tests, or anything under web/, packages/core/ or packages/react/.
+description: How to build Momiji frontend code the Momiji way — React 19 + Vite PWA in web/, shared hooks in packages/react, asset registry in packages/icons, pure TS logic in packages/core. Use when creating or editing components, primitives, hooks, styles, file layout/naming, frontend tests, or anything under web/, packages/core/, packages/react/, or packages/icons/.
 ---
 
 # Momiji Frontend Guide

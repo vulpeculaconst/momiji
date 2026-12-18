@@ -9,12 +9,12 @@
   ],
   "scripts": {
     "generate:api": "npm --workspace @momiji/core run generate:api",
-    "typecheck": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/react run typecheck && npm --workspace @momiji/web run typecheck",
+    "typecheck": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/icons run typecheck && npm --workspace @momiji/react run typecheck && npm --workspace @momiji/web run typecheck",
     "fmt": "biome format --write .",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "test": "npm --workspace @momiji/core run test && npm --workspace @momiji/react run test && npm --workspace @momiji/web run test",
-    "build": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/react run typecheck && npm --workspace @momiji/web run build",
+    "test": "npm --workspace @momiji/core run test && npm --workspace @momiji/icons run test && npm --workspace @momiji/react run test && npm --workspace @momiji/web run test",
+    "build": "npm --workspace @momiji/core run typecheck && npm --workspace @momiji/icons run typecheck && npm --workspace @momiji/react run typecheck && npm --workspace @momiji/web run build",
     "dev:web": "npm --workspace @momiji/web run dev"
   },
   "devDependencies": {

@@ -1,0 +1,19 @@
+{
+  "name": "@momiji/icons",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*.svg": "./src/*.svg"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@momiji/tsconfig": "*",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "@momiji/tsconfig/core.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"]
+}

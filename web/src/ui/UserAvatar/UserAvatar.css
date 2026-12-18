@@ -61,8 +61,8 @@
     font-optical-sizing: auto;
     line-height: 1;
     letter-spacing: 0.02em;
-    -webkit-mask-image: url("../../icons/squircle-mask.svg");
-    mask-image: url("../../icons/squircle-mask.svg");
+    -webkit-mask-image: url("@momiji/icons/squircle-mask.svg");
+    mask-image: url("@momiji/icons/squircle-mask.svg");
     -webkit-mask-size: 100% 100%;
     mask-size: 100% 100%;
     -webkit-mask-repeat: no-repeat;

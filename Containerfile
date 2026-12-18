@@ -6,6 +6,7 @@ WORKDIR /src
 
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
+COPY packages/icons/package.json packages/icons/
 COPY packages/react/package.json packages/react/
 COPY packages/tsconfig/package.json packages/tsconfig/
 COPY web/package.json web/

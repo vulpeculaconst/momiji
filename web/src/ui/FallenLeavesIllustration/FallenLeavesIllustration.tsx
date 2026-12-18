@@ -1,5 +1,5 @@
 import "./FallenLeavesIllustration.css";
-import FallenLeavesSvg from "../../icons/momiji-fallen-leaves.svg?react";
+import FallenLeavesSvg from "@momiji/icons/momiji-fallen-leaves.svg?react";
 import { triggerMomijiBurst } from "../BookmarkButton/momijiBurst";
 
 export interface FallenLeavesIllustrationProps {

@@ -139,6 +139,33 @@
       }
     },
     {
+      "includes": ["packages/icons/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": "packages/icons must remain asset-only and React-free.",
+                  "react-dom": "packages/icons must remain asset-only and React-free.",
+                  "react-router": "packages/icons must remain asset-only and React-free.",
+                  "react-router-dom": "packages/icons must remain asset-only and React-free.",
+                  "react-i18next": "packages/icons must remain asset-only and React-free."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/*.css"],
+                    "message": "packages/icons must remain asset-only and CSS-free."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["web/public/theme-init.js"],
       "linter": {
         "rules": {

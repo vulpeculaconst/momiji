@@ -13,7 +13,7 @@
 | Keep pre-paint FOUC theme initialization in external `web/public/theme-init.js`. | Add inline `<script>` tags or event-handler attributes (`onclick`, etc.) in HTML or JSX. |
 | Pass dynamic coordinates (Top-Layer fallback positioning, range slider track progress, DnD transforms) via individual CSSOM `el.style.setProperty("--var", value)` calls or Canvas 2D. | Pass JSX `style={...}` props or assign `el.style.cssText` (blocked by `style-src 'self'`). |
 | Self-host fonts and assets locally (`@fontsource`, local SVGs/JS/CSS). | Load fonts, scripts, styles, or icons from external CDNs or add `'unsafe-inline'` / `'unsafe-eval'`. |
-| Render UI icons via `Icon` (`web/src/ui/Icon/Icon.tsx`) backed by standalone `.svg` files — currently `web/src/icons/*.svg`, planned to move to `@momiji/icons` (`packages/icons/src/*.svg`). | Use emoji as UI icons or hand-inline `<svg><path .../></svg>` markup in JSX. |
+| Render UI icons via `Icon` (`web/src/ui/Icon/Icon.tsx`) backed by standalone `.svg` files in `@momiji/icons` (`packages/icons/src/*.svg`). | Use emoji as UI icons or hand-inline `<svg><path .../></svg>` markup in JSX. |
 | Rely on `vite.config.ts` `CacheFirst` `runtimeCaching` for `.woff`/`.woff2` fonts, and keep `navigateFallbackDenylist` excluding `/^\/api(?:\/|$)/` and `/^\/healthz$/`. | Add `.woff`/`.woff2` font chunks to Workbox `globPatterns` precache (would precache 200+ CJK subsets on install). |
 
 ### Colocated Component Styles

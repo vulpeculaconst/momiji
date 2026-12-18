@@ -9,6 +9,10 @@ import {
   serializeCollectionFilters,
   toCollectionListParams,
 } from "@momiji/core/collections";
+import CollectionPublishedEmptySvg from "@momiji/icons/collection-published-empty.svg?react";
+import CollectionSharedEmptySvg from "@momiji/icons/collection-shared-empty.svg?react";
+import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-empty.svg?react";
+import CollectionWahonEmptySvg from "@momiji/icons/collection-wahon-empty.svg?react";
 import { useDebouncedSearch } from "@momiji/react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,10 +26,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import CollectionPublishedEmptySvg from "../../icons/collection-published-empty.svg?react";
-import CollectionSharedEmptySvg from "../../icons/collection-shared-empty.svg?react";
-import CollectionSubscribedEmptySvg from "../../icons/collection-subscribed-empty.svg?react";
-import CollectionWahonEmptySvg from "../../icons/collection-wahon-empty.svg?react";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {

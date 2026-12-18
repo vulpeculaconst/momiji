@@ -21,7 +21,7 @@
 |---|---|---|
 | `packages/core` (`@momiji/core`) | Pure TS (`lib: ["ES2023"]`), no React, no DOM | Domain rules, validation, parsing, formatters, reducers/state machines, query-key factories, fetchers (`openapi-fetch`), platform adapter interfaces (`KeyValueStorage`), i18n catalogs |
 | `packages/react` (`@momiji/react`, **planned**) | React without DOM, no CSS, no `react-dom` | Shared hooks, context providers, `queryOptions` + TanStack Query hooks, i18n hook glue |
-| `packages/icons` (`@momiji/icons`, **planned**) | Asset-only, no React, no platform code | Raw `.svg` sources + typed DOM-free `IconName` union / custom glyph registry; web renders with `vite-plugin-svgr` + `lucide-react`, Expo with `react-native-svg` + `lucide-react-native` |
+| `packages/icons` (`@momiji/icons`) | Asset-only, no React, no platform code | Raw `.svg` sources + typed DOM-free `IconName` union / custom glyph registry; web renders with `vite-plugin-svgr`, Expo with `react-native-svg` |
 | `web` (`@momiji/web`) | Browser DOM + React | Thin DOM components, CSS, router, browser APIs behind adapters (e.g. IndexedDB for `KeyValueStorage`), icon renderer |
 
 ### Litmus Questions
