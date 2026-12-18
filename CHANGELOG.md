@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.0-alpha.3](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-18)
+
+
+### Features
+
+* **web:** add anchored Combobox primitive ([f42e70e](https://github.com/vulpeculaconst/momiji/commit/f42e70eccce04083df20ed9e34c91903f66a3578))
+* **web:** focus Spotlight search on open ([d0d3b6d](https://github.com/vulpeculaconst/momiji/commit/d0d3b6dc4f240bb68e19c094777172c1144c752a))
+
+
+### Bug Fixes
+
+* **web:** address final combobox review findings ([d74e26d](https://github.com/vulpeculaconst/momiji/commit/d74e26d330979cbb86e096b64523e7b871c668f9))
+
+
+### Refactoring
+
+* **collections:** migrate quick add search to Combobox ([2629798](https://github.com/vulpeculaconst/momiji/commit/26297989ebe47c8d0dd6fee55ebcb66c621105a3))
+* **web:** share search option styling with Spotlight ([8f13fd4](https://github.com/vulpeculaconst/momiji/commit/8f13fd4a67d5ee8dc76712051b3c7e296306e2c1))
+* **web:** support manual anchored popovers ([8df00a8](https://github.com/vulpeculaconst/momiji/commit/8df00a8ed00859936d2c68839c9fb8379a089688))
+
 ## [0.1.0-alpha.2](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-17)
 
 
