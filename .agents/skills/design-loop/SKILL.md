@@ -5,7 +5,7 @@ description: Persisted 5-step visual design workflow for creating static HTML/CS
 
 # Momiji Design Loop
 
-Execute this 5-step loop whenever designing a new screen, major UI component, or visual token update so Momiji stays cohesive and free of generic AI-slop aesthetics.
+Execute this 5-step loop whenever designing a new screen, redesigning an existing UI/dialog, or updating visual tokens so Momiji stays cohesive and free of generic AI-slop aesthetics. Prefer showing concrete interactive mocks over asking abstract multiple-choice layout questions.
 
 ## Step 1: Load Context & Web Guidance
 
@@ -18,7 +18,7 @@ Execute this 5-step loop whenever designing a new screen, major UI component, or
 Create a sequential topic directory `docs/design/mocks/<nn-topic>/` (e.g., `01-study-shell/` or `02-kanji-card/`) with 2–3 standalone HTML/CSS files (`variant-a.html`, `variant-b.html`, `variant-c.html`).
 
 Requirements for every variant:
-- Explore genuinely different typographic, spatial, or layout compositions—not minor color tweaks.
+- Explore genuinely different **interaction models and information architectures** (e.g., toggle-pill board vs. structured checklist ledger vs. direct-manipulation workbench)—not the same primary control with one sub-section moved between a tab, disclosure, or sidebar.
 - Use realistic university Kanji & Radical SRS data (e.g., `桜`, `紅葉`, `鬱`, `森`, radical breakdowns like `木 + 炎`, kun/on readings with `<ruby>` furigana, and SRS interval labels)—never Lorem Ipsum.
 - Support both light ("washi paper") and dark ("sumi ink") `color-scheme` via `light-dark()` tokens.
 

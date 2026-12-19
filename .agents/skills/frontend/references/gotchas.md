@@ -16,6 +16,7 @@
 | Build `@dnd-kit` `<SortableList>` motion with `useLayoutEffect` CSSOM `--dnd-transform`/`--dnd-transition`, localized `announcements`, `aria-live` step feedback, and narrow-container two-band wrapping so `375px` mobile rows stay readable. | Pass `@dnd-kit` transforms via inline `style={...}`, skip screen-reader announcements, or force single-row layouts that overflow or crush text at `375px`. |
 | Render popovers in the Top Layer (`popover="manual"`) so ancestor `overflow` cannot clip them, and guard `<dialog>` backdrop clicks when a descendant `[popover]:popover-open` is active. | Nest overflow-clipped popovers inside `<dialog>` or let a click that dismisses an open popover bubble into closing the parent `<dialog>`. |
 | Keep `.woff`/`.woff2` out of Workbox `globPatterns` (rely on `vite.config.ts` `CacheFirst` `runtimeCaching`) and keep `navigateFallbackDenylist` excluding `/^\/api(?:\/|$)/` and `/^\/healthz$/`. | Precache `.woff`/`.woff2` in `globPatterns` (200+ CJK subsets installed up front) or let SPA fallback capture `/api` or `/healthz`. |
+| Format both canonical and custom readings with `formatReadingDisplay` dot notation (`た.べます`), omit redundant `Kun`/`On` tags on chips where hiragana vs. katakana is already clear, and avoid repeating a kanji glyph in a heading beside an emblem that already displays it. | Mix okurigana formats (`た.べる` vs. `た（べます）`), stamp redundant `Kun`/`On` labels onto kana chips, or duplicate the kanji character in both an emblem and the adjacent title. |
 
 ```tsx
 const EMPTY_ITEMS: Item[] = [];
