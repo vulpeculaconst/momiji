@@ -1,5 +1,5 @@
 import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
+import { collectionKeys, getEntryLexiconPath } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
 import {
   createEmptyOverlayValue,
@@ -12,17 +12,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { ApiErrorBanner, Button, ModalDialog, useToast } from "../../ui";
+import { ApiErrorBanner, Button, Icon, ModalDialog, Surface, useToast } from "../../ui";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
 
 export function CollectionItemOverlayDialog({
   item,
   collectionId,
+  collectionTitle,
   locale,
   onClose,
 }: {
   item: CollectionItemDTO | null;
   collectionId: string;
+  collectionTitle: string;
   locale: LocaleCode;
   onClose: () => void;
 }) {
@@ -97,6 +99,7 @@ export function CollectionItemOverlayDialog({
       onClose={onClose}
       busy={saveOverlayMutation.isPending}
       size="lg"
+      mobilePresentation="sheet"
       title={t("collections:items.customize_title", { entry: entryDisplay })}
     >
       <form
@@ -106,6 +109,30 @@ export function CollectionItemOverlayDialog({
         }}
       >
         <ModalDialog.Body>
+          {item && (
+            <Surface
+              variant="well"
+              tone="recessed"
+              padding="sm"
+              radius="squircle-sm"
+              className="collection-overlay-scope-strip"
+            >
+              <div className="collection-overlay-scope-copy">
+                <Icon name="book-wahon" className="icon-sm collection-overlay-scope-icon" />
+                <span>{t("collections:items.deck_scope_notice", { title: collectionTitle })}</span>
+              </div>
+              <a
+                className="btn btn-ghost collection-overlay-lexicon-link"
+                href={getEntryLexiconPath(item.entry, collectionId)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{t("collections:actions.open_in_lexicon")}</span>
+                <Icon name="external-link" className="icon-sm" />
+                <span className="visually-hidden"> {t("common:opens_in_new_tab")}</span>
+              </a>
+            </Surface>
+          )}
           {effectiveQuery.isPending ? (
             <p className="loading-indicator" role="status">
               {t("collections:hub.loading")}

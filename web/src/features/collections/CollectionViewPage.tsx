@@ -1,5 +1,5 @@
 import "./collections.css";
-import type { OverlayEntryKind } from "@momiji/core/api";
+import type { CollectionItemDTO, OverlayEntryKind } from "@momiji/core/api";
 import {
   COLLECTION_VIEW_ITEMS_PAGE_SIZE,
   collectionKeys,
@@ -39,6 +39,7 @@ import {
 import { useOptionalAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
+import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
@@ -59,6 +60,7 @@ export function CollectionViewPage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
+  const [overlayItem, setOverlayItem] = useState<CollectionItemDTO | null>(null);
 
   const search = useDebouncedSearch(
     debouncedQuery,
@@ -431,44 +433,68 @@ export function CollectionViewPage() {
                 const readingsText = formatCollectionEntryReadings(item);
                 const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
                 const summaryParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                const entryLabel = item.entry.character ?? item.entry.displayName;
+                const entryRow = (
+                  <EntryRow
+                    className="collection-item-row"
+                    to={entryPath}
+                    emblem={
+                      item.entry.kind === "kanji" ? (
+                        <span className="entry-row-kanji" lang="ja">
+                          {item.entry.character}
+                        </span>
+                      ) : (
+                        <RadicalEmblem
+                          character={item.entry.character}
+                          slug={item.entry.slug ?? item.entry.id}
+                          charClassName="entry-row-radical-frame"
+                          slugClassName="radical-slug-emblem"
+                        />
+                      )
+                    }
+                    title={item.entry.displayName}
+                    titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
+                    subtitle={readingsText || undefined}
+                    subtitleLang={readingsText ? "ja" : undefined}
+                    summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
+                    meta={
+                      <>
+                        {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
+                          <span className="badge">
+                            {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
+                          </span>
+                        )}
+                        <span className="badge collection-tabular-meta">
+                          {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
+                        </span>
+                      </>
+                    }
+                  />
+                );
+
+                if (!collection.permissions.canEdit) {
+                  return (
+                    <li key={item.entry.id} className="collection-entry-list-item">
+                      {entryRow}
+                    </li>
+                  );
+                }
 
                 return (
-                  <li key={item.entry.id} className="collection-entry-list-item">
-                    <EntryRow
-                      className="collection-item-row"
-                      to={entryPath}
-                      emblem={
-                        item.entry.kind === "kanji" ? (
-                          <span className="entry-row-kanji" lang="ja">
-                            {item.entry.character}
-                          </span>
-                        ) : (
-                          <RadicalEmblem
-                            character={item.entry.character}
-                            slug={item.entry.slug ?? item.entry.id}
-                            charClassName="entry-row-radical-frame"
-                            slugClassName="radical-slug-emblem"
-                          />
-                        )
-                      }
-                      title={item.entry.displayName}
-                      titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
-                      subtitle={readingsText || undefined}
-                      subtitleLang={readingsText ? "ja" : undefined}
-                      summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
-                      meta={
-                        <>
-                          {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
-                            <span className="badge">
-                              {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
-                            </span>
-                          )}
-                          <span className="badge collection-tabular-meta">
-                            {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
-                          </span>
-                        </>
-                      }
-                    />
+                  <li
+                    key={item.entry.id}
+                    className="collection-entry-list-item collection-entry-list-item--editable"
+                  >
+                    {entryRow}
+                    <Button
+                      variant="ghost"
+                      leadingIcon="book-wahon"
+                      className="collection-view-edit-card-btn"
+                      aria-label={`${t("collections:actions.edit_card")} ${entryLabel}`}
+                      onClick={() => setOverlayItem(item)}
+                    >
+                      {t("collections:actions.edit_card")}
+                    </Button>
                   </li>
                 );
               })}
@@ -535,6 +561,16 @@ export function CollectionViewPage() {
         initialTitle={collection.title}
         initialDescription={collection.description}
       />
+
+      {collection.permissions.canEdit && (
+        <CollectionItemOverlayDialog
+          item={overlayItem}
+          collectionId={collection.id}
+          collectionTitle={collection.title}
+          locale={locale}
+          onClose={() => setOverlayItem(null)}
+        />
+      )}
 
       <DeleteCollectionConfirm
         open={deleteDialog.open}

@@ -11,6 +11,7 @@ import {
   collectionKeys,
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
+  getEntryLexiconPath,
   moveIdByOffset,
   reorderIdsByIndex,
 } from "@momiji/core/collections";
@@ -23,7 +24,7 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
@@ -37,6 +38,7 @@ import {
   Icon,
   IconButton,
   PageHeader,
+  Popover,
   ReorderControls,
   SortableList,
   type TabItem,
@@ -119,6 +121,7 @@ export function CollectionEditPage() {
 
   return (
     <CollectionEditWorkbench
+      key={collection.id}
       collection={collection}
       currentUserId={user?.id}
       locale={locale}
@@ -141,6 +144,7 @@ function CollectionEditWorkbench({
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
   const queryClient = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
 
   const headingId = useId();
   const tabBaseId = useId();
@@ -150,6 +154,7 @@ function CollectionEditWorkbench({
   const [newChildOpen, setNewChildOpen] = useState(false);
   const [childToDelete, setChildToDelete] = useState<ChildCollectionSummaryDTO | null>(null);
   const [overlayItem, setOverlayItem] = useState<CollectionItemDTO | null>(null);
+  const [pendingQuickEditEntryId, setPendingQuickEditEntryId] = useState<string | null>(null);
   const [moveItemTarget, setMoveItemTarget] = useState<CollectionItemDTO | null>(null);
 
   // --- Child Decks Ordering & Delete ---
@@ -235,6 +240,27 @@ function CollectionEditWorkbench({
     setItemsDraft(serverItems);
   }, [serverItems]);
 
+  useEffect(() => {
+    if (!pendingQuickEditEntryId) {
+      return;
+    }
+    if (activeTab !== "content" || itemsQuery.isError || itemsQuery.isFetchNextPageError) {
+      setPendingQuickEditEntryId(null);
+      return;
+    }
+    const match = serverItems.find((item) => item.entry.id === pendingQuickEditEntryId);
+    if (match) {
+      setOverlayItem(match);
+      setPendingQuickEditEntryId(null);
+    }
+  }, [
+    activeTab,
+    itemsQuery.isError,
+    itemsQuery.isFetchNextPageError,
+    pendingQuickEditEntryId,
+    serverItems,
+  ]);
+
   const reorderItemsMutation = useMutation({
     mutationFn: (entryIds: string[]) =>
       apiClient.collections.reorderItems(collection.id, { entryIds }),
@@ -250,6 +276,7 @@ function CollectionEditWorkbench({
     mutationFn: ({ entryId }: { entryId: string; label: string }) =>
       apiClient.collections.removeItem(collection.id, entryId),
     onSuccess: async (_data, vars) => {
+      setPendingQuickEditEntryId((prev) => (prev === vars.entryId ? null : prev));
       toast.show(t("collections:items.removed_toast", { entry: vars.label }), "success");
       await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
@@ -424,6 +451,15 @@ function CollectionEditWorkbench({
                 currentUserId={currentUserId}
                 existingEntryIds={existingEntryIds}
                 onOpenNewDeckDialog={() => setNewChildOpen(true)}
+                onQuickEditEntry={(entryId) => {
+                  const match = itemsDraft.find((item) => item.entry.id === entryId);
+                  if (match) {
+                    setPendingQuickEditEntryId(null);
+                    setOverlayItem(match);
+                  } else {
+                    setPendingQuickEditEntryId(entryId);
+                  }
+                }}
               />
             </section>
 
@@ -497,9 +533,7 @@ function CollectionEditWorkbench({
                                   leadingIcon="pencil"
                                   to={`/decks/${encodeURIComponent(child.id)}/edit`}
                                 >
-                                  <span className="collection-action-label-sm">
-                                    {t("collections:actions.edit")}
-                                  </span>
+                                  {t("collections:actions.edit")}
                                 </Button>
                                 <IconButton
                                   variant="danger-ghost"
@@ -616,24 +650,41 @@ function CollectionEditWorkbench({
                             <div className="collection-row-actions">
                               <Button
                                 variant="secondary"
-                                leadingIcon="sliders"
-                                aria-label={`${t("collections:actions.customize")} ${entryLabel}`}
-                                onClick={() => setOverlayItem(item)}
+                                leadingIcon="book-wahon"
+                                aria-label={`${t("collections:actions.edit_card")} ${entryLabel}`}
+                                onClick={() => {
+                                  setPendingQuickEditEntryId(null);
+                                  setOverlayItem(item);
+                                }}
                               >
-                                <span className="collection-action-label-sm">
-                                  {t("collections:actions.customize")}
-                                </span>
+                                {t("collections:actions.edit_card")}
                               </Button>
-                              <Button
-                                variant="secondary"
-                                leadingIcon="arrow-right"
-                                aria-label={`${t("collections:actions.move_to_deck")} ${entryLabel}`}
-                                onClick={() => setMoveItemTarget(item)}
-                              >
-                                <span className="collection-action-label-sm">
-                                  {t("collections:actions.move_to_deck")}
-                                </span>
-                              </Button>
+                              <Popover align="end">
+                                <Popover.Trigger
+                                  className="btn btn-secondary btn-icon"
+                                  aria-label={`${t("collections:actions.more_actions")} ${entryLabel}`}
+                                >
+                                  <Icon name="more-horizontal" className="icon-sm" />
+                                </Popover.Trigger>
+                                <Popover.Content
+                                  ariaLabel={`${t("collections:actions.more_actions")} ${entryLabel}`}
+                                >
+                                  <Popover.MenuItem
+                                    icon="arrow-right"
+                                    onClick={() => setMoveItemTarget(item)}
+                                  >
+                                    {t("collections:actions.move_to_deck")}
+                                  </Popover.MenuItem>
+                                  <Popover.MenuItem
+                                    icon="book-open"
+                                    onClick={() =>
+                                      navigate(getEntryLexiconPath(item.entry, collection.id))
+                                    }
+                                  >
+                                    {t("collections:actions.open_in_lexicon")}
+                                  </Popover.MenuItem>
+                                </Popover.Content>
+                              </Popover>
                               <IconButton
                                 variant="danger-ghost"
                                 icon="trash"
@@ -701,8 +752,12 @@ function CollectionEditWorkbench({
       <CollectionItemOverlayDialog
         item={overlayItem}
         collectionId={collection.id}
+        collectionTitle={collection.title}
         locale={locale}
-        onClose={() => setOverlayItem(null)}
+        onClose={() => {
+          setPendingQuickEditEntryId(null);
+          setOverlayItem(null);
+        }}
       />
 
       <MoveItemDialog

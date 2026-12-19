@@ -44,6 +44,7 @@ export interface QuickAddBarProps {
   currentUserId?: string;
   existingEntryIds: ReadonlySet<string>;
   onOpenNewDeckDialog: () => void;
+  onQuickEditEntry?: (entryId: string) => void;
 }
 
 export function QuickAddBar({
@@ -51,6 +52,7 @@ export function QuickAddBar({
   currentUserId,
   existingEntryIds,
   onOpenNewDeckDialog,
+  onQuickEditEntry,
 }: QuickAddBarProps) {
   const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
   const locale = useLocale();
@@ -199,7 +201,21 @@ export function QuickAddBar({
       setOpen(false);
       const summary = formatAddItemsOutcome(result);
       const feedback = formatAddItemsToast(summary, vars.label, t);
-      toast.show(feedback.message, feedback.variant);
+      const directAdded = result.added.filter((addedItem) => !addedItem.addedAsComponent);
+      const singleAdded =
+        vars.entryIds.length === 1 && directAdded.length === 1 ? directAdded[0] : undefined;
+      toast.show(
+        feedback.message,
+        feedback.variant,
+        singleAdded && onQuickEditEntry
+          ? {
+              action: {
+                label: t("collections:actions.edit_card"),
+                onClick: () => onQuickEditEntry(singleAdded.entryId),
+              },
+            }
+          : undefined,
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) }),
         queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) }),

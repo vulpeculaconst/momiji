@@ -25,15 +25,22 @@ export function DeckContextBanner({
       aria-label={t("collections:study_context.banner_label", { title: deckTitle })}
     >
       <div className="deck-context-banner-copy">
-        <Icon name="book-wahon" className="icon-sm deck-context-banner-icon" />
-        <span>{t("collections:study_context.banner_label", { title: deckTitle })}</span>
-        {!allowOverlays && (
-          <span className="badge">
-            <Icon name="lock" className="icon-sm" />
-            <span>
-              {t("collections:study_context.personal_disabled_notice", { title: deckTitle })}
+        <div className="deck-context-banner-title">
+          <Icon name="book-wahon" className="icon-sm deck-context-banner-icon" />
+          <span>{t("collections:study_context.banner_label", { title: deckTitle })}</span>
+          {!allowOverlays && (
+            <span className="badge">
+              <Icon name="lock" className="icon-sm" />
+              <span>
+                {t("collections:study_context.personal_disabled_notice", { title: deckTitle })}
+              </span>
             </span>
-          </span>
+          )}
+        </div>
+        {allowOverlays && (
+          <p className="deck-context-banner-hint">
+            {t("collections:study_context.personal_only_hint")}
+          </p>
         )}
       </div>
 

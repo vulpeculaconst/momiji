@@ -108,6 +108,69 @@ describe("CollectionViewPage", () => {
           childDetail.applyPersonalOverlays = parsed.applyPersonalOverlays;
           return jsonResponse({ applyPersonalOverlays: parsed.applyPersonalOverlays });
         }
+        if (
+          url.includes("/api/v1/collections/col_ch4/items/k_sakura/effective") &&
+          method === "GET"
+        ) {
+          return jsonResponse({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: "",
+            courseReadingMnemonic: "",
+            deckNote: "Spring tree",
+            deckOverlay: {
+              meaningMnemonic: "",
+              readingMnemonic: "",
+              note: "Spring tree",
+              synonyms: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [
+                {
+                  readingType: "kun",
+                  reading: "はな",
+                  okurigana: "びら",
+                  isPrimary: false,
+                  sortOrder: 0,
+                },
+              ],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+            },
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "k_sakura",
+              kind: "kanji",
+              character: "桜",
+              slug: "",
+              displayName: "cherry blossom",
+              strokeCount: 10,
+              jlptLevel: 2,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedCategories: [],
+            meaningMnemonic: "",
+            meaningMnemonicSource: "base",
+            meanings: [
+              {
+                isPrimary: true,
+                locale: "en",
+                meaning: "cherry blossom",
+                sortOrder: 0,
+                source: "base",
+              },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [],
+          });
+        }
         if (url.includes("/api/v1/collections/col_ch4/items")) {
           return jsonResponse({ items: [makeItem()], total: 1 });
         }
@@ -159,6 +222,33 @@ describe("CollectionViewPage", () => {
       "/lexicon/kanji/k_sakura?deck=col_ch4",
     );
 
+    // Editable view renders a sibling "Edit card" button (never nested inside <a>) opening the sheet dialog.
+    const editCardButton = screen.getByRole("button", { name: "Edit card 桜" });
+    expect(editCardButton.closest("a")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(editCardButton);
+    const overlayDialog = await screen.findByRole("dialog", {
+      name: "Customize 桜 (cherry blossom) in deck",
+    });
+    expect(overlayDialog).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(
+      within(overlayDialog).getByText(
+        'Shared deck defaults — visible to everyone studying "Chapter 4".',
+      ),
+    ).toBeInTheDocument();
+    const lexiconLink = within(overlayDialog).getByRole("link", { name: /Open in Lexicon/ });
+    expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
+    expect(lexiconLink).toHaveAttribute("target", "_blank");
+    expect(lexiconLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(lexiconLink).toHaveTextContent("(opens in new tab)");
+    expect(await axe(overlayDialog)).toHaveNoViolations();
+    fireEvent.click(within(overlayDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Customize 桜 (cherry blossom) in deck" }),
+      ).not.toBeInTheDocument();
+    });
+
     // Prev / Next sibling footer nav
     expect(screen.getByRole("link", { name: /Previous: Chapter 3/ })).toHaveAttribute(
       "href",
@@ -186,6 +276,149 @@ describe("CollectionViewPage", () => {
     expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
       "Too many attempts. Please wait a moment and try again.",
     );
+  });
+
+  it("binds Edit card dialogs independently across multiple rows in CollectionViewPage", async () => {
+    const requestedEffectiveIds: string[] = [];
+    const pineItem = makeItem({
+      position: 1,
+      note: "Winter evergreen",
+      entry: {
+        id: "k_matsu",
+        kind: "kanji",
+        character: "松",
+        slug: null,
+        displayName: "pine",
+        strokeCount: 8,
+        jlptLevel: 2,
+        positions: [],
+        meanings: [{ text: "pine", isPrimary: true, sortOrder: 0 }],
+        readings: [
+          {
+            type: "on",
+            reading: "ショウ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+        ],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        activeReadingCount: 1,
+        totalReadingCount: 1,
+        activeReadings: [
+          {
+            readingType: "on",
+            reading: "ショウ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+            source: "base",
+          },
+        ],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_multi", () =>
+        HttpResponse.json(makeDetail({ id: "col_multi", title: "Multi Deck", children: [] })),
+      ),
+      http.get("*/api/v1/collections/col_multi/items", () =>
+        HttpResponse.json({ items: [makeItem(), pineItem], total: 2 }),
+      ),
+      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/collections/col_multi/items/:entryId/effective", ({ params }) => {
+        const entryId = String(params.entryId);
+        requestedEffectiveIds.push(entryId);
+        const isPine = entryId === "k_matsu";
+        return HttpResponse.json({
+          applyPersonalOverlays: true,
+          courseMeaningMnemonic: "",
+          courseReadingMnemonic: "",
+          deckNote: isPine ? "Pine deck note" : "Sakura deck note",
+          deckOverlay: {
+            meaningMnemonic: "",
+            readingMnemonic: "",
+            note: isPine ? "Pine deck note" : "Sakura deck note",
+            synonyms: [],
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
+          },
+          effectivePolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+          entry: {
+            entryId,
+            kind: "kanji",
+            character: isPine ? "松" : "桜",
+            slug: "",
+            displayName: isPine ? "pine" : "cherry blossom",
+            strokeCount: isPine ? 8 : 10,
+            jlptLevel: 2,
+          },
+          hiddenCanonicalMeanings: [],
+          hiddenCanonicalReadings: [],
+          lockedCategories: [],
+          meaningMnemonic: "",
+          meaningMnemonicSource: "base",
+          meanings: [
+            {
+              isPrimary: true,
+              locale: "en",
+              meaning: isPine ? "pine" : "cherry blossom",
+              sortOrder: 0,
+              source: "base",
+            },
+          ],
+          personalNote: "",
+          readingMnemonic: "",
+          readingMnemonicSource: "base",
+          readings: [],
+        });
+      }),
+    );
+
+    await renderDecksRoutes("/decks/col_multi");
+    const editPineBtn = await screen.findByRole("button", { name: "Edit card 松" });
+    fireEvent.click(editPineBtn);
+    const pineDialog = await screen.findByRole("dialog", { name: "Customize 松 (pine) in deck" });
+    expect(within(pineDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji/k_matsu?deck=col_multi",
+    );
+    expect(await within(pineDialog).findByLabelText("Study note")).toHaveValue("Pine deck note");
+    fireEvent.click(within(pineDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Customize 松 (pine) in deck" }),
+      ).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
+    const sakuraDialog = await screen.findByRole("dialog", {
+      name: "Customize 桜 (cherry blossom) in deck",
+    });
+    expect(within(sakuraDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji/k_sakura?deck=col_multi",
+    );
+    expect(await within(sakuraDialog).findByLabelText("Study note")).toHaveValue(
+      "Sakura deck note",
+    );
+    expect(requestedEffectiveIds).toEqual(["k_matsu", "k_sakura"]);
   });
 });
 
@@ -226,6 +459,7 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(screen.getByText(XSS.description)).toBeInTheDocument();
     expect(await screen.findByText((text) => text.includes(XSS.note))).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit card\b/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expectNoInjectedMarkup(container);

@@ -9,6 +9,12 @@
   }
 
   .deck-context-banner-copy {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .deck-context-banner-title {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -16,6 +22,13 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--color-text);
+  }
+
+  .deck-context-banner-hint {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--color-text-secondary);
   }
 
   .deck-context-banner-icon {

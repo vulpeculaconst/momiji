@@ -3,6 +3,7 @@
   "actions": {
     "clear": "Zurücksetzen"
   },
+  "opens_in_new_tab": "(öffnet in neuem Tab)",
   "nav": {
     "primary_label": "Hauptnavigation",
     "mobile_label": "Mobile Navigation",

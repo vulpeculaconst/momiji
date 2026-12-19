@@ -38,9 +38,11 @@ function makeRadicalSearchEntry(id: string, character: string, name: string, jap
 async function renderQuickAddBar({
   existingEntryIds = [],
   collectionOverrides,
+  onQuickEditEntry,
 }: {
   existingEntryIds?: string[];
   collectionOverrides?: Partial<CollectionDetailDTO>;
+  onQuickEditEntry?: (entryId: string) => void;
 } = {}) {
   const makeCollection = (overrides?: Partial<CollectionDetailDTO>) =>
     makeDetail({
@@ -60,6 +62,7 @@ async function renderQuickAddBar({
       currentUserId="usr_1"
       existingEntryIds={new Set(existingEntryIds)}
       onOpenNewDeckDialog={() => {}}
+      onQuickEditEntry={onQuickEditEntry}
     />
   );
   const result = await renderCollectionsHarness(buildQuickAdd(detail));
@@ -85,6 +88,8 @@ function stubQuickAddFetch({
   entriesDelay,
   entriesError = false,
   decksError = false,
+  extraComponentAdded,
+  skipDirectEntries = false,
 }: {
   entriesByQuery?: Record<string, unknown[]>;
   presentIds?: Set<string>;
@@ -96,6 +101,8 @@ function stubQuickAddFetch({
   entriesDelay?: () => Promise<void>;
   entriesError?: boolean;
   decksError?: boolean;
+  extraComponentAdded?: Array<{ entryId: string; kind: "kanji" | "radical" }>;
+  skipDirectEntries?: boolean;
 }) {
   const addCalls: Array<Record<string, unknown>> = [];
   const attachCalls: Array<Record<string, unknown>> = [];
@@ -153,16 +160,27 @@ function stubQuickAddFetch({
         for (const entry of entries) {
           presentIds.add(entry.entryId);
         }
+        const componentEntries = (extraComponentAdded ?? []).map((comp) => ({
+          entryId: comp.entryId,
+          kind: comp.kind,
+          addedAsComponent: true,
+        }));
+        const directEntries = skipDirectEntries
+          ? []
+          : entries.map((entry) => ({
+              entryId: entry.entryId,
+              kind: "kanji",
+              addedAsComponent: false,
+            }));
+        const skippedAlreadyPresent = skipDirectEntries
+          ? entries.map((entry) => ({ entryId: entry.entryId, kind: "kanji" }))
+          : [];
         return jsonResponse({
-          added: entries.map((entry) => ({
-            entryId: entry.entryId,
-            kind: "kanji",
-            addedAsComponent: false,
-          })),
-          addedCount: entries.length,
-          skippedAlreadyPresentCount: 0,
+          added: [...directEntries, ...componentEntries],
+          addedCount: directEntries.length + componentEntries.length,
+          skippedAlreadyPresentCount: skippedAlreadyPresent.length,
           skippedEarlierCount: 0,
-          skippedAlreadyPresent: [],
+          skippedAlreadyPresent,
           skippedCoveredByEarlierItems: [],
         });
       }
@@ -811,5 +829,66 @@ describe("QuickAddBar Combobox integration", () => {
     await waitFor(() => expect(input).toHaveValue(""));
     expect(input).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("option", { name: /Create deck/ })).not.toBeInTheDocument();
+  });
+
+  it("exposes Edit card toast action for single-item add (including with components) and omits it for multi-item batch add", async () => {
+    const onQuickEditEntry = vi.fn();
+    stubQuickAddFetch({
+      entriesByQuery: {
+        火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
+        水: [makeKanjiSearchEntry("k_mizu", "水", "water")],
+        木: [makeKanjiSearchEntry("k_ki", "木", "tree")],
+      },
+      extraComponentAdded: [{ entryId: "rad_water", kind: "radical" }],
+    });
+
+    await renderQuickAddBar({ onQuickEditEntry });
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+
+    fireEvent.change(input, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    fireEvent.click(fireOption);
+
+    const toastRegion = await screen.findByRole("region", { name: "Notifications" });
+    const editCardAction = await within(toastRegion).findByRole("button", { name: "Edit card" });
+    fireEvent.click(editCardAction);
+    expect(onQuickEditEntry).toHaveBeenCalledTimes(1);
+    expect(onQuickEditEntry).toHaveBeenCalledWith("k_hi");
+
+    onQuickEditEntry.mockClear();
+    fireEvent.change(input, { target: { value: "水木" } });
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 2 matches/ },
+      { timeout: 3000 },
+    );
+    fireEvent.click(batchOption);
+    await within(toastRegion).findByText(/Added 2 entries/);
+    expect(within(toastRegion).queryByRole("button", { name: "Edit card" })).toBeNull();
+    expect(onQuickEditEntry).not.toHaveBeenCalled();
+  });
+
+  it("omits Edit card toast action when the requested entry is skipped and only a component is added", async () => {
+    const onQuickEditEntry = vi.fn();
+    stubQuickAddFetch({
+      entriesByQuery: {
+        火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
+      },
+      extraComponentAdded: [{ entryId: "rad_fire", kind: "radical" }],
+      skipDirectEntries: true,
+    });
+
+    await renderQuickAddBar({ onQuickEditEntry });
+    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    fireEvent.click(fireOption);
+
+    const toastRegion = await screen.findByRole("region", { name: "Notifications" });
+    await within(toastRegion).findByText(/Added 火 \(\+1 component, 1 skipped\)/);
+    expect(within(toastRegion).queryByRole("button", { name: "Edit card" })).toBeNull();
+    expect(onQuickEditEntry).not.toHaveBeenCalled();
   });
 });

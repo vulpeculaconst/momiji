@@ -277,6 +277,11 @@ describe("RadicalDetailPage", () => {
     expect(
       await screen.findByRole("complementary", { name: 'Studying in "Lesson 4"' }),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Personal edits on this page only affect your own account, not this deck.",
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByText("Radical deck note")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add synonym" })).not.toBeInTheDocument();
 

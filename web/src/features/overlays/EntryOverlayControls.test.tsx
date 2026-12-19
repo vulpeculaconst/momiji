@@ -32,7 +32,7 @@ describe("EntryOverlayControls", () => {
       synonyms: ["sakura"],
       tags: ["spring"],
       readingSelectionMode: "all_except_hidden",
-      readingRules: [{ readingType: "nanori", reading: "さ", okurigana: "" }],
+      readingRules: [{ readingType: "on", reading: "オウ", okurigana: "" }],
       customReadings: [],
       meaningSelectionMode: "all_except_hidden",
       meaningRules: [],
@@ -180,13 +180,15 @@ describe("EntryOverlayControls", () => {
     // 2. Readings header + Manage readings toggling hiddenReadings without opening Personal study notes
     const readingsHeading = screen.getByRole("heading", { name: "Readings" });
     expect(readingsHeading).not.toHaveClass("visually-hidden");
-    expect(screen.queryByText("さ")).not.toBeInTheDocument();
+    expect(screen.queryByText("オウ")).not.toBeInTheDocument();
+    // Nanori stays visible as muted reference and is NOT counted in "Show N hidden".
+    expect(screen.getByText("さ").closest("li")).toHaveClass("kanji-reading-pill-nanori-muted");
     expect(container.querySelector(".kanji-reading-pill-managing")).toBeNull();
     expect(screen.getByRole("button", { name: "Show 1 hidden" })).toBeInTheDocument();
 
     // Reveal hidden reading shows dashed muted pill.
     fireEvent.click(screen.getByRole("button", { name: "Show 1 hidden" }));
-    expect(screen.getByText("さ").closest("li")).toHaveClass("kanji-reading-pill-hidden");
+    expect(screen.getByText("オウ").closest("li")).toHaveClass("kanji-reading-pill-hidden");
 
     const readingsHeader = readingsHeading.closest(".kanji-readings-header") as HTMLElement;
     const manageBtn = within(readingsHeader).getByRole("button", { name: "Manage readings" });
@@ -198,7 +200,7 @@ describe("EntryOverlayControls", () => {
     expect(container.querySelector(".kanji-reading-pill-managing")).toBeInTheDocument();
     expect(container.querySelector(".hidden-readings-bar")).toBeNull();
 
-    const unhideBtn = screen.getByRole("button", { name: "Show reading さ" });
+    const unhideBtn = screen.getByRole("button", { name: "Show reading オウ" });
     fireEvent.click(unhideBtn);
     await waitFor(() => {
       expect(patchCalls[2]).toEqual({
@@ -498,6 +500,8 @@ describe("EntryOverlayControls", () => {
 
     fireEvent.click(within(notesSection).getByRole("button", { name: "Customize" }));
     const modal = await screen.findByRole("dialog", { name: "Customize cherry blossom" });
+    expect(modal).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(within(modal).getByText("Personal to your account.")).toBeInTheDocument();
 
     fireEvent.click(within(modal).getByRole("button", { name: "Add custom reading" }));
     fireEvent.change(within(modal).getByLabelText("Dot-notation reading"), {

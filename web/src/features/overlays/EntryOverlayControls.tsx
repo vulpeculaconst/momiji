@@ -38,6 +38,7 @@ import {
   Icon,
   IconButton,
   ModalDialog,
+  Surface,
   TokenChipInput,
   useToast,
 } from "../../ui";
@@ -506,13 +507,15 @@ export function PersonalStudyNotesSection({
           <div className="overlay-notes-actions">
             <Button
               variant="secondary"
-              leadingIcon="sliders"
+              leadingIcon={deckReference ? "user" : "sliders"}
               onClick={() => {
                 patchMutation.reset();
                 setCustomizeOpen(true);
               }}
             >
-              {t("overlays:notes.customize_button")}
+              {deckReference
+                ? t("overlays:notes.customize_personal_button")
+                : t("overlays:notes.customize_button")}
             </Button>
             {!mnemonicsLocked && (
               <Button
@@ -697,6 +700,7 @@ export function PersonalStudyNotesSection({
         onClose={() => setCustomizeOpen(false)}
         busy={patchMutation.isPending}
         size="lg"
+        mobilePresentation="sheet"
         title={t("overlays:notes.customize_title", { entry: entryLabel ?? entryId })}
       >
         <form
@@ -707,22 +711,34 @@ export function PersonalStudyNotesSection({
         >
           <ModalDialog.Body>
             {customizeOpen && (
-              <EntryOverlayEditor
-                ref={overlayEditorRef}
-                hideFooter
-                mode="personal"
-                entryKind={entryKind}
-                canonicalReadings={canonicalReadings}
-                canonicalMeanings={canonicalMeanings}
-                locale={locale}
-                value={editorValue}
-                resetKey={entryId}
-                deckReference={deckReference}
-                isSaving={patchMutation.isPending}
-                error={patchMutation.error}
-                onCancel={() => setCustomizeOpen(false)}
-                onSave={handleEditorSave}
-              />
+              <>
+                <Surface
+                  variant="well"
+                  tone="recessed"
+                  padding="sm"
+                  radius="squircle-sm"
+                  className="overlay-scope-strip"
+                >
+                  <Icon name="user" className="icon-sm overlay-scope-strip-icon" />
+                  <span>{t("overlays:editor.personal_scope_notice")}</span>
+                </Surface>
+                <EntryOverlayEditor
+                  ref={overlayEditorRef}
+                  hideFooter
+                  mode="personal"
+                  entryKind={entryKind}
+                  canonicalReadings={canonicalReadings}
+                  canonicalMeanings={canonicalMeanings}
+                  locale={locale}
+                  value={editorValue}
+                  resetKey={entryId}
+                  deckReference={deckReference}
+                  isSaving={patchMutation.isPending}
+                  error={patchMutation.error}
+                  onCancel={() => setCustomizeOpen(false)}
+                  onSave={handleEditorSave}
+                />
+              </>
             )}
           </ModalDialog.Body>
 

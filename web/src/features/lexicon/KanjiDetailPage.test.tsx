@@ -118,14 +118,12 @@ describe("KanjiDetailPage", () => {
     expect(screen.queryByText("Joyo")).not.toBeInTheDocument();
     expect(screen.getByText("Non-Jōyō")).toHaveClass("reading-non-joyo-tag");
 
-    // Primary indicator dot appears only for >1 reading group, never on single-reading group.
+    // Misleading positional reading primary dot is removed (KANJIDIC2 orders alphabetically).
     const kyouKana = screen.getByText("キョウ");
     const keiKana = screen.getByText("ケイ");
-    const hibikuKana = screen.getByText("ひび.く");
     expect(kyouKana).toHaveAttribute("data-primary", "true");
     expect(keiKana).not.toHaveAttribute("data-primary");
-    expect(kyouKana.closest("li")?.querySelector(".reading-primary-dot")).toBeInTheDocument();
-    expect(hibikuKana.closest("li")?.querySelector(".reading-primary-dot")).not.toBeInTheDocument();
+    expect(container.querySelector(".reading-primary-dot")).toBeNull();
     expect(container.querySelector(".kanji-reading-pill-managing")).toBeNull();
     expect(screen.getByText("おと")).toBeInTheDocument();
 
@@ -373,6 +371,11 @@ describe("KanjiDetailPage", () => {
 
     expect(
       await screen.findByRole("complementary", { name: 'Studying in "Genki I"' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Personal edits on this page only affect your own account, not this deck.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Genki I" })).toHaveAttribute(
       "href",
@@ -637,7 +640,13 @@ describe("KanjiDetailPage", () => {
     expect(
       await screen.findByText('Personal customizations are disabled by "Lesson 4".'),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Personal edits on this page only affect your own account, not this deck.",
+      ),
+    ).not.toBeInTheDocument();
     expect(await screen.findByText("Locked by Genki I")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Customize for me" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Manage readings" })).not.toBeInTheDocument();
@@ -652,11 +661,13 @@ describe("KanjiDetailPage", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     });
-    const customizeBtn = await screen.findByRole("button", { name: "Customize" });
+    const customizeBtn = await screen.findByRole("button", { name: "Customize for me" });
     fireEvent.click(customizeBtn);
     const mnemonicsModal = await screen.findByRole("dialog", {
       name: "Customize echo",
     });
+    expect(mnemonicsModal).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(within(mnemonicsModal).getByText("Personal to your account.")).toBeInTheDocument();
     const mnemonicsSection = within(mnemonicsModal).getByRole("region", {
       name: "Mnemonics & Study Note",
     });
@@ -668,7 +679,7 @@ describe("KanjiDetailPage", () => {
     // 3. Split deckTitle ("Lesson 4") vs lockedByDeckTitle ("Genki I") in Customize modal + sticky footer.
     effectiveMode = "split_child";
     await renderLexiconWithAuth("/lexicon/kanji/k_hibiki?deck=col_lesson4");
-    fireEvent.click(await screen.findByRole("button", { name: "Customize" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Customize for me" }));
     const splitModal = await screen.findByRole("dialog", { name: "Customize echo" });
     expect(
       within(within(splitModal).getByRole("region", { name: "Readings" })).getByText(
@@ -838,6 +849,75 @@ describe("KanjiDetailPage", () => {
       await user.click(manageBtn);
       expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
       expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  it("allows toggling a nanori reading on and off in Manage readings mode", async () => {
+    const user = userEvent.setup();
+    const patchPayloads: Array<Record<string, unknown>> = [];
+    let overlayState = {
+      exists: false,
+      entryId: "k_hibiki",
+      entryKind: "kanji",
+      bookmarked: false,
+      meaningMnemonic: "",
+      readingMnemonic: "",
+      note: "",
+      synonyms: [],
+      tags: [],
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [] as Array<{ readingType: string; reading: string; okurigana: string }>,
+      customReadings: [],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [],
+      createdAt: null as string | null,
+      updatedAt: null as string | null,
+    };
+
+    server.use(
+      http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+      http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+      http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(SAMPLE_KANJI_HIBIKI)),
+      http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/me/overlays/k_hibiki", () => HttpResponse.json(overlayState)),
+      http.patch("*/api/v1/me/overlays/k_hibiki", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patchPayloads.push(body);
+        overlayState = {
+          ...overlayState,
+          ...(body as Partial<typeof overlayState>),
+          exists: true,
+        };
+        return HttpResponse.json(overlayState);
+      }),
+    );
+
+    await renderLexiconWithAuth("/lexicon/kanji/k_hibiki");
+
+    const manageBtn = await screen.findByRole("button", { name: "Manage readings" });
+    await waitFor(() => {
+      expect(screen.getByText("おと").closest("li")).toHaveClass("kanji-reading-pill-nanori-muted");
+    });
+
+    await user.click(manageBtn);
+    const enableNanoriBtn = await screen.findByRole("button", { name: "Show reading おと" });
+    expect(enableNanoriBtn).toHaveAttribute("aria-pressed", "true");
+    await user.click(enableNanoriBtn);
+
+    await waitFor(() => {
+      expect(patchPayloads).toEqual([
+        {
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [{ readingType: "nanori", reading: "おと", okurigana: "" }],
+        },
+      ]);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => {
+      expect(screen.getByText("おと").closest("li")).toHaveClass(
+        "kanji-reading-pill-nanori-active",
+      );
     });
   });
 

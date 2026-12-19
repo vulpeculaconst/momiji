@@ -416,13 +416,24 @@ describe("CollectionEditPage", () => {
       (await screen.findAllByText(/Added 2 entries \(\+2 components, 1 skipped\)/)).length,
     ).toBeGreaterThanOrEqual(1);
 
-    // Item row shows quiet overlay micro-summary + Customize modal + Move to deck modal
-    expect(screen.getByText(/1\/2 readings · \+はな\.びら · Note/)).toBeInTheDocument();
+    // Item row shows quiet overlay micro-summary + Edit card sheet modal + More actions popover + trash button
+    expect(screen.getByText(/1\/2 readings · \+はな\.びら · Spring tree/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove entry cherry blossom" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Customize\b/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
     const overlayModal = await screen.findByRole("dialog", {
       name: "Customize 桜 (cherry blossom) in deck",
     });
+    expect(overlayModal).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(
+      within(overlayModal).getByText(
+        'Shared deck defaults — visible to everyone studying "Chapter 4".',
+      ),
+    ).toBeInTheDocument();
+    const lexiconLink = within(overlayModal).getByRole("link", { name: /Open in Lexicon/ });
+    expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
+    expect(lexiconLink).toHaveAttribute("target", "_blank");
+    expect(lexiconLink).toHaveAttribute("rel", "noopener noreferrer");
     const overlayFooter = overlayModal.querySelector(".modal-dialog-footer") as HTMLElement;
     expect(overlayFooter).toBeInTheDocument();
     expect(overlayFooter.closest("form")).toBeInTheDocument();
@@ -437,7 +448,10 @@ describe("CollectionEditPage", () => {
     });
     expect(putOverlayPayloads[0]).toMatchObject({ note: "Deck tree note" });
 
-    fireEvent.click(screen.getByRole("button", { name: /^Move to deck…/ }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions 桜" }));
+    const rowMenu = await screen.findByRole("region", { name: "More actions 桜" });
+    expect(within(rowMenu).getByRole("button", { name: "Open in Lexicon" })).toBeInTheDocument();
+    fireEvent.click(within(rowMenu).getByRole("button", { name: "Move to deck…" }));
     const moveDialog = await screen.findByRole("dialog", { name: "Move 桜 to another deck" });
     fireEvent.click(await within(moveDialog).findByRole("button", { name: /Kanji Review/ }));
     fireEvent.click(within(moveDialog).getByRole("button", { name: "Move" }));
@@ -1043,6 +1057,153 @@ describe("CollectionEditPage accessibility & security", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("opens CollectionItemOverlayDialog from QuickAddBar toast action after refetch and navigates via More actions -> Open in Lexicon", async () => {
+    let items: ReturnType<typeof makeItem>[] = [makeItem()];
+    const hiItem = makeItem({
+      position: 1,
+      note: "",
+      entry: {
+        id: "k_hi",
+        kind: "kanji",
+        character: "火",
+        slug: null,
+        displayName: "fire",
+        strokeCount: 4,
+        jlptLevel: 5,
+        positions: [],
+        meanings: [{ text: "fire", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_toast_edit", () =>
+        HttpResponse.json(makeDetail({ id: "col_toast_edit", title: "Toast Deck", children: [] })),
+      ),
+      http.get("*/api/v1/collections/col_toast_edit/items", () =>
+        HttpResponse.json({ items, total: items.length }),
+      ),
+      http.post("*/api/v1/collections/col_toast_edit/items/presence", () =>
+        HttpResponse.json({ presentIds: ["k_sakura"], coveredByEarlier: {} }),
+      ),
+      http.get("*/api/v1/lexicon/entries", () =>
+        HttpResponse.json({
+          total: 1,
+          items: [
+            {
+              kind: "kanji",
+              id: "k_hi",
+              character: "火",
+              kanji: {
+                id: "k_hi",
+                character: "火",
+                strokeCount: 4,
+                jlptLevel: 5,
+                resolvedLocale: "en",
+                meanings: [{ text: "fire", isPrimary: true, sortOrder: 0 }],
+                readings: [],
+              },
+            },
+          ],
+        }),
+      ),
+      http.post("*/api/v1/collections/col_toast_edit/items", () => {
+        items = [makeItem(), hiItem];
+        return HttpResponse.json({
+          added: [{ entryId: "k_hi", kind: "kanji", addedAsComponent: false }],
+          addedCount: 1,
+          skippedAlreadyPresentCount: 0,
+          skippedEarlierCount: 0,
+          skippedAlreadyPresent: [],
+          skippedCoveredByEarlierItems: [],
+        });
+      }),
+      http.get("*/api/v1/collections/col_toast_edit/items/k_hi/effective", () =>
+        HttpResponse.json({
+          applyPersonalOverlays: true,
+          courseMeaningMnemonic: "",
+          courseReadingMnemonic: "",
+          deckNote: "",
+          deckOverlay: null,
+          effectivePolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+          entry: {
+            entryId: "k_hi",
+            kind: "kanji",
+            character: "火",
+            slug: "",
+            displayName: "fire",
+            strokeCount: 4,
+            jlptLevel: 5,
+          },
+          hiddenCanonicalMeanings: [],
+          hiddenCanonicalReadings: [],
+          lockedCategories: [],
+          meaningMnemonic: "",
+          meaningMnemonicSource: "base",
+          meanings: [
+            { isPrimary: true, locale: "en", meaning: "fire", sortOrder: 0, source: "base" },
+          ],
+          personalNote: "",
+          readingMnemonic: "",
+          readingMnemonicSource: "base",
+          readings: [],
+        }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_toast_edit/edit");
+    const quickInput = await screen.findByRole("combobox", {
+      name: "Add kanji, radicals, or decks",
+    });
+    fireEvent.change(quickInput, { target: { value: "火" } });
+    const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });
+    fireEvent.click(fireOption);
+
+    const toastRegion = await screen.findByRole("region", { name: "Notifications" });
+    const quickEditAction = await within(toastRegion).findByRole("button", { name: "Edit card" });
+    fireEvent.click(quickEditAction);
+
+    const hiDialog = await screen.findByRole("dialog", { name: "Customize 火 (fire) in deck" });
+    expect(hiDialog).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(
+      within(hiDialog).getByText(
+        'Shared deck defaults — visible to everyone studying "Toast Deck".',
+      ),
+    ).toBeInTheDocument();
+    expect(await axe(hiDialog)).toHaveNoViolations();
+    fireEvent.click(within(hiDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Customize 火 (fire) in deck" }),
+      ).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions 桜" }));
+    const rowMenu = await screen.findByRole("region", { name: "More actions 桜" });
+    fireEvent.click(within(rowMenu).getByRole("button", { name: "Open in Lexicon" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent(
+        "/lexicon/kanji/k_sakura?deck=col_toast_edit",
+      );
+    });
   });
 
   it("fails closed on 403 and 401 loading the deck", async () => {
