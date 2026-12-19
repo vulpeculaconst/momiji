@@ -86,8 +86,8 @@
     place-items: center;
 
     &[data-practice-state="done"] {
-      background-color: var(--color-success-bg);
-      border-color: var(--color-success);
+      background-color: var(--color-surface-recessed);
+      border-color: var(--color-border);
     }
 
     &[data-practice-state="active"] {
@@ -131,6 +131,18 @@
     stroke-width: 1.5;
   }
 
+  .stroke-step-cell[data-practice-state="done"] {
+    & .stroke-path-prior,
+    & .stroke-path-current {
+      stroke: var(--color-text-muted);
+    }
+
+    & .stroke-start-dot {
+      fill: var(--color-text-muted);
+      stroke: var(--color-surface-recessed);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .stroke-credit-link {
       transition: none;
@@ -147,7 +159,7 @@
 
       &[data-practice-state="done"] {
         background-color: Canvas;
-        border-color: CanvasText;
+        border-color: GrayText;
       }
 
       &[data-practice-state="active"] {
@@ -174,6 +186,18 @@
       forced-color-adjust: none;
       fill: Highlight;
       stroke: Canvas;
+    }
+
+    .stroke-step-cell[data-practice-state="done"] {
+      & .stroke-path-prior,
+      & .stroke-path-current {
+        stroke: GrayText;
+      }
+
+      & .stroke-start-dot {
+        fill: GrayText;
+        stroke: Canvas;
+      }
     }
   }
 }
