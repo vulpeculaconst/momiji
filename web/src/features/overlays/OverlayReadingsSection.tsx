@@ -7,16 +7,14 @@ import {
   type EntryOverlayReadingRule,
   type EntryOverlaySelectionMode,
   type EntryOverlayValue,
-  formatReadingWithOkuriganaPreview,
   getActiveReadingPreset,
   isReadingSelected,
   MAX_CUSTOM_READINGS,
   OVERLAY_LIMITS,
   parseDotReading,
   readingNaturalKey,
-  setReadingGroupSelected,
-  switchReadingSelectionMode,
-  toggleCanonicalReadingRule,
+  setFrozenReadingGroupSelected,
+  toggleFrozenCanonicalReading,
 } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
@@ -68,6 +66,13 @@ export function OverlayReadingsSection({
     () => new Set(readingRules.map((rule) => readingNaturalKey(rule))),
     [readingRules],
   );
+  const selectedCanonicalCount = useMemo(
+    () =>
+      canonicalReadings.filter((reading) =>
+        isReadingSelected(reading, selectionMode, readingRuleKeys),
+      ).length,
+    [canonicalReadings, readingRuleKeys, selectionMode],
+  );
   const selectedNanoriCount = useMemo(
     () =>
       groupedReadings.nanori.filter((reading) =>
@@ -79,6 +84,7 @@ export function OverlayReadingsSection({
     () => getActiveReadingPreset(selectionMode, readingRules, canonicalReadings),
     [canonicalReadings, readingRules, selectionMode],
   );
+  const taughtCount = selectedCanonicalCount + customReadings.length;
 
   const [nanoriOpen, setNanoriOpen] = useState(() => selectedNanoriCount > 0);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -119,14 +125,10 @@ export function OverlayReadingsSection({
     }
     const finalized = finalizeKanaInput(trimmed, { mode: readingKanaMode });
     const parsed = parseDotReading(finalized);
-    return parsed.ok ? formatReadingWithOkuriganaPreview(parsed.reading, parsed.okurigana) : null;
+    return parsed.ok
+      ? formatReadingDisplay({ reading: parsed.reading, okurigana: parsed.okurigana })
+      : null;
   }, [customDotInput, readingKanaMode]);
-
-  const readingTypeLabels: Record<OverlayReadingType, string> = {
-    on: t("overlays:editor.group_on"),
-    kun: t("overlays:editor.group_kun"),
-    nanori: t("overlays:editor.group_nanori"),
-  };
 
   const mainReadingGroups: Array<{
     type: OverlayReadingType;
@@ -151,7 +153,9 @@ export function OverlayReadingsSection({
           aria-pressed={active}
           disabled={isSaving}
           lang="ja"
-          onClick={() => onUpdateDraft((prev) => toggleCanonicalReadingRule(prev, reading))}
+          onClick={() =>
+            onUpdateDraft((prev) => toggleFrozenCanonicalReading(prev, reading, canonicalReadings))
+          }
         >
           {active && <Icon name="check" className="icon-sm entry-overlay-pill-check" />}
           <span>{formatReadingDisplay(reading)}</span>
@@ -238,10 +242,64 @@ export function OverlayReadingsSection({
   return (
     <section className="entry-overlay-section" aria-labelledby={headingId}>
       <div className="entry-overlay-section-head">
-        <h3 id={headingId} className="entry-overlay-section-title">
-          {t("overlays:editor.readings_heading")}
-        </h3>
-        {isLocked && <OverlayLockedBadge deckTitle={lockedByDeckTitle} />}
+        <div className="entry-overlay-section-title-group">
+          <h3 id={headingId} className="entry-overlay-section-title">
+            {t("overlays:editor.readings_heading")}
+          </h3>
+          {!isLocked && (canonicalReadings.length > 0 || customReadings.length > 0) && (
+            <span
+              className="entry-overlay-count-badge"
+              data-active={taughtCount > 0 ? "true" : undefined}
+            >
+              {t("overlays:editor.taught_count", { count: taughtCount })}
+            </span>
+          )}
+        </div>
+        {isLocked ? (
+          <OverlayLockedBadge deckTitle={lockedByDeckTitle} />
+        ) : (
+          canonicalReadings.length > 0 && (
+            <div className="entry-overlay-quick-actions">
+              {showOnKunPreset ? (
+                <Button
+                  variant="ghost"
+                  className="entry-overlay-quick-btn"
+                  aria-pressed={activePreset === "on_kun"}
+                  disabled={isSaving}
+                  onClick={() =>
+                    onUpdateDraft((prev) =>
+                      applyReadingQuickPreset(prev, "on_kun", canonicalReadings),
+                    )
+                  }
+                >
+                  {t("overlays:editor.quick_on_kun")}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="entry-overlay-quick-btn"
+                  aria-pressed={activePreset === "all"}
+                  disabled={isSaving}
+                  onClick={() =>
+                    onUpdateDraft((prev) => applyReadingQuickPreset(prev, "all", canonicalReadings))
+                  }
+                >
+                  {t("overlays:editor.quick_all")}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                className="entry-overlay-quick-btn"
+                disabled={isSaving || selectedCanonicalCount === 0}
+                onClick={() =>
+                  onUpdateDraft((prev) => applyReadingQuickPreset(prev, "none", canonicalReadings))
+                }
+              >
+                {t("overlays:editor.clear_group")}
+              </Button>
+            </div>
+          )
+        )}
       </div>
 
       {isLocked ? (
@@ -256,7 +314,7 @@ export function OverlayReadingsSection({
             {(effectiveReadings && effectiveReadings.length > 0
               ? effectiveReadings.map((r) => ({
                   key: readingNaturalKey(r),
-                  label: formatReadingWithOkuriganaPreview(r.reading, r.okurigana),
+                  label: formatReadingDisplay({ reading: r.reading, okurigana: r.okurigana }),
                 }))
               : canonicalReadings
                   .filter((r) => isReadingSelected(r, selectionMode, readingRuleKeys))
@@ -274,273 +332,211 @@ export function OverlayReadingsSection({
           </ul>
         </Surface>
       ) : (
-        <>
-          {canonicalReadings.length > 0 && (
-            <>
-              <div className="entry-overlay-quick-actions">
-                {showOnKunPreset && (
-                  <Button
-                    variant="ghost"
-                    className="entry-overlay-quick-btn"
-                    aria-pressed={activePreset === "on_kun"}
-                    disabled={isSaving}
-                    onClick={() =>
-                      onUpdateDraft((prev) =>
-                        applyReadingQuickPreset(prev, "on_kun", canonicalReadings),
-                      )
-                    }
-                  >
-                    {t("overlays:editor.quick_on_kun")}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  className="entry-overlay-quick-btn"
-                  aria-pressed={activePreset === "all"}
-                  disabled={isSaving}
-                  onClick={() =>
-                    onUpdateDraft((prev) => applyReadingQuickPreset(prev, "all", canonicalReadings))
-                  }
+        <div className="entry-overlay-groups">
+          {mainReadingGroups.map((group) =>
+            group.items.length > 0 ? (
+              <div key={group.type} className="entry-overlay-group">
+                <span className="field-kicker">{group.label}</span>
+                <ul className="entry-overlay-pill-list" aria-label={group.label}>
+                  {group.items.map(renderTogglePill)}
+                </ul>
+              </div>
+            ) : null,
+          )}
+
+          {/* Custom readings right with primary readings */}
+          <div className="entry-overlay-group">
+            {customReadings.length > 0 && (
+              <>
+                <span className="field-kicker">{t("overlays:editor.custom_readings_heading")}</span>
+                <ul
+                  className="entry-overlay-pill-list"
+                  aria-label={t("overlays:editor.custom_readings_heading")}
                 >
-                  {hasNanori
-                    ? t("overlays:editor.quick_all_incl_nanori")
-                    : t("overlays:editor.quick_all")}
-                </Button>
-              </div>
+                  {customReadings.map((cr, index) => {
+                    const display = formatReadingDisplay({
+                      reading: cr.reading,
+                      okurigana: cr.okurigana,
+                    });
+                    return (
+                      <li key={readingNaturalKey(cr)} className="entry-overlay-custom-pill">
+                        <span lang="ja">{display}</span>
+                        <button
+                          type="button"
+                          className="entry-overlay-custom-remove"
+                          disabled={isSaving}
+                          aria-label={t("overlays:editor.remove_custom_reading_aria", {
+                            reading: display,
+                          })}
+                          onClick={() =>
+                            onUpdateDraft((prev) => ({
+                              ...prev,
+                              customReadings: prev.customReadings.filter((_, idx) => idx !== index),
+                            }))
+                          }
+                        >
+                          <Icon name="close" className="icon-sm" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
 
-              <div className="entry-overlay-groups">
-                {mainReadingGroups.map((group) =>
-                  group.items.length > 0 ? (
-                    <div key={group.type} className="entry-overlay-group">
-                      <span className="field-kicker">{group.label}</span>
-                      <ul className="entry-overlay-pill-list" aria-label={group.label}>
-                        {group.items.map(renderTogglePill)}
-                      </ul>
-                    </div>
-                  ) : null,
-                )}
-
-                {hasNanori && (
-                  <details
-                    className="overlay-nanori-details"
-                    open={nanoriOpen}
-                    onToggle={(event) => setNanoriOpen(event.currentTarget.open)}
-                  >
-                    <summary className="overlay-nanori-summary">
-                      <span className="overlay-nanori-summary-label">
-                        <Icon name="chevron-down" className="icon-sm overlay-nanori-chevron" />
-                        <span>{t("overlays:editor.nanori_disclosure_label")}</span>
-                      </span>
-                      <span
-                        className="overlay-nanori-count"
-                        data-active={selectedNanoriCount > 0 ? "true" : undefined}
-                      >
-                        {selectedNanoriCount}/{groupedReadings.nanori.length}
-                      </span>
-                    </summary>
-                    <Surface
-                      variant="well"
-                      tone={wellTone}
-                      padding="sm"
-                      radius="squircle-sm"
-                      className="overlay-nanori-panel"
-                    >
-                      <div className="overlay-nanori-toolbar">
-                        <p className="entry-overlay-muted-copy">
-                          {t("overlays:editor.nanori_excluded_hint")}
-                        </p>
-                        <div className="entry-overlay-quick-actions">
-                          <Button
-                            variant="ghost"
-                            className="entry-overlay-quick-btn"
-                            disabled={
-                              isSaving || selectedNanoriCount === groupedReadings.nanori.length
-                            }
-                            onClick={() =>
-                              onUpdateDraft((prev) =>
-                                setReadingGroupSelected(prev, "nanori", true, canonicalReadings),
-                              )
-                            }
-                          >
-                            {t("overlays:editor.select_all")}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className="entry-overlay-quick-btn"
-                            disabled={isSaving || selectedNanoriCount === 0}
-                            onClick={() =>
-                              onUpdateDraft((prev) =>
-                                setReadingGroupSelected(prev, "nanori", false, canonicalReadings),
-                              )
-                            }
-                          >
-                            {t("overlays:editor.clear_group")}
-                          </Button>
-                        </div>
-                      </div>
-                      <ul
-                        className="entry-overlay-pill-list"
-                        aria-label={t("overlays:editor.nanori_disclosure_label")}
-                      >
-                        {groupedReadings.nanori.map(renderTogglePill)}
-                      </ul>
-                    </Surface>
-                  </details>
-                )}
-              </div>
-
-              <div className="entry-overlay-future-row">
-                <span className="field-kicker">{t("overlays:editor.future_readings_label")}</span>
+            {composerOpen ? (
+              <Surface
+                variant="well"
+                tone={wellTone}
+                padding="sm"
+                radius="squircle-sm"
+                className="entry-overlay-composer"
+              >
                 <SegmentedControl
                   size="sm"
                   mode="radio"
-                  ariaLabel={t("overlays:editor.selection_mode_label")}
-                  value={selectionMode}
+                  ariaLabel={t("overlays:editor.reading_type_label")}
+                  value={customType}
                   options={[
-                    {
-                      value: "all_except_hidden",
-                      label: t("overlays:editor.selection_all_except_hidden"),
-                    },
-                    {
-                      value: "selected_only",
-                      label: t("overlays:editor.selection_selected_only"),
-                    },
+                    { value: "kun", label: t("overlays:editor.group_kun") },
+                    { value: "on", label: t("overlays:editor.group_on") },
+                    { value: "nanori", label: t("overlays:editor.group_nanori") },
                   ]}
                   disabled={isSaving}
-                  onChange={(nextMode) =>
-                    onUpdateDraft((prev) =>
-                      switchReadingSelectionMode(prev, nextMode, canonicalReadings),
-                    )
-                  }
+                  onChange={setCustomType}
                 />
-              </div>
-            </>
-          )}
-
-          {customReadings.length > 0 && (
-            <div className="entry-overlay-group">
-              <span className="field-kicker">{t("overlays:editor.custom_readings_heading")}</span>
-              <ul
-                className="entry-overlay-pill-list"
-                aria-label={t("overlays:editor.custom_readings_heading")}
-              >
-                {customReadings.map((cr, index) => {
-                  const preview = formatReadingWithOkuriganaPreview(cr.reading, cr.okurigana);
-                  return (
-                    <li key={readingNaturalKey(cr)} className="entry-overlay-custom-pill">
-                      <span lang="ja">{preview}</span>
-                      <span className="entry-overlay-custom-type">
-                        {readingTypeLabels[cr.type]}
-                      </span>
-                      <button
-                        type="button"
-                        className="entry-overlay-custom-remove"
-                        disabled={isSaving}
-                        aria-label={t("overlays:editor.remove_custom_reading_aria", {
-                          reading: preview,
-                        })}
-                        onClick={() =>
-                          onUpdateDraft((prev) => ({
-                            ...prev,
-                            customReadings: prev.customReadings.filter((_, idx) => idx !== index),
-                          }))
-                        }
-                      >
-                        <Icon name="close" className="icon-sm" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {composerOpen ? (
-            <Surface
-              variant="well"
-              tone={wellTone}
-              padding="sm"
-              radius="squircle-sm"
-              className="entry-overlay-composer"
-            >
-              <SegmentedControl
-                size="sm"
-                mode="radio"
-                ariaLabel={t("overlays:editor.reading_type_label")}
-                value={customType}
-                options={[
-                  { value: "kun", label: t("overlays:editor.group_kun") },
-                  { value: "on", label: t("overlays:editor.group_on") },
-                  { value: "nanori", label: t("overlays:editor.group_nanori") },
-                ]}
-                disabled={isSaving}
-                onChange={setCustomType}
-              />
-              <div className="entry-overlay-composer-row">
-                <FormField
-                  className="entry-overlay-composer-field"
-                  error={customError}
-                  disabled={isSaving}
-                >
-                  <FormField.Label>{t("overlays:editor.reading_input_label")}</FormField.Label>
-                  <KanaInput
-                    type="text"
-                    mode={readingKanaMode}
-                    value={customDotInput}
-                    maxLength={
-                      OVERLAY_LIMITS.maxReadingLength + 1 + OVERLAY_LIMITS.maxOkuriganaLength
-                    }
-                    placeholder={t("overlays:editor.reading_input_placeholder")}
-                    onValueChange={(next) => {
-                      setCustomError(null);
-                      setCustomDotInput(next);
-                    }}
-                    onClear={() => {
-                      setCustomError(null);
-                    }}
-                    onKeyDown={handleComposerKeyDown}
-                  />
-                  <FormField.Error />
-                </FormField>
-
-                <div className="entry-overlay-composer-actions">
-                  <Button
-                    variant="secondary"
-                    disabled={isSaving || customDotInput.trim().length === 0}
-                    onClick={handleAddCustomReading}
+                <div className="entry-overlay-composer-row">
+                  <FormField
+                    className="entry-overlay-composer-field"
+                    error={customError}
+                    disabled={isSaving}
                   >
-                    {t("overlays:editor.reading_add_confirm")}
-                  </Button>
-                  <Button variant="ghost" disabled={isSaving} onClick={closeComposer}>
-                    {t("overlays:editor.reading_cancel")}
-                  </Button>
+                    <FormField.Label>{t("overlays:editor.reading_input_label")}</FormField.Label>
+                    <KanaInput
+                      type="text"
+                      mode={readingKanaMode}
+                      value={customDotInput}
+                      maxLength={
+                        OVERLAY_LIMITS.maxReadingLength + 1 + OVERLAY_LIMITS.maxOkuriganaLength
+                      }
+                      placeholder={t("overlays:editor.reading_input_placeholder")}
+                      onValueChange={(next) => {
+                        setCustomError(null);
+                        setCustomDotInput(next);
+                      }}
+                      onClear={() => {
+                        setCustomError(null);
+                      }}
+                      onKeyDown={handleComposerKeyDown}
+                    />
+                    <FormField.Error />
+                  </FormField>
+
+                  <div className="entry-overlay-composer-actions">
+                    <Button
+                      variant="secondary"
+                      disabled={isSaving || customDotInput.trim().length === 0}
+                      onClick={handleAddCustomReading}
+                    >
+                      {t("overlays:editor.reading_add_confirm")}
+                    </Button>
+                    <Button variant="ghost" disabled={isSaving} onClick={closeComposer}>
+                      {t("overlays:editor.reading_cancel")}
+                    </Button>
+                  </div>
                 </div>
+                {parsedPreview && (
+                  <p className="entry-overlay-composer-preview">
+                    <span>{t("overlays:editor.reading_preview_label")}</span>
+                    <strong lang="ja">{parsedPreview}</strong>
+                  </p>
+                )}
+              </Surface>
+            ) : (
+              <div>
+                <button
+                  ref={addButtonRef}
+                  type="button"
+                  className="token-suggest-btn"
+                  disabled={isSaving || customReadings.length >= MAX_CUSTOM_READINGS}
+                  onClick={() => {
+                    setCustomError(null);
+                    setComposerOpen(true);
+                  }}
+                >
+                  <Icon name="plus" className="icon-sm" />
+                  <span>{t("overlays:editor.add_custom_reading")}</span>
+                </button>
               </div>
-              {parsedPreview && (
-                <p className="entry-overlay-composer-preview">
-                  <span>{t("overlays:editor.reading_preview_label")}</span>
-                  <strong lang="ja">{parsedPreview}</strong>
-                </p>
-              )}
-            </Surface>
-          ) : (
-            <div>
-              <button
-                ref={addButtonRef}
-                type="button"
-                className="token-suggest-btn"
-                disabled={isSaving || customReadings.length >= MAX_CUSTOM_READINGS}
-                onClick={() => {
-                  setCustomError(null);
-                  setComposerOpen(true);
-                }}
+            )}
+          </div>
+
+          {hasNanori && (
+            <details
+              className="entry-overlay-disclosure"
+              open={nanoriOpen}
+              onToggle={(event) => setNanoriOpen(event.currentTarget.open)}
+            >
+              <summary className="entry-overlay-disclosure-summary">
+                <span className="entry-overlay-disclosure-label">
+                  <Icon name="chevron-down" className="icon-sm entry-overlay-disclosure-chevron" />
+                  <span>{t("overlays:editor.nanori_disclosure_label")}</span>
+                </span>
+                <span
+                  className="entry-overlay-count-badge"
+                  data-active={selectedNanoriCount > 0 ? "true" : undefined}
+                >
+                  {selectedNanoriCount}/{groupedReadings.nanori.length}
+                </span>
+              </summary>
+              <Surface
+                variant="well"
+                tone={wellTone}
+                padding="sm"
+                radius="squircle-sm"
+                className="entry-overlay-disclosure-panel"
               >
-                <Icon name="plus" className="icon-sm" />
-                <span>{t("overlays:editor.add_custom_reading")}</span>
-              </button>
-            </div>
+                <div className="overlay-nanori-toolbar">
+                  <p className="entry-overlay-muted-copy">
+                    {t("overlays:editor.nanori_excluded_hint")}
+                  </p>
+                  <div className="entry-overlay-quick-actions">
+                    <Button
+                      variant="ghost"
+                      className="entry-overlay-quick-btn"
+                      disabled={isSaving || selectedNanoriCount === groupedReadings.nanori.length}
+                      onClick={() =>
+                        onUpdateDraft((prev) =>
+                          setFrozenReadingGroupSelected(prev, "nanori", true, canonicalReadings),
+                        )
+                      }
+                    >
+                      {t("overlays:editor.select_all")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="entry-overlay-quick-btn"
+                      disabled={isSaving || selectedNanoriCount === 0}
+                      onClick={() =>
+                        onUpdateDraft((prev) =>
+                          setFrozenReadingGroupSelected(prev, "nanori", false, canonicalReadings),
+                        )
+                      }
+                    >
+                      {t("overlays:editor.clear_group")}
+                    </Button>
+                  </div>
+                </div>
+                <ul
+                  className="entry-overlay-pill-list"
+                  aria-label={t("overlays:editor.nanori_disclosure_label")}
+                >
+                  {groupedReadings.nanori.map(renderTogglePill)}
+                </ul>
+              </Surface>
+            </details>
           )}
-        </>
+        </div>
       )}
     </section>
   );

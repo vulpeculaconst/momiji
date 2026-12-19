@@ -669,7 +669,7 @@ describe("KanjiDetailPage", () => {
     expect(mnemonicsModal).toHaveAttribute("data-mobile-presentation", "sheet");
     expect(within(mnemonicsModal).getByText("Personal to your account.")).toBeInTheDocument();
     const mnemonicsSection = within(mnemonicsModal).getByRole("region", {
-      name: "Mnemonics & Study Note",
+      name: "Mnemonics & study note",
     });
     expect(within(mnemonicsSection).getByText("Locked by Genki I")).toBeInTheDocument();
     expect(within(mnemonicsSection).queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();

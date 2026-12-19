@@ -575,7 +575,7 @@ export function parseDotReading(raw: string): ParsedDotReading {
 }
 
 export function formatReadingWithOkuriganaPreview(reading: string, okurigana: string): string {
-  return okurigana ? `${reading}（${okurigana}）` : reading;
+  return okurigana ? `${reading}.${okurigana}` : reading;
 }
 
 export function normalizeMeaningKey(text: string): string {
@@ -886,22 +886,92 @@ export function getActiveReadingPreset(
   return null;
 }
 
+function normalizeFrozenReadingRules(
+  prev: EntryOverlayValue,
+  activeKeys: ReadonlySet<string>,
+  canonicalReadings: readonly KanjiReading[],
+): EntryOverlayValue {
+  let matchesDefault = true;
+  const selectedRules: EntryOverlayReadingRule[] = [];
+  for (const r of canonicalReadings) {
+    const active = activeKeys.has(readingNaturalKey(r));
+    const isDefaultActive = r.type !== "nanori";
+    if (active !== isDefaultActive) {
+      matchesDefault = false;
+    }
+    if (active) {
+      selectedRules.push({
+        type: r.type,
+        reading: r.reading.normalize("NFC").trim(),
+        okurigana: r.okurigana.normalize("NFC").trim(),
+      });
+    }
+  }
+  if (matchesDefault) {
+    return { ...prev, readingSelectionMode: "all_except_hidden", readingRules: [] };
+  }
+  return { ...prev, readingSelectionMode: "selected_only", readingRules: selectedRules };
+}
+
+export function toggleFrozenCanonicalReading(
+  prev: EntryOverlayValue,
+  reading: Pick<KanjiReading, "type" | "reading" | "okurigana">,
+  canonicalReadings: readonly KanjiReading[],
+): EntryOverlayValue {
+  const prevKeys = new Set(prev.readingRules.map((r) => readingNaturalKey(r)));
+  const targetKey = readingNaturalKey(reading);
+  const nextActive = new Set<string>();
+  for (const r of canonicalReadings) {
+    const key = readingNaturalKey(r);
+    const wasActive = isReadingSelected(r, prev.readingSelectionMode, prevKeys);
+    const isActive = key === targetKey ? !wasActive : wasActive;
+    if (isActive) {
+      nextActive.add(key);
+    }
+  }
+  return normalizeFrozenReadingRules(prev, nextActive, canonicalReadings);
+}
+
+export function setFrozenReadingGroupSelected(
+  prev: EntryOverlayValue,
+  groupType: OverlayReadingType,
+  selected: boolean,
+  canonicalReadings: readonly KanjiReading[],
+): EntryOverlayValue {
+  const prevKeys = new Set(prev.readingRules.map((r) => readingNaturalKey(r)));
+  const nextActive = new Set<string>();
+  for (const r of canonicalReadings) {
+    const key = readingNaturalKey(r);
+    const wasActive = isReadingSelected(r, prev.readingSelectionMode, prevKeys);
+    const isActive = r.type === groupType ? selected : wasActive;
+    if (isActive) {
+      nextActive.add(key);
+    }
+  }
+  return normalizeFrozenReadingRules(prev, nextActive, canonicalReadings);
+}
+
 export function applyReadingQuickPreset(
   prev: EntryOverlayValue,
-  preset: "on_kun" | "all",
+  preset: "on_kun" | "all" | "none",
   canonicalReadings: readonly KanjiReading[],
 ): EntryOverlayValue {
   if (preset === "on_kun") {
     return { ...prev, readingSelectionMode: "all_except_hidden", readingRules: [] };
   }
-  const readingRules = canonicalReadings
-    .filter((r) => r.type === "nanori")
-    .map((r) => ({
-      type: r.type,
-      reading: r.reading.normalize("NFC").trim(),
-      okurigana: r.okurigana.normalize("NFC").trim(),
-    }));
-  return { ...prev, readingSelectionMode: "all_except_hidden", readingRules };
+  if (preset === "none") {
+    return { ...prev, readingSelectionMode: "selected_only", readingRules: [] };
+  }
+  const hasNanori = canonicalReadings.some((r) => r.type === "nanori");
+  if (!hasNanori) {
+    return { ...prev, readingSelectionMode: "all_except_hidden", readingRules: [] };
+  }
+  const readingRules = canonicalReadings.map((r) => ({
+    type: r.type,
+    reading: r.reading.normalize("NFC").trim(),
+    okurigana: r.okurigana.normalize("NFC").trim(),
+  }));
+  return { ...prev, readingSelectionMode: "selected_only", readingRules };
 }
 
 export function toggleCanonicalMeaningRule(
@@ -938,18 +1008,52 @@ export function switchMeaningSelectionMode(
   return { ...prev, meaningSelectionMode: nextMode, meaningRules };
 }
 
+export function toggleFrozenCanonicalMeaning(
+  prev: EntryOverlayValue,
+  meaning: Pick<KanjiMeaning, "text">,
+  sortedMeanings: readonly KanjiMeaning[],
+  locale: string,
+): EntryOverlayValue {
+  const prevNorms = new Set(prev.meaningRules.map((r) => normalizeMeaningKey(r.meaningNorm)));
+  const targetNorm = normalizeMeaningKey(meaning.text);
+  const selectedRules: EntryOverlayMeaningRule[] = [];
+  let allActive = true;
+  for (const m of sortedMeanings) {
+    const norm = normalizeMeaningKey(m.text);
+    const wasActive = isMeaningSelected(m.text, prev.meaningSelectionMode, prevNorms);
+    const isActive = norm === targetNorm ? !wasActive : wasActive;
+    if (isActive) {
+      selectedRules.push({ locale, meaningNorm: norm });
+    } else {
+      allActive = false;
+    }
+  }
+  if (allActive) {
+    return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
+  }
+  return { ...prev, meaningSelectionMode: "selected_only", meaningRules: selectedRules };
+}
+
 export function applyMeaningQuickPreset(
   prev: EntryOverlayValue,
-  preset: "all" | "primary",
+  preset: "all" | "primary" | "none",
   sortedMeanings: readonly KanjiMeaning[],
   locale: string,
 ): EntryOverlayValue {
   if (preset === "all") {
     return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
   }
-  const meaningRules = sortedMeanings
-    .filter((m) => m.isPrimary)
-    .map((m) => ({ locale, meaningNorm: normalizeMeaningKey(m.text) }));
+  if (preset === "none") {
+    return { ...prev, meaningSelectionMode: "selected_only", meaningRules: [] };
+  }
+  const primaryMeanings = sortedMeanings.filter((m) => m.isPrimary);
+  if (primaryMeanings.length === sortedMeanings.length) {
+    return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
+  }
+  const meaningRules = primaryMeanings.map((m) => ({
+    locale,
+    meaningNorm: normalizeMeaningKey(m.text),
+  }));
   return { ...prev, meaningSelectionMode: "selected_only", meaningRules };
 }
 

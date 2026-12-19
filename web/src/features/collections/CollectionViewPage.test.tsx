@@ -228,14 +228,10 @@ describe("CollectionViewPage", () => {
     expect(await axe(container)).toHaveNoViolations();
     fireEvent.click(editCardButton);
     const overlayDialog = await screen.findByRole("dialog", {
-      name: "Customize 桜 (cherry blossom) in deck",
+      name: "cherry blossom",
     });
     expect(overlayDialog).toHaveAttribute("data-mobile-presentation", "sheet");
-    expect(
-      within(overlayDialog).getByText(
-        'Shared deck defaults — visible to everyone studying "Chapter 4".',
-      ),
-    ).toBeInTheDocument();
+    expect(within(overlayDialog).getByText('Shared defaults in "Chapter 4"')).toBeInTheDocument();
     const lexiconLink = within(overlayDialog).getByRole("link", { name: /Open in Lexicon/ });
     expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
     expect(lexiconLink).toHaveAttribute("target", "_blank");
@@ -244,9 +240,7 @@ describe("CollectionViewPage", () => {
     expect(await axe(overlayDialog)).toHaveNoViolations();
     fireEvent.click(within(overlayDialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", { name: "Customize 桜 (cherry blossom) in deck" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "cherry blossom" })).not.toBeInTheDocument();
     });
 
     // Prev / Next sibling footer nav
@@ -394,7 +388,7 @@ describe("CollectionViewPage", () => {
     await renderDecksRoutes("/decks/col_multi");
     const editPineBtn = await screen.findByRole("button", { name: "Edit card 松" });
     fireEvent.click(editPineBtn);
-    const pineDialog = await screen.findByRole("dialog", { name: "Customize 松 (pine) in deck" });
+    const pineDialog = await screen.findByRole("dialog", { name: "pine" });
     expect(within(pineDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
       "href",
       "/lexicon/kanji/k_matsu?deck=col_multi",
@@ -402,14 +396,12 @@ describe("CollectionViewPage", () => {
     expect(await within(pineDialog).findByLabelText("Study note")).toHaveValue("Pine deck note");
     fireEvent.click(within(pineDialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", { name: "Customize 松 (pine) in deck" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "pine" })).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
     const sakuraDialog = await screen.findByRole("dialog", {
-      name: "Customize 桜 (cherry blossom) in deck",
+      name: "cherry blossom",
     });
     expect(within(sakuraDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
       "href",

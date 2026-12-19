@@ -178,6 +178,7 @@
     "empty_body": "Suche oben, um Kanji oder Radikale zu diesem Stapel hinzuzufügen.",
     "view_empty_body": "Dieser Stapel enthält noch keine Kanji oder Radikale.",
     "customize_title": "{{entry}} im Stapel anpassen",
+    "deck_scope_compact": "Gemeinsamer Standard in „{{title}}“",
     "deck_scope_notice": "Gemeinsame Stapel-Vorgaben — sichtbar für alle, die „{{title}}“ lernen.",
     "overlay_saved_toast": "Anpassungen im Stapel gespeichert.",
     "move_title": "{{entry}} in anderen Stapel verschieben",

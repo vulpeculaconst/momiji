@@ -19,6 +19,12 @@
     gap: var(--space-2) var(--space-3);
   }
 
+  .entry-overlay-section-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .entry-overlay-section-title {
     margin: 0;
     font-size: var(--text-base);
@@ -26,12 +32,24 @@
     color: var(--color-text);
   }
 
-  .entry-overlay-mode-bar {
-    display: flex;
-    flex-wrap: wrap;
+  .entry-overlay-count-badge {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+    padding-block: 3px;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface-recessed);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+
+    &[data-active="true"] {
+      background-color: var(--color-accent-subtle);
+      color: var(--color-accent);
+      font-weight: 600;
+    }
   }
 
   .entry-overlay-quick-actions {
@@ -43,7 +61,8 @@
 
   .entry-overlay-quick-btn {
     min-block-size: 2.75rem;
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
 
     &[aria-pressed="true"] {
       background-color: var(--color-accent-subtle);
@@ -52,21 +71,12 @@
     }
   }
 
-  .entry-overlay-future-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-3);
-    padding-block-start: var(--space-1);
-  }
-
-  .overlay-nanori-details {
+  .entry-overlay-disclosure {
     display: grid;
     gap: var(--space-2);
   }
 
-  .overlay-nanori-summary {
+  .entry-overlay-disclosure-summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -91,37 +101,27 @@
     }
   }
 
-  .overlay-nanori-summary-label {
+  .entry-overlay-disclosure-label {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
   }
 
-  .overlay-nanori-chevron {
+  .entry-overlay-disclosure-chevron {
     flex: none;
     color: var(--color-text-secondary);
     transform: rotate(-90deg);
     transition: transform var(--duration-fast) var(--ease-out);
   }
 
-  .overlay-nanori-details[open] .overlay-nanori-chevron {
+  .entry-overlay-disclosure[open]
+    > .entry-overlay-disclosure-summary
+    .entry-overlay-disclosure-chevron {
     transform: rotate(0deg);
   }
 
-  .overlay-nanori-count {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--color-text-muted);
-
-    &[data-active="true"] {
-      color: var(--color-accent);
-      font-weight: 600;
-    }
-  }
-
-  .overlay-nanori-panel {
+  .entry-overlay-disclosure-panel,
+  .entry-overlay-disclosure-body {
     display: grid;
     gap: var(--space-3);
   }
@@ -214,21 +214,15 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-block-size: 2.25rem;
-    padding-block: 0.125rem;
-    padding-inline: var(--space-3) var(--space-1);
+    min-block-size: 2.75rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-3) var(--space-2);
     border-radius: var(--radius-squircle-sm);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface);
-    color: var(--color-text);
+    border: 1.5px solid var(--color-accent-fill);
+    background-color: var(--color-accent-subtle);
+    color: var(--color-accent);
     font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .entry-overlay-custom-type {
-    font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--color-text-muted);
   }
 
   .entry-overlay-custom-remove {
@@ -236,8 +230,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
     padding: 0;
     border: 0;
     border-radius: var(--radius-squircle-sm);
@@ -248,7 +242,7 @@
     &::after {
       content: "";
       position: absolute;
-      inset: -0.625rem;
+      inset: -0.5rem;
     }
 
     &:disabled {
@@ -396,8 +390,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .entry-overlay-toggle-pill,
-    .overlay-nanori-summary,
-    .overlay-nanori-chevron {
+    .entry-overlay-disclosure-summary,
+    .entry-overlay-disclosure-chevron {
       transition: none;
     }
 
@@ -428,6 +422,10 @@
     .entry-overlay-toggle-pill:disabled {
       border-color: GrayText;
       color: GrayText;
+    }
+
+    .entry-overlay-count-badge {
+      border: 1px solid CanvasText;
     }
   }
 }

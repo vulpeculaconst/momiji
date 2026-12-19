@@ -34,11 +34,14 @@ import {
   readingNaturalKey,
   resetPersonalOverlayValue,
   serializeOverlayFilters,
+  setFrozenReadingGroupSelected,
   setReadingGroupSelected,
   switchMeaningSelectionMode,
   switchReadingSelectionMode,
   toggleCanonicalMeaningRule,
   toggleCanonicalReadingRule,
+  toggleFrozenCanonicalMeaning,
+  toggleFrozenCanonicalReading,
   toggleHiddenReading,
   toOverlayListParams,
   validateOverlayToken,
@@ -251,7 +254,7 @@ describe("@momiji/core/overlays", () => {
     expect(parseDotReading(".べます")).toEqual({ ok: false, reason: "invalid" });
     expect(parseDotReading("た.")).toEqual({ ok: false, reason: "invalid" });
     expect(parseDotReading("a".repeat(65))).toEqual({ ok: false, reason: "too_long" });
-    expect(formatReadingWithOkuriganaPreview("た", "べます")).toBe("た（べます）");
+    expect(formatReadingWithOkuriganaPreview("た", "べます")).toBe("た.べます");
     expect(formatReadingWithOkuriganaPreview("ショク", "")).toBe("ショク");
   });
 
@@ -437,18 +440,31 @@ describe("@momiji/core/overlays", () => {
 
     // Switching to selected_only and back preserves an opted-in nanori reading.
     const withNanori = applyReadingQuickPreset(toggled, "all", sampleReadings);
-    expect(withNanori).toEqual({
-      ...empty,
-      readingSelectionMode: "all_except_hidden",
-      readingRules: [{ type: "nanori", reading: "ぐい", okurigana: "" }],
-    });
-    const allSelectedOnly = switchReadingSelectionMode(withNanori, "selected_only", sampleReadings);
-    expect(allSelectedOnly.readingRules).toHaveLength(5);
+    expect(withNanori.readingSelectionMode).toBe("selected_only");
+    expect(withNanori.readingRules).toHaveLength(5);
     expect(
-      switchReadingSelectionMode(allSelectedOnly, "all_except_hidden", sampleReadings).readingRules,
+      switchReadingSelectionMode(withNanori, "all_except_hidden", sampleReadings).readingRules,
     ).toEqual([{ type: "nanori", reading: "ぐい", okurigana: "" }]);
 
     expect(applyReadingQuickPreset(withNanori, "on_kun", sampleReadings)).toEqual(empty);
+    expect(applyReadingQuickPreset(withNanori, "none", sampleReadings)).toEqual({
+      ...empty,
+      readingSelectionMode: "selected_only",
+      readingRules: [],
+    });
+
+    // Frozen toggle helpers store selected_only when customized and normalize back to all_except_hidden at default.
+    const frozenOff = toggleFrozenCanonicalReading(empty, secondaryOn, sampleReadings);
+    expect(frozenOff.readingSelectionMode).toBe("selected_only");
+    expect(frozenOff.readingRules).toHaveLength(3);
+    expect(toggleFrozenCanonicalReading(frozenOff, secondaryOn, sampleReadings)).toEqual(empty);
+
+    const frozenNanori = setFrozenReadingGroupSelected(empty, "nanori", true, sampleReadings);
+    expect(frozenNanori.readingSelectionMode).toBe("selected_only");
+    expect(frozenNanori.readingRules).toHaveLength(5);
+    expect(setFrozenReadingGroupSelected(frozenNanori, "nanori", false, sampleReadings)).toEqual(
+      empty,
+    );
 
     // Group selection toggles handle on/kun (invert) and nanori (opt-in) cleanly.
     const hiddenOn = setReadingGroupSelected(empty, "on", false, sampleReadings);
@@ -535,6 +551,21 @@ describe("@momiji/core/overlays", () => {
 
     const toggled = toggleCanonicalMeaningRule(switched, mealMeaning, "en");
     expect(toggled.meaningRules).toEqual([]);
+
+    const frozenMeaning = toggleFrozenCanonicalMeaning(empty, mealMeaning, sampleMeanings, "en");
+    expect(frozenMeaning.meaningSelectionMode).toBe("selected_only");
+    expect(frozenMeaning.meaningRules).toEqual([
+      { locale: "en", meaningNorm: "eat" },
+      { locale: "en", meaningNorm: "food" },
+    ]);
+    expect(toggleFrozenCanonicalMeaning(frozenMeaning, mealMeaning, sampleMeanings, "en")).toEqual(
+      empty,
+    );
+    expect(applyMeaningQuickPreset(empty, "none", sampleMeanings, "en")).toEqual({
+      ...empty,
+      meaningSelectionMode: "selected_only",
+      meaningRules: [],
+    });
 
     const dirty = {
       ...primaryMeanings,

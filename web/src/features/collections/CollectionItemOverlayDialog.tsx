@@ -12,7 +12,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { ApiErrorBanner, Button, Icon, ModalDialog, Surface, useToast } from "../../ui";
+import { ApiErrorBanner, Button, Icon, ModalDialog, useToast } from "../../ui";
+import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
 
 export function CollectionItemOverlayDialog({
@@ -89,9 +90,7 @@ export function CollectionItemOverlayDialog({
     return createEmptyOverlayValue();
   }, [effectiveQuery.data?.deckOverlay]);
 
-  const entryDisplay = item?.entry.character
-    ? `${item.entry.character} (${item.entry.displayName})`
-    : (item?.entry.displayName ?? "");
+  const dialogTitle = item?.entry.displayName ?? "";
 
   return (
     <ModalDialog
@@ -100,7 +99,7 @@ export function CollectionItemOverlayDialog({
       busy={saveOverlayMutation.isPending}
       size="lg"
       mobilePresentation="sheet"
-      title={t("collections:items.customize_title", { entry: entryDisplay })}
+      title={dialogTitle}
     >
       <form
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
@@ -110,16 +109,23 @@ export function CollectionItemOverlayDialog({
       >
         <ModalDialog.Body>
           {item && (
-            <Surface
-              variant="well"
-              tone="recessed"
-              padding="sm"
-              radius="squircle-sm"
-              className="collection-overlay-scope-strip"
-            >
+            <div className="collection-overlay-identity">
+              {item.entry.kind === "kanji" && item.entry.character ? (
+                <span className="collection-overlay-glyph" lang="ja" aria-hidden="true">
+                  {item.entry.character}
+                </span>
+              ) : item.entry.kind === "radical" ? (
+                <span className="collection-overlay-glyph" aria-hidden="true">
+                  <RadicalEmblem
+                    character={item.entry.character}
+                    slug={item.entry.slug ?? item.entry.id}
+                    charClassName="collection-overlay-radical-char"
+                    slugClassName="radical-slug-emblem"
+                  />
+                </span>
+              ) : null}
               <div className="collection-overlay-scope-copy">
-                <Icon name="book-wahon" className="icon-sm collection-overlay-scope-icon" />
-                <span>{t("collections:items.deck_scope_notice", { title: collectionTitle })}</span>
+                <span>{t("collections:items.deck_scope_compact", { title: collectionTitle })}</span>
               </div>
               <a
                 className="btn btn-ghost collection-overlay-lexicon-link"
@@ -131,7 +137,7 @@ export function CollectionItemOverlayDialog({
                 <Icon name="external-link" className="icon-sm" />
                 <span className="visually-hidden"> {t("common:opens_in_new_tab")}</span>
               </a>
-            </Surface>
+            </div>
           )}
           {effectiveQuery.isPending ? (
             <p className="loading-indicator" role="status">
@@ -161,6 +167,19 @@ export function CollectionItemOverlayDialog({
         </ModalDialog.Body>
 
         <ModalDialog.Footer>
+          <Button
+            variant="ghost"
+            className="entry-overlay-reset-btn"
+            disabled={
+              saveOverlayMutation.isPending ||
+              effectiveQuery.isPending ||
+              effectiveQuery.isError ||
+              !item
+            }
+            onClick={() => editorRef.current?.resetToDefaults()}
+          >
+            {t("overlays:editor.reset_to_defaults")}
+          </Button>
           <Button variant="ghost" disabled={saveOverlayMutation.isPending} onClick={onClose}>
             {t("overlays:editor.cancel")}
           </Button>

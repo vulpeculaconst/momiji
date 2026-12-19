@@ -509,6 +509,7 @@ describe("EntryOverlayControls", () => {
     });
     fireEvent.click(within(modal).getByRole("button", { name: "Add reading" }));
 
+    fireEvent.click(within(modal).getByText("Mnemonics & study note"));
     fireEvent.change(within(modal).getByLabelText("Study note"), {
       target: { value: "Focus on sakura compound" },
     });

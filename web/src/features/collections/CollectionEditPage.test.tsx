@@ -422,14 +422,10 @@ describe("CollectionEditPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
     const overlayModal = await screen.findByRole("dialog", {
-      name: "Customize 桜 (cherry blossom) in deck",
+      name: "cherry blossom",
     });
     expect(overlayModal).toHaveAttribute("data-mobile-presentation", "sheet");
-    expect(
-      within(overlayModal).getByText(
-        'Shared deck defaults — visible to everyone studying "Chapter 4".',
-      ),
-    ).toBeInTheDocument();
+    expect(within(overlayModal).getByText('Shared defaults in "Chapter 4"')).toBeInTheDocument();
     const lexiconLink = within(overlayModal).getByRole("link", { name: /Open in Lexicon/ });
     expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
     expect(lexiconLink).toHaveAttribute("target", "_blank");
@@ -437,8 +433,12 @@ describe("CollectionEditPage", () => {
     const overlayFooter = overlayModal.querySelector(".modal-dialog-footer") as HTMLElement;
     expect(overlayFooter).toBeInTheDocument();
     expect(overlayFooter.closest("form")).toBeInTheDocument();
+    expect(
+      within(overlayFooter).getByRole("button", { name: "Reset to defaults" }),
+    ).toBeInTheDocument();
     expect(within(overlayFooter).getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(within(overlayFooter).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    fireEvent.click(await within(overlayModal).findByText("Mnemonics & study note"));
     fireEvent.change(await within(overlayModal).findByLabelText("Study note"), {
       target: { value: "Deck tree note" },
     });
@@ -1181,19 +1181,13 @@ describe("CollectionEditPage accessibility & security", () => {
     const quickEditAction = await within(toastRegion).findByRole("button", { name: "Edit card" });
     fireEvent.click(quickEditAction);
 
-    const hiDialog = await screen.findByRole("dialog", { name: "Customize 火 (fire) in deck" });
+    const hiDialog = await screen.findByRole("dialog", { name: "fire" });
     expect(hiDialog).toHaveAttribute("data-mobile-presentation", "sheet");
-    expect(
-      within(hiDialog).getByText(
-        'Shared deck defaults — visible to everyone studying "Toast Deck".',
-      ),
-    ).toBeInTheDocument();
+    expect(within(hiDialog).getByText('Shared defaults in "Toast Deck"')).toBeInTheDocument();
     expect(await axe(hiDialog)).toHaveNoViolations();
     fireEvent.click(within(hiDialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", { name: "Customize 火 (fire) in deck" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "fire" })).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "More actions 桜" }));

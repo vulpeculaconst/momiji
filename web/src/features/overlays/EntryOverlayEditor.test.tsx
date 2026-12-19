@@ -58,13 +58,13 @@ describe("EntryOverlayEditor", () => {
     vi.restoreAllMocks();
   });
 
-  it("toggles canonical readings, switches selection modes cleanly, adds dot-notation custom reading, and saves", async () => {
+  it("toggles canonical readings as frozen selected_only, adds dot-notation custom reading and custom meaning, expands mnemonics, and saves", async () => {
     const { onSave } = await renderEditor();
 
     // Only ONE .btn-primary in the editor footer.
     expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
 
-    // Without nanori readings, only the single "All" preset button is rendered.
+    // Without nanori readings, the "All" preset button is active and "4 taught" is shown.
     const readingsRegion = screen.getByRole("region", { name: "Readings" });
     expect(within(readingsRegion).queryByRole("button", { name: "Primary only" })).toBeNull();
     expect(within(readingsRegion).queryByRole("button", { name: "On & Kun" })).toBeNull();
@@ -72,6 +72,9 @@ describe("EntryOverlayEditor", () => {
       "aria-pressed",
       "true",
     );
+    expect(within(readingsRegion).getByText("4 taught")).toBeInTheDocument();
+    // No "Future dictionary updates" selection-mode radios.
+    expect(within(readingsRegion).queryByRole("radio", { name: "Selected only" })).toBeNull();
 
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "ジキ" }));
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "く.う" }));
@@ -79,43 +82,34 @@ describe("EntryOverlayEditor", () => {
       "aria-pressed",
       "false",
     );
+    expect(within(readingsRegion).getByText("2 taught")).toBeInTheDocument();
 
-    // Switching to "Selected only" and back to "All except hidden" preserves the effective hidden set (ジキ, く.う).
-    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "Selected only" }));
-    expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(within(readingsRegion).getByRole("button", { name: "ジキ" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "All except hidden" }));
-    expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(within(readingsRegion).getByRole("button", { name: "ジキ" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-
-    // Open "+ Add custom reading", type た.べます, verify live preview た（べます）, and commit.
+    // Open "+ Add custom reading", type た.べます, verify dot-notation live preview た.べます, and commit without redundant Kun tag.
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
     const dotInput = within(readingsRegion).getByLabelText("Dot-notation reading");
     fireEvent.change(dotInput, { target: { value: "た.べます" } });
-    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
-    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("3 taught")).toBeInTheDocument();
 
-    // Narrow canonical meanings & add custom synonym.
-    const meaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+    // Narrow canonical meanings & add custom meaning via symmetrical inline composer.
+    const meaningsRegion = screen.getByRole("region", { name: "Meanings" });
+    expect(within(meaningsRegion).queryByRole("radio", { name: "Selected only" })).toBeNull();
     fireEvent.click(within(meaningsRegion).getByRole("button", { name: "meal" }));
-    const meaningInput = within(meaningsRegion).getByLabelText("Custom meanings & synonyms");
+    fireEvent.click(within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const meaningInput = within(meaningsRegion).getByLabelText("Custom meanings");
     fireEvent.change(meaningInput, { target: { value: "dine" } });
     fireEvent.click(within(meaningsRegion).getByRole("button", { name: "Add" }));
+    expect(within(meaningsRegion).getByText("dine")).toBeInTheDocument();
 
-    // Fill mnemonics & study note.
+    // Mnemonics & study note starts collapsed when empty; expand and fill.
+    const mnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & study note" });
+    const mnemonicsDetails = mnemonicsRegion.querySelector("details") as HTMLDetailsElement;
+    expect(mnemonicsDetails.open).toBe(false);
+    fireEvent.click(within(mnemonicsRegion).getByText("Mnemonics & study note"));
+    expect(mnemonicsDetails.open).toBe(true);
+
     fireEvent.change(screen.getByLabelText("Meaning mnemonic"), {
       target: { value: "Good food under a roof" },
     });
@@ -129,16 +123,19 @@ describe("EntryOverlayEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave).toHaveBeenCalledWith({
-      readingSelectionMode: "all_except_hidden",
+      readingSelectionMode: "selected_only",
       readingRules: [
-        { type: "on", reading: "ジキ", okurigana: "" },
-        { type: "kun", reading: "く", okurigana: "う" },
+        { type: "on", reading: "ショク", okurigana: "" },
+        { type: "kun", reading: "た", okurigana: "べる" },
       ],
       customReadings: [
         { type: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
       ],
-      meaningSelectionMode: "all_except_hidden",
-      meaningRules: [{ locale: "en", meaningNorm: "meal" }],
+      meaningSelectionMode: "selected_only",
+      meaningRules: [
+        { locale: "en", meaningNorm: "eat" },
+        { locale: "en", meaningNorm: "food" },
+      ],
       synonyms: ["dine"],
       meaningMnemonic: "Good food under a roof",
       readingMnemonic: "Shoku like shock",
@@ -157,7 +154,7 @@ describe("EntryOverlayEditor", () => {
     ) as HTMLInputElement;
     fireEvent.change(kunInput, { target: { value: "ta.bemasu", selectionStart: 9 } });
     expect(kunInput.value).toBe("た.べます");
-    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
     expect((await axe(container)).violations).toHaveLength(0);
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
     expect(
@@ -235,7 +232,7 @@ describe("EntryOverlayEditor", () => {
     const reopenedInput = within(readingsRegion).getByLabelText("Dot-notation reading");
     fireEvent.change(reopenedInput, { target: { value: "た.べます" } });
     fireEvent.keyDown(reopenedInput, { key: "Enter" });
-    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
 
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
     const dupInput = within(readingsRegion).getByLabelText("Dot-notation reading");
@@ -247,17 +244,17 @@ describe("EntryOverlayEditor", () => {
 
     fireEvent.click(within(readingsRegion).getByRole("button", { name: "Cancel" }));
     fireEvent.click(
-      within(readingsRegion).getByRole("button", { name: "Remove custom reading た（べます）" }),
+      within(readingsRegion).getByRole("button", { name: "Remove custom reading た.べます" }),
     );
-    expect(within(readingsRegion).queryByText("た（べます）")).not.toBeInTheDocument();
+    expect(within(readingsRegion).queryByText("た.べます")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ customReadings: [] }));
   });
 
-  it("supports meanings quick presets, mode toggle, and locked meanings read-only view", async () => {
+  it("supports meanings quick presets and locked meanings read-only view", async () => {
     const { i18n, onSave, rerender } = await renderEditor();
-    const meaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+    const meaningsRegion = screen.getByRole("region", { name: "Meanings" });
 
     fireEvent.click(within(meaningsRegion).getByRole("button", { name: "Primary only" }));
     expect(within(meaningsRegion).getByRole("button", { name: "eat" })).toHaveAttribute(
@@ -269,17 +266,14 @@ describe("EntryOverlayEditor", () => {
       "false",
     );
 
-    fireEvent.click(within(meaningsRegion).getByRole("radio", { name: "All except hidden" }));
-    expect(within(meaningsRegion).getByRole("button", { name: "meal" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        meaningSelectionMode: "all_except_hidden",
-        meaningRules: [{ locale: "en", meaningNorm: "meal" }],
+        meaningSelectionMode: "selected_only",
+        meaningRules: [
+          { locale: "en", meaningNorm: "eat" },
+          { locale: "en", meaningNorm: "food" },
+        ],
       }),
     );
 
@@ -303,14 +297,14 @@ describe("EntryOverlayEditor", () => {
       </I18nextProvider>,
     );
 
-    const lockedMeaningsRegion = screen.getByRole("region", { name: "Meanings & Synonyms" });
+    const lockedMeaningsRegion = screen.getByRole("region", { name: "Meanings" });
     expect(within(lockedMeaningsRegion).getByText("Locked by Core 2k")).toBeInTheDocument();
     expect(within(lockedMeaningsRegion).getByText("nourish")).toBeInTheDocument();
     expect(
-      within(lockedMeaningsRegion).queryByLabelText("Custom meanings & synonyms"),
+      within(lockedMeaningsRegion).queryByRole("button", { name: "Add custom meaning" }),
     ).not.toBeInTheDocument();
 
-    const lockedMnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & Study Note" });
+    const lockedMnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & study note" });
     expect(within(lockedMnemonicsRegion).getByText("Locked by Core 2k")).toBeInTheDocument();
     expect(within(lockedMnemonicsRegion).getByText("No overrides set.")).toBeInTheDocument();
   });
@@ -334,7 +328,7 @@ describe("EntryOverlayEditor", () => {
 
     const readingsRegion = screen.getByRole("region", { name: "Readings" });
     expect(within(readingsRegion).getByText("Locked by Genki I — Ch. 4")).toBeInTheDocument();
-    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
     // Read-only locked section must not render editable toggle buttons or add-reading controls.
     expect(
       within(readingsRegion).queryByRole("button", { name: "Add custom reading" }),
@@ -439,7 +433,7 @@ describe("EntryOverlayEditor", () => {
     });
     const readingsRegion = screen.getByRole("region", { name: "Readings" });
     const details = readingsRegion.querySelector(
-      "details.overlay-nanori-details",
+      "details.entry-overlay-disclosure",
     ) as HTMLDetailsElement | null;
     expect(details).not.toBeNull();
     expect(details?.open).toBe(false);
@@ -448,9 +442,6 @@ describe("EntryOverlayEditor", () => {
       "aria-pressed",
       "true",
     );
-    expect(
-      within(readingsRegion).getByRole("button", { name: "All (incl. nanori)" }),
-    ).toHaveAttribute("aria-pressed", "false");
     expect(await axe(container)).toHaveNoViolations();
 
     // Expand nanori, use Select all / Clear, and confirm presets update.
@@ -461,40 +452,9 @@ describe("EntryOverlayEditor", () => {
     ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Select all" }));
+    const nanoriPanel = details as HTMLElement;
+    fireEvent.click(within(nanoriPanel).getByRole("button", { name: "Select all" }));
     expect(within(readingsRegion).getByText("2/2")).toHaveAttribute("data-active", "true");
-    expect(
-      within(readingsRegion).getByRole("button", { name: "All (incl. nanori)" }),
-    ).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Clear" }));
-    expect(within(readingsRegion).getByText("0/2")).not.toHaveAttribute("data-active");
-    expect(within(readingsRegion).getByRole("button", { name: "On & Kun" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-
-    // Passive value identity change (e.g. background refetch) with same resetKey keeps disclosure open.
-    rerender(
-      <I18nextProvider i18n={i18n}>
-        <EntryOverlayEditor
-          mode="collection"
-          entryKind="kanji"
-          canonicalReadings={readingsWithNanori}
-          canonicalMeanings={SAMPLE_MEANINGS}
-          resetKey="nanori-empty"
-          value={createEmptyOverlayValue()}
-          onSave={onSave}
-        />
-      </I18nextProvider>,
-    );
-    expect(
-      (container.querySelector("details.overlay-nanori-details") as HTMLDetailsElement).open,
-    ).toBe(true);
-
-    // In selected_only mode, Select all / Clear inside Nanori updates pill aria-pressed states and save payload.
-    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "Selected only" }));
-    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Select all" }));
     expect(within(readingsRegion).getByRole("button", { name: "さき" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -514,25 +474,11 @@ describe("EntryOverlayEditor", () => {
       }),
     );
 
-    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Clear" }));
-    expect(within(readingsRegion).getByRole("button", { name: "さき" })).toHaveAttribute(
+    fireEvent.click(within(nanoriPanel).getByRole("button", { name: "Clear" }));
+    expect(within(readingsRegion).getByText("0/2")).not.toHaveAttribute("data-active");
+    expect(within(readingsRegion).getByRole("button", { name: "On & Kun" })).toHaveAttribute(
       "aria-pressed",
-      "false",
-    );
-    expect(within(readingsRegion).getByRole("button", { name: "たべ" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        readingSelectionMode: "selected_only",
-        readingRules: SAMPLE_READINGS.map(({ type, reading, okurigana }) => ({
-          type,
-          reading,
-          okurigana,
-        })),
-      }),
+      "true",
     );
 
     // Changing resetKey to a value with an opted-in nanori auto-opens the disclosure.
@@ -552,9 +498,9 @@ describe("EntryOverlayEditor", () => {
         />
       </I18nextProvider>,
     );
-    const updatedDetails = container.querySelector(
-      "details.overlay-nanori-details",
-    ) as HTMLDetailsElement;
+    const updatedDetails = screen
+      .getByRole("region", { name: "Readings" })
+      .querySelector("details.entry-overlay-disclosure") as HTMLDetailsElement;
     expect(updatedDetails.open).toBe(true);
     expect(screen.getByText("1/2")).toHaveAttribute("data-active", "true");
   });

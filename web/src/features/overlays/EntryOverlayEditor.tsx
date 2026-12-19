@@ -2,6 +2,7 @@ import "./EntryOverlayEditor.css";
 import type { KanjiMeaning, KanjiReading, OverlayEntryKind } from "@momiji/core/api";
 import {
   cloneOverlayValue,
+  createEmptyOverlayValue,
   type EntryOverlayDeckReference,
   type EntryOverlayEditorMode,
   type EntryOverlayLockedCategory,
@@ -26,6 +27,7 @@ import { OverlayReadingsSection } from "./OverlayReadingsSection";
 export interface EntryOverlayEditorHandle {
   submit: () => void;
   resetPersonal: () => void;
+  resetToDefaults: () => void;
 }
 
 export interface EntryOverlayEditorProps {
@@ -52,7 +54,7 @@ const EMPTY_MEANINGS: readonly KanjiMeaning[] = [];
 /**
  * Pure data-prop overlay editor shared by collection entry authoring (`mode="collection"`)
  * and personal learner overlays (`mode="personal"`), orchestrating readings, meanings, and
- * mnemonics sections with creator-locked read-only presentation.
+ * collapsed-by-default mnemonics sections with creator-locked read-only presentation.
  */
 export function EntryOverlayEditor({
   ref,
@@ -101,9 +103,7 @@ export function EntryOverlayEditor({
     }
     setDraft(cloneOverlayValue(value));
     setComposerResetCount((count) => count + 1);
-    if (resetKeyChanged) {
-      setDisclosureResetCount((count) => count + 1);
-    }
+    setDisclosureResetCount((count) => count + 1);
   }, [resetKey, value]);
 
   const lockedSet = useMemo(
@@ -127,13 +127,27 @@ export function EntryOverlayEditor({
     setDraft((prev) => resetPersonalOverlayValue(prev, lockedSet));
   };
 
+  const handleResetToDefaults = () => {
+    if (isSaving || mode !== "collection") {
+      return;
+    }
+    setComposerResetCount((count) => count + 1);
+    setDisclosureResetCount((count) => count + 1);
+    isDirtyRef.current = true;
+    setDraft(createEmptyOverlayValue());
+  };
+
   const submitDraft = () => {
     if (!isSaving) {
       void onSave(draft);
     }
   };
 
-  useImperativeHandle(ref, () => ({ submit: submitDraft, resetPersonal: handleResetPersonal }));
+  useImperativeHandle(ref, () => ({
+    submit: submitDraft,
+    resetPersonal: handleResetPersonal,
+    resetToDefaults: handleResetToDefaults,
+  }));
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -178,6 +192,7 @@ export function EntryOverlayEditor({
         effectiveMeanings={deckReference?.effectiveMeanings}
         wellTone={wellTone}
         isSaving={isSaving}
+        resetCount={composerResetCount}
         onUpdateDraft={(updater) => updateUnlocked(meaningsLocked, updater)}
       />
 
@@ -193,6 +208,7 @@ export function EntryOverlayEditor({
         deckReference={deckReference}
         wellTone={wellTone}
         isSaving={isSaving}
+        disclosureResetCount={disclosureResetCount}
         onChangeField={(field, nextValue) =>
           updateUnlocked(mnemonicsLocked, (prev) => ({ ...prev, [field]: nextValue }))
         }
@@ -223,6 +239,10 @@ export function EntryOverlayEditor({
             {deckReference
               ? t("overlays:editor.reset_to_deck")
               : t("overlays:editor.reset_to_base")}
+          </Button>
+        ) : mode === "collection" ? (
+          <Button variant="ghost" disabled={isSaving} onClick={handleResetToDefaults}>
+            {t("overlays:editor.reset_to_defaults")}
           </Button>
         ) : (
           <span />

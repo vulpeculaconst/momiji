@@ -7,12 +7,12 @@ import type {
   OverlayEntryKind,
 } from "@momiji/core/api";
 import { isSupportedLocale } from "@momiji/core/i18n";
+import { formatReadingDisplay } from "@momiji/core/lexicon";
 import {
   type EntryOverlayDeckReference,
   type EntryOverlayLockedCategory,
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
-  formatReadingWithOkuriganaPreview,
   OVERLAY_LIMITS,
   overlayDtoToEditorValue,
   validateOverlayToken,
@@ -679,7 +679,7 @@ export function PersonalStudyNotesSection({
                     className="chip"
                     lang="ja"
                   >
-                    {formatReadingWithOkuriganaPreview(cr.reading, cr.okurigana)}
+                    {formatReadingDisplay({ reading: cr.reading, okurigana: cr.okurigana })}
                   </span>
                 ))}
               </dd>
