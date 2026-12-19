@@ -1,16 +1,34 @@
 import "./LexiconMonograph.css";
 import "./StrokeOrderDiagram.css";
 import { parseSvgPathStartPoint } from "@momiji/core/lexicon";
-import { useId, useMemo } from "react";
+import { type ReactNode, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-interface StrokeOrderDiagramProps {
-  character: string;
-  strokePaths: readonly string[];
+/** Optional highlight-only linkage when paired with an active writing practice panel. */
+export interface StrokeOrderPracticeStep {
+  readonly currentStrokeIndex: number;
+  readonly completedCount: number;
 }
 
-export function StrokeOrderDiagram({ character, strokePaths }: StrokeOrderDiagramProps) {
+export interface StrokeOrderDiagramProps {
+  character: string;
+  strokePaths: readonly string[];
+  /** Optional control rendered in the section header (e.g., the `Write` / `Close` toggle). */
+  headerAction?: ReactNode;
+  /** Optional expandable practice panel placed beside the grid on desktop and above it on mobile. */
+  panel?: ReactNode;
+  /** When provided, highlights the active and completed step cells calmly without interactivity. */
+  practiceStep?: StrokeOrderPracticeStep;
+}
+
+export function StrokeOrderDiagram({
+  character,
+  strokePaths,
+  headerAction,
+  panel,
+  practiceStep,
+}: StrokeOrderDiagramProps) {
   const { t } = useTranslation("lexicon");
   const headingId = useId();
 
@@ -43,25 +61,25 @@ export function StrokeOrderDiagram({ character, strokePaths }: StrokeOrderDiagra
 
   const total = strokes.length;
 
-  return (
-    <section className="monograph-section" aria-labelledby={headingId}>
-      <div className="stroke-order-head">
-        <h2 id={headingId}>{t("kanji_detail.stroke_order_heading")}</h2>
-        <Link
-          to="/attributions"
-          className="stroke-credit-link"
-          aria-label={t("kanji_detail.stroke_order_source_aria")}
-        >
-          {t("kanji_detail.stroke_order_source_label")}
-        </Link>
-      </div>
+  const grid = (
+    <ol
+      className="stroke-order-grid"
+      aria-label={t("kanji_detail.stroke_order_list_aria", { character })}
+    >
+      {strokes.map((stroke) => {
+        const stepIndex = stroke.stepNumber - 1;
+        const isActive =
+          practiceStep !== undefined && stepIndex === practiceStep.currentStrokeIndex;
+        const isDone = practiceStep !== undefined && stepIndex < practiceStep.completedCount;
+        const practiceState = isActive ? "active" : isDone ? "done" : undefined;
 
-      <ol
-        className="stroke-order-grid"
-        aria-label={t("kanji_detail.stroke_order_list_aria", { character })}
-      >
-        {strokes.map((stroke) => (
-          <li key={stroke.key} className="stroke-step-cell">
+        return (
+          <li
+            key={stroke.key}
+            className="stroke-step-cell"
+            aria-current={isActive ? "step" : undefined}
+            data-practice-state={practiceState}
+          >
             <span className="visually-hidden">
               {t("kanji_detail.stroke_order_step_aria", {
                 step: stroke.stepNumber,
@@ -76,7 +94,7 @@ export function StrokeOrderDiagram({ character, strokePaths }: StrokeOrderDiagra
             >
               <line className="stroke-guide-line" x1="54.5" y1="4" x2="54.5" y2="105" />
               <line className="stroke-guide-line" x1="4" y1="54.5" x2="105" y2="54.5" />
-              {strokes.slice(0, stroke.stepNumber - 1).map((prior) => (
+              {strokes.slice(0, stepIndex).map((prior) => (
                 <path key={prior.key} className="stroke-path-prior" d={prior.d} />
               ))}
               <path className="stroke-path-current" d={stroke.d} />
@@ -90,8 +108,35 @@ export function StrokeOrderDiagram({ character, strokePaths }: StrokeOrderDiagra
               )}
             </svg>
           </li>
-        ))}
-      </ol>
+        );
+      })}
+    </ol>
+  );
+
+  return (
+    <section className="monograph-section" aria-labelledby={headingId}>
+      <div className="stroke-order-head">
+        <h2 id={headingId}>{t("kanji_detail.stroke_order_heading")}</h2>
+        <div className="stroke-order-head-actions">
+          {headerAction}
+          <Link
+            to="/attributions"
+            className="stroke-credit-link"
+            aria-label={t("kanji_detail.stroke_order_source_aria")}
+          >
+            {t("kanji_detail.stroke_order_source_label")}
+          </Link>
+        </div>
+      </div>
+
+      {panel ? (
+        <div className="stroke-order-practice-split">
+          {panel}
+          <div className="stroke-order-grid-scroll">{grid}</div>
+        </div>
+      ) : (
+        grid
+      )}
     </section>
   );
 }

@@ -1,0 +1,109 @@
+@layer components {
+  .kanji-write-well {
+    inline-size: 100%;
+  }
+
+  .kanji-write-studio {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-squircle);
+    box-shadow: inset 0 1px 3px light-dark(rgb(26 25 24 / 0.08), rgb(8 8 7 / 0.35));
+  }
+
+  .kanji-write-canvas-wrap {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: 22rem;
+    margin-inline: auto;
+  }
+
+  .kanji-write-counter {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-end: var(--space-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .kanji-write-complete-badge {
+    position: absolute;
+    inset-block-end: var(--space-2);
+    inset-inline-end: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-full);
+    background-color: var(--color-success-bg);
+    color: var(--color-success);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  .kanji-write-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    inline-size: 100%;
+    max-inline-size: 22rem;
+    margin-inline: auto;
+
+    & > button[data-tone="primary"]:not(:disabled) {
+      background-color: var(--color-accent-fill);
+      border-color: var(--detent-primary);
+      color: var(--color-accent-on-fill);
+      box-shadow: 0 2px 0 var(--detent-primary);
+
+      &:hover {
+        background-color: var(--color-accent-hover);
+        border-color: var(--detent-primary);
+        color: var(--color-accent-on-fill);
+      }
+    }
+  }
+
+  .kanji-write-snap-row {
+    min-block-size: 2.75rem;
+    inline-size: 100%;
+    max-inline-size: 22rem;
+    margin-inline: auto;
+    justify-content: flex-start;
+  }
+
+  /* Keep >= 28px horizontal edge clearance on narrow phones without double-padding the canvas. */
+  @media (max-width: 30rem) {
+    .kanji-write-studio {
+      padding: var(--space-3);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .kanji-write-studio {
+      box-shadow: none;
+    }
+
+    .kanji-write-counter {
+      color: CanvasText;
+    }
+
+    .kanji-write-complete-badge {
+      border: 1px solid Highlight;
+      background-color: Canvas;
+      color: Highlight;
+    }
+
+    .kanji-write-strip > button[data-tone="primary"]:not(:disabled) {
+      background-color: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+      box-shadow: none;
+    }
+  }
+}

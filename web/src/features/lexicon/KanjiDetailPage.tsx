@@ -40,8 +40,8 @@ import { DeckContextBanner } from "./DeckStudyContext";
 import { KanjiNotesSection } from "./KanjiNotesSection";
 import { KanjiReadingsSection } from "./KanjiReadingsSection";
 import { KanjiStructureSection } from "./KanjiStructureSection";
+import { KanjiWriteSection } from "./KanjiWriteSection";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
-import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
 
 const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
 
@@ -310,7 +310,11 @@ export function KanjiDetailPage() {
           </div>
         </div>
 
-        <StrokeOrderDiagram character={kanji.character} strokePaths={kanji.strokePaths} />
+        <KanjiWriteSection
+          key={kanji.id}
+          character={kanji.character}
+          strokePaths={kanji.strokePaths}
+        />
 
         <KanjiStructureSection
           kangxiRadical={kanji.kangxiRadical}
