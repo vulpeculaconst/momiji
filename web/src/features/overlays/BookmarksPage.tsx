@@ -42,7 +42,7 @@ const EMPTY_OVERLAY_ITEMS: readonly OverlayListItemDTO[] = [];
 type BookmarksTab = "bookmarks" | "all";
 
 export function BookmarksPage() {
-  const { t, i18n } = useTranslation(["overlays", "common"]);
+  const { t, i18n } = useTranslation(["bookmarks", "common"]);
   const locale: LocaleCode = isSupportedLocale(i18n.resolvedLanguage)
     ? i18n.resolvedLanguage
     : "en";

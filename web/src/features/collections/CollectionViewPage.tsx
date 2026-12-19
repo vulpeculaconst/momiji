@@ -47,7 +47,7 @@ import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
-  const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
+  const { t } = useTranslation(["collections", "lexicon", "common"]);
   const locale = useLocale();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
@@ -103,8 +103,8 @@ export function CollectionViewPage() {
   const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | OverlayEntryKind>[]>(
     () => [
       { value: "", label: t("collections:quick_add.scope_all") },
-      { value: "kanji", label: t("overlays:bookmarks_page.kind_kanji") },
-      { value: "radical", label: t("overlays:bookmarks_page.kind_radical") },
+      { value: "kanji", label: t("collections:quick_add.scope_kanji") },
+      { value: "radical", label: t("collections:quick_add.scope_radical") },
     ],
     [t],
   );

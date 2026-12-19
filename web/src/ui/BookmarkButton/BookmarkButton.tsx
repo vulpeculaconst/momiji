@@ -35,7 +35,7 @@ export function BookmarkButton({
   busy = false,
   className,
 }: BookmarkButtonProps) {
-  const { t } = useTranslation("overlays");
+  const { t } = useTranslation("bookmarks");
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const iconWrapRef = useRef<HTMLSpanElement | null>(null);
   const prevBookmarkedRef = useRef(bookmarked);

@@ -41,6 +41,7 @@ describe("i18n catalog parity", () => {
   it("enforces 100% key, plural, placeholder, and rich-tag parity across locales", () => {
     expect(namespaces.slice().sort()).toEqual([
       "auth",
+      "bookmarks",
       "collections",
       "common",
       "lexicon",
@@ -136,6 +137,8 @@ describe("i18n catalog parity", () => {
       "Die minimale Strichzahl darf die maximale Strichzahl nicht überschreiten.",
     );
 
+    expect(i18nEn.t("bookmarks:bookmarks_page.total", { count: 1 })).toBe("1 entry");
+    expect(i18nDe.t("bookmarks:bookmarks_page.total", { count: 3 })).toBe("3 Einträge");
     expect(i18nEn.t("overlays:readings.show_hidden", { count: 2 })).toBe("Show 2 hidden");
     expect(i18nDe.t("overlays:readings.show_hidden", { count: 2 })).toBe(
       "2 ausgeblendete anzeigen",

@@ -18,7 +18,7 @@ export function BookmarkShubunBadge({
   decorative = false,
   className,
 }: BookmarkShubunBadgeProps) {
-  const { t } = useTranslation("overlays");
+  const { t } = useTranslation("bookmarks");
   const resolvedLabel = label ?? t("bookmark.active", "Bookmarked");
 
   return (

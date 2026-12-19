@@ -61,13 +61,15 @@ export function EntryOverlayHeaderActions({
   entryLabel: string;
   overlay: OverlayDTO | undefined;
 }) {
-  const { t } = useTranslation(["overlays", "collections"]);
+  const { t } = useTranslation(["bookmarks", "collections"]);
   const toast = useToast();
   const toggleBookmark = useToggleBookmarkMutation({
     onSuccess: (_updated, vars) => {
       toast.show(
         t(
-          vars.nextBookmarked ? "overlays:bookmark.saved_toast" : "overlays:bookmark.removed_toast",
+          vars.nextBookmarked
+            ? "bookmarks:bookmark.saved_toast"
+            : "bookmarks:bookmark.removed_toast",
         ),
         "success",
       );
@@ -81,9 +83,12 @@ export function EntryOverlayHeaderActions({
     <div className="monograph-header-actions">
       <BookmarkButton
         bookmarked={bookmarked}
-        ariaLabel={t(bookmarked ? "overlays:bookmark.aria_remove" : "overlays:bookmark.aria_add", {
-          label: entryLabel,
-        })}
+        ariaLabel={t(
+          bookmarked ? "bookmarks:bookmark.aria_remove" : "bookmarks:bookmark.aria_add",
+          {
+            label: entryLabel,
+          },
+        )}
         busy={toggleBookmark.isPending}
         onToggle={() =>
           toggleBookmark.mutate({

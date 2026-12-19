@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "bookmarks_title": "Bookmarks — Momiji"
+  },
+  "bookmarks_page": {
+    "eyebrow": "Personal Archive",
+    "title": "Bookmarks",
+    "lead": "Saved entries and personal study notes",
+    "tabs_aria": "Archive view",
+    "tab_bookmarks": "Bookmarks",
+    "tab_all": "Bookmarks & notes",
+    "search_label": "Search bookmarks and notes",
+    "search_placeholder": "Search meanings, notes, synonyms, or tags…",
+    "kind_label": "Entry kind",
+    "kind_all": "All",
+    "kind_kanji": "Kanji",
+    "kind_radical": "Radicals",
+    "bookmarked_only": "Bookmarked only",
+    "tag_label": "Tag",
+    "tag_all": "All tags",
+    "sort_label": "Sort by",
+    "sort_updated_desc": "Recently updated",
+    "sort_updated_asc": "Oldest updated",
+    "clear": "Clear",
+    "clear_filters": "Clear filters",
+    "empty_bookmarks_title": "No bookmarks yet",
+    "empty_bookmarks_body": "Bookmark a kanji or radical while browsing the lexicon to collect it here.",
+    "empty_title": "No bookmarks or notes yet",
+    "empty_body": "Bookmark a kanji or radical, add personal notes, or hide readings while browsing the lexicon.",
+    "empty_filtered_title": "No matching entries",
+    "empty_filtered_body": "No bookmarked or annotated entries match your active filters.",
+    "browse_lexicon": "Browse lexicon",
+    "showing": "Showing {{shown}} of {{total}}",
+    "load_more": "Load more",
+    "loading": "Loading bookmarks…",
+    "total_one": "{{count}} entry",
+    "total_other": "{{count}} entries"
+  },
+  "bookmark": {
+    "add": "Bookmark",
+    "active": "Bookmarked",
+    "aria_add": "Bookmark {{label}}",
+    "aria_remove": "Remove bookmark for {{label}}",
+    "saved_toast": "Bookmark saved.",
+    "removed_toast": "Bookmark removed."
+  }
+}
