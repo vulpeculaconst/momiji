@@ -1,0 +1,160 @@
+@layer components {
+  .stroke-canvas {
+    position: relative;
+    inline-size: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-squircle-sm);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    cursor: crosshair;
+
+    &[data-disabled="true"] {
+      cursor: default;
+      border-style: dashed;
+      border-color: var(--color-border);
+      background-color: var(--color-surface);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .stroke-canvas-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .stroke-canvas-grid-line {
+    stroke: light-dark(var(--washi-300), var(--sumi-600));
+    stroke-linecap: round;
+    opacity: 0.72;
+  }
+
+  .stroke-canvas-guide {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .stroke-canvas-guide-faint {
+    stroke: var(--color-text-secondary);
+    opacity: 0.22;
+  }
+
+  .stroke-canvas-guide-next {
+    stroke: var(--color-accent);
+    opacity: 0.34;
+  }
+
+  .stroke-canvas-start-dot {
+    fill: var(--color-accent);
+    stroke: var(--color-surface-elevated);
+  }
+
+  .stroke-canvas-accepted-snapped {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .stroke-canvas-accepted-freehand {
+    fill: var(--color-text);
+  }
+
+  .stroke-canvas-active {
+    fill: var(--color-text);
+  }
+
+  .stroke-canvas-rejected {
+    fill: var(--color-danger);
+    transform-origin: center;
+    animation: stroke-canvas-reject-flash 420ms var(--ease-out) both;
+  }
+
+  @keyframes stroke-canvas-reject-flash {
+    0% {
+      opacity: 0.95;
+      transform: translateX(0);
+    }
+
+    18% {
+      transform: translateX(-2px);
+    }
+
+    36% {
+      transform: translateX(2px);
+    }
+
+    54% {
+      transform: translateX(-1px);
+      opacity: 0.75;
+    }
+
+    100% {
+      transform: translateX(0);
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stroke-canvas-rejected {
+      animation: none;
+      opacity: 0.7;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .stroke-canvas {
+      border-color: CanvasText;
+      background-color: Canvas;
+    }
+
+    .stroke-canvas-grid-line {
+      stroke: GrayText;
+    }
+
+    .stroke-canvas-guide-faint {
+      stroke: GrayText;
+      opacity: 0.6;
+    }
+
+    .stroke-canvas-guide-next {
+      stroke: Highlight;
+      opacity: 0.75;
+    }
+
+    .stroke-canvas-start-dot {
+      forced-color-adjust: none;
+      fill: Highlight;
+      stroke: Canvas;
+    }
+
+    .stroke-canvas-accepted-snapped {
+      stroke: CanvasText;
+    }
+
+    .stroke-canvas-accepted-freehand,
+    .stroke-canvas-active {
+      fill: CanvasText;
+    }
+
+    .stroke-canvas-rejected {
+      fill: Highlight;
+    }
+  }
+}

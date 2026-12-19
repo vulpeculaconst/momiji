@@ -129,6 +129,13 @@ export {
   type SortableListProps,
 } from "./SortableList";
 export {
+  mapClientPointToViewBox,
+  StrokeCanvas,
+  type StrokeCanvasAcceptedStroke,
+  type StrokeCanvasGuidePath,
+  type StrokeCanvasProps,
+} from "./StrokeCanvas";
+export {
   StrokeRangeSlider,
   type StrokeRangeSliderProps,
 } from "./StrokeRangeSlider/StrokeRangeSlider";
