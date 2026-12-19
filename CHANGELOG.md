@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.1.0-alpha.3](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-19)
+
+
+### Features
+
+* **collections:** add deck-card edit sheet on deck pages and clarify Lexicon personal scope ([baa6c70](https://github.com/vulpeculaconst/momiji/commit/baa6c70c9d6769d2f829c315d0238db7553da0b8))
+* **collections:** separate deck overlays from personal overlays and add multi-language decks ([08551f2](https://github.com/vulpeculaconst/momiji/commit/08551f2b913cd276c91c36e2d16e2fc42e92b276))
+* **lexicon:** add expandable Write practice well on Kanji detail page ([ca6c2fb](https://github.com/vulpeculaconst/momiji/commit/ca6c2fb5ff32c80ff56500147ad1629a64832981))
+* **lexicon:** add tooltip clarifying one-shot Hint in Write studio ([bf119d8](https://github.com/vulpeculaconst/momiji/commit/bf119d87a591caccca8c79bc3c13ca391071a8bb))
+* **overlays:** make nanori readings opt-in by default and expose active readings ([2c1218e](https://github.com/vulpeculaconst/momiji/commit/2c1218e5b9d9a84e0c0080ee4f921b3c84ba51f0))
+* **overlays:** redesign deck card editor around reading and meaning selection ([2126d63](https://github.com/vulpeculaconst/momiji/commit/2126d63eb92dddc471f4c269d8f1ca9174c9245f))
+* **study:** add Try, Guided, and Trace writing practice presets ([9c254bb](https://github.com/vulpeculaconst/momiji/commit/9c254bb1fcc2f532e782569c7ddcfdd9bf875b5c))
+* **ui:** add headless StrokeCanvas drawing surface ([0ccf2f8](https://github.com/vulpeculaconst/momiji/commit/0ccf2f80b90ea8a243c6edfaa2f09f03d85c62cf))
+* **ui:** add KanaInput primitive and wire into custom readings ([d271afe](https://github.com/vulpeculaconst/momiji/commit/d271afe59e956edf59e6a2fb038cc081087a10e5))
+* **ui:** add mobile bottom sheet to ModalDialog and action button to Toast ([7844bbb](https://github.com/vulpeculaconst/momiji/commit/7844bbb1231ab27c54a8361ed6a24615ff47398b))
+* **web:** add anchored Combobox primitive ([f42e70e](https://github.com/vulpeculaconst/momiji/commit/f42e70eccce04083df20ed9e34c91903f66a3578))
+* **web:** focus Spotlight search on open ([d0d3b6d](https://github.com/vulpeculaconst/momiji/commit/d0d3b6dc4f240bb68e19c094777172c1144c752a))
+* **writing:** add session reducer, preferences, and React practice hooks ([cd1a8a3](https://github.com/vulpeculaconst/momiji/commit/cd1a8a3c1666db6ce29e5a6f897e2b693cfdf370))
+* **writing:** add SVG path parser and geometric stroke evaluator ([6800349](https://github.com/vulpeculaconst/momiji/commit/6800349f51de9ec849f5c292d11a379610fcf29e))
+
+
+### Bug Fixes
+
+* **ci:** restore check-latest on setup-go for Go 1.27.5+ ([4926337](https://github.com/vulpeculaconst/momiji/commit/49263377a0a6d42b6c0d8bd41ab8b58faf183ba8))
+* **web:** address final combobox review findings ([d74e26d](https://github.com/vulpeculaconst/momiji/commit/d74e26d330979cbb86e096b64523e7b871c668f9))
+
+
+### Refactoring
+
+* **auth,settings:** extract ApiClientProvider and auth/settings hooks ([d924587](https://github.com/vulpeculaconst/momiji/commit/d9245874807ea4af8167cfd825c11ee777f8162c))
+* **collections:** extract collections logic and hooks to core and react ([1422f0a](https://github.com/vulpeculaconst/momiji/commit/1422f0ac43324e9f0147947a2e7213920ed80913))
+* **collections:** migrate quick add search to Combobox ([2629798](https://github.com/vulpeculaconst/momiji/commit/26297989ebe47c8d0dd6fee55ebcb66c621105a3))
+* **i18n:** split bookmarks namespace out of overlays ([97decba](https://github.com/vulpeculaconst/momiji/commit/97decba6c93927fd85e98f59178597aea97625f6))
+* **icons:** extract @momiji/icons asset package ([0e3e896](https://github.com/vulpeculaconst/momiji/commit/0e3e896d3f2611ed3b2c6b4108958a7cb094e5ad))
+* **lexicon:** extract lexicon, home, spotlight, and attribution logic to core and react ([d8b1069](https://github.com/vulpeculaconst/momiji/commit/d8b10692b897a4fb27c9718b15385f105eace03d))
+* **overlays:** extract overlay mappers and hooks to core and react ([121864f](https://github.com/vulpeculaconst/momiji/commit/121864f9ccdc1a369fbba7b8296094096ac5a92d))
+* **ui:** consolidate Button and ButtonLink with as union ([eacea6a](https://github.com/vulpeculaconst/momiji/commit/eacea6a9f7616b267c6e683e9947a2d57a7a0ec7))
+* **web:** decompose EntryOverlayEditor, AdminUsersPage, and KanjiDetailPage ([573a7f1](https://github.com/vulpeculaconst/momiji/commit/573a7f1bb47ec625bf9bee0eb230da9700ea5017))
+* **web:** replace feature grab-bag and plural modal files ([814c4c1](https://github.com/vulpeculaconst/momiji/commit/814c4c12b09f507bcf9225ca66683ec96d71eb74))
+* **web:** share search option styling with Spotlight ([8f13fd4](https://github.com/vulpeculaconst/momiji/commit/8f13fd4a67d5ee8dc76712051b3c7e296306e2c1))
+* **web:** slim web/src/lib to app infrastructure only ([b0c49e5](https://github.com/vulpeculaconst/momiji/commit/b0c49e588a57997a3d11a0d1587e1bf75eed21e2))
+* **web:** support manual anchored popovers ([8df00a8](https://github.com/vulpeculaconst/momiji/commit/8df00a8ed00859936d2c68839c9fb8379a089688))
+
 ## [0.1.0-alpha.2](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-17)
 
 
