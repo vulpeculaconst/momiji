@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,9 +51,10 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 	}
 
 	total, err := rq.CountCollectionItemsFiltered(ctx, sqlcgen.CountCollectionItemsFilteredParams{
-		CollectionID: res.target.ID,
-		Kind:         normFilter.kind,
-		Q:            normFilter.query,
+		CollectionID:     res.target.ID,
+		RootCollectionID: res.root.ID,
+		Kind:             normFilter.kind,
+		Q:                normFilter.query,
 	})
 	if err != nil {
 		return ListItemsResult{}, fmt.Errorf("collections: count items: %w", err)
@@ -61,14 +63,22 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 		return ListItemsResult{Items: make([]CollectionItem, 0), Total: 0}, nil
 	}
 
+	effectiveLocale := entryoverlay.ResolveActiveDeckLocale(
+		normFilter.locale,
+		res.effective.EnabledLocales,
+		res.effective.PrimaryLocale,
+	)
+
 	rows, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
-		Locale:          normFilter.locale,
-		CollectionID:    res.target.ID,
-		Kind:            normFilter.kind,
-		Q:               normFilter.query,
-		CursorPublicID:  cursorPub,
-		CursorSortOrder: cursorSort,
-		Limit:           int64(normFilter.limit + 1),
+		Locale:           effectiveLocale,
+		PrimaryLocale:    res.effective.PrimaryLocale,
+		RootCollectionID: res.root.ID,
+		CollectionID:     res.target.ID,
+		Kind:             normFilter.kind,
+		Q:                normFilter.query,
+		CursorPublicID:   cursorPub,
+		CursorSortOrder:  cursorSort,
+		Limit:            int64(normFilter.limit + 1),
 	})
 	if err != nil {
 		return ListItemsResult{}, fmt.Errorf("collections: list items: %w", err)
@@ -79,7 +89,7 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 		rows = rows[:normFilter.limit]
 	}
 
-	items, err := hydrateCollectionItemRows(ctx, rq, res.target.ID, rows, normFilter.locale)
+	items, err := hydrateCollectionItemRows(ctx, rq, res.target.ID, rows, effectiveLocale, res.effective.EnabledLocales)
 	if err != nil {
 		return ListItemsResult{}, err
 	}
@@ -204,9 +214,6 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				SortOrder:            nextSort,
 				Note:                 item.Note,
 				ReadingSelectionMode: string(entryoverlay.SelectionAllExceptHidden),
-				MeaningSelectionMode: string(entryoverlay.SelectionAllExceptHidden),
-				MeaningMnemonic:      "",
-				ReadingMnemonic:      "",
 				AddedByUserID:        addedBy,
 				CreatedAt:            nowUnix,
 				UpdatedAt:            nowUnix,
@@ -493,6 +500,12 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 			return fmt.Errorf("collections: get target max item sort_order: %w", err)
 		}
 
+		translations, err := q.ListCollectionItemOverlayTranslations(ctx, sqlcgen.ListCollectionItemOverlayTranslationsParams{
+			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("collections: list item overlay translations: %w", err)
+		}
 		syns, err := q.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
 			CollectionID: sourceRes.target.ID, EntryID: entryRow.ID,
 		})
@@ -525,9 +538,6 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 			SortOrder:            targetMaxSort + 1,
 			Note:                 srcItem.Note,
 			ReadingSelectionMode: srcItem.ReadingSelectionMode,
-			MeaningSelectionMode: srcItem.MeaningSelectionMode,
-			MeaningMnemonic:      srcItem.MeaningMnemonic,
-			ReadingMnemonic:      srcItem.ReadingMnemonic,
 			AddedByUserID:        srcItem.AddedByUserID,
 			CreatedAt:            srcItem.CreatedAt,
 			UpdatedAt:            nowUnix,
@@ -535,10 +545,32 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 			return fmt.Errorf("collections: insert moved item: %w", err)
 		}
 
+		crossOwnerMove := sourceRes.target.OwnerUserID != targetRes.target.OwnerUserID
+		for _, tr := range translations {
+			if crossOwnerMove && !slices.Contains(sourceRes.effective.EnabledLocales, tr.Locale) {
+				continue
+			}
+			if err := q.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+				CollectionID:         targetRes.target.ID,
+				EntryID:              entryRow.ID,
+				Locale:               tr.Locale,
+				MeaningSelectionMode: tr.MeaningSelectionMode,
+				MeaningMnemonic:      tr.MeaningMnemonic,
+				ReadingMnemonic:      tr.ReadingMnemonic,
+				CreatedAt:            tr.CreatedAt,
+				UpdatedAt:            nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: move overlay translation: %w", err)
+			}
+		}
 		for _, syn := range syns {
+			if crossOwnerMove && !slices.Contains(sourceRes.effective.EnabledLocales, syn.Locale) {
+				continue
+			}
 			if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
 				CollectionID: targetRes.target.ID,
 				EntryID:      entryRow.ID,
+				Locale:       syn.Locale,
 				SynonymNorm:  syn.SynonymNorm,
 				Synonym:      syn.Synonym,
 				SortOrder:    syn.SortOrder,
@@ -574,6 +606,9 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 			}
 		}
 		for _, mr := range meaningRules {
+			if crossOwnerMove && !slices.Contains(sourceRes.effective.EnabledLocales, mr.Locale) {
+				continue
+			}
 			if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
 				CollectionID: targetRes.target.ID,
 				EntryID:      entryRow.ID,
@@ -606,7 +641,8 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 			return err
 		}
 
-		moved, err = loadCollectionItemByEntry(ctx, q, targetRes.target.ID, entryRow, loc)
+		effectiveLoc := entryoverlay.ResolveActiveDeckLocale(loc, targetRes.effective.EnabledLocales, targetRes.effective.PrimaryLocale)
+		moved, err = loadCollectionItemByEntry(ctx, q, targetRes.target.ID, entryRow, effectiveLoc, targetRes.effective.EnabledLocales)
 		return err
 	})
 	if err != nil {
@@ -707,7 +743,8 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 			}
 		}
 
-		out, err = loadCollectionItemByEntry(ctx, q, res.target.ID, entryRow, loc)
+		effectiveLoc := entryoverlay.ResolveActiveDeckLocale(loc, res.effective.EnabledLocales, res.effective.PrimaryLocale)
+		out, err = loadCollectionItemByEntry(ctx, q, res.target.ID, entryRow, effectiveLoc, res.effective.EnabledLocales)
 		return err
 	})
 	if err != nil {
@@ -723,22 +760,24 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 	return out, nil
 }
 
-// PutItemOverlay validates and replaces a deck-item's ContentOverlay atomically inside WriteTx.
+// PutItemOverlay validates and replaces a deck-item's DeckOverlay atomically inside WriteTx.
+// Only translations for the deck's currently enabled locales are replaced; any dormant
+// translations from previously disabled locales are preserved untouched.
 func (s *Service) PutItemOverlay(
 	ctx context.Context,
 	actor authz.Principal,
 	collectionID string,
 	entryID string,
-	input entryoverlay.ContentOverlay,
-) (entryoverlay.ContentOverlay, error) {
+	input entryoverlay.DeckOverlay,
+) (entryoverlay.DeckOverlay, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
-		return entryoverlay.ContentOverlay{}, err
+		return entryoverlay.DeckOverlay{}, err
 	}
 	if !publicid.IsValid(collectionID) || !publicid.IsValid(entryID) {
-		return entryoverlay.ContentOverlay{}, ErrInvalidID
+		return entryoverlay.DeckOverlay{}, ErrInvalidID
 	}
 
-	var validated entryoverlay.ContentOverlay
+	var validated entryoverlay.DeckOverlay
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
@@ -764,13 +803,13 @@ func (s *Service) PutItemOverlay(
 			return fmt.Errorf("collections: get collection item: %w", err)
 		}
 
-		canonical, err := loadCanonicalEntryForOverlay(ctx, q, entryRow, DefaultLocale)
+		canonical, err := loadCanonicalEntryForOverlay(ctx, q, entryRow)
 		if err != nil {
 			return err
 		}
 
 		var valErr error
-		validated, valErr = entryoverlay.NormalizeAndValidate(input, canonical)
+		validated, valErr = entryoverlay.NormalizeAndValidateDeck(input, canonical, res.effective.EnabledLocales)
 		if valErr != nil {
 			if ve, ok := errors.AsType[*entryoverlay.ValidationError](valErr); ok {
 				issues := make([]ValidationIssue, 0, len(ve.Issues))
@@ -786,32 +825,11 @@ func (s *Service) PutItemOverlay(
 		if _, err := q.UpdateCollectionItemOverlay(ctx, sqlcgen.UpdateCollectionItemOverlayParams{
 			Note:                 validated.Note,
 			ReadingSelectionMode: string(validated.ReadingSelectionMode),
-			MeaningSelectionMode: string(validated.MeaningSelectionMode),
-			MeaningMnemonic:      validated.MeaningMnemonic,
-			ReadingMnemonic:      validated.ReadingMnemonic,
 			UpdatedAt:            nowUnix,
 			CollectionID:         res.target.ID,
 			EntryID:              entryRow.ID,
 		}); err != nil {
 			return fmt.Errorf("collections: update collection item overlay: %w", err)
-		}
-
-		if _, err := q.DeleteCollectionItemOverlaySynonyms(ctx, sqlcgen.DeleteCollectionItemOverlaySynonymsParams{
-			CollectionID: res.target.ID, EntryID: entryRow.ID,
-		}); err != nil {
-			return fmt.Errorf("collections: delete item overlay synonyms: %w", err)
-		}
-		for i, syn := range validated.Synonyms {
-			if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
-				CollectionID: res.target.ID,
-				EntryID:      entryRow.ID,
-				SynonymNorm:  entryoverlay.NormalizeKey(syn),
-				Synonym:      syn,
-				SortOrder:    int64(i),
-				CreatedAt:    nowUnix,
-			}); err != nil {
-				return fmt.Errorf("collections: insert item overlay synonym: %w", err)
-			}
 		}
 
 		if _, err := q.DeleteCollectionItemOverlayReadingRules(ctx, sqlcgen.DeleteCollectionItemOverlayReadingRulesParams{
@@ -852,42 +870,99 @@ func (s *Service) PutItemOverlay(
 			}
 		}
 
-		if _, err := q.DeleteCollectionItemOverlayMeaningRules(ctx, sqlcgen.DeleteCollectionItemOverlayMeaningRulesParams{
-			CollectionID: res.target.ID, EntryID: entryRow.ID,
-		}); err != nil {
-			return fmt.Errorf("collections: delete item overlay meaning rules: %w", err)
-		}
-		for _, mr := range validated.MeaningRules {
-			if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
-				CollectionID: res.target.ID,
-				EntryID:      entryRow.ID,
-				Locale:       mr.Locale,
-				MeaningNorm:  mr.MeaningNorm,
-				CreatedAt:    nowUnix,
+		// Replace per-locale translations, synonyms, and meaning rules only for enabled locales
+		// so dormant data from previously disabled locales is preserved.
+		for _, loc := range res.effective.EnabledLocales {
+			if _, err := q.DeleteCollectionItemOverlaySynonymsByLocale(ctx, sqlcgen.DeleteCollectionItemOverlaySynonymsByLocaleParams{
+				CollectionID: res.target.ID, EntryID: entryRow.ID, Locale: loc,
 			}); err != nil {
-				return fmt.Errorf("collections: insert item overlay meaning rule: %w", err)
+				return fmt.Errorf("collections: delete item overlay synonyms (%s): %w", loc, err)
+			}
+			if _, err := q.DeleteCollectionItemOverlayMeaningRulesByLocale(ctx, sqlcgen.DeleteCollectionItemOverlayMeaningRulesByLocaleParams{
+				CollectionID: res.target.ID, EntryID: entryRow.ID, Locale: loc,
+			}); err != nil {
+				return fmt.Errorf("collections: delete item overlay meaning rules (%s): %w", loc, err)
+			}
+
+			tr, hasTr := validated.Translations[loc]
+			if !hasTr || tr.IsEmpty() {
+				if _, err := q.DeleteCollectionItemOverlayTranslationByLocale(ctx, sqlcgen.DeleteCollectionItemOverlayTranslationByLocaleParams{
+					CollectionID: res.target.ID, EntryID: entryRow.ID, Locale: loc,
+				}); err != nil {
+					return fmt.Errorf("collections: delete item overlay translation (%s): %w", loc, err)
+				}
+				continue
+			}
+
+			mode := tr.MeaningSelectionMode
+			if mode == "" {
+				mode = entryoverlay.SelectionAllExceptHidden
+			}
+			if mode != entryoverlay.SelectionAllExceptHidden || tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" {
+				if err := q.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+					CollectionID:         res.target.ID,
+					EntryID:              entryRow.ID,
+					Locale:               loc,
+					MeaningSelectionMode: string(mode),
+					MeaningMnemonic:      tr.MeaningMnemonic,
+					ReadingMnemonic:      tr.ReadingMnemonic,
+					CreatedAt:            nowUnix,
+					UpdatedAt:            nowUnix,
+				}); err != nil {
+					return fmt.Errorf("collections: upsert item overlay translation (%s): %w", loc, err)
+				}
+			} else {
+				if _, err := q.DeleteCollectionItemOverlayTranslationByLocale(ctx, sqlcgen.DeleteCollectionItemOverlayTranslationByLocaleParams{
+					CollectionID: res.target.ID, EntryID: entryRow.ID, Locale: loc,
+				}); err != nil {
+					return fmt.Errorf("collections: delete default item overlay translation (%s): %w", loc, err)
+				}
+			}
+
+			for i, syn := range tr.Synonyms {
+				if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+					CollectionID: res.target.ID,
+					EntryID:      entryRow.ID,
+					Locale:       loc,
+					SynonymNorm:  entryoverlay.NormalizeKey(syn),
+					Synonym:      syn,
+					SortOrder:    int64(i),
+					CreatedAt:    nowUnix,
+				}); err != nil {
+					return fmt.Errorf("collections: insert item overlay synonym (%s): %w", loc, err)
+				}
+			}
+			for _, normKey := range tr.MeaningRules {
+				if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
+					CollectionID: res.target.ID,
+					EntryID:      entryRow.ID,
+					Locale:       loc,
+					MeaningNorm:  normKey,
+					CreatedAt:    nowUnix,
+				}); err != nil {
+					return fmt.Errorf("collections: insert item overlay meaning rule (%s): %w", loc, err)
+				}
 			}
 		}
 
 		return touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix)
 	})
 	if err != nil {
-		return entryoverlay.ContentOverlay{}, err
+		return entryoverlay.DeckOverlay{}, err
 	}
 
 	s.logger.InfoContext(ctx, "collection item overlay updated",
 		slog.String("collection_id", collectionID),
 		slog.String("entry_id", entryID),
-		slog.Int("synonym_count", len(validated.Synonyms)),
 		slog.Int("reading_rule_count", len(validated.ReadingRules)),
 		slog.Int("custom_reading_count", len(validated.CustomReadings)),
-		slog.Int("meaning_rule_count", len(validated.MeaningRules)),
+		slog.Int("translation_count", len(validated.Translations)),
 	)
 	return validated, nil
 }
 
-// GetItemEffective returns the 3-layer resolved view (Base -> Deck -> User) for a collection item,
-// subject to effectiveSettings.learnerOverlayPolicy and user_collection_preferences.apply_personal_overlays.
+// GetItemEffective returns the Base -> Deck resolved view for a collection item in the deck's
+// resolved locale (requestedLocale if enabled on the deck, otherwise primaryLocale).
 func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, collectionID, entryID, locale string) (EffectiveCollectionItem, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return EffectiveCollectionItem{}, err
@@ -926,62 +1001,39 @@ func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, c
 		return EffectiveCollectionItem{}, fmt.Errorf("collections: get collection item: %w", err)
 	}
 
-	deckOverlay, err := loadDeckContentOverlay(ctx, rq, res.target.ID, itemRow)
+	deckOverlay, err := loadDeckOverlay(ctx, rq, res.target.ID, itemRow, res.effective.EnabledLocales)
 	if err != nil {
 		return EffectiveCollectionItem{}, err
 	}
 
-	canonical, err := loadCanonicalEntryForOverlay(ctx, rq, entryRow, loc)
+	canonical, err := loadCanonicalEntryForOverlay(ctx, rq, entryRow)
 	if err != nil {
 		return EffectiveCollectionItem{}, err
 	}
 
-	applyPersonal := true
-	if actor.UserID.Valid() {
-		pref, pErr := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
-			UserID: actor.UserID.Int64(), CollectionID: res.target.ID,
-		})
-		if pErr == nil {
-			applyPersonal = pref.ApplyPersonalOverlays != 0
-		} else if !errors.Is(pErr, sql.ErrNoRows) {
-			return EffectiveCollectionItem{}, fmt.Errorf("collections: get collection preference: %w", pErr)
-		}
-	}
-
-	var userOverlay *entryoverlay.ContentOverlay
-	if s.userOverlays != nil {
-		uo, uErr := s.userOverlays.GetUserContentOverlay(ctx, actor, entryRow.PublicID)
-		if uErr != nil {
-			return EffectiveCollectionItem{}, fmt.Errorf("collections: load user overlay: %w", uErr)
-		}
-		userOverlay = uo
-	}
-
-	var deckOverlayPtr *entryoverlay.ContentOverlay
-	if !deckOverlay.IsEmpty() {
+	var deckOverlayPtr *entryoverlay.DeckOverlay
+	if !deckOverlay.IsEmpty(res.effective.EnabledLocales...) {
 		deckOverlayPtr = &deckOverlay
 	}
-	resolved := entryoverlay.Resolve(
+	resolved := entryoverlay.ResolveDeck(
 		canonical,
 		deckOverlayPtr,
-		userOverlay,
-		res.effective.LearnerOverlayPolicy,
-		applyPersonal,
+		loc,
+		res.effective.PrimaryLocale,
+		res.effective.EnabledLocales,
 	)
 
-	summaries, err := loadLexiconSummariesByID(ctx, rq, []int64{entryRow.ID}, loc)
+	summaries, err := loadLexiconSummariesByID(ctx, rq, []int64{entryRow.ID}, resolved.ActiveLocale)
 	if err != nil {
 		return EffectiveCollectionItem{}, err
 	}
 
 	return EffectiveCollectionItem{
-		Entry:                 summaries[entryRow.ID],
-		Resolved:              resolved,
-		DeckOverlay:           deckOverlay,
-		UserOverlay:           userOverlay,
-		ApplyPersonalOverlays: applyPersonal,
-		EffectivePolicy:       res.effective.LearnerOverlayPolicy,
-		LockedByDeckTitle:     res.lockedByDeckTitle,
+		Entry:          summaries[entryRow.ID],
+		EnabledLocales: res.effective.EnabledLocales,
+		PrimaryLocale:  res.effective.PrimaryLocale,
+		Resolved:       resolved,
+		DeckOverlay:    deckOverlay,
 	}, nil
 }
 
@@ -1260,6 +1312,7 @@ func hydrateCollectionItemRows(
 	collectionID int64,
 	rows []sqlcgen.ListCollectionItemsRow,
 	locale string,
+	enabledLocales []string,
 ) ([]CollectionItem, error) {
 	if len(rows) == 0 {
 		return make([]CollectionItem, 0), nil
@@ -1311,6 +1364,32 @@ func hydrateCollectionItemRows(
 			IsPrimary:   cr.IsPrimary != 0,
 			SortOrder:   int(cr.SortOrder),
 		})
+	}
+
+	trRows, err := q.ListCollectionItemOverlayTranslationsByEntryIDs(ctx, sqlcgen.ListCollectionItemOverlayTranslationsByEntryIDsParams{
+		CollectionID: collectionID,
+		EntryIds:     allIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch list item overlay translations: %w", err)
+	}
+	enabledSet := make(map[string]bool, len(enabledLocales))
+	for _, loc := range enabledLocales {
+		enabledSet[loc] = true
+	}
+	hasEnabledTrOverlay := make(map[int64]bool, len(rows))
+	hasEnabledMnemonic := make(map[int64]bool, len(rows))
+	for _, tr := range trRows {
+		if len(enabledSet) > 0 && !enabledSet[tr.Locale] {
+			continue
+		}
+		if tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" {
+			hasEnabledMnemonic[tr.EntryID] = true
+			hasEnabledTrOverlay[tr.EntryID] = true
+		}
+		if tr.MeaningSelectionMode != string(entryoverlay.SelectionAllExceptHidden) {
+			hasEnabledTrOverlay[tr.EntryID] = true
+		}
 	}
 
 	items := make([]CollectionItem, 0, len(rows))
@@ -1387,7 +1466,7 @@ func hydrateCollectionItemRows(
 				Positions:   make([]string, 0),
 			}
 
-			deckOverlay := entryoverlay.ContentOverlay{
+			deckOverlay := entryoverlay.DeckOverlay{
 				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
 				ReadingRules:         rrByID[r.EntryID],
 				CustomReadings:       customReadings,
@@ -1396,13 +1475,13 @@ func hydrateCollectionItemRows(
 		}
 
 		hasNote := r.HasNote != 0
-		hasMnemonic := r.HasMnemonic != 0
+		hasMnemonic := hasEnabledMnemonic[r.EntryID]
 		hasOverlay := r.ReadingSelectionMode != string(entryoverlay.SelectionAllExceptHidden) ||
-			r.MeaningSelectionMode != string(entryoverlay.SelectionAllExceptHidden) ||
 			r.ReadingRuleCount > 0 ||
 			r.CustomReadingCount > 0 ||
 			r.MeaningRuleCount > 0 ||
 			r.SynonymCount > 0 ||
+			hasEnabledTrOverlay[r.EntryID] ||
 			hasNote ||
 			hasMnemonic
 
@@ -1433,6 +1512,7 @@ func loadCollectionItemByEntry(
 	collectionID int64,
 	entryRow sqlcgen.LexiconEntry,
 	locale string,
+	enabledLocales []string,
 ) (CollectionItem, error) {
 	itemRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
 		CollectionID: collectionID, EntryID: entryRow.ID,
@@ -1446,7 +1526,7 @@ func loadCollectionItemByEntry(
 	}
 	summary := summaries[entryRow.ID]
 
-	deckOverlay, err := loadDeckContentOverlay(ctx, q, collectionID, itemRow)
+	deckOverlay, err := loadDeckOverlay(ctx, q, collectionID, itemRow, enabledLocales)
 	if err != nil {
 		return CollectionItem{}, err
 	}
@@ -1462,13 +1542,13 @@ func loadCollectionItemByEntry(
 		Note:     itemRow.Note,
 		Position: int(itemRow.SortOrder),
 		OverlaySummary: ItemOverlaySummary{
-			HasOverlay:         !deckOverlay.IsEmpty(),
+			HasOverlay:         !deckOverlay.IsEmpty(enabledLocales...),
 			ActiveReadingCount: activeReadingCount,
 			TotalReadingCount:  totalReadingCount,
 			ActiveReadings:     activeReadings,
 			CustomReadings:     deckOverlay.CustomReadings,
 			HasNote:            itemRow.Note != "",
-			HasMnemonic:        itemRow.MeaningMnemonic != "" || itemRow.ReadingMnemonic != "",
+			HasMnemonic:        deckOverlay.HasMnemonic(enabledLocales),
 		},
 		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(itemRow.UpdatedAt, 0).UTC(),
@@ -1477,7 +1557,7 @@ func loadCollectionItemByEntry(
 
 func resolveDeckReadingSummary(
 	readings []KanjiReading,
-	deckOverlay *entryoverlay.ContentOverlay,
+	deckOverlay *entryoverlay.DeckOverlay,
 ) ([]entryoverlay.EffectiveReading, int, int) {
 	canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(readings))
 	for _, rd := range readings {
@@ -1490,12 +1570,12 @@ func resolveDeckReadingSummary(
 			SortOrder:   rd.SortOrder,
 		})
 	}
-	resolved := entryoverlay.Resolve(
+	resolved := entryoverlay.ResolveDeck(
 		entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
 		deckOverlay,
+		DefaultLocale,
+		DefaultLocale,
 		nil,
-		entryoverlay.DefaultLearnerOverlayPolicy(),
-		false,
 	)
 	activeReadings := resolved.Readings
 	if activeReadings == nil {
@@ -1516,41 +1596,44 @@ func countNonNanoriHiddenReadings(hidden []entryoverlay.CanonicalReading) int {
 	return count
 }
 
-func loadDeckContentOverlay(
+func loadDeckOverlay(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	collectionID int64,
 	itemRow sqlcgen.CollectionItem,
-) (entryoverlay.ContentOverlay, error) {
+	enabledLocales []string,
+) (entryoverlay.DeckOverlay, error) {
+	trRows, err := q.ListCollectionItemOverlayTranslations(ctx, sqlcgen.ListCollectionItemOverlayTranslationsParams{
+		CollectionID: collectionID, EntryID: itemRow.EntryID,
+	})
+	if err != nil {
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: list item overlay translations: %w", err)
+	}
 	synRows, err := q.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
 		CollectionID: collectionID, EntryID: itemRow.EntryID,
 	})
 	if err != nil {
-		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay synonyms: %w", err)
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: list item overlay synonyms: %w", err)
 	}
 	rrRows, err := q.ListCollectionItemOverlayReadingRules(ctx, sqlcgen.ListCollectionItemOverlayReadingRulesParams{
 		CollectionID: collectionID, EntryID: itemRow.EntryID,
 	})
 	if err != nil {
-		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay reading rules: %w", err)
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: list item overlay reading rules: %w", err)
 	}
 	crRows, err := q.ListCollectionItemOverlayCustomReadings(ctx, sqlcgen.ListCollectionItemOverlayCustomReadingsParams{
 		CollectionID: collectionID, EntryID: itemRow.EntryID,
 	})
 	if err != nil {
-		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay custom readings: %w", err)
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: list item overlay custom readings: %w", err)
 	}
 	mrRows, err := q.ListCollectionItemOverlayMeaningRules(ctx, sqlcgen.ListCollectionItemOverlayMeaningRulesParams{
 		CollectionID: collectionID, EntryID: itemRow.EntryID,
 	})
 	if err != nil {
-		return entryoverlay.ContentOverlay{}, fmt.Errorf("collections: list item overlay meaning rules: %w", err)
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: list item overlay meaning rules: %w", err)
 	}
 
-	syns := make([]string, 0, len(synRows))
-	for _, s := range synRows {
-		syns = append(syns, s.Synonym)
-	}
 	readingRules := make([]entryoverlay.ReadingKey, 0, len(rrRows))
 	for _, rr := range rrRows {
 		readingRules = append(readingRules, entryoverlay.ReadingKey{
@@ -1569,28 +1652,65 @@ func loadDeckContentOverlay(
 			SortOrder:   int(cr.SortOrder),
 		})
 	}
-	meaningRules := make([]entryoverlay.MeaningRule, 0, len(mrRows))
-	for _, mr := range mrRows {
-		meaningRules = append(meaningRules, entryoverlay.MeaningRule{
-			Locale:      mr.Locale,
-			MeaningNorm: mr.MeaningNorm,
-		})
+
+	enabledSet := make(map[string]bool, len(enabledLocales))
+	for _, loc := range enabledLocales {
+		enabledSet[loc] = true
+	}
+	includeLocale := func(loc string) bool {
+		return len(enabledSet) == 0 || enabledSet[loc]
 	}
 
-	return entryoverlay.ContentOverlay{
+	translations := make(map[string]entryoverlay.DeckLocaleOverlay)
+	getOrInit := func(loc string) entryoverlay.DeckLocaleOverlay {
+		tr, ok := translations[loc]
+		if !ok {
+			tr = entryoverlay.DeckLocaleOverlay{
+				MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+				MeaningRules:         make([]string, 0),
+				Synonyms:             make([]string, 0),
+			}
+		}
+		return tr
+	}
+
+	for _, r := range trRows {
+		if !includeLocale(r.Locale) {
+			continue
+		}
+		tr := getOrInit(r.Locale)
+		tr.MeaningSelectionMode = entryoverlay.SelectionMode(r.MeaningSelectionMode)
+		tr.MeaningMnemonic = r.MeaningMnemonic
+		tr.ReadingMnemonic = r.ReadingMnemonic
+		translations[r.Locale] = tr
+	}
+	for _, s := range synRows {
+		if !includeLocale(s.Locale) {
+			continue
+		}
+		tr := getOrInit(s.Locale)
+		tr.Synonyms = append(tr.Synonyms, s.Synonym)
+		translations[s.Locale] = tr
+	}
+	for _, mr := range mrRows {
+		if !includeLocale(mr.Locale) {
+			continue
+		}
+		tr := getOrInit(mr.Locale)
+		tr.MeaningRules = append(tr.MeaningRules, mr.MeaningNorm)
+		translations[mr.Locale] = tr
+	}
+
+	return entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionMode(itemRow.ReadingSelectionMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       customReadings,
-		MeaningSelectionMode: entryoverlay.SelectionMode(itemRow.MeaningSelectionMode),
-		MeaningRules:         meaningRules,
-		Synonyms:             syns,
-		MeaningMnemonic:      itemRow.MeaningMnemonic,
-		ReadingMnemonic:      itemRow.ReadingMnemonic,
 		Note:                 itemRow.Note,
+		Translations:         translations,
 	}, nil
 }
 
-func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entryRow sqlcgen.LexiconEntry, locale string) (entryoverlay.CanonicalEntry, error) {
+func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entryRow sqlcgen.LexiconEntry) (entryoverlay.CanonicalEntry, error) {
 	kind := entryoverlay.EntryKind(entryRow.Kind)
 	if kind == entryoverlay.EntryKindRadical {
 		trRows, err := q.ListRadicalTranslations(ctx, entryRow.ID)
@@ -1598,9 +1718,11 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list radical translations: %w", err)
 		}
 		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(trRows))
-		byLoc := make(map[string]string, len(trRows))
+		mmByLoc := make(map[string]string, len(trRows))
 		for i, tr := range trRows {
-			byLoc[tr.Locale] = tr.Mnemonic
+			if tr.Mnemonic != "" {
+				mmByLoc[tr.Locale] = tr.Mnemonic
+			}
 			if tr.Name == "" {
 				continue
 			}
@@ -1611,17 +1733,10 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 				SortOrder: i,
 			})
 		}
-		var meaningMnemonic string
-		for _, loc := range localeFallbackChain(locale) {
-			if mm := byLoc[loc]; mm != "" {
-				meaningMnemonic = mm
-				break
-			}
-		}
 		return entryoverlay.CanonicalEntry{
-			Kind:            kind,
-			Meanings:        meanings,
-			MeaningMnemonic: meaningMnemonic,
+			Kind:             kind,
+			Meanings:         meanings,
+			MeaningMnemonics: mmByLoc,
 		}, nil
 	}
 
@@ -1659,28 +1774,23 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 	if err != nil {
 		return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list kanji translations: %w", err)
 	}
-	trByLoc := make(map[string]sqlcgen.KanjiTranslation, len(trRows))
+	mmByLoc := make(map[string]string, len(trRows))
+	rmByLoc := make(map[string]string, len(trRows))
 	for _, tr := range trRows {
-		trByLoc[tr.Locale] = tr
-	}
-	var meaningMnemonic, readingMnemonic string
-	for _, loc := range localeFallbackChain(locale) {
-		if tr, ok := trByLoc[loc]; ok {
-			if meaningMnemonic == "" && tr.MeaningMnemonic != "" {
-				meaningMnemonic = tr.MeaningMnemonic
-			}
-			if readingMnemonic == "" && tr.ReadingMnemonic != "" {
-				readingMnemonic = tr.ReadingMnemonic
-			}
+		if tr.MeaningMnemonic != "" {
+			mmByLoc[tr.Locale] = tr.MeaningMnemonic
+		}
+		if tr.ReadingMnemonic != "" {
+			rmByLoc[tr.Locale] = tr.ReadingMnemonic
 		}
 	}
 
 	return entryoverlay.CanonicalEntry{
-		Kind:            kind,
-		Readings:        readings,
-		Meanings:        meanings,
-		MeaningMnemonic: meaningMnemonic,
-		ReadingMnemonic: readingMnemonic,
+		Kind:             kind,
+		Readings:         readings,
+		Meanings:         meanings,
+		MeaningMnemonics: mmByLoc,
+		ReadingMnemonics: rmByLoc,
 	}, nil
 }
 
@@ -1844,8 +1954,8 @@ func loadKanjiMeaningsAndReadingsByID(
 }
 
 func localeFallbackChain(locale string) []string {
-	if locale == "de" {
-		return []string{"de", "en"}
+	if locale != "" && locale != "en" {
+		return []string{locale, "en"}
 	}
 	return []string{"en"}
 }

@@ -147,7 +147,6 @@ func discoverUserOwnedTables(t *testing.T) []string {
 		"user_overlay_reading_rules",
 		"user_overlay_custom_readings",
 		"user_overlay_meaning_rules",
-		"user_collection_preferences",
 		"collections",
 		"collection_members",
 		"collection_subscriptions",
@@ -158,7 +157,9 @@ func discoverUserOwnedTables(t *testing.T) []string {
 		}
 	}
 	for _, parentAuthTbl := range []string{
+		"collection_locales",
 		"collection_items",
+		"collection_item_overlay_translations",
 		"collection_item_overlay_synonyms",
 		"collection_item_overlay_reading_rules",
 		"collection_item_overlay_custom_readings",

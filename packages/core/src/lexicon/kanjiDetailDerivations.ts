@@ -8,6 +8,7 @@ import type {
   OverlayDTO,
   ReadingRuleDTO,
 } from "../api/client.js";
+import { DEFAULT_LOCALE, isSupportedLocale } from "../i18n/index.js";
 import { isReadingSelected, readingNaturalKey } from "../overlays/index.js";
 import { type SplitKanjiMeanings, splitKanjiMeanings } from "./index.js";
 
@@ -26,7 +27,7 @@ export function deriveSplitMeanings(
         text: m.meaning,
         isPrimary: m.isPrimary,
         sortOrder: m.sortOrder,
-        resolvedLocale: m.locale === "de" ? "de" : "en",
+        resolvedLocale: isSupportedLocale(m.locale) ? m.locale : DEFAULT_LOCALE,
       }));
     if (baseVisible.length > 0) {
       return splitKanjiMeanings(baseVisible);
@@ -36,7 +37,7 @@ export function deriveSplitMeanings(
         text: m.meaning,
         isPrimary: m.isPrimary,
         sortOrder: m.sortOrder,
-        resolvedLocale: m.locale === "de" ? "de" : "en",
+        resolvedLocale: isSupportedLocale(m.locale) ? m.locale : DEFAULT_LOCALE,
       }));
       return splitKanjiMeanings(synVisible);
     }

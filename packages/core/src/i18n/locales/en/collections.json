@@ -120,21 +120,17 @@
     "default_skip_earlier_help": "When adding entries, skip kanji and radicals already covered by earlier decks under the same parent deck.",
     "inherit_from_parent": "Inherit from parent deck",
     "inherited_value": "Inherited: {{value}}",
-    "learner_policy_heading": "Learner customization policy",
-    "allow_overlays_label": "Allow learner overlays",
-    "allow_overlays_help": "Let learners personalize entries in this deck with their own readings, meanings, or mnemonics.",
-    "allow_readings_label": "Readings",
-    "allow_meanings_label": "Meanings & synonyms",
-    "allow_mnemonics_label": "Mnemonics & notes",
-    "policy_master_off_hint": "Turn on \"Allow learner overlays\" to configure individual categories.",
+    "languages_heading": "Study languages",
+    "languages_help": "Choose which languages this deck provides meanings, synonyms, and mnemonics in. Inherited by all nested decks.",
+    "languages_inherited_hint": "Inherited from the top-level deck.",
+    "primary_language_label": "Primary language",
+    "primary_language_help": "Used as default when a learner's UI language is not enabled on this deck, and as fallback for missing mnemonics.",
+    "language_name_en": "English",
+    "language_name_de": "German",
     "save_settings": "Save settings",
     "saved_toast": "Deck settings saved.",
     "danger_zone": "Danger zone",
-    "danger_delete_help": "Deleting this deck permanently removes it and all nested decks inside it. Canonical lexicon entries are unaffected.",
-    "apply_personal_overlays_label": "Apply my personal overlays",
-    "personal_overlays_disabled_notice": "Personal overlays are disabled by this deck.",
-    "personal_overlays_on_toast": "Personal overlays enabled for this deck.",
-    "personal_overlays_off_toast": "Showing deck version without personal overlays."
+    "danger_delete_help": "Deleting this deck permanently removes it and all nested decks inside it. Canonical lexicon entries are unaffected."
   },
   "decks_tree": {
     "heading": "Decks",
@@ -227,15 +223,15 @@
   "study_context": {
     "banner_label": "Studying in \"{{title}}\"",
     "back_to_deck": "Back to {{title}}",
-    "personal_disabled_notice": "Personal customizations are disabled by \"{{title}}\".",
-    "personal_only_hint": "Personal edits on this page only affect your own account, not this deck.",
-    "show_deck_mnemonic": "Show deck mnemonic",
+    "deck_readonly_hint": "Showing this deck's version. Personal bookmarks, tags, and notes remain private to your account.",
+    "edit_deck_card": "Edit deck card",
+    "open_in_lexicon": "Open in Lexicon",
     "show_base_mnemonic": "Show base mnemonic",
-    "source_user": "Personal",
     "source_collection": "Deck",
     "source_base": "Base",
-    "deck_note_heading": "Deck note",
-    "edit_personal_overlay": "Customize entry"
+    "fallback_locale_badge": "{{locale}}",
+    "meaning_fallback_notice": "Showing {{locale}} meanings (none available in {{requested}}).",
+    "deck_note_heading": "Deck note"
   },
   "share_dialog": {
     "title": "Share deck",
@@ -318,7 +314,11 @@
       },
       "settings": {
         "include_components_invalid": "Invalid default component inclusion mode.",
-        "root_cannot_inherit": "Top-level decks cannot inherit settings from a parent deck."
+        "root_cannot_inherit": "Top-level decks cannot inherit settings from a parent deck.",
+        "locales_root_only": "Languages can only be configured on top-level decks.",
+        "locales_required": "Select at least one language for this deck.",
+        "locale_invalid": "Unsupported deck language.",
+        "primary_locale_not_enabled": "Primary language must be one of the enabled deck languages."
       },
       "items": {
         "limit_reached": "This deck has reached the maximum number of entries.",

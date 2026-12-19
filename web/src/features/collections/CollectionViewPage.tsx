@@ -34,7 +34,6 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
   UserIdentity,
-  useToast,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
@@ -52,7 +51,6 @@ export function CollectionViewPage() {
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const queryClient = useQueryClient();
-  const toast = useToast();
 
   const headingId = useId();
 
@@ -124,23 +122,6 @@ export function CollectionViewPage() {
     },
   });
 
-  const preferencesMutation = useMutation({
-    mutationFn: (applyPersonalOverlays: boolean) =>
-      apiClient.collections.updatePreferences(collectionId ?? "", { applyPersonalOverlays }),
-    onSuccess: async (prefs) => {
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collectionId ?? "") });
-      await queryClient.invalidateQueries({
-        queryKey: collectionKeys.effectiveItems(collectionId ?? ""),
-      });
-      toast.show(
-        prefs.applyPersonalOverlays
-          ? t("collections:settings.personal_overlays_on_toast")
-          : t("collections:settings.personal_overlays_off_toast"),
-        "success",
-      );
-    },
-  });
-
   const deleteDialog = useDeleteCollectionDialog(collection);
 
   if (detailQuery.isPending) {
@@ -164,9 +145,7 @@ export function CollectionViewPage() {
   const hasChildren = collection.children.length > 0;
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
-  const personalOverlaysAllowed = collection.effectiveSettings.learnerOverlayPolicy.allowOverlays;
-  const showOverflowMenu =
-    collection.permissions.canClone || collection.permissions.canDelete || isAuthenticated;
+  const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -248,31 +227,6 @@ export function CollectionViewPage() {
                   <Icon name="more-horizontal" className="icon-sm" />
                 </Popover.Trigger>
                 <Popover.Content ariaLabel={t("collections:actions.more_actions")}>
-                  {isAuthenticated &&
-                    (personalOverlaysAllowed ? (
-                      <label className="check-row collection-overflow-toggle">
-                        <input
-                          type="checkbox"
-                          checked={collection.applyPersonalOverlays}
-                          disabled={preferencesMutation.isPending}
-                          onChange={(event) => {
-                            preferencesMutation.mutate(event.target.checked);
-                          }}
-                        />
-                        <span>{t("collections:settings.apply_personal_overlays_label")}</span>
-                      </label>
-                    ) : (
-                      <p className="collection-overflow-notice">
-                        <Icon name="lock" className="icon-sm" />
-                        <span>{t("collections:settings.personal_overlays_disabled_notice")}</span>
-                      </p>
-                    ))}
-
-                  {isAuthenticated &&
-                    (collection.permissions.canClone || collection.permissions.canDelete) && (
-                      <Popover.Divider />
-                    )}
-
                   {collection.permissions.canClone && (
                     <Popover.MenuItem icon="copy" onClick={() => setCloneOpen(true)}>
                       {t("collections:actions.clone")}
@@ -327,9 +281,6 @@ export function CollectionViewPage() {
 
       {subscribeMutation.isError && (
         <ApiErrorBanner error={subscribeMutation.error} namespace="collections" />
-      )}
-      {preferencesMutation.isError && (
-        <ApiErrorBanner error={preferencesMutation.error} namespace="collections" />
       )}
 
       {hasChildren && (

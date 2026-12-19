@@ -42,8 +42,36 @@ export const resources = {
   },
 } as const;
 
+const SUPPORTED_LOCALE_CODES: ReadonlySet<string> = new Set(
+  SUPPORTED_LOCALES.map((entry) => entry.code),
+);
+
 export function isSupportedLocale(value: string | null | undefined): value is LocaleCode {
-  return value === "en" || value === "de";
+  return typeof value === "string" && SUPPORTED_LOCALE_CODES.has(value);
+}
+
+/**
+ * Formats a locale code into a human-readable display name localized for `uiLocale`,
+ * falling back to `SUPPORTED_LOCALES` native names and finally uppercase tags for arbitrary locales.
+ */
+export function formatLocaleDisplayName(code: string, uiLocale: string = DEFAULT_LOCALE): string {
+  const normalized = code.trim().toLowerCase();
+  if (!normalized) {
+    return "";
+  }
+  try {
+    if (typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function") {
+      const displayNames = new Intl.DisplayNames([uiLocale], { type: "language" });
+      const resolved = displayNames.of(normalized);
+      if (resolved && resolved.toLowerCase() !== normalized) {
+        return resolved;
+      }
+    }
+  } catch {
+    // Fall back to static registry / uppercase code when Intl.DisplayNames rejects a tag.
+  }
+  const known = SUPPORTED_LOCALES.find((entry) => entry.code === normalized);
+  return known ? known.nativeName : normalized.toUpperCase();
 }
 
 export function resolveLocale(candidates: readonly (string | null | undefined)[]): LocaleCode {

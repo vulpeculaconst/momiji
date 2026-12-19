@@ -20,10 +20,7 @@ type Collection struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -34,9 +31,6 @@ type CollectionItem struct {
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
-	MeaningSelectionMode string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
 	AddedByUserID        sql.NullInt64
 	CreatedAt            int64
 	UpdatedAt            int64
@@ -73,9 +67,27 @@ type CollectionItemOverlayReadingRule struct {
 type CollectionItemOverlaySynonym struct {
 	CollectionID int64
 	EntryID      int64
+	Locale       string
 	SynonymNorm  string
 	Synonym      string
 	SortOrder    int64
+	CreatedAt    int64
+}
+
+type CollectionItemOverlayTranslation struct {
+	CollectionID         int64
+	EntryID              int64
+	Locale               string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	CreatedAt            int64
+	UpdatedAt            int64
+}
+
+type CollectionLocale struct {
+	CollectionID int64
+	Locale       string
 	CreatedAt    int64
 }
 
@@ -301,13 +313,6 @@ type User struct {
 	LastLoginAt        sql.NullInt64
 	CreatedAt          int64
 	UpdatedAt          int64
-}
-
-type UserCollectionPreference struct {
-	UserID                int64
-	CollectionID          int64
-	ApplyPersonalOverlays int64
-	UpdatedAt             int64
 }
 
 type UserIdentity struct {

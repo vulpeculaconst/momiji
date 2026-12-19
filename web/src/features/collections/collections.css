@@ -693,4 +693,14 @@
       border-block-start-color: GrayText;
     }
   }
+
+  .collection-overlay-locale-bar {
+    margin-block-end: var(--space-4);
+  }
+
+  .collection-overlay-locale-bar .btn-strip,
+  .collection-settings-group .btn-strip {
+    display: flex;
+    flex-wrap: wrap;
+  }
 }

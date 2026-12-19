@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -88,7 +87,7 @@ func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter b
 	}
 
 	overlaySvc := overlays.NewService(database, logger)
-	svc := collections.NewService(database, overlaySvc, logger)
+	svc := collections.NewService(database, logger)
 	h := collections.NewHandler(svc, limiter, logger)
 
 	authMap := tokenAuth{
@@ -167,7 +166,6 @@ func TestOpenAPIExportNilSafe(t *testing.T) {
 		"/api/v1/collections/{collectionId}/children:",
 		"/api/v1/collections/{collectionId}/children/attach:",
 		"/api/v1/collections/{collectionId}/children/order:",
-		"/api/v1/collections/{collectionId}/preferences:",
 		"/api/v1/collections/{collectionId}/items:",
 		"/api/v1/collections/{collectionId}/items/presence:",
 		"/api/v1/collections/{collectionId}/items/{entryId}:",
@@ -210,7 +208,8 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 		"settings":{
 			"defaultIncludeComponents":"direct",
 			"defaultSkipEarlierItems":true,
-			"learnerOverlayPolicy":{"allowMnemonics":false}
+			"enabledLocales":["en","de"],
+			"primaryLocale":"en"
 		}
 	}`, "owner-tok", "")
 	if createRootRec.Code != http.StatusCreated {
@@ -223,7 +222,7 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	if gotLoc := createRootRec.Header().Get("Location"); gotLoc != "/api/v1/collections/"+rootDTO.ID {
 		t.Fatalf("Location = %q, want /api/v1/collections/%s", gotLoc, rootDTO.ID)
 	}
-	if rootDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || !rootDTO.EffectiveSettings.DefaultSkipEarlierItems || rootDTO.EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+	if rootDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || !rootDTO.EffectiveSettings.DefaultSkipEarlierItems || rootDTO.EffectiveSettings.PrimaryLocale != "en" || len(rootDTO.EffectiveSettings.EnabledLocales) != 2 {
 		t.Fatalf("unexpected effectiveSettings on root: %+v", rootDTO.EffectiveSettings)
 	}
 
@@ -238,7 +237,7 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	if childDTO.ParentID == nil || *childDTO.ParentID != rootDTO.ID || childDTO.Depth != 1 || len(childDTO.Ancestors) != 1 {
 		t.Fatalf("unexpected child tree metadata: %+v", childDTO)
 	}
-	if childDTO.Settings.DefaultIncludeComponents != nil || childDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || childDTO.EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+	if childDTO.Settings.DefaultIncludeComponents != nil || childDTO.EffectiveSettings.DefaultIncludeComponents != "direct" || childDTO.EffectiveSettings.PrimaryLocale != "en" || len(childDTO.EffectiveSettings.EnabledLocales) != 2 {
 		t.Fatalf("expected child to inherit effectiveSettings with nil overrides: %+v / %+v", childDTO.Settings, childDTO.EffectiveSettings)
 	}
 
@@ -283,13 +282,17 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 		t.Fatalf("expected 2 presentIds, got %+v", presOut)
 	}
 
-	// 6. Overlay CRUD + Effective view + Preferences.
+	// 6. Overlay CRUD + Effective view (strictly Base -> Deck).
 	putOverlayRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/overlay", `{
 		"readingSelectionMode":"all_except_hidden",
 		"customReadings":[{"readingType":"kun","reading":"はやし","okurigana":"","isPrimary":true,"sortOrder":0}],
-		"synonyms":["forest"],
-		"meaningMnemonic":"Deck Sensitive Mnemonic",
-		"note":"Deck Sensitive Overlay Note"
+		"note":"Deck Sensitive Overlay Note",
+		"translations":{
+			"en":{
+				"synonyms":["forest"],
+				"meaningMnemonic":"Deck Sensitive Mnemonic"
+			}
+		}
 	}`, "owner-tok", "")
 	if putOverlayRec.Code != http.StatusOK {
 		t.Fatalf("PUT /items/{entryId}/overlay = %d %s", putOverlayRec.Code, putOverlayRec.Body.String())
@@ -308,12 +311,8 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	}
 	var effOut collections.EffectiveCollectionItemDTO
 	_ = json.Unmarshal(effRec.Body.Bytes(), &effOut)
-	if effOut.MeaningMnemonic != "Deck Sensitive Mnemonic" || len(effOut.LockedCategories) != 1 || effOut.LockedCategories[0] != "mnemonics" || effOut.LockedByDeckTitle != "Sensitive Secret Deck Title" {
-		t.Fatalf("unexpected effective view with locked mnemonics: %+v", effOut)
-	}
-	prefRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":false}`, "owner-tok", "")
-	if prefRec.Code != http.StatusOK {
-		t.Fatalf("PATCH /preferences = %d %s", prefRec.Code, prefRec.Body.String())
+	if effOut.MeaningMnemonic != "Deck Sensitive Mnemonic" || effOut.MeaningMnemonicSource != "collection" || effOut.MeaningMnemonicLocale != "en" || effOut.ActiveLocale != "en" {
+		t.Fatalf("unexpected effective view: %+v", effOut)
 	}
 
 	// 7. Item move + 409 duplicate + 404 concealment for uneditable/unviewable target.
@@ -595,12 +594,16 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 		"customReadings":[
 			{"readingType":"kun","reading":"た\u3099","okurigana":"へ\u3099ます","isPrimary":false,"sortOrder":0}
 		],
-		"meaningSelectionMode":"all_except_hidden",
-		"meaningRules":[{"locale":"en","meaningNorm":"food"}],
-		"synonyms":["Cafe\u0301"],
-		"meaningMnemonic":"Deck MM",
-		"readingMnemonic":"Deck RM",
-		"note":"Deck Note"
+		"note":"Deck Note",
+		"translations":{
+			"en":{
+				"meaningSelectionMode":"all_except_hidden",
+				"meaningRules":["food"],
+				"synonyms":["Cafe\u0301"],
+				"meaningMnemonic":"Deck MM",
+				"readingMnemonic":"Deck RM"
+			}
+		}
 	}`, "owner-tok", "")
 	if putDeckOv.Code != http.StatusOK {
 		t.Fatalf("PUT /overlay = %d %s", putDeckOv.Code, putDeckOv.Body.String())
@@ -610,17 +613,16 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 	if len(deckOvDTO.CustomReadings) != 1 || deckOvDTO.CustomReadings[0].Reading != "だ" || deckOvDTO.CustomReadings[0].Okurigana != "べます" {
 		t.Fatalf("expected NFC normalized custom reading (だ.べます), got %+v", deckOvDTO.CustomReadings)
 	}
-	if len(deckOvDTO.Synonyms) != 1 || deckOvDTO.Synonyms[0] != "Café" {
-		t.Fatalf("expected NFC normalized synonym 'Café', got %v", deckOvDTO.Synonyms)
+	if len(deckOvDTO.Translations["en"].Synonyms) != 1 || deckOvDTO.Translations["en"].Synonyms[0] != "Café" {
+		t.Fatalf("expected NFC normalized synonym 'Café', got %v", deckOvDTO.Translations["en"].Synonyms)
 	}
 
-	// Seed user overlay with selected_only readingRules including ジキ (hidden by deck!) + た.べる + custom reading + synonym + mnemonics + note.
+	// Seed user overlay; verify it NEVER bleeds into deck GET /effective.
 	if _, err := fx.overlaySvc.Put(ctx, fx.owner.principal, kanjiPub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
 			ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
 			ReadingRules: []entryoverlay.ReadingKey{
 				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "た", Okurigana: "べる"},
-				{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ジキ"},
 			},
 			CustomReadings: []entryoverlay.CustomReading{
 				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "め", Okurigana: "しあがる", SortOrder: 0},
@@ -634,9 +636,9 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 		t.Fatalf("seed user overlay: %v", err)
 	}
 
-	getEffective := func() collections.EffectiveCollectionItemDTO {
+	getEffective := func(loc string) collections.EffectiveCollectionItemDTO {
 		t.Helper()
-		rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/effective?locale=en", "", "owner-tok", "")
+		rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+childDTO.ID+"/items/"+kanjiPub+"/effective?locale="+loc, "", "owner-tok", "")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET /effective = %d %s", rec.Code, rec.Body.String())
 		}
@@ -647,87 +649,37 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 		return dto
 	}
 
-	// 1. Default: applyPersonalOverlays=true & all allowed -> selected_only narrows (only た.べる canonical, NOT ジキ), user layers apply.
-	eff1 := getEffective()
-	if !eff1.ApplyPersonalOverlays || eff1.PersonalNote != "User Note" || eff1.MeaningMnemonic != "User MM" || eff1.MeaningMnemonicSource != "user" {
-		t.Fatalf("eff1 unexpected personal fields: %+v", eff1)
+	// 1. Strictly Base -> Deck: deck readings, deck synonym "Café", deck mnemonics; zero user overlay bleed.
+	eff1 := getEffective("en")
+	if eff1.MeaningMnemonic != "Deck MM" || eff1.MeaningMnemonicSource != "collection" || eff1.MeaningMnemonicLocale != "en" || eff1.ReadingMnemonic != "Deck RM" {
+		t.Fatalf("eff1 unexpected deck mnemonics: %+v", eff1)
 	}
 	if len(eff1.Readings) != 3 {
-		t.Fatalf("eff1 readings = %+v, want [た.べる (base), だ.べます (collection), め.しあがる (user)]", eff1.Readings)
+		t.Fatalf("eff1 readings = %+v, want [ショク (base), た.べる (base), だ.べます (collection)]", eff1.Readings)
 	}
 	for _, r := range eff1.Readings {
-		if r.Reading == "ジキ" {
-			t.Fatalf("user selected_only resurrected deck-hidden ジキ: %+v", eff1.Readings)
+		if r.Reading == "ジキ" || r.Reading == "め" {
+			t.Fatalf("unexpected reading in deck effective view: %+v", eff1.Readings)
 		}
 	}
-
-	// 2. PATCH /preferences applyPersonalOverlays=false -> user layer suppressed, deck layer active.
-	prefOff := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":false}`, "owner-tok", "")
-	if prefOff.Code != http.StatusOK {
-		t.Fatalf("PATCH /preferences false = %d %s", prefOff.Code, prefOff.Body.String())
-	}
-	effPrefOff := getEffective()
-	if effPrefOff.ApplyPersonalOverlays || effPrefOff.PersonalNote != "" || effPrefOff.MeaningMnemonic != "Deck MM" || effPrefOff.MeaningMnemonicSource != "collection" {
-		t.Fatalf("expected user layer suppressed when applyPersonalOverlays=false, got %+v", effPrefOff)
-	}
-	for _, m := range effPrefOff.Meanings {
+	for _, m := range eff1.Meanings {
 		if m.Meaning == "Dine" {
-			t.Fatalf("user synonym 'Dine' should be suppressed when applyPersonalOverlays=false: %+v", effPrefOff.Meanings)
+			t.Fatalf("personal synonym 'Dine' must not appear in deck effective view: %+v", eff1.Meanings)
 		}
 	}
 
-	// Re-enable personal overlays before testing deck policy clamping.
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID+"/preferences", `{"applyPersonalOverlays":true}`, "owner-tok", ""); rec.Code != http.StatusOK {
-		t.Fatalf("PATCH /preferences true = %d %s", rec.Code, rec.Body.String())
+	// 2. Child collection rejects setting enabledLocales with 422.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+childDTO.ID, `{"settings":{"enabledLocales":["de"]}}`, "owner-tok", ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("PATCH child enabledLocales = %d %s, want 422", rec.Code, rec.Body.String())
 	}
 
-	// 3. Master allowOverlays=false -> locks all 3 categories AND suppresses personalNote + all user customizations.
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"learnerOverlayPolicy":{"allowOverlays":false}}}`, "owner-tok", ""); rec.Code != http.StatusOK {
-		t.Fatalf("PATCH root allowOverlays=false = %d %s", rec.Code, rec.Body.String())
+	// 3. Enable "de" on root -> GET /effective?locale=de falls back Deck[de] -> Deck[en] for mnemonic.
+	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"enabledLocales":["en","de"],"primaryLocale":"en"}}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH root enabledLocales = %d %s", rec.Code, rec.Body.String())
 	}
-	effMasterLock := getEffective()
-	if !slices.Equal(effMasterLock.LockedCategories, []string{"readings", "meanings", "mnemonics"}) || effMasterLock.LockedByDeckTitle != "Café Root" {
-		t.Fatalf("unexpected locked metadata on master lock: %+v", effMasterLock)
-	}
-	if effMasterLock.PersonalNote != "" || effMasterLock.MeaningMnemonic != "Deck MM" || effMasterLock.ReadingMnemonic != "Deck RM" {
-		t.Fatalf("expected personalNote and user mnemonics suppressed on master lock, got %+v", effMasterLock)
-	}
-	for _, r := range effMasterLock.Readings {
-		if r.Source == "user" {
-			t.Fatalf("unexpected user reading on master lock: %+v", effMasterLock.Readings)
-		}
-	}
-	for _, m := range effMasterLock.Meanings {
-		if m.Source == "user" {
-			t.Fatalf("unexpected user meaning on master lock: %+v", effMasterLock.Meanings)
-		}
-	}
-
-	// 4. Per-category allowReadings=false (with allowOverlays=true, allowMeanings=true, allowMnemonics=true):
-	//    only readings locked, while user synonyms, user mnemonics, and personalNote stay active.
-	if rec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+rootDTO.ID, `{"settings":{"learnerOverlayPolicy":{"allowOverlays":true,"allowReadings":false,"allowMeanings":true,"allowMnemonics":true}}}`, "owner-tok", ""); rec.Code != http.StatusOK {
-		t.Fatalf("PATCH root allowReadings=false = %d %s", rec.Code, rec.Body.String())
-	}
-	effReadLock := getEffective()
-	if !slices.Equal(effReadLock.LockedCategories, []string{"readings"}) {
-		t.Fatalf("LockedCategories = %v, want [readings]", effReadLock.LockedCategories)
-	}
-	if effReadLock.PersonalNote != "User Note" || effReadLock.MeaningMnemonic != "User MM" || effReadLock.MeaningMnemonicSource != "user" {
-		t.Fatalf("expected personalNote and user mnemonics preserved when only readings locked, got %+v", effReadLock)
-	}
-	for _, r := range effReadLock.Readings {
-		if r.Source == "user" {
-			t.Fatalf("expected user reading clamped when allowReadings=false: %+v", effReadLock.Readings)
-		}
-	}
-	hasDine := false
-	for _, m := range effReadLock.Meanings {
-		if m.Meaning == "Dine" && m.Source == "user" {
-			hasDine = true
-		}
-	}
-	if !hasDine {
-		t.Fatalf("expected user synonym 'Dine' preserved when only readings locked: %+v", effReadLock.Meanings)
+	effDe := getEffective("de")
+	if effDe.ActiveLocale != "de" || effDe.MeaningMnemonic != "Deck MM" || effDe.MeaningMnemonicLocale != "en" || effDe.MeaningMnemonicSource != "collection" {
+		t.Fatalf("expected DE deck view to fall back to EN deck mnemonic, got %+v", effDe)
 	}
 }
 

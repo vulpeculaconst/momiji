@@ -26,14 +26,17 @@ internal/
   auth/               -> Argon2id hashing, setup token bootstrap, registration, login, logout, password reset, and rate limiting
   authz/              -> Pure-Go Principal, GlobalRole (`user|curator|admin`), Capabilities, and authorization policy predicates
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
+  collections/        -> Multi-language deck trees (`enabledLocales`/`primaryLocale`), deck-only item overlays (`Base -> Deck`), sharing, and cloning
   config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00008`), sqlc queries, `UserID`, & `isolation_test.go`
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00011`), sqlc queries, `UserID`, & `isolation_test.go`
+  entryoverlay/       -> Pure-Go normalization, validation, and strict `Base -> Deck` (multi-locale) overlay resolution engine
   identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
   radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   kanji/              -> Kanji vertical slice
   lexicon/            -> Unified lexicon browse/search read slice (/api/v1/lexicon/entries)
   lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/opt-in JMdict & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
+  overlays/           -> Personal Lexicon overlays (`Base -> User`), bookmarks, tags, and private notes (`/api/v1/me/overlays/*`)
   server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF/Authenticate), Huma setup, /healthz, SPA/PWA handler
   users/              -> Self-service (`/api/v1/me/*`) and admin (`/api/v1/admin/{users,invites}/*`) user management slice
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)

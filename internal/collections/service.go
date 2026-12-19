@@ -18,27 +18,20 @@ import (
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
-// UserOverlayReader reads the authenticated user's global personal overlay for a lexicon entry.
-type UserOverlayReader interface {
-	GetUserContentOverlay(ctx context.Context, actor authz.Principal, entryPublicID string) (*entryoverlay.ContentOverlay, error)
-}
-
 // Service implements domain logic, effective-root ReBAC enforcement, recursive tree
-// management, inherited settings, layered overlays, cloning, and sharing.
+// management, inherited settings, deck-only multi-language overlays, cloning, and sharing.
 type Service struct {
-	db           *db.DB
-	userOverlays UserOverlayReader
-	logger       *slog.Logger
-	nowFn        func() time.Time
+	db     *db.DB
+	logger *slog.Logger
+	nowFn  func() time.Time
 }
 
 // NewService constructs a collections Service backed by database.
-func NewService(database *db.DB, userOverlays UserOverlayReader, logger *slog.Logger) *Service {
+func NewService(database *db.DB, logger *slog.Logger) *Service {
 	return &Service{
-		db:           database,
-		userOverlays: userOverlays,
-		logger:       server.EnsureContextLogger(logger),
-		nowFn:        time.Now,
+		db:     database,
+		logger: server.EnsureContextLogger(logger),
+		nowFn:  time.Now,
 	}
 }
 
@@ -57,10 +50,7 @@ type collectionRecord struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -86,10 +76,7 @@ func recordFromAncestorRow(r sqlcgen.ListCollectionAncestorsRow) collectionRecor
 		PublishedAt:              r.PublishedAt,
 		DefaultIncludeComponents: r.DefaultIncludeComponents,
 		DefaultSkipEarlierItems:  r.DefaultSkipEarlierItems,
-		AllowLearnerOverlays:     r.AllowLearnerOverlays,
-		AllowLearnerReadings:     r.AllowLearnerReadings,
-		AllowLearnerMeanings:     r.AllowLearnerMeanings,
-		AllowLearnerMnemonics:    r.AllowLearnerMnemonics,
+		PrimaryLocale:            r.PrimaryLocale,
 		CreatedAt:                r.CreatedAt,
 		UpdatedAt:                r.UpdatedAt,
 	}
@@ -109,32 +96,37 @@ func (r collectionRecord) toAuthzNode() authz.CollectionNode {
 	}
 }
 
-func (r collectionRecord) toSettings() CollectionSettings {
+func (r collectionRecord) toSettings(enabledLocales []string) CollectionSettings {
 	var incPtr *IncludeComponentsMode
 	if r.DefaultIncludeComponents.Valid {
 		m := IncludeComponentsMode(r.DefaultIncludeComponents.String)
 		incPtr = &m
 	}
+	var primaryPtr *string
+	if r.PrimaryLocale.Valid {
+		v := r.PrimaryLocale.String
+		primaryPtr = &v
+	}
+	var locs []string
+	if !r.ParentCollectionID.Valid && len(enabledLocales) > 0 {
+		locs = slices.Clone(enabledLocales)
+	}
 	return CollectionSettings{
 		DefaultIncludeComponents: incPtr,
 		DefaultSkipEarlierItems:  nullBoolPtr(r.DefaultSkipEarlierItems),
-		LearnerOverlayPolicy: LearnerOverlayPolicyOverride{
-			AllowOverlays:  nullBoolPtr(r.AllowLearnerOverlays),
-			AllowReadings:  nullBoolPtr(r.AllowLearnerReadings),
-			AllowMeanings:  nullBoolPtr(r.AllowLearnerMeanings),
-			AllowMnemonics: nullBoolPtr(r.AllowLearnerMnemonics),
-		},
+		EnabledLocales:           locs,
+		PrimaryLocale:            primaryPtr,
 	}
 }
 
 type resolvedCollection struct {
-	target            collectionRecord
-	root              collectionRecord
-	chain             []collectionRecord // root [0] .. target [len-1]
-	depth             int
-	effective         EffectiveCollectionSettings
-	lockedByDeckTitle string
-	access            authz.CollectionAccess
+	target         collectionRecord
+	root           collectionRecord
+	chain          []collectionRecord // root [0] .. target [len-1]
+	depth          int
+	enabledLocales []string
+	effective      EffectiveCollectionSettings
+	access         authz.CollectionAccess
 }
 
 func resolveCollectionAccess(
@@ -204,27 +196,47 @@ func resolveCollectionAccess(
 		}
 	}
 
+	rootLocales, lErr := q.ListCollectionLocales(ctx, root.ID)
+	if lErr != nil {
+		return resolvedCollection{}, fmt.Errorf("collections: list root locales: %w", lErr)
+	}
+	if len(rootLocales) == 0 {
+		if root.PrimaryLocale.Valid && root.PrimaryLocale.String != "" {
+			rootLocales = []string{root.PrimaryLocale.String}
+		} else {
+			rootLocales = []string{DefaultLocale}
+		}
+	}
+
 	access := authz.ResolveEffectiveRoot(target.toAuthzNode(), rootNodePtr, memberRole)
-	eff, lockedBy := resolveEffectiveSettings(chain)
+	eff := resolveEffectiveSettings(chain, rootLocales)
 
 	return resolvedCollection{
-		target:            target,
-		root:              root,
-		chain:             chain,
-		depth:             len(chain) - 1,
-		effective:         eff,
-		lockedByDeckTitle: lockedBy,
-		access:            access,
+		target:         target,
+		root:           root,
+		chain:          chain,
+		depth:          len(chain) - 1,
+		enabledLocales: rootLocales,
+		effective:      eff,
+		access:         access,
 	}, nil
 }
 
-func resolveEffectiveSettings(chain []collectionRecord) (EffectiveCollectionSettings, string) {
+func resolveEffectiveSettings(chain []collectionRecord, rootLocales []string) EffectiveCollectionSettings {
+	primary := DefaultLocale
+	if len(chain) > 0 && chain[0].PrimaryLocale.Valid && chain[0].PrimaryLocale.String != "" {
+		primary = chain[0].PrimaryLocale.String
+	}
+	enabled := slices.Clone(rootLocales)
+	if len(enabled) == 0 {
+		enabled = []string{primary}
+	}
 	eff := EffectiveCollectionSettings{
 		DefaultIncludeComponents: IncludeComponentsNone,
 		DefaultSkipEarlierItems:  true,
-		LearnerOverlayPolicy:     entryoverlay.DefaultLearnerOverlayPolicy(),
+		EnabledLocales:           enabled,
+		PrimaryLocale:            primary,
 	}
-	var overlaysLocker, readingsLocker, meaningsLocker, mnemonicsLocker string
 
 	for _, node := range chain {
 		if node.DefaultIncludeComponents.Valid {
@@ -233,56 +245,9 @@ func resolveEffectiveSettings(chain []collectionRecord) (EffectiveCollectionSett
 		if node.DefaultSkipEarlierItems.Valid {
 			eff.DefaultSkipEarlierItems = node.DefaultSkipEarlierItems.Int64 != 0
 		}
-		if node.AllowLearnerOverlays.Valid {
-			v := node.AllowLearnerOverlays.Int64 != 0
-			eff.LearnerOverlayPolicy.AllowOverlays = v
-			if !v {
-				overlaysLocker = node.Title
-			} else {
-				overlaysLocker = ""
-			}
-		}
-		if node.AllowLearnerReadings.Valid {
-			v := node.AllowLearnerReadings.Int64 != 0
-			eff.LearnerOverlayPolicy.AllowReadings = v
-			if !v {
-				readingsLocker = node.Title
-			} else {
-				readingsLocker = ""
-			}
-		}
-		if node.AllowLearnerMeanings.Valid {
-			v := node.AllowLearnerMeanings.Int64 != 0
-			eff.LearnerOverlayPolicy.AllowMeanings = v
-			if !v {
-				meaningsLocker = node.Title
-			} else {
-				meaningsLocker = ""
-			}
-		}
-		if node.AllowLearnerMnemonics.Valid {
-			v := node.AllowLearnerMnemonics.Int64 != 0
-			eff.LearnerOverlayPolicy.AllowMnemonics = v
-			if !v {
-				mnemonicsLocker = node.Title
-			} else {
-				mnemonicsLocker = ""
-			}
-		}
 	}
 
-	var lockedBy string
-	switch {
-	case !eff.LearnerOverlayPolicy.AllowOverlays:
-		lockedBy = overlaysLocker
-	case !eff.LearnerOverlayPolicy.AllowReadings:
-		lockedBy = readingsLocker
-	case !eff.LearnerOverlayPolicy.AllowMeanings:
-		lockedBy = meaningsLocker
-	case !eff.LearnerOverlayPolicy.AllowMnemonics:
-		lockedBy = mnemonicsLocker
-	}
-	return eff, lockedBy
+	return eff
 }
 
 func applyNodeSettings(base EffectiveCollectionSettings, s CollectionSettings) EffectiveCollectionSettings {
@@ -292,18 +257,6 @@ func applyNodeSettings(base EffectiveCollectionSettings, s CollectionSettings) E
 	}
 	if s.DefaultSkipEarlierItems != nil {
 		out.DefaultSkipEarlierItems = *s.DefaultSkipEarlierItems
-	}
-	if s.LearnerOverlayPolicy.AllowOverlays != nil {
-		out.LearnerOverlayPolicy.AllowOverlays = *s.LearnerOverlayPolicy.AllowOverlays
-	}
-	if s.LearnerOverlayPolicy.AllowReadings != nil {
-		out.LearnerOverlayPolicy.AllowReadings = *s.LearnerOverlayPolicy.AllowReadings
-	}
-	if s.LearnerOverlayPolicy.AllowMeanings != nil {
-		out.LearnerOverlayPolicy.AllowMeanings = *s.LearnerOverlayPolicy.AllowMeanings
-	}
-	if s.LearnerOverlayPolicy.AllowMnemonics != nil {
-		out.LearnerOverlayPolicy.AllowMnemonics = *s.LearnerOverlayPolicy.AllowMnemonics
 	}
 	return out
 }
@@ -471,10 +424,7 @@ type rootListRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -694,6 +644,15 @@ func (s *Service) hydrateRootSummaries(
 		}
 	}
 
+	localeRows, err := rq.ListCollectionLocalesByCollectionIDs(ctx, rootIDs)
+	if err != nil {
+		return nil, fmt.Errorf("collections: batch list locales: %w", err)
+	}
+	localesByID := make(map[int64][]string, len(rootIDs))
+	for _, lr := range localeRows {
+		localesByID[lr.CollectionID] = append(localesByID[lr.CollectionID], lr.Locale)
+	}
+
 	out := make([]CollectionSummary, 0, len(rows))
 	for _, r := range rows {
 		ownerID, _ := db.NewUserID(r.OwnerUserID)
@@ -716,13 +675,18 @@ func (s *Service) hydrateRootSummaries(
 			Title:                    r.Title,
 			DefaultIncludeComponents: r.DefaultIncludeComponents,
 			DefaultSkipEarlierItems:  r.DefaultSkipEarlierItems,
-			AllowLearnerOverlays:     r.AllowLearnerOverlays,
-			AllowLearnerReadings:     r.AllowLearnerReadings,
-			AllowLearnerMeanings:     r.AllowLearnerMeanings,
-			AllowLearnerMnemonics:    r.AllowLearnerMnemonics,
+			PrimaryLocale:            r.PrimaryLocale,
 		}
-		settings := rec.toSettings()
-		effective, _ := resolveEffectiveSettings([]collectionRecord{rec})
+		rootLocs := localesByID[r.ID]
+		if len(rootLocs) == 0 {
+			if r.PrimaryLocale.Valid && r.PrimaryLocale.String != "" {
+				rootLocs = []string{r.PrimaryLocale.String}
+			} else {
+				rootLocs = []string{DefaultLocale}
+			}
+		}
+		settings := rec.toSettings(rootLocs)
+		effective := resolveEffectiveSettings([]collectionRecord{rec}, rootLocs)
 
 		out = append(out, CollectionSummary{
 			ID:                r.PublicID,
@@ -829,15 +793,21 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 			PublishedAt:              publishedAt,
 			DefaultIncludeComponents: rootSettings.defaultIncludeComponents,
 			DefaultSkipEarlierItems:  rootSettings.defaultSkipEarlierItems,
-			AllowLearnerOverlays:     rootSettings.allowLearnerOverlays,
-			AllowLearnerReadings:     rootSettings.allowLearnerReadings,
-			AllowLearnerMeanings:     rootSettings.allowLearnerMeanings,
-			AllowLearnerMnemonics:    rootSettings.allowLearnerMnemonics,
+			PrimaryLocale:            rootSettings.primaryLocale,
 			CreatedAt:                nowUnix,
 			UpdatedAt:                nowUnix,
 		})
 		if err != nil {
 			return fmt.Errorf("collections: insert root collection: %w", err)
+		}
+		for _, loc := range rootSettings.enabledLocales {
+			if err := q.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
+				CollectionID: created.ID,
+				Locale:       loc,
+				CreatedAt:    nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert collection locale: %w", err)
+			}
 		}
 
 		res, err := resolveCollectionAccess(ctx, q, actor, created.PublicID)
@@ -861,20 +831,37 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 type sqlSettingsValues struct {
 	defaultIncludeComponents sql.NullString
 	defaultSkipEarlierItems  sql.NullInt64
-	allowLearnerOverlays     sql.NullInt64
-	allowLearnerReadings     sql.NullInt64
-	allowLearnerMeanings     sql.NullInt64
-	allowLearnerMnemonics    sql.NullInt64
+	primaryLocale            sql.NullString
+	enabledLocales           []string
+	localesChanged           bool
+}
+
+func normalizeEnabledLocales(raw []string, field string) ([]string, []ValidationIssue) {
+	var issues []ValidationIssue
+	out := make([]string, 0, len(raw))
+	for i, loc := range raw {
+		clean := strings.ToLower(strings.TrimSpace(loc))
+		if !entryoverlay.SupportedLocale(clean) {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("%s[%d]", field, i),
+				Code:  "collection.settings.locale_invalid",
+			})
+			continue
+		}
+		if !slices.Contains(out, clean) {
+			out = append(out, clean)
+		}
+	}
+	slices.Sort(out)
+	return out, issues
 }
 
 func resolveRootCreateSettings(in *CreateSettingsInput) (sqlSettingsValues, []ValidationIssue) {
 	out := sqlSettingsValues{
 		defaultIncludeComponents: sql.NullString{String: string(IncludeComponentsNone), Valid: true},
 		defaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
-		allowLearnerOverlays:     sql.NullInt64{Int64: 1, Valid: true},
-		allowLearnerReadings:     sql.NullInt64{Int64: 1, Valid: true},
-		allowLearnerMeanings:     sql.NullInt64{Int64: 1, Valid: true},
-		allowLearnerMnemonics:    sql.NullInt64{Int64: 1, Valid: true},
+		primaryLocale:            sql.NullString{String: DefaultLocale, Valid: true},
+		enabledLocales:           []string{DefaultLocale},
 	}
 	if in == nil {
 		return out, nil
@@ -893,17 +880,40 @@ func resolveRootCreateSettings(in *CreateSettingsInput) (sqlSettingsValues, []Va
 	if in.DefaultSkipEarlierItems != nil {
 		out.defaultSkipEarlierItems = sql.NullInt64{Int64: boolToInt64(*in.DefaultSkipEarlierItems), Valid: true}
 	}
-	if in.AllowLearnerOverlays != nil {
-		out.allowLearnerOverlays = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerOverlays), Valid: true}
+	if in.EnabledLocales != nil {
+		if len(in.EnabledLocales) == 0 {
+			issues = append(issues, ValidationIssue{
+				Field: "settings.enabledLocales",
+				Code:  "collection.settings.locales_required",
+			})
+		} else {
+			locs, locIssues := normalizeEnabledLocales(in.EnabledLocales, "settings.enabledLocales")
+			issues = append(issues, locIssues...)
+			if len(locs) > 0 {
+				out.enabledLocales = locs
+			}
+		}
 	}
-	if in.AllowLearnerReadings != nil {
-		out.allowLearnerReadings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerReadings), Valid: true}
-	}
-	if in.AllowLearnerMeanings != nil {
-		out.allowLearnerMeanings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMeanings), Valid: true}
-	}
-	if in.AllowLearnerMnemonics != nil {
-		out.allowLearnerMnemonics = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMnemonics), Valid: true}
+	if in.PrimaryLocale != nil {
+		pLoc := strings.ToLower(strings.TrimSpace(*in.PrimaryLocale))
+		if !entryoverlay.SupportedLocale(pLoc) {
+			issues = append(issues, ValidationIssue{
+				Field: "settings.primaryLocale",
+				Code:  "collection.settings.locale_invalid",
+			})
+		} else {
+			if len(in.EnabledLocales) == 0 {
+				out.enabledLocales = []string{pLoc}
+			} else if len(out.enabledLocales) > 0 && !slices.Contains(out.enabledLocales, pLoc) {
+				issues = append(issues, ValidationIssue{
+					Field: "settings.primaryLocale",
+					Code:  "collection.settings.primary_locale_not_enabled",
+				})
+			}
+			out.primaryLocale = sql.NullString{String: pLoc, Valid: true}
+		}
+	} else if len(out.enabledLocales) > 0 && !slices.Contains(out.enabledLocales, out.primaryLocale.String) {
+		out.primaryLocale = sql.NullString{String: out.enabledLocales[0], Valid: true}
 	}
 	return out, issues
 }
@@ -927,17 +937,17 @@ func resolveChildCreateSettings(in *CreateSettingsInput) (sqlSettingsValues, []V
 	if in.DefaultSkipEarlierItems != nil {
 		out.defaultSkipEarlierItems = sql.NullInt64{Int64: boolToInt64(*in.DefaultSkipEarlierItems), Valid: true}
 	}
-	if in.AllowLearnerOverlays != nil {
-		out.allowLearnerOverlays = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerOverlays), Valid: true}
+	if in.EnabledLocales != nil {
+		issues = append(issues, ValidationIssue{
+			Field: "settings.enabledLocales",
+			Code:  "collection.settings.locales_root_only",
+		})
 	}
-	if in.AllowLearnerReadings != nil {
-		out.allowLearnerReadings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerReadings), Valid: true}
-	}
-	if in.AllowLearnerMeanings != nil {
-		out.allowLearnerMeanings = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMeanings), Valid: true}
-	}
-	if in.AllowLearnerMnemonics != nil {
-		out.allowLearnerMnemonics = sql.NullInt64{Int64: boolToInt64(*in.AllowLearnerMnemonics), Valid: true}
+	if in.PrimaryLocale != nil {
+		issues = append(issues, ValidationIssue{
+			Field: "settings.primaryLocale",
+			Code:  "collection.settings.locales_root_only",
+		})
 	}
 	return out, issues
 }
@@ -976,7 +986,6 @@ func (s *Service) hydrateDetail(
 	access := res.access
 
 	isSubscribed := false
-	applyPersonal := true
 	if actor.UserID.Valid() {
 		if _, err := q.GetOwnCollectionSubscription(ctx, sqlcgen.GetOwnCollectionSubscriptionParams{
 			UserID: actor.UserID.Int64(), CollectionID: root.ID,
@@ -984,15 +993,6 @@ func (s *Service) hydrateDetail(
 			isSubscribed = true
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return CollectionDetail{}, fmt.Errorf("collections: get subscription: %w", err)
-		}
-
-		pref, pErr := q.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
-			UserID: actor.UserID.Int64(), CollectionID: target.ID,
-		})
-		if pErr == nil {
-			applyPersonal = pref.ApplyPersonalOverlays != 0
-		} else if !errors.Is(pErr, sql.ErrNoRows) {
-			return CollectionDetail{}, fmt.Errorf("collections: get user collection preference: %w", pErr)
 		}
 	}
 
@@ -1060,14 +1060,11 @@ func (s *Service) hydrateDetail(
 		for _, ch := range rawChildren {
 			chRec := collectionRecord{
 				Title:                    ch.Title,
+				ParentCollectionID:       sql.NullInt64{Int64: target.ID, Valid: true},
 				DefaultIncludeComponents: ch.DefaultIncludeComponents,
 				DefaultSkipEarlierItems:  ch.DefaultSkipEarlierItems,
-				AllowLearnerOverlays:     ch.AllowLearnerOverlays,
-				AllowLearnerReadings:     ch.AllowLearnerReadings,
-				AllowLearnerMeanings:     ch.AllowLearnerMeanings,
-				AllowLearnerMnemonics:    ch.AllowLearnerMnemonics,
 			}
-			chSettings := chRec.toSettings()
+			chSettings := chRec.toSettings(nil)
 			chEffective := applyNodeSettings(res.effective, chSettings)
 			children = append(children, ChildCollectionSummary{
 				ID:                ch.PublicID,
@@ -1165,9 +1162,8 @@ func (s *Service) hydrateDetail(
 		Children:               children,
 		PrevSibling:            prevSibling,
 		NextSibling:            nextSibling,
-		Settings:               target.toSettings(),
+		Settings:               target.toSettings(res.enabledLocales),
 		EffectiveSettings:      res.effective,
-		ApplyPersonalOverlays:  applyPersonal,
 		Permissions:            authz.EffectiveCollectionPermissions(actor, access),
 		CreatedAt:              time.Unix(target.CreatedAt, 0).UTC(),
 		UpdatedAt:              time.Unix(target.UpdatedAt, 0).UTC(),
@@ -1265,7 +1261,7 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 			issues = append(issues, ValidationIssue{Field: "position", Code: "collection.child.position_invalid"})
 		}
 
-		nextSettings, sIssues := patchSQLSettings(target, !access.IsChildUnit, input.Settings)
+		nextSettings, sIssues := patchSQLSettings(target, !access.IsChildUnit, res.enabledLocales, input.Settings)
 		issues = append(issues, sIssues...)
 
 		if len(issues) > 0 {
@@ -1316,14 +1312,25 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 				PublishedAt:              nextPublishedAt,
 				DefaultIncludeComponents: nextSettings.defaultIncludeComponents,
 				DefaultSkipEarlierItems:  nextSettings.defaultSkipEarlierItems,
-				AllowLearnerOverlays:     nextSettings.allowLearnerOverlays,
-				AllowLearnerReadings:     nextSettings.allowLearnerReadings,
-				AllowLearnerMeanings:     nextSettings.allowLearnerMeanings,
-				AllowLearnerMnemonics:    nextSettings.allowLearnerMnemonics,
+				PrimaryLocale:            nextSettings.primaryLocale,
 				UpdatedAt:                nowUnix,
 				ID:                       target.ID,
 			}); err != nil {
 				return fmt.Errorf("collections: update collection: %w", err)
+			}
+			if !access.IsChildUnit && nextSettings.localesChanged {
+				if _, err := q.DeleteCollectionLocales(ctx, target.ID); err != nil {
+					return fmt.Errorf("collections: delete collection locales: %w", err)
+				}
+				for _, loc := range nextSettings.enabledLocales {
+					if err := q.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
+						CollectionID: target.ID,
+						Locale:       loc,
+						CreatedAt:    nowUnix,
+					}); err != nil {
+						return fmt.Errorf("collections: insert collection locale: %w", err)
+					}
+				}
 			}
 			if err := touchAncestorsUpdatedAt(ctx, q, res.chain[:len(res.chain)-1], nowUnix); err != nil {
 				return err
@@ -1357,20 +1364,16 @@ func hasAnySettingPatch(s *PatchSettingsInput) bool {
 	}
 	return s.HasDefaultIncludeComponents ||
 		s.HasDefaultSkipEarlierItems ||
-		s.HasAllowOverlays ||
-		s.HasAllowReadings ||
-		s.HasAllowMeanings ||
-		s.HasAllowMnemonics
+		s.HasEnabledLocales ||
+		s.HasPrimaryLocale
 }
 
-func patchSQLSettings(target collectionRecord, isRoot bool, s *PatchSettingsInput) (sqlSettingsValues, []ValidationIssue) {
+func patchSQLSettings(target collectionRecord, isRoot bool, currentLocales []string, s *PatchSettingsInput) (sqlSettingsValues, []ValidationIssue) {
 	out := sqlSettingsValues{
 		defaultIncludeComponents: target.DefaultIncludeComponents,
 		defaultSkipEarlierItems:  target.DefaultSkipEarlierItems,
-		allowLearnerOverlays:     target.AllowLearnerOverlays,
-		allowLearnerReadings:     target.AllowLearnerReadings,
-		allowLearnerMeanings:     target.AllowLearnerMeanings,
-		allowLearnerMnemonics:    target.AllowLearnerMnemonics,
+		primaryLocale:            target.PrimaryLocale,
+		enabledLocales:           slices.Clone(currentLocales),
 	}
 	if s == nil {
 		return out, nil
@@ -1418,14 +1421,66 @@ func patchSQLSettings(target collectionRecord, isRoot bool, s *PatchSettingsInpu
 
 	applyBoolPatch(s.HasDefaultSkipEarlierItems, s.DefaultSkipEarlierItemsNull, s.DefaultSkipEarlierItems,
 		"settings.defaultSkipEarlierItems", &out.defaultSkipEarlierItems)
-	applyBoolPatch(s.HasAllowOverlays, s.AllowOverlaysNull, s.AllowOverlays,
-		"settings.learnerOverlayPolicy.allowOverlays", &out.allowLearnerOverlays)
-	applyBoolPatch(s.HasAllowReadings, s.AllowReadingsNull, s.AllowReadings,
-		"settings.learnerOverlayPolicy.allowReadings", &out.allowLearnerReadings)
-	applyBoolPatch(s.HasAllowMeanings, s.AllowMeaningsNull, s.AllowMeanings,
-		"settings.learnerOverlayPolicy.allowMeanings", &out.allowLearnerMeanings)
-	applyBoolPatch(s.HasAllowMnemonics, s.AllowMnemonicsNull, s.AllowMnemonics,
-		"settings.learnerOverlayPolicy.allowMnemonics", &out.allowLearnerMnemonics)
+
+	if s.HasEnabledLocales {
+		switch {
+		case !isRoot:
+			issues = append(issues, ValidationIssue{
+				Field: "settings.enabledLocales",
+				Code:  "collection.settings.locales_root_only",
+			})
+		case s.EnabledLocalesNull:
+			issues = append(issues, ValidationIssue{
+				Field: "settings.enabledLocales",
+				Code:  "collection.settings.root_cannot_inherit",
+			})
+		case len(s.EnabledLocales) == 0:
+			issues = append(issues, ValidationIssue{
+				Field: "settings.enabledLocales",
+				Code:  "collection.settings.locales_required",
+			})
+		default:
+			locs, locIssues := normalizeEnabledLocales(s.EnabledLocales, "settings.enabledLocales")
+			issues = append(issues, locIssues...)
+			if len(locs) > 0 {
+				out.enabledLocales = locs
+				out.localesChanged = true
+			}
+		}
+	}
+
+	if s.HasPrimaryLocale {
+		switch {
+		case !isRoot:
+			issues = append(issues, ValidationIssue{
+				Field: "settings.primaryLocale",
+				Code:  "collection.settings.locales_root_only",
+			})
+		case s.PrimaryLocaleNull:
+			issues = append(issues, ValidationIssue{
+				Field: "settings.primaryLocale",
+				Code:  "collection.settings.root_cannot_inherit",
+			})
+		default:
+			pLoc := strings.ToLower(strings.TrimSpace(s.PrimaryLocale))
+			switch {
+			case !entryoverlay.SupportedLocale(pLoc):
+				issues = append(issues, ValidationIssue{
+					Field: "settings.primaryLocale",
+					Code:  "collection.settings.locale_invalid",
+				})
+			case len(out.enabledLocales) > 0 && !slices.Contains(out.enabledLocales, pLoc):
+				issues = append(issues, ValidationIssue{
+					Field: "settings.primaryLocale",
+					Code:  "collection.settings.primary_locale_not_enabled",
+				})
+			default:
+				out.primaryLocale = sql.NullString{String: pLoc, Valid: true}
+			}
+		}
+	} else if isRoot && out.localesChanged && len(out.enabledLocales) > 0 && !slices.Contains(out.enabledLocales, out.primaryLocale.String) {
+		out.primaryLocale = sql.NullString{String: out.enabledLocales[0], Valid: true}
+	}
 
 	return out, issues
 }
@@ -1530,8 +1585,12 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 			addedBy = sql.NullInt64{Int64: actor.UserID.Int64(), Valid: true}
 		}
 
+		var allowedCloneLocales []string
+		if res.target.OwnerUserID != actor.UserID.Int64() {
+			allowedCloneLocales = res.effective.EnabledLocales
+		}
 		clonedRootPubID, err := cloneSubtree(ctx, q, res.target.ID, nil, actor.UserID.Int64(), 0,
-			&title, &desc, &res.effective, addedBy, input.IncludeNotes, nowUnix)
+			&title, &desc, &res.effective, allowedCloneLocales, addedBy, input.IncludeNotes, nowUnix)
 		if err != nil {
 			return err
 		}
@@ -1552,53 +1611,6 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 		slog.String("collection_id", detail.ID),
 	)
 	return detail, nil
-}
-
-// PatchPreferences updates the authenticated user's applyPersonalOverlays preference for a viewable collection.
-func (s *Service) PatchPreferences(ctx context.Context, actor authz.Principal, collectionID string, applyPersonalOverlays bool) (CollectionPreference, error) {
-	if err := authz.RequireAuthenticated(actor); err != nil {
-		return CollectionPreference{}, err
-	}
-	if !publicid.IsValid(collectionID) {
-		return CollectionPreference{}, ErrInvalidID
-	}
-
-	var out CollectionPreference
-	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
-		if err != nil {
-			return err
-		}
-		if err := authz.CanViewCollection(actor, res.access); err != nil {
-			return err
-		}
-
-		nowUnix := s.nowFn().UTC().Unix()
-		pref, err := q.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
-			UserID:                actor.UserID.Int64(),
-			CollectionID:          res.target.ID,
-			ApplyPersonalOverlays: boolToInt64(applyPersonalOverlays),
-			UpdatedAt:             nowUnix,
-		})
-		if err != nil {
-			return fmt.Errorf("collections: upsert user preference: %w", err)
-		}
-		out = CollectionPreference{
-			CollectionID:          res.target.PublicID,
-			ApplyPersonalOverlays: pref.ApplyPersonalOverlays != 0,
-			UpdatedAt:             time.Unix(pref.UpdatedAt, 0).UTC(),
-		}
-		return nil
-	})
-	if err != nil {
-		return CollectionPreference{}, err
-	}
-
-	s.logger.InfoContext(ctx, "collection preference updated",
-		slog.String("collection_id", collectionID),
-		slog.Bool("apply_personal_overlays", out.ApplyPersonalOverlays),
-	)
-	return out, nil
 }
 
 // Subscribe idempotently subscribes actor to a root collection.

@@ -179,7 +179,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 
 	usersSvc := users.NewService(database, hasher, authSvc, limiter, cfg.Auth, cfg.Sync.EnableJobsAPI, logger)
 	overlaySvc := overlays.NewService(database, logger)
-	collectionSvc := collections.NewService(database, overlaySvc, logger)
+	collectionSvc := collections.NewService(database, logger)
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:              cfg.Sync.SourceDir,

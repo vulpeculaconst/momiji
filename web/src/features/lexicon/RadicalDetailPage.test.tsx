@@ -181,19 +181,28 @@ describe("RadicalDetailPage", () => {
         }
         if (url.includes("/api/v1/collections/col_lesson4/items/rad_sanzui/effective")) {
           return jsonResponse({
-            applyPersonalOverlays: true,
-            courseMeaningMnemonic: "Deck water mnemonic",
-            courseReadingMnemonic: "",
+            activeLocale: "en",
+            enabledLocales: ["en"],
+            primaryLocale: "en",
+            resolvedMeaningLocale: "en",
             deckNote: "Radical deck note",
-            deckOverlay: null,
-            effectivePolicy: {
-              allowOverlays: true,
-              allowReadings: true,
-              allowMeanings: false,
-              allowMnemonics: true,
+            deckOverlay: {
+              note: "Radical deck note",
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              translations: {
+                en: {
+                  meaningSelectionMode: "all_except_hidden",
+                  meaningRules: [],
+                  synonyms: [],
+                  meaningMnemonic: "Deck water mnemonic",
+                  readingMnemonic: "",
+                },
+              },
             },
             entry: {
-              entryId: "rad_sanzui",
+              id: "rad_sanzui",
               kind: "radical",
               character: "氵",
               slug: "three-drop-water",
@@ -203,15 +212,14 @@ describe("RadicalDetailPage", () => {
             },
             hiddenCanonicalMeanings: [],
             hiddenCanonicalReadings: [],
-            lockedByDeckTitle: "Genki I",
-            lockedCategories: ["meanings"],
-            meaningMnemonic: "Personal droplet note",
-            meaningMnemonicSource: "user",
+            meaningMnemonic: "Deck water mnemonic",
+            meaningMnemonicLocale: "en",
+            meaningMnemonicSource: "collection",
             meanings: [
               { isPrimary: true, locale: "en", meaning: "Water", sortOrder: 0, source: "base" },
             ],
-            personalNote: "",
             readingMnemonic: "",
+            readingMnemonicLocale: "en",
             readingMnemonicSource: "base",
             readings: [],
           });
@@ -225,7 +233,6 @@ describe("RadicalDetailPage", () => {
             owner: { id: "usr_1", username: "hana", displayName: "Hana" },
             myRole: "",
             isSubscribed: false,
-            applyPersonalOverlays: true,
             parentId: "col_genki",
             depth: 1,
             position: 0,
@@ -240,22 +247,14 @@ describe("RadicalDetailPage", () => {
             settings: {
               defaultIncludeComponents: null,
               defaultSkipEarlierItems: null,
-              learnerOverlayPolicy: {
-                allowOverlays: null,
-                allowReadings: null,
-                allowMeanings: null,
-                allowMnemonics: null,
-              },
+              enabledLocales: ["en"],
+              primaryLocale: "en",
             },
             effectiveSettings: {
               defaultIncludeComponents: "none",
               defaultSkipEarlierItems: true,
-              learnerOverlayPolicy: {
-                allowOverlays: true,
-                allowReadings: true,
-                allowMeanings: false,
-                allowMnemonics: true,
-              },
+              enabledLocales: ["en"],
+              primaryLocale: "en",
             },
             permissions: {
               canEdit: true,
@@ -279,14 +278,19 @@ describe("RadicalDetailPage", () => {
     ).toBeInTheDocument();
     expect(
       await screen.findByText(
-        "Personal edits on this page only affect your own account, not this deck.",
+        "Showing this deck's version. Personal bookmarks, tags, and notes remain private to your account.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit deck card" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open in Lexicon" })).toHaveAttribute(
+      "href",
+      "/lexicon/radicals/rad_sanzui",
+    );
+    expect(await screen.findByText("Deck water mnemonic")).toBeInTheDocument();
+    expect(screen.queryByText("Personal droplet note")).not.toBeInTheDocument();
     expect(await screen.findByText("Radical deck note")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add synonym" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Show deck mnemonic" }));
-    expect(screen.getByText("Deck water mnemonic")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show base mnemonic" }));
     expect(screen.getByText("Three droplets splashing beside a river bank.")).toBeInTheDocument();
   });

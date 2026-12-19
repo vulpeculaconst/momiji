@@ -356,6 +356,7 @@ export function PersonalStudyNotesSection({
   canonicalReadings,
   canonicalMeanings,
   deckReference,
+  hideCustomizeAction = false,
   customizeOpen: externalCustomizeOpen,
   onCustomizeOpenChange,
 }: {
@@ -366,6 +367,7 @@ export function PersonalStudyNotesSection({
   canonicalReadings?: readonly KanjiReading[];
   canonicalMeanings?: readonly KanjiMeaning[];
   deckReference?: EntryOverlayDeckReference;
+  hideCustomizeAction?: boolean;
   customizeOpen?: boolean;
   onCustomizeOpenChange?: (open: boolean) => void;
 }) {
@@ -431,11 +433,14 @@ export function PersonalStudyNotesSection({
     lockedCategories.includes("meanings") &&
     mnemonicsLocked;
 
-  const savedMeaning = overlay?.meaningMnemonic?.trim() ?? "";
-  const savedReading = entryKind === "kanji" ? (overlay?.readingMnemonic?.trim() ?? "") : "";
+  const savedMeaning = hideCustomizeAction ? "" : (overlay?.meaningMnemonic?.trim() ?? "");
+  const savedReading =
+    hideCustomizeAction || entryKind !== "kanji" ? "" : (overlay?.readingMnemonic?.trim() ?? "");
   const savedNote = overlay?.note?.trim() ?? "";
   const savedTags = overlay?.tags ?? EMPTY_TAGS;
-  const savedCustomReadings = overlay?.customReadings ?? EMPTY_CUSTOM_READINGS;
+  const savedCustomReadings = hideCustomizeAction
+    ? EMPTY_CUSTOM_READINGS
+    : (overlay?.customReadings ?? EMPTY_CUSTOM_READINGS);
   const hasSavedNotes = Boolean(
     savedMeaning ||
       savedReading ||
@@ -459,12 +464,16 @@ export function PersonalStudyNotesSection({
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     try {
-      await patchMutation.mutateAsync({
-        meaningMnemonic,
-        note,
-        tags,
-        ...(entryKind === "kanji" ? { readingMnemonic } : {}),
-      });
+      await patchMutation.mutateAsync(
+        hideCustomizeAction
+          ? { note, tags }
+          : {
+              meaningMnemonic,
+              note,
+              tags,
+              ...(entryKind === "kanji" ? { readingMnemonic } : {}),
+            },
+      );
       shouldFocusEditTriggerRef.current = true;
       setEditing(false);
       toast.show(t("overlays:notes.saved_toast"), "success");
@@ -475,12 +484,16 @@ export function PersonalStudyNotesSection({
 
   const handleConfirmClear = async () => {
     try {
-      await patchMutation.mutateAsync({
-        meaningMnemonic: "",
-        note: "",
-        tags: [],
-        ...(entryKind === "kanji" ? { readingMnemonic: "" } : {}),
-      });
+      await patchMutation.mutateAsync(
+        hideCustomizeAction
+          ? { note: "", tags: [] }
+          : {
+              meaningMnemonic: "",
+              note: "",
+              tags: [],
+              ...(entryKind === "kanji" ? { readingMnemonic: "" } : {}),
+            },
+      );
       setConfirmClearOpen(false);
       shouldFocusEditTriggerRef.current = true;
       setEditing(false);
@@ -510,18 +523,20 @@ export function PersonalStudyNotesSection({
         <h2 id={headingId}>{t("overlays:notes.heading")}</h2>
         {!editing && !allCategoriesLocked && (
           <div className="overlay-notes-actions">
-            <Button
-              variant="secondary"
-              leadingIcon={deckReference ? "user" : "sliders"}
-              onClick={() => {
-                patchMutation.reset();
-                setCustomizeOpen(true);
-              }}
-            >
-              {deckReference
-                ? t("overlays:notes.customize_personal_button")
-                : t("overlays:notes.customize_button")}
-            </Button>
+            {!hideCustomizeAction && (
+              <Button
+                variant="secondary"
+                leadingIcon={deckReference ? "user" : "sliders"}
+                onClick={() => {
+                  patchMutation.reset();
+                  setCustomizeOpen(true);
+                }}
+              >
+                {deckReference
+                  ? t("overlays:notes.customize_personal_button")
+                  : t("overlays:notes.customize_button")}
+              </Button>
+            )}
             {!mnemonicsLocked && (
               <Button
                 ref={editTriggerRef}
@@ -549,20 +564,22 @@ export function PersonalStudyNotesSection({
 
       {editing ? (
         <form className="overlay-notes-form" onSubmit={(event) => void handleSave(event)}>
-          <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
-            <FormField.Label>{t("overlays:notes.meaning_mnemonic")}</FormField.Label>
-            <FormField.Textarea
-              ref={meaningRef}
-              className="overlay-notes-textarea"
-              maxLength={OVERLAY_LIMITS.meaningMnemonic}
-              value={meaningMnemonic}
-              onChange={(event) => setMeaningMnemonic(event.target.value)}
-              onClear={() => setMeaningMnemonic("")}
-              clearLabel={t("overlays:notes.clear_meaning_mnemonic")}
-            />
-          </FormField>
+          {!hideCustomizeAction && (
+            <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
+              <FormField.Label>{t("overlays:notes.meaning_mnemonic")}</FormField.Label>
+              <FormField.Textarea
+                ref={meaningRef}
+                className="overlay-notes-textarea"
+                maxLength={OVERLAY_LIMITS.meaningMnemonic}
+                value={meaningMnemonic}
+                onChange={(event) => setMeaningMnemonic(event.target.value)}
+                onClear={() => setMeaningMnemonic("")}
+                clearLabel={t("overlays:notes.clear_meaning_mnemonic")}
+              />
+            </FormField>
+          )}
 
-          {entryKind === "kanji" && (
+          {!hideCustomizeAction && entryKind === "kanji" && (
             <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
               <FormField.Label>{t("overlays:notes.reading_mnemonic")}</FormField.Label>
               <FormField.Textarea
@@ -579,6 +596,7 @@ export function PersonalStudyNotesSection({
           <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
             <FormField.Label>{t("overlays:notes.note")}</FormField.Label>
             <FormField.Textarea
+              ref={hideCustomizeAction ? meaningRef : undefined}
               className="overlay-notes-textarea"
               maxLength={OVERLAY_LIMITS.note}
               value={note}
@@ -782,7 +800,11 @@ export function PersonalStudyNotesSection({
       <ConfirmDialog
         open={confirmClearOpen}
         title={t("overlays:notes.clear_confirm_title")}
-        description={t("overlays:notes.clear_confirm_body")}
+        description={
+          hideCustomizeAction
+            ? t("overlays:notes.clear_deck_confirm_body")
+            : t("overlays:notes.clear_confirm_body")
+        }
         confirmLabel={t("overlays:notes.clear")}
         cancelLabel={t("overlays:notes.cancel")}
         variant="danger"

@@ -1,7 +1,12 @@
 import "./LexiconMonograph.css";
 import "./RadicalDetailPage.css";
-import { ApiError, type KanjiListItem, type KanjiMeaning } from "@momiji/core/api";
-import { buildDeckReferenceFromEffective, toLockedCategories } from "@momiji/core/collections";
+import {
+  ApiError,
+  type CollectionItemDTO,
+  type KanjiListItem,
+  type KanjiMeaning,
+} from "@momiji/core/api";
+import { getEntryLexiconPath } from "@momiji/core/collections";
 import { buildLexiconPath, getPositionIconName, isLocaleFallback } from "@momiji/core/lexicon";
 import {
   useEntryOverlay,
@@ -14,12 +19,13 @@ import {
   useRadicalUsedInQuery,
 } from "@momiji/react";
 import { useDeckStudyContext } from "@momiji/react/collections";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
+import { CollectionItemOverlayDialog } from "../collections/CollectionItemOverlayDialog";
 import {
   EntryOverlayHeaderActions,
   EntrySynonymsSection,
@@ -53,18 +59,34 @@ export function RadicalDetailPage() {
     locale,
   );
   const effective = deckId && isAuthenticated ? effectiveQuery.data : undefined;
-  const lockedCategories = useMemo(
-    () => toLockedCategories(effective?.lockedCategories),
-    [effective?.lockedCategories],
+  const isDeckContext = Boolean(
+    deckId && isAuthenticated && (effective || effectiveQuery.isPending),
   );
-  const meaningsLocked = Boolean(
-    effective && (!effective.applyPersonalOverlays || lockedCategories.includes("meanings")),
-  );
-  const deckTitle = deckQuery.data?.title ?? effective?.lockedByDeckTitle ?? "";
-  const deckReference = useMemo(
-    () => buildDeckReferenceFromEffective(effective, deckQuery.data?.title),
-    [effective, deckQuery.data?.title],
-  );
+  const deckTitle = deckQuery.data?.title ?? "";
+  const canEditDeckCard = Boolean(deckId && effective && deckQuery.data?.permissions?.canEdit);
+  const [deckEditOpen, setDeckEditOpen] = useState(false);
+
+  const deckItemForDialog = useMemo<CollectionItemDTO | null>(() => {
+    if (!deckEditOpen || !effective) {
+      return null;
+    }
+    return {
+      entry: effective.entry,
+      note: effective.deckNote,
+      position: 0,
+      overlaySummary: {
+        hasOverlay: true,
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        hasMnemonic: Boolean(effective.meaningMnemonic),
+        hasNote: Boolean(effective.deckNote),
+      },
+      createdAt: "",
+      updatedAt: "",
+    };
+  }, [deckEditOpen, effective]);
   const canonicalMeanings = useMemo<KanjiMeaning[]>(
     () =>
       radical
@@ -168,7 +190,21 @@ export function RadicalDetailPage() {
         <DeckContextBanner
           deckId={deckId}
           deckTitle={deckTitle || deckId}
-          allowOverlays={effective ? effective.effectivePolicy.allowOverlays : true}
+          lexiconPath={getEntryLexiconPath({ id: radical.id, kind: "radical" })}
+          enabledLocales={
+            effective?.enabledLocales ?? deckQuery.data?.effectiveSettings.enabledLocales
+          }
+          onEditDeckCard={canEditDeckCard ? () => setDeckEditOpen(true) : undefined}
+        />
+      )}
+
+      {deckId && canEditDeckCard && (
+        <CollectionItemOverlayDialog
+          item={deckItemForDialog}
+          collectionId={deckId}
+          collectionTitle={deckTitle || deckId}
+          locale={locale}
+          onClose={() => setDeckEditOpen(false)}
         />
       )}
 
@@ -191,21 +227,37 @@ export function RadicalDetailPage() {
           </div>
 
           <div className="radical-header-block">
-            {fallback && (
-              <Surface
-                variant="well"
-                padding="none"
-                radius="squircle-sm"
-                className="locale-fallback-notice"
-                role="status"
-              >
-                {t("locale_fallback.notice")}
-              </Surface>
-            )}
+            {effective
+              ? effective.resolvedMeaningLocale &&
+                effective.resolvedMeaningLocale !== effective.activeLocale && (
+                  <Surface
+                    variant="well"
+                    padding="none"
+                    radius="squircle-sm"
+                    className="locale-fallback-notice"
+                    role="status"
+                  >
+                    {t("collections:study_context.meaning_fallback_notice", {
+                      locale: effective.resolvedMeaningLocale.toUpperCase(),
+                      requested: effective.activeLocale.toUpperCase(),
+                    })}
+                  </Surface>
+                )
+              : fallback && (
+                  <Surface
+                    variant="well"
+                    padding="none"
+                    radius="squircle-sm"
+                    className="locale-fallback-notice"
+                    role="status"
+                  >
+                    {t("locale_fallback.notice")}
+                  </Surface>
+                )}
 
             <div className="monograph-header-row">
               <div className="monograph-header-title-wrap">
-                <h1>{resolvedHeadingName}</h1>
+                <h1 lang={effective?.resolvedMeaningLocale || undefined}>{resolvedHeadingName}</h1>
                 {radical.japaneseName.trim() && (
                   <p className="radical-japanese-name" lang="ja">
                     <span className="visually-hidden">{t("radical_detail.japanese_name")}: </span>
@@ -217,9 +269,9 @@ export function RadicalDetailPage() {
                     key={radical.id}
                     entryId={radical.id}
                     overlay={overlayQuery.data}
-                    readOnly={meaningsLocked}
+                    readOnly={isDeckContext}
                     synonymsOverride={
-                      effective && meaningsLocked
+                      effective
                         ? effective.meanings
                             .filter((m) => m.source !== "base")
                             .map((m) => m.meaning)
@@ -361,8 +413,9 @@ export function RadicalDetailPage() {
                     label={t("radical_detail.mnemonic_heading")}
                     text={effective.meaningMnemonic}
                     source={effective.meaningMnemonicSource}
-                    deckMnemonic={effective.courseMeaningMnemonic}
-                    baseMnemonic={radical.mnemonic}
+                    locale={effective.meaningMnemonicLocale}
+                    activeLocale={effective.activeLocale}
+                    baseMnemonic={effective.canonicalMeaningMnemonic || radical.mnemonic}
                   />
                 )}
                 {effective.deckNote.trim() && (
@@ -388,7 +441,7 @@ export function RadicalDetailPage() {
             entryLabel={resolvedHeadingName}
             overlay={overlayQuery.data}
             canonicalMeanings={canonicalMeanings}
-            deckReference={deckReference}
+            hideCustomizeAction={isDeckContext}
           />
         )}
 

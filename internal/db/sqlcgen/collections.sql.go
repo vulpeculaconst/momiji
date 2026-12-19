@@ -193,8 +193,22 @@ WHERE ci.collection_id = ?1
       CAST(?3 AS TEXT) IS NULL
       OR CAST(?3 AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_translations ciot
+          WHERE ciot.collection_id = ci.collection_id
+            AND ciot.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = ?4
+                  AND cl.locale = ciot.locale
+            )
+            AND (
+                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            )
+      )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -215,19 +229,31 @@ WHERE ci.collection_id = ?1
           FROM collection_item_overlay_synonyms cios
           WHERE cios.collection_id = ci.collection_id
             AND cios.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = ?4
+                  AND cl.locale = cios.locale
+            )
             AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
 `
 
 type CountCollectionItemsFilteredParams struct {
-	CollectionID int64
-	Kind         sql.NullString
-	Q            sql.NullString
+	CollectionID     int64
+	Kind             sql.NullString
+	Q                sql.NullString
+	RootCollectionID int64
 }
 
 func (q *Queries) CountCollectionItemsFiltered(ctx context.Context, arg CountCollectionItemsFilteredParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCollectionItemsFiltered, arg.CollectionID, arg.Kind, arg.Q)
+	row := q.db.QueryRowContext(ctx, countCollectionItemsFiltered,
+		arg.CollectionID,
+		arg.Kind,
+		arg.Q,
+		arg.RootCollectionID,
+	)
 	var total int64
 	err := row.Scan(&total)
 	return total, err
@@ -564,10 +590,7 @@ INSERT INTO collections (
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 )
@@ -582,12 +605,9 @@ VALUES (
     NULL,
     ?7,
     ?8,
+    NULL,
     ?9,
-    ?10,
-    ?11,
-    ?12,
-    ?13,
-    ?14
+    ?10
 )
 RETURNING
     id,
@@ -601,10 +621,7 @@ RETURNING
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 `
@@ -618,10 +635,6 @@ type CreateChildCollectionParams struct {
 	Description              string
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -636,10 +649,6 @@ func (q *Queries) CreateChildCollection(ctx context.Context, arg CreateChildColl
 		arg.Description,
 		arg.DefaultIncludeComponents,
 		arg.DefaultSkipEarlierItems,
-		arg.AllowLearnerOverlays,
-		arg.AllowLearnerReadings,
-		arg.AllowLearnerMeanings,
-		arg.AllowLearnerMnemonics,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -656,10 +665,7 @@ func (q *Queries) CreateChildCollection(ctx context.Context, arg CreateChildColl
 		&i.PublishedAt,
 		&i.DefaultIncludeComponents,
 		&i.DefaultSkipEarlierItems,
-		&i.AllowLearnerOverlays,
-		&i.AllowLearnerReadings,
-		&i.AllowLearnerMeanings,
-		&i.AllowLearnerMnemonics,
+		&i.PrimaryLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -679,10 +685,7 @@ INSERT INTO collections (
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 )
@@ -699,10 +702,7 @@ VALUES (
     ?8,
     ?9,
     ?10,
-    ?11,
-    ?12,
-    ?13,
-    ?14
+    ?11
 )
 RETURNING
     id,
@@ -716,10 +716,7 @@ RETURNING
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 `
@@ -733,10 +730,7 @@ type CreateCollectionParams struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -754,10 +748,7 @@ func (q *Queries) CreateCollection(ctx context.Context, arg CreateCollectionPara
 		arg.PublishedAt,
 		arg.DefaultIncludeComponents,
 		arg.DefaultSkipEarlierItems,
-		arg.AllowLearnerOverlays,
-		arg.AllowLearnerReadings,
-		arg.AllowLearnerMeanings,
-		arg.AllowLearnerMnemonics,
+		arg.PrimaryLocale,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -774,10 +765,7 @@ func (q *Queries) CreateCollection(ctx context.Context, arg CreateCollectionPara
 		&i.PublishedAt,
 		&i.DefaultIncludeComponents,
 		&i.DefaultSkipEarlierItems,
-		&i.AllowLearnerOverlays,
-		&i.AllowLearnerReadings,
-		&i.AllowLearnerMeanings,
-		&i.AllowLearnerMnemonics,
+		&i.PrimaryLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -854,6 +842,27 @@ func (q *Queries) DeleteCollectionItemOverlayMeaningRules(ctx context.Context, a
 	return result.RowsAffected()
 }
 
+const deleteCollectionItemOverlayMeaningRulesByLocale = `-- name: DeleteCollectionItemOverlayMeaningRulesByLocale :execrows
+DELETE FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?
+`
+
+type DeleteCollectionItemOverlayMeaningRulesByLocaleParams struct {
+	CollectionID int64
+	EntryID      int64
+	Locale       string
+}
+
+func (q *Queries) DeleteCollectionItemOverlayMeaningRulesByLocale(ctx context.Context, arg DeleteCollectionItemOverlayMeaningRulesByLocaleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayMeaningRulesByLocale, arg.CollectionID, arg.EntryID, arg.Locale)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteCollectionItemOverlayReadingRules = `-- name: DeleteCollectionItemOverlayReadingRules :execrows
 DELETE FROM collection_item_overlay_reading_rules
 WHERE collection_id = ?
@@ -886,6 +895,80 @@ type DeleteCollectionItemOverlaySynonymsParams struct {
 
 func (q *Queries) DeleteCollectionItemOverlaySynonyms(ctx context.Context, arg DeleteCollectionItemOverlaySynonymsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlaySynonyms, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlaySynonymsByLocale = `-- name: DeleteCollectionItemOverlaySynonymsByLocale :execrows
+DELETE FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?
+`
+
+type DeleteCollectionItemOverlaySynonymsByLocaleParams struct {
+	CollectionID int64
+	EntryID      int64
+	Locale       string
+}
+
+func (q *Queries) DeleteCollectionItemOverlaySynonymsByLocale(ctx context.Context, arg DeleteCollectionItemOverlaySynonymsByLocaleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlaySynonymsByLocale, arg.CollectionID, arg.EntryID, arg.Locale)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlayTranslationByLocale = `-- name: DeleteCollectionItemOverlayTranslationByLocale :execrows
+DELETE FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?
+`
+
+type DeleteCollectionItemOverlayTranslationByLocaleParams struct {
+	CollectionID int64
+	EntryID      int64
+	Locale       string
+}
+
+func (q *Queries) DeleteCollectionItemOverlayTranslationByLocale(ctx context.Context, arg DeleteCollectionItemOverlayTranslationByLocaleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayTranslationByLocale, arg.CollectionID, arg.EntryID, arg.Locale)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionItemOverlayTranslations = `-- name: DeleteCollectionItemOverlayTranslations :execrows
+DELETE FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?
+`
+
+type DeleteCollectionItemOverlayTranslationsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+func (q *Queries) DeleteCollectionItemOverlayTranslations(ctx context.Context, arg DeleteCollectionItemOverlayTranslationsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionItemOverlayTranslations, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteCollectionLocales = `-- name: DeleteCollectionLocales :execrows
+DELETE FROM collection_locales
+WHERE collection_id = ?
+`
+
+func (q *Queries) DeleteCollectionLocales(ctx context.Context, collectionID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollectionLocales, collectionID)
 	if err != nil {
 		return 0, err
 	}
@@ -991,10 +1074,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -1017,10 +1097,7 @@ type GetCollectionByIDRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -1043,10 +1120,7 @@ func (q *Queries) GetCollectionByID(ctx context.Context, id int64) (GetCollectio
 		&i.PublishedAt,
 		&i.DefaultIncludeComponents,
 		&i.DefaultSkipEarlierItems,
-		&i.AllowLearnerOverlays,
-		&i.AllowLearnerReadings,
-		&i.AllowLearnerMeanings,
-		&i.AllowLearnerMnemonics,
+		&i.PrimaryLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1069,10 +1143,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -1095,10 +1166,7 @@ type GetCollectionByPublicIDRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -1121,10 +1189,7 @@ func (q *Queries) GetCollectionByPublicID(ctx context.Context, publicID string) 
 		&i.PublishedAt,
 		&i.DefaultIncludeComponents,
 		&i.DefaultSkipEarlierItems,
-		&i.AllowLearnerOverlays,
-		&i.AllowLearnerReadings,
-		&i.AllowLearnerMeanings,
-		&i.AllowLearnerMnemonics,
+		&i.PrimaryLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1138,9 +1203,6 @@ SELECT
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -1163,9 +1225,6 @@ func (q *Queries) GetCollectionItem(ctx context.Context, arg GetCollectionItemPa
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
-		&i.MeaningSelectionMode,
-		&i.MeaningMnemonic,
-		&i.ReadingMnemonic,
 		&i.AddedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1252,23 +1311,17 @@ INSERT INTO collection_items (
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING
     collection_id,
     entry_id,
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -1280,9 +1333,6 @@ type InsertCollectionItemParams struct {
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
-	MeaningSelectionMode string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
 	AddedByUserID        sql.NullInt64
 	CreatedAt            int64
 	UpdatedAt            int64
@@ -1295,9 +1345,6 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		arg.SortOrder,
 		arg.Note,
 		arg.ReadingSelectionMode,
-		arg.MeaningSelectionMode,
-		arg.MeaningMnemonic,
-		arg.ReadingMnemonic,
 		arg.AddedByUserID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -1309,9 +1356,6 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
-		&i.MeaningSelectionMode,
-		&i.MeaningMnemonic,
-		&i.ReadingMnemonic,
 		&i.AddedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1407,14 +1451,15 @@ func (q *Queries) InsertCollectionItemOverlayReadingRule(ctx context.Context, ar
 
 const insertCollectionItemOverlaySynonym = `-- name: InsertCollectionItemOverlaySynonym :exec
 INSERT INTO collection_item_overlay_synonyms (
-    collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+    collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 )
-VALUES (?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCollectionItemOverlaySynonymParams struct {
 	CollectionID int64
 	EntryID      int64
+	Locale       string
 	SynonymNorm  string
 	Synonym      string
 	SortOrder    int64
@@ -1425,11 +1470,28 @@ func (q *Queries) InsertCollectionItemOverlaySynonym(ctx context.Context, arg In
 	_, err := q.db.ExecContext(ctx, insertCollectionItemOverlaySynonym,
 		arg.CollectionID,
 		arg.EntryID,
+		arg.Locale,
 		arg.SynonymNorm,
 		arg.Synonym,
 		arg.SortOrder,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const insertCollectionLocale = `-- name: InsertCollectionLocale :exec
+INSERT INTO collection_locales (collection_id, locale, created_at)
+VALUES (?, ?, ?)
+`
+
+type InsertCollectionLocaleParams struct {
+	CollectionID int64
+	Locale       string
+	CreatedAt    int64
+}
+
+func (q *Queries) InsertCollectionLocale(ctx context.Context, arg InsertCollectionLocaleParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionLocale, arg.CollectionID, arg.Locale, arg.CreatedAt)
 	return err
 }
 
@@ -1486,10 +1548,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -1549,10 +1608,7 @@ type ListAccessibleCollectionsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -1587,10 +1643,7 @@ func (q *Queries) ListAccessibleCollections(ctx context.Context, arg ListAccessi
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1618,10 +1671,6 @@ SELECT
     description,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
     created_at,
     updated_at
 FROM collections
@@ -1639,10 +1688,6 @@ type ListChildCollectionsRow struct {
 	Description              string
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -1666,10 +1711,6 @@ func (q *Queries) ListChildCollections(ctx context.Context, parentCollectionID i
 			&i.Description,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1697,10 +1738,6 @@ SELECT
     c.description,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -1719,10 +1756,6 @@ type ListChildCollectionsByParentIDsRow struct {
 	Description              string
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -1756,10 +1789,6 @@ func (q *Queries) ListChildCollectionsByParentIDs(ctx context.Context, parentIds
 			&i.Description,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1865,10 +1894,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at,
     CAST(a.depth AS INTEGER) AS depth
@@ -1889,10 +1915,7 @@ type ListCollectionAncestorsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 	Depth                    int64
@@ -1923,10 +1946,7 @@ func (q *Queries) ListCollectionAncestors(ctx context.Context, collectionID int6
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Depth,
@@ -2484,12 +2504,11 @@ func (q *Queries) ListCollectionItemOverlayReadingRulesByEntryIDs(ctx context.Co
 }
 
 const listCollectionItemOverlaySynonyms = `-- name: ListCollectionItemOverlaySynonyms :many
-
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
   AND entry_id = ?
-ORDER BY sort_order ASC, synonym_norm ASC
+ORDER BY locale ASC, sort_order ASC, synonym_norm ASC
 `
 
 type ListCollectionItemOverlaySynonymsParams struct {
@@ -2497,9 +2516,6 @@ type ListCollectionItemOverlaySynonymsParams struct {
 	EntryID      int64
 }
 
-// =============================================================================
-// Deck-Item Overlay Child Tables (parent-authorized via collection_items)
-// =============================================================================
 func (q *Queries) ListCollectionItemOverlaySynonyms(ctx context.Context, arg ListCollectionItemOverlaySynonymsParams) ([]CollectionItemOverlaySynonym, error) {
 	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlaySynonyms, arg.CollectionID, arg.EntryID)
 	if err != nil {
@@ -2512,6 +2528,7 @@ func (q *Queries) ListCollectionItemOverlaySynonyms(ctx context.Context, arg Lis
 		if err := rows.Scan(
 			&i.CollectionID,
 			&i.EntryID,
+			&i.Locale,
 			&i.SynonymNorm,
 			&i.Synonym,
 			&i.SortOrder,
@@ -2531,10 +2548,10 @@ func (q *Queries) ListCollectionItemOverlaySynonyms(ctx context.Context, arg Lis
 }
 
 const listCollectionItemOverlaySynonymsByCollectionID = `-- name: ListCollectionItemOverlaySynonymsByCollectionID :many
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
-ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC
+ORDER BY entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC
 `
 
 func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlaySynonym, error) {
@@ -2549,6 +2566,7 @@ func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionID(ctx context.Co
 		if err := rows.Scan(
 			&i.CollectionID,
 			&i.EntryID,
+			&i.Locale,
 			&i.SynonymNorm,
 			&i.Synonym,
 			&i.SortOrder,
@@ -2568,11 +2586,11 @@ func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionID(ctx context.Co
 }
 
 const listCollectionItemOverlaySynonymsByEntryIDs = `-- name: ListCollectionItemOverlaySynonymsByEntryIDs :many
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
   AND entry_id IN (/*SLICE:entry_ids*/?)
-ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC
+ORDER BY entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC
 `
 
 type ListCollectionItemOverlaySynonymsByEntryIDsParams struct {
@@ -2603,10 +2621,179 @@ func (q *Queries) ListCollectionItemOverlaySynonymsByEntryIDs(ctx context.Contex
 		if err := rows.Scan(
 			&i.CollectionID,
 			&i.EntryID,
+			&i.Locale,
 			&i.SynonymNorm,
 			&i.Synonym,
 			&i.SortOrder,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayTranslations = `-- name: ListCollectionItemOverlayTranslations :many
+
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC
+`
+
+type ListCollectionItemOverlayTranslationsParams struct {
+	CollectionID int64
+	EntryID      int64
+}
+
+// =============================================================================
+// Deck-Item Overlay Child Tables (parent-authorized via collection_items)
+// =============================================================================
+func (q *Queries) ListCollectionItemOverlayTranslations(ctx context.Context, arg ListCollectionItemOverlayTranslationsParams) ([]CollectionItemOverlayTranslation, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayTranslations, arg.CollectionID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayTranslation{}
+	for rows.Next() {
+		var i CollectionItemOverlayTranslation
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayTranslationsByCollectionID = `-- name: ListCollectionItemOverlayTranslationsByCollectionID :many
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+ORDER BY entry_id ASC, locale ASC
+`
+
+func (q *Queries) ListCollectionItemOverlayTranslationsByCollectionID(ctx context.Context, collectionID int64) ([]CollectionItemOverlayTranslation, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemOverlayTranslationsByCollectionID, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayTranslation{}
+	for rows.Next() {
+		var i CollectionItemOverlayTranslation
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionItemOverlayTranslationsByEntryIDs = `-- name: ListCollectionItemOverlayTranslationsByEntryIDs :many
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, locale ASC
+`
+
+type ListCollectionItemOverlayTranslationsByEntryIDsParams struct {
+	CollectionID int64
+	EntryIds     []int64
+}
+
+func (q *Queries) ListCollectionItemOverlayTranslationsByEntryIDs(ctx context.Context, arg ListCollectionItemOverlayTranslationsByEntryIDsParams) ([]CollectionItemOverlayTranslation, error) {
+	query := listCollectionItemOverlayTranslationsByEntryIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CollectionItemOverlayTranslation{}
+	for rows.Next() {
+		var i CollectionItemOverlayTranslation
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.Locale,
+			&i.MeaningSelectionMode,
+			&i.MeaningMnemonic,
+			&i.ReadingMnemonic,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2631,9 +2818,6 @@ SELECT
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
-    ci.meaning_selection_mode,
-    ci.meaning_mnemonic,
-    ci.reading_mnemonic,
     ci.added_by_user_id,
     ci.created_at,
     ci.updated_at,
@@ -2654,6 +2838,14 @@ SELECT
             SELECT km.meaning
             FROM kanji_meanings km
             WHERE km.kanji_id = k.id
+              AND km.locale = CAST(?2 AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
               AND km.locale = 'en'
             ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
             LIMIT 1
@@ -2665,7 +2857,7 @@ SELECT
     r.kangxi_number AS radical_kangxi_number,
     r.stroke_count AS radical_stroke_count,
     r.japanese_name AS radical_japanese_name,
-    CAST(COALESCE(rt_req.name, rt_en.name, '') AS TEXT) AS radical_name,
+    CAST(COALESCE(rt_req.name, rt_pri.name, rt_en.name, '') AS TEXT) AS radical_name,
     CAST(COALESCE((
         SELECT GROUP_CONCAT(rp.position, ',')
         FROM (
@@ -2680,6 +2872,12 @@ SELECT
         FROM collection_item_overlay_synonyms cios
         WHERE cios.collection_id = ci.collection_id
           AND cios.entry_id = ci.entry_id
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = ?3
+                AND cl.locale = cios.locale
+          )
     ) AS INTEGER) AS synonym_count,
     CAST((
         SELECT COUNT(*)
@@ -2698,69 +2896,110 @@ SELECT
         FROM collection_item_overlay_meaning_rules ciomr
         WHERE ciomr.collection_id = ci.collection_id
           AND ciomr.entry_id = ci.entry_id
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = ?3
+                AND cl.locale = ciomr.locale
+          )
     ) AS INTEGER) AS meaning_rule_count,
-    CAST((ci.meaning_mnemonic != '' OR ci.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
+    CAST(EXISTS (
+        SELECT 1
+        FROM collection_item_overlay_translations ciot
+        WHERE ciot.collection_id = ci.collection_id
+          AND ciot.entry_id = ci.entry_id
+          AND (ciot.meaning_mnemonic != '' OR ciot.reading_mnemonic != '')
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = ?3
+                AND cl.locale = ciot.locale
+          )
+    ) AS INTEGER) AS has_mnemonic,
     CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN radical_translations rt_req ON rt_req.radical_id = r.id AND rt_req.locale = CAST(?1 AS TEXT)
+LEFT JOIN radical_translations rt_pri ON rt_pri.radical_id = r.id AND rt_pri.locale = CAST(?2 AS TEXT)
 LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
-WHERE ci.collection_id = ?2
+WHERE ci.collection_id = ?4
   AND (
-      CAST(?3 AS TEXT) IS NULL
-      OR le.kind = CAST(?3 AS TEXT)
+      CAST(?5 AS TEXT) IS NULL
+      OR le.kind = CAST(?5 AS TEXT)
   )
   AND (
-      CAST(?4 AS TEXT) IS NULL
-      OR CAST(?4 AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
-      OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
-      OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      CAST(?6 AS TEXT) IS NULL
+      OR CAST(?6 AS TEXT) = ''
+      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_translations ciot
+          WHERE ciot.collection_id = ci.collection_id
+            AND ciot.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = ?3
+                  AND cl.locale = ciot.locale
+            )
+            AND (
+                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            )
+      )
+      OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM kanji_meanings km
           WHERE km.kanji_id = ci.entry_id
-            AND (km.meaning LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            AND (km.meaning LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
       OR EXISTS (
           SELECT 1
           FROM radical_translations rt
           WHERE rt.radical_id = ci.entry_id
-            AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            AND (rt.name LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
       OR EXISTS (
           SELECT 1
           FROM collection_item_overlay_synonyms cios
           WHERE cios.collection_id = ci.collection_id
             AND cios.entry_id = ci.entry_id
-            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = ?3
+                  AND cl.locale = cios.locale
+            )
+            AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
   AND (
-      CAST(?5 AS TEXT) IS NULL
-      OR ci.sort_order > CAST(?6 AS INTEGER)
+      CAST(?7 AS TEXT) IS NULL
+      OR ci.sort_order > CAST(?8 AS INTEGER)
       OR (
-          ci.sort_order = CAST(?6 AS INTEGER)
-          AND le.public_id > CAST(?5 AS TEXT)
+          ci.sort_order = CAST(?8 AS INTEGER)
+          AND le.public_id > CAST(?7 AS TEXT)
       )
   )
 ORDER BY ci.sort_order ASC, le.public_id ASC
-LIMIT CAST(?7 AS INTEGER)
+LIMIT CAST(?9 AS INTEGER)
 `
 
 type ListCollectionItemsParams struct {
-	Locale          string
-	CollectionID    int64
-	Kind            sql.NullString
-	Q               sql.NullString
-	CursorPublicID  sql.NullString
-	CursorSortOrder sql.NullInt64
-	Limit           int64
+	Locale           string
+	PrimaryLocale    string
+	RootCollectionID int64
+	CollectionID     int64
+	Kind             sql.NullString
+	Q                sql.NullString
+	CursorPublicID   sql.NullString
+	CursorSortOrder  sql.NullInt64
+	Limit            int64
 }
 
 type ListCollectionItemsRow struct {
@@ -2771,9 +3010,6 @@ type ListCollectionItemsRow struct {
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
-	MeaningSelectionMode string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
 	AddedByUserID        sql.NullInt64
 	CreatedAt            int64
 	UpdatedAt            int64
@@ -2803,6 +3039,8 @@ type ListCollectionItemsRow struct {
 func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionItemsParams) ([]ListCollectionItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCollectionItems,
 		arg.Locale,
+		arg.PrimaryLocale,
+		arg.RootCollectionID,
 		arg.CollectionID,
 		arg.Kind,
 		arg.Q,
@@ -2825,9 +3063,6 @@ func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionIte
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
-			&i.MeaningSelectionMode,
-			&i.MeaningMnemonic,
-			&i.ReadingMnemonic,
 			&i.AddedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -2870,9 +3105,6 @@ SELECT
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -2913,9 +3145,6 @@ func (q *Queries) ListCollectionItemsByEntryIDs(ctx context.Context, arg ListCol
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
-			&i.MeaningSelectionMode,
-			&i.MeaningMnemonic,
-			&i.ReadingMnemonic,
 			&i.AddedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -2938,10 +3167,7 @@ SELECT
     entry_id,
     sort_order,
     note,
-    reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic
+    reading_selection_mode
 FROM collection_items
 WHERE collection_id = ?
 ORDER BY sort_order ASC, entry_id ASC
@@ -2952,9 +3178,6 @@ type ListCollectionItemsForCloneRow struct {
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
-	MeaningSelectionMode string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
 }
 
 func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID int64) ([]ListCollectionItemsForCloneRow, error) {
@@ -2971,10 +3194,82 @@ func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID 
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
-			&i.MeaningSelectionMode,
-			&i.MeaningMnemonic,
-			&i.ReadingMnemonic,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionLocales = `-- name: ListCollectionLocales :many
+SELECT locale
+FROM collection_locales
+WHERE collection_id = ?
+ORDER BY locale ASC
+`
+
+func (q *Queries) ListCollectionLocales(ctx context.Context, collectionID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionLocales, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var locale string
+		if err := rows.Scan(&locale); err != nil {
+			return nil, err
+		}
+		items = append(items, locale)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionLocalesByCollectionIDs = `-- name: ListCollectionLocalesByCollectionIDs :many
+SELECT collection_id, locale
+FROM collection_locales
+WHERE collection_id IN (/*SLICE:collection_ids*/?)
+ORDER BY collection_id ASC, locale ASC
+`
+
+type ListCollectionLocalesByCollectionIDsRow struct {
+	CollectionID int64
+	Locale       string
+}
+
+func (q *Queries) ListCollectionLocalesByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionLocalesByCollectionIDsRow, error) {
+	query := listCollectionLocalesByCollectionIDs
+	var queryParams []interface{}
+	if len(collectionIds) > 0 {
+		for _, v := range collectionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCollectionLocalesByCollectionIDsRow{}
+	for rows.Next() {
+		var i ListCollectionLocalesByCollectionIDsRow
+		if err := rows.Scan(&i.CollectionID, &i.Locale); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3125,10 +3420,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at,
     CAST(s.depth AS INTEGER) AS depth
@@ -3149,10 +3441,7 @@ type ListCollectionSubtreeRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 	Depth                    int64
@@ -3180,10 +3469,7 @@ func (q *Queries) ListCollectionSubtree(ctx context.Context, rootCollectionID in
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Depth,
@@ -3386,10 +3672,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -3435,10 +3718,7 @@ type ListOwnedCollectionsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -3474,10 +3754,7 @@ func (q *Queries) ListOwnedCollections(ctx context.Context, arg ListOwnedCollect
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -3508,10 +3785,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -3567,10 +3841,7 @@ type ListPublishedCollectionsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -3605,10 +3876,7 @@ func (q *Queries) ListPublishedCollections(ctx context.Context, arg ListPublishe
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -3696,10 +3964,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -3754,10 +4019,7 @@ type ListSharedCollectionsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -3792,10 +4054,7 @@ func (q *Queries) ListSharedCollections(ctx context.Context, arg ListSharedColle
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -3873,10 +4132,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -3938,10 +4194,7 @@ type ListSubscribedCollectionsRow struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	CreatedAt                int64
 	UpdatedAt                int64
 }
@@ -3976,10 +4229,7 @@ func (q *Queries) ListSubscribedCollections(ctx context.Context, arg ListSubscri
 			&i.PublishedAt,
 			&i.DefaultIncludeComponents,
 			&i.DefaultSkipEarlierItems,
-			&i.AllowLearnerOverlays,
-			&i.AllowLearnerReadings,
-			&i.AllowLearnerMeanings,
-			&i.AllowLearnerMnemonics,
+			&i.PrimaryLocale,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -4172,12 +4422,9 @@ SET
     published_at = ?4,
     default_include_components = ?5,
     default_skip_earlier_items = ?6,
-    allow_learner_overlays = ?7,
-    allow_learner_readings = ?8,
-    allow_learner_meanings = ?9,
-    allow_learner_mnemonics = ?10,
-    updated_at = ?11
-WHERE id = ?12
+    primary_locale = ?7,
+    updated_at = ?8
+WHERE id = ?9
 `
 
 type UpdateCollectionParams struct {
@@ -4187,10 +4434,7 @@ type UpdateCollectionParams struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	UpdatedAt                int64
 	ID                       int64
 }
@@ -4204,10 +4448,7 @@ func (q *Queries) UpdateCollection(ctx context.Context, arg UpdateCollectionPara
 		arg.PublishedAt,
 		arg.DefaultIncludeComponents,
 		arg.DefaultSkipEarlierItems,
-		arg.AllowLearnerOverlays,
-		arg.AllowLearnerReadings,
-		arg.AllowLearnerMeanings,
-		arg.AllowLearnerMnemonics,
+		arg.PrimaryLocale,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -4249,9 +4490,6 @@ UPDATE collection_items
 SET
     note = ?,
     reading_selection_mode = ?,
-    meaning_selection_mode = ?,
-    meaning_mnemonic = ?,
-    reading_mnemonic = ?,
     updated_at = ?
 WHERE collection_id = ?
   AND entry_id = ?
@@ -4260,9 +4498,6 @@ WHERE collection_id = ?
 type UpdateCollectionItemOverlayParams struct {
 	Note                 string
 	ReadingSelectionMode string
-	MeaningSelectionMode string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
 	UpdatedAt            int64
 	CollectionID         int64
 	EntryID              int64
@@ -4272,9 +4507,6 @@ func (q *Queries) UpdateCollectionItemOverlay(ctx context.Context, arg UpdateCol
 	result, err := q.db.ExecContext(ctx, updateCollectionItemOverlay,
 		arg.Note,
 		arg.ReadingSelectionMode,
-		arg.MeaningSelectionMode,
-		arg.MeaningMnemonic,
-		arg.ReadingMnemonic,
 		arg.UpdatedAt,
 		arg.CollectionID,
 		arg.EntryID,
@@ -4348,12 +4580,9 @@ SET
     published_at = ?4,
     default_include_components = ?5,
     default_skip_earlier_items = ?6,
-    allow_learner_overlays = ?7,
-    allow_learner_readings = ?8,
-    allow_learner_meanings = ?9,
-    allow_learner_mnemonics = ?10,
-    updated_at = ?11
-WHERE id = ?12
+    primary_locale = ?7,
+    updated_at = ?8
+WHERE id = ?9
 `
 
 type UpdateCollectionParentParams struct {
@@ -4363,10 +4592,7 @@ type UpdateCollectionParentParams struct {
 	PublishedAt              sql.NullInt64
 	DefaultIncludeComponents sql.NullString
 	DefaultSkipEarlierItems  sql.NullInt64
-	AllowLearnerOverlays     sql.NullInt64
-	AllowLearnerReadings     sql.NullInt64
-	AllowLearnerMeanings     sql.NullInt64
-	AllowLearnerMnemonics    sql.NullInt64
+	PrimaryLocale            sql.NullString
 	UpdatedAt                int64
 	ID                       int64
 }
@@ -4381,10 +4607,7 @@ func (q *Queries) UpdateCollectionParent(ctx context.Context, arg UpdateCollecti
 		arg.PublishedAt,
 		arg.DefaultIncludeComponents,
 		arg.DefaultSkipEarlierItems,
-		arg.AllowLearnerOverlays,
-		arg.AllowLearnerReadings,
-		arg.AllowLearnerMeanings,
-		arg.AllowLearnerMnemonics,
+		arg.PrimaryLocale,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -4392,6 +4615,50 @@ func (q *Queries) UpdateCollectionParent(ctx context.Context, arg UpdateCollecti
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertCollectionItemOverlayTranslation = `-- name: UpsertCollectionItemOverlayTranslation :exec
+INSERT INTO collection_item_overlay_translations (
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (collection_id, entry_id, locale) DO UPDATE SET
+    meaning_selection_mode = excluded.meaning_selection_mode,
+    meaning_mnemonic = excluded.meaning_mnemonic,
+    reading_mnemonic = excluded.reading_mnemonic,
+    updated_at = excluded.updated_at
+`
+
+type UpsertCollectionItemOverlayTranslationParams struct {
+	CollectionID         int64
+	EntryID              int64
+	Locale               string
+	MeaningSelectionMode string
+	MeaningMnemonic      string
+	ReadingMnemonic      string
+	CreatedAt            int64
+	UpdatedAt            int64
+}
+
+func (q *Queries) UpsertCollectionItemOverlayTranslation(ctx context.Context, arg UpsertCollectionItemOverlayTranslationParams) error {
+	_, err := q.db.ExecContext(ctx, upsertCollectionItemOverlayTranslation,
+		arg.CollectionID,
+		arg.EntryID,
+		arg.Locale,
+		arg.MeaningSelectionMode,
+		arg.MeaningMnemonic,
+		arg.ReadingMnemonic,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const upsertCollectionSubscription = `-- name: UpsertCollectionSubscription :one

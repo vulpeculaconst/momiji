@@ -1,7 +1,12 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
-import { ApiError, type KanjiListItem, type KanjiReading } from "@momiji/core/api";
-import { buildDeckReferenceFromEffective, toLockedCategories } from "@momiji/core/collections";
+import {
+  ApiError,
+  type CollectionItemDTO,
+  type KanjiListItem,
+  type KanjiReading,
+} from "@momiji/core/api";
+import { getEntryLexiconPath } from "@momiji/core/collections";
 import {
   buildLexiconPath,
   deriveCustomReadingKeys,
@@ -25,12 +30,13 @@ import {
   usePatchOverlayMutation,
 } from "@momiji/react";
 import { useDeckStudyContext } from "@momiji/react/collections";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
+import { CollectionItemOverlayDialog } from "../collections/CollectionItemOverlayDialog";
 import {
   EntryOverlayHeaderActions,
   EntrySynonymsSection,
@@ -67,21 +73,34 @@ export function KanjiDetailPage() {
     locale,
   );
   const effective = deckId && isAuthenticated ? effectiveQuery.data : undefined;
-  const lockedCategories = useMemo(
-    () => toLockedCategories(effective?.lockedCategories),
-    [effective?.lockedCategories],
+  const isDeckContext = Boolean(
+    deckId && isAuthenticated && (effective || effectiveQuery.isPending),
   );
-  const readingsLocked = Boolean(
-    effective && (!effective.applyPersonalOverlays || lockedCategories.includes("readings")),
-  );
-  const meaningsLocked = Boolean(
-    effective && (!effective.applyPersonalOverlays || lockedCategories.includes("meanings")),
-  );
-  const deckTitle = deckQuery.data?.title ?? effective?.lockedByDeckTitle ?? "";
-  const deckReference = useMemo(
-    () => buildDeckReferenceFromEffective(effective, deckQuery.data?.title),
-    [effective, deckQuery.data?.title],
-  );
+  const deckTitle = deckQuery.data?.title ?? "";
+  const canEditDeckCard = Boolean(deckId && effective && deckQuery.data?.permissions?.canEdit);
+  const [deckEditOpen, setDeckEditOpen] = useState(false);
+
+  const deckItemForDialog = useMemo<CollectionItemDTO | null>(() => {
+    if (!deckEditOpen || !effective) {
+      return null;
+    }
+    return {
+      entry: effective.entry,
+      note: effective.deckNote,
+      position: 0,
+      overlaySummary: {
+        hasOverlay: true,
+        activeReadingCount: effective.readings.length,
+        totalReadingCount: effective.readings.length + effective.hiddenCanonicalReadings.length,
+        activeReadings: effective.readings,
+        customReadings: effective.deckOverlay.customReadings,
+        hasMnemonic: Boolean(effective.meaningMnemonic || effective.readingMnemonic),
+        hasNote: Boolean(effective.deckNote),
+      },
+      createdAt: "",
+      updatedAt: "",
+    };
+  }, [deckEditOpen, effective]);
 
   const usedInQuery = useKanjiUsedInPreviewQuery(
     kanji?.id,
@@ -181,7 +200,7 @@ export function KanjiDetailPage() {
   const fallback = isLocaleFallback(locale, kanji.resolvedLocale);
 
   const handleToggleReading = (reading: KanjiReading) => {
-    if (!isAuthenticated || readingsLocked) {
+    if (!isAuthenticated || isDeckContext) {
       return;
     }
     const mode = overlayQuery.data?.readingSelectionMode ?? "all_except_hidden";
@@ -204,7 +223,21 @@ export function KanjiDetailPage() {
         <DeckContextBanner
           deckId={deckId}
           deckTitle={deckTitle || deckId}
-          allowOverlays={effective ? effective.effectivePolicy.allowOverlays : true}
+          lexiconPath={getEntryLexiconPath({ id: kanji.id, kind: "kanji" })}
+          enabledLocales={
+            effective?.enabledLocales ?? deckQuery.data?.effectiveSettings.enabledLocales
+          }
+          onEditDeckCard={canEditDeckCard ? () => setDeckEditOpen(true) : undefined}
+        />
+      )}
+
+      {deckId && canEditDeckCard && (
+        <CollectionItemOverlayDialog
+          item={deckItemForDialog}
+          collectionId={deckId}
+          collectionTitle={deckTitle || deckId}
+          locale={locale}
+          onClose={() => setDeckEditOpen(false)}
         />
       )}
 
@@ -224,30 +257,55 @@ export function KanjiDetailPage() {
           </div>
 
           <div className="kanji-meanings-block">
-            {fallback && (
-              <Surface
-                variant="well"
-                padding="none"
-                radius="squircle-sm"
-                className="locale-fallback-notice"
-                role="status"
-              >
-                {t("locale_fallback.notice")}
-              </Surface>
-            )}
+            {effective
+              ? effective.resolvedMeaningLocale &&
+                effective.resolvedMeaningLocale !== effective.activeLocale && (
+                  <Surface
+                    variant="well"
+                    padding="none"
+                    radius="squircle-sm"
+                    className="locale-fallback-notice"
+                    role="status"
+                  >
+                    {t("collections:study_context.meaning_fallback_notice", {
+                      locale: effective.resolvedMeaningLocale.toUpperCase(),
+                      requested: effective.activeLocale.toUpperCase(),
+                    })}
+                  </Surface>
+                )
+              : fallback && (
+                  <Surface
+                    variant="well"
+                    padding="none"
+                    radius="squircle-sm"
+                    className="locale-fallback-notice"
+                    role="status"
+                  >
+                    {t("locale_fallback.notice")}
+                  </Surface>
+                )}
 
             <div className="monograph-header-row">
               <div className="monograph-header-title-wrap">
-                <h1>{primaryTitle || kanji.character}</h1>
-                {secondaryText && <p className="kanji-secondary-meanings">{secondaryText}</p>}
+                <h1 lang={effective?.resolvedMeaningLocale || undefined}>
+                  {primaryTitle || kanji.character}
+                </h1>
+                {secondaryText && (
+                  <p
+                    className="kanji-secondary-meanings"
+                    lang={effective?.resolvedMeaningLocale || undefined}
+                  >
+                    {secondaryText}
+                  </p>
+                )}
                 {isAuthenticated && (
                   <EntrySynonymsSection
                     key={kanji.id}
                     entryId={kanji.id}
                     overlay={overlayQuery.data}
-                    readOnly={meaningsLocked}
+                    readOnly={isDeckContext}
                     synonymsOverride={
-                      effective && meaningsLocked
+                      effective
                         ? effective.meanings
                             .filter((m) => m.source !== "base")
                             .map((m) => m.meaning)
@@ -301,7 +359,7 @@ export function KanjiDetailPage() {
               hiddenReadings={validHiddenReadings}
               personalCustomReadingKeys={personalCustomReadingKeys}
               isAuthenticated={isAuthenticated}
-              isReadingsLocked={readingsLocked}
+              isReadingsLocked={isDeckContext}
               isMutating={patchOverlay.isPending}
               mutationError={patchOverlay.isError ? patchOverlay.error : null}
               onToggleReading={handleToggleReading}
@@ -311,7 +369,7 @@ export function KanjiDetailPage() {
         </div>
 
         <KanjiWriteSection
-          key={kanji.id}
+          key={`write:${kanji.id}`}
           character={kanji.character}
           strokePaths={kanji.strokePaths}
         />
@@ -331,14 +389,14 @@ export function KanjiDetailPage() {
 
         {isAuthenticated && (
           <PersonalStudyNotesSection
-            key={kanji.id}
+            key={`notes:${kanji.id}`}
             entryId={kanji.id}
             entryKind="kanji"
             entryLabel={primaryTitle || kanji.character}
             overlay={overlayQuery.data}
             canonicalReadings={kanji.readings}
             canonicalMeanings={kanji.meanings}
-            deckReference={deckReference}
+            hideCustomizeAction={isDeckContext}
           />
         )}
 

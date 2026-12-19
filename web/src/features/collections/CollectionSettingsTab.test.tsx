@@ -19,7 +19,7 @@ describe("CollectionSettingsTab", () => {
     vi.unstubAllGlobals();
   });
 
-  it("preserves child inheritance toggles on save and disables overlay categories with hint when Allow learner overlays is unchecked", async () => {
+  it("preserves child defaults inheritance and renders inherited languages read-only", async () => {
     const updatePayloads: Array<Record<string, unknown>> = [];
     const childDeckDetail = makeDetail({
       id: "col_ch4",
@@ -29,22 +29,12 @@ describe("CollectionSettingsTab", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: null,
-          allowReadings: null,
-          allowMeanings: null,
-          allowMnemonics: null,
-        },
       },
       effectiveSettings: {
         defaultIncludeComponents: "direct",
         defaultSkipEarlierItems: true,
-        learnerOverlayPolicy: {
-          allowOverlays: true,
-          allowReadings: true,
-          allowMeanings: true,
-          allowMnemonics: true,
-        },
+        enabledLocales: ["en", "de"],
+        primaryLocale: "en",
       },
     });
 
@@ -72,25 +62,9 @@ describe("CollectionSettingsTab", () => {
     const inheritCheckboxes = screen.getAllByRole("checkbox", {
       name: /Inherit from parent deck/,
     });
-    expect(inheritCheckboxes).toHaveLength(2);
+    expect(inheritCheckboxes).toHaveLength(1);
     expect(inheritCheckboxes[0]).toBeChecked();
-    expect(inheritCheckboxes[1]).toBeChecked();
-
-    fireEvent.click(inheritCheckboxes[1] as HTMLInputElement);
-    const allowOverlaysCheckbox = screen.getByRole("checkbox", {
-      name: "Allow learner overlays",
-    });
-    expect(allowOverlaysCheckbox).toBeEnabled();
-    expect(allowOverlaysCheckbox).toBeChecked();
-
-    fireEvent.click(allowOverlaysCheckbox);
-    expect(allowOverlaysCheckbox).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Readings" })).toBeDisabled();
-    expect(screen.getByRole("checkbox", { name: "Meanings & synonyms" })).toBeDisabled();
-    expect(screen.getByRole("checkbox", { name: "Mnemonics & notes" })).toBeDisabled();
-    expect(
-      screen.getByText('Turn on "Allow learner overlays" to configure individual categories.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/EN · DE/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Chapter 4 Revised" },
@@ -105,17 +79,12 @@ describe("CollectionSettingsTab", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: false,
-          allowReadings: true,
-          allowMeanings: true,
-          allowMnemonics: true,
-        },
       },
     });
   });
 
-  it("omits parent inheritance checkboxes and exposes Visibility radio group for root decks", async () => {
+  it("lets root decks toggle multiple study languages and choose a primary language", async () => {
+    const updatePayloads: Array<Record<string, unknown>> = [];
     const rootDeckDetail = makeDetail({
       id: "col_root_edit",
       title: "Root Curriculum",
@@ -123,6 +92,22 @@ describe("CollectionSettingsTab", () => {
       depth: 0,
       children: [],
     });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.includes("/api/v1/collections/col_root_edit") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          updatePayloads.push(JSON.parse(rawBody) as Record<string, unknown>);
+          return jsonResponse(rootDeckDetail);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
 
     await renderCollectionsHarness(
       <CollectionSettingsTab collection={rootDeckDetail} locale="en" allowPublish={true} />,
@@ -133,5 +118,32 @@ describe("CollectionSettingsTab", () => {
       screen.queryByRole("checkbox", { name: /Inherit from parent deck/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
+
+    // Only English enabled initially -> English checkbox disabled as last enabled locale, no Primary Language selector.
+    const enCheckbox = screen.getByRole("checkbox", { name: "English" });
+    const deCheckbox = screen.getByRole("checkbox", { name: "German" });
+    expect(enCheckbox).toBeChecked();
+    expect(enCheckbox).toBeDisabled();
+    expect(deCheckbox).not.toBeChecked();
+    expect(screen.queryByRole("radiogroup", { name: "Primary language" })).not.toBeInTheDocument();
+
+    // Enable German -> Primary language radio group appears.
+    fireEvent.click(deCheckbox);
+    expect(deCheckbox).toBeChecked();
+    expect(enCheckbox).toBeEnabled();
+    expect(screen.getByRole("radiogroup", { name: "Primary language" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "German" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      expect(updatePayloads).toHaveLength(1);
+    });
+    expect(updatePayloads[0]).toMatchObject({
+      settings: {
+        enabledLocales: ["en", "de"],
+        primaryLocale: "de",
+      },
+    });
   });
 });

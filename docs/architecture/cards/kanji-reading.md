@@ -52,7 +52,9 @@ To respect the Minimum Information Principle and enforce unambiguous script cues
 ## Back (Reveal)
 - Grading verdict (with per-item `✓` / `✗` / `○` diff in Hard mode).
 - **Active readings only** of that type (`On'yomi` in Katakana; `Kun'yomi` showing stem/okurigana boundary, e.g., `た・べる`); inactive dictionary readings are omitted from study card backs.
-- Resolved reading mnemonic (plain text in Core v1; rich inline formatting planned later): personal → deck → canonical.
+- Resolved reading mnemonic (plain text in Core v1; rich inline formatting planned later):
+  - **Deck study:** `Deck[active] → Deck[primary] → Deck[other enabled] → Canonical[active] → Canonical[primary] → Canonical[en]` (showing a locale badge on fallback).
+  - **Lexicon study:** `User → Canonical`.
 - On `On'yomi` cards, highlight **`Phonetic` (`形声`)** source-kanji chips directly in **River Prussian Indigo with `rikusho-phonetic.svg`** at unified `2.75rem` height.
 
 ---

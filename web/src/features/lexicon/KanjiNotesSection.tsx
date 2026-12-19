@@ -11,12 +11,15 @@ export interface KanjiNotesSectionProps {
   etymologyNote: string;
   effective?: Pick<
     EffectiveCollectionItemDTO,
+    | "activeLocale"
     | "meaningMnemonic"
     | "meaningMnemonicSource"
-    | "courseMeaningMnemonic"
+    | "meaningMnemonicLocale"
+    | "canonicalMeaningMnemonic"
     | "readingMnemonic"
     | "readingMnemonicSource"
-    | "courseReadingMnemonic"
+    | "readingMnemonicLocale"
+    | "canonicalReadingMnemonic"
     | "deckNote"
   >;
 }
@@ -44,8 +47,9 @@ export function KanjiNotesSection({
                 label={t("kanji_detail.meaning_mnemonic")}
                 text={effective.meaningMnemonic}
                 source={effective.meaningMnemonicSource}
-                deckMnemonic={effective.courseMeaningMnemonic}
-                baseMnemonic={meaningMnemonic}
+                locale={effective.meaningMnemonicLocale}
+                activeLocale={effective.activeLocale}
+                baseMnemonic={effective.canonicalMeaningMnemonic || meaningMnemonic}
               />
             )}
             {effective.readingMnemonic.trim() && (
@@ -53,8 +57,9 @@ export function KanjiNotesSection({
                 label={t("kanji_detail.reading_mnemonic")}
                 text={effective.readingMnemonic}
                 source={effective.readingMnemonicSource}
-                deckMnemonic={effective.courseReadingMnemonic}
-                baseMnemonic={readingMnemonic}
+                locale={effective.readingMnemonicLocale}
+                activeLocale={effective.activeLocale}
+                baseMnemonic={effective.canonicalReadingMnemonic || readingMnemonic}
               />
             )}
             {effective.deckNote.trim() && (

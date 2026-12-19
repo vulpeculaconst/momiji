@@ -101,22 +101,12 @@ describe("CollectionEditPage", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: null,
-          allowReadings: null,
-          allowMeanings: null,
-          allowMnemonics: null,
-        },
       },
       effectiveSettings: {
         defaultIncludeComponents: "direct",
         defaultSkipEarlierItems: true,
-        learnerOverlayPolicy: {
-          allowOverlays: true,
-          allowReadings: true,
-          allowMeanings: true,
-          allowMnemonics: true,
-        },
+        enabledLocales: ["en"],
+        primaryLocale: "en",
       },
     });
     const addPayloads: Array<Record<string, unknown>> = [];
@@ -466,7 +456,7 @@ describe("CollectionEditPage", () => {
     const inheritCheckboxes = within(settingsPanel).getAllByRole("checkbox", {
       name: /Inherit from parent deck/,
     });
-    expect(inheritCheckboxes).toHaveLength(2);
+    expect(inheritCheckboxes).toHaveLength(1);
     expect(inheritCheckboxes[0]).toBeChecked();
 
     fireEvent.change(within(settingsPanel).getByLabelText("Title"), {
@@ -482,12 +472,6 @@ describe("CollectionEditPage", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: null,
-          allowReadings: null,
-          allowMeanings: null,
-          allowMnemonics: null,
-        },
       },
     });
   });
@@ -542,22 +526,12 @@ describe("CollectionEditPage", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: null,
-          allowReadings: null,
-          allowMeanings: null,
-          allowMnemonics: null,
-        },
       },
       effectiveSettings: {
         defaultIncludeComponents: "none",
         defaultSkipEarlierItems: true,
-        learnerOverlayPolicy: {
-          allowOverlays: true,
-          allowReadings: true,
-          allowMeanings: true,
-          allowMnemonics: true,
-        },
+        enabledLocales: ["en"],
+        primaryLocale: "en",
       },
     });
 
@@ -920,35 +894,19 @@ describe("CollectionEditPage", () => {
       expect(createChildPayloads).toEqual([{ title: "Grammar" }]);
     });
 
-    // 6. Settings tab: uncheck "Inherit from parent deck", toggle master allowOverlays=false -> disables categories + shows hint.
+    // 6. Settings tab: uncheck "Inherit from parent deck" for study defaults and save override.
     fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
     const settingsPanel = screen.getByRole("tabpanel");
     const inheritCheckboxes = within(settingsPanel).getAllByRole("checkbox", {
       name: /Inherit from parent deck/,
     });
-    expect(inheritCheckboxes).toHaveLength(2);
-    // Uncheck policy inheritance (second checkbox).
-    fireEvent.click(inheritCheckboxes[1] as HTMLInputElement);
-    const allowOverlaysCheckbox = within(settingsPanel).getByRole("checkbox", {
-      name: "Allow learner overlays",
+    expect(inheritCheckboxes).toHaveLength(1);
+    fireEvent.click(inheritCheckboxes[0] as HTMLInputElement);
+    const skipEarlierCheckbox = within(settingsPanel).getByRole("checkbox", {
+      name: /Skip entries already in earlier decks/,
     });
-    expect(allowOverlaysCheckbox).toBeEnabled();
-    expect(allowOverlaysCheckbox).toBeChecked();
-
-    fireEvent.click(allowOverlaysCheckbox);
-    expect(allowOverlaysCheckbox).not.toBeChecked();
-    expect(within(settingsPanel).getByRole("checkbox", { name: "Readings" })).toBeDisabled();
-    expect(
-      within(settingsPanel).getByRole("checkbox", { name: "Meanings & synonyms" }),
-    ).toBeDisabled();
-    expect(
-      within(settingsPanel).getByRole("checkbox", { name: "Mnemonics & notes" }),
-    ).toBeDisabled();
-    expect(
-      within(settingsPanel).getByText(
-        'Turn on "Allow learner overlays" to configure individual categories.',
-      ),
-    ).toBeInTheDocument();
+    expect(skipEarlierCheckbox).toBeEnabled();
+    fireEvent.click(skipEarlierCheckbox);
 
     fireEvent.click(within(settingsPanel).getByRole("button", { name: "Save settings" }));
     await waitFor(() => {
@@ -956,12 +914,7 @@ describe("CollectionEditPage", () => {
     });
     expect(updatePayloads[0]).toMatchObject({
       settings: {
-        learnerOverlayPolicy: {
-          allowOverlays: false,
-          allowReadings: true,
-          allowMeanings: true,
-          allowMnemonics: true,
-        },
+        defaultSkipEarlierItems: false,
       },
     });
 

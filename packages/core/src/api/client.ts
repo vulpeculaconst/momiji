@@ -70,10 +70,6 @@ export type CollectionPermissions = CollectionPermissionsDTO;
 export type CollectionSettingsDTO = components["schemas"]["CollectionSettingsDTO"];
 export type EffectiveCollectionSettingsDTO =
   components["schemas"]["EffectiveCollectionSettingsDTO"];
-export type LearnerOverlayPolicyDTO = components["schemas"]["LearnerOverlayPolicyDTO"];
-export type LearnerOverlayPolicyOverrideDTO =
-  components["schemas"]["LearnerOverlayPolicyOverrideDTO"];
-export type CollectionPreferencesDTO = components["schemas"]["CollectionPreferencesDTO"];
 export type CollectionEntrySummaryDTO = components["schemas"]["CollectionEntrySummaryDTO"];
 export type CollectionKanjiMeaningDTO = components["schemas"]["CollectionKanjiMeaningDTO"];
 export type CollectionKanjiReadingDTO = components["schemas"]["CollectionKanjiReadingDTO"];
@@ -81,10 +77,10 @@ export type CollectionItemDTO = components["schemas"]["CollectionItemDTO"];
 export type CollectionItemListDTO = components["schemas"]["CollectionItemListDTO"];
 export type CollectionItemOverlaySummaryDTO =
   components["schemas"]["CollectionItemOverlaySummaryDTO"];
+export type CollectionLocaleOverlayDTO = components["schemas"]["CollectionLocaleOverlayDTO"];
 export type CollectionContentOverlayDTO = components["schemas"]["CollectionContentOverlayDTO"];
 export type CollectionCustomReadingDTO = components["schemas"]["CollectionCustomReadingDTO"];
 export type CollectionReadingRuleDTO = components["schemas"]["CollectionReadingRuleDTO"];
-export type CollectionMeaningRuleDTO = components["schemas"]["CollectionMeaningRuleDTO"];
 export type EffectiveCollectionItemDTO = components["schemas"]["EffectiveCollectionItemDTO"];
 export type EffectiveMeaningDTO = components["schemas"]["EffectiveMeaningDTO"];
 export type EffectiveReadingDTO = components["schemas"]["EffectiveReadingDTO"];
@@ -105,17 +101,12 @@ export type CollectionMemberRole = CollectionMemberDTO["role"];
 export type CollectionMyRole = CollectionSummaryDTO["myRole"];
 export type CreateCollectionInput = components["schemas"]["CreateCollectionBody"];
 export type CreateCollectionSettingsInput = components["schemas"]["CreateCollectionSettingsBody"];
-export type CreateLearnerOverlayPolicyInput =
-  components["schemas"]["CreateLearnerOverlayPolicyBody"];
 export type CreateChildCollectionInput = components["schemas"]["CreateChildCollectionBody"];
 export type AttachChildCollectionInput = components["schemas"]["AttachChildCollectionBody"];
 export type AttachChildMode = AttachChildCollectionInput["mode"];
 export type ReorderChildCollectionsInput = components["schemas"]["ReorderChildCollectionsBody"];
 export type PatchCollectionInput = components["schemas"]["PatchCollectionBody"];
 export type PatchCollectionSettingsInput = components["schemas"]["PatchCollectionSettingsBody"];
-export type PatchLearnerOverlayPolicyInput = components["schemas"]["PatchLearnerOverlayPolicyBody"];
-export type PatchCollectionPreferencesInput =
-  components["schemas"]["PatchCollectionPreferencesBody"];
 export type CloneCollectionInput = components["schemas"]["CloneCollectionBody"];
 export type AddCollectionItemEntryInput = components["schemas"]["AddCollectionItemEntryDTO"];
 export type AddCollectionItemsInput = components["schemas"]["AddCollectionItemsBody"];
@@ -516,11 +507,6 @@ export interface MomijiApiClient {
       body: ReorderCollectionItemsInput,
       opts?: RequestOptions,
     ) => Promise<ReorderResultDTO>;
-    updatePreferences: (
-      collectionId: string,
-      body: PatchCollectionPreferencesInput,
-      opts?: RequestOptions,
-    ) => Promise<CollectionPreferencesDTO>;
     clone: (
       collectionId: string,
       body?: CloneCollectionInput,
@@ -954,14 +940,6 @@ export function createApiClient(
       reorderItems: (collectionId, body, opts) =>
         execJson(
           raw.PUT("/api/v1/collections/{collectionId}/items/order", {
-            params: { path: { collectionId } },
-            body,
-            ...signalOpt(opts),
-          }),
-        ),
-      updatePreferences: (collectionId, body, opts) =>
-        execJson(
-          raw.PATCH("/api/v1/collections/{collectionId}/preferences", {
             params: { path: { collectionId } },
             body,
             ...signalOpt(opts),

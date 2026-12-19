@@ -85,10 +85,7 @@ func defaultRootCollectionParams(publicID string, ownerID int64, title, visibili
 		PublishedAt:              publishedAt,
 		DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
 		DefaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
-		AllowLearnerOverlays:     sql.NullInt64{Int64: 1, Valid: true},
-		AllowLearnerReadings:     sql.NullInt64{Int64: 1, Valid: true},
-		AllowLearnerMeanings:     sql.NullInt64{Int64: 1, Valid: true},
-		AllowLearnerMnemonics:    sql.NullInt64{Int64: 1, Valid: true},
+		PrimaryLocale:            sql.NullString{String: "en", Valid: true},
 		CreatedAt:                1000,
 		UpdatedAt:                1000,
 	}
@@ -250,10 +247,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 		if rootCol.Visibility.String != tc.visibility ||
 			rootCol.DefaultIncludeComponents.String != "none" ||
 			!rootCol.DefaultSkipEarlierItems.Valid || rootCol.DefaultSkipEarlierItems.Int64 != 1 ||
-			rootCol.AllowLearnerOverlays.Int64 != 1 ||
-			rootCol.AllowLearnerReadings.Int64 != 1 ||
-			rootCol.AllowLearnerMeanings.Int64 != 1 ||
-			rootCol.AllowLearnerMnemonics.Int64 != 1 {
+			rootCol.PrimaryLocale.String != "en" {
 			t.Fatalf("unexpected root backfill for %s: %+v", tc.name, rootCol)
 		}
 	}
@@ -263,10 +257,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	}
 	if childCol.DefaultIncludeComponents.Valid ||
 		childCol.DefaultSkipEarlierItems.Valid ||
-		childCol.AllowLearnerOverlays.Valid ||
-		childCol.AllowLearnerReadings.Valid ||
-		childCol.AllowLearnerMeanings.Valid ||
-		childCol.AllowLearnerMnemonics.Valid {
+		childCol.PrimaryLocale.Valid {
 		t.Fatalf("expected child settings NULL after backfill, got %+v", childCol)
 	}
 
@@ -278,7 +269,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCollectionItem(unit): %v", err)
 	}
-	if item.Note != "Legacy note" || item.ReadingSelectionMode != "all_except_hidden" || item.MeaningSelectionMode != "all_except_hidden" {
+	if item.Note != "Legacy note" || item.ReadingSelectionMode != "all_except_hidden" {
 		t.Fatalf("migrated unit item = %+v", item)
 	}
 	pubDeckItem, err := rq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
@@ -346,8 +337,8 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	// Root item on subRoot (becomes course on DownTo(8), so Down must drop this item cleanly).
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
 		CollectionID: subRoot.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: "Root item",
-		ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
-		CreatedAt: 1000, UpdatedAt: 1000,
+		ReadingSelectionMode: "all_except_hidden",
+		CreatedAt:            1000, UpdatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem(subRoot): %v", err)
 	}
@@ -355,14 +346,20 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	longNote := strings.Repeat("n", 2500)
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
 		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, SortOrder: 0, Note: longNote,
-		ReadingSelectionMode: "selected_only", MeaningSelectionMode: "all_except_hidden",
-		MeaningMnemonic: "Deck MM", ReadingMnemonic: "Deck RM",
-		CreatedAt: 1000, UpdatedAt: 1000,
+		ReadingSelectionMode: "selected_only",
+		CreatedAt:            1000, UpdatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem(subChild): %v", err)
 	}
+	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, Locale: "en",
+		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Deck MM", ReadingMnemonic: "Deck RM",
+		CreatedAt: 1000, UpdatedAt: 1000,
+	}); err != nil {
+		t.Fatalf("UpsertCollectionItemOverlayTranslation: %v", err)
+	}
 	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
-		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, SynonymNorm: "aqua", Synonym: "Aqua", SortOrder: 0, CreatedAt: 1000,
+		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, Locale: "en", SynonymNorm: "aqua", Synonym: "Aqua", SortOrder: 0, CreatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItemOverlaySynonym: %v", err)
 	}
@@ -384,8 +381,8 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	// Item on depth-2 grandchild (pruned on DownTo(8)).
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
 		CollectionID: subGrand.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: "Grandchild item",
-		ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
-		CreatedAt: 1000, UpdatedAt: 1000,
+		ReadingSelectionMode: "all_except_hidden",
+		CreatedAt:            1000, UpdatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem(subGrand): %v", err)
 	}
@@ -624,18 +621,28 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 		SortOrder:            0,
 		Note:                 "Start here",
 		ReadingSelectionMode: "selected_only",
-		MeaningSelectionMode: "all_except_hidden",
-		MeaningMnemonic:      "Deck mnemonic",
-		ReadingMnemonic:      "Deck reading mnemonic",
 		AddedByUserID:        sql.NullInt64{Int64: owner.ID, Valid: true},
 		CreatedAt:            1000,
 		UpdatedAt:            1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem: %v", err)
 	}
+	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+		CollectionID:         grandchild.ID,
+		EntryID:              kanjiEntry.ID,
+		Locale:               "en",
+		MeaningSelectionMode: "all_except_hidden",
+		MeaningMnemonic:      "Deck mnemonic",
+		ReadingMnemonic:      "Deck reading mnemonic",
+		CreatedAt:            1000,
+		UpdatedAt:            1000,
+	}); err != nil {
+		t.Fatalf("UpsertCollectionItemOverlayTranslation: %v", err)
+	}
 	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
 		CollectionID: grandchild.ID,
 		EntryID:      kanjiEntry.ID,
+		Locale:       "en",
 		SynonymNorm:  "daytime",
 		Synonym:      "Daytime",
 		SortOrder:    0,
@@ -691,16 +698,15 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertCollectionSubscription: %v", err)
 	}
-	if _, err := wq.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
-		UserID:                subscriber.ID,
-		CollectionID:          root.ID,
-		ApplyPersonalOverlays: 0,
-		UpdatedAt:             1000,
+	if err := wq.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
+		CollectionID: root.ID,
+		Locale:       "en",
+		CreatedAt:    1000,
 	}); err != nil {
-		t.Fatalf("UpsertOwnCollectionPreference: %v", err)
+		t.Fatalf("InsertCollectionLocale: %v", err)
 	}
 
-	// Deleting root cascades to child, grandchild, items, overlay child tables, members, subscriptions, and preferences.
+	// Deleting root cascades to child, grandchild, items, overlay child tables, members, subscriptions, and locales.
 	deletedRoot, err := wq.DeleteCollectionByID(ctx, root.ID)
 	if err != nil || deletedRoot != 1 {
 		t.Fatalf("DeleteCollectionByID(root) = (%d, %v), want (1, nil)", deletedRoot, err)
@@ -717,14 +723,17 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 	if syms, err := rq.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{CollectionID: grandchild.ID, EntryID: kanjiEntry.ID}); err != nil || len(syms) != 0 {
 		t.Fatalf("overlay synonyms after root delete = (%+v, %v), want empty", syms, err)
 	}
+	if trs, err := rq.ListCollectionItemOverlayTranslations(ctx, sqlcgen.ListCollectionItemOverlayTranslationsParams{CollectionID: grandchild.ID, EntryID: kanjiEntry.ID}); err != nil || len(trs) != 0 {
+		t.Fatalf("overlay translations after root delete = (%+v, %v), want empty", trs, err)
+	}
 	if memberCount, err := rq.CountCollectionMembers(ctx, root.ID); err != nil || memberCount != 0 {
 		t.Fatalf("root members after root delete = (%d, %v), want 0", memberCount, err)
 	}
 	if subCount, err := rq.CountCollectionSubscribers(ctx, root.ID); err != nil || subCount != 0 {
 		t.Fatalf("root subscribers after root delete = (%d, %v), want 0", subCount, err)
 	}
-	if _, err := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{UserID: subscriber.ID, CollectionID: root.ID}); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("collection preference after root delete = %v, want sql.ErrNoRows", err)
+	if locs, err := rq.ListCollectionLocales(ctx, root.ID); err != nil || len(locs) != 0 {
+		t.Fatalf("collection locales after root delete = (%+v, %v), want empty", locs, err)
 	}
 
 	// 3. Re-create a 3-level tree before running DownTo(5) -> Up round-trip to verify
@@ -870,12 +879,12 @@ func TestMigration00009ConstraintRejections(t *testing.T) {
 		},
 		{
 			name: "root with non-null sort_order rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, allow_learner_overlays, allow_learner_readings, allow_learner_meanings, allow_learner_mnemonics) VALUES ('colBadRootSort01', ?, NULL, 0, 'Sorted Root', 'private', NULL, 'none', 1, 1, 1, 1, 1)`,
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, primary_locale) VALUES ('colBadRootSort01', ?, NULL, 0, 'Sorted Root', 'private', NULL, 'none', 1, 'en')`,
 			args: []any{alice.ID},
 		},
 		{
 			name: "root published with null published_at rejected by CHECK",
-			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, allow_learner_overlays, allow_learner_readings, allow_learner_meanings, allow_learner_mnemonics) VALUES ('colBadPub0000001', ?, NULL, NULL, 'Missing PubAt', 'published', NULL, 'none', 1, 1, 1, 1, 1)`,
+			sql:  `INSERT INTO collections (public_id, owner_user_id, parent_collection_id, sort_order, title, visibility, published_at, default_include_components, default_skip_earlier_items, primary_locale) VALUES ('colBadPub0000001', ?, NULL, NULL, 'Missing PubAt', 'published', NULL, 'none', 1, 'en')`,
 			args: []any{alice.ID},
 		},
 		{
@@ -890,7 +899,12 @@ func TestMigration00009ConstraintRejections(t *testing.T) {
 		},
 		{
 			name: "deck item overlay synonym without parent collection_item rejected by FK",
-			sql:  `INSERT INTO collection_item_overlay_synonyms (collection_id, entry_id, synonym_norm, synonym, sort_order) VALUES (?, ?, 'wood', 'Wood', 0)`,
+			sql:  `INSERT INTO collection_item_overlay_synonyms (collection_id, entry_id, locale, synonym_norm, synonym, sort_order) VALUES (?, ?, 'en', 'wood', 'Wood', 0)`,
+			args: []any{root.ID, kanjiEntry.ID},
+		},
+		{
+			name: "collection_item_overlay_meaning_rules uppercase locale rejected by CHECK",
+			sql:  `INSERT INTO collection_item_overlay_meaning_rules (collection_id, entry_id, locale, meaning_norm) VALUES (?, ?, 'EN', 'tree')`,
 			args: []any{root.ID, kanjiEntry.ID},
 		},
 		{
@@ -1142,20 +1156,33 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 
 	// Put rad directly on root1, k1 on gc0, k2 on c1, and k1 on bob's root2.
 	for _, item := range []sqlcgen.InsertCollectionItemParams{
-		{CollectionID: root1.ID, EntryID: rad.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: gc0.ID, EntryID: k1.ID, SortOrder: 0, Note: "Deep kanji", ReadingSelectionMode: "selected_only", MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Deck mm", CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: c1.ID, EntryID: k2.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: root2.ID, EntryID: k1.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: root1.ID, EntryID: rad.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: gc0.ID, EntryID: k1.ID, SortOrder: 0, Note: "Deep kanji", ReadingSelectionMode: "selected_only", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: c1.ID, EntryID: k2.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: root2.ID, EntryID: k1.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
 	} {
 		if _, err := wq.InsertCollectionItem(ctx, item); err != nil {
 			t.Fatalf("InsertCollectionItem(%+v): %v", item, err)
 		}
+	}
+	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+		CollectionID:         gc0.ID,
+		EntryID:              k1.ID,
+		Locale:               "en",
+		MeaningSelectionMode: "all_except_hidden",
+		MeaningMnemonic:      "Deck mm",
+		ReadingMnemonic:      "",
+		CreatedAt:            1000,
+		UpdatedAt:            1000,
+	}); err != nil {
+		t.Fatalf("UpsertCollectionItemOverlayTranslation(gc0/k1): %v", err)
 	}
 
 	// Add deck overlay synonym on gc0/k1 and verify enriched ListCollectionItems + locale fallback ('de' -> 'en').
 	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
 		CollectionID: gc0.ID,
 		EntryID:      k1.ID,
+		Locale:       "en",
 		SynonymNorm:  "great sea",
 		Synonym:      "Great Sea",
 		SortOrder:    0,
@@ -1164,10 +1191,20 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		t.Fatalf("InsertCollectionItemOverlaySynonym: %v", err)
 	}
 
-	rootItems, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
-		Locale:       "de", // should fall back to 'en' ("Water") since only 'en' is seeded
+	if err := wq.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
 		CollectionID: root1.ID,
-		Limit:        10,
+		Locale:       "en",
+		CreatedAt:    1000,
+	}); err != nil {
+		t.Fatalf("InsertCollectionLocale(root1): %v", err)
+	}
+
+	rootItems, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
+		Locale:           "de", // should fall back to 'en' ("Water") since only 'en' is seeded
+		PrimaryLocale:    "en",
+		RootCollectionID: root1.ID,
+		CollectionID:     root1.ID,
+		Limit:            10,
 	})
 	if err != nil || len(rootItems) != 1 {
 		t.Fatalf("ListCollectionItems(root1) = (%+v, %v)", rootItems, err)
@@ -1177,9 +1214,11 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	}
 
 	gcItems, err := rq.ListCollectionItems(ctx, sqlcgen.ListCollectionItemsParams{
-		Locale:       "de", // should fall back to 'en' ("ocean")
-		CollectionID: gc0.ID,
-		Limit:        10,
+		Locale:           "de", // should fall back to 'en' ("ocean")
+		PrimaryLocale:    "en",
+		RootCollectionID: root1.ID,
+		CollectionID:     gc0.ID,
+		Limit:            10,
 	})
 	if err != nil || len(gcItems) != 1 {
 		t.Fatalf("ListCollectionItems(gc0) = (%+v, %v)", gcItems, err)
@@ -1323,24 +1362,6 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		t.Fatalf("PruneInaccessibleSubscriptionsOnUnpublish = (%d, %v), want (1, nil)", pruned, err)
 	}
 
-	// User collection preferences upsert/get/delete.
-	pref, err := wq.UpsertOwnCollectionPreference(ctx, sqlcgen.UpsertOwnCollectionPreferenceParams{
-		UserID:                bob.ID,
-		CollectionID:          root1.ID,
-		ApplyPersonalOverlays: 0,
-		UpdatedAt:             1500,
-	})
-	if err != nil || pref.ApplyPersonalOverlays != 0 {
-		t.Fatalf("UpsertOwnCollectionPreference = (%+v, %v)", pref, err)
-	}
-	prefRead, err := rq.GetOwnCollectionPreference(ctx, sqlcgen.GetOwnCollectionPreferenceParams{
-		UserID:       bob.ID,
-		CollectionID: root1.ID,
-	})
-	if err != nil || prefRead.ApplyPersonalOverlays != 0 {
-		t.Fatalf("GetOwnCollectionPreference = (%+v, %v)", prefRead, err)
-	}
-
 	// Root-only listing excludes child nodes; ListAccessibleCollections respects ownership/membership/published.
 	aliceOwned, err := rq.ListOwnedCollections(ctx, sqlcgen.ListOwnedCollectionsParams{
 		UserID: alice.ID,
@@ -1364,4 +1385,147 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	if !slices.Contains(gotIDs, root1.ID) || !slices.Contains(gotIDs, root2.ID) || len(gotIDs) != 2 {
 		t.Fatalf("ListAccessibleCollections(bob) IDs = %v, want [%d, %d]", gotIDs, root1.ID, root2.ID)
 	}
+}
+
+func TestMigration00011BackfillUpDownRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "migrate00011.db")
+	database, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+	})
+
+	subFS, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatalf("fs.Sub: %v", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
+	if err != nil {
+		t.Fatalf("goose.NewProvider: %v", err)
+	}
+
+	// Migrate up to 00010 to seed pre-00011 data.
+	if _, err := provider.UpTo(ctx, 10); err != nil {
+		t.Fatalf("provider.UpTo(10): %v", err)
+	}
+
+	wq := database.WriteQueries()
+	owner := insertTestUser(ctx, t, wq, "usrMig11Owner001", "mig11owner", "curator")
+	kanjiEntry := insertTestKanjiWithReading(ctx, t, wq, "kanMig1100000001", "山", "mountain", sql.NullInt64{})
+
+	var rootID, childID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (
+			public_id, owner_user_id, title, description, visibility, published_at,
+			default_include_components, default_skip_earlier_items,
+			allow_learner_overlays, allow_learner_readings, allow_learner_meanings, allow_learner_mnemonics,
+			created_at, updated_at
+		) VALUES (
+			'colMig11Root0001', ?, 'Mig11 Root', '', 'private', NULL,
+			'none', 1, 1, 0, 1, 0, 1000, 1000
+		) RETURNING id`, owner.ID).Scan(&rootID); err != nil {
+		t.Fatalf("seed v10 root: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (
+			public_id, owner_user_id, parent_collection_id, sort_order, title, description,
+			created_at, updated_at
+		) VALUES ('colMig11Child001', ?, ?, 0, 'Mig11 Child', '', 1000, 1000)
+		RETURNING id`, owner.ID, rootID).Scan(&childID); err != nil {
+		t.Fatalf("seed v10 child: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_items (
+			collection_id, entry_id, sort_order, note, reading_selection_mode,
+			meaning_selection_mode, meaning_mnemonic, reading_mnemonic,
+			added_by_user_id, created_at, updated_at
+		) VALUES (?, ?, 0, 'Deck note', 'all_except_hidden', 'selected_only', 'Peak story', 'Yama story', ?, 1000, 1000)`,
+		childID, kanjiEntry.ID, owner.ID); err != nil {
+		t.Fatalf("seed v10 item: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_synonyms (collection_id, entry_id, synonym_norm, synonym, sort_order, created_at)
+		VALUES (?, ?, 'peak', 'Peak', 0, 1000)`, childID, kanjiEntry.ID); err != nil {
+		t.Fatalf("seed v10 synonym: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO user_collection_preferences (user_id, collection_id, apply_personal_overlays, updated_at)
+		VALUES (?, ?, 0, 1000)`, owner.ID, rootID); err != nil {
+		t.Fatalf("seed v10 pref: %v", err)
+	}
+
+	// Up to 00011.
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up (00011): %v", err)
+	}
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
+
+	rq := database.ReadQueries()
+	rootCol, err := rq.GetCollectionByID(ctx, rootID)
+	if err != nil || !rootCol.PrimaryLocale.Valid || rootCol.PrimaryLocale.String != "en" {
+		t.Fatalf("rootCol after 00011 Up = (%+v, %v), want primary_locale='en'", rootCol, err)
+	}
+	childCol, err := rq.GetCollectionByID(ctx, childID)
+	if err != nil || childCol.PrimaryLocale.Valid {
+		t.Fatalf("childCol after 00011 Up = (%+v, %v), want primary_locale=NULL", childCol, err)
+	}
+	locs, err := rq.ListCollectionLocales(ctx, rootID)
+	if err != nil || !slices.Equal(locs, []string{"en"}) {
+		t.Fatalf("ListCollectionLocales(root) = (%v, %v), want [en]", locs, err)
+	}
+	trs, err := rq.ListCollectionItemOverlayTranslations(ctx, sqlcgen.ListCollectionItemOverlayTranslationsParams{
+		CollectionID: childID,
+		EntryID:      kanjiEntry.ID,
+	})
+	if err != nil || len(trs) != 1 || trs[0].Locale != "en" || trs[0].MeaningSelectionMode != "selected_only" || trs[0].MeaningMnemonic != "Peak story" || trs[0].ReadingMnemonic != "Yama story" {
+		t.Fatalf("backfilled translations = (%+v, %v)", trs, err)
+	}
+	syns, err := rq.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
+		CollectionID: childID,
+		EntryID:      kanjiEntry.ID,
+	})
+	if err != nil || len(syns) != 1 || syns[0].Locale != "en" || syns[0].Synonym != "Peak" {
+		t.Fatalf("backfilled synonyms = (%+v, %v)", syns, err)
+	}
+
+	// Add a second locale ('de') before testing DownTo(10) -> Up round-trip.
+	if err := wq.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
+		CollectionID: rootID, Locale: "de", CreatedAt: 1001,
+	}); err != nil {
+		t.Fatalf("InsertCollectionLocale(de): %v", err)
+	}
+	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+		CollectionID: childID, EntryID: kanjiEntry.ID, Locale: "de",
+		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Berg Geschichte", ReadingMnemonic: "",
+		CreatedAt: 1001, UpdatedAt: 1001,
+	}); err != nil {
+		t.Fatalf("UpsertCollectionItemOverlayTranslation(de): %v", err)
+	}
+	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+		CollectionID: childID, EntryID: kanjiEntry.ID, Locale: "de", SynonymNorm: "gipfel", Synonym: "Gipfel", SortOrder: 0, CreatedAt: 1001,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlaySynonym(de): %v", err)
+	}
+
+	// DownTo(10) -> verify 0 FK violations and data restoration.
+	if _, err := provider.DownTo(ctx, 10); err != nil {
+		t.Fatalf("provider.DownTo(10): %v", err)
+	}
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
+
+	var restoredMM string
+	if err := database.writer.QueryRowContext(ctx, `
+		SELECT meaning_mnemonic FROM collection_items WHERE collection_id = ? AND entry_id = ?`,
+		childID, kanjiEntry.ID).Scan(&restoredMM); err != nil || restoredMM != "Peak story" {
+		t.Fatalf("restored meaning_mnemonic after DownTo(10) = (%q, %v), want 'Peak story'", restoredMM, err)
+	}
+
+	// Re-Up to 00011 -> verify 0 FK violations.
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up (re-apply 00011): %v", err)
+	}
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
 }

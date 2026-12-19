@@ -14,7 +14,7 @@ import type {
   PutCollectionItemOverlayInput,
   ReadingRuleDTO,
 } from "../api/client.js";
-import type { LocaleCode } from "../i18n/index.js";
+import { DEFAULT_LOCALE, isSupportedLocale, type LocaleCode } from "../i18n/index.js";
 
 export const OVERLAY_LIMITS = {
   meaningMnemonic: 4000,
@@ -596,11 +596,212 @@ export function createEmptyOverlayValue(): EntryOverlayValue {
   };
 }
 
-/** Converts a personal OverlayDTO or deck CollectionContentOverlayDTO to EntryOverlayValue. */
+export interface DeckLocaleOverlayValue {
+  meaningSelectionMode: EntryOverlaySelectionMode;
+  meaningRules: readonly string[];
+  synonyms: readonly string[];
+  meaningMnemonic: string;
+  readingMnemonic: string;
+}
+
+export interface DeckOverlayValue {
+  readingSelectionMode: EntryOverlaySelectionMode;
+  readingRules: readonly EntryOverlayReadingRule[];
+  customReadings: readonly EntryOverlayCustomReading[];
+  note: string;
+  translations: Readonly<Record<string, DeckLocaleOverlayValue>>;
+}
+
+export function createEmptyDeckLocaleOverlayValue(): DeckLocaleOverlayValue {
+  return {
+    meaningSelectionMode: "all_except_hidden",
+    meaningRules: [],
+    synonyms: [],
+    meaningMnemonic: "",
+    readingMnemonic: "",
+  };
+}
+
+export function createEmptyDeckOverlayValue(): DeckOverlayValue {
+  return {
+    readingSelectionMode: "all_except_hidden",
+    readingRules: [],
+    customReadings: [],
+    note: "",
+    translations: {},
+  };
+}
+
+export function hasDeckLocaleContent(tr: DeckLocaleOverlayValue | undefined): boolean {
+  if (!tr) {
+    return false;
+  }
+  return (
+    tr.meaningSelectionMode !== "all_except_hidden" ||
+    tr.meaningRules.length > 0 ||
+    tr.synonyms.length > 0 ||
+    tr.meaningMnemonic.trim().length > 0 ||
+    tr.readingMnemonic.trim().length > 0
+  );
+}
+
+/** Returns personal lexicon synonyms not already present (case/NFC-insensitively) in deckSynonyms. */
+export function getSuggestedPersonalSynonyms(
+  personalSynonyms: readonly string[] | undefined,
+  deckSynonyms: readonly string[],
+): string[] {
+  if (!personalSynonyms || personalSynonyms.length === 0) {
+    return [];
+  }
+  const existing = new Set(deckSynonyms.map((s) => normalizeMeaningKey(s)));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const syn of personalSynonyms) {
+    const clean = syn.trim().normalize("NFC");
+    if (!clean) {
+      continue;
+    }
+    const key = normalizeMeaningKey(clean);
+    if (existing.has(key) || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/** Converts a deck CollectionContentOverlayDTO to multi-locale DeckOverlayValue. */
+export function deckOverlayDtoToEditorValue(
+  dto: CollectionContentOverlayDTO | null | undefined,
+): DeckOverlayValue {
+  if (!dto) {
+    return createEmptyDeckOverlayValue();
+  }
+  const translations: Record<string, DeckLocaleOverlayValue> = {};
+  for (const [loc, tr] of Object.entries(dto.translations ?? {})) {
+    translations[loc] = {
+      meaningSelectionMode: tr.meaningSelectionMode ?? "all_except_hidden",
+      meaningRules: [...(tr.meaningRules ?? [])],
+      synonyms: [...(tr.synonyms ?? [])],
+      meaningMnemonic: tr.meaningMnemonic ?? "",
+      readingMnemonic: tr.readingMnemonic ?? "",
+    };
+  }
+  return {
+    readingSelectionMode: dto.readingSelectionMode,
+    readingRules: dto.readingRules.map((rule) => ({
+      type: rule.readingType,
+      reading: rule.reading,
+      okurigana: rule.okurigana,
+    })),
+    customReadings: dto.customReadings.map((cr) => ({
+      type: cr.readingType,
+      reading: cr.reading,
+      okurigana: cr.okurigana,
+      isPrimary: cr.isPrimary,
+      sortOrder: cr.sortOrder,
+    })),
+    note: dto.note,
+    translations,
+  };
+}
+
+/** Projects a multi-locale DeckOverlayValue at a specific locale into EntryOverlayValue for editing. */
+export function deckLocaleOverlayToEntryValue(
+  deckValue: DeckOverlayValue,
+  locale: string,
+): EntryOverlayValue {
+  const tr = deckValue.translations[locale] ?? createEmptyDeckLocaleOverlayValue();
+  return {
+    readingSelectionMode: deckValue.readingSelectionMode,
+    readingRules: deckValue.readingRules,
+    customReadings: deckValue.customReadings,
+    meaningSelectionMode: tr.meaningSelectionMode,
+    meaningRules: tr.meaningRules.map((norm) => ({ locale, meaningNorm: norm })),
+    synonyms: tr.synonyms,
+    meaningMnemonic: tr.meaningMnemonic,
+    readingMnemonic: tr.readingMnemonic,
+    note: deckValue.note,
+  };
+}
+
+/** Writes an edited EntryOverlayValue back into a multi-locale DeckOverlayValue for the given locale. */
+export function applyEntryValueToDeckLocale(
+  deckValue: DeckOverlayValue,
+  locale: string,
+  next: EntryOverlayValue,
+): DeckOverlayValue {
+  return {
+    readingSelectionMode: next.readingSelectionMode,
+    readingRules: next.readingRules,
+    customReadings: next.customReadings,
+    note: next.note,
+    translations: {
+      ...deckValue.translations,
+      [locale]: {
+        meaningSelectionMode: next.meaningSelectionMode,
+        meaningRules: next.meaningRules
+          .filter((r) => !r.locale || r.locale === locale)
+          .map((r) => r.meaningNorm),
+        synonyms: next.synonyms,
+        meaningMnemonic: next.meaningMnemonic,
+        readingMnemonic: next.readingMnemonic,
+      },
+    },
+  };
+}
+
+/** Converts a multi-locale DeckOverlayValue to PUT /collections/{id}/items/{entryId}/overlay payload. */
+export function deckEditorValueToPutCollectionOverlay(
+  value: DeckOverlayValue,
+  entryKind: OverlayEntryKind,
+  enabledLocales: readonly string[],
+): PutCollectionItemOverlayInput {
+  const translations: NonNullable<PutCollectionItemOverlayInput["translations"]> = {};
+  for (const loc of enabledLocales) {
+    const tr = value.translations[loc];
+    if (!tr || !hasDeckLocaleContent(tr)) {
+      continue;
+    }
+    translations[loc] = {
+      meaningSelectionMode: tr.meaningSelectionMode,
+      meaningRules: [...tr.meaningRules],
+      synonyms: [...tr.synonyms],
+      meaningMnemonic: tr.meaningMnemonic,
+      readingMnemonic: entryKind === "kanji" ? tr.readingMnemonic : "",
+    };
+  }
+  return {
+    readingSelectionMode: entryKind === "kanji" ? value.readingSelectionMode : "all_except_hidden",
+    readingRules:
+      entryKind === "kanji"
+        ? value.readingRules.map((r) => ({
+            readingType: r.type,
+            reading: r.reading,
+            okurigana: r.okurigana,
+          }))
+        : [],
+    customReadings:
+      entryKind === "kanji"
+        ? value.customReadings.map((cr, idx) => ({
+            readingType: cr.type,
+            reading: cr.reading,
+            okurigana: cr.okurigana,
+            isPrimary: cr.isPrimary ?? true,
+            sortOrder: cr.sortOrder ?? idx,
+          }))
+        : [],
+    note: value.note,
+    translations,
+  };
+}
+
+/** Converts a personal OverlayDTO to EntryOverlayValue. */
 export function overlayDtoToEditorValue(
   dto:
     | Pick<
-        OverlayDTO | CollectionContentOverlayDTO,
+        OverlayDTO,
         | "readingSelectionMode"
         | "readingRules"
         | "customReadings"
@@ -643,49 +844,11 @@ export function overlayDtoToEditorValue(
   };
 }
 
-/** Converts an EntryOverlayValue to PUT /collections/{id}/items/{entryId}/overlay payload. */
-export function editorValueToPutCollectionOverlay(
-  value: EntryOverlayValue,
-  entryKind: OverlayEntryKind,
-  defaultLocale: "en" | "de" = "en",
-): PutCollectionItemOverlayInput {
-  return {
-    readingSelectionMode: entryKind === "kanji" ? value.readingSelectionMode : "all_except_hidden",
-    readingRules:
-      entryKind === "kanji"
-        ? value.readingRules.map((r) => ({
-            readingType: r.type,
-            reading: r.reading,
-            okurigana: r.okurigana,
-          }))
-        : [],
-    customReadings:
-      entryKind === "kanji"
-        ? value.customReadings.map((cr, idx) => ({
-            readingType: cr.type,
-            reading: cr.reading,
-            okurigana: cr.okurigana,
-            isPrimary: cr.isPrimary ?? true,
-            sortOrder: cr.sortOrder ?? idx,
-          }))
-        : [],
-    meaningSelectionMode: value.meaningSelectionMode,
-    meaningRules: value.meaningRules.map((r) => ({
-      locale: r.locale === "de" ? "de" : defaultLocale,
-      meaningNorm: r.meaningNorm,
-    })),
-    synonyms: [...value.synonyms],
-    meaningMnemonic: value.meaningMnemonic,
-    readingMnemonic: entryKind === "kanji" ? value.readingMnemonic : "",
-    note: value.note,
-  };
-}
-
 /** Converts an EntryOverlayValue to PATCH /me/overlays/{entryId} payload. */
 export function editorValueToPatchPersonalOverlay(
   value: EntryOverlayValue,
   entryKind: OverlayEntryKind,
-  defaultLocale: "en" | "de" = "en",
+  defaultLocale: LocaleCode = DEFAULT_LOCALE,
   lockedCategories: readonly EntryOverlayLockedCategory[] = [],
 ): PatchOverlayInput {
   const locked = new Set(lockedCategories);
@@ -710,7 +873,7 @@ export function editorValueToPatchPersonalOverlay(
   if (!locked.has("meanings")) {
     payload.meaningSelectionMode = value.meaningSelectionMode;
     payload.meaningRules = value.meaningRules.map((r) => ({
-      locale: r.locale === "de" ? "de" : defaultLocale,
+      locale: isSupportedLocale(r.locale) ? r.locale : defaultLocale,
       meaningNorm: r.meaningNorm,
     }));
     payload.synonyms = [...value.synonyms];
@@ -751,6 +914,19 @@ export function isReadingSelected(
     return inRules;
   }
   return reading.type === "nanori" ? inRules : !inRules;
+}
+
+export function getMeaningRuleNormsForLocale(
+  meaningRules: readonly EntryOverlayMeaningRule[],
+  locale: string,
+): Set<string> {
+  const norms = new Set<string>();
+  for (const rule of meaningRules) {
+    if (rule.locale === locale) {
+      norms.add(normalizeMeaningKey(rule.meaningNorm));
+    }
+  }
+  return norms;
 }
 
 export function isMeaningSelected(
@@ -980,9 +1156,13 @@ export function toggleCanonicalMeaningRule(
   locale: string,
 ): EntryOverlayValue {
   const norm = normalizeMeaningKey(meaning.text);
-  const exists = prev.meaningRules.some((r) => normalizeMeaningKey(r.meaningNorm) === norm);
+  const exists = prev.meaningRules.some(
+    (r) => r.locale === locale && normalizeMeaningKey(r.meaningNorm) === norm,
+  );
   const meaningRules = exists
-    ? prev.meaningRules.filter((r) => normalizeMeaningKey(r.meaningNorm) !== norm)
+    ? prev.meaningRules.filter(
+        (r) => !(r.locale === locale && normalizeMeaningKey(r.meaningNorm) === norm),
+      )
     : [...prev.meaningRules, { locale, meaningNorm: norm }];
   return { ...prev, meaningRules };
 }
@@ -996,16 +1176,21 @@ export function switchMeaningSelectionMode(
   if (nextMode === prev.meaningSelectionMode) {
     return prev;
   }
-  const prevNorms = new Set(prev.meaningRules.map((r) => normalizeMeaningKey(r.meaningNorm)));
-  const meaningRules: EntryOverlayMeaningRule[] = [];
+  const otherLocaleRules = prev.meaningRules.filter((r) => r.locale !== locale);
+  const prevNorms = getMeaningRuleNormsForLocale(prev.meaningRules, locale);
+  const localeRules: EntryOverlayMeaningRule[] = [];
   for (const m of sortedMeanings) {
     const active = isMeaningSelected(m.text, prev.meaningSelectionMode, prevNorms);
     const shouldStore = nextMode === "all_except_hidden" ? !active : active;
     if (shouldStore) {
-      meaningRules.push({ locale, meaningNorm: normalizeMeaningKey(m.text) });
+      localeRules.push({ locale, meaningNorm: normalizeMeaningKey(m.text) });
     }
   }
-  return { ...prev, meaningSelectionMode: nextMode, meaningRules };
+  return {
+    ...prev,
+    meaningSelectionMode: nextMode,
+    meaningRules: [...otherLocaleRules, ...localeRules],
+  };
 }
 
 export function toggleFrozenCanonicalMeaning(
@@ -1014,7 +1199,8 @@ export function toggleFrozenCanonicalMeaning(
   sortedMeanings: readonly KanjiMeaning[],
   locale: string,
 ): EntryOverlayValue {
-  const prevNorms = new Set(prev.meaningRules.map((r) => normalizeMeaningKey(r.meaningNorm)));
+  const otherLocaleRules = prev.meaningRules.filter((r) => r.locale !== locale);
+  const prevNorms = getMeaningRuleNormsForLocale(prev.meaningRules, locale);
   const targetNorm = normalizeMeaningKey(meaning.text);
   const selectedRules: EntryOverlayMeaningRule[] = [];
   let allActive = true;
@@ -1028,10 +1214,14 @@ export function toggleFrozenCanonicalMeaning(
       allActive = false;
     }
   }
-  if (allActive) {
+  if (allActive && otherLocaleRules.length === 0) {
     return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
   }
-  return { ...prev, meaningSelectionMode: "selected_only", meaningRules: selectedRules };
+  return {
+    ...prev,
+    meaningSelectionMode: "selected_only",
+    meaningRules: [...otherLocaleRules, ...selectedRules],
+  };
 }
 
 export function applyMeaningQuickPreset(
@@ -1040,21 +1230,45 @@ export function applyMeaningQuickPreset(
   sortedMeanings: readonly KanjiMeaning[],
   locale: string,
 ): EntryOverlayValue {
+  const otherLocaleRules = prev.meaningRules.filter((r) => r.locale !== locale);
   if (preset === "all") {
-    return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
+    if (otherLocaleRules.length === 0) {
+      return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
+    }
+    const allLocaleRules = sortedMeanings.map((m) => ({
+      locale,
+      meaningNorm: normalizeMeaningKey(m.text),
+    }));
+    return {
+      ...prev,
+      meaningSelectionMode:
+        prev.meaningSelectionMode === "selected_only" ? "selected_only" : "all_except_hidden",
+      meaningRules:
+        prev.meaningSelectionMode === "selected_only"
+          ? [...otherLocaleRules, ...allLocaleRules]
+          : otherLocaleRules,
+    };
   }
   if (preset === "none") {
-    return { ...prev, meaningSelectionMode: "selected_only", meaningRules: [] };
+    return {
+      ...prev,
+      meaningSelectionMode: "selected_only",
+      meaningRules: otherLocaleRules,
+    };
   }
   const primaryMeanings = sortedMeanings.filter((m) => m.isPrimary);
-  if (primaryMeanings.length === sortedMeanings.length) {
+  if (primaryMeanings.length === sortedMeanings.length && otherLocaleRules.length === 0) {
     return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
   }
   const meaningRules = primaryMeanings.map((m) => ({
     locale,
     meaningNorm: normalizeMeaningKey(m.text),
   }));
-  return { ...prev, meaningSelectionMode: "selected_only", meaningRules };
+  return {
+    ...prev,
+    meaningSelectionMode: "selected_only",
+    meaningRules: [...otherLocaleRules, ...meaningRules],
+  };
 }
 
 export function resetPersonalOverlayValue(

@@ -309,7 +309,7 @@ export interface paths {
         };
         /**
          * Get collection detail
-         * @description Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.
+         * @description Returns full tree context, children, settings, effectiveSettings, permissions, and counts for a collection.
          */
         get: operations["getCollection"];
         put?: never;
@@ -505,7 +505,7 @@ export interface paths {
         };
         /**
          * Get effective resolved collection item
-         * @description Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.
+         * @description Returns the Base -> Deck resolved view alongside deck language and raw deck overlay metadata.
          */
         get: operations["getCollectionItemEffective"];
         put?: never;
@@ -602,26 +602,6 @@ export interface paths {
          * @description Updates an existing member's role on a root collection.
          */
         patch: operations["patchCollectionMember"];
-        trace?: never;
-    };
-    "/api/v1/collections/{collectionId}/preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Update collection preferences
-         * @description Updates the caller's personal overlay preference for a viewable collection.
-         */
-        patch: operations["patchCollectionPreferences"];
         trace?: never;
     };
     "/api/v1/collections/{collectionId}/subscription": {
@@ -1454,19 +1434,8 @@ export interface components {
         CollectionContentOverlayDTO: {
             /** @description Overlay-added custom readings (kanji only) */
             customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
-            /** @description Meaning mnemonic */
-            meaningMnemonic: string;
-            /** @description Canonical meaning rules */
-            meaningRules: components["schemas"]["CollectionMeaningRuleDTO"][];
-            /**
-             * @description How canonical meanings are selected
-             * @enum {string}
-             */
-            meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Study note */
             note: string;
-            /** @description Reading mnemonic (kanji only) */
-            readingMnemonic: string;
             /** @description Canonical reading rules (kanji only) */
             readingRules: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -1474,8 +1443,10 @@ export interface components {
              * @enum {string}
              */
             readingSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Custom synonyms */
-            synonyms: string[];
+            /** @description Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag */
+            translations: {
+                [key: string]: components["schemas"]["CollectionLocaleOverlayDTO"];
+            };
         };
         CollectionCustomReadingDTO: {
             /** @description Whether this reading is highlighted as primary */
@@ -1498,8 +1469,6 @@ export interface components {
         CollectionDetailDTO: {
             /** @description Ancestors ordered from root down to immediate parent */
             ancestors: components["schemas"]["CollectionAncestorRefDTO"][];
-            /** @description Caller's personal overlay preference for this collection */
-            applyPersonalOverlays: boolean;
             /**
              * Format: int64
              * @description Number of direct child collections
@@ -1739,14 +1708,20 @@ export interface components {
              */
             total: number;
         };
-        CollectionMeaningRuleDTO: {
+        CollectionLocaleOverlayDTO: {
+            /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
+            meaningMnemonic: string;
+            /** @description Normalized lowercase canonical meaning rules for this locale (max 50) */
+            meaningRules: string[];
             /**
-             * @description Meaning locale (en or de)
+             * @description How canonical meanings are selected for this locale
              * @enum {string}
              */
-            locale: "en" | "de";
-            /** @description Normalized lowercase meaning text */
-            meaningNorm: string;
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Deck reading mnemonic for this locale (kanji only, max 4000 characters) */
+            readingMnemonic: string;
+            /** @description Custom deck synonyms for this locale (max 20) */
+            synonyms: string[];
         };
         CollectionMemberDTO: {
             /**
@@ -1818,17 +1793,6 @@ export interface components {
             /** @description Caller can subscribe to this root collection */
             canSubscribe: boolean;
         };
-        CollectionPreferencesDTO: {
-            /** @description Whether personal overlays are applied */
-            applyPersonalOverlays: boolean;
-            /** @description Opaque collection public ID */
-            collectionId: string;
-            /**
-             * Format: date-time
-             * @description Last update timestamp in UTC ISO-8601 format
-             */
-            updatedAt: string;
-        };
         CollectionReadingRuleDTO: {
             /** @description Okurigana suffix (empty if none) */
             okurigana: string;
@@ -1848,8 +1812,10 @@ export interface components {
             defaultIncludeComponents: "none" | "direct" | "recursive" | null;
             /** @description Explicit override for skipping earlier items (null inherits parent) */
             defaultSkipEarlierItems: boolean | null;
-            /** @description Explicit learner overlay policy overrides */
-            learnerOverlayPolicy: components["schemas"]["LearnerOverlayPolicyOverrideDTO"];
+            /** @description Enabled content locales on a root collection (omitted on child collections) */
+            enabledLocales?: string[] | null;
+            /** @description Primary content locale on a root collection (null on child collections) */
+            primaryLocale?: string | null;
         };
         CollectionSubscriptionDTO: {
             /** @description Opaque collection public ID */
@@ -1956,7 +1922,7 @@ export interface components {
             description?: string;
             /** @description Optional parent collection public ID to create a child collection */
             parentId?: string;
-            /** @description Optional default and overlay policy settings */
+            /** @description Optional study defaults and language settings */
             settings?: components["schemas"]["CreateCollectionSettingsBody"];
             /** @description Collection title (1-120 characters) */
             title: string;
@@ -1974,8 +1940,10 @@ export interface components {
             defaultIncludeComponents?: "none" | "direct" | "recursive";
             /** @description Default skip-earlier-items setting */
             defaultSkipEarlierItems?: boolean;
-            /** @description Learner overlay policy */
-            learnerOverlayPolicy?: components["schemas"]["CreateLearnerOverlayPolicyBody"];
+            /** @description Enabled content locales (root collections only; defaults to primaryLocale or en) */
+            enabledLocales?: string[] | null;
+            /** @description Primary content locale (root collections only; must be in enabledLocales) */
+            primaryLocale?: string;
         };
         CreateInviteInputDTOBody: {
             /**
@@ -2045,16 +2013,6 @@ export interface components {
                 [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
             };
         };
-        CreateLearnerOverlayPolicyBody: {
-            /** @description Allow learners to customize meanings and synonyms */
-            allowMeanings?: boolean;
-            /** @description Allow learners to customize mnemonics */
-            allowMnemonics?: boolean;
-            /** @description Master toggle allowing learners to apply personal overlays */
-            allowOverlays?: boolean;
-            /** @description Allow learners to customize readings */
-            allowReadings?: boolean;
-        };
         CreateRadicalBody: {
             /** @description Optional canonical radical public identifier */
             canonicalRadicalId?: string | null;
@@ -2121,50 +2079,50 @@ export interface components {
             slug: string;
         };
         EffectiveCollectionItemDTO: {
-            /** @description Caller's applyPersonalOverlays preference for this deck */
-            applyPersonalOverlays: boolean;
-            /** @description Deck-layer meaning mnemonic */
-            courseMeaningMnemonic: string;
-            /** @description Deck-layer reading mnemonic */
-            courseReadingMnemonic: string;
+            /** @description Resolved deck locale used for this request */
+            activeLocale: string;
+            /** @description Canonical lexicon meaning mnemonic for optional peek */
+            canonicalMeaningMnemonic: string;
+            /** @description Canonical lexicon reading mnemonic for optional peek */
+            canonicalReadingMnemonic: string;
             /** @description Deck-item study note */
             deckNote: string;
             /** @description Raw deck-item overlay */
             deckOverlay: components["schemas"]["CollectionContentOverlayDTO"];
-            /** @description Effective learner overlay policy clamped from root to deck */
-            effectivePolicy: components["schemas"]["LearnerOverlayPolicyDTO"];
+            /** @description Enabled content locales inherited from the root deck */
+            enabledLocales: string[];
             /** @description Canonical lexicon entry summary */
             entry: components["schemas"]["CollectionEntrySummaryDTO"];
-            /** @description Canonical meanings hidden by active overlays */
+            /** @description Canonical meanings hidden by the deck overlay */
             hiddenCanonicalMeanings: components["schemas"]["CanonicalMeaningDTO"][];
-            /** @description Canonical readings hidden by active overlays */
+            /** @description Canonical readings hidden by the deck overlay */
             hiddenCanonicalReadings: components["schemas"]["CanonicalReadingDTO"][];
-            /** @description Title of the deck in the ancestor chain that locked categories */
-            lockedByDeckTitle?: string;
-            /** @description Learner overlay categories locked by deck policy */
-            lockedCategories: string[];
             /** @description Resolved meaning mnemonic */
             meaningMnemonic: string;
+            /** @description Locale of resolved meaningMnemonic (empty when no mnemonic exists) */
+            meaningMnemonicLocale: string;
             /**
              * @description Originating layer of meaningMnemonic
              * @enum {string}
              */
-            meaningMnemonicSource: "base" | "collection" | "user";
-            /** @description Resolved visible meanings and synonyms */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Resolved visible meanings and deck synonyms */
             meanings: components["schemas"]["EffectiveMeaningDTO"][];
-            /** @description Active personal note */
-            personalNote: string;
+            /** @description Primary content locale inherited from the root deck */
+            primaryLocale: string;
             /** @description Resolved reading mnemonic */
             readingMnemonic: string;
+            /** @description Locale of resolved readingMnemonic (empty when no mnemonic exists) */
+            readingMnemonicLocale: string;
             /**
              * @description Originating layer of readingMnemonic
              * @enum {string}
              */
-            readingMnemonicSource: "base" | "collection" | "user";
+            readingMnemonicSource: "base" | "collection";
             /** @description Resolved visible readings */
             readings: components["schemas"]["EffectiveReadingDTO"][];
-            /** @description Raw personal user overlay (omitted when none exists) */
-            userOverlay?: components["schemas"]["CollectionContentOverlayDTO"];
+            /** @description Locale that supplied the resolved meanings (may fall back if activeLocale has no meanings) */
+            resolvedMeaningLocale: string;
         };
         EffectiveCollectionSettingsDTO: {
             /**
@@ -2174,13 +2132,15 @@ export interface components {
             defaultIncludeComponents: "none" | "direct" | "recursive";
             /** @description Effective default for skipping earlier items in the tree */
             defaultSkipEarlierItems: boolean;
-            /** @description Effective learner overlay policy */
-            learnerOverlayPolicy: components["schemas"]["LearnerOverlayPolicyDTO"];
+            /** @description Effective enabled content locales inherited from the root collection */
+            enabledLocales: string[];
+            /** @description Effective primary content locale inherited from the root collection */
+            primaryLocale: string;
         };
         EffectiveMeaningDTO: {
             /** @description Whether this is a primary meaning */
             isPrimary: boolean;
-            /** @description Meaning locale (empty string for custom synonyms) */
+            /** @description Meaning or synonym locale */
             locale: string;
             /** @description Meaning or synonym text */
             meaning: string;
@@ -2193,7 +2153,7 @@ export interface components {
              * @description Originating overlay layer
              * @enum {string}
              */
-            source: "base" | "collection" | "user";
+            source: "base" | "collection";
         };
         EffectiveReadingDTO: {
             /** @description Whether this is a canonical Joyo reading */
@@ -2218,7 +2178,7 @@ export interface components {
              * @description Originating overlay layer
              * @enum {string}
              */
-            source: "base" | "collection" | "user";
+            source: "base" | "collection";
         };
         GeneratedTokenLinkDTO: {
             /**
@@ -2628,26 +2588,6 @@ export interface components {
             meanings: components["schemas"]["KanjiMeaningInputDTO"][];
             /** @description Optional reading mnemonic */
             readingMnemonic?: string;
-        };
-        LearnerOverlayPolicyDTO: {
-            /** @description Allow learners to customize meanings and synonyms */
-            allowMeanings: boolean;
-            /** @description Allow learners to customize mnemonics */
-            allowMnemonics: boolean;
-            /** @description Master toggle allowing learners to apply personal overlays */
-            allowOverlays: boolean;
-            /** @description Allow learners to customize readings */
-            allowReadings: boolean;
-        };
-        LearnerOverlayPolicyOverrideDTO: {
-            /** @description Explicit meaning overlay override (null inherits parent) */
-            allowMeanings: boolean | null;
-            /** @description Explicit mnemonic overlay override (null inherits parent) */
-            allowMnemonics: boolean | null;
-            /** @description Explicit master overlay override (null inherits parent) */
-            allowOverlays: boolean | null;
-            /** @description Explicit reading overlay override (null inherits parent) */
-            allowReadings: boolean | null;
         };
         LexiconEntryListDTO: {
             /** @description Matching kanji and radical entries */
@@ -3132,10 +3072,6 @@ export interface components {
              */
             role: "viewer" | "editor";
         };
-        PatchCollectionPreferencesBody: {
-            /** @description Whether to layer personal lexicon overlays onto items in this collection */
-            applyPersonalOverlays: boolean;
-        };
         PatchCollectionSettingsBody: {
             /**
              * @description Set or clear (null) default component expansion mode
@@ -3144,8 +3080,10 @@ export interface components {
             defaultIncludeComponents?: "none" | "direct" | "recursive" | null;
             /** @description Set or clear (null) default skip-earlier-items toggle */
             defaultSkipEarlierItems?: boolean | null;
-            /** @description Partial learner overlay policy overrides */
-            learnerOverlayPolicy?: components["schemas"]["PatchLearnerOverlayPolicyBody"];
+            /** @description Updated enabled content locales (root collections only; at least 1 required) */
+            enabledLocales?: string[] | null;
+            /** @description Updated primary content locale (root collections only; must be in enabledLocales) */
+            primaryLocale?: string | null;
         };
         PatchKanjiBody: {
             /** @description Single UTF-8 kanji character */
@@ -3187,16 +3125,6 @@ export interface components {
             translations?: {
                 [key: string]: components["schemas"]["KanjiTranslationInputDTO"];
             };
-        };
-        PatchLearnerOverlayPolicyBody: {
-            /** @description Set or clear (null) meaning customization toggle */
-            allowMeanings?: boolean | null;
-            /** @description Set or clear (null) mnemonic customization toggle */
-            allowMnemonics?: boolean | null;
-            /** @description Set or clear (null) master personal overlay toggle */
-            allowOverlays?: boolean | null;
-            /** @description Set or clear (null) reading customization toggle */
-            allowReadings?: boolean | null;
         };
         PatchMeInputDTOBody: {
             /** @description Optional display name */
@@ -3267,20 +3195,8 @@ export interface components {
         PutCollectionItemOverlayBody: {
             /** @description Custom readings (kanji only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
-            /** @description Meaning mnemonic (max 4000 characters) */
-            meaningMnemonic?: string;
-            /** @description Canonical meaning rules (max 50) */
-            meaningRules?: components["schemas"]["CollectionMeaningRuleDTO"][];
-            /**
-             * @description How canonical meanings are selected
-             * @default all_except_hidden
-             * @enum {string}
-             */
-            meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Deck-item study note (max 8000 characters) */
             note?: string;
-            /** @description Reading mnemonic (kanji only, max 4000 characters) */
-            readingMnemonic?: string;
             /** @description Canonical reading rules (kanji only, max 50) */
             readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -3289,7 +3205,25 @@ export interface components {
              * @enum {string}
              */
             readingSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Custom synonyms (max 20) */
+            /** @description Per-locale meaning, synonym, and mnemonic overlays for enabled deck locales */
+            translations?: {
+                [key: string]: components["schemas"]["PutCollectionLocaleOverlayDTO"];
+            };
+        };
+        PutCollectionLocaleOverlayDTO: {
+            /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
+            meaningMnemonic?: string;
+            /** @description Normalized lowercase canonical meaning rules for this locale (max 50) */
+            meaningRules?: string[];
+            /**
+             * @description How canonical meanings are selected for this locale
+             * @default all_except_hidden
+             * @enum {string}
+             */
+            meaningSelectionMode: "all_except_hidden" | "selected_only";
+            /** @description Deck reading mnemonic for this locale (kanji only, max 4000 characters) */
+            readingMnemonic?: string;
+            /** @description Custom deck synonyms for this locale (max 20) */
             synonyms?: string[];
         };
         PutOverlayBody: {
@@ -5140,7 +5074,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
             };
             header?: never;
             path: {
@@ -5928,7 +5862,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
                 /** @description Optional lexicon entry kind filter */
                 kind?: "kanji" | "radical";
                 /** @description Search across notes, characters, slugs, and meanings */
@@ -6016,7 +5950,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
             };
             header?: never;
             path: {
@@ -6465,7 +6399,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
             };
             header?: never;
             path: {
@@ -6587,7 +6521,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
             };
             header?: never;
             path: {
@@ -6669,7 +6603,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Display locale */
-                locale?: "en" | "de";
+                locale?: string;
             };
             header?: never;
             path: {
@@ -7239,123 +7173,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionMemberDTO"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["APIError"];
-                };
-            };
-        };
-    };
-    patchCollectionPreferences: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Opaque collection public ID */
-                collectionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PatchCollectionPreferencesBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CollectionPreferencesDTO"];
                 };
             };
             /** @description Bad Request */

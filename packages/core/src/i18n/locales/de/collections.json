@@ -120,21 +120,17 @@
     "default_skip_earlier_help": "Überspringt beim Hinzufügen von Einträgen Kanji und Radikale, die bereits in früheren Stapeln desselben übergeordneten Stapels enthalten sind.",
     "inherit_from_parent": "Vom übergeordneten Stapel erben",
     "inherited_value": "Geerbt: {{value}}",
-    "learner_policy_heading": "Richtlinie für Lernenden-Anpassungen",
-    "allow_overlays_label": "Persönliche Anpassungen erlauben",
-    "allow_overlays_help": "Erlaubt Lernenden, Einträge in diesem Stapel mit eigenen Lesungen, Bedeutungen oder Merkhilfen anzupassen.",
-    "allow_readings_label": "Lesungen",
-    "allow_meanings_label": "Bedeutungen & Synonyme",
-    "allow_mnemonics_label": "Merkhilfen & Notizen",
-    "policy_master_off_hint": "Aktiviere „Persönliche Anpassungen erlauben“, um einzelne Kategorien festzulegen.",
+    "languages_heading": "Lernsprachen",
+    "languages_help": "Wähle, in welchen Sprachen dieser Stapel Bedeutungen, Synonyme und Merkhilfen bereitstellt. Wird an alle verschachtelten Stapel vererbt.",
+    "languages_inherited_hint": "Vom obersten Stapel geerbt.",
+    "primary_language_label": "Hauptsprache",
+    "primary_language_help": "Wird als Standard verwendet, wenn die App-Sprache in diesem Stapel nicht aktiviert ist, sowie als Fallback für fehlende Merkhilfen.",
+    "language_name_en": "Englisch",
+    "language_name_de": "Deutsch",
     "save_settings": "Einstellungen speichern",
     "saved_toast": "Stapeleinstellungen gespeichert.",
     "danger_zone": "Gefahrenbereich",
-    "danger_delete_help": "Beim Löschen dieses Stapels werden er und alle darin verschachtelten Stapel dauerhaft entfernt. Lexikon-Einträge bleiben unberührt.",
-    "apply_personal_overlays_label": "Meine persönlichen Anpassungen anwenden",
-    "personal_overlays_disabled_notice": "Persönliche Anpassungen sind für diesen Stapel deaktiviert.",
-    "personal_overlays_on_toast": "Persönliche Anpassungen für diesen Stapel aktiviert.",
-    "personal_overlays_off_toast": "Stapel-Version ohne persönliche Anpassungen wird angezeigt."
+    "danger_delete_help": "Beim Löschen dieses Stapels werden er und alle darin verschachtelten Stapel dauerhaft entfernt. Lexikon-Einträge bleiben unberührt."
   },
   "decks_tree": {
     "heading": "Stapel",
@@ -227,15 +223,15 @@
   "study_context": {
     "banner_label": "Lernen in „{{title}}“",
     "back_to_deck": "Zurück zu {{title}}",
-    "personal_disabled_notice": "Persönliche Anpassungen sind durch „{{title}}“ deaktiviert.",
-    "personal_only_hint": "Persönliche Änderungen auf dieser Seite gelten nur für dein Konto, nicht für diesen Stapel.",
-    "show_deck_mnemonic": "Stapel-Merkhilfe anzeigen",
+    "deck_readonly_hint": "Es wird die Version dieses Stapels angezeigt. Persönliche Lesezeichen, Schlagwörter und Notizen bleiben privat in deinem Konto.",
+    "edit_deck_card": "Stapelkarte bearbeiten",
+    "open_in_lexicon": "Im Lexikon öffnen",
     "show_base_mnemonic": "Basis-Merkhilfe anzeigen",
-    "source_user": "Persönlich",
     "source_collection": "Stapel",
     "source_base": "Basis",
-    "deck_note_heading": "Stapelnotiz",
-    "edit_personal_overlay": "Eintrag anpassen"
+    "fallback_locale_badge": "{{locale}}",
+    "meaning_fallback_notice": "Bedeutungen auf {{locale}} angezeigt (keine auf {{requested}} verfügbar).",
+    "deck_note_heading": "Stapelnotiz"
   },
   "share_dialog": {
     "title": "Stapel teilen",
@@ -318,7 +314,11 @@
       },
       "settings": {
         "include_components_invalid": "Ungültiger Standardmodus für Bestandteile.",
-        "root_cannot_inherit": "Stapel auf oberster Ebene können keine Einstellungen erben."
+        "root_cannot_inherit": "Stapel auf oberster Ebene können keine Einstellungen erben.",
+        "locales_root_only": "Sprachen können nur für Stapel auf oberster Ebene festgelegt werden.",
+        "locales_required": "Wähle mindestens eine Sprache für diesen Stapel.",
+        "locale_invalid": "Nicht unterstützte Stapelsprache.",
+        "primary_locale_not_enabled": "Die Hauptsprache muss eine der aktivierten Stapelsprachen sein."
       },
       "items": {
         "limit_reached": "Dieser Stapel hat die maximale Anzahl an Einträgen erreicht.",

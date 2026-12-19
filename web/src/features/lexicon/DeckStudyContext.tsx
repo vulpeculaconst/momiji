@@ -1,4 +1,5 @@
 import "./DeckStudyContext.css";
+import { formatDeckLocalesBadge } from "@momiji/core/collections";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -7,13 +8,18 @@ import { Button, Icon, Surface } from "../../ui";
 export function DeckContextBanner({
   deckId,
   deckTitle,
-  allowOverlays,
+  lexiconPath,
+  enabledLocales,
+  onEditDeckCard,
 }: {
   deckId: string;
   deckTitle: string;
-  allowOverlays: boolean;
+  lexiconPath: string;
+  enabledLocales?: readonly string[];
+  onEditDeckCard?: () => void;
 }) {
   const { t } = useTranslation(["collections"]);
+  const localesBadge = formatDeckLocalesBadge(enabledLocales);
 
   return (
     <Surface
@@ -28,30 +34,31 @@ export function DeckContextBanner({
         <div className="deck-context-banner-title">
           <Icon name="book-wahon" className="icon-sm deck-context-banner-icon" />
           <span>{t("collections:study_context.banner_label", { title: deckTitle })}</span>
-          {!allowOverlays && (
-            <span className="badge">
-              <Icon name="lock" className="icon-sm" />
-              <span>
-                {t("collections:study_context.personal_disabled_notice", { title: deckTitle })}
-              </span>
-            </span>
-          )}
+          {localesBadge && <span className="badge">{localesBadge}</span>}
         </div>
-        {allowOverlays && (
-          <p className="deck-context-banner-hint">
-            {t("collections:study_context.personal_only_hint")}
-          </p>
-        )}
+        <p className="deck-context-banner-hint">
+          {t("collections:study_context.deck_readonly_hint")}
+        </p>
       </div>
 
-      <Button
-        as={Link}
-        variant="secondary"
-        leadingIcon="arrow-left"
-        to={`/decks/${encodeURIComponent(deckId)}`}
-      >
-        {t("collections:study_context.back_to_deck", { title: deckTitle })}
-      </Button>
+      <div className="deck-context-banner-actions">
+        {onEditDeckCard && (
+          <Button variant="primary" leadingIcon="pencil" onClick={onEditDeckCard}>
+            {t("collections:study_context.edit_deck_card")}
+          </Button>
+        )}
+        <Button as={Link} variant="ghost" leadingIcon="book-open" to={lexiconPath}>
+          {t("collections:study_context.open_in_lexicon")}
+        </Button>
+        <Button
+          as={Link}
+          variant="secondary"
+          leadingIcon="arrow-left"
+          to={`/decks/${encodeURIComponent(deckId)}`}
+        >
+          {t("collections:study_context.back_to_deck", { title: deckTitle })}
+        </Button>
+      </div>
     </Surface>
   );
 }
@@ -60,71 +67,52 @@ export function MnemonicWithPeek({
   label,
   text,
   source,
-  deckMnemonic,
+  locale,
+  activeLocale,
   baseMnemonic,
 }: {
   label: string;
   text: string;
-  source?: "base" | "collection" | "user";
-  deckMnemonic?: string;
+  source?: "base" | "collection";
+  locale?: string;
+  activeLocale?: string;
   baseMnemonic?: string;
 }) {
   const { t } = useTranslation(["collections"]);
-  const [showDeck, setShowDeck] = useState(false);
   const [showBase, setShowBase] = useState(false);
 
-  const trimmedDeck = deckMnemonic?.trim() ?? "";
   const trimmedBase = baseMnemonic?.trim() ?? "";
-  const canPeekDeck = source === "user" && trimmedDeck.length > 0 && trimmedDeck !== text.trim();
   const canPeekBase =
-    (source === "user" || source === "collection") &&
-    trimmedBase.length > 0 &&
-    trimmedBase !== text.trim();
+    source === "collection" && trimmedBase.length > 0 && trimmedBase !== text.trim();
+  const isFallbackLocale = Boolean(locale && activeLocale && locale !== activeLocale);
 
   return (
     <div className="kanji-note-entry">
       <dt className="deck-mnemonic-head">
         <span>{label}</span>
         {source && <span className="badge">{t(`collections:study_context.source_${source}`)}</span>}
-      </dt>
-      <dd className="prose">
-        {text}
-        {(canPeekDeck || canPeekBase) && (
-          <div className="deck-mnemonic-peeks">
-            {canPeekDeck && (
-              <Button
-                variant="ghost"
-                leadingIcon={showDeck ? "eye-off" : "eye"}
-                className="deck-mnemonic-peek-btn"
-                aria-expanded={showDeck}
-                onClick={() => setShowDeck((prev) => !prev)}
-              >
-                {t("collections:study_context.show_deck_mnemonic")}
-              </Button>
-            )}
-            {canPeekBase && (
-              <Button
-                variant="ghost"
-                leadingIcon={showBase ? "eye-off" : "eye"}
-                className="deck-mnemonic-peek-btn"
-                aria-expanded={showBase}
-                onClick={() => setShowBase((prev) => !prev)}
-              >
-                {t("collections:study_context.show_base_mnemonic")}
-              </Button>
-            )}
-          </div>
+        {isFallbackLocale && locale && (
+          <span className="badge">
+            {t("collections:study_context.fallback_locale_badge", {
+              locale: locale.toUpperCase(),
+            })}
+          </span>
         )}
-        {showDeck && canPeekDeck && (
-          <Surface
-            variant="well"
-            padding="sm"
-            radius="squircle-sm"
-            className="deck-mnemonic-peek-box"
-          >
-            <span className="field-kicker">{t("collections:study_context.source_collection")}</span>
-            <p className="prose">{trimmedDeck}</p>
-          </Surface>
+      </dt>
+      <dd className="prose" lang={locale || undefined}>
+        {text}
+        {canPeekBase && (
+          <div className="deck-mnemonic-peeks">
+            <Button
+              variant="ghost"
+              leadingIcon={showBase ? "eye-off" : "eye"}
+              className="deck-mnemonic-peek-btn"
+              aria-expanded={showBase}
+              onClick={() => setShowBase((prev) => !prev)}
+            >
+              {t("collections:study_context.show_base_mnemonic")}
+            </Button>
+          </div>
         )}
         {showBase && canPeekBase && (
           <Surface

@@ -1,18 +1,38 @@
 import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { collectionKeys, getEntryLexiconPath } from "@momiji/core/collections";
-import type { LocaleCode } from "@momiji/core/i18n";
 import {
-  createEmptyOverlayValue,
+  DEFAULT_LOCALE,
+  formatLocaleDisplayName,
+  isSupportedLocale,
+  type LocaleCode,
+} from "@momiji/core/i18n";
+import {
+  applyEntryValueToDeckLocale,
+  createEmptyDeckOverlayValue,
+  type DeckOverlayValue,
+  deckEditorValueToPutCollectionOverlay,
+  deckLocaleOverlayToEntryValue,
+  deckOverlayDtoToEditorValue,
   type EntryOverlayValue,
-  editorValueToPutCollectionOverlay,
-  overlayDtoToEditorValue,
+  getSuggestedPersonalSynonyms,
+  hasDeckLocaleContent,
 } from "@momiji/core/overlays";
+import { useEntryOverlay } from "@momiji/react";
 import { collectionEffectiveItemQueryOptions } from "@momiji/react/collections";
+import { kanjiDetailQueryOptions, radicalDetailQueryOptions } from "@momiji/react/lexicon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useMemo, useRef } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
-import { ApiErrorBanner, Button, Icon, ModalDialog, useToast } from "../../ui";
+import {
+  ApiErrorBanner,
+  Button,
+  Icon,
+  ModalDialog,
+  SegmentedControl,
+  type SegmentedControlOption,
+  useToast,
+} from "../../ui";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
 
@@ -38,16 +58,91 @@ export function CollectionItemOverlayDialog({
   const effectiveQuery = useQuery(
     collectionEffectiveItemQueryOptions(apiClient, collectionId, entryId, locale, Boolean(item)),
   );
+  const personalOverlayQuery = useEntryOverlay(entryId, Boolean(item));
+
+  const enabledLocales = useMemo<readonly string[]>(() => {
+    const raw = effectiveQuery.data?.enabledLocales;
+    return raw && raw.length > 0 ? raw : [locale];
+  }, [effectiveQuery.data?.enabledLocales, locale]);
+
+  const currentSeedKey = item && effectiveQuery.data ? `${collectionId}:${item.entry.id}` : "";
+
+  const hydratedFromQuery = useMemo<DeckOverlayValue>(
+    () =>
+      effectiveQuery.data
+        ? deckOverlayDtoToEditorValue(effectiveQuery.data.deckOverlay)
+        : createEmptyDeckOverlayValue(),
+    [effectiveQuery.data],
+  );
+
+  const defaultTabLocale = effectiveQuery.data?.activeLocale || enabledLocales[0] || locale;
+
+  const [draftState, setDraftState] = useState<{
+    seedKey: string;
+    value: DeckOverlayValue;
+    activeTab: string;
+  } | null>(null);
+
+  const deckDraft =
+    draftState && draftState.seedKey === currentSeedKey ? draftState.value : hydratedFromQuery;
+  const activeTabLocale =
+    draftState && draftState.seedKey === currentSeedKey ? draftState.activeTab : defaultTabLocale;
+  const deckDraftRef = useRef<DeckOverlayValue>(deckDraft);
+
+  useEffect(() => {
+    deckDraftRef.current = deckDraft;
+  }, [deckDraft]);
+
+  const resetSeedKey = currentSeedKey;
+
+  const setActiveTabLocale = (nextLocale: string) => {
+    setDraftState({
+      seedKey: currentSeedKey,
+      value: deckDraftRef.current,
+      activeTab: nextLocale,
+    });
+  };
+
+  // Load canonical meanings for the active tab locale when viewing a different locale than the item summary.
+  const tabLocaleCode: LocaleCode = isSupportedLocale(activeTabLocale)
+    ? activeTabLocale
+    : DEFAULT_LOCALE;
+  const needsAlternateLocale =
+    Boolean(item) && Boolean(effectiveQuery.data) && activeTabLocale !== defaultTabLocale;
+  const needsAlternateKanjiMeanings = needsAlternateLocale && item?.entry.kind === "kanji";
+  const needsAlternateRadicalMeanings = needsAlternateLocale && item?.entry.kind === "radical";
+
+  const altKanjiQuery = useQuery({
+    ...kanjiDetailQueryOptions(apiClient, entryId, tabLocaleCode),
+    enabled: needsAlternateKanjiMeanings,
+  });
+  const altRadicalQuery = useQuery({
+    ...radicalDetailQueryOptions(apiClient, entryId, tabLocaleCode),
+    enabled: needsAlternateRadicalMeanings,
+  });
+
+  const altLocalePending =
+    (needsAlternateKanjiMeanings && altKanjiQuery.isPending) ||
+    (needsAlternateRadicalMeanings && altRadicalQuery.isPending);
+  const altLocaleError =
+    (needsAlternateKanjiMeanings && altKanjiQuery.error) ||
+    (needsAlternateRadicalMeanings && altRadicalQuery.error) ||
+    null;
 
   const saveOverlayMutation = useMutation({
-    mutationFn: (nextValue: EntryOverlayValue) => {
+    mutationFn: (nextActiveLocaleValue: EntryOverlayValue) => {
       if (!item) {
         return Promise.reject(new Error("No entry selected"));
       }
+      const merged = applyEntryValueToDeckLocale(
+        deckDraftRef.current,
+        activeTabLocale,
+        nextActiveLocaleValue,
+      );
       return apiClient.collections.updateItemOverlay(
         collectionId,
         item.entry.id,
-        editorValueToPutCollectionOverlay(nextValue, item.entry.kind, locale),
+        deckEditorValueToPutCollectionOverlay(merged, item.entry.kind, enabledLocales),
       );
     },
     onSuccess: async () => {
@@ -59,6 +154,14 @@ export function CollectionItemOverlayDialog({
       onClose();
     },
   });
+
+  const resetSaveMutation = saveOverlayMutation.reset;
+  useEffect(() => {
+    resetSaveMutation();
+    if (!item) {
+      setDraftState(null);
+    }
+  }, [item, resetSaveMutation]);
 
   const canonicalReadings = useMemo<readonly KanjiReading[]>(
     () =>
@@ -73,22 +176,71 @@ export function CollectionItemOverlayDialog({
     [item?.entry.readings],
   );
 
-  const canonicalMeanings = useMemo<readonly KanjiMeaning[]>(
-    () =>
-      (item?.entry.meanings ?? []).map((m) => ({
-        text: m.text,
-        isPrimary: m.isPrimary,
-        sortOrder: m.sortOrder,
-      })),
-    [item?.entry.meanings],
+  const canonicalMeanings = useMemo<readonly KanjiMeaning[]>(() => {
+    if (needsAlternateKanjiMeanings) {
+      return altKanjiQuery.data?.meanings ?? [];
+    }
+    if (needsAlternateRadicalMeanings) {
+      if (!altRadicalQuery.data?.name) {
+        return [];
+      }
+      return [
+        {
+          text: altRadicalQuery.data.name,
+          isPrimary: true,
+          sortOrder: 0,
+          resolvedLocale: altRadicalQuery.data.resolvedLocale,
+        },
+      ];
+    }
+    const source = effectiveQuery.data?.entry.meanings ?? item?.entry.meanings ?? [];
+    return source.map((m) => ({
+      text: m.text,
+      isPrimary: m.isPrimary,
+      sortOrder: m.sortOrder,
+    }));
+  }, [
+    altKanjiQuery.data,
+    altRadicalQuery.data,
+    effectiveQuery.data?.entry.meanings,
+    item?.entry.meanings,
+    needsAlternateKanjiMeanings,
+    needsAlternateRadicalMeanings,
+  ]);
+
+  const activeLocaleValue = useMemo<EntryOverlayValue>(
+    () => deckLocaleOverlayToEntryValue(deckDraft, activeTabLocale),
+    [activeTabLocale, deckDraft],
   );
 
-  const editorValue = useMemo<EntryOverlayValue>(() => {
-    if (effectiveQuery.data?.deckOverlay) {
-      return overlayDtoToEditorValue(effectiveQuery.data.deckOverlay);
-    }
-    return createEmptyOverlayValue();
-  }, [effectiveQuery.data?.deckOverlay]);
+  const suggestedSynonyms = useMemo(
+    () =>
+      getSuggestedPersonalSynonyms(personalOverlayQuery.data?.synonyms, activeLocaleValue.synonyms),
+    [activeLocaleValue.synonyms, personalOverlayQuery.data?.synonyms],
+  );
+
+  const localeTabOptions = useMemo<readonly SegmentedControlOption<string>[]>(
+    () =>
+      enabledLocales.map((loc) => {
+        const name = formatLocaleDisplayName(loc, locale);
+        const filled = hasDeckLocaleContent(deckDraft.translations[loc]);
+        return {
+          value: loc,
+          label: filled ? `${name} •` : name,
+        };
+      }),
+    [deckDraft.translations, enabledLocales, locale],
+  );
+
+  const handleEditorChange = (nextVal: EntryOverlayValue) => {
+    const merged = applyEntryValueToDeckLocale(deckDraftRef.current, activeTabLocale, nextVal);
+    deckDraftRef.current = merged;
+    setDraftState({
+      seedKey: currentSeedKey,
+      value: merged,
+      activeTab: activeTabLocale,
+    });
+  };
 
   const dialogTitle = item?.entry.displayName ?? "";
 
@@ -139,12 +291,29 @@ export function CollectionItemOverlayDialog({
               </a>
             </div>
           )}
-          {effectiveQuery.isPending ? (
+
+          {enabledLocales.length > 1 && !effectiveQuery.isPending && !effectiveQuery.isError && (
+            <div className="collection-overlay-locale-bar">
+              <SegmentedControl
+                mode="radio"
+                size="sm"
+                ariaLabel={t("overlays:editor.locale_tabs_label")}
+                value={activeTabLocale}
+                options={localeTabOptions}
+                disabled={saveOverlayMutation.isPending}
+                onChange={setActiveTabLocale}
+              />
+            </div>
+          )}
+
+          {effectiveQuery.isPending || altLocalePending ? (
             <p className="loading-indicator" role="status">
               {t("collections:hub.loading")}
             </p>
           ) : effectiveQuery.isError ? (
             <ApiErrorBanner error={effectiveQuery.error} namespace="collections" />
+          ) : altLocaleError ? (
+            <ApiErrorBanner error={altLocaleError} namespace="collections" />
           ) : (
             item && (
               <EntryOverlayEditor
@@ -154,13 +323,20 @@ export function CollectionItemOverlayDialog({
                 entryKind={item.entry.kind}
                 canonicalReadings={canonicalReadings}
                 canonicalMeanings={canonicalMeanings}
-                locale={locale}
-                value={editorValue}
-                resetKey={`${collectionId}:${item.entry.id}`}
+                locale={activeTabLocale}
+                value={activeLocaleValue}
+                suggestedSynonyms={suggestedSynonyms}
+                resetKey={`${resetSeedKey}:${activeTabLocale}`}
                 isSaving={saveOverlayMutation.isPending}
                 error={saveOverlayMutation.error}
+                onChange={handleEditorChange}
                 onCancel={onClose}
-                onSave={(nextVal) => saveOverlayMutation.mutateAsync(nextVal).then(() => undefined)}
+                onSave={(nextVal) =>
+                  saveOverlayMutation.mutateAsync(nextVal).then(
+                    () => undefined,
+                    () => undefined,
+                  )
+                }
               />
             )
           )}

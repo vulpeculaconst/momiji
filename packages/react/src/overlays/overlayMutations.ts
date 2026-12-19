@@ -1,5 +1,4 @@
 import type { OverlayDTO, PatchOverlayInput } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
 import { overlayKeys } from "@momiji/core/overlays";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApiClient } from "../api/ApiClientProvider.js";
@@ -49,7 +48,6 @@ export function usePatchOverlayMutation(entryId: string, options?: UsePatchOverl
       void queryClient.invalidateQueries({ queryKey: overlayKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: overlayKeys.tags() });
       void queryClient.invalidateQueries({ queryKey: overlayKeys.badges() });
-      void queryClient.invalidateQueries({ queryKey: [...collectionKeys.all, "effectiveItem"] });
       options?.onSuccess?.(updated, vars);
     },
   });

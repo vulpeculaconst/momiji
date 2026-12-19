@@ -14,7 +14,7 @@ import CollectionPublishedEmptySvg from "@momiji/icons/collection-published-empt
 import CollectionSharedEmptySvg from "@momiji/icons/collection-shared-empty.svg?react";
 import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-empty.svg?react";
 import CollectionWahonEmptySvg from "@momiji/icons/collection-wahon-empty.svg?react";
-import { useDebouncedSearch } from "@momiji/react";
+import { useDebouncedSearch, useLocale } from "@momiji/react";
 import { collectionListInfiniteOptions } from "@momiji/react/collections";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -74,6 +74,7 @@ const EMPTY_ART_BY_SCOPE: Record<
 
 export function CollectionsHubPage() {
   const { t } = useTranslation(["collections", "common"]);
+  const locale = useLocale();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -131,10 +132,8 @@ export function CollectionsHubPage() {
   const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
   const [newIncludeComponents, setNewIncludeComponents] = useState<IncludeComponentsMode>("none");
   const [newSkipEarlier, setNewSkipEarlier] = useState(true);
-  const [allowOverlays, setAllowOverlays] = useState(true);
-  const [allowReadings, setAllowReadings] = useState(true);
-  const [allowMeanings, setAllowMeanings] = useState(true);
-  const [allowMnemonics, setAllowMnemonics] = useState(true);
+  const [newEnabledLocales, setNewEnabledLocales] = useState<string[]>([locale]);
+  const [newPrimaryLocale, setNewPrimaryLocale] = useState<string>(locale);
 
   const allowPublish = canPublishCollections(user);
 
@@ -147,12 +146,8 @@ export function CollectionsHubPage() {
         settings: {
           defaultIncludeComponents: newIncludeComponents,
           defaultSkipEarlierItems: newSkipEarlier,
-          learnerOverlayPolicy: {
-            allowOverlays,
-            allowReadings,
-            allowMeanings,
-            allowMnemonics,
-          },
+          enabledLocales: newEnabledLocales,
+          primaryLocale: newPrimaryLocale,
         },
       }),
     onSuccess: async (created) => {
@@ -170,10 +165,8 @@ export function CollectionsHubPage() {
     setNewVisibility("private");
     setNewIncludeComponents("none");
     setNewSkipEarlier(true);
-    setAllowOverlays(true);
-    setAllowReadings(true);
-    setAllowMeanings(true);
-    setAllowMnemonics(true);
+    setNewEnabledLocales([locale]);
+    setNewPrimaryLocale(locale);
     setCreateOpen(true);
   };
 
@@ -410,14 +403,10 @@ export function CollectionsHubPage() {
                     onDefaultIncludeComponentsChange={setNewIncludeComponents}
                     defaultSkipEarlier={newSkipEarlier}
                     onDefaultSkipEarlierChange={setNewSkipEarlier}
-                    allowOverlays={allowOverlays}
-                    onAllowOverlaysChange={setAllowOverlays}
-                    allowReadings={allowReadings}
-                    onAllowReadingsChange={setAllowReadings}
-                    allowMeanings={allowMeanings}
-                    onAllowMeaningsChange={setAllowMeanings}
-                    allowMnemonics={allowMnemonics}
-                    onAllowMnemonicsChange={setAllowMnemonics}
+                    enabledLocales={newEnabledLocales}
+                    onEnabledLocalesChange={setNewEnabledLocales}
+                    primaryLocale={newPrimaryLocale}
+                    onPrimaryLocaleChange={setNewPrimaryLocale}
                     error={createMutation.error}
                     disabled={createMutation.isPending}
                   />

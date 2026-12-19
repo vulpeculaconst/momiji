@@ -38,6 +38,7 @@
     "clear_tags": "Schlagwörter leeren",
     "clear_confirm_title": "Persönliche Notizen löschen?",
     "clear_confirm_body": "Dadurch werden deine persönlichen Merkhilfen, Notizen und Schlagwörter für diesen Eintrag gelöscht. Lesezeichen, eigene Synonyme und ausgeblendete Lesungen bleiben erhalten.",
+    "clear_deck_confirm_body": "Dadurch werden deine private Notiz und Schlagwörter für diesen Eintrag gelöscht. Deine persönlichen Lexikon-Merkhilfen bleiben erhalten.",
     "saved_toast": "Persönliche Notizen gespeichert.",
     "cleared_toast": "Persönliche Notizen gelöscht.",
     "customize_button": "Anpassen",
@@ -112,6 +113,9 @@
     "custom_meanings_placeholder": "Eigene Bedeutung hinzufügen…",
     "custom_meanings_add": "Hinzufügen",
     "custom_meanings_remove_aria": "Eigene Bedeutung {{value}} entfernen",
+    "suggested_personal_synonyms_label": "Aus deinem Lexikon:",
+    "add_suggested_synonym_aria": "Persönliches Synonym {{value}} zum Stapel hinzufügen",
+    "locale_tabs_label": "Kartensprache",
     "mnemonics_heading": "Merkhilfen & Lernnotiz",
     "meaning_mnemonic": "Bedeutungs-Merkhilfe",
     "reading_mnemonic": "Lesungs-Merkhilfe",
@@ -134,7 +138,8 @@
     "overlay": {
       "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
       "locale": {
-        "invalid": "Nicht unterstützte Anzeigesprache."
+        "invalid": "Nicht unterstützte Anzeigesprache.",
+        "not_enabled": "Diese Sprache ist in diesem Stapel nicht aktiviert."
       },
       "sort": {
         "invalid": "Nicht unterstützte Sortierreihenfolge."
@@ -221,7 +226,7 @@
         "too_many": "Du kannst höchstens {{max}} Bedeutungsregeln festlegen."
       },
       "meaning_rule": {
-        "invalid_locale": "Die Sprache der Bedeutungsregel muss en oder de sein.",
+        "invalid_locale": "Die Sprache der Bedeutungsregel wird nicht unterstützt.",
         "meaning_required": "Der Bedeutungstext ist erforderlich.",
         "meaning_too_long": "Die Bedeutung darf höchstens {{max}} Zeichen lang sein.",
         "not_found": "Diese Bedeutung gehört nicht mehr zu diesem Eintrag."

@@ -95,25 +95,6 @@ func (q *Queries) CountOwnOverlays(ctx context.Context, arg CountOwnOverlaysPara
 	return total, err
 }
 
-const deleteOwnCollectionPreference = `-- name: DeleteOwnCollectionPreference :execrows
-DELETE FROM user_collection_preferences
-WHERE user_id = ?
-  AND collection_id = ?
-`
-
-type DeleteOwnCollectionPreferenceParams struct {
-	UserID       int64
-	CollectionID int64
-}
-
-func (q *Queries) DeleteOwnCollectionPreference(ctx context.Context, arg DeleteOwnCollectionPreferenceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteOwnCollectionPreference, arg.UserID, arg.CollectionID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const deleteOwnOverlay = `-- name: DeleteOwnOverlay :execrows
 DELETE FROM user_overlays
 WHERE user_id = ?
@@ -226,38 +207,6 @@ func (q *Queries) DeleteOwnOverlayTags(ctx context.Context, arg DeleteOwnOverlay
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const getOwnCollectionPreference = `-- name: GetOwnCollectionPreference :one
-
-SELECT
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at
-FROM user_collection_preferences
-WHERE user_id = ?
-  AND collection_id = ?
-`
-
-type GetOwnCollectionPreferenceParams struct {
-	UserID       int64
-	CollectionID int64
-}
-
-// =============================================================================
-// User Collection Preferences (strictly user_id-scoped)
-// =============================================================================
-func (q *Queries) GetOwnCollectionPreference(ctx context.Context, arg GetOwnCollectionPreferenceParams) (UserCollectionPreference, error) {
-	row := q.db.QueryRowContext(ctx, getOwnCollectionPreference, arg.UserID, arg.CollectionID)
-	var i UserCollectionPreference
-	err := row.Scan(
-		&i.UserID,
-		&i.CollectionID,
-		&i.ApplyPersonalOverlays,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const getOwnOverlayByEntryID = `-- name: GetOwnOverlayByEntryID :one
@@ -1402,48 +1351,6 @@ func (q *Queries) LookupOwnOverlayBadgesByEntryIDs(ctx context.Context, arg Look
 		return nil, err
 	}
 	return items, nil
-}
-
-const upsertOwnCollectionPreference = `-- name: UpsertOwnCollectionPreference :one
-INSERT INTO user_collection_preferences (
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at
-)
-VALUES (?, ?, ?, ?)
-ON CONFLICT (user_id, collection_id) DO UPDATE SET
-    apply_personal_overlays = excluded.apply_personal_overlays,
-    updated_at = excluded.updated_at
-RETURNING
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at
-`
-
-type UpsertOwnCollectionPreferenceParams struct {
-	UserID                int64
-	CollectionID          int64
-	ApplyPersonalOverlays int64
-	UpdatedAt             int64
-}
-
-func (q *Queries) UpsertOwnCollectionPreference(ctx context.Context, arg UpsertOwnCollectionPreferenceParams) (UserCollectionPreference, error) {
-	row := q.db.QueryRowContext(ctx, upsertOwnCollectionPreference,
-		arg.UserID,
-		arg.CollectionID,
-		arg.ApplyPersonalOverlays,
-		arg.UpdatedAt,
-	)
-	var i UserCollectionPreference
-	err := row.Scan(
-		&i.UserID,
-		&i.CollectionID,
-		&i.ApplyPersonalOverlays,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const upsertOwnOverlay = `-- name: UpsertOwnOverlay :one

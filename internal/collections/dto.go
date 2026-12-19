@@ -25,34 +25,21 @@ type CollectionPermissionsDTO struct {
 	CanClone            bool `json:"canClone" doc:"Caller can clone this collection subtree"`
 }
 
-// LearnerOverlayPolicyDTO holds resolved boolean flags for learner overlay customization.
-type LearnerOverlayPolicyDTO struct {
-	AllowOverlays  bool `json:"allowOverlays" doc:"Master toggle allowing learners to apply personal overlays"`
-	AllowReadings  bool `json:"allowReadings" doc:"Allow learners to customize readings"`
-	AllowMeanings  bool `json:"allowMeanings" doc:"Allow learners to customize meanings and synonyms"`
-	AllowMnemonics bool `json:"allowMnemonics" doc:"Allow learners to customize mnemonics"`
-}
-
-// LearnerOverlayPolicyOverrideDTO holds nullable per-node overrides for learner overlay policy.
-type LearnerOverlayPolicyOverrideDTO struct {
-	AllowOverlays  *bool `json:"allowOverlays" nullable:"true" doc:"Explicit master overlay override (null inherits parent)"`
-	AllowReadings  *bool `json:"allowReadings" nullable:"true" doc:"Explicit reading overlay override (null inherits parent)"`
-	AllowMeanings  *bool `json:"allowMeanings" nullable:"true" doc:"Explicit meaning overlay override (null inherits parent)"`
-	AllowMnemonics *bool `json:"allowMnemonics" nullable:"true" doc:"Explicit mnemonic overlay override (null inherits parent)"`
-}
-
-// CollectionSettingsDTO captures explicit per-node settings (null fields inherit from parent).
+// CollectionSettingsDTO captures explicit per-node settings (null fields inherit from parent;
+// enabledLocales and primaryLocale are root-only and inherited by the entire tree).
 type CollectionSettingsDTO struct {
-	DefaultIncludeComponents *string                         `json:"defaultIncludeComponents" nullable:"true" enum:"none,direct,recursive" doc:"Explicit override for default component expansion (null inherits parent)"`
-	DefaultSkipEarlierItems  *bool                           `json:"defaultSkipEarlierItems" nullable:"true" doc:"Explicit override for skipping earlier items (null inherits parent)"`
-	LearnerOverlayPolicy     LearnerOverlayPolicyOverrideDTO `json:"learnerOverlayPolicy" doc:"Explicit learner overlay policy overrides"`
+	DefaultIncludeComponents *string  `json:"defaultIncludeComponents" nullable:"true" enum:"none,direct,recursive" doc:"Explicit override for default component expansion (null inherits parent)"`
+	DefaultSkipEarlierItems  *bool    `json:"defaultSkipEarlierItems" nullable:"true" doc:"Explicit override for skipping earlier items (null inherits parent)"`
+	EnabledLocales           []string `json:"enabledLocales,omitempty" doc:"Enabled content locales on a root collection (omitted on child collections)"`
+	PrimaryLocale            *string  `json:"primaryLocale,omitempty" nullable:"true" doc:"Primary content locale on a root collection (null on child collections)"`
 }
 
 // EffectiveCollectionSettingsDTO holds effective settings inherited from root down to the target node.
 type EffectiveCollectionSettingsDTO struct {
-	DefaultIncludeComponents string                  `json:"defaultIncludeComponents" enum:"none,direct,recursive" doc:"Effective default component expansion mode"`
-	DefaultSkipEarlierItems  bool                    `json:"defaultSkipEarlierItems" doc:"Effective default for skipping earlier items in the tree"`
-	LearnerOverlayPolicy     LearnerOverlayPolicyDTO `json:"learnerOverlayPolicy" doc:"Effective learner overlay policy"`
+	DefaultIncludeComponents string   `json:"defaultIncludeComponents" enum:"none,direct,recursive" doc:"Effective default component expansion mode"`
+	DefaultSkipEarlierItems  bool     `json:"defaultSkipEarlierItems" doc:"Effective default for skipping earlier items in the tree"`
+	EnabledLocales           []string `json:"enabledLocales" nullable:"false" doc:"Effective enabled content locales inherited from the root collection"`
+	PrimaryLocale            string   `json:"primaryLocale" doc:"Effective primary content locale inherited from the root collection"`
 }
 
 // CollectionAncestorRefDTO summarizes an ancestor node along the path from root to a collection.
@@ -130,7 +117,6 @@ type CollectionDetailDTO struct {
 	NextSibling            *CollectionNavRefDTO           `json:"nextSibling,omitempty" doc:"Next sibling collection"`
 	Settings               CollectionSettingsDTO          `json:"settings" doc:"Explicit setting overrides on this node"`
 	EffectiveSettings      EffectiveCollectionSettingsDTO `json:"effectiveSettings" doc:"Resolved effective settings walked from root"`
-	ApplyPersonalOverlays  bool                           `json:"applyPersonalOverlays" doc:"Caller's personal overlay preference for this collection"`
 	Permissions            CollectionPermissionsDTO       `json:"permissions" doc:"Effective ReBAC permissions for the caller"`
 	CreatedAt              time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
 	UpdatedAt              time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
@@ -159,19 +145,12 @@ type ListCollectionsOutput struct {
 	Body CollectionListDTO
 }
 
-// CreateLearnerOverlayPolicyBody carries optional learner overlay policy fields on create.
-type CreateLearnerOverlayPolicyBody struct {
-	AllowOverlays  *bool `json:"allowOverlays,omitempty" doc:"Master toggle allowing learners to apply personal overlays"`
-	AllowReadings  *bool `json:"allowReadings,omitempty" doc:"Allow learners to customize readings"`
-	AllowMeanings  *bool `json:"allowMeanings,omitempty" doc:"Allow learners to customize meanings and synonyms"`
-	AllowMnemonics *bool `json:"allowMnemonics,omitempty" doc:"Allow learners to customize mnemonics"`
-}
-
 // CreateCollectionSettingsBody carries optional settings on collection creation.
 type CreateCollectionSettingsBody struct {
-	DefaultIncludeComponents *string                         `json:"defaultIncludeComponents,omitempty" enum:"none,direct,recursive" doc:"Default component expansion mode"`
-	DefaultSkipEarlierItems  *bool                           `json:"defaultSkipEarlierItems,omitempty" doc:"Default skip-earlier-items setting"`
-	LearnerOverlayPolicy     *CreateLearnerOverlayPolicyBody `json:"learnerOverlayPolicy,omitempty" doc:"Learner overlay policy"`
+	DefaultIncludeComponents *string  `json:"defaultIncludeComponents,omitempty" enum:"none,direct,recursive" doc:"Default component expansion mode"`
+	DefaultSkipEarlierItems  *bool    `json:"defaultSkipEarlierItems,omitempty" doc:"Default skip-earlier-items setting"`
+	EnabledLocales           []string `json:"enabledLocales,omitempty" maxItems:"32" doc:"Enabled content locales (root collections only; defaults to primaryLocale or en)"`
+	PrimaryLocale            *string  `json:"primaryLocale,omitempty" maxLength:"16" doc:"Primary content locale (root collections only; must be in enabledLocales)"`
 }
 
 // CreateCollectionBody is the JSON request body for POST /api/v1/collections.
@@ -180,7 +159,7 @@ type CreateCollectionBody struct {
 	Title       string                        `json:"title" minLength:"1" maxLength:"120" doc:"Collection title (1-120 characters)"`
 	Description string                        `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
 	Visibility  string                        `json:"visibility,omitempty" enum:"private,published" doc:"Initial visibility for root collections (defaults to private; publishing requires curator/admin)"`
-	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional default and overlay policy settings"`
+	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional study defaults and language settings"`
 }
 
 // CreateCollectionInput is the Huma request wrapper for POST /api/v1/collections.
@@ -197,7 +176,7 @@ type CreateCollectionOutput struct {
 // GetCollectionInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}.
 type GetCollectionInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 }
 
 // GetCollectionOutput is the Huma response for GET /api/v1/collections/{collectionId}.
@@ -205,19 +184,12 @@ type GetCollectionOutput struct {
 	Body CollectionDetailDTO
 }
 
-// PatchLearnerOverlayPolicyBody carries partial updates (including null to clear on children) for overlay policy.
-type PatchLearnerOverlayPolicyBody struct {
-	AllowOverlays  server.Optional[bool] `json:"allowOverlays,omitzero" doc:"Set or clear (null) master personal overlay toggle"`
-	AllowReadings  server.Optional[bool] `json:"allowReadings,omitzero" doc:"Set or clear (null) reading customization toggle"`
-	AllowMeanings  server.Optional[bool] `json:"allowMeanings,omitzero" doc:"Set or clear (null) meaning customization toggle"`
-	AllowMnemonics server.Optional[bool] `json:"allowMnemonics,omitzero" doc:"Set or clear (null) mnemonic customization toggle"`
-}
-
 // PatchCollectionSettingsBody carries partial updates (including null to clear on children) for collection settings.
 type PatchCollectionSettingsBody struct {
-	DefaultIncludeComponents server.Optional[string]        `json:"defaultIncludeComponents,omitzero" enum:"none,direct,recursive" doc:"Set or clear (null) default component expansion mode"`
-	DefaultSkipEarlierItems  server.Optional[bool]          `json:"defaultSkipEarlierItems,omitzero" doc:"Set or clear (null) default skip-earlier-items toggle"`
-	LearnerOverlayPolicy     *PatchLearnerOverlayPolicyBody `json:"learnerOverlayPolicy,omitempty" doc:"Partial learner overlay policy overrides"`
+	DefaultIncludeComponents server.Optional[string]   `json:"defaultIncludeComponents,omitzero" enum:"none,direct,recursive" doc:"Set or clear (null) default component expansion mode"`
+	DefaultSkipEarlierItems  server.Optional[bool]     `json:"defaultSkipEarlierItems,omitzero" doc:"Set or clear (null) default skip-earlier-items toggle"`
+	EnabledLocales           server.Optional[[]string] `json:"enabledLocales,omitzero" maxItems:"32" doc:"Updated enabled content locales (root collections only; at least 1 required)"`
+	PrimaryLocale            server.Optional[string]   `json:"primaryLocale,omitzero" maxLength:"16" doc:"Updated primary content locale (root collections only; must be in enabledLocales)"`
 }
 
 // PatchCollectionBody is the JSON request body for PATCH /api/v1/collections/{collectionId}.
@@ -308,29 +280,6 @@ type ReorderOutput struct {
 	Body ReorderResultDTO
 }
 
-// PatchCollectionPreferencesBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/preferences.
-type PatchCollectionPreferencesBody struct {
-	ApplyPersonalOverlays bool `json:"applyPersonalOverlays" doc:"Whether to layer personal lexicon overlays onto items in this collection"`
-}
-
-// PatchCollectionPreferencesInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/preferences.
-type PatchCollectionPreferencesInput struct {
-	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
-	Body         PatchCollectionPreferencesBody
-}
-
-// CollectionPreferencesDTO represents the user's preferences on a collection.
-type CollectionPreferencesDTO struct {
-	CollectionID          string    `json:"collectionId" doc:"Opaque collection public ID"`
-	ApplyPersonalOverlays bool      `json:"applyPersonalOverlays" doc:"Whether personal overlays are applied"`
-	UpdatedAt             time.Time `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
-}
-
-// CollectionPreferencesOutput is the Huma response for PATCH /api/v1/collections/{collectionId}/preferences.
-type CollectionPreferencesOutput struct {
-	Body CollectionPreferencesDTO
-}
-
 // CollectionKanjiReadingDTO represents a canonical reading on a kanji item summary.
 type CollectionKanjiReadingDTO struct {
 	Type      string `json:"type" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
@@ -381,23 +330,31 @@ type CollectionCustomReadingDTO struct {
 	SortOrder   int    `json:"sortOrder" minimum:"0" doc:"Display sort order"`
 }
 
-// CollectionMeaningRuleDTO identifies a canonical meaning rule by locale and normalized text.
-type CollectionMeaningRuleDTO struct {
-	Locale      string `json:"locale" enum:"en,de" doc:"Meaning locale (en or de)"`
-	MeaningNorm string `json:"meaningNorm" doc:"Normalized lowercase meaning text"`
+// CollectionLocaleOverlayDTO holds per-locale deck-item overlay customizations in responses.
+type CollectionLocaleOverlayDTO struct {
+	MeaningSelectionMode string   `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
+	MeaningRules         []string `json:"meaningRules" nullable:"false" maxItems:"50" doc:"Normalized lowercase canonical meaning rules for this locale (max 50)"`
+	Synonyms             []string `json:"synonyms" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
+	MeaningMnemonic      string   `json:"meaningMnemonic" maxLength:"4000" doc:"Deck meaning mnemonic for this locale (max 4000 characters)"`
+	ReadingMnemonic      string   `json:"readingMnemonic" maxLength:"4000" doc:"Deck reading mnemonic for this locale (kanji only, max 4000 characters)"`
+}
+
+// PutCollectionLocaleOverlayDTO holds per-locale deck-item overlay fields in PUT requests.
+type PutCollectionLocaleOverlayDTO struct {
+	MeaningSelectionMode string   `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
+	MeaningRules         []string `json:"meaningRules,omitempty" nullable:"false" maxItems:"50" doc:"Normalized lowercase canonical meaning rules for this locale (max 50)"`
+	Synonyms             []string `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
+	MeaningMnemonic      string   `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Deck meaning mnemonic for this locale (max 4000 characters)"`
+	ReadingMnemonic      string   `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Deck reading mnemonic for this locale (kanji only, max 4000 characters)"`
 }
 
 // CollectionContentOverlayDTO is the deck-item content overlay payload.
 type CollectionContentOverlayDTO struct {
-	ReadingSelectionMode string                       `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
-	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
-	MeaningSelectionMode string                       `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
-	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
-	Synonyms             []string                     `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
-	MeaningMnemonic      string                       `json:"meaningMnemonic" doc:"Meaning mnemonic"`
-	ReadingMnemonic      string                       `json:"readingMnemonic" doc:"Reading mnemonic (kanji only)"`
-	Note                 string                       `json:"note" doc:"Study note"`
+	ReadingSelectionMode string                                `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []CollectionReadingRuleDTO            `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
+	CustomReadings       []CollectionCustomReadingDTO          `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
+	Note                 string                                `json:"note" doc:"Study note"`
+	Translations         map[string]CollectionLocaleOverlayDTO `json:"translations" nullable:"false" doc:"Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag"`
 }
 
 // CollectionItemOverlaySummaryDTO summarizes a collection item's deck overlay state.
@@ -431,7 +388,7 @@ type CollectionItemListDTO struct {
 // ListCollectionItemsInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/items.
 type ListCollectionItemsInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 	Kind         string `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
 	Query        string `query:"q" maxLength:"128" doc:"Search across notes, characters, slugs, and meanings"`
 	Cursor       string `query:"cursor" maxLength:"128" doc:"Opaque keyset pagination cursor"`
@@ -460,7 +417,7 @@ type AddCollectionItemsBody struct {
 // AddCollectionItemsInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items.
 type AddCollectionItemsInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 	Body         AddCollectionItemsBody
 }
 
@@ -538,7 +495,7 @@ type MoveCollectionItemBody struct {
 type MoveCollectionItemInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque source collection public ID"`
 	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 	Body         MoveCollectionItemBody
 }
 
@@ -557,7 +514,7 @@ type PatchCollectionItemBody struct {
 type PatchCollectionItemInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 	Body         PatchCollectionItemBody
 }
 
@@ -568,15 +525,11 @@ type PatchCollectionItemOutput struct {
 
 // PutCollectionItemOverlayBody is the JSON request body for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
 type PutCollectionItemOverlayBody struct {
-	ReadingSelectionMode string                       `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []CollectionReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
-	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
-	MeaningSelectionMode string                       `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
-	MeaningRules         []CollectionMeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical meaning rules (max 50)"`
-	Synonyms             []string                     `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Custom synonyms (max 20)"`
-	MeaningMnemonic      string                       `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      string                       `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Reading mnemonic (kanji only, max 4000 characters)"`
-	Note                 string                       `json:"note,omitempty" maxLength:"8000" doc:"Deck-item study note (max 8000 characters)"`
+	ReadingSelectionMode string                                   `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []CollectionReadingRuleDTO               `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
+	CustomReadings       []CollectionCustomReadingDTO             `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
+	Note                 string                                   `json:"note,omitempty" maxLength:"8000" doc:"Deck-item study note (max 8000 characters)"`
+	Translations         map[string]PutCollectionLocaleOverlayDTO `json:"translations,omitempty" maxProperties:"32" doc:"Per-locale meaning, synonym, and mnemonic overlays for enabled deck locales"`
 }
 
 // PutCollectionItemOverlayInput is the Huma request wrapper for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
@@ -595,7 +548,7 @@ type PutCollectionItemOverlayOutput struct {
 type GetCollectionItemEffectiveInput struct {
 	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
 	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
-	Locale       string `query:"locale" default:"en" enum:"en,de" doc:"Display locale"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
 }
 
 // EffectiveReadingDTO represents a resolved reading with originating layer attribution.
@@ -606,7 +559,7 @@ type EffectiveReadingDTO struct {
 	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is primary"`
 	IsJoyo      bool   `json:"isJoyo" doc:"Whether this is a canonical Joyo reading"`
 	SortOrder   int    `json:"sortOrder" doc:"Display sort order"`
-	Source      string `json:"source" enum:"base,collection,user" doc:"Originating overlay layer"`
+	Source      string `json:"source" enum:"base,collection" doc:"Originating overlay layer"`
 }
 
 // CanonicalReadingDTO represents a hidden canonical reading.
@@ -621,11 +574,11 @@ type CanonicalReadingDTO struct {
 
 // EffectiveMeaningDTO represents a resolved meaning or synonym with originating layer attribution.
 type EffectiveMeaningDTO struct {
-	Locale    string `json:"locale" doc:"Meaning locale (empty string for custom synonyms)"`
+	Locale    string `json:"locale" doc:"Meaning or synonym locale"`
 	Meaning   string `json:"meaning" doc:"Meaning or synonym text"`
 	IsPrimary bool   `json:"isPrimary" doc:"Whether this is a primary meaning"`
 	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
-	Source    string `json:"source" enum:"base,collection,user" doc:"Originating overlay layer"`
+	Source    string `json:"source" enum:"base,collection" doc:"Originating overlay layer"`
 }
 
 // CanonicalMeaningDTO represents a hidden canonical meaning.
@@ -636,27 +589,27 @@ type CanonicalMeaningDTO struct {
 	SortOrder int    `json:"sortOrder" doc:"Display sort order"`
 }
 
-// EffectiveCollectionItemDTO holds the 3-layer resolved view plus raw deck/user overlays and lock metadata.
+// EffectiveCollectionItemDTO holds the Base -> Deck resolved view plus deck language and raw deck overlay metadata.
 type EffectiveCollectionItemDTO struct {
-	Entry                   CollectionEntrySummaryDTO    `json:"entry" doc:"Canonical lexicon entry summary"`
-	Readings                []EffectiveReadingDTO        `json:"readings" nullable:"false" doc:"Resolved visible readings"`
-	HiddenCanonicalReadings []CanonicalReadingDTO        `json:"hiddenCanonicalReadings" nullable:"false" doc:"Canonical readings hidden by active overlays"`
-	Meanings                []EffectiveMeaningDTO        `json:"meanings" nullable:"false" doc:"Resolved visible meanings and synonyms"`
-	HiddenCanonicalMeanings []CanonicalMeaningDTO        `json:"hiddenCanonicalMeanings" nullable:"false" doc:"Canonical meanings hidden by active overlays"`
-	MeaningMnemonic         string                       `json:"meaningMnemonic" doc:"Resolved meaning mnemonic"`
-	MeaningMnemonicSource   string                       `json:"meaningMnemonicSource" enum:"base,collection,user" doc:"Originating layer of meaningMnemonic"`
-	ReadingMnemonic         string                       `json:"readingMnemonic" doc:"Resolved reading mnemonic"`
-	ReadingMnemonicSource   string                       `json:"readingMnemonicSource" enum:"base,collection,user" doc:"Originating layer of readingMnemonic"`
-	CourseMeaningMnemonic   string                       `json:"courseMeaningMnemonic" doc:"Deck-layer meaning mnemonic"`
-	CourseReadingMnemonic   string                       `json:"courseReadingMnemonic" doc:"Deck-layer reading mnemonic"`
-	DeckNote                string                       `json:"deckNote" doc:"Deck-item study note"`
-	PersonalNote            string                       `json:"personalNote" doc:"Active personal note"`
-	DeckOverlay             CollectionContentOverlayDTO  `json:"deckOverlay" doc:"Raw deck-item overlay"`
-	UserOverlay             *CollectionContentOverlayDTO `json:"userOverlay,omitempty" doc:"Raw personal user overlay (omitted when none exists)"`
-	ApplyPersonalOverlays   bool                         `json:"applyPersonalOverlays" doc:"Caller's applyPersonalOverlays preference for this deck"`
-	EffectivePolicy         LearnerOverlayPolicyDTO      `json:"effectivePolicy" doc:"Effective learner overlay policy clamped from root to deck"`
-	LockedCategories        []string                     `json:"lockedCategories" nullable:"false" doc:"Learner overlay categories locked by deck policy"`
-	LockedByDeckTitle       string                       `json:"lockedByDeckTitle,omitempty" doc:"Title of the deck in the ancestor chain that locked categories"`
+	Entry                    CollectionEntrySummaryDTO   `json:"entry" doc:"Canonical lexicon entry summary"`
+	EnabledLocales           []string                    `json:"enabledLocales" nullable:"false" doc:"Enabled content locales inherited from the root deck"`
+	PrimaryLocale            string                      `json:"primaryLocale" doc:"Primary content locale inherited from the root deck"`
+	ActiveLocale             string                      `json:"activeLocale" doc:"Resolved deck locale used for this request"`
+	ResolvedMeaningLocale    string                      `json:"resolvedMeaningLocale" doc:"Locale that supplied the resolved meanings (may fall back if activeLocale has no meanings)"`
+	Readings                 []EffectiveReadingDTO       `json:"readings" nullable:"false" doc:"Resolved visible readings"`
+	HiddenCanonicalReadings  []CanonicalReadingDTO       `json:"hiddenCanonicalReadings" nullable:"false" doc:"Canonical readings hidden by the deck overlay"`
+	Meanings                 []EffectiveMeaningDTO       `json:"meanings" nullable:"false" doc:"Resolved visible meanings and deck synonyms"`
+	HiddenCanonicalMeanings  []CanonicalMeaningDTO       `json:"hiddenCanonicalMeanings" nullable:"false" doc:"Canonical meanings hidden by the deck overlay"`
+	MeaningMnemonic          string                      `json:"meaningMnemonic" doc:"Resolved meaning mnemonic"`
+	MeaningMnemonicSource    string                      `json:"meaningMnemonicSource" enum:"base,collection" doc:"Originating layer of meaningMnemonic"`
+	MeaningMnemonicLocale    string                      `json:"meaningMnemonicLocale" doc:"Locale of resolved meaningMnemonic (empty when no mnemonic exists)"`
+	ReadingMnemonic          string                      `json:"readingMnemonic" doc:"Resolved reading mnemonic"`
+	ReadingMnemonicSource    string                      `json:"readingMnemonicSource" enum:"base,collection" doc:"Originating layer of readingMnemonic"`
+	ReadingMnemonicLocale    string                      `json:"readingMnemonicLocale" doc:"Locale of resolved readingMnemonic (empty when no mnemonic exists)"`
+	CanonicalMeaningMnemonic string                      `json:"canonicalMeaningMnemonic" doc:"Canonical lexicon meaning mnemonic for optional peek"`
+	CanonicalReadingMnemonic string                      `json:"canonicalReadingMnemonic" doc:"Canonical lexicon reading mnemonic for optional peek"`
+	DeckNote                 string                      `json:"deckNote" doc:"Deck-item study note"`
+	DeckOverlay              CollectionContentOverlayDTO `json:"deckOverlay" doc:"Raw deck-item overlay"`
 }
 
 // GetCollectionItemEffectiveOutput is the Huma response for GET /api/v1/collections/{collectionId}/items/{entryId}/effective.
@@ -786,16 +739,12 @@ func toCreateSettingsInput(b *CreateCollectionSettingsBody) *CreateSettingsInput
 	}
 	out := &CreateSettingsInput{
 		DefaultSkipEarlierItems: b.DefaultSkipEarlierItems,
+		EnabledLocales:          b.EnabledLocales,
+		PrimaryLocale:           b.PrimaryLocale,
 	}
 	if b.DefaultIncludeComponents != nil {
 		m := IncludeComponentsMode(*b.DefaultIncludeComponents)
 		out.DefaultIncludeComponents = &m
-	}
-	if b.LearnerOverlayPolicy != nil {
-		out.AllowLearnerOverlays = b.LearnerOverlayPolicy.AllowOverlays
-		out.AllowLearnerReadings = b.LearnerOverlayPolicy.AllowReadings
-		out.AllowLearnerMeanings = b.LearnerOverlayPolicy.AllowMeanings
-		out.AllowLearnerMnemonics = b.LearnerOverlayPolicy.AllowMnemonics
 	}
 	return out
 }
@@ -804,37 +753,24 @@ func toPatchSettingsInput(b *PatchCollectionSettingsBody) *PatchSettingsInput {
 	if b == nil {
 		return nil
 	}
-	out := &PatchSettingsInput{
+	return &PatchSettingsInput{
 		HasDefaultIncludeComponents:  b.DefaultIncludeComponents.Set,
 		DefaultIncludeComponentsNull: b.DefaultIncludeComponents.Null,
 		DefaultIncludeComponents:     IncludeComponentsMode(b.DefaultIncludeComponents.Value),
 		HasDefaultSkipEarlierItems:   b.DefaultSkipEarlierItems.Set,
 		DefaultSkipEarlierItemsNull:  b.DefaultSkipEarlierItems.Null,
 		DefaultSkipEarlierItems:      b.DefaultSkipEarlierItems.Value,
+		HasEnabledLocales:            b.EnabledLocales.Set,
+		EnabledLocalesNull:           b.EnabledLocales.Null,
+		EnabledLocales:               b.EnabledLocales.Value,
+		HasPrimaryLocale:             b.PrimaryLocale.Set,
+		PrimaryLocaleNull:            b.PrimaryLocale.Null,
+		PrimaryLocale:                b.PrimaryLocale.Value,
 	}
-	if b.LearnerOverlayPolicy != nil {
-		out.HasAllowOverlays = b.LearnerOverlayPolicy.AllowOverlays.Set
-		out.AllowOverlaysNull = b.LearnerOverlayPolicy.AllowOverlays.Null
-		out.AllowOverlays = b.LearnerOverlayPolicy.AllowOverlays.Value
-		out.HasAllowReadings = b.LearnerOverlayPolicy.AllowReadings.Set
-		out.AllowReadingsNull = b.LearnerOverlayPolicy.AllowReadings.Null
-		out.AllowReadings = b.LearnerOverlayPolicy.AllowReadings.Value
-		out.HasAllowMeanings = b.LearnerOverlayPolicy.AllowMeanings.Set
-		out.AllowMeaningsNull = b.LearnerOverlayPolicy.AllowMeanings.Null
-		out.AllowMeanings = b.LearnerOverlayPolicy.AllowMeanings.Value
-		out.HasAllowMnemonics = b.LearnerOverlayPolicy.AllowMnemonics.Set
-		out.AllowMnemonicsNull = b.LearnerOverlayPolicy.AllowMnemonics.Null
-		out.AllowMnemonics = b.LearnerOverlayPolicy.AllowMnemonics.Value
-	}
-	return out
 }
 
 func toPermissionsDTO(p authz.CollectionPermissions) CollectionPermissionsDTO {
 	return CollectionPermissionsDTO(p)
-}
-
-func toLearnerOverlayPolicyDTO(p entryoverlay.LearnerOverlayPolicy) LearnerOverlayPolicyDTO {
-	return LearnerOverlayPolicyDTO(p)
 }
 
 func toCollectionSettingsDTO(s CollectionSettings) CollectionSettingsDTO {
@@ -846,15 +782,19 @@ func toCollectionSettingsDTO(s CollectionSettings) CollectionSettingsDTO {
 	return CollectionSettingsDTO{
 		DefaultIncludeComponents: incPtr,
 		DefaultSkipEarlierItems:  s.DefaultSkipEarlierItems,
-		LearnerOverlayPolicy:     LearnerOverlayPolicyOverrideDTO(s.LearnerOverlayPolicy),
+		EnabledLocales:           s.EnabledLocales,
+		PrimaryLocale:            s.PrimaryLocale,
 	}
 }
 
 func toEffectiveSettingsDTO(e EffectiveCollectionSettings) EffectiveCollectionSettingsDTO {
+	locs := make([]string, 0, len(e.EnabledLocales))
+	locs = append(locs, e.EnabledLocales...)
 	return EffectiveCollectionSettingsDTO{
 		DefaultIncludeComponents: string(e.DefaultIncludeComponents),
 		DefaultSkipEarlierItems:  e.DefaultSkipEarlierItems,
-		LearnerOverlayPolicy:     toLearnerOverlayPolicyDTO(e.LearnerOverlayPolicy),
+		EnabledLocales:           locs,
+		PrimaryLocale:            e.PrimaryLocale,
 	}
 }
 
@@ -937,7 +877,6 @@ func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
 		NextSibling:            nextSib,
 		Settings:               toCollectionSettingsDTO(d.Settings),
 		EffectiveSettings:      toEffectiveSettingsDTO(d.EffectiveSettings),
-		ApplyPersonalOverlays:  d.ApplyPersonalOverlays,
 		Permissions:            toPermissionsDTO(d.Permissions),
 		CreatedAt:              d.CreatedAt.UTC(),
 		UpdatedAt:              d.UpdatedAt.UTC(),
@@ -986,14 +925,10 @@ func toCustomReadingDTOs(crs []entryoverlay.CustomReading) []CollectionCustomRea
 	return out
 }
 
-func toContentOverlayDTO(c entryoverlay.ContentOverlay) CollectionContentOverlayDTO {
+func toContentOverlayDTO(c entryoverlay.DeckOverlay) CollectionContentOverlayDTO {
 	rMode := c.ReadingSelectionMode
 	if rMode == "" {
 		rMode = entryoverlay.SelectionAllExceptHidden
-	}
-	mMode := c.MeaningSelectionMode
-	if mMode == "" {
-		mMode = entryoverlay.SelectionAllExceptHidden
 	}
 	readingRules := make([]CollectionReadingRuleDTO, 0, len(c.ReadingRules))
 	for _, rr := range c.ReadingRules {
@@ -1003,29 +938,34 @@ func toContentOverlayDTO(c entryoverlay.ContentOverlay) CollectionContentOverlay
 			Okurigana:   rr.Okurigana,
 		})
 	}
-	meaningRules := make([]CollectionMeaningRuleDTO, 0, len(c.MeaningRules))
-	for _, mr := range c.MeaningRules {
-		meaningRules = append(meaningRules, CollectionMeaningRuleDTO{
-			Locale:      mr.Locale,
-			MeaningNorm: mr.MeaningNorm,
-		})
+	translations := make(map[string]CollectionLocaleOverlayDTO, len(c.Translations))
+	for loc, tr := range c.Translations {
+		mMode := tr.MeaningSelectionMode
+		if mMode == "" {
+			mMode = entryoverlay.SelectionAllExceptHidden
+		}
+		mRules := make([]string, 0, len(tr.MeaningRules))
+		mRules = append(mRules, tr.MeaningRules...)
+		syns := make([]string, 0, len(tr.Synonyms))
+		syns = append(syns, tr.Synonyms...)
+		translations[loc] = CollectionLocaleOverlayDTO{
+			MeaningSelectionMode: string(mMode),
+			MeaningRules:         mRules,
+			Synonyms:             syns,
+			MeaningMnemonic:      tr.MeaningMnemonic,
+			ReadingMnemonic:      tr.ReadingMnemonic,
+		}
 	}
-	syns := make([]string, 0, len(c.Synonyms))
-	syns = append(syns, c.Synonyms...)
 	return CollectionContentOverlayDTO{
 		ReadingSelectionMode: string(rMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       toCustomReadingDTOs(c.CustomReadings),
-		MeaningSelectionMode: string(mMode),
-		MeaningRules:         meaningRules,
-		Synonyms:             syns,
-		MeaningMnemonic:      c.MeaningMnemonic,
-		ReadingMnemonic:      c.ReadingMnemonic,
 		Note:                 c.Note,
+		Translations:         translations,
 	}
 }
 
-func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.ContentOverlay {
+func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.DeckOverlay {
 	readingRules := make([]entryoverlay.ReadingKey, 0, len(b.ReadingRules))
 	for _, rr := range b.ReadingRules {
 		readingRules = append(readingRules, entryoverlay.ReadingKey{
@@ -1044,23 +984,22 @@ func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.Content
 			SortOrder:   cr.SortOrder,
 		})
 	}
-	meaningRules := make([]entryoverlay.MeaningRule, 0, len(b.MeaningRules))
-	for _, mr := range b.MeaningRules {
-		meaningRules = append(meaningRules, entryoverlay.MeaningRule{
-			Locale:      mr.Locale,
-			MeaningNorm: mr.MeaningNorm,
-		})
+	translations := make(map[string]entryoverlay.DeckLocaleOverlay, len(b.Translations))
+	for loc, tr := range b.Translations {
+		translations[loc] = entryoverlay.DeckLocaleOverlay{
+			MeaningSelectionMode: entryoverlay.SelectionMode(tr.MeaningSelectionMode),
+			MeaningRules:         tr.MeaningRules,
+			Synonyms:             tr.Synonyms,
+			MeaningMnemonic:      tr.MeaningMnemonic,
+			ReadingMnemonic:      tr.ReadingMnemonic,
+		}
 	}
-	return entryoverlay.ContentOverlay{
+	return entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionMode(b.ReadingSelectionMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       customReadings,
-		MeaningSelectionMode: entryoverlay.SelectionMode(b.MeaningSelectionMode),
-		MeaningRules:         meaningRules,
-		Synonyms:             b.Synonyms,
-		MeaningMnemonic:      b.MeaningMnemonic,
-		ReadingMnemonic:      b.ReadingMnemonic,
 		Note:                 b.Note,
+		Translations:         translations,
 	}
 }
 
@@ -1173,39 +1112,28 @@ func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollection
 			SortOrder: m.SortOrder,
 		})
 	}
-	locked := make([]string, 0, len(e.Resolved.LockedCategories))
-	for _, c := range e.Resolved.LockedCategories {
-		locked = append(locked, string(c))
-	}
-	var userOverlayDTO *CollectionContentOverlayDTO
-	if e.UserOverlay != nil {
-		dto := toContentOverlayDTO(*e.UserOverlay)
-		userOverlayDTO = &dto
-	}
-	var lockedBy string
-	if len(locked) > 0 {
-		lockedBy = e.LockedByDeckTitle
-	}
+	enabledLocales := make([]string, 0, len(e.EnabledLocales))
+	enabledLocales = append(enabledLocales, e.EnabledLocales...)
 	return EffectiveCollectionItemDTO{
-		Entry:                   toCollectionEntrySummaryDTO(e.Entry),
-		Readings:                readings,
-		HiddenCanonicalReadings: hiddenReadings,
-		Meanings:                meanings,
-		HiddenCanonicalMeanings: hiddenMeanings,
-		MeaningMnemonic:         e.Resolved.MeaningMnemonic,
-		MeaningMnemonicSource:   string(e.Resolved.MeaningMnemonicSource),
-		ReadingMnemonic:         e.Resolved.ReadingMnemonic,
-		ReadingMnemonicSource:   string(e.Resolved.ReadingMnemonicSource),
-		CourseMeaningMnemonic:   e.Resolved.CourseMeaningMnemonic,
-		CourseReadingMnemonic:   e.Resolved.CourseReadingMnemonic,
-		DeckNote:                e.Resolved.DeckNote,
-		PersonalNote:            e.Resolved.PersonalNote,
-		DeckOverlay:             toContentOverlayDTO(e.DeckOverlay),
-		UserOverlay:             userOverlayDTO,
-		ApplyPersonalOverlays:   e.ApplyPersonalOverlays,
-		EffectivePolicy:         toLearnerOverlayPolicyDTO(e.EffectivePolicy),
-		LockedCategories:        locked,
-		LockedByDeckTitle:       lockedBy,
+		Entry:                    toCollectionEntrySummaryDTO(e.Entry),
+		EnabledLocales:           enabledLocales,
+		PrimaryLocale:            e.PrimaryLocale,
+		ActiveLocale:             e.Resolved.ActiveLocale,
+		ResolvedMeaningLocale:    e.Resolved.ResolvedMeaningLocale,
+		Readings:                 readings,
+		HiddenCanonicalReadings:  hiddenReadings,
+		Meanings:                 meanings,
+		HiddenCanonicalMeanings:  hiddenMeanings,
+		MeaningMnemonic:          e.Resolved.MeaningMnemonic,
+		MeaningMnemonicSource:    string(e.Resolved.MeaningMnemonicSource),
+		MeaningMnemonicLocale:    e.Resolved.MeaningMnemonicLocale,
+		ReadingMnemonic:          e.Resolved.ReadingMnemonic,
+		ReadingMnemonicSource:    string(e.Resolved.ReadingMnemonicSource),
+		ReadingMnemonicLocale:    e.Resolved.ReadingMnemonicLocale,
+		CanonicalMeaningMnemonic: e.Resolved.CanonicalMeaningMnemonic,
+		CanonicalReadingMnemonic: e.Resolved.CanonicalReadingMnemonic,
+		DeckNote:                 e.Resolved.DeckNote,
+		DeckOverlay:              toContentOverlayDTO(e.DeckOverlay),
 	}
 }
 

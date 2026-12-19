@@ -1,0 +1,293 @@
+package entryoverlay
+
+import (
+	"errors"
+	"testing"
+)
+
+func sampleCanonicalKanji() CanonicalEntry {
+	return CanonicalEntry{
+		Kind: EntryKindKanji,
+		Readings: []CanonicalReading{
+			{ReadingType: ReadingTypeOn, Reading: "ショク", IsPrimary: true, IsJoyo: true, SortOrder: 0},
+			{ReadingType: ReadingTypeKun, Reading: "た", Okurigana: "べる", IsPrimary: true, IsJoyo: true, SortOrder: 0},
+			{ReadingType: ReadingTypeNanori, Reading: "ぐい", IsPrimary: false, IsJoyo: false, SortOrder: 0},
+		},
+		Meanings: []CanonicalMeaning{
+			{Locale: "en", Meaning: "eat", IsPrimary: true, SortOrder: 0},
+			{Locale: "en", Meaning: "food", IsPrimary: false, SortOrder: 1},
+			{Locale: "de", Meaning: "essen", IsPrimary: true, SortOrder: 0},
+			{Locale: "de", Meaning: "nahrung", IsPrimary: false, SortOrder: 1},
+		},
+		MeaningMnemonics: map[string]string{
+			"en": "Canonical EN meaning mnemonic",
+			"de": "Canonical DE meaning mnemonic",
+		},
+		ReadingMnemonics: map[string]string{
+			"en": "Canonical EN reading mnemonic",
+		},
+	}
+}
+
+func TestResolveDeck_SingleLanguagePinning(t *testing.T) {
+	t.Parallel()
+
+	canonical := sampleCanonicalKanji()
+	deck := &DeckOverlay{
+		Note: "Unit 1",
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {
+				MeaningSelectionMode: SelectionSelectedOnly,
+				MeaningRules:         []string{"essen"},
+				Synonyms:             []string{"Speise"},
+				MeaningMnemonic:      "Deck DE Eselsbrücke",
+			},
+		},
+	}
+
+	// Learner UI is "en", but deck only enables ["de"] -> pinned to "de".
+	res := ResolveDeck(canonical, deck, "en", "de", []string{"de"})
+	if res.ActiveLocale != "de" {
+		t.Fatalf("ActiveLocale = %q, want %q", res.ActiveLocale, "de")
+	}
+	if res.ResolvedMeaningLocale != "de" {
+		t.Fatalf("ResolvedMeaningLocale = %q, want %q", res.ResolvedMeaningLocale, "de")
+	}
+	if len(res.Meanings) != 2 || res.Meanings[0].Meaning != "essen" || res.Meanings[1].Meaning != "Speise" {
+		t.Fatalf("unexpected meanings: %+v", res.Meanings)
+	}
+	if res.Meanings[1].Locale != "de" || res.Meanings[1].Source != SourceCollection {
+		t.Fatalf("unexpected deck synonym metadata: %+v", res.Meanings[1])
+	}
+	if len(res.HiddenCanonicalMeanings) != 1 || res.HiddenCanonicalMeanings[0].Meaning != "nahrung" {
+		t.Fatalf("unexpected hidden meanings: %+v", res.HiddenCanonicalMeanings)
+	}
+	if res.MeaningMnemonic != "Deck DE Eselsbrücke" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "de" {
+		t.Fatalf("unexpected meaning mnemonic: %q (%s, %s)", res.MeaningMnemonic, res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
+	}
+	// Reading mnemonic falls back to canonical EN since DE has none.
+	if res.ReadingMnemonic != "Canonical EN reading mnemonic" || res.ReadingMnemonicSource != SourceBase || res.ReadingMnemonicLocale != "en" {
+		t.Fatalf("unexpected reading mnemonic: %q (%s, %s)", res.ReadingMnemonic, res.ReadingMnemonicSource, res.ReadingMnemonicLocale)
+	}
+	// Nanori excluded by default.
+	if len(res.Readings) != 2 {
+		t.Fatalf("expected 2 non-nanori readings, got %+v", res.Readings)
+	}
+}
+
+func TestResolveDeck_MultiLanguageDeckFirstMnemonicFallback(t *testing.T) {
+	t.Parallel()
+
+	canonical := sampleCanonicalKanji()
+	deck := &DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"en": {
+				MeaningMnemonic: "Deck EN mnemonic",
+				ReadingMnemonic: "Deck EN reading",
+			},
+			"de": {
+				// No DE deck mnemonic provided; DE meanings customized.
+				MeaningSelectionMode: SelectionAllExceptHidden,
+				MeaningRules:         []string{"nahrung"},
+			},
+		},
+	}
+
+	// Learner views bilingual deck in "de".
+	// Meanings resolve in "de"; mnemonics fall back Deck[de] -> Deck[en] BEFORE Canonical[de]!
+	res := ResolveDeck(canonical, deck, "de", "en", []string{"en", "de"})
+	if res.ActiveLocale != "de" || res.ResolvedMeaningLocale != "de" {
+		t.Fatalf("locales = (%q, %q), want (de, de)", res.ActiveLocale, res.ResolvedMeaningLocale)
+	}
+	if len(res.Meanings) != 1 || res.Meanings[0].Meaning != "essen" {
+		t.Fatalf("unexpected DE meanings: %+v", res.Meanings)
+	}
+	if res.MeaningMnemonic != "Deck EN mnemonic" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "en" {
+		t.Fatalf("expected Deck EN fallback before Canonical DE, got %q (%s, %s)", res.MeaningMnemonic, res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
+	}
+	if res.CanonicalMeaningMnemonic != "Canonical DE meaning mnemonic" {
+		t.Fatalf("expected canonical DE mnemonic for peek, got %q", res.CanonicalMeaningMnemonic)
+	}
+}
+
+func TestResolveDeck_MeaningFallbackOnlyWhenActiveLocaleHasNoData(t *testing.T) {
+	t.Parallel()
+
+	// Entry lacks DE canonical meanings.
+	noDeCanonical := CanonicalEntry{
+		Kind: EntryKindKanji,
+		Meanings: []CanonicalMeaning{
+			{Locale: "en", Meaning: "eat", IsPrimary: true, SortOrder: 0},
+		},
+	}
+
+	// 1) No DE canonical meanings and no DE deck synonyms -> falls back to EN.
+	res := ResolveDeck(noDeCanonical, nil, "de", "en", []string{"en", "de"})
+	if res.ResolvedMeaningLocale != "en" || len(res.Meanings) != 1 || res.Meanings[0].Meaning != "eat" {
+		t.Fatalf("expected fallback to EN, got loc=%q meanings=%+v", res.ResolvedMeaningLocale, res.Meanings)
+	}
+
+	// 2) No DE canonical meanings, but deck provides a DE synonym -> stays in DE.
+	deckWithDeSyn := &DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {Synonyms: []string{"mampfen"}},
+		},
+	}
+	res2 := ResolveDeck(noDeCanonical, deckWithDeSyn, "de", "en", []string{"en", "de"})
+	if res2.ResolvedMeaningLocale != "de" || len(res2.Meanings) != 1 || res2.Meanings[0].Meaning != "mampfen" {
+		t.Fatalf("expected DE synonym to satisfy DE meanings, got loc=%q meanings=%+v", res2.ResolvedMeaningLocale, res2.Meanings)
+	}
+
+	// 3) DE canonical meanings exist, but deck explicitly selected_only with 0 meanings -> stays in DE (no accidental EN fallback).
+	canonical := sampleCanonicalKanji()
+	deckHidAllDe := &DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {MeaningSelectionMode: SelectionSelectedOnly},
+		},
+	}
+	res3 := ResolveDeck(canonical, deckHidAllDe, "de", "en", []string{"en", "de"})
+	if res3.ResolvedMeaningLocale != "de" || len(res3.Meanings) != 0 || len(res3.HiddenCanonicalMeanings) != 2 {
+		t.Fatalf("expected explicit empty DE selection to stay DE, got loc=%q meanings=%+v hidden=%+v", res3.ResolvedMeaningLocale, res3.Meanings, res3.HiddenCanonicalMeanings)
+	}
+}
+
+func TestResolveDeck_IgnoresDisabledLocaleTranslationsAndSupportsArbitraryLocaleCount(t *testing.T) {
+	t.Parallel()
+
+	canonical := CanonicalEntry{
+		Kind: EntryKindKanji,
+		Meanings: []CanonicalMeaning{
+			{Locale: "en", Meaning: "water", IsPrimary: true},
+			{Locale: "fr", Meaning: "eau", IsPrimary: true},
+		},
+	}
+	deck := &DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {MeaningMnemonic: "Dormant DE mnemonic"},
+			"fr": {MeaningMnemonic: "Deck FR mnemonic"},
+		},
+	}
+
+	// "de" is NOT in enabledLocales -> dormant DE translation must be ignored; "fr" works seamlessly.
+	res := ResolveDeck(canonical, deck, "fr", "en", []string{"en", "fr"})
+	if res.ActiveLocale != "fr" || res.ResolvedMeaningLocale != "fr" {
+		t.Fatalf("expected fr, got (%q, %q)", res.ActiveLocale, res.ResolvedMeaningLocale)
+	}
+	if res.MeaningMnemonic != "Deck FR mnemonic" || res.MeaningMnemonicLocale != "fr" {
+		t.Fatalf("expected Deck FR mnemonic, got %q (%s)", res.MeaningMnemonic, res.MeaningMnemonicLocale)
+	}
+	if !deck.HasMnemonic([]string{"en", "fr"}) {
+		t.Fatal("expected HasMnemonic true for enabled [en, fr]")
+	}
+	if deck.HasMnemonic([]string{"en"}) {
+		t.Fatal("expected HasMnemonic false when only disabled locales have mnemonics")
+	}
+}
+
+func TestNormalizeAndValidateDeck(t *testing.T) {
+	t.Parallel()
+
+	canonical := sampleCanonicalKanji()
+
+	// Valid multi-locale overlay
+	clean, err := NormalizeAndValidateDeck(DeckOverlay{
+		Note: "  Deck note  ",
+		Translations: map[string]DeckLocaleOverlay{
+			"en": {
+				MeaningSelectionMode: SelectionSelectedOnly,
+				MeaningRules:         []string{"  EAT "},
+				Synonyms:             []string{" Dine ", "dine"},
+				MeaningMnemonic:      "  EN story  ",
+			},
+			"de": {
+				MeaningMnemonic: "  DE Geschichte  ",
+			},
+		},
+	}, canonical, []string{"en", "de"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if clean.Note != "Deck note" {
+		t.Fatalf("Note = %q", clean.Note)
+	}
+	if len(clean.Translations["en"].Synonyms) != 1 || clean.Translations["en"].Synonyms[0] != "Dine" {
+		t.Fatalf("unexpected EN synonyms: %+v", clean.Translations["en"].Synonyms)
+	}
+	if len(clean.Translations["en"].MeaningRules) != 1 || clean.Translations["en"].MeaningRules[0] != "eat" {
+		t.Fatalf("unexpected EN meaning rules: %+v", clean.Translations["en"].MeaningRules)
+	}
+
+	// Rejects disabled locale
+	_, err = NormalizeAndValidateDeck(DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {MeaningMnemonic: "Not enabled"},
+		},
+	}, canonical, []string{"en"})
+	var valErr *ValidationError
+	if !errors.As(err, &valErr) || len(valErr.Issues) != 1 || valErr.Issues[0].Code != "overlay.locale.not_enabled" {
+		t.Fatalf("expected overlay.locale.not_enabled, got %v", err)
+	}
+
+	// Rejects cross-locale meaning rule ("eat" under "de")
+	_, err = NormalizeAndValidateDeck(DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {MeaningRules: []string{"eat"}},
+		},
+	}, canonical, []string{"en", "de"})
+	if !errors.As(err, &valErr) || len(valErr.Issues) != 1 || valErr.Issues[0].Code != "overlay.meaning_rule.not_found" {
+		t.Fatalf("expected overlay.meaning_rule.not_found, got %v", err)
+	}
+}
+
+func TestResolveDeckArbitraryMultiLocaleFallback(t *testing.T) {
+	canonical := CanonicalEntry{
+		Kind: EntryKindKanji,
+		Meanings: []CanonicalMeaning{
+			{Locale: "en", Meaning: "eat", IsPrimary: true, SortOrder: 0},
+			{Locale: "fr", Meaning: "manger", IsPrimary: true, SortOrder: 0},
+		},
+		MeaningMnemonics: map[string]string{
+			"en": "Base EN story",
+			"fr": "Base FR histoire",
+		},
+		ReadingMnemonics: map[string]string{
+			"en": "Base EN reading",
+			"fr": "Base FR lecture",
+		},
+	}
+
+	// Enabled locales: ["es", "fr", "de"], primary="fr", requested="es" (active="es")
+	// Deck has only "de" meaning mnemonic and "fr" reading mnemonic; "es" has 0 canonical meanings and 0 synonyms.
+	deck := &DeckOverlay{
+		Translations: map[string]DeckLocaleOverlay{
+			"de": {MeaningMnemonic: "Deck DE Geschichte"},
+			"fr": {ReadingMnemonic: "Deck FR lecture"},
+		},
+	}
+
+	got := ResolveDeck(canonical, deck, "es", "fr", []string{"es", "fr", "de"})
+	if got.ActiveLocale != "es" {
+		t.Fatalf("ActiveLocale = %q, want es", got.ActiveLocale)
+	}
+	// Meanings fall back es -> primary (fr) before en.
+	if got.ResolvedMeaningLocale != "fr" || len(got.Meanings) != 1 || got.Meanings[0].Meaning != "manger" {
+		t.Fatalf("expected meaning fallback to primary locale fr, got locale=%q meanings=%+v", got.ResolvedMeaningLocale, got.Meanings)
+	}
+	// Meaning mnemonic falls back Deck[es] -> Deck[fr] -> Deck[de] (other enabled) before canonical.
+	if got.MeaningMnemonic != "Deck DE Geschichte" || got.MeaningMnemonicSource != SourceCollection || got.MeaningMnemonicLocale != "de" {
+		t.Fatalf("expected deck other-enabled fallback (de), got %q (%s/%s)", got.MeaningMnemonic, got.MeaningMnemonicSource, got.MeaningMnemonicLocale)
+	}
+	// Reading mnemonic falls back Deck[es] -> Deck[fr] (primary).
+	if got.ReadingMnemonic != "Deck FR lecture" || got.ReadingMnemonicSource != SourceCollection || got.ReadingMnemonicLocale != "fr" {
+		t.Fatalf("expected deck primary fallback (fr), got %q (%s/%s)", got.ReadingMnemonic, got.ReadingMnemonicSource, got.ReadingMnemonicLocale)
+	}
+
+	// With no deck mnemonics at all, canonical falls back Canonical[es] -> Canonical[fr] (primary) before en.
+	gotCanonical := ResolveDeck(canonical, nil, "es", "fr", []string{"es", "fr", "de"})
+	if gotCanonical.MeaningMnemonic != "Base FR histoire" || gotCanonical.MeaningMnemonicLocale != "fr" {
+		t.Fatalf("expected canonical primary fallback (fr), got %q (%s)", gotCanonical.MeaningMnemonic, gotCanonical.MeaningMnemonicLocale)
+	}
+	if gotCanonical.ReadingMnemonic != "Base FR lecture" || gotCanonical.ReadingMnemonicLocale != "fr" {
+		t.Fatalf("expected canonical reading primary fallback (fr), got %q (%s)", gotCanonical.ReadingMnemonic, gotCanonical.ReadingMnemonicLocale)
+	}
+}

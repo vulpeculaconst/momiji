@@ -14,7 +14,7 @@ For product thesis, deck equivalence, and cross-deck scheduling concepts, see [L
 2. **Zero-Overhead Entity Visual Context (`P2 · Autumn Nature`):** Every entity kind (`Radical` *Matsu-Ba* Forest Olive, `Kanji` *Kaki* Persimmon Clay, and reserved `Vocabulary` *Aizome* Slate Blue) carries an unmistakable, consistent **color context + flat-pressed Momiji *Hanko* entity stamp** (`bookmark-hanko-stamped.svg` geometry; `0°`, zero drop-shadow) everywhere it appears (study cards, component chips, deck rows, and search). Redundant corner `"Kanji"`/`"Radical"` text labels are omitted on card fronts; an on-demand `(i)` `popover="auto"` info legend explains the color & stamp system. *(Mandatory gate: run the full SVG workflow loop in [SVG_WORKFLOW_EVAL.md](../design/SVG_WORKFLOW_EVAL.md) before promoting final entity stamp SVGs to `packages/icons/src/`.)*
 3. **Script-Explicit Reading Recall:** `On'yomi` is strictly **Katakana** and `Kun'yomi` is strictly **Hiragana** so learners always encode which reading system a pronunciation belongs to.
 4. **Auto-Grading with Bidirectional Escape Hatches:** Typed active recall and stroke-by-stroke writing avoid the *illusion of competence* and eliminate subjective 4-button grading overhead, while `"I don't know"`, `"Mark correct / Undo"`, and `"Mark incorrect"` keep grading truthful.
-5. **Overlay Fidelity:** Card content always resolves the effective deck + personal overlay (`selected_only` / `all_except_hidden` readings and meanings, custom readings, synonyms, and mnemonics).
+5. **Overlay Fidelity & Strict Context Separation:** Deck study cards strictly resolve `Base → Deck` (`collection_items` overlays in the deck's active locale, with explicit locale fallback for mnemonics and empty-locale meanings); personal `user_overlays` content never layers onto decks (bookmarks, tags, and private notes remain account-private). Future ad-hoc Lexicon study resolves `Base → User` (`user_overlays`) only.
 
 ---
 
@@ -78,7 +78,7 @@ flowchart LR
 | Control | When Shown | Effect |
 | --- | --- | --- |
 | **`I don't know`** | Pre-submit | Immediately reveals the card back and records the card as missed (no dummy text required). |
-| **`Mark correct / Undo`** | Post-wrong reveal | Overrides an auto-grader rejection (e.g., mobile fat-finger or valid unlisted phrasing). On Meaning cards, offers one-tap **`Add as personal synonym`** into `user_overlays`. |
+| **`Mark correct / Undo`** | Post-wrong reveal | Overrides an auto-grader rejection (e.g., mobile fat-finger or valid unlisted phrasing). On Meaning cards, offers one-tap synonym addition to the active context (to the deck's active locale when editing a deck with edit permissions, or to personal `user_overlays` in Lexicon study). |
 | **`Mark incorrect`** | Post-right reveal | Overrides an accidental pass (e.g., lucky guess or overly generous typo tolerance) and marks the card missed. |
 | **Non-penalizing input guards** | On submit | Wrong kana script (Hiragana on `On'yomi`, Katakana on `Kun'yomi`), missing `.` boundary in strict okurigana mode, or duplicate entry in multi-item input ("already entered") shakes/hints without counting as a wrong answer. |
 

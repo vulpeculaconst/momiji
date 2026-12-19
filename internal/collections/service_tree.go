@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
@@ -73,10 +74,6 @@ func (s *Service) CreateChild(ctx context.Context, actor authz.Principal, parent
 			Description:              desc,
 			DefaultIncludeComponents: childSettings.defaultIncludeComponents,
 			DefaultSkipEarlierItems:  childSettings.defaultSkipEarlierItems,
-			AllowLearnerOverlays:     childSettings.allowLearnerOverlays,
-			AllowLearnerReadings:     childSettings.allowLearnerReadings,
-			AllowLearnerMeanings:     childSettings.allowLearnerMeanings,
-			AllowLearnerMnemonics:    childSettings.allowLearnerMnemonics,
 			CreatedAt:                nowUnix,
 			UpdatedAt:                nowUnix,
 		})
@@ -210,7 +207,7 @@ func (s *Service) AttachChild(ctx context.Context, actor authz.Principal, parent
 			}
 
 			clonedChildPubID, err := cloneSubtree(ctx, q, sourceRes.target.ID, &targetRes.target.ID,
-				targetRes.target.OwnerUserID, maxSort+1, nil, nil, nil, addedBy, true, nowUnix)
+				targetRes.target.OwnerUserID, maxSort+1, nil, nil, nil, sourceRes.effective.EnabledLocales, addedBy, true, nowUnix)
 			if err != nil {
 				return err
 			}
@@ -242,10 +239,7 @@ func (s *Service) AttachChild(ctx context.Context, actor authz.Principal, parent
 			PublishedAt:              sql.NullInt64{},
 			DefaultIncludeComponents: sourceRes.target.DefaultIncludeComponents,
 			DefaultSkipEarlierItems:  sourceRes.target.DefaultSkipEarlierItems,
-			AllowLearnerOverlays:     sourceRes.target.AllowLearnerOverlays,
-			AllowLearnerReadings:     sourceRes.target.AllowLearnerReadings,
-			AllowLearnerMeanings:     sourceRes.target.AllowLearnerMeanings,
-			AllowLearnerMnemonics:    sourceRes.target.AllowLearnerMnemonics,
+			PrimaryLocale:            sql.NullString{},
 			UpdatedAt:                nowUnix,
 			ID:                       sourceRes.target.ID,
 		}); err != nil {
@@ -253,6 +247,9 @@ func (s *Service) AttachChild(ctx context.Context, actor authz.Principal, parent
 		}
 
 		if !sourceRes.target.ParentCollectionID.Valid {
+			if _, err := q.DeleteCollectionLocales(ctx, sourceRes.target.ID); err != nil {
+				return fmt.Errorf("collections: delete demoted root locales: %w", err)
+			}
 			if _, err := q.DeleteCollectionMembersByCollectionID(ctx, sourceRes.target.ID); err != nil {
 				return fmt.Errorf("collections: delete demoted root members: %w", err)
 			}
@@ -347,6 +344,7 @@ func cloneSubtree(
 	overrideTitle *string,
 	overrideDesc *string,
 	effectiveRootSettings *EffectiveCollectionSettings,
+	allowedLocales []string,
 	addedBy sql.NullInt64,
 	includeNotes bool,
 	nowUnix int64,
@@ -389,7 +387,17 @@ func cloneSubtree(
 				eff = EffectiveCollectionSettings{
 					DefaultIncludeComponents: IncludeComponentsNone,
 					DefaultSkipEarlierItems:  true,
+					EnabledLocales:           []string{DefaultLocale},
+					PrimaryLocale:            DefaultLocale,
 				}
+			}
+			primaryLoc := eff.PrimaryLocale
+			if primaryLoc == "" {
+				primaryLoc = DefaultLocale
+			}
+			enabledLocs := eff.EnabledLocales
+			if len(enabledLocs) == 0 {
+				enabledLocs = []string{primaryLoc}
 			}
 			created, err := q.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
 				PublicID:                 pubID,
@@ -400,15 +408,21 @@ func cloneSubtree(
 				PublishedAt:              sql.NullInt64{},
 				DefaultIncludeComponents: sql.NullString{String: string(eff.DefaultIncludeComponents), Valid: true},
 				DefaultSkipEarlierItems:  sql.NullInt64{Int64: boolToInt64(eff.DefaultSkipEarlierItems), Valid: true},
-				AllowLearnerOverlays:     sql.NullInt64{Int64: boolToInt64(eff.LearnerOverlayPolicy.AllowOverlays), Valid: true},
-				AllowLearnerReadings:     sql.NullInt64{Int64: boolToInt64(eff.LearnerOverlayPolicy.AllowReadings), Valid: true},
-				AllowLearnerMeanings:     sql.NullInt64{Int64: boolToInt64(eff.LearnerOverlayPolicy.AllowMeanings), Valid: true},
-				AllowLearnerMnemonics:    sql.NullInt64{Int64: boolToInt64(eff.LearnerOverlayPolicy.AllowMnemonics), Valid: true},
+				PrimaryLocale:            sql.NullString{String: primaryLoc, Valid: true},
 				CreatedAt:                nowUnix,
 				UpdatedAt:                nowUnix,
 			})
 			if err != nil {
 				return "", fmt.Errorf("collections: insert cloned root: %w", err)
+			}
+			for _, loc := range enabledLocs {
+				if err := q.InsertCollectionLocale(ctx, sqlcgen.InsertCollectionLocaleParams{
+					CollectionID: created.ID,
+					Locale:       loc,
+					CreatedAt:    nowUnix,
+				}); err != nil {
+					return "", fmt.Errorf("collections: insert cloned root locale: %w", err)
+				}
 			}
 			createdID = created.ID
 		} else {
@@ -430,10 +444,6 @@ func cloneSubtree(
 				Description:              desc,
 				DefaultIncludeComponents: n.DefaultIncludeComponents,
 				DefaultSkipEarlierItems:  n.DefaultSkipEarlierItems,
-				AllowLearnerOverlays:     n.AllowLearnerOverlays,
-				AllowLearnerReadings:     n.AllowLearnerReadings,
-				AllowLearnerMeanings:     n.AllowLearnerMeanings,
-				AllowLearnerMnemonics:    n.AllowLearnerMnemonics,
 				CreatedAt:                nowUnix,
 				UpdatedAt:                nowUnix,
 			})
@@ -444,7 +454,7 @@ func cloneSubtree(
 		}
 
 		idMap[n.ID] = createdID
-		if err := cloneCollectionItemsAndOverlays(ctx, q, n.ID, createdID, addedBy, includeNotes, nowUnix); err != nil {
+		if err := cloneCollectionItemsAndOverlays(ctx, q, n.ID, createdID, allowedLocales, addedBy, includeNotes, nowUnix); err != nil {
 			return "", err
 		}
 	}
@@ -456,6 +466,7 @@ func cloneCollectionItemsAndOverlays(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	srcCollectionID, dstCollectionID int64,
+	allowedLocales []string,
 	addedBy sql.NullInt64,
 	includeNotes bool,
 	nowUnix int64,
@@ -468,6 +479,10 @@ func cloneCollectionItemsAndOverlays(
 		return nil
 	}
 
+	translations, err := q.ListCollectionItemOverlayTranslationsByCollectionID(ctx, srcCollectionID)
+	if err != nil {
+		return fmt.Errorf("collections: list item overlay translations for clone: %w", err)
+	}
 	syns, err := q.ListCollectionItemOverlaySynonymsByCollectionID(ctx, srcCollectionID)
 	if err != nil {
 		return fmt.Errorf("collections: list item overlay synonyms for clone: %w", err)
@@ -496,9 +511,6 @@ func cloneCollectionItemsAndOverlays(
 			SortOrder:            int64(i),
 			Note:                 note,
 			ReadingSelectionMode: it.ReadingSelectionMode,
-			MeaningSelectionMode: it.MeaningSelectionMode,
-			MeaningMnemonic:      it.MeaningMnemonic,
-			ReadingMnemonic:      it.ReadingMnemonic,
 			AddedByUserID:        addedBy,
 			CreatedAt:            nowUnix,
 			UpdatedAt:            nowUnix,
@@ -507,10 +519,31 @@ func cloneCollectionItemsAndOverlays(
 		}
 	}
 
+	for _, tr := range translations {
+		if len(allowedLocales) > 0 && !slices.Contains(allowedLocales, tr.Locale) {
+			continue
+		}
+		if err := q.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+			CollectionID:         dstCollectionID,
+			EntryID:              tr.EntryID,
+			Locale:               tr.Locale,
+			MeaningSelectionMode: tr.MeaningSelectionMode,
+			MeaningMnemonic:      tr.MeaningMnemonic,
+			ReadingMnemonic:      tr.ReadingMnemonic,
+			CreatedAt:            nowUnix,
+			UpdatedAt:            nowUnix,
+		}); err != nil {
+			return fmt.Errorf("collections: insert cloned item overlay translation: %w", err)
+		}
+	}
 	for _, syn := range syns {
+		if len(allowedLocales) > 0 && !slices.Contains(allowedLocales, syn.Locale) {
+			continue
+		}
 		if err := q.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
 			CollectionID: dstCollectionID,
 			EntryID:      syn.EntryID,
+			Locale:       syn.Locale,
 			SynonymNorm:  syn.SynonymNorm,
 			Synonym:      syn.Synonym,
 			SortOrder:    syn.SortOrder,
@@ -546,6 +579,9 @@ func cloneCollectionItemsAndOverlays(
 		}
 	}
 	for _, mr := range meaningRules {
+		if len(allowedLocales) > 0 && !slices.Contains(allowedLocales, mr.Locale) {
+			continue
+		}
 		if err := q.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
 			CollectionID: dstCollectionID,
 			EntryID:      mr.EntryID,

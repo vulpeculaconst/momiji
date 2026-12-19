@@ -12,11 +12,15 @@ import {
   cloneOverlayValue,
   countOverlayCodePoints,
   createEmptyOverlayValue,
+  deckEditorValueToPutCollectionOverlay,
+  deckLocaleOverlayToEntryValue,
+  deckOverlayDtoToEditorValue,
   editorValueToPatchPersonalOverlay,
-  editorValueToPutCollectionOverlay,
   filterValidHiddenReadings,
   formatReadingWithOkuriganaPreview,
   getActiveReadingPreset,
+  getMeaningRuleNormsForLocale,
+  getSuggestedPersonalSynonyms,
   hasUnsafeOverlayText,
   isMeaningSelected,
   isOverlayEmpty,
@@ -295,19 +299,6 @@ describe("@momiji/core/overlays", () => {
     cloned.synonyms = ["changed"];
     expect(editorValue.synonyms).toEqual(["dine"]);
 
-    // Radical PUT strips readings and readingMnemonic
-    expect(editorValueToPutCollectionOverlay(editorValue, "radical", "en")).toEqual({
-      readingSelectionMode: "all_except_hidden",
-      readingRules: [],
-      customReadings: [],
-      meaningSelectionMode: "all_except_hidden",
-      meaningRules: [{ locale: "de", meaningNorm: "essen" }],
-      synonyms: ["dine"],
-      meaningMnemonic: "Good food",
-      readingMnemonic: "",
-      note: "Lesson 4",
-    });
-
     // Personal PATCH omits locked categories
     expect(
       editorValueToPatchPersonalOverlay(editorValue, "kanji", "en", ["readings", "mnemonics"]),
@@ -316,6 +307,62 @@ describe("@momiji/core/overlays", () => {
       meaningRules: [{ locale: "de", meaningNorm: "essen" }],
       synonyms: ["dine"],
     });
+
+    // Deck overlay multi-locale round-trip & radical stripping
+    const deckVal = deckOverlayDtoToEditorValue({
+      readingSelectionMode: "selected_only",
+      readingRules: [{ readingType: "on", reading: "ショク", okurigana: "" }],
+      customReadings: [
+        { readingType: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
+      ],
+      note: "Lesson 4",
+      translations: {
+        en: {
+          meaningSelectionMode: "all_except_hidden",
+          meaningRules: [],
+          synonyms: ["dine"],
+          meaningMnemonic: "Good food",
+          readingMnemonic: "Shock",
+        },
+        de: {
+          meaningSelectionMode: "selected_only",
+          meaningRules: ["essen"],
+          synonyms: ["speisen"],
+          meaningMnemonic: "Gutes Essen",
+          readingMnemonic: "",
+        },
+      },
+    });
+    expect(deckLocaleOverlayToEntryValue(deckVal, "de").meaningRules).toEqual([
+      { locale: "de", meaningNorm: "essen" },
+    ]);
+    expect(deckEditorValueToPutCollectionOverlay(deckVal, "radical", ["en", "de"])).toEqual({
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [],
+      customReadings: [],
+      note: "Lesson 4",
+      translations: {
+        en: {
+          meaningSelectionMode: "all_except_hidden",
+          meaningRules: [],
+          synonyms: ["dine"],
+          meaningMnemonic: "Good food",
+          readingMnemonic: "",
+        },
+        de: {
+          meaningSelectionMode: "selected_only",
+          meaningRules: ["essen"],
+          synonyms: ["speisen"],
+          meaningMnemonic: "Gutes Essen",
+          readingMnemonic: "",
+        },
+      },
+    });
+
+    // Personal synonym suggestions exclude duplicates (case/NFC-insensitive)
+    expect(getSuggestedPersonalSynonyms(["Dine", "Café", "Cafe\u0301", "Feast"], ["dine"])).toEqual(
+      ["Café", "Feast"],
+    );
   });
 
   it("handles reading selection checks, presets, and mode switching without losing active set", () => {
@@ -586,5 +633,70 @@ describe("@momiji/core/overlays", () => {
     expect(reset.meaningMnemonic).toBe("");
     expect(reset.readingMnemonic).toBe("");
     expect(reset.note).toBe("");
+  });
+
+  it("preserves meaning rules across locales without overwriting or wiping the other locale", () => {
+    const enMeanings: readonly KanjiMeaning[] = [
+      { text: "eat", isPrimary: true, sortOrder: 0 },
+      { text: "food", isPrimary: false, sortOrder: 1 },
+    ];
+    const deMeanings: readonly KanjiMeaning[] = [
+      { text: "essen", isPrimary: true, sortOrder: 0 },
+      { text: "nahrung", isPrimary: false, sortOrder: 1 },
+    ];
+
+    const base = {
+      ...createEmptyOverlayValue(),
+      meaningSelectionMode: "selected_only" as const,
+      meaningRules: [
+        { locale: "en", meaningNorm: "eat" },
+        { locale: "de", meaningNorm: "essen" },
+      ],
+    };
+
+    // Filtering norms by locale isolates each language.
+    expect(Array.from(getMeaningRuleNormsForLocale(base.meaningRules, "en"))).toEqual(["eat"]);
+    expect(Array.from(getMeaningRuleNormsForLocale(base.meaningRules, "de"))).toEqual(["essen"]);
+
+    // Saving under "de" defaultLocale must NOT rewrite existing "en" rules to "de".
+    expect(editorValueToPatchPersonalOverlay(base, "kanji", "de").meaningRules).toEqual([
+      { locale: "en", meaningNorm: "eat" },
+      { locale: "de", meaningNorm: "essen" },
+    ]);
+
+    // Toggling a rule in "de" preserves "en" rules (even if text collided).
+    const toggledDe = toggleCanonicalMeaningRule(base, { text: "nahrung" }, "de");
+    expect(toggledDe.meaningRules).toEqual([
+      { locale: "en", meaningNorm: "eat" },
+      { locale: "de", meaningNorm: "essen" },
+      { locale: "de", meaningNorm: "nahrung" },
+    ]);
+
+    // Frozen toggle, quick presets, and mode switch in "de" preserve "en" rules.
+    const frozenDe = toggleFrozenCanonicalMeaning(base, { text: "nahrung" }, deMeanings, "de");
+    expect(frozenDe.meaningSelectionMode).toBe("selected_only");
+    expect(frozenDe.meaningRules).toEqual([
+      { locale: "en", meaningNorm: "eat" },
+      { locale: "de", meaningNorm: "essen" },
+      { locale: "de", meaningNorm: "nahrung" },
+    ]);
+
+    const presetAllDe = applyMeaningQuickPreset(base, "all", deMeanings, "de");
+    expect(presetAllDe.meaningSelectionMode).toBe("selected_only");
+    expect(presetAllDe.meaningRules).toEqual([
+      { locale: "en", meaningNorm: "eat" },
+      { locale: "de", meaningNorm: "essen" },
+      { locale: "de", meaningNorm: "nahrung" },
+    ]);
+
+    const presetNoneDe = applyMeaningQuickPreset(base, "none", deMeanings, "de");
+    expect(presetNoneDe.meaningRules).toEqual([{ locale: "en", meaningNorm: "eat" }]);
+
+    const switchedEn = switchMeaningSelectionMode(base, "all_except_hidden", enMeanings, "en");
+    expect(switchedEn.meaningSelectionMode).toBe("all_except_hidden");
+    expect(switchedEn.meaningRules).toEqual([
+      { locale: "de", meaningNorm: "essen" },
+      { locale: "en", meaningNorm: "food" },
+    ]);
   });
 });

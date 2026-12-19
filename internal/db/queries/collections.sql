@@ -14,10 +14,7 @@ INSERT INTO collections (
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 )
@@ -32,10 +29,7 @@ VALUES (
     sqlc.narg('published_at'),
     sqlc.arg('default_include_components'),
     sqlc.arg('default_skip_earlier_items'),
-    sqlc.arg('allow_learner_overlays'),
-    sqlc.arg('allow_learner_readings'),
-    sqlc.arg('allow_learner_meanings'),
-    sqlc.arg('allow_learner_mnemonics'),
+    sqlc.arg('primary_locale'),
     sqlc.arg('created_at'),
     sqlc.arg('updated_at')
 )
@@ -51,10 +45,7 @@ RETURNING
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at;
 
@@ -70,10 +61,7 @@ INSERT INTO collections (
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at
 )
@@ -88,10 +76,7 @@ VALUES (
     NULL,
     sqlc.narg('default_include_components'),
     sqlc.narg('default_skip_earlier_items'),
-    sqlc.narg('allow_learner_overlays'),
-    sqlc.narg('allow_learner_readings'),
-    sqlc.narg('allow_learner_meanings'),
-    sqlc.narg('allow_learner_mnemonics'),
+    NULL,
     sqlc.arg('created_at'),
     sqlc.arg('updated_at')
 )
@@ -107,10 +92,7 @@ RETURNING
     published_at,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
+    primary_locale,
     created_at,
     updated_at;
 
@@ -136,10 +118,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -162,10 +141,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -182,10 +158,7 @@ SET
     published_at = sqlc.narg('published_at'),
     default_include_components = sqlc.narg('default_include_components'),
     default_skip_earlier_items = sqlc.narg('default_skip_earlier_items'),
-    allow_learner_overlays = sqlc.narg('allow_learner_overlays'),
-    allow_learner_readings = sqlc.narg('allow_learner_readings'),
-    allow_learner_meanings = sqlc.narg('allow_learner_meanings'),
-    allow_learner_mnemonics = sqlc.narg('allow_learner_mnemonics'),
+    primary_locale = sqlc.narg('primary_locale'),
     updated_at = sqlc.arg('updated_at')
 WHERE id = sqlc.arg('id');
 
@@ -200,12 +173,29 @@ SET
     published_at = sqlc.narg('published_at'),
     default_include_components = sqlc.narg('default_include_components'),
     default_skip_earlier_items = sqlc.narg('default_skip_earlier_items'),
-    allow_learner_overlays = sqlc.narg('allow_learner_overlays'),
-    allow_learner_readings = sqlc.narg('allow_learner_readings'),
-    allow_learner_meanings = sqlc.narg('allow_learner_meanings'),
-    allow_learner_mnemonics = sqlc.narg('allow_learner_mnemonics'),
+    primary_locale = sqlc.narg('primary_locale'),
     updated_at = sqlc.arg('updated_at')
 WHERE id = sqlc.arg('id');
+
+-- name: ListCollectionLocales :many
+SELECT locale
+FROM collection_locales
+WHERE collection_id = ?
+ORDER BY locale ASC;
+
+-- name: ListCollectionLocalesByCollectionIDs :many
+SELECT collection_id, locale
+FROM collection_locales
+WHERE collection_id IN (sqlc.slice('collection_ids'))
+ORDER BY collection_id ASC, locale ASC;
+
+-- name: InsertCollectionLocale :exec
+INSERT INTO collection_locales (collection_id, locale, created_at)
+VALUES (?, ?, ?);
+
+-- name: DeleteCollectionLocales :execrows
+DELETE FROM collection_locales
+WHERE collection_id = ?;
 
 -- name: TouchCollectionUpdatedAt :execrows
 UPDATE collections
@@ -234,10 +224,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -287,10 +274,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -354,10 +338,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -435,10 +416,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -504,10 +482,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -595,10 +570,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at,
     CAST(a.depth AS INTEGER) AS depth
@@ -630,10 +602,7 @@ SELECT
     c.published_at,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
+    c.primary_locale,
     c.created_at,
     c.updated_at,
     CAST(s.depth AS INTEGER) AS depth
@@ -652,10 +621,6 @@ SELECT
     description,
     default_include_components,
     default_skip_earlier_items,
-    allow_learner_overlays,
-    allow_learner_readings,
-    allow_learner_meanings,
-    allow_learner_mnemonics,
     created_at,
     updated_at
 FROM collections
@@ -673,10 +638,6 @@ SELECT
     c.description,
     c.default_include_components,
     c.default_skip_earlier_items,
-    c.allow_learner_overlays,
-    c.allow_learner_readings,
-    c.allow_learner_meanings,
-    c.allow_learner_mnemonics,
     c.created_at,
     c.updated_at
 FROM collections c
@@ -999,9 +960,6 @@ SELECT
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
-    ci.meaning_selection_mode,
-    ci.meaning_mnemonic,
-    ci.reading_mnemonic,
     ci.added_by_user_id,
     ci.created_at,
     ci.updated_at,
@@ -1022,6 +980,14 @@ SELECT
             SELECT km.meaning
             FROM kanji_meanings km
             WHERE km.kanji_id = k.id
+              AND km.locale = CAST(sqlc.arg('primary_locale') AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id
               AND km.locale = 'en'
             ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
             LIMIT 1
@@ -1033,7 +999,7 @@ SELECT
     r.kangxi_number AS radical_kangxi_number,
     r.stroke_count AS radical_stroke_count,
     r.japanese_name AS radical_japanese_name,
-    CAST(COALESCE(rt_req.name, rt_en.name, '') AS TEXT) AS radical_name,
+    CAST(COALESCE(rt_req.name, rt_pri.name, rt_en.name, '') AS TEXT) AS radical_name,
     CAST(COALESCE((
         SELECT GROUP_CONCAT(rp.position, ',')
         FROM (
@@ -1048,6 +1014,12 @@ SELECT
         FROM collection_item_overlay_synonyms cios
         WHERE cios.collection_id = ci.collection_id
           AND cios.entry_id = ci.entry_id
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                AND cl.locale = cios.locale
+          )
     ) AS INTEGER) AS synonym_count,
     CAST((
         SELECT COUNT(*)
@@ -1066,14 +1038,33 @@ SELECT
         FROM collection_item_overlay_meaning_rules ciomr
         WHERE ciomr.collection_id = ci.collection_id
           AND ciomr.entry_id = ci.entry_id
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                AND cl.locale = ciomr.locale
+          )
     ) AS INTEGER) AS meaning_rule_count,
-    CAST((ci.meaning_mnemonic != '' OR ci.reading_mnemonic != '') AS INTEGER) AS has_mnemonic,
+    CAST(EXISTS (
+        SELECT 1
+        FROM collection_item_overlay_translations ciot
+        WHERE ciot.collection_id = ci.collection_id
+          AND ciot.entry_id = ci.entry_id
+          AND (ciot.meaning_mnemonic != '' OR ciot.reading_mnemonic != '')
+          AND EXISTS (
+              SELECT 1
+              FROM collection_locales cl
+              WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                AND cl.locale = ciot.locale
+          )
+    ) AS INTEGER) AS has_mnemonic,
     CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN radical_translations rt_req ON rt_req.radical_id = r.id AND rt_req.locale = CAST(sqlc.arg('locale') AS TEXT)
+LEFT JOIN radical_translations rt_pri ON rt_pri.radical_id = r.id AND rt_pri.locale = CAST(sqlc.arg('primary_locale') AS TEXT)
 LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
 WHERE ci.collection_id = sqlc.arg('collection_id')
   AND (
@@ -1084,8 +1075,22 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_translations ciot
+          WHERE ciot.collection_id = ci.collection_id
+            AND ciot.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                  AND cl.locale = ciot.locale
+            )
+            AND (
+                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            )
+      )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -1106,6 +1111,12 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
           FROM collection_item_overlay_synonyms cios
           WHERE cios.collection_id = ci.collection_id
             AND cios.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                  AND cl.locale = cios.locale
+            )
             AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   )
@@ -1140,8 +1151,22 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (ci.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR EXISTS (
+          SELECT 1
+          FROM collection_item_overlay_translations ciot
+          WHERE ciot.collection_id = ci.collection_id
+            AND ciot.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                  AND cl.locale = ciot.locale
+            )
+            AND (
+                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+            )
+      )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -1162,6 +1187,12 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
           FROM collection_item_overlay_synonyms cios
           WHERE cios.collection_id = ci.collection_id
             AND cios.entry_id = ci.entry_id
+            AND EXISTS (
+                SELECT 1
+                FROM collection_locales cl
+                WHERE cl.collection_id = sqlc.arg('root_collection_id')
+                  AND cl.locale = cios.locale
+            )
             AND (cios.synonym LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
       )
   );
@@ -1182,9 +1213,6 @@ SELECT
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -1199,9 +1227,6 @@ SELECT
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
@@ -1232,10 +1257,7 @@ SELECT
     entry_id,
     sort_order,
     note,
-    reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic
+    reading_selection_mode
 FROM collection_items
 WHERE collection_id = ?
 ORDER BY sort_order ASC, entry_id ASC;
@@ -1268,23 +1290,17 @@ INSERT INTO collection_items (
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING
     collection_id,
     entry_id,
     sort_order,
     note,
     reading_selection_mode,
-    meaning_selection_mode,
-    meaning_mnemonic,
-    reading_mnemonic,
     added_by_user_id,
     created_at,
     updated_at;
@@ -1300,9 +1316,6 @@ UPDATE collection_items
 SET
     note = ?,
     reading_selection_mode = ?,
-    meaning_selection_mode = ?,
-    meaning_mnemonic = ?,
-    reading_mnemonic = ?,
     updated_at = ?
 WHERE collection_id = ?
   AND entry_id = ?;
@@ -1334,36 +1347,115 @@ WHERE collection_id = ?
 -- Deck-Item Overlay Child Tables (parent-authorized via collection_items)
 -- =============================================================================
 
+-- name: ListCollectionItemOverlayTranslations :many
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?
+ORDER BY locale ASC;
+
+-- name: ListCollectionItemOverlayTranslationsByEntryIDs :many
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, locale ASC;
+
+-- name: ListCollectionItemOverlayTranslationsByCollectionID :many
+SELECT
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+FROM collection_item_overlay_translations
+WHERE collection_id = ?
+ORDER BY entry_id ASC, locale ASC;
+
+-- name: UpsertCollectionItemOverlayTranslation :exec
+INSERT INTO collection_item_overlay_translations (
+    collection_id,
+    entry_id,
+    locale,
+    meaning_selection_mode,
+    meaning_mnemonic,
+    reading_mnemonic,
+    created_at,
+    updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (collection_id, entry_id, locale) DO UPDATE SET
+    meaning_selection_mode = excluded.meaning_selection_mode,
+    meaning_mnemonic = excluded.meaning_mnemonic,
+    reading_mnemonic = excluded.reading_mnemonic,
+    updated_at = excluded.updated_at;
+
+-- name: DeleteCollectionItemOverlayTranslations :execrows
+DELETE FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?;
+
+-- name: DeleteCollectionItemOverlayTranslationByLocale :execrows
+DELETE FROM collection_item_overlay_translations
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?;
+
 -- name: ListCollectionItemOverlaySynonyms :many
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
   AND entry_id = ?
-ORDER BY sort_order ASC, synonym_norm ASC;
+ORDER BY locale ASC, sort_order ASC, synonym_norm ASC;
 
 -- name: ListCollectionItemOverlaySynonymsByEntryIDs :many
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
   AND entry_id IN (sqlc.slice('entry_ids'))
-ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC;
+ORDER BY entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC;
 
 -- name: ListCollectionItemOverlaySynonymsByCollectionID :many
-SELECT collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+SELECT collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
-ORDER BY entry_id ASC, sort_order ASC, synonym_norm ASC;
+ORDER BY entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC;
 
 -- name: InsertCollectionItemOverlaySynonym :exec
 INSERT INTO collection_item_overlay_synonyms (
-    collection_id, entry_id, synonym_norm, synonym, sort_order, created_at
+    collection_id, entry_id, locale, synonym_norm, synonym, sort_order, created_at
 )
-VALUES (?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- name: DeleteCollectionItemOverlaySynonyms :execrows
 DELETE FROM collection_item_overlay_synonyms
 WHERE collection_id = ?
   AND entry_id = ?;
+
+-- name: DeleteCollectionItemOverlaySynonymsByLocale :execrows
+DELETE FROM collection_item_overlay_synonyms
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?;
 
 -- name: ListCollectionItemOverlayReadingRules :many
 SELECT collection_id, entry_id, reading_type, reading, okurigana, created_at
@@ -1457,3 +1549,9 @@ VALUES (?, ?, ?, ?, ?);
 DELETE FROM collection_item_overlay_meaning_rules
 WHERE collection_id = ?
   AND entry_id = ?;
+
+-- name: DeleteCollectionItemOverlayMeaningRulesByLocale :execrows
+DELETE FROM collection_item_overlay_meaning_rules
+WHERE collection_id = ?
+  AND entry_id = ?
+  AND locale = ?;

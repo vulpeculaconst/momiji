@@ -662,25 +662,8 @@ components:
           items:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           type: array
-        meaningMnemonic:
-          description: Meaning mnemonic
-          type: string
-        meaningRules:
-          description: Canonical meaning rules
-          items:
-            $ref: "#/components/schemas/CollectionMeaningRuleDTO"
-          type: array
-        meaningSelectionMode:
-          description: How canonical meanings are selected
-          enum:
-            - all_except_hidden
-            - selected_only
-          type: string
         note:
           description: Study note
-          type: string
-        readingMnemonic:
-          description: Reading mnemonic (kanji only)
           type: string
         readingRules:
           description: Canonical reading rules (kanji only)
@@ -693,21 +676,17 @@ components:
             - all_except_hidden
             - selected_only
           type: string
-        synonyms:
-          description: Custom synonyms
-          items:
-            type: string
-          type: array
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/CollectionLocaleOverlayDTO"
+          description: Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag
+          type: object
       required:
         - readingSelectionMode
         - readingRules
         - customReadings
-        - meaningSelectionMode
-        - meaningRules
-        - synonyms
-        - meaningMnemonic
-        - readingMnemonic
         - note
+        - translations
       type: object
     CollectionCustomReadingDTO:
       additionalProperties: false
@@ -748,9 +727,6 @@ components:
           items:
             $ref: "#/components/schemas/CollectionAncestorRefDTO"
           type: array
-        applyPersonalOverlays:
-          description: Caller's personal overlay preference for this collection
-          type: boolean
         childCount:
           description: Number of direct child collections
           format: int64
@@ -871,7 +847,6 @@ components:
         - children
         - settings
         - effectiveSettings
-        - applyPersonalOverlays
         - permissions
         - createdAt
         - updatedAt
@@ -1130,21 +1105,41 @@ components:
         - items
         - total
       type: object
-    CollectionMeaningRuleDTO:
+    CollectionLocaleOverlayDTO:
       additionalProperties: false
       properties:
-        locale:
-          description: Meaning locale (en or de)
+        meaningMnemonic:
+          description: Deck meaning mnemonic for this locale (max 4000 characters)
+          maxLength: 4000
+          type: string
+        meaningRules:
+          description: Normalized lowercase canonical meaning rules for this locale (max 50)
+          items:
+            type: string
+          maxItems: 50
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected for this locale
           enum:
-            - en
-            - de
+            - all_except_hidden
+            - selected_only
           type: string
-        meaningNorm:
-          description: Normalized lowercase meaning text
+        readingMnemonic:
+          description: Deck reading mnemonic for this locale (kanji only, max 4000 characters)
+          maxLength: 4000
           type: string
+        synonyms:
+          description: Custom deck synonyms for this locale (max 20)
+          items:
+            type: string
+          maxItems: 20
+          type: array
       required:
-        - locale
-        - meaningNorm
+        - meaningSelectionMode
+        - meaningRules
+        - synonyms
+        - meaningMnemonic
+        - readingMnemonic
       type: object
     CollectionMemberDTO:
       additionalProperties: false
@@ -1266,24 +1261,6 @@ components:
         - canSubscribe
         - canClone
       type: object
-    CollectionPreferencesDTO:
-      additionalProperties: false
-      properties:
-        applyPersonalOverlays:
-          description: Whether personal overlays are applied
-          type: boolean
-        collectionId:
-          description: Opaque collection public ID
-          type: string
-        updatedAt:
-          description: Last update timestamp in UTC ISO-8601 format
-          format: date-time
-          type: string
-      required:
-        - collectionId
-        - applyPersonalOverlays
-        - updatedAt
-      type: object
     CollectionReadingRuleDTO:
       additionalProperties: false
       properties:
@@ -1322,13 +1299,21 @@ components:
           type:
             - boolean
             - "null"
-        learnerOverlayPolicy:
-          $ref: "#/components/schemas/LearnerOverlayPolicyOverrideDTO"
-          description: Explicit learner overlay policy overrides
+        enabledLocales:
+          description: Enabled content locales on a root collection (omitted on child collections)
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        primaryLocale:
+          description: Primary content locale on a root collection (null on child collections)
+          type:
+            - string
+            - "null"
       required:
         - defaultIncludeComponents
         - defaultSkipEarlierItems
-        - learnerOverlayPolicy
       type: object
     CollectionSubscriptionDTO:
       additionalProperties: false
@@ -1513,7 +1498,7 @@ components:
           type: string
         settings:
           $ref: "#/components/schemas/CreateCollectionSettingsBody"
-          description: Optional default and overlay policy settings
+          description: Optional study defaults and language settings
         title:
           description: Collection title (1-120 characters)
           maxLength: 120
@@ -1541,9 +1526,18 @@ components:
         defaultSkipEarlierItems:
           description: Default skip-earlier-items setting
           type: boolean
-        learnerOverlayPolicy:
-          $ref: "#/components/schemas/CreateLearnerOverlayPolicyBody"
-          description: Learner overlay policy
+        enabledLocales:
+          description: Enabled content locales (root collections only; defaults to primaryLocale or en)
+          items:
+            type: string
+          maxItems: 32
+          type:
+            - array
+            - "null"
+        primaryLocale:
+          description: Primary content locale (root collections only; must be in enabledLocales)
+          maxLength: 16
+          type: string
       type: object
     CreateInviteInputDTOBody:
       additionalProperties: false
@@ -1664,22 +1658,6 @@ components:
         - readings
         - translations
       type: object
-    CreateLearnerOverlayPolicyBody:
-      additionalProperties: false
-      properties:
-        allowMeanings:
-          description: Allow learners to customize meanings and synonyms
-          type: boolean
-        allowMnemonics:
-          description: Allow learners to customize mnemonics
-          type: boolean
-        allowOverlays:
-          description: Master toggle allowing learners to apply personal overlays
-          type: boolean
-        allowReadings:
-          description: Allow learners to customize readings
-          type: boolean
-      type: object
     CreateRadicalBody:
       additionalProperties: false
       properties:
@@ -1799,14 +1777,14 @@ components:
     EffectiveCollectionItemDTO:
       additionalProperties: false
       properties:
-        applyPersonalOverlays:
-          description: Caller's applyPersonalOverlays preference for this deck
-          type: boolean
-        courseMeaningMnemonic:
-          description: Deck-layer meaning mnemonic
+        activeLocale:
+          description: Resolved deck locale used for this request
           type: string
-        courseReadingMnemonic:
-          description: Deck-layer reading mnemonic
+        canonicalMeaningMnemonic:
+          description: Canonical lexicon meaning mnemonic for optional peek
+          type: string
+        canonicalReadingMnemonic:
+          description: Canonical lexicon reading mnemonic for optional peek
           type: string
         deckNote:
           description: Deck-item study note
@@ -1814,84 +1792,84 @@ components:
         deckOverlay:
           $ref: "#/components/schemas/CollectionContentOverlayDTO"
           description: Raw deck-item overlay
-        effectivePolicy:
-          $ref: "#/components/schemas/LearnerOverlayPolicyDTO"
-          description: Effective learner overlay policy clamped from root to deck
+        enabledLocales:
+          description: Enabled content locales inherited from the root deck
+          items:
+            type: string
+          type: array
         entry:
           $ref: "#/components/schemas/CollectionEntrySummaryDTO"
           description: Canonical lexicon entry summary
         hiddenCanonicalMeanings:
-          description: Canonical meanings hidden by active overlays
+          description: Canonical meanings hidden by the deck overlay
           items:
             $ref: "#/components/schemas/CanonicalMeaningDTO"
           type: array
         hiddenCanonicalReadings:
-          description: Canonical readings hidden by active overlays
+          description: Canonical readings hidden by the deck overlay
           items:
             $ref: "#/components/schemas/CanonicalReadingDTO"
           type: array
-        lockedByDeckTitle:
-          description: Title of the deck in the ancestor chain that locked categories
-          type: string
-        lockedCategories:
-          description: Learner overlay categories locked by deck policy
-          items:
-            type: string
-          type: array
         meaningMnemonic:
           description: Resolved meaning mnemonic
+          type: string
+        meaningMnemonicLocale:
+          description: Locale of resolved meaningMnemonic (empty when no mnemonic exists)
           type: string
         meaningMnemonicSource:
           description: Originating layer of meaningMnemonic
           enum:
             - base
             - collection
-            - user
           type: string
         meanings:
-          description: Resolved visible meanings and synonyms
+          description: Resolved visible meanings and deck synonyms
           items:
             $ref: "#/components/schemas/EffectiveMeaningDTO"
           type: array
-        personalNote:
-          description: Active personal note
+        primaryLocale:
+          description: Primary content locale inherited from the root deck
           type: string
         readingMnemonic:
           description: Resolved reading mnemonic
+          type: string
+        readingMnemonicLocale:
+          description: Locale of resolved readingMnemonic (empty when no mnemonic exists)
           type: string
         readingMnemonicSource:
           description: Originating layer of readingMnemonic
           enum:
             - base
             - collection
-            - user
           type: string
         readings:
           description: Resolved visible readings
           items:
             $ref: "#/components/schemas/EffectiveReadingDTO"
           type: array
-        userOverlay:
-          $ref: "#/components/schemas/CollectionContentOverlayDTO"
-          description: Raw personal user overlay (omitted when none exists)
+        resolvedMeaningLocale:
+          description: Locale that supplied the resolved meanings (may fall back if activeLocale has no meanings)
+          type: string
       required:
         - entry
+        - enabledLocales
+        - primaryLocale
+        - activeLocale
+        - resolvedMeaningLocale
         - readings
         - hiddenCanonicalReadings
         - meanings
         - hiddenCanonicalMeanings
         - meaningMnemonic
         - meaningMnemonicSource
+        - meaningMnemonicLocale
         - readingMnemonic
         - readingMnemonicSource
-        - courseMeaningMnemonic
-        - courseReadingMnemonic
+        - readingMnemonicLocale
+        - canonicalMeaningMnemonic
+        - canonicalReadingMnemonic
         - deckNote
-        - personalNote
         - deckOverlay
-        - applyPersonalOverlays
-        - effectivePolicy
-        - lockedCategories
       type: object
     EffectiveCollectionSettingsDTO:
       additionalProperties: false
@@ -1906,13 +1884,19 @@ components:
         defaultSkipEarlierItems:
           description: Effective default for skipping earlier items in the tree
           type: boolean
-        learnerOverlayPolicy:
-          $ref: "#/components/schemas/LearnerOverlayPolicyDTO"
-          description: Effective learner overlay policy
+        enabledLocales:
+          description: Effective enabled content locales inherited from the root collection
+          items:
+            type: string
+          type: array
+        primaryLocale:
+          description: Effective primary content locale inherited from the root collection
+          type: string
       required:
         - defaultIncludeComponents
         - defaultSkipEarlierItems
-        - learnerOverlayPolicy
+        - enabledLocales
+        - primaryLocale
       type: object
     EffectiveMeaningDTO:
       additionalProperties: false
@@ -1921,7 +1905,7 @@ components:
           description: Whether this is a primary meaning
           type: boolean
         locale:
-          description: Meaning locale (empty string for custom synonyms)
+          description: Meaning or synonym locale
           type: string
         meaning:
           description: Meaning or synonym text
@@ -1935,7 +1919,6 @@ components:
           enum:
             - base
             - collection
-            - user
           type: string
       required:
         - locale
@@ -1975,7 +1958,6 @@ components:
           enum:
             - base
             - collection
-            - user
           type: string
       required:
         - readingType
@@ -2667,56 +2649,6 @@ components:
           type: string
       required:
         - meanings
-      type: object
-    LearnerOverlayPolicyDTO:
-      additionalProperties: false
-      properties:
-        allowMeanings:
-          description: Allow learners to customize meanings and synonyms
-          type: boolean
-        allowMnemonics:
-          description: Allow learners to customize mnemonics
-          type: boolean
-        allowOverlays:
-          description: Master toggle allowing learners to apply personal overlays
-          type: boolean
-        allowReadings:
-          description: Allow learners to customize readings
-          type: boolean
-      required:
-        - allowOverlays
-        - allowReadings
-        - allowMeanings
-        - allowMnemonics
-      type: object
-    LearnerOverlayPolicyOverrideDTO:
-      additionalProperties: false
-      properties:
-        allowMeanings:
-          description: Explicit meaning overlay override (null inherits parent)
-          type:
-            - boolean
-            - "null"
-        allowMnemonics:
-          description: Explicit mnemonic overlay override (null inherits parent)
-          type:
-            - boolean
-            - "null"
-        allowOverlays:
-          description: Explicit master overlay override (null inherits parent)
-          type:
-            - boolean
-            - "null"
-        allowReadings:
-          description: Explicit reading overlay override (null inherits parent)
-          type:
-            - boolean
-            - "null"
-      required:
-        - allowOverlays
-        - allowReadings
-        - allowMeanings
-        - allowMnemonics
       type: object
     LexiconEntryListDTO:
       additionalProperties: false
@@ -3543,15 +3475,6 @@ components:
       required:
         - role
       type: object
-    PatchCollectionPreferencesBody:
-      additionalProperties: false
-      properties:
-        applyPersonalOverlays:
-          description: Whether to layer personal lexicon overlays onto items in this collection
-          type: boolean
-      required:
-        - applyPersonalOverlays
-      type: object
     PatchCollectionSettingsBody:
       additionalProperties: false
       properties:
@@ -3569,9 +3492,20 @@ components:
           type:
             - boolean
             - "null"
-        learnerOverlayPolicy:
-          $ref: "#/components/schemas/PatchLearnerOverlayPolicyBody"
-          description: Partial learner overlay policy overrides
+        enabledLocales:
+          description: Updated enabled content locales (root collections only; at least 1 required)
+          items:
+            type: string
+          maxItems: 32
+          type:
+            - array
+            - "null"
+        primaryLocale:
+          description: Updated primary content locale (root collections only; must be in enabledLocales)
+          maxLength: 16
+          type:
+            - string
+            - "null"
       type: object
     PatchKanjiBody:
       additionalProperties: false
@@ -3645,30 +3579,6 @@ components:
             $ref: "#/components/schemas/KanjiTranslationInputDTO"
           description: Atomic replacement map of translations
           type: object
-      type: object
-    PatchLearnerOverlayPolicyBody:
-      additionalProperties: false
-      properties:
-        allowMeanings:
-          description: Set or clear (null) meaning customization toggle
-          type:
-            - boolean
-            - "null"
-        allowMnemonics:
-          description: Set or clear (null) mnemonic customization toggle
-          type:
-            - boolean
-            - "null"
-        allowOverlays:
-          description: Set or clear (null) master personal overlay toggle
-          type:
-            - boolean
-            - "null"
-        allowReadings:
-          description: Set or clear (null) reading customization toggle
-          type:
-            - boolean
-            - "null"
       type: object
     PatchMeInputDTOBody:
       additionalProperties: false
@@ -3804,30 +3714,9 @@ components:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           maxItems: 20
           type: array
-        meaningMnemonic:
-          description: Meaning mnemonic (max 4000 characters)
-          maxLength: 4000
-          type: string
-        meaningRules:
-          description: Canonical meaning rules (max 50)
-          items:
-            $ref: "#/components/schemas/CollectionMeaningRuleDTO"
-          maxItems: 50
-          type: array
-        meaningSelectionMode:
-          default: all_except_hidden
-          description: How canonical meanings are selected
-          enum:
-            - all_except_hidden
-            - selected_only
-          type: string
         note:
           description: Deck-item study note (max 8000 characters)
           maxLength: 8000
-          type: string
-        readingMnemonic:
-          description: Reading mnemonic (kanji only, max 4000 characters)
-          maxLength: 4000
           type: string
         readingRules:
           description: Canonical reading rules (kanji only, max 50)
@@ -3842,8 +3731,39 @@ components:
             - all_except_hidden
             - selected_only
           type: string
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/PutCollectionLocaleOverlayDTO"
+          description: Per-locale meaning, synonym, and mnemonic overlays for enabled deck locales
+          maxProperties: 32
+          type: object
+      type: object
+    PutCollectionLocaleOverlayDTO:
+      additionalProperties: false
+      properties:
+        meaningMnemonic:
+          description: Deck meaning mnemonic for this locale (max 4000 characters)
+          maxLength: 4000
+          type: string
+        meaningRules:
+          description: Normalized lowercase canonical meaning rules for this locale (max 50)
+          items:
+            type: string
+          maxItems: 50
+          type: array
+        meaningSelectionMode:
+          default: all_except_hidden
+          description: How canonical meanings are selected for this locale
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        readingMnemonic:
+          description: Deck reading mnemonic for this locale (kanji only, max 4000 characters)
+          maxLength: 4000
+          type: string
         synonyms:
-          description: Custom synonyms (max 20)
+          description: Custom deck synonyms for this locale (max 20)
           items:
             type: string
           maxItems: 20
@@ -5827,7 +5747,7 @@ paths:
       tags:
         - collections
     get:
-      description: Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.
+      description: Returns full tree context, children, settings, effectiveSettings, permissions, and counts for a collection.
       operationId: getCollection
       parameters:
         - description: Opaque collection public ID
@@ -5844,9 +5764,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
       responses:
         "200":
@@ -6391,9 +6309,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
         - description: Optional lexicon entry kind filter
           explode: false
@@ -6499,9 +6415,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
       requestBody:
         content:
@@ -6865,9 +6779,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
       requestBody:
         content:
@@ -6950,7 +6862,7 @@ paths:
         - collections
   /api/v1/collections/{collectionId}/items/{entryId}/effective:
     get:
-      description: Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.
+      description: Returns the Base -> Deck resolved view alongside deck language and raw deck overlay metadata.
       operationId: getCollectionItemEffective
       parameters:
         - description: Opaque collection public ID
@@ -6974,9 +6886,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
       responses:
         "200":
@@ -7053,9 +6963,7 @@ paths:
           schema:
             default: en
             description: Display locale
-            enum:
-              - en
-              - de
+            maxLength: 16
             type: string
       requestBody:
         content:
@@ -7573,97 +7481,6 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Update member role
-      tags:
-        - collections
-  /api/v1/collections/{collectionId}/preferences:
-    patch:
-      description: Updates the caller's personal overlay preference for a viewable collection.
-      operationId: patchCollectionPreferences
-      parameters:
-        - description: Opaque collection public ID
-          in: path
-          name: collectionId
-          required: true
-          schema:
-            description: Opaque collection public ID
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PatchCollectionPreferencesBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CollectionPreferencesDTO"
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Conflict
-        "413":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Request Entity Too Large
-        "415":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unsupported Media Type
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Unprocessable Entity
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Too Many Requests
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-          description: Internal Server Error
-      security:
-        - sessionCookie: []
-        - bearerAuth: []
-      summary: Update collection preferences
       tags:
         - collections
   /api/v1/collections/{collectionId}/subscription:

@@ -498,38 +498,3 @@ WHERE uo.user_id = sqlc.arg('user_id')
       )
   );
 
--- =============================================================================
--- User Collection Preferences (strictly user_id-scoped)
--- =============================================================================
-
--- name: GetOwnCollectionPreference :one
-SELECT
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at
-FROM user_collection_preferences
-WHERE user_id = ?
-  AND collection_id = ?;
-
--- name: UpsertOwnCollectionPreference :one
-INSERT INTO user_collection_preferences (
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at
-)
-VALUES (?, ?, ?, ?)
-ON CONFLICT (user_id, collection_id) DO UPDATE SET
-    apply_personal_overlays = excluded.apply_personal_overlays,
-    updated_at = excluded.updated_at
-RETURNING
-    user_id,
-    collection_id,
-    apply_personal_overlays,
-    updated_at;
-
--- name: DeleteOwnCollectionPreference :execrows
-DELETE FROM user_collection_preferences
-WHERE user_id = ?
-  AND collection_id = ?;

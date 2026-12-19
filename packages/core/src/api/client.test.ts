@@ -12,7 +12,6 @@ import {
   type CollectionListDTO,
   type CollectionMemberDTO,
   type CollectionMemberListDTO,
-  type CollectionPreferencesDTO,
   type CollectionSubscriptionDTO,
   createApiClient,
   type EffectiveCollectionItemDTO,
@@ -583,22 +582,14 @@ describe("createApiClient", () => {
     const defaultEffectiveSettings = {
       defaultIncludeComponents: "none" as const,
       defaultSkipEarlierItems: true,
-      learnerOverlayPolicy: {
-        allowOverlays: true,
-        allowReadings: true,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     };
     const defaultSettings = {
       defaultIncludeComponents: null,
       defaultSkipEarlierItems: null,
-      learnerOverlayPolicy: {
-        allowOverlays: null,
-        allowReadings: null,
-        allowMeanings: null,
-        allowMnemonics: null,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     };
     const sampleDetail: CollectionDetailDTO = {
       id: "col_1",
@@ -610,7 +601,6 @@ describe("createApiClient", () => {
       visibility: "private",
       myRole: "",
       isSubscribed: false,
-      applyPersonalOverlays: true,
       subscriberCount: 0,
       itemCount: 0,
       totalItemCount: 0,
@@ -673,36 +663,29 @@ describe("createApiClient", () => {
       readingSelectionMode: "all_except_hidden",
       readingRules: [],
       customReadings: [],
-      meaningSelectionMode: "all_except_hidden",
-      meaningRules: [],
-      synonyms: [],
-      meaningMnemonic: "",
-      readingMnemonic: "",
       note: "",
+      translations: {},
     };
     const sampleEffective: EffectiveCollectionItemDTO = {
       entry: sampleItem.entry,
-      applyPersonalOverlays: true,
-      effectivePolicy: defaultEffectiveSettings.learnerOverlayPolicy,
-      lockedCategories: [],
+      enabledLocales: ["en"],
+      primaryLocale: "en",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
       readings: [],
       hiddenCanonicalReadings: [],
       meanings: [],
       hiddenCanonicalMeanings: [],
       meaningMnemonic: "",
       meaningMnemonicSource: "base",
+      meaningMnemonicLocale: "",
       readingMnemonic: "",
       readingMnemonicSource: "base",
-      courseMeaningMnemonic: "",
-      courseReadingMnemonic: "",
+      readingMnemonicLocale: "",
+      canonicalMeaningMnemonic: "",
+      canonicalReadingMnemonic: "",
       deckNote: "",
-      personalNote: "",
       deckOverlay: sampleOverlay,
-    };
-    const samplePrefs: CollectionPreferencesDTO = {
-      collectionId: "col_1",
-      applyPersonalOverlays: false,
-      updatedAt: "2026-12-13T00:00:00Z",
     };
     const sampleReorder: ReorderResultDTO = { total: 1 };
     const sampleSub: CollectionSubscriptionDTO = {
@@ -775,9 +758,6 @@ describe("createApiClient", () => {
       if (req.method === "PUT" && req.url.endsWith("/api/v1/collections/col_1/items/order")) {
         return fakeResponse(200, sampleReorder);
       }
-      if (req.method === "PATCH" && req.url.endsWith("/api/v1/collections/col_1/preferences")) {
-        return fakeResponse(200, samplePrefs);
-      }
       if (req.method === "POST" && req.url.endsWith("/api/v1/collections/col_1/clone")) {
         return fakeResponse(201, sampleDetail);
       }
@@ -839,13 +819,12 @@ describe("createApiClient", () => {
     );
     await client.collections.updateItemOverlay("col_1", "kanji_umi", {
       readingSelectionMode: "all_except_hidden",
-      meaningSelectionMode: "all_except_hidden",
       note: "lesson 1",
+      translations: {},
     });
     await client.collections.getEffectiveItem("col_1", "kanji_umi", { locale: "en" });
     await client.collections.removeItem("col_1", "kanji_umi");
     await client.collections.reorderItems("col_1", { entryIds: ["kanji_umi"] });
-    await client.collections.updatePreferences("col_1", { applyPersonalOverlays: false });
     await client.collections.clone("col_1");
     await client.collections.subscribe("col_1");
     await client.collections.unsubscribe("col_1");
@@ -890,7 +869,6 @@ describe("createApiClient", () => {
       },
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/items/kanji_umi" },
       { method: "PUT", url: "http://localhost/api/v1/collections/col_1/items/order" },
-      { method: "PATCH", url: "http://localhost/api/v1/collections/col_1/preferences" },
       { method: "POST", url: "http://localhost/api/v1/collections/col_1/clone" },
       { method: "PUT", url: "http://localhost/api/v1/collections/col_1/subscription" },
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/subscription" },

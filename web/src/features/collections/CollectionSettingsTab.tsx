@@ -3,7 +3,7 @@ import type {
   CollectionVisibility,
   IncludeComponentsMode,
 } from "@momiji/core/api";
-import { collectionKeys, isDefaultsInherited, isPolicyInherited } from "@momiji/core/collections";
+import { collectionKeys, isDefaultsInherited } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
@@ -46,20 +46,11 @@ export function CollectionSettingsTab({
     collection.effectiveSettings.defaultSkipEarlierItems,
   );
 
-  const [inheritPolicy, setInheritPolicy] = useState<boolean>(
-    isChildDeck && isPolicyInherited(collection),
+  const [enabledLocales, setEnabledLocales] = useState<string[]>(
+    collection.effectiveSettings.enabledLocales,
   );
-  const [allowOverlays, setAllowOverlays] = useState<boolean>(
-    collection.effectiveSettings.learnerOverlayPolicy.allowOverlays,
-  );
-  const [allowReadings, setAllowReadings] = useState<boolean>(
-    collection.effectiveSettings.learnerOverlayPolicy.allowReadings,
-  );
-  const [allowMeanings, setAllowMeanings] = useState<boolean>(
-    collection.effectiveSettings.learnerOverlayPolicy.allowMeanings,
-  );
-  const [allowMnemonics, setAllowMnemonics] = useState<boolean>(
-    collection.effectiveSettings.learnerOverlayPolicy.allowMnemonics,
+  const [primaryLocale, setPrimaryLocale] = useState<string>(
+    collection.effectiveSettings.primaryLocale,
   );
 
   useEffect(() => {
@@ -69,11 +60,8 @@ export function CollectionSettingsTab({
     setInheritDefaults(isChildDeck && isDefaultsInherited(collection));
     setDefaultIncludeComponents(collection.effectiveSettings.defaultIncludeComponents);
     setDefaultSkipEarlier(collection.effectiveSettings.defaultSkipEarlierItems);
-    setInheritPolicy(isChildDeck && isPolicyInherited(collection));
-    setAllowOverlays(collection.effectiveSettings.learnerOverlayPolicy.allowOverlays);
-    setAllowReadings(collection.effectiveSettings.learnerOverlayPolicy.allowReadings);
-    setAllowMeanings(collection.effectiveSettings.learnerOverlayPolicy.allowMeanings);
-    setAllowMnemonics(collection.effectiveSettings.learnerOverlayPolicy.allowMnemonics);
+    setEnabledLocales(collection.effectiveSettings.enabledLocales);
+    setPrimaryLocale(collection.effectiveSettings.primaryLocale);
   }, [collection, isChildDeck]);
 
   const updateMutation = useMutation({
@@ -90,26 +78,14 @@ export function CollectionSettingsTab({
           defaultIncludeComponents:
             isChildDeck && inheritDefaults ? null : defaultIncludeComponents,
           defaultSkipEarlierItems: isChildDeck && inheritDefaults ? null : defaultSkipEarlier,
-          learnerOverlayPolicy:
-            isChildDeck && inheritPolicy
-              ? {
-                  allowOverlays: null,
-                  allowReadings: null,
-                  allowMeanings: null,
-                  allowMnemonics: null,
-                }
-              : {
-                  allowOverlays,
-                  allowReadings,
-                  allowMeanings,
-                  allowMnemonics,
-                },
+          ...(!isChildDeck ? { enabledLocales, primaryLocale } : {}),
         },
       }),
     onSuccess: async (updated) => {
       queryClient.setQueryData(collectionKeys.detail(collection.id, locale), updated);
       await queryClient.invalidateQueries({ queryKey: collectionKeys.details() });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
+      await queryClient.invalidateQueries({ queryKey: collectionKeys.allEffectiveItems() });
       toast.show(t("collections:settings.saved_toast"), "success");
     },
   });
@@ -150,16 +126,10 @@ export function CollectionSettingsTab({
           onDefaultIncludeComponentsChange={setDefaultIncludeComponents}
           defaultSkipEarlier={defaultSkipEarlier}
           onDefaultSkipEarlierChange={setDefaultSkipEarlier}
-          inheritPolicy={inheritPolicy}
-          onInheritPolicyChange={setInheritPolicy}
-          allowOverlays={allowOverlays}
-          onAllowOverlaysChange={setAllowOverlays}
-          allowReadings={allowReadings}
-          onAllowReadingsChange={setAllowReadings}
-          allowMeanings={allowMeanings}
-          onAllowMeaningsChange={setAllowMeanings}
-          allowMnemonics={allowMnemonics}
-          onAllowMnemonicsChange={setAllowMnemonics}
+          enabledLocales={enabledLocales}
+          onEnabledLocalesChange={isChildDeck ? undefined : setEnabledLocales}
+          primaryLocale={primaryLocale}
+          onPrimaryLocaleChange={isChildDeck ? undefined : setPrimaryLocale}
           error={updateMutation.error}
           disabled={updateMutation.isPending}
         />

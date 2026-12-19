@@ -73,7 +73,13 @@ describe("deriveSplitMeanings", () => {
   it("prefers base-source meanings from effective item over non-base meanings", () => {
     const effective: Pick<EffectiveCollectionItemDTO, "meanings"> = {
       meanings: [
-        { meaning: "custom syn", isPrimary: true, sortOrder: 0, locale: "en", source: "user" },
+        {
+          meaning: "custom syn",
+          isPrimary: true,
+          sortOrder: 0,
+          locale: "en",
+          source: "collection",
+        },
         { meaning: "reverberate", isPrimary: true, sortOrder: 1, locale: "de", source: "base" },
       ],
     };
@@ -87,7 +93,13 @@ describe("deriveSplitMeanings", () => {
   it("falls back to non-base effective meanings when no base meanings remain visible", () => {
     const effective: Pick<EffectiveCollectionItemDTO, "meanings"> = {
       meanings: [
-        { meaning: "custom syn", isPrimary: false, sortOrder: 0, locale: "en", source: "user" },
+        {
+          meaning: "custom syn",
+          isPrimary: false,
+          sortOrder: 0,
+          locale: "en",
+          source: "collection",
+        },
       ],
     };
     const result = deriveSplitMeanings(SAMPLE_KANJI, effective);

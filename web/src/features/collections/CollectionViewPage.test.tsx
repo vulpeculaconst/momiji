@@ -30,8 +30,6 @@ describe("CollectionViewPage", () => {
   });
 
   it("renders CollectionViewPage with ancestor breadcrumb, <=3 header controls, More actions Popover, child decks, ?deck= links, and sibling footer nav", async () => {
-    const preferenceCalls: boolean[] = [];
-
     const childDetail = makeDetail({
       id: "col_ch4",
       title: "Chapter 4",
@@ -53,22 +51,12 @@ describe("CollectionViewPage", () => {
           settings: {
             defaultIncludeComponents: null,
             defaultSkipEarlierItems: null,
-            learnerOverlayPolicy: {
-              allowOverlays: null,
-              allowReadings: null,
-              allowMeanings: null,
-              allowMnemonics: null,
-            },
           },
           effectiveSettings: {
             defaultIncludeComponents: "none",
             defaultSkipEarlierItems: true,
-            learnerOverlayPolicy: {
-              allowOverlays: true,
-              allowReadings: true,
-              allowMeanings: true,
-              allowMnemonics: true,
-            },
+            enabledLocales: ["en"],
+            primaryLocale: "en",
           },
           updatedAt: "2026-12-13T09:00:00Z",
         },
@@ -100,28 +88,20 @@ describe("CollectionViewPage", () => {
             updatedAt: "2026-12-13T00:00:00Z",
           });
         }
-        if (url.includes("/api/v1/collections/col_ch4/preferences") && method === "PATCH") {
-          const rawBody =
-            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
-          const parsed = JSON.parse(rawBody) as { applyPersonalOverlays: boolean };
-          preferenceCalls.push(parsed.applyPersonalOverlays);
-          childDetail.applyPersonalOverlays = parsed.applyPersonalOverlays;
-          return jsonResponse({ applyPersonalOverlays: parsed.applyPersonalOverlays });
-        }
         if (
           url.includes("/api/v1/collections/col_ch4/items/k_sakura/effective") &&
           method === "GET"
         ) {
           return jsonResponse({
-            applyPersonalOverlays: true,
-            courseMeaningMnemonic: "",
-            courseReadingMnemonic: "",
+            enabledLocales: ["en"],
+            primaryLocale: "en",
+            activeLocale: "en",
+            resolvedMeaningLocale: "en",
+            canonicalMeaningMnemonic: "",
+            canonicalReadingMnemonic: "",
             deckNote: "Spring tree",
             deckOverlay: {
-              meaningMnemonic: "",
-              readingMnemonic: "",
               note: "Spring tree",
-              synonyms: [],
               readingSelectionMode: "all_except_hidden",
               readingRules: [],
               customReadings: [
@@ -133,29 +113,25 @@ describe("CollectionViewPage", () => {
                   sortOrder: 0,
                 },
               ],
-              meaningSelectionMode: "all_except_hidden",
-              meaningRules: [],
-            },
-            effectivePolicy: {
-              allowOverlays: true,
-              allowReadings: true,
-              allowMeanings: true,
-              allowMnemonics: true,
+              translations: {},
             },
             entry: {
-              entryId: "k_sakura",
+              id: "k_sakura",
               kind: "kanji",
               character: "桜",
-              slug: "",
+              slug: null,
               displayName: "cherry blossom",
               strokeCount: 10,
               jlptLevel: 2,
+              meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
+              readings: [],
+              positions: [],
             },
             hiddenCanonicalMeanings: [],
             hiddenCanonicalReadings: [],
-            lockedCategories: [],
             meaningMnemonic: "",
             meaningMnemonicSource: "base",
+            meaningMnemonicLocale: "",
             meanings: [
               {
                 isPrimary: true,
@@ -165,9 +141,9 @@ describe("CollectionViewPage", () => {
                 source: "base",
               },
             ],
-            personalNote: "",
             readingMnemonic: "",
             readingMnemonicSource: "base",
+            readingMnemonicLocale: "",
             readings: [],
           });
         }
@@ -253,17 +229,8 @@ describe("CollectionViewPage", () => {
       "/decks/col_ch5",
     );
 
-    // Open More actions overflow menu -> toggle Apply my personal overlays & trigger Delete error inside ConfirmDialog
+    // Open More actions overflow menu -> trigger Delete error inside ConfirmDialog
     fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));
-    const personalToggle = await screen.findByRole("checkbox", {
-      name: "Apply my personal overlays",
-    });
-    expect(personalToggle).toBeChecked();
-    fireEvent.click(personalToggle);
-    await waitFor(() => {
-      expect(preferenceCalls).toEqual([false]);
-    });
-
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "Delete deck?" });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
@@ -333,29 +300,20 @@ describe("CollectionViewPage", () => {
         requestedEffectiveIds.push(entryId);
         const isPine = entryId === "k_matsu";
         return HttpResponse.json({
-          applyPersonalOverlays: true,
-          courseMeaningMnemonic: "",
-          courseReadingMnemonic: "",
+          activeLocale: "en",
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+          resolvedMeaningLocale: "en",
           deckNote: isPine ? "Pine deck note" : "Sakura deck note",
           deckOverlay: {
-            meaningMnemonic: "",
-            readingMnemonic: "",
             note: isPine ? "Pine deck note" : "Sakura deck note",
-            synonyms: [],
             readingSelectionMode: "all_except_hidden",
             readingRules: [],
             customReadings: [],
-            meaningSelectionMode: "all_except_hidden",
-            meaningRules: [],
-          },
-          effectivePolicy: {
-            allowOverlays: true,
-            allowReadings: true,
-            allowMeanings: true,
-            allowMnemonics: true,
+            translations: {},
           },
           entry: {
-            entryId,
+            id: entryId,
             kind: "kanji",
             character: isPine ? "松" : "桜",
             slug: "",
@@ -365,8 +323,8 @@ describe("CollectionViewPage", () => {
           },
           hiddenCanonicalMeanings: [],
           hiddenCanonicalReadings: [],
-          lockedCategories: [],
           meaningMnemonic: "",
+          meaningMnemonicLocale: "en",
           meaningMnemonicSource: "base",
           meanings: [
             {
@@ -377,8 +335,8 @@ describe("CollectionViewPage", () => {
               source: "base",
             },
           ],
-          personalNote: "",
           readingMnemonic: "",
+          readingMnemonicLocale: "en",
           readingMnemonicSource: "base",
           readings: [],
         });

@@ -114,7 +114,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodGet,
 		Path:          "/{collectionId}",
 		Summary:       "Get collection detail",
-		Description:   "Returns full tree context, children, settings, effectiveSettings, preferences, and counts for a collection.",
+		Description:   "Returns full tree context, children, settings, effectiveSettings, permissions, and counts for a collection.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -200,18 +200,6 @@ func (h *Handler) Register(api huma.API) {
 		Security:      sec,
 		Errors:        writeErrors,
 	}, h.reorderChildCollections)
-
-	huma.Register(grp, huma.Operation{
-		OperationID:   "patchCollectionPreferences",
-		Method:        http.MethodPatch,
-		Path:          "/{collectionId}/preferences",
-		Summary:       "Update collection preferences",
-		Description:   "Updates the caller's personal overlay preference for a viewable collection.",
-		Tags:          []string{"collections"},
-		DefaultStatus: http.StatusOK,
-		Security:      sec,
-		Errors:        writeErrors,
-	}, h.patchCollectionPreferences)
 
 	huma.Register(grp, huma.Operation{
 		OperationID:   "listCollectionItems",
@@ -314,7 +302,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodGet,
 		Path:          "/{collectionId}/items/{entryId}/effective",
 		Summary:       "Get effective resolved collection item",
-		Description:   "Returns the 3-layer resolved Base -> Deck -> User view alongside raw overlays and deck policy metadata.",
+		Description:   "Returns the Base -> Deck resolved view alongside deck language and raw deck overlay metadata.",
 		Tags:          []string{"collections"},
 		DefaultStatus: http.StatusOK,
 		Security:      sec,
@@ -556,24 +544,6 @@ func (h *Handler) reorderChildCollections(ctx context.Context, input *ReorderChi
 	}
 	return &ReorderOutput{
 		Body: ReorderResultDTO{Total: total},
-	}, nil
-}
-
-func (h *Handler) patchCollectionPreferences(ctx context.Context, input *PatchCollectionPreferencesInput) (*CollectionPreferencesOutput, error) {
-	actor := authz.PrincipalFromContext(ctx)
-	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionPreferences", actor); err != nil {
-		return nil, err
-	}
-	pref, err := h.service.PatchPreferences(ctx, actor, input.CollectionID, input.Body.ApplyPersonalOverlays)
-	if err != nil {
-		return nil, h.mapError(ctx, "patchCollectionPreferences", err)
-	}
-	return &CollectionPreferencesOutput{
-		Body: CollectionPreferencesDTO{
-			CollectionID:          pref.CollectionID,
-			ApplyPersonalOverlays: pref.ApplyPersonalOverlays,
-			UpdatedAt:             pref.UpdatedAt.UTC(),
-		},
 	}, nil
 }
 

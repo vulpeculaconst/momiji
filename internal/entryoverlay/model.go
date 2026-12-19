@@ -1,6 +1,5 @@
 // Package entryoverlay defines pure-Go domain models, validation, and
-// deterministic Base -> Collection -> User overlay resolution for kanji and
-// radical entries.
+// deterministic Base -> Deck overlay resolution for kanji and radical entries.
 package entryoverlay
 
 import (
@@ -87,16 +86,6 @@ type OverlaySource string
 const (
 	SourceBase       OverlaySource = "base"
 	SourceCollection OverlaySource = "collection"
-	SourceUser       OverlaySource = "user"
-)
-
-// OverlayCategory identifies a lockable learner overlay category.
-type OverlayCategory string
-
-const (
-	CategoryReadings  OverlayCategory = "readings"
-	CategoryMeanings  OverlayCategory = "meanings"
-	CategoryMnemonics OverlayCategory = "mnemonics"
 )
 
 // ReadingKey identifies a canonical reading by its natural identity.
@@ -155,24 +144,6 @@ func (o ContentOverlay) IsEmpty() bool {
 		o.Note == ""
 }
 
-// LearnerOverlayPolicy defines which overlay categories a collection allows learners to customize.
-type LearnerOverlayPolicy struct {
-	AllowOverlays  bool
-	AllowReadings  bool
-	AllowMeanings  bool
-	AllowMnemonics bool
-}
-
-// DefaultLearnerOverlayPolicy returns an unrestricted policy allowing all overlay categories.
-func DefaultLearnerOverlayPolicy() LearnerOverlayPolicy {
-	return LearnerOverlayPolicy{
-		AllowOverlays:  true,
-		AllowReadings:  true,
-		AllowMeanings:  true,
-		AllowMnemonics: true,
-	}
-}
-
 // CanonicalReading represents a base lexicon reading on a kanji entry.
 type CanonicalReading struct {
 	ReadingType ReadingType
@@ -193,11 +164,13 @@ type CanonicalMeaning struct {
 
 // CanonicalEntry carries the canonical lexicon baseline for validation and overlay merging.
 type CanonicalEntry struct {
-	Kind            EntryKind
-	Readings        []CanonicalReading
-	Meanings        []CanonicalMeaning
-	MeaningMnemonic string
-	ReadingMnemonic string
+	Kind             EntryKind
+	Readings         []CanonicalReading
+	Meanings         []CanonicalMeaning
+	MeaningMnemonic  string
+	ReadingMnemonic  string
+	MeaningMnemonics map[string]string
+	ReadingMnemonics map[string]string
 }
 
 // EffectiveReading represents a resolved reading with attribution of its originating layer.
@@ -218,23 +191,6 @@ type EffectiveMeaning struct {
 	IsPrimary bool
 	SortOrder int
 	Source    OverlaySource
-}
-
-// EffectiveOverlayResult holds the resolved Base -> Deck -> User entry presentation.
-type EffectiveOverlayResult struct {
-	Readings                []EffectiveReading
-	HiddenCanonicalReadings []CanonicalReading
-	Meanings                []EffectiveMeaning
-	HiddenCanonicalMeanings []CanonicalMeaning
-	MeaningMnemonic         string
-	MeaningMnemonicSource   OverlaySource
-	ReadingMnemonic         string
-	ReadingMnemonicSource   OverlaySource
-	CourseMeaningMnemonic   string
-	CourseReadingMnemonic   string
-	DeckNote                string
-	PersonalNote            string
-	LockedCategories        []OverlayCategory
 }
 
 // ValidationIssue describes a single field-level validation failure with machine-readable code.

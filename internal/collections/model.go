@@ -109,26 +109,21 @@ type OwnerSummary struct {
 	DisplayName string
 }
 
-// LearnerOverlayPolicyOverride captures nullable per-node overrides for learner overlay policy.
-type LearnerOverlayPolicyOverride struct {
-	AllowOverlays  *bool
-	AllowReadings  *bool
-	AllowMeanings  *bool
-	AllowMnemonics *bool
-}
-
-// CollectionSettings captures explicit per-node settings (nil means inherit on child nodes).
+// CollectionSettings captures explicit per-node settings (nil means inherit on child nodes;
+// enabled/primary locales are root-only and inherited by the entire tree).
 type CollectionSettings struct {
 	DefaultIncludeComponents *IncludeComponentsMode
 	DefaultSkipEarlierItems  *bool
-	LearnerOverlayPolicy     LearnerOverlayPolicyOverride
+	EnabledLocales           []string
+	PrimaryLocale            *string
 }
 
 // EffectiveCollectionSettings holds resolved settings walked from root down to the target node.
 type EffectiveCollectionSettings struct {
 	DefaultIncludeComponents IncludeComponentsMode
 	DefaultSkipEarlierItems  bool
-	LearnerOverlayPolicy     entryoverlay.LearnerOverlayPolicy
+	EnabledLocales           []string
+	PrimaryLocale            string
 }
 
 // CollectionAncestorRef identifies an ancestor along the path from root to a node.
@@ -206,7 +201,6 @@ type CollectionDetail struct {
 	NextSibling            *CollectionNavRef
 	Settings               CollectionSettings
 	EffectiveSettings      EffectiveCollectionSettings
-	ApplyPersonalOverlays  bool
 	Permissions            authz.CollectionPermissions
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
@@ -234,10 +228,8 @@ type ListResult struct {
 type CreateSettingsInput struct {
 	DefaultIncludeComponents *IncludeComponentsMode
 	DefaultSkipEarlierItems  *bool
-	AllowLearnerOverlays     *bool
-	AllowLearnerReadings     *bool
-	AllowLearnerMeanings     *bool
-	AllowLearnerMnemonics    *bool
+	EnabledLocales           []string
+	PrimaryLocale            *string
 }
 
 // CreateInput holds parameters to create a root or child collection.
@@ -272,21 +264,13 @@ type PatchSettingsInput struct {
 	DefaultSkipEarlierItemsNull bool
 	DefaultSkipEarlierItems     bool
 
-	HasAllowOverlays  bool
-	AllowOverlaysNull bool
-	AllowOverlays     bool
+	HasEnabledLocales  bool
+	EnabledLocalesNull bool
+	EnabledLocales     []string
 
-	HasAllowReadings  bool
-	AllowReadingsNull bool
-	AllowReadings     bool
-
-	HasAllowMeanings  bool
-	AllowMeaningsNull bool
-	AllowMeanings     bool
-
-	HasAllowMnemonics  bool
-	AllowMnemonicsNull bool
-	AllowMnemonics     bool
+	HasPrimaryLocale  bool
+	PrimaryLocaleNull bool
+	PrimaryLocale     string
 }
 
 // PatchInput holds partial updates for a collection node.
@@ -447,22 +431,13 @@ type PatchItemInput struct {
 	Position     int
 }
 
-// EffectiveCollectionItem carries the 3-layer resolved view for a collection item.
+// EffectiveCollectionItem carries the Base -> Deck resolved view for a collection item.
 type EffectiveCollectionItem struct {
-	Entry                 LexiconEntrySummary
-	Resolved              entryoverlay.EffectiveOverlayResult
-	DeckOverlay           entryoverlay.ContentOverlay
-	UserOverlay           *entryoverlay.ContentOverlay
-	ApplyPersonalOverlays bool
-	EffectivePolicy       entryoverlay.LearnerOverlayPolicy
-	LockedByDeckTitle     string
-}
-
-// CollectionPreference represents a user's personal preference on a collection.
-type CollectionPreference struct {
-	CollectionID          string
-	ApplyPersonalOverlays bool
-	UpdatedAt             time.Time
+	Entry          LexiconEntrySummary
+	EnabledLocales []string
+	PrimaryLocale  string
+	Resolved       entryoverlay.EffectiveDeckResult
+	DeckOverlay    entryoverlay.DeckOverlay
 }
 
 // CloneInput holds options for cloning a collection subtree into a new private root collection.

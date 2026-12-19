@@ -1,5 +1,6 @@
 import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
-import { INCLUDE_COMPONENTS_MODES } from "@momiji/core/collections";
+import { formatDeckLocalesBadge, INCLUDE_COMPONENTS_MODES } from "@momiji/core/collections";
+import { formatLocaleDisplayName, SUPPORTED_LOCALES } from "@momiji/core/i18n";
 import { useApiFieldError } from "@momiji/react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,22 +93,16 @@ export interface CollectionPolicyFieldsProps {
   onDefaultIncludeComponentsChange: (value: IncludeComponentsMode) => void;
   defaultSkipEarlier: boolean;
   onDefaultSkipEarlierChange: (next: boolean) => void;
-  inheritPolicy?: boolean;
-  onInheritPolicyChange?: (next: boolean) => void;
-  allowOverlays: boolean;
-  onAllowOverlaysChange: (next: boolean) => void;
-  allowReadings: boolean;
-  onAllowReadingsChange: (next: boolean) => void;
-  allowMeanings: boolean;
-  onAllowMeaningsChange: (next: boolean) => void;
-  allowMnemonics: boolean;
-  onAllowMnemonicsChange: (next: boolean) => void;
+  enabledLocales: readonly string[];
+  onEnabledLocalesChange?: (next: string[]) => void;
+  primaryLocale: string;
+  onPrimaryLocaleChange?: (next: string) => void;
   error?: unknown;
   disabled?: boolean;
   variant?: "modal" | "settings";
 }
 
-/** Shared visibility, add-item defaults, and learner overlay policy fields for create modal and settings tab. */
+/** Shared visibility, add-item defaults, and study language fields for create modal and settings tab. */
 export function CollectionPolicyFields({
   showVisibility,
   visibility = "private",
@@ -120,21 +115,16 @@ export function CollectionPolicyFields({
   onDefaultIncludeComponentsChange,
   defaultSkipEarlier,
   onDefaultSkipEarlierChange,
-  inheritPolicy = false,
-  onInheritPolicyChange,
-  allowOverlays,
-  onAllowOverlaysChange,
-  allowReadings,
-  onAllowReadingsChange,
-  allowMeanings,
-  onAllowMeaningsChange,
-  allowMnemonics,
-  onAllowMnemonicsChange,
+  enabledLocales,
+  onEnabledLocalesChange,
+  primaryLocale,
+  onPrimaryLocaleChange,
   error,
   disabled = false,
   variant = "settings",
 }: CollectionPolicyFieldsProps) {
-  const { t } = useTranslation(["collections", "common"]);
+  const { t, i18n } = useTranslation(["collections", "common"]);
+  const uiLocale = i18n.resolvedLanguage || "en";
   const fieldError = useApiFieldError("collections");
 
   const visibilityOptions = useMemo<readonly SegmentedControlOption<CollectionVisibility>[]>(() => {
@@ -156,9 +146,47 @@ export function CollectionPolicyFields({
     [t],
   );
 
+  const formatLanguageName = (loc: string) => formatLocaleDisplayName(loc, uiLocale);
+
+  const primaryLocaleOptions = useMemo<readonly SegmentedControlOption<string>[]>(
+    () =>
+      enabledLocales.map((loc) => ({
+        value: loc,
+        label: formatLocaleDisplayName(loc, uiLocale),
+      })),
+    [enabledLocales, uiLocale],
+  );
+
+  const handleToggleLocale = (loc: string, checked: boolean) => {
+    if (!onEnabledLocalesChange) {
+      return;
+    }
+    if (checked) {
+      const nextSet = new Set(enabledLocales);
+      nextSet.add(loc);
+      const ordered: string[] = SUPPORTED_LOCALES.map((entry) => entry.code).filter((code) =>
+        nextSet.has(code),
+      );
+      for (const extra of nextSet) {
+        if (!ordered.includes(extra)) {
+          ordered.push(extra);
+        }
+      }
+      onEnabledLocalesChange(ordered);
+      return;
+    }
+    if (enabledLocales.length <= 1) {
+      return;
+    }
+    const next = enabledLocales.filter((item) => item !== loc);
+    onEnabledLocalesChange(next);
+    if (primaryLocale === loc && next[0] && onPrimaryLocaleChange) {
+      onPrimaryLocaleChange(next[0]);
+    }
+  };
+
   const isModal = variant === "modal";
   const defaultsDisabled = disabled || (isChildDeck && inheritDefaults);
-  const policyDisabled = disabled || (isChildDeck && inheritPolicy);
   const dividerVariant = isModal ? "inset" : "section";
 
   return (
@@ -222,68 +250,55 @@ export function CollectionPolicyFields({
       <div className="collection-settings-group">
         {isModal ? (
           <h3 className="collection-settings-group-title">
-            {t("collections:settings.learner_policy_heading")}
+            {t("collections:settings.languages_heading")}
           </h3>
         ) : (
           <h2 className="collection-settings-group-title">
-            {t("collections:settings.learner_policy_heading")}
+            {t("collections:settings.languages_heading")}
           </h2>
         )}
 
-        {isChildDeck && onInheritPolicyChange && (
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={inheritPolicy}
-              disabled={disabled}
-              onChange={(event) => onInheritPolicyChange(event.target.checked)}
-            />
-            <span>{t("collections:settings.inherit_from_parent")}</span>
-          </label>
-        )}
-
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={allowOverlays}
-            disabled={policyDisabled}
-            onChange={(event) => onAllowOverlaysChange(event.target.checked)}
-          />
-          <span>{t("collections:settings.allow_overlays_label")}</span>
-        </label>
-        {!isModal && <p className="field-hint">{t("collections:settings.allow_overlays_help")}</p>}
-
-        <div className="collection-policy-checks">
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={allowReadings}
-              disabled={policyDisabled || !allowOverlays}
-              onChange={(event) => onAllowReadingsChange(event.target.checked)}
-            />
-            <span>{t("collections:settings.allow_readings_label")}</span>
-          </label>
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={allowMeanings}
-              disabled={policyDisabled || !allowOverlays}
-              onChange={(event) => onAllowMeaningsChange(event.target.checked)}
-            />
-            <span>{t("collections:settings.allow_meanings_label")}</span>
-          </label>
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={allowMnemonics}
-              disabled={policyDisabled || !allowOverlays}
-              onChange={(event) => onAllowMnemonicsChange(event.target.checked)}
-            />
-            <span>{t("collections:settings.allow_mnemonics_label")}</span>
-          </label>
-        </div>
-        {!isModal && !allowOverlays && (
-          <p className="field-hint">{t("collections:settings.policy_master_off_hint")}</p>
+        {isChildDeck ? (
+          <p className="field-hint">
+            {formatDeckLocalesBadge(enabledLocales)} ·{" "}
+            {t("collections:settings.languages_inherited_hint")}
+          </p>
+        ) : (
+          <>
+            {!isModal && <p className="field-hint">{t("collections:settings.languages_help")}</p>}
+            <div className="collection-policy-checks">
+              {SUPPORTED_LOCALES.map((loc) => {
+                const checked = enabledLocales.includes(loc.code);
+                const isLastEnabled = checked && enabledLocales.length <= 1;
+                return (
+                  <label key={loc.code} className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled || isLastEnabled}
+                      onChange={(event) => handleToggleLocale(loc.code, event.target.checked)}
+                    />
+                    <span>{formatLanguageName(loc.code)}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {enabledLocales.length > 1 && onPrimaryLocaleChange && (
+              <>
+                <SegmentedFieldGroup
+                  label={t("collections:settings.primary_language_label")}
+                  value={primaryLocale}
+                  options={primaryLocaleOptions}
+                  error={fieldError(error, "settings.primaryLocale")}
+                  disabled={disabled}
+                  onChange={onPrimaryLocaleChange}
+                />
+                {!isModal && (
+                  <p className="field-hint">{t("collections:settings.primary_language_help")}</p>
+                )}
+              </>
+            )}
+          </>
         )}
       </div>
     </>

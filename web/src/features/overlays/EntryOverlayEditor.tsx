@@ -40,6 +40,8 @@ export interface EntryOverlayEditorProps {
   value: EntryOverlayValue;
   resetKey?: string;
   deckReference?: EntryOverlayDeckReference;
+  suggestedSynonyms?: readonly string[];
+  onChange?: (nextValue: EntryOverlayValue) => void;
   onSave: (nextValue: EntryOverlayValue) => void | Promise<void>;
   onCancel?: () => void;
   hideFooter?: boolean;
@@ -66,6 +68,8 @@ export function EntryOverlayEditor({
   value,
   resetKey,
   deckReference,
+  suggestedSynonyms,
+  onChange,
   onSave,
   onCancel,
   hideFooter = false,
@@ -76,6 +80,7 @@ export function EntryOverlayEditor({
   const { t } = useTranslation(["overlays", "common"]);
 
   const [draft, setDraft] = useState<EntryOverlayValue>(() => cloneOverlayValue(value));
+  const draftRef = useRef<EntryOverlayValue>(draft);
   const [composerResetCount, setComposerResetCount] = useState(0);
   const [disclosureResetCount, setDisclosureResetCount] = useState(0);
   const isDirtyRef = useRef(false);
@@ -89,7 +94,10 @@ export function EntryOverlayEditor({
       return;
     }
     isDirtyRef.current = true;
-    setDraft(updater);
+    const next = updater(draftRef.current);
+    draftRef.current = next;
+    setDraft(next);
+    onChange?.(next);
   };
 
   useEffect(() => {
@@ -101,7 +109,9 @@ export function EntryOverlayEditor({
     if (!resetKeyChanged && isDirtyRef.current) {
       return;
     }
-    setDraft(cloneOverlayValue(value));
+    const next = cloneOverlayValue(value);
+    draftRef.current = next;
+    setDraft(next);
     setComposerResetCount((count) => count + 1);
     setDisclosureResetCount((count) => count + 1);
   }, [resetKey, value]);
@@ -124,7 +134,10 @@ export function EntryOverlayEditor({
     setComposerResetCount((count) => count + 1);
     setDisclosureResetCount((count) => count + 1);
     isDirtyRef.current = true;
-    setDraft((prev) => resetPersonalOverlayValue(prev, lockedSet));
+    const next = resetPersonalOverlayValue(draftRef.current, lockedSet);
+    draftRef.current = next;
+    setDraft(next);
+    onChange?.(next);
   };
 
   const handleResetToDefaults = () => {
@@ -134,12 +147,15 @@ export function EntryOverlayEditor({
     setComposerResetCount((count) => count + 1);
     setDisclosureResetCount((count) => count + 1);
     isDirtyRef.current = true;
-    setDraft(createEmptyOverlayValue());
+    const empty = createEmptyOverlayValue();
+    draftRef.current = empty;
+    setDraft(empty);
+    onChange?.(empty);
   };
 
   const submitDraft = () => {
     if (!isSaving) {
-      void onSave(draft);
+      void onSave(draftRef.current);
     }
   };
 
@@ -187,6 +203,7 @@ export function EntryOverlayEditor({
         selectionMode={draft.meaningSelectionMode}
         meaningRules={draft.meaningRules}
         synonyms={draft.synonyms}
+        suggestedSynonyms={suggestedSynonyms}
         isLocked={meaningsLocked}
         lockedByDeckTitle={deckReference?.lockedByDeckTitle}
         effectiveMeanings={deckReference?.effectiveMeanings}

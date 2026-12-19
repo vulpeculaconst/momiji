@@ -115,22 +115,14 @@ export function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): Coll
     settings: {
       defaultIncludeComponents: "none",
       defaultSkipEarlierItems: true,
-      learnerOverlayPolicy: {
-        allowOverlays: true,
-        allowReadings: true,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     },
     effectiveSettings: {
       defaultIncludeComponents: "none",
       defaultSkipEarlierItems: true,
-      learnerOverlayPolicy: {
-        allowOverlays: true,
-        allowReadings: true,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     },
     permissions: {
       canEdit: true,
@@ -156,7 +148,6 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
     owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
     myRole: "",
     isSubscribed: false,
-    applyPersonalOverlays: true,
     parentId: null,
     depth: 0,
     position: null,
@@ -179,22 +170,12 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
         settings: {
           defaultIncludeComponents: null,
           defaultSkipEarlierItems: null,
-          learnerOverlayPolicy: {
-            allowOverlays: null,
-            allowReadings: null,
-            allowMeanings: null,
-            allowMnemonics: null,
-          },
         },
         effectiveSettings: {
           defaultIncludeComponents: "none",
           defaultSkipEarlierItems: true,
-          learnerOverlayPolicy: {
-            allowOverlays: true,
-            allowReadings: true,
-            allowMeanings: true,
-            allowMnemonics: true,
-          },
+          enabledLocales: ["en"],
+          primaryLocale: "en",
         },
         updatedAt: "2026-12-13T09:00:00Z",
       },
@@ -209,22 +190,12 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
         settings: {
           defaultIncludeComponents: null,
           defaultSkipEarlierItems: null,
-          learnerOverlayPolicy: {
-            allowOverlays: null,
-            allowReadings: null,
-            allowMeanings: null,
-            allowMnemonics: null,
-          },
         },
         effectiveSettings: {
           defaultIncludeComponents: "none",
           defaultSkipEarlierItems: true,
-          learnerOverlayPolicy: {
-            allowOverlays: true,
-            allowReadings: true,
-            allowMeanings: true,
-            allowMnemonics: true,
-          },
+          enabledLocales: ["en"],
+          primaryLocale: "en",
         },
         updatedAt: "2026-12-13T09:00:00Z",
       },
@@ -232,22 +203,14 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
     settings: {
       defaultIncludeComponents: "none",
       defaultSkipEarlierItems: true,
-      learnerOverlayPolicy: {
-        allowOverlays: true,
-        allowReadings: true,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     },
     effectiveSettings: {
       defaultIncludeComponents: "none",
       defaultSkipEarlierItems: true,
-      learnerOverlayPolicy: {
-        allowOverlays: true,
-        allowReadings: true,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
+      enabledLocales: ["en"],
+      primaryLocale: "en",
     },
     permissions: {
       canEdit: true,

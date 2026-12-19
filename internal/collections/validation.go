@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
@@ -356,11 +357,11 @@ func decodeItemsCursor(raw string) (string, int64, error) {
 }
 
 func normalizeLocale(locale string) (string, error) {
-	loc := strings.TrimSpace(locale)
+	loc := strings.ToLower(strings.TrimSpace(locale))
 	if loc == "" {
 		return DefaultLocale, nil
 	}
-	if loc != "en" && loc != "de" {
+	if !entryoverlay.SupportedLocale(loc) {
 		return "", &ValidationError{
 			Issues: []ValidationIssue{{Field: "locale", Code: "collection.locale.invalid"}},
 		}

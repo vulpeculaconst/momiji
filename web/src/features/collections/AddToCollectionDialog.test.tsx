@@ -80,22 +80,12 @@ describe("AddToCollectionDialog", () => {
                   settings: {
                     defaultIncludeComponents: "recursive",
                     defaultSkipEarlierItems: true,
-                    learnerOverlayPolicy: {
-                      allowOverlays: null,
-                      allowReadings: null,
-                      allowMeanings: null,
-                      allowMnemonics: null,
-                    },
                   },
                   effectiveSettings: {
                     defaultIncludeComponents: "recursive",
                     defaultSkipEarlierItems: true,
-                    learnerOverlayPolicy: {
-                      allowOverlays: true,
-                      allowReadings: true,
-                      allowMeanings: true,
-                      allowMnemonics: true,
-                    },
+                    enabledLocales: ["en"],
+                    primaryLocale: "en",
                   },
                   updatedAt: "2026-12-13T09:00:00Z",
                 },

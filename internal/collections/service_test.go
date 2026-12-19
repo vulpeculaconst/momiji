@@ -63,7 +63,7 @@ func setupFixture(t *testing.T) *testFixture {
 	return &testFixture{
 		database:   database,
 		overlaySvc: overlaySvc,
-		svc:        collections.NewService(database, overlaySvc, logger),
+		svc:        collections.NewService(database, logger),
 		owner:      owner,
 		editor:     editor,
 		viewer:     viewer,
@@ -907,10 +907,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 			Visibility:               sql.NullString{String: "private", Valid: true},
 			DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
 			DefaultSkipEarlierItems:  sql.NullInt64{Int64: 0, Valid: true},
-			AllowLearnerOverlays:     sql.NullInt64{Int64: 1, Valid: true},
-			AllowLearnerReadings:     sql.NullInt64{Int64: 1, Valid: true},
-			AllowLearnerMeanings:     sql.NullInt64{Int64: 1, Valid: true},
-			AllowLearnerMnemonics:    sql.NullInt64{Int64: 1, Valid: true},
+			PrimaryLocale:            sql.NullString{String: "en", Valid: true},
 			CreatedAt:                1000,
 			UpdatedAt:                1000,
 		}); err != nil {
@@ -1019,7 +1016,6 @@ func TestItemReorderCompactionAndCaps(t *testing.T) {
 				SortOrder:            int64(i),
 				Note:                 "",
 				ReadingSelectionMode: "all_except_hidden",
-				MeaningSelectionMode: "all_except_hidden",
 				CreatedAt:            1000,
 				UpdatedAt:            1000,
 			}); err != nil {
@@ -1167,14 +1163,15 @@ func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
 	direct := collections.IncludeComponentsDirect
 	recursive := collections.IncludeComponentsRecursive
 	boolTrue := true
-	boolFalse := false
+	primaryDe := "de"
 
 	root, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
 		Title: "Root(0)",
 		Settings: &collections.CreateSettingsInput{
 			DefaultIncludeComponents: &direct,
 			DefaultSkipEarlierItems:  &boolTrue,
-			AllowLearnerMnemonics:    &boolFalse,
+			EnabledLocales:           []string{"en", "de"},
+			PrimaryLocale:            &primaryDe,
 		},
 	})
 	if err != nil {
@@ -1209,15 +1206,16 @@ func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
 		t.Fatalf("CreateChild depth 6 = %v, want ErrMaxDepthExceeded", err)
 	}
 
-	// Verify effectiveSettings inheritance at L2 and L5, and clearing override on L2 back to nil.
+	// Verify effectiveSettings inheritance at L1 and L5, and clearing override on L2 back to nil.
 	if nodes[1].EffectiveSettings.DefaultIncludeComponents != collections.IncludeComponentsDirect ||
 		!nodes[1].EffectiveSettings.DefaultSkipEarlierItems ||
-		nodes[1].EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+		nodes[1].EffectiveSettings.PrimaryLocale != "de" ||
+		len(nodes[1].EffectiveSettings.EnabledLocales) != 2 {
 		t.Fatalf("unexpected L1 effectiveSettings: %+v", nodes[1].EffectiveSettings)
 	}
 	if nodes[5].EffectiveSettings.DefaultIncludeComponents != collections.IncludeComponentsRecursive ||
 		!nodes[5].EffectiveSettings.DefaultSkipEarlierItems ||
-		nodes[5].EffectiveSettings.LearnerOverlayPolicy.AllowMnemonics {
+		nodes[5].EffectiveSettings.PrimaryLocale != "de" {
 		t.Fatalf("unexpected L5 effectiveSettings: %+v", nodes[5].EffectiveSettings)
 	}
 	// Clear L2 override back to nil -> L2 now inherits "direct" from root again.
@@ -1393,14 +1391,13 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	direct := collections.IncludeComponentsDirect
 	noneMode := collections.IncludeComponentsNone
 	boolTrue := true
-	boolFalse := false
 
 	root, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
 		Title: "Master Deck",
 		Settings: &collections.CreateSettingsInput{
 			DefaultIncludeComponents: &direct,
 			DefaultSkipEarlierItems:  &boolTrue,
-			AllowLearnerMnemonics:    &boolFalse,
+			EnabledLocales:           []string{"en", "de"},
 		},
 	})
 	if err != nil {
@@ -1441,14 +1438,21 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	}
 
 	// Put deck overlay on kanji1 in Ch 2: hide kun reading, add custom reading, synonym, mnemonic, note.
-	deckOverlay, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch2.ID, kanji1Pub, entryoverlay.ContentOverlay{
+	deckOverlay, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch2.ID, kanji1Pub, entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
 		ReadingRules:         []entryoverlay.ReadingKey{{ReadingType: "kun", Reading: "やす", Okurigana: "む"}},
 		CustomReadings:       []entryoverlay.CustomReading{{ReadingType: "on", Reading: "きゅう", Okurigana: "", IsPrimary: false, SortOrder: 0}},
-		Synonyms:             []string{"relax"},
-		MeaningMnemonic:      "Lean against a tree",
-		ReadingMnemonic:      "Q-time rest",
 		Note:                 "Deck kanji note",
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {
+				Synonyms:        []string{"relax"},
+				MeaningMnemonic: "Lean against a tree",
+				ReadingMnemonic: "Q-time rest",
+			},
+			"de": {
+				Synonyms: []string{"ausruhen"},
+			},
+		},
 	})
 	if err != nil {
 		t.Fatalf("PutItemOverlay kanji1: %v", err)
@@ -1458,8 +1462,10 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	}
 
 	// Radical overlay rejects readingRules / customReadings / readingMnemonic.
-	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch1.ID, rad2Pub, entryoverlay.ContentOverlay{
-		ReadingMnemonic: "Not allowed on radical",
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch1.ID, rad2Pub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {ReadingMnemonic: "Not allowed on radical"},
+		},
 	}); err == nil {
 		t.Fatal("expected ValidationError for readingMnemonic on radical")
 	}
@@ -1493,13 +1499,12 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		t.Fatalf("unexpected untouched kanji2 overlaySummary (nanori should not inflate total): %+v", k2Item.OverlaySummary)
 	}
 
-	// Seed personal overlay for owner on kanji1, then check GetItemEffective:
-	// - allowMnemonics=false on root locks mnemonics (lockedCategories=["mnemonics"], lockedByDeckTitle="Master Deck")
-	// - synonyms/readings/notes from personal overlay still apply while ApplyPersonalOverlays=true!
+	// Seed personal overlay for owner on kanji1, then verify GetItemEffective is strictly Deck-only
+	// (personal synonyms, mnemonics, and notes never bleed into deck resolution).
 	if _, err := f.overlaySvc.Put(ctx, f.owner.principal, kanji1Pub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
 			Synonyms:        []string{"nap"},
-			MeaningMnemonic: "Personal override blocked",
+			MeaningMnemonic: "Personal override ignored in deck",
 			Note:            "Personal study note",
 		},
 	}); err != nil {
@@ -1509,44 +1514,111 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	if err != nil {
 		t.Fatalf("GetItemEffective: %v", err)
 	}
-	if !eff1.ApplyPersonalOverlays ||
+	if eff1.Resolved.ActiveLocale != "en" ||
 		eff1.Resolved.MeaningMnemonic != "Lean against a tree" ||
-		eff1.Resolved.PersonalNote != "Personal study note" ||
-		len(eff1.Resolved.LockedCategories) != 1 ||
-		eff1.Resolved.LockedCategories[0] != "mnemonics" ||
-		eff1.LockedByDeckTitle != "Master Deck" {
-		t.Fatalf("unexpected GetItemEffective (apply=true): %+v", eff1)
+		eff1.Resolved.MeaningMnemonicSource != entryoverlay.SourceCollection ||
+		eff1.Resolved.MeaningMnemonicLocale != "en" {
+		t.Fatalf("unexpected GetItemEffective (en): %+v", eff1)
 	}
-	// Verify personal synonym "nap" was layered in alongside deck synonym "relax".
-	hasNap := false
 	for _, m := range eff1.Resolved.Meanings {
-		if m.Meaning == "nap" && m.Source == entryoverlay.SourceUser {
-			hasNap = true
-		}
-	}
-	if !hasNap {
-		t.Fatalf("expected personal synonym 'nap' in effective meanings: %+v", eff1.Resolved.Meanings)
-	}
-
-	// Toggle applyPersonalOverlays = false via PatchPreferences -> personal synonym & note no longer resolved.
-	pref, err := f.svc.PatchPreferences(ctx, f.owner.principal, ch2.ID, false)
-	if err != nil || pref.ApplyPersonalOverlays {
-		t.Fatalf("PatchPreferences = (%+v, %v)", pref, err)
-	}
-	eff2, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch2.ID, kanji1Pub, "en")
-	if err != nil {
-		t.Fatalf("GetItemEffective after opt-out: %v", err)
-	}
-	if eff2.ApplyPersonalOverlays || eff2.Resolved.PersonalNote != "" {
-		t.Fatalf("expected applyPersonalOverlays=false and empty personalNote, got %+v", eff2)
-	}
-	for _, m := range eff2.Resolved.Meanings {
 		if m.Meaning == "nap" {
-			t.Fatalf("personal synonym should not appear when applyPersonalOverlays=false: %+v", eff2.Resolved.Meanings)
+			t.Fatalf("personal synonym 'nap' must not appear in deck effective meanings: %+v", eff1.Resolved.Meanings)
 		}
 	}
 
-	// MoveItem moves kanji1 + its overlay (rules, customReadings, synonyms, mnemonics, note) from Ch 2 to Ch 1 atomically!
+	// Viewing the same bilingual deck in "de" resolves DE synonym and falls back Deck[de] -> Deck[en] for mnemonic.
+	effDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch2.ID, kanji1Pub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective (de): %v", err)
+	}
+	if effDe.Resolved.ActiveLocale != "de" ||
+		effDe.Resolved.ResolvedMeaningLocale != "de" ||
+		effDe.Resolved.MeaningMnemonic != "Lean against a tree" ||
+		effDe.Resolved.MeaningMnemonicLocale != "en" {
+		t.Fatalf("unexpected GetItemEffective (de): %+v", effDe)
+	}
+
+	// Disable "de" on root -> dormant DE translation is hidden from DeckOverlay, ListItems ?q= search,
+	// PutItemOverlay rejects writes to disabled "de", cross-user Clone omits dormant "de", and re-enabling restores it!
+	if _, err := f.svc.Patch(ctx, f.owner.principal, root.ID, collections.PatchInput{
+		Settings: &collections.PatchSettingsInput{
+			HasEnabledLocales: true,
+			EnabledLocales:    []string{"en"},
+		},
+	}); err != nil {
+		t.Fatalf("Patch disable de: %v", err)
+	}
+	effDisabledDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch2.ID, kanji1Pub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective after disabling de: %v", err)
+	}
+	if effDisabledDe.Resolved.ActiveLocale != "en" {
+		t.Fatalf("expected pinned activeLocale=en after disabling de, got %q", effDisabledDe.Resolved.ActiveLocale)
+	}
+	if _, exists := effDisabledDe.DeckOverlay.Translations["de"]; exists {
+		t.Fatalf("expected dormant de translation excluded from active DeckOverlay: %+v", effDisabledDe.DeckOverlay)
+	}
+	// ListItems ?q= must NOT match dormant disabled-locale synonym "ausruhen".
+	dormantSearch, err := f.svc.ListItems(ctx, f.owner.principal, ch2.ID, collections.ListItemsFilter{
+		Locale: "en",
+		Query:  "ausruhen",
+	})
+	if err != nil {
+		t.Fatalf("ListItems dormant search: %v", err)
+	}
+	if dormantSearch.Total != 0 || len(dormantSearch.Items) != 0 {
+		t.Fatalf("expected dormant disabled-locale synonym hidden from ?q= search, got %+v", dormantSearch)
+	}
+	// PutItemOverlay on child deck rejects disabled locale "de" with overlay.locale.not_enabled.
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch2.ID, kanji1Pub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"de": {Synonyms: []string{"verboten"}},
+		},
+	}); err == nil {
+		t.Fatalf("expected PutItemOverlay to reject disabled locale de")
+	}
+	// Cross-user Clone of a published deck must NOT copy/expose dormant disabled-locale rows.
+	if _, err := f.svc.Patch(ctx, f.owner.principal, root.ID, collections.PatchInput{
+		HasVisibility: true,
+		Visibility:    string(authz.VisibilityPublished),
+	}); err == nil {
+		clonedByStranger, cloneErr := f.svc.Clone(ctx, f.stranger.principal, ch2.ID, collections.CloneInput{
+			IncludeNotes: true,
+		})
+		if cloneErr != nil {
+			t.Fatalf("Clone published child with dormant de: %v", cloneErr)
+		}
+		if _, err := f.svc.Patch(ctx, f.stranger.principal, clonedByStranger.ID, collections.PatchInput{
+			Settings: &collections.PatchSettingsInput{
+				HasEnabledLocales: true,
+				EnabledLocales:    []string{"en", "de"},
+			},
+		}); err != nil {
+			t.Fatalf("Patch enable de on stranger clone: %v", err)
+		}
+		strangerEff, err := f.svc.GetItemEffective(ctx, f.stranger.principal, clonedByStranger.ID, kanji1Pub, "de")
+		if err != nil {
+			t.Fatalf("GetItemEffective on stranger clone: %v", err)
+		}
+		if len(strangerEff.DeckOverlay.Translations["de"].Synonyms) != 0 {
+			t.Fatalf("cross-user clone leaked dormant disabled-locale synonyms: %+v", strangerEff.DeckOverlay.Translations)
+		}
+	}
+	// Re-enable "de" -> dormant DE synonym "ausruhen" is intact!
+	if _, err := f.svc.Patch(ctx, f.owner.principal, root.ID, collections.PatchInput{
+		Settings: &collections.PatchSettingsInput{
+			HasEnabledLocales: true,
+			EnabledLocales:    []string{"en", "de"},
+		},
+	}); err != nil {
+		t.Fatalf("Patch re-enable de: %v", err)
+	}
+	effRestoredDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch2.ID, kanji1Pub, "de")
+	if err != nil || len(effRestoredDe.DeckOverlay.Translations["de"].Synonyms) != 1 || effRestoredDe.DeckOverlay.Translations["de"].Synonyms[0] != "ausruhen" {
+		t.Fatalf("expected dormant de translation restored intact: %+v / %v", effRestoredDe.DeckOverlay.Translations, err)
+	}
+
+	// MoveItem moves kanji1 + its overlay (rules, customReadings, translations, synonyms, note) from Ch 2 to Ch 1 atomically!
 	movedItem, err := f.svc.MoveItem(ctx, f.owner.principal, ch2.ID, kanji1Pub, ch1.ID, "en")
 	if err != nil {
 		t.Fatalf("MoveItem ch2 -> ch1: %v", err)
@@ -1565,7 +1637,7 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		t.Fatalf("expected moved item absent from source deck ch2, got %v", err)
 	}
 	movedEff, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch1.ID, kanji1Pub, "en")
-	if err != nil || len(movedEff.DeckOverlay.ReadingRules) != 1 || len(movedEff.DeckOverlay.Synonyms) != 1 {
+	if err != nil || len(movedEff.DeckOverlay.ReadingRules) != 1 || len(movedEff.DeckOverlay.Translations["en"].Synonyms) != 1 || len(movedEff.DeckOverlay.Translations["de"].Synonyms) != 1 {
 		t.Fatalf("expected moved item overlay intact in target ch1: %+v / %v", movedEff, err)
 	}
 	// Moving rad2 (already in ch1) to ch1 -> ErrItemAlreadyPresent (409).
@@ -2113,14 +2185,14 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 	}
 
 	// 1. All non-nanori readings hidden (selected_only with no rules).
-	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k1Pub, entryoverlay.ContentOverlay{
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k1Pub, entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
 	}); err != nil {
 		t.Fatalf("PutItemOverlay k1 hide all: %v", err)
 	}
 
 	// 2. Custom reading matching a hidden canonical reading must not double-count TotalReadingCount.
-	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k2Pub, entryoverlay.ContentOverlay{
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k2Pub, entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
 		ReadingRules: []entryoverlay.ReadingKey{
 			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "あ", Okurigana: "びる"},
@@ -2167,7 +2239,7 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 		t.Fatalf("k2 reloaded summary = %+v, want active=2 total=2", k2Reloaded.OverlaySummary)
 	}
 
-	// 3. Untouched deck item (k3) with learner personal nanori opt-in.
+	// 3. Untouched deck item (k3) ignores learner personal nanori opt-in (strict deck-only resolution).
 	if _, err := f.overlaySvc.Put(ctx, f.owner.principal, k3Pub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
 			ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
@@ -2182,30 +2254,8 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetItemEffective k3: %v", err)
 	}
-	hasOn, hasNanori := false, false
-	for _, r := range eff.Resolved.Readings {
-		if r.ReadingType == entryoverlay.ReadingTypeOn && r.Reading == "メイ" && r.Source == entryoverlay.SourceBase {
-			hasOn = true
-		}
-		if r.ReadingType == entryoverlay.ReadingTypeNanori && r.Reading == "あき" && r.Source == entryoverlay.SourceBase {
-			hasNanori = true
-		}
-	}
-	if len(eff.Resolved.Readings) != 2 || len(eff.Resolved.HiddenCanonicalReadings) != 0 || !hasOn || !hasNanori {
-		t.Fatalf("untouched deck item + personal nanori opt-in = (%+v, hidden=%+v), want {on メイ, nanori あき} and hidden=[]",
+	if len(eff.Resolved.Readings) != 1 || len(eff.Resolved.HiddenCanonicalReadings) != 1 || eff.Resolved.Readings[0].Reading != "メイ" {
+		t.Fatalf("untouched deck item must ignore personal nanori opt-in: readings=%+v hidden=%+v",
 			eff.Resolved.Readings, eff.Resolved.HiddenCanonicalReadings)
-	}
-
-	// With personal overlays disabled, nanori returns to hidden default.
-	if _, err := f.svc.PatchPreferences(ctx, f.owner.principal, deck.ID, false); err != nil {
-		t.Fatalf("PatchPreferences false: %v", err)
-	}
-	effNoPersonal, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, k3Pub, "en")
-	if err != nil {
-		t.Fatalf("GetItemEffective k3 applyPersonal=false: %v", err)
-	}
-	if len(effNoPersonal.Resolved.Readings) != 1 || len(effNoPersonal.Resolved.HiddenCanonicalReadings) != 1 {
-		t.Fatalf("untouched deck item with applyPersonal=false = (%+v, hidden=%+v), want (1, 1)",
-			effNoPersonal.Resolved.Readings, effNoPersonal.Resolved.HiddenCanonicalReadings)
 	}
 }

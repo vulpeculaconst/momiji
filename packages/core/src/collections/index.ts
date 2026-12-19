@@ -7,7 +7,6 @@ import type {
   CollectionItemListParams,
   CollectionListParams,
   CollectionNavRefDTO,
-  EffectiveCollectionItemDTO,
   EffectiveCollectionSettingsDTO,
   EffectiveReadingDTO,
   KanjiReading,
@@ -15,7 +14,6 @@ import type {
 } from "../api/client.js";
 import { hasCapability, type MeProfile } from "../auth/index.js";
 import type { LocaleCode } from "../i18n/index.js";
-import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "../overlays/index.js";
 
 export const COLLECTION_VISIBILITIES = ["private", "published"] as const;
 export const COLLECTION_SCOPES = [
@@ -315,15 +313,27 @@ export function canPublishCollections(
   return hasCapability(user, "collections.publish");
 }
 
-/** Returns true when a child collection inherits its learner overlay policy from its parent. */
-export function isPolicyInherited(collection: Pick<CollectionDetailDTO, "settings">): boolean {
-  const policy = collection.settings.learnerOverlayPolicy;
-  return (
-    policy.allowOverlays === null &&
-    policy.allowReadings === null &&
-    policy.allowMeanings === null &&
-    policy.allowMnemonics === null
-  );
+/** Resolves the active deck display/study locale from UI locale + deck language settings. */
+export function resolveDeckDisplayLocale(
+  uiLocale: string,
+  enabledLocales: readonly string[] | undefined,
+  primaryLocale: string | undefined,
+): string {
+  if (enabledLocales?.includes(uiLocale)) {
+    return uiLocale;
+  }
+  if (primaryLocale) {
+    return primaryLocale;
+  }
+  return enabledLocales?.[0] ?? "en";
+}
+
+/** Formats a compact uppercase language badge label (e.g. "DE", "EN · DE"). */
+export function formatDeckLocalesBadge(enabledLocales: readonly string[] | undefined): string {
+  if (!enabledLocales || enabledLocales.length === 0) {
+    return "";
+  }
+  return enabledLocales.map((loc) => loc.toUpperCase()).join(" · ");
 }
 
 /** Returns true when a child collection inherits its add-item defaults from its parent. */
@@ -473,44 +483,6 @@ export function sortQuickAddEntriesForSingleChar(
     const bScore = b.character === query ? (b.kind === "kanji" ? 0 : 1) : 2;
     return aScore - bScore;
   });
-}
-
-const VALID_LOCKED_CATEGORIES: ReadonlySet<string> = new Set(["readings", "meanings", "mnemonics"]);
-
-/** Filters raw locked category strings from an effective item DTO into typed overlay categories. */
-export function toLockedCategories(
-  raw: readonly string[] | undefined,
-): EntryOverlayLockedCategory[] {
-  if (!raw) {
-    return [];
-  }
-  return raw.filter((cat): cat is EntryOverlayLockedCategory => VALID_LOCKED_CATEGORIES.has(cat));
-}
-
-/** Maps an effective collection item DTO + optional deck title into an overlay editor deck reference. */
-export function buildDeckReferenceFromEffective(
-  effective: EffectiveCollectionItemDTO | undefined,
-  deckTitle: string | undefined,
-): EntryOverlayDeckReference | undefined {
-  if (!effective) {
-    return undefined;
-  }
-  return {
-    deckTitle: deckTitle?.trim() || undefined,
-    lockedCategories: toLockedCategories(effective.lockedCategories),
-    lockedByDeckTitle: effective.lockedByDeckTitle || undefined,
-    meaningMnemonic: effective.courseMeaningMnemonic,
-    readingMnemonic: effective.courseReadingMnemonic,
-    note: effective.deckNote,
-    effectiveReadings: effective.readings.map((r) => ({
-      type: r.readingType,
-      reading: r.reading,
-      okurigana: r.okurigana,
-      isPrimary: r.isPrimary,
-      sortOrder: r.sortOrder,
-    })),
-    effectiveMeanings: effective.meanings.map((m) => m.meaning),
-  };
 }
 
 /** Converts effective collection reading DTOs into canonical `KanjiReading` display shapes. */

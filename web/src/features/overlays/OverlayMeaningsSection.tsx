@@ -5,8 +5,8 @@ import {
   type EntryOverlayMeaningRule,
   type EntryOverlaySelectionMode,
   type EntryOverlayValue,
+  getMeaningRuleNormsForLocale,
   isMeaningSelected,
-  normalizeMeaningKey,
   OVERLAY_LIMITS,
   toggleFrozenCanonicalMeaning,
   validateOverlayToken,
@@ -30,6 +30,7 @@ interface OverlayMeaningsSectionProps {
   selectionMode: EntryOverlaySelectionMode;
   meaningRules: readonly EntryOverlayMeaningRule[];
   synonyms: readonly string[];
+  suggestedSynonyms?: readonly string[];
   isLocked: boolean;
   lockedByDeckTitle?: string;
   effectiveMeanings?: readonly string[];
@@ -45,6 +46,7 @@ export function OverlayMeaningsSection({
   selectionMode,
   meaningRules,
   synonyms,
+  suggestedSynonyms,
   isLocked,
   lockedByDeckTitle,
   effectiveMeanings,
@@ -62,8 +64,8 @@ export function OverlayMeaningsSection({
   }, [canonicalMeanings]);
 
   const meaningRuleNorms = useMemo(
-    () => new Set(meaningRules.map((rule) => normalizeMeaningKey(rule.meaningNorm))),
-    [meaningRules],
+    () => getMeaningRuleNormsForLocale(meaningRules, locale),
+    [locale, meaningRules],
   );
 
   const selectedCanonicalCount = useMemo(
@@ -374,6 +376,39 @@ export function OverlayMeaningsSection({
                 </button>
               </div>
             )}
+
+            {suggestedSynonyms &&
+              suggestedSynonyms.length > 0 &&
+              synonyms.length < OVERLAY_LIMITS.maxSynonyms && (
+                <div className="entry-overlay-suggestions">
+                  <span className="field-kicker">
+                    {t("overlays:editor.suggested_personal_synonyms_label")}
+                  </span>
+                  <ul className="entry-overlay-pill-list">
+                    {suggestedSynonyms.map((synonym) => (
+                      <li key={synonym}>
+                        <button
+                          type="button"
+                          className="token-suggest-btn"
+                          disabled={isSaving || synonyms.length >= OVERLAY_LIMITS.maxSynonyms}
+                          aria-label={t("overlays:editor.add_suggested_synonym_aria", {
+                            value: synonym,
+                          })}
+                          onClick={() =>
+                            onUpdateDraft((prev) => ({
+                              ...prev,
+                              synonyms: [...prev.synonyms, synonym],
+                            }))
+                          }
+                        >
+                          <Icon name="plus" className="icon-sm" />
+                          <span>{synonym}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
           </div>
         </div>
       )}

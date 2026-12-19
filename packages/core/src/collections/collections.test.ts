@@ -9,7 +9,6 @@ import type {
 import { createI18nInstance } from "../i18n/index.js";
 import {
   buildCloneCandidateTitle,
-  buildDeckReferenceFromEffective,
   COLLECTION_LIMITS,
   canPublishCollections,
   collectionKeys,
@@ -20,18 +19,18 @@ import {
   formatAddItemsToast,
   formatCollectionEntryReadings,
   formatCollectionOverlayMicroSummary,
+  formatDeckLocalesBadge,
   formatNavDeckLabel,
   getEntryLexiconPath,
   getQuickAddEntryDisplayLabel,
   isDefaultsInherited,
-  isPolicyInherited,
   moveIdByOffset,
   parseCollectionFilters,
   reorderIdsByIndex,
+  resolveDeckDisplayLocale,
   serializeCollectionFilters,
   sortQuickAddEntriesForSingleChar,
   toCollectionListParams,
-  toLockedCategories,
 } from "./index.js";
 
 describe("@momiji/core/collections", () => {
@@ -270,16 +269,9 @@ describe("@momiji/core/collections", () => {
       settings: {
         defaultIncludeComponents: null,
         defaultSkipEarlierItems: null,
-        learnerOverlayPolicy: {
-          allowOverlays: null,
-          allowReadings: null,
-          allowMeanings: null,
-          allowMnemonics: null,
-        },
       },
     };
     expect(isDefaultsInherited(inheritedCollection)).toBe(true);
-    expect(isPolicyInherited(inheritedCollection)).toBe(true);
 
     expect(
       isDefaultsInherited({
@@ -289,17 +281,13 @@ describe("@momiji/core/collections", () => {
         },
       }),
     ).toBe(false);
-    expect(
-      isPolicyInherited({
-        settings: {
-          ...inheritedCollection.settings,
-          learnerOverlayPolicy: {
-            ...inheritedCollection.settings.learnerOverlayPolicy,
-            allowOverlays: false,
-          },
-        },
-      }),
-    ).toBe(false);
+
+    expect(resolveDeckDisplayLocale("de", ["en", "de"], "en")).toBe("de");
+    expect(resolveDeckDisplayLocale("en", ["de"], "de")).toBe("de");
+    expect(resolveDeckDisplayLocale("fr", ["en", "de"], "de")).toBe("de");
+    expect(formatDeckLocalesBadge(["en"])).toBe("EN");
+    expect(formatDeckLocalesBadge(["en", "de"])).toBe("EN · DE");
+    expect(formatDeckLocalesBadge([])).toBe("");
   });
 
   it("formats entry readings, overlay micro-summary, paths, nav labels, clone titles, and add-items toasts", async () => {
@@ -558,90 +546,19 @@ describe("@momiji/core/collections", () => {
     expect(getQuickAddEntryDisplayLabel(entries[2] as LexiconEntryListItem)).toBe("水");
     expect(getQuickAddEntryDisplayLabel(entries[1] as LexiconEntryListItem)).toBe("水");
 
-    expect(toLockedCategories(undefined)).toEqual([]);
-    expect(toLockedCategories(["readings", "unknown", "mnemonics"])).toEqual([
-      "readings",
-      "mnemonics",
-    ]);
-
-    expect(buildDeckReferenceFromEffective(undefined, "Deck")).toBeUndefined();
-    const effective: EffectiveCollectionItemDTO = {
-      entry: {
-        id: "k_water",
-        kind: "kanji",
-        character: "水",
-        slug: null,
-        displayName: "water",
-        strokeCount: 4,
-        jlptLevel: 5,
-        positions: [],
-        meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
-        readings: [],
+    const effectiveReadings: EffectiveCollectionItemDTO["readings"] = [
+      {
+        readingType: "on",
+        reading: "スイ",
+        okurigana: "",
+        isPrimary: true,
+        isJoyo: true,
+        sortOrder: 0,
+        source: "base",
       },
-      deckOverlay: {
-        meaningMnemonic: "Flowing river",
-        readingMnemonic: "",
-        note: "Elementary",
-        synonyms: [],
-        readingSelectionMode: "all_except_hidden",
-        readingRules: [],
-        customReadings: [],
-        meaningSelectionMode: "all_except_hidden",
-        meaningRules: [],
-      },
-      effectivePolicy: {
-        allowOverlays: true,
-        allowReadings: false,
-        allowMeanings: true,
-        allowMnemonics: true,
-      },
-      applyPersonalOverlays: true,
-      lockedCategories: ["readings", "bogus"],
-      lockedByDeckTitle: "Core Deck",
-      readings: [
-        {
-          readingType: "on",
-          reading: "スイ",
-          okurigana: "",
-          isPrimary: true,
-          isJoyo: true,
-          sortOrder: 0,
-          source: "base",
-        },
-      ],
-      hiddenCanonicalReadings: [],
-      hiddenCanonicalMeanings: [],
-      meanings: [{ meaning: "water", isPrimary: true, locale: "en", sortOrder: 0, source: "base" }],
-      meaningMnemonic: "Flowing river",
-      meaningMnemonicSource: "collection",
-      readingMnemonic: "Sui",
-      readingMnemonicSource: "base",
-      courseMeaningMnemonic: "Flowing river",
-      courseReadingMnemonic: "",
-      deckNote: "Elementary",
-      personalNote: "",
-    };
+    ];
 
-    expect(buildDeckReferenceFromEffective(effective, "  Core Deck  ")).toEqual({
-      deckTitle: "Core Deck",
-      lockedCategories: ["readings"],
-      lockedByDeckTitle: "Core Deck",
-      meaningMnemonic: "Flowing river",
-      readingMnemonic: "",
-      note: "Elementary",
-      effectiveReadings: [
-        {
-          type: "on",
-          reading: "スイ",
-          okurigana: "",
-          isPrimary: true,
-          sortOrder: 0,
-        },
-      ],
-      effectiveMeanings: ["water"],
-    });
-
-    expect(effectiveReadingsToKanjiReadings(effective.readings)).toEqual([
+    expect(effectiveReadingsToKanjiReadings(effectiveReadings)).toEqual([
       {
         type: "on",
         reading: "スイ",
