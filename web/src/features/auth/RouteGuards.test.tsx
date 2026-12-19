@@ -1,10 +1,17 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  apiErrorResponse,
+  authBootstrapHandlers,
+  dumpWebStorage,
   getRequestMethod,
   getRequestUrl,
+  installMemoryWebStorage,
   jsonResponse,
+  meFixture,
   renderAuthApp,
   setupAuthTestDom,
   teardownAuthTestDom,
@@ -300,5 +307,96 @@ describe("RouteGuards", () => {
     expect(
       await screen.findByRole("heading", { name: "Update your temporary password" }),
     ).toBeInTheDocument();
+  });
+});
+
+const server = setupMswServer();
+
+describe("RouteGuards security", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setupAuthTestDom();
+    installMemoryWebStorage();
+  });
+  afterEach(teardownAuthTestDom);
+
+  it("fails closed on 401 for protected routes without leaking protected UI or web storage PII", async () => {
+    server.use(...authBootstrapHandlers({ me: null }));
+
+    await renderAuthApp(["/settings/account"]);
+
+    expect(await screen.findByRole("heading", { name: "Sign in to Momiji" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Account & active sessions" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Account menu/i })).not.toBeInTheDocument();
+    expect(dumpWebStorage()).toBe("");
+  });
+
+  it("clears protected UI and redirects to /login when an active session expires with 401", async () => {
+    let sessionValid = true;
+    server.use(
+      http.get("*/api/v1/auth/status", () =>
+        HttpResponse.json({
+          setupRequired: false,
+          registrationMode: "invite",
+          publicLexiconRead: false,
+        }),
+      ),
+      http.get("*/api/v1/me", () =>
+        sessionValid
+          ? HttpResponse.json(
+              meFixture({
+                username: "akari",
+                displayName: "Akari",
+                email: "akari@example.edu",
+              }),
+            )
+          : apiErrorResponse(401, "auth.unauthorized", "Session expired."),
+      ),
+      http.get("*/api/v1/me/sessions", () => {
+        sessionValid = false;
+        return apiErrorResponse(401, "auth.unauthorized", "Session expired.");
+      }),
+    );
+
+    await renderAuthApp(["/settings/account"]);
+
+    expect(await screen.findByRole("heading", { name: "Sign in to Momiji" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Account & active sessions" }),
+    ).not.toBeInTheDocument();
+    const storage = dumpWebStorage();
+    expect(storage).not.toContain("akari@example.edu");
+    expect(storage).not.toContain("usr_actor");
+  });
+
+  it("fails closed on 403 capability denial and withholds admin UI", async () => {
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          globalRole: "user",
+          capabilities: ["lexicon.read"],
+        }),
+      }),
+      http.get("*/api/v1/admin/users", () =>
+        apiErrorResponse(403, "auth.forbidden", "Administrator access required."),
+      ),
+      http.get("*/api/v1/admin/invites", () =>
+        apiErrorResponse(403, "auth.forbidden", "Administrator access required."),
+      ),
+    );
+
+    await renderAuthApp(["/settings/admin/users"]);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have permission to perform this action.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create user" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
+    const storage = dumpWebStorage();
+    expect(storage).not.toContain("akari@example.edu");
   });
 });

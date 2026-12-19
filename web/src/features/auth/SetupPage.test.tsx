@@ -1,7 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  apiErrorResponse,
+  authBootstrapHandlers,
   getRequestMethod,
   getRequestUrl,
   jsonResponse,
@@ -83,5 +89,43 @@ describe("SetupPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create initial admin" }));
 
     expect(await screen.findByRole("heading", { name: "Lexicon Index" })).toBeInTheDocument();
+  });
+});
+
+const server = setupMswServer();
+
+describe("SetupPage accessibility", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setupAuthTestDom();
+  });
+  afterEach(teardownAuthTestDom);
+
+  it("has no axe violations in default and setup error states", async () => {
+    const user = userEvent.setup();
+    server.use(
+      ...authBootstrapHandlers({
+        me: null,
+        status: { setupRequired: true },
+      }),
+      http.post("*/api/v1/auth/setup", () =>
+        apiErrorResponse(403, "auth.invalid_setup_token", "Invalid setup token."),
+      ),
+    );
+
+    const { container } = await renderAuthApp(["/setup"]);
+
+    expect(
+      await screen.findByRole("heading", { name: "Create the first administrator" }),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.type(screen.getByLabelText("Setup token"), "wrong-token");
+    await user.type(screen.getByLabelText("Username"), "admin");
+    await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
+    await user.click(screen.getByRole("button", { name: "Create initial admin" }));
+
+    expect(await within(screen.getByRole("main")).findByRole("alert")).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

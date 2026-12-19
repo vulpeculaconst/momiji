@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { FormattedTime, formatAbsoluteTime } from "./FormattedTime";
 
 describe("FormattedTime", () => {
@@ -51,5 +52,24 @@ describe("FormattedTime", () => {
     expect(times[3]).toHaveAttribute("datetime", olderIso);
     expect(times[3]).not.toHaveAttribute("title");
     expect(times[3]?.textContent).toBe(formatAbsoluteTime(olderIso, "en"));
+  });
+
+  it("passes vitest-axe across absolute, relative, and auto modes", async () => {
+    const i18n = await createI18nInstance({
+      lng: "en",
+      plugins: [initReactI18next],
+    });
+    const recentIso = "2026-12-13T10:00:00Z";
+    const nowMs = Date.parse("2026-12-13T12:00:00Z");
+
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <FormattedTime value={recentIso} mode="absolute" />
+        <FormattedTime value={recentIso} mode="relative" nowMs={nowMs} />
+        <FormattedTime value={recentIso} mode="auto" nowMs={nowMs} />
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

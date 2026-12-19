@@ -4,6 +4,7 @@ import { COLOR_SCHEME_STORAGE_KEY } from "@momiji/core/theme";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { ThemeToggle } from "./ThemeToggle";
 
 function createMemoryStorage(): Storage {
@@ -95,5 +96,29 @@ describe("ThemeToggle", () => {
     });
     expect(btn).toHaveAttribute("aria-pressed", "true");
     expect(btn).toHaveAttribute("data-scheme", "dark");
+  });
+
+  it("passes vitest-axe in light and dark states", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <ThemeToggle />
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dark theme" }));
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

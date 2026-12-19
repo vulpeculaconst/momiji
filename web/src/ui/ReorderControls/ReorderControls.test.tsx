@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { ReorderControls } from "./ReorderControls";
 
 describe("ReorderControls", () => {
@@ -67,5 +68,28 @@ describe("ReorderControls", () => {
     const upLast = screen.getByRole("button", { name: "Move up: Unit 3" });
     fireEvent.click(upLast);
     expect(onMoveUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes vitest-axe with boundary disabled buttons and drag handle", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <ReorderControls
+          index={0}
+          total={3}
+          itemLabel="Unit 1"
+          onMoveUp={vi.fn()}
+          onMoveDown={vi.fn()}
+          showDragHandle
+          dragHandleAttributes={{
+            role: "button",
+            tabIndex: 0,
+            "aria-roledescription": "sortable",
+          }}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

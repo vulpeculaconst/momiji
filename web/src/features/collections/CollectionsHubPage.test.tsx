@@ -1,12 +1,22 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  expectNoInjectedMarkup,
   installCollectionsMatchMediaStub,
   jsonResponse,
   makeDetail,
   makeSummary,
+  mswApiError,
+  mswAuthHandlers,
   renderDecksRoutes,
+  XSS,
 } from "./collectionsTestHarness";
+
+const server = setupMswServer();
 
 describe("CollectionsHubPage", () => {
   beforeEach(() => {
@@ -219,5 +229,78 @@ describe("CollectionsHubPage", () => {
     const filteredRender = await renderDecksRoutes("/decks?q=nonexistent");
     expect(await screen.findByRole("heading", { name: "No matching decks" })).toBeInTheDocument();
     expect(filteredRender.container.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
+  });
+});
+
+describe("CollectionsHubPage accessibility & security", () => {
+  beforeEach(() => {
+    installCollectionsMatchMediaStub();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("has no axe violations for scope tabs with XSS-laden cards and the open Create modal; payloads render as text", async () => {
+    const user = userEvent.setup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: [makeSummary({ id: "col_xss", title: XSS.title, description: XSS.description })],
+          total: 1,
+        }),
+      ),
+    );
+
+    const { container } = await renderDecksRoutes("/decks");
+    expect(await screen.findByText(XSS.title)).toBeInTheDocument();
+    expect(screen.getByText(XSS.description)).toBeInTheDocument();
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("tab", { name: "Shared" }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /^Shared\b/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("button", { name: "New deck" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create deck" });
+    await user.click(within(dialog).getByText("More options"));
+    expect(await axe(container)).toHaveNoViolations();
+    expectNoInjectedMarkup(container);
+  });
+
+  it("fails closed on 403: shows an alert without stale deck data and passes axe", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () => mswApiError(403, "auth.forbidden")),
+    );
+
+    const { container } = await renderDecksRoutes("/decks");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("JLPT N5 Foundation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /JLPT/ })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 401: redirects to login and never renders protected decks", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () => mswApiError(401, "auth.unauthorized")),
+    );
+
+    await renderDecksRoutes("/decks");
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/login/);
+    });
+    expect(screen.queryByRole("heading", { name: "Decks" })).not.toBeInTheDocument();
+    expect(screen.queryByText("JLPT N5 Foundation")).not.toBeInTheDocument();
   });
 });

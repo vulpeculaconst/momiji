@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { Link, MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { Button, IconButton } from "./Button";
 
 describe("Button and IconButton", () => {
@@ -150,5 +151,28 @@ describe("Button and IconButton", () => {
     expect(filterBtn).toHaveClass("btn", "btn-secondary", "btn-icon");
     expect(filterBtn).toHaveAttribute("aria-pressed", "true");
     expect(filterBtn.querySelector("svg.icon.icon-md")).toBeInTheDocument();
+  });
+
+  it("passes vitest-axe for Button, Link, anchor, disabled, and IconButton variants", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Button variant="primary" leadingIcon="plus">
+          Create deck
+        </Button>
+        <Button variant="danger-ghost" disabled>
+          Delete
+        </Button>
+        <Button as={Link} to="/lexicon" variant="ghost" leadingIcon="arrow-left">
+          Back to Lexicon
+        </Button>
+        <Button as="a" href="https://example.com/docs" trailingIcon="external-link">
+          Read docs
+        </Button>
+        <IconButton aria-label="Close dialog" icon="close" variant="ghost" />
+        <IconButton aria-label="Filter items" icon="sliders" pressed />
+      </MemoryRouter>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

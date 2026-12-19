@@ -4,8 +4,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { FormField } from "../FormField/FormField";
 import { TokenChipInput } from "./TokenChipInput";
+
+const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
 
 function TokenChipInputHarness({
   labelAction,
@@ -165,5 +168,48 @@ describe("TokenChipInput", () => {
     expect(input).toBeDisabled();
     expect(chipBox).toHaveAttribute("data-invalid", "true");
     expect(chipBox).toHaveAttribute("data-disabled", "true");
+  });
+
+  it("renders HTML payloads in label, tokens, and suggestions strictly as text without inline styles", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <TokenChipInput
+          label={`Tags ${XSS_PAYLOAD}`}
+          tokens={[XSS_PAYLOAD]}
+          onChange={() => {}}
+          suggestions={[XSS_PAYLOAD, `Sug ${XSS_PAYLOAD}`]}
+          suggestionsLabel={`Suggestions ${XSS_PAYLOAD}`}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByLabelText(`Tags ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(screen.getByText(XSS_PAYLOAD)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Sug ${XSS_PAYLOAD}` })).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("passes vitest-axe in default, FormField error, and disabled states", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <TokenChipInputHarness clearAllLabel="Clear" clearAllAriaLabel="Clear tags" />
+        <FormField
+          id="deck-tags-a11y"
+          hint="Up to 5 tags."
+          error="At least one tag is required."
+          disabled
+        >
+          <FormField.Label>Deck tags</FormField.Label>
+          <TokenChipInput tokens={["jlpt-n5"]} onChange={() => {}} />
+          <FormField.Hint />
+          <FormField.Error />
+        </FormField>
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -1,9 +1,127 @@
 import "@testing-library/jest-dom/vitest";
+import type { KanjiList, LexiconEntryList, RadicalList } from "@momiji/core/api";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { jsonResponse, registerLexiconTestLifecycle, renderLexicon } from "./lexiconTestHarness";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
+import {
+  expectNoInjectedMarkup,
+  FORBIDDEN_BODY,
+  jsonResponse,
+  makeKanjiListItem,
+  registerLexiconTestLifecycle,
+  renderLexicon,
+  UNAUTHORIZED_BODY,
+  XSS_IMG_PAYLOAD,
+  XSS_SCRIPT_PAYLOAD,
+} from "./lexiconTestHarness";
 
 registerLexiconTestLifecycle();
+
+const server = setupMswServer();
+
+const EMPTY_LIST = { items: [], total: 0 };
+
+const RADICAL_LIST: RadicalList = {
+  items: [
+    {
+      id: "rad_sanzui",
+      slug: "three-drop-water",
+      character: "氵",
+      japaneseName: "さんずい",
+      kangxiNumber: 85,
+      strokeCount: 3,
+      canonicalRadicalId: "rad_mizu",
+      positions: ["hen"],
+      resolvedLocale: "en",
+      name: "Three-drop Water",
+      mnemonic: "",
+      tags: [],
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+    },
+  ],
+  total: 1,
+};
+
+const KANJI_LIST: KanjiList = {
+  items: [makeKanjiListItem("k_mizu", "水", "water"), makeKanjiListItem("k_umi", "海", "sea")],
+  total: 2,
+};
+
+const ENTRY_LIST: LexiconEntryList = {
+  items: [
+    {
+      id: "k_mizu",
+      kind: "kanji",
+      character: "水",
+      strokeCount: 4,
+      resolvedLocale: "en",
+      tags: [],
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+      kanji: {
+        codepoint: "U+6C34",
+        jlptLevel: 5,
+        joyoGrade: 1,
+        frequencyRank: 223,
+        compositionType: "pictograph",
+        kangxiRadicalId: null,
+        meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
+        readings: [
+          {
+            type: "on",
+            reading: "スイ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+        ],
+      },
+    },
+    {
+      id: "rad_sanzui",
+      kind: "radical",
+      character: "氵",
+      strokeCount: 3,
+      resolvedLocale: "en",
+      tags: [],
+      createdAt: "2026-12-13T00:00:00Z",
+      updatedAt: "2026-12-13T00:00:00Z",
+      radical: {
+        slug: "three-drop-water",
+        japaneseName: "さんずい",
+        kangxiNumber: 85,
+        canonicalRadicalId: "rad_mizu",
+        positions: ["hen"],
+        name: "Three-drop Water",
+        mnemonic: "",
+      },
+    },
+  ],
+  total: 2,
+  kanjiTotal: 1,
+  radicalTotal: 1,
+};
+
+function useLexiconListHandlers({
+  entries = ENTRY_LIST,
+  kanji = KANJI_LIST,
+  radicals = RADICAL_LIST,
+}: {
+  entries?: LexiconEntryList | typeof EMPTY_LIST;
+  kanji?: KanjiList;
+  radicals?: RadicalList;
+} = {}) {
+  server.use(
+    http.get("*/api/v1/lexicon/entries", () => HttpResponse.json(entries)),
+    http.get("*/api/v1/kanji", () => HttpResponse.json(kanji)),
+    http.get("*/api/v1/radicals", () => HttpResponse.json(radicals)),
+  );
+}
 
 describe("LexiconPage", () => {
   it("flips ThemedSelect listbox upward when near the viewport bottom", async () => {
@@ -256,5 +374,158 @@ describe("LexiconPage", () => {
     expect(screen.getByTestId("lexicon-location")).toHaveTextContent("/lexicon?kind=radical");
     expect(radicalsInput).toBe(initialInput);
     expect(radicalsInput).toHaveValue("");
+  });
+
+  describe("accessibility (vitest-axe)", () => {
+    it("All view with mixed results has no axe violations", async () => {
+      useLexiconListHandlers();
+      const { container } = await renderLexicon("/lexicon");
+
+      expect(await screen.findByText("water")).toBeInTheDocument();
+      expect(screen.getByText("Three-drop Water")).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("Kanji view with results and expanded More filters has no axe violations", async () => {
+      const user = userEvent.setup();
+      useLexiconListHandlers();
+      const { container } = await renderLexicon("/lexicon?kind=kanji");
+
+      expect(await screen.findByText("sea")).toBeInTheDocument();
+      const moreToggle = screen.getByRole("button", { name: /More filters/ });
+      await user.click(moreToggle);
+      expect(moreToggle).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("combobox", { name: "Composition" })).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("Radicals view with results and Kangxi filter toggled has no axe violations", async () => {
+      const user = userEvent.setup();
+      useLexiconListHandlers();
+      const { container } = await renderLexicon("/lexicon?kind=radical");
+
+      expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
+      await user.click(screen.getByRole("checkbox", { name: "Kangxi 214 only" }));
+      expect(screen.getByRole("checkbox", { name: "Kangxi 214 only" })).toBeChecked();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("unsynced and no-matches empty states have no axe violations", async () => {
+      useLexiconListHandlers({ entries: EMPTY_LIST, kanji: EMPTY_LIST, radicals: EMPTY_LIST });
+
+      const unsynced = await renderLexicon("/lexicon");
+      expect(await screen.findByText("Lexicon not synced yet")).toBeInTheDocument();
+      expect(await axe(unsynced.container)).toHaveNoViolations();
+      cleanup();
+
+      const noKanji = await renderLexicon("/lexicon?kind=kanji&q=zzzz");
+      expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
+      expect(await axe(noKanji.container)).toHaveNoViolations();
+      cleanup();
+
+      const noRadicals = await renderLexicon("/lexicon?kind=radical&q=zzzz");
+      expect(
+        await screen.findByRole("heading", { name: "No matching radicals" }),
+      ).toBeInTheDocument();
+      expect(await axe(noRadicals.container)).toHaveNoViolations();
+    });
+
+    it("open search syntax help popover has no axe violations", async () => {
+      const user = userEvent.setup();
+      useLexiconListHandlers();
+      const { container } = await renderLexicon("/lexicon");
+
+      await screen.findByText("water");
+      await user.click(screen.getByRole("button", { name: "Search syntax and romaji help" }));
+      expect(screen.getByRole("heading", { name: "Search Syntax & Romaji" })).toBeVisible();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("security", () => {
+    it("renders XSS search queries from the URL and from typing strictly as text and sends them verbatim", async () => {
+      const user = userEvent.setup();
+      const requestedQueries: string[] = [];
+      server.use(
+        http.get("*/api/v1/kanji", ({ request }) => {
+          const q = new URL(request.url).searchParams.get("q");
+          if (q !== null) {
+            requestedQueries.push(q);
+          }
+          return HttpResponse.json(EMPTY_LIST);
+        }),
+      );
+
+      const { container } = await renderLexicon(
+        `/lexicon?kind=kanji&q=${encodeURIComponent(XSS_IMG_PAYLOAD)}`,
+      );
+
+      expect(await screen.findByRole("heading", { name: "No matching kanji" })).toBeInTheDocument();
+      const input = screen.getByLabelText("Search kanji");
+      expect(input).toHaveValue(XSS_IMG_PAYLOAD);
+      expect(requestedQueries).toContain(XSS_IMG_PAYLOAD);
+      expectNoInjectedMarkup(container);
+
+      await user.clear(input);
+      await user.type(input, XSS_SCRIPT_PAYLOAD);
+      await user.keyboard("{Enter}");
+      expect(input).toHaveValue(XSS_SCRIPT_PAYLOAD);
+      expect(await screen.findByTestId("lexicon-location")).toHaveTextContent(
+        new URLSearchParams([["q", XSS_SCRIPT_PAYLOAD]]).toString(),
+      );
+      await vi.waitFor(() => {
+        expect(requestedQueries).toContain(XSS_SCRIPT_PAYLOAD);
+      });
+      expectNoInjectedMarkup(container);
+    });
+
+    it("renders XSS-shaped meanings and radical names from list payloads strictly as text", async () => {
+      useLexiconListHandlers({
+        entries: {
+          ...ENTRY_LIST,
+          items: ENTRY_LIST.items.map((item) =>
+            item.kanji
+              ? {
+                  ...item,
+                  kanji: {
+                    ...item.kanji,
+                    meanings: [{ text: XSS_IMG_PAYLOAD, isPrimary: true, sortOrder: 0 }],
+                  },
+                }
+              : item.radical
+                ? { ...item, radical: { ...item.radical, name: XSS_SCRIPT_PAYLOAD } }
+                : item,
+          ),
+        },
+      });
+
+      const { container } = await renderLexicon("/lexicon");
+
+      expect(await screen.findByText(XSS_IMG_PAYLOAD)).toBeInTheDocument();
+      expect(screen.getByText(XSS_SCRIPT_PAYLOAD)).toBeInTheDocument();
+      expectNoInjectedMarkup(screen.getByRole("list"));
+      expect(container.querySelectorAll("[style]:not(.stroke-range-track-wrap)")).toHaveLength(0);
+    });
+
+    it.each([
+      [401, UNAUTHORIZED_BODY],
+      [403, FORBIDDEN_BODY],
+    ])(
+      "fails closed with an alert and no list rows when the lexicon list returns %i",
+      async (status, body) => {
+        server.use(http.get("*/api/v1/lexicon/entries", () => HttpResponse.json(body, { status })));
+
+        const { container } = await renderLexicon("/lexicon");
+
+        const alert = await screen.findByRole("alert");
+        expect(alert).toBeInTheDocument();
+        expect(screen.queryByText("water")).not.toBeInTheDocument();
+        expect(screen.queryByText("Lexicon not synced yet")).not.toBeInTheDocument();
+        expect(screen.queryByText(body.message)).not.toBeInTheDocument();
+        expectNoInjectedMarkup(alert);
+        expect(container.querySelectorAll("[style]:not(.stroke-range-track-wrap)")).toHaveLength(0);
+        expect(await axe(container)).toHaveNoViolations();
+      },
+    );
   });
 });

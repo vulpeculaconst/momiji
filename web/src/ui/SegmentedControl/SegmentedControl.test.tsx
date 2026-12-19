@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { SegmentedControl, type SegmentedControlColumns } from "./SegmentedControl";
 
 function SegmentedControlHarness({
@@ -195,5 +196,17 @@ describe("SegmentedControl", () => {
     const radiogroup = screen.getByRole("radiogroup", { name: "Levels" });
     expect(radiogroup).toHaveAttribute("data-columns", "2");
     expect(screen.getByRole("radio", { name: "JLPT N5" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("passes vitest-axe across radio, toggle, invalid, and multiple modes", async () => {
+    const { container } = render(
+      <>
+        <SegmentedControlHarness mode="radio" />
+        <SegmentedControlHarness mode="toggle" size="sm" invalid />
+        <MultiSegmentedControlHarness initial={["n5"]} />
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

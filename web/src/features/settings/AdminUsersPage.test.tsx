@@ -4,12 +4,24 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireCapability } from "../auth";
+import {
+  ADMIN_CAPABILITIES,
+  apiErrorResponse,
+  authBootstrapHandlers,
+  meFixture,
+  setupAuthTestDom,
+  teardownAuthTestDom,
+} from "../auth/authTestHarness";
 import { AdminUsersPage } from "./AdminUsersPage";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -460,5 +472,161 @@ describe("AdminUsersPage", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Generate reset link" })).not.toBeInTheDocument();
     });
+  });
+});
+
+const server = setupMswServer();
+
+const DEFAULT_ADMIN_CONFIG: AdminConfigDTO = {
+  resetLinkDefaultTtlSeconds: 1800,
+  resetLinkMaxTtlSeconds: 86_400,
+  inviteDefaultTtlSeconds: 604_800,
+  registrationMode: "invite",
+};
+
+async function renderAdminUsersWithMsw() {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/settings/admin/users"]}>
+          <ToastProvider>
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider subscribeAuthError={subscribeAuthError}>
+                <Routes>
+                  <Route
+                    path="/settings/admin/users"
+                    element={<RequireCapability capability="admin.users" />}
+                  >
+                    <Route index element={<AdminUsersPage />} />
+                  </Route>
+                </Routes>
+              </AuthProvider>
+            </ApiClientProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+describe("AdminUsersPage accessibility & security", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setupAuthTestDom();
+  });
+  afterEach(teardownAuthTestDom);
+
+  it("passes vitest-axe on list and Create/Edit/Reset dialogs, and renders XSS payloads strictly as text", async () => {
+    const user = userEvent.setup();
+    const xssDisplay = '<img src=x onerror="alert(1)"><b style="color:red">Kenji</b>';
+    const xssEmail = "kenji+<script>alert(2)</script>@example.edu";
+
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          id: "usr_1",
+          globalRole: "admin",
+          capabilities: ADMIN_CAPABILITIES,
+        }),
+      }),
+      http.get("*/api/v1/admin/config", () => HttpResponse.json(DEFAULT_ADMIN_CONFIG)),
+      http.get("*/api/v1/admin/users", () =>
+        HttpResponse.json({
+          total: 1,
+          items: [
+            {
+              id: "usr_2",
+              username: "kenji",
+              displayName: xssDisplay,
+              email: xssEmail,
+              globalRole: "curator",
+              mustChangePassword: false,
+              createdAt: "2026-12-13T00:00:00Z",
+              updatedAt: "2026-12-13T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+
+    const { container } = await renderAdminUsersWithMsw();
+
+    expect(await screen.findByText(xssDisplay)).toBeInTheDocument();
+    expect(screen.getByText(xssEmail)).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Open Create user dialog
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+    expect(await screen.findByRole("dialog", { name: "Create user account" })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Open Edit user dialog
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("dialog", { name: "Edit kenji" })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Open Reset link dialog
+    await user.click(screen.getByRole("button", { name: "Reset link" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Create password reset link" }),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("passes vitest-axe on user list error state", async () => {
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          id: "usr_1",
+          globalRole: "admin",
+          capabilities: ADMIN_CAPABILITIES,
+        }),
+      }),
+      http.get("*/api/v1/admin/config", () => HttpResponse.json(DEFAULT_ADMIN_CONFIG)),
+      http.get("*/api/v1/admin/users", () =>
+        apiErrorResponse(500, "internal_error", "Failed to load users."),
+      ),
+    );
+
+    const { container } = await renderAdminUsersWithMsw();
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("withholds AdminUsersPage UI when user lacks admin.users capability (403)", async () => {
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          globalRole: "user",
+          capabilities: ["lexicon.read"],
+        }),
+      }),
+      http.get("*/api/v1/admin/users", () =>
+        apiErrorResponse(403, "auth.forbidden", "Administrator access required."),
+      ),
+    );
+
+    await renderAdminUsersWithMsw();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have permission to perform this action.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create user" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
   });
 });

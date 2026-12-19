@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { AlertBanner } from "./AlertBanner";
 
+const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
+
 describe("AlertBanner", () => {
   afterEach(() => {
     cleanup();
@@ -86,6 +88,43 @@ describe("AlertBanner", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders HTML payloads in title, children, and issues strictly as text without inline styles", () => {
+    const { container } = render(
+      <>
+        <AlertBanner
+          tone="error"
+          title={`Title ${XSS_PAYLOAD}`}
+          issues={[XSS_PAYLOAD, `Second ${XSS_PAYLOAD}`]}
+          icon={false}
+        >
+          {`Body ${XSS_PAYLOAD}`}
+        </AlertBanner>
+        <AlertBanner tone="info" issues={[XSS_PAYLOAD]} />
+      </>,
+    );
+
+    expect(screen.getByText(`Title ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(screen.getByText(`Body ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(screen.getAllByText(XSS_PAYLOAD)).toHaveLength(2);
+    expect(screen.getByText(`Second ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("passes vitest-axe for a single-issue error, status role override, and custom icon", async () => {
+    const { container } = render(
+      <>
+        <AlertBanner tone="error" issues={["Invalid credentials"]} />
+        <AlertBanner tone="error" role="status" title="Draft discarded" icon="help-circle" />
+        <AlertBanner tone="success" title="Saved" icon={false}>
+          All changes stored.
+        </AlertBanner>
+      </>,
+    );
+
     expect(await axe(container)).toHaveNoViolations();
   });
 });

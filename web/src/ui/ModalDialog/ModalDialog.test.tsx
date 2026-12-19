@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { type ReactElement, useRef, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { ThemedSelect } from "../ThemedSelect/ThemedSelect";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ModalDialog } from "./ModalDialog";
@@ -654,5 +655,38 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(css).toContain("inset-block-start: var(--modal-safe-block-start)");
     expect(css).toContain("inset-block-end: var(--modal-safe-block-end)");
     expect(css).toContain("max-inline-size: var(--modal-available-inline-size)");
+  });
+
+  it("passes vitest-axe for open ModalDialog and ConfirmDialog (default and danger)", async () => {
+    const { container, i18n, rerender } = await renderWithI18n(
+      <ModalDialog
+        open
+        title="Add to collection"
+        description="Choose a target deck."
+        onClose={vi.fn()}
+        footer={<button type="button">Done</button>}
+      >
+        <ModalDialog.Body>
+          <p>Dialog body content.</p>
+        </ModalDialog.Body>
+      </ModalDialog>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ConfirmDialog
+          open
+          title="Delete collection?"
+          description="This cannot be undone."
+          confirmLabel="Delete"
+          cancelLabel="Cancel"
+          variant="danger"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </I18nextProvider>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

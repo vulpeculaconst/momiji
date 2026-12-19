@@ -274,9 +274,9 @@ export function SearchSyntaxHelp({
         {({ close }) => (
           <div className="search-help-body">
             <div className="search-help-head">
-              <h3 id={titleId} className="search-help-title">
+              <h2 id={titleId} className="search-help-title">
                 {t("search_help.title")}
-              </h3>
+              </h2>
               <Popover.Close
                 className="btn btn-ghost btn-icon search-help-close"
                 aria-label={t("search_help.close")}
@@ -309,9 +309,9 @@ export function SearchSyntaxHelp({
               <div className="search-help-groups">
                 {groups.map((group) => (
                   <section key={group.id} className="search-help-group">
-                    <h4 className="field-kicker search-help-group-heading">
+                    <h3 className="field-kicker search-help-group-heading">
                       {t(group.headingKey)}
-                    </h4>
+                    </h3>
                     <dl className="search-help-dl">
                       {group.items.map((item) => (
                         <div key={item.id} className="search-help-row">

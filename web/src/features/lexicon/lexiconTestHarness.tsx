@@ -1,11 +1,11 @@
-import type { KanjiDetail, RadicalDetail } from "@momiji/core/api";
+import type { KanjiDetail, KanjiListItem, RadicalDetail } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider } from "../auth";
@@ -157,6 +157,73 @@ export async function renderLexiconWithAuth(initialEntry: string, locale: "en" |
         </QueryClientProvider>
       </I18nextProvider>,
     ),
+  };
+}
+
+/** Markup-shaped payloads that must always render strictly as inert text. */
+export const XSS_IMG_PAYLOAD = "<img src=x onerror=alert(1)>";
+export const XSS_SCRIPT_PAYLOAD = '"><script>alert("xss")</script>';
+export const XSS_STYLE_PAYLOAD = '<b style="color:red" onclick="alert(1)">bold</b>';
+
+/** Asserts that no injected markup (img/script/inline style/inline handler) reached the DOM. */
+export function expectNoInjectedMarkup(root: ParentNode = document.body): void {
+  expect(root.querySelectorAll("img, script, iframe, b")).toHaveLength(0);
+  expect(root.querySelectorAll("[style]")).toHaveLength(0);
+  expect(root.querySelectorAll("[onerror], [onclick], [onload]")).toHaveLength(0);
+}
+
+export const AUTH_STATUS_PUBLIC = {
+  setupRequired: false,
+  registrationMode: "invite",
+  publicLexiconRead: true,
+} as const;
+
+export const ME_HANA = {
+  id: "usr_1",
+  username: "hana",
+  displayName: "Hana",
+  globalRole: "user",
+  mustChangePassword: false,
+  capabilities: ["lexicon.read"],
+  createdAt: "2026-12-13T00:00:00Z",
+  updatedAt: "2026-12-13T00:00:00Z",
+} as const;
+
+export const UNAUTHORIZED_BODY = {
+  code: "auth.unauthorized",
+  message: "Authentication required",
+} as const;
+
+export const FORBIDDEN_BODY = {
+  code: "auth.forbidden",
+  message: "Forbidden",
+} as const;
+
+export function makeKanjiListItem(
+  id: string,
+  character: string,
+  meaning: string,
+  overrides: Partial<KanjiListItem> = {},
+): KanjiListItem {
+  return {
+    id,
+    character,
+    codepoint: `U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase()}`,
+    strokeCount: 4,
+    jlptLevel: 5,
+    joyoGrade: 1,
+    frequencyRank: 100,
+    compositionType: "pictograph",
+    kangxiRadicalId: null,
+    resolvedLocale: "en",
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T00:00:00Z",
+    meanings: [{ text: meaning, isPrimary: true, sortOrder: 0 }],
+    readings: [
+      { type: "on", reading: "スイ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
+    ],
+    tags: [],
+    ...overrides,
   };
 }
 

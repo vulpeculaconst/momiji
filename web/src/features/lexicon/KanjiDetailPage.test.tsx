@@ -1,17 +1,31 @@
 import "@testing-library/jest-dom/vitest";
 import type { KanjiDetail } from "@momiji/core/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  AUTH_STATUS_PUBLIC,
+  expectNoInjectedMarkup,
+  FORBIDDEN_BODY,
   jsonResponse,
+  ME_HANA,
   registerLexiconTestLifecycle,
   renderLexicon,
   renderLexiconWithAuth,
   SAMPLE_KANJI_FALLBACK,
   SAMPLE_KANJI_HIBIKI,
+  UNAUTHORIZED_BODY,
+  XSS_IMG_PAYLOAD,
+  XSS_SCRIPT_PAYLOAD,
+  XSS_STYLE_PAYLOAD,
 } from "./lexiconTestHarness";
 
 registerLexiconTestLifecycle();
+
+const server = setupMswServer();
 
 describe("KanjiDetailPage", () => {
   it("renders KanjiDetailPage with unboxed readings, visible Readings heading, bottom Unicode colophon, phonetic link, and used-in preview", async () => {
@@ -669,5 +683,339 @@ describe("KanjiDetailPage", () => {
     expect(modalFooter.closest("form")).toBeInTheDocument();
     expect(within(modalFooter).getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(within(modalFooter).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  describe("accessibility (vitest-axe)", () => {
+    it("canonical KanjiDetailPage has no axe violations", async () => {
+      server.use(
+        http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(SAMPLE_KANJI_HIBIKI)),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+      );
+
+      const { container } = await renderLexicon("/lexicon/kanji/k_hibiki");
+
+      expect(await screen.findByRole("heading", { name: "echo, resound" })).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("KanjiDetailPage with ?deck= study context has no axe violations", async () => {
+      server.use(
+        http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+        http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+        http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(SAMPLE_KANJI_HIBIKI)),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+        http.get("*/api/v1/collections/col_lesson4", () =>
+          HttpResponse.json({
+            id: "col_lesson4",
+            title: "Lesson 4",
+            description: "",
+            visibility: "private",
+            owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+            myRole: "",
+            isSubscribed: false,
+            applyPersonalOverlays: true,
+            parentId: null,
+            depth: 0,
+            position: 0,
+            ancestors: [],
+            itemCount: 1,
+            totalItemCount: 1,
+            childCount: 0,
+            totalChildCount: 0,
+            earlierCollectionCount: 0,
+            subscriberCount: 0,
+            children: [],
+            settings: {
+              defaultIncludeComponents: null,
+              defaultSkipEarlierItems: null,
+              learnerOverlayPolicy: {
+                allowOverlays: null,
+                allowReadings: null,
+                allowMeanings: null,
+                allowMnemonics: null,
+              },
+            },
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: true,
+                allowReadings: true,
+                allowMeanings: true,
+                allowMnemonics: true,
+              },
+            },
+            permissions: {
+              canEdit: true,
+              canDelete: true,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: false,
+              canClone: true,
+            },
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          }),
+        ),
+        http.get("*/api/v1/me/overlays/k_hibiki", () =>
+          HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+        ),
+        http.get("*/api/v1/collections/col_lesson4/items/k_hibiki/effective", () =>
+          HttpResponse.json({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: "Deck echo mnemonic",
+            courseReadingMnemonic: "",
+            deckNote: "",
+            deckOverlay: null,
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "k_hibiki",
+              kind: "kanji",
+              character: "響",
+              slug: "",
+              displayName: "echo",
+              strokeCount: 20,
+              jlptLevel: 1,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedByDeckTitle: "",
+            lockedCategories: [],
+            meaningMnemonic: "Deck echo mnemonic",
+            meaningMnemonicSource: "collection",
+            meanings: [
+              { isPrimary: true, locale: "en", meaning: "echo", sortOrder: 0, source: "base" },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [],
+          }),
+        ),
+      );
+
+      const { container } = await renderLexiconWithAuth("/lexicon/kanji/k_hibiki?deck=col_lesson4");
+
+      expect(
+        await screen.findByRole("complementary", { name: 'Studying in "Lesson 4"' }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("KanjiDetailPage while managing readings has no axe violations", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+        http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+        http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(SAMPLE_KANJI_HIBIKI)),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+        http.get("*/api/v1/me/overlays/k_hibiki", () =>
+          HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+        ),
+        http.get("*/api/v1/me/study-items/kanji/k_hibiki/custom", () =>
+          HttpResponse.json({
+            entryId: "k_hibiki",
+            kind: "kanji",
+            meanings: [],
+            readings: [],
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            meaningMnemonic: "",
+            readingMnemonic: "",
+            note: "",
+          }),
+        ),
+      );
+
+      const { container } = await renderLexiconWithAuth("/lexicon/kanji/k_hibiki");
+
+      const manageBtn = await screen.findByRole("button", { name: "Manage readings" });
+      await user.click(manageBtn);
+      expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("security", () => {
+    it("renders XSS strings in mnemonics, etymology notes, and deck reference titles strictly as text", async () => {
+      server.use(
+        http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+        http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+        http.get("*/api/v1/kanji/k_hibiki", () =>
+          HttpResponse.json({
+            ...SAMPLE_KANJI_HIBIKI,
+            meaningMnemonic: XSS_IMG_PAYLOAD,
+            readingMnemonic: XSS_SCRIPT_PAYLOAD,
+            etymologyNote: XSS_STYLE_PAYLOAD,
+          }),
+        ),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+        http.get("*/api/v1/collections/col_xss", () =>
+          HttpResponse.json({
+            id: "col_xss",
+            title: XSS_IMG_PAYLOAD,
+            description: "",
+            visibility: "private",
+            owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+            myRole: "",
+            isSubscribed: false,
+            applyPersonalOverlays: true,
+            parentId: null,
+            depth: 0,
+            position: 0,
+            ancestors: [],
+            itemCount: 1,
+            totalItemCount: 1,
+            childCount: 0,
+            totalChildCount: 0,
+            earlierCollectionCount: 0,
+            subscriberCount: 0,
+            children: [],
+            settings: {
+              defaultIncludeComponents: null,
+              defaultSkipEarlierItems: null,
+              learnerOverlayPolicy: {
+                allowOverlays: null,
+                allowReadings: null,
+                allowMeanings: null,
+                allowMnemonics: null,
+              },
+            },
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: false,
+                allowReadings: false,
+                allowMeanings: false,
+                allowMnemonics: false,
+              },
+            },
+            permissions: {
+              canEdit: true,
+              canDelete: true,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: false,
+              canClone: true,
+            },
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          }),
+        ),
+        http.get("*/api/v1/me/overlays/k_hibiki", () =>
+          HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+        ),
+        http.get("*/api/v1/collections/col_xss/items/k_hibiki/effective", () =>
+          HttpResponse.json({
+            applyPersonalOverlays: false,
+            courseMeaningMnemonic: XSS_IMG_PAYLOAD,
+            courseReadingMnemonic: XSS_SCRIPT_PAYLOAD,
+            deckNote: "",
+            deckOverlay: null,
+            effectivePolicy: {
+              allowOverlays: false,
+              allowReadings: false,
+              allowMeanings: false,
+              allowMnemonics: false,
+            },
+            entry: {
+              entryId: "k_hibiki",
+              kind: "kanji",
+              character: "響",
+              slug: "",
+              displayName: "echo",
+              strokeCount: 20,
+              jlptLevel: 1,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedByDeckTitle: XSS_SCRIPT_PAYLOAD,
+            lockedCategories: ["meanings", "readings", "mnemonics"],
+            meaningMnemonic: XSS_IMG_PAYLOAD,
+            meaningMnemonicSource: "collection",
+            meanings: [
+              { isPrimary: true, locale: "en", meaning: "echo", sortOrder: 0, source: "base" },
+            ],
+            personalNote: "",
+            readingMnemonic: XSS_SCRIPT_PAYLOAD,
+            readingMnemonicSource: "collection",
+            readings: [],
+          }),
+        ),
+      );
+
+      const { container } = await renderLexiconWithAuth("/lexicon/kanji/k_hibiki?deck=col_xss");
+
+      expect(await screen.findByText(XSS_IMG_PAYLOAD)).toBeInTheDocument();
+      expect(screen.getByText(XSS_SCRIPT_PAYLOAD)).toBeInTheDocument();
+      expect(screen.getByText(XSS_STYLE_PAYLOAD)).toBeInTheDocument();
+      expect(
+        await screen.findByRole("complementary", { name: `Studying in "${XSS_IMG_PAYLOAD}"` }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText(`Locked by ${XSS_SCRIPT_PAYLOAD}`)).toBeInTheDocument();
+      expectNoInjectedMarkup(container);
+    });
+
+    it.each([
+      [401, UNAUTHORIZED_BODY],
+      [403, FORBIDDEN_BODY],
+    ])(
+      "withholds personal overlays and deck study context cleanly when auth/me returns %i",
+      async (status, body) => {
+        server.use(
+          http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+          http.get("*/api/v1/me", () => HttpResponse.json(body, { status })),
+          http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(SAMPLE_KANJI_HIBIKI)),
+          http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+          http.get("*/api/v1/collections/col_lesson4", () =>
+            HttpResponse.json({ title: "Secret Deck" }),
+          ),
+          http.get("*/api/v1/me/overlays/k_hibiki", () =>
+            HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+          ),
+          http.get("*/api/v1/collections/col_lesson4/items/k_hibiki/effective", () =>
+            HttpResponse.json({
+              meaningMnemonic: "Secret personal mnemonic",
+              lockedByDeckTitle: "Secret Parent",
+            }),
+          ),
+        );
+
+        const { container } = await renderLexiconWithAuth(
+          "/lexicon/kanji/k_hibiki?deck=col_lesson4",
+        );
+
+        expect(await screen.findByRole("heading", { name: "echo, resound" })).toBeInTheDocument();
+        expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Secret Deck/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Secret personal mnemonic/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Manage readings" })).not.toBeInTheDocument();
+        expectNoInjectedMarkup(container);
+      },
+    );
+
+    it.each([
+      [401, UNAUTHORIZED_BODY],
+      [403, FORBIDDEN_BODY],
+    ])(
+      "fails closed with an alert and no kanji details when kanji detail returns %i",
+      async (status, body) => {
+        server.use(http.get("*/api/v1/kanji/k_hibiki", () => HttpResponse.json(body, { status })));
+
+        const { container } = await renderLexicon("/lexicon/kanji/k_hibiki");
+
+        expect(await screen.findByRole("alert")).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "echo, resound" })).not.toBeInTheDocument();
+        expect(screen.queryByText(body.message)).not.toBeInTheDocument();
+        expectNoInjectedMarkup(container);
+      },
+    );
   });
 });

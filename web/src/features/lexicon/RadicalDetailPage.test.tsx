@@ -1,16 +1,30 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  AUTH_STATUS_PUBLIC,
+  expectNoInjectedMarkup,
+  FORBIDDEN_BODY,
   jsonResponse,
+  ME_HANA,
+  makeKanjiListItem,
   registerLexiconTestLifecycle,
   renderLexicon,
   renderLexiconWithAuth,
   SAMPLE_RADICAL_CANONICAL,
   SAMPLE_RADICAL_SANZUI,
+  UNAUTHORIZED_BODY,
+  XSS_IMG_PAYLOAD,
+  XSS_SCRIPT_PAYLOAD,
+  XSS_STYLE_PAYLOAD,
 } from "./lexiconTestHarness";
 
 registerLexiconTestLifecycle();
+
+const server = setupMswServer();
 
 describe("RadicalDetailPage", () => {
   it("renders RadicalDetailPage with variants, origin kanji, and related kanji grid", async () => {
@@ -270,5 +284,320 @@ describe("RadicalDetailPage", () => {
     expect(screen.getByText("Deck water mnemonic")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show base mnemonic" }));
     expect(screen.getByText("Three droplets splashing beside a river bank.")).toBeInTheDocument();
+  });
+
+  describe("accessibility (vitest-axe)", () => {
+    it("variant and canonical RadicalDetailPage views have no axe violations", async () => {
+      server.use(
+        http.get("*/api/v1/radicals/rad_sanzui", () => HttpResponse.json(SAMPLE_RADICAL_SANZUI)),
+        http.get("*/api/v1/radicals/rad_mizu", () => HttpResponse.json(SAMPLE_RADICAL_CANONICAL)),
+        http.get("*/api/v1/radicals/rad_mizu", () => HttpResponse.json(SAMPLE_RADICAL_CANONICAL)),
+        http.get("*/api/v1/kanji", () =>
+          HttpResponse.json({ items: [makeKanjiListItem("k_umi", "海", "sea")], total: 1 }),
+        ),
+      );
+
+      const sanzui = await renderLexicon("/lexicon/radicals/rad_sanzui");
+      expect(await screen.findByRole("heading", { name: "Water" })).toBeInTheDocument();
+      expect(await screen.findByText("sea")).toBeInTheDocument();
+      expect(await axe(sanzui.container)).toHaveNoViolations();
+      cleanup();
+
+      const canonical = await renderLexicon("/lexicon/radicals/rad_mizu");
+      expect(await screen.findByRole("heading", { name: "Variant Forms" })).toBeInTheDocument();
+      expect(await axe(canonical.container)).toHaveNoViolations();
+    });
+
+    it("RadicalDetailPage with ?deck= study context has no axe violations", async () => {
+      server.use(
+        http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+        http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+        http.get("*/api/v1/radicals/rad_sanzui", () => HttpResponse.json(SAMPLE_RADICAL_SANZUI)),
+        http.get("*/api/v1/radicals/rad_mizu", () => HttpResponse.json(SAMPLE_RADICAL_CANONICAL)),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+        http.get("*/api/v1/me/overlays/rad_sanzui", () =>
+          HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+        ),
+        http.get("*/api/v1/collections/col_lesson4", () =>
+          HttpResponse.json({
+            id: "col_lesson4",
+            title: "Lesson 4",
+            description: "",
+            visibility: "private",
+            owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+            myRole: "",
+            isSubscribed: false,
+            applyPersonalOverlays: true,
+            parentId: null,
+            depth: 0,
+            position: 0,
+            ancestors: [],
+            itemCount: 1,
+            totalItemCount: 1,
+            childCount: 0,
+            totalChildCount: 0,
+            earlierCollectionCount: 0,
+            subscriberCount: 0,
+            children: [],
+            settings: {
+              defaultIncludeComponents: null,
+              defaultSkipEarlierItems: null,
+              learnerOverlayPolicy: {
+                allowOverlays: null,
+                allowReadings: null,
+                allowMeanings: null,
+                allowMnemonics: null,
+              },
+            },
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: true,
+                allowReadings: true,
+                allowMeanings: true,
+                allowMnemonics: true,
+              },
+            },
+            permissions: {
+              canEdit: true,
+              canDelete: true,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: false,
+              canClone: true,
+            },
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          }),
+        ),
+        http.get("*/api/v1/collections/col_lesson4/items/rad_sanzui/effective", () =>
+          HttpResponse.json({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: "Deck water mnemonic",
+            courseReadingMnemonic: "",
+            deckNote: "Radical deck note",
+            deckOverlay: null,
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "rad_sanzui",
+              kind: "radical",
+              character: "氵",
+              slug: "three-drop-water",
+              displayName: "Water",
+              strokeCount: 3,
+              jlptLevel: null,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedByDeckTitle: "",
+            lockedCategories: [],
+            meaningMnemonic: "Deck water mnemonic",
+            meaningMnemonicSource: "collection",
+            meanings: [
+              { isPrimary: true, locale: "en", meaning: "Water", sortOrder: 0, source: "base" },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [],
+          }),
+        ),
+      );
+
+      const { container } = await renderLexiconWithAuth(
+        "/lexicon/radicals/rad_sanzui?deck=col_lesson4",
+      );
+
+      expect(
+        await screen.findByRole("complementary", { name: 'Studying in "Lesson 4"' }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("security", () => {
+    it("renders XSS strings in radical mnemonic, name, and deck reference title strictly as text", async () => {
+      server.use(
+        http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+        http.get("*/api/v1/me", () => HttpResponse.json(ME_HANA)),
+        http.get("*/api/v1/radicals/rad_mizu", () => HttpResponse.json(SAMPLE_RADICAL_CANONICAL)),
+        http.get("*/api/v1/radicals/rad_sanzui", () =>
+          HttpResponse.json({
+            ...SAMPLE_RADICAL_SANZUI,
+            name: XSS_IMG_PAYLOAD,
+            mnemonic: XSS_STYLE_PAYLOAD,
+          }),
+        ),
+        http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+        http.get("*/api/v1/me/overlays/rad_sanzui", () =>
+          HttpResponse.json({ code: "not_found", message: "Not found" }, { status: 404 }),
+        ),
+        http.get("*/api/v1/collections/col_xss", () =>
+          HttpResponse.json({
+            id: "col_xss",
+            title: XSS_SCRIPT_PAYLOAD,
+            description: "",
+            visibility: "private",
+            owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+            myRole: "",
+            isSubscribed: false,
+            applyPersonalOverlays: true,
+            parentId: null,
+            depth: 0,
+            position: 0,
+            ancestors: [],
+            itemCount: 1,
+            totalItemCount: 1,
+            childCount: 0,
+            totalChildCount: 0,
+            earlierCollectionCount: 0,
+            subscriberCount: 0,
+            children: [],
+            settings: {
+              defaultIncludeComponents: null,
+              defaultSkipEarlierItems: null,
+              learnerOverlayPolicy: {
+                allowOverlays: null,
+                allowReadings: null,
+                allowMeanings: null,
+                allowMnemonics: null,
+              },
+            },
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: true,
+              learnerOverlayPolicy: {
+                allowOverlays: true,
+                allowReadings: true,
+                allowMeanings: true,
+                allowMnemonics: true,
+              },
+            },
+            permissions: {
+              canEdit: true,
+              canDelete: true,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: false,
+              canClone: true,
+            },
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          }),
+        ),
+        http.get("*/api/v1/collections/col_xss/items/rad_sanzui/effective", () =>
+          HttpResponse.json({
+            applyPersonalOverlays: true,
+            courseMeaningMnemonic: XSS_STYLE_PAYLOAD,
+            courseReadingMnemonic: "",
+            deckNote: XSS_IMG_PAYLOAD,
+            deckOverlay: null,
+            effectivePolicy: {
+              allowOverlays: true,
+              allowReadings: true,
+              allowMeanings: true,
+              allowMnemonics: true,
+            },
+            entry: {
+              entryId: "rad_sanzui",
+              kind: "radical",
+              character: "氵",
+              slug: "three-drop-water",
+              displayName: XSS_IMG_PAYLOAD,
+              strokeCount: 3,
+              jlptLevel: null,
+            },
+            hiddenCanonicalMeanings: [],
+            hiddenCanonicalReadings: [],
+            lockedByDeckTitle: "",
+            lockedCategories: [],
+            meaningMnemonic: XSS_STYLE_PAYLOAD,
+            meaningMnemonicSource: "collection",
+            meanings: [
+              {
+                isPrimary: true,
+                locale: "en",
+                meaning: XSS_IMG_PAYLOAD,
+                sortOrder: 0,
+                source: "base",
+              },
+            ],
+            personalNote: "",
+            readingMnemonic: "",
+            readingMnemonicSource: "base",
+            readings: [],
+          }),
+        ),
+      );
+
+      const { container } = await renderLexiconWithAuth(
+        "/lexicon/radicals/rad_sanzui?deck=col_xss",
+      );
+
+      expect(await screen.findByRole("heading", { name: XSS_IMG_PAYLOAD })).toBeInTheDocument();
+      expect(screen.getByText(XSS_STYLE_PAYLOAD)).toBeInTheDocument();
+      expect(
+        await screen.findByRole("complementary", { name: `Studying in "${XSS_SCRIPT_PAYLOAD}"` }),
+      ).toBeInTheDocument();
+      expectNoInjectedMarkup(container);
+    });
+
+    it.each([
+      [401, UNAUTHORIZED_BODY],
+      [403, FORBIDDEN_BODY],
+    ])(
+      "withholds personal overlays and deck study context cleanly when auth/me returns %i",
+      async (status, body) => {
+        server.use(
+          http.get("*/api/v1/auth/status", () => HttpResponse.json(AUTH_STATUS_PUBLIC)),
+          http.get("*/api/v1/me", () => HttpResponse.json(body, { status })),
+          http.get("*/api/v1/radicals/rad_sanzui", () => HttpResponse.json(SAMPLE_RADICAL_SANZUI)),
+          http.get("*/api/v1/radicals/rad_mizu", () => HttpResponse.json(SAMPLE_RADICAL_CANONICAL)),
+          http.get("*/api/v1/kanji", () => HttpResponse.json({ items: [], total: 0 })),
+          http.get("*/api/v1/collections/col_lesson4", () =>
+            HttpResponse.json({ title: "Secret Deck" }),
+          ),
+          http.get("*/api/v1/collections/col_lesson4/items/rad_sanzui/effective", () =>
+            HttpResponse.json({ meaningMnemonic: "Secret radical note" }),
+          ),
+        );
+
+        const { container } = await renderLexiconWithAuth(
+          "/lexicon/radicals/rad_sanzui?deck=col_lesson4",
+        );
+
+        expect(await screen.findByRole("heading", { name: "Water" })).toBeInTheDocument();
+        expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Secret Deck/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Secret radical note/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
+        expectNoInjectedMarkup(container);
+      },
+    );
+
+    it.each([
+      [401, UNAUTHORIZED_BODY],
+      [403, FORBIDDEN_BODY],
+    ])(
+      "fails closed with an alert and no radical details when radical detail returns %i",
+      async (status, body) => {
+        server.use(
+          http.get("*/api/v1/radicals/rad_sanzui", () => HttpResponse.json(body, { status })),
+        );
+
+        const { container } = await renderLexicon("/lexicon/radicals/rad_sanzui");
+
+        expect(await screen.findByRole("alert")).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Water" })).not.toBeInTheDocument();
+        expect(screen.queryByText(body.message)).not.toBeInTheDocument();
+        expectNoInjectedMarkup(container);
+      },
+    );
   });
 });

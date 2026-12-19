@@ -2,7 +2,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { EntryRow } from "./EntryRow";
+
+const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
 
 describe("EntryRow", () => {
   afterEach(() => {
@@ -89,5 +92,66 @@ describe("EntryRow", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Grip" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("renders HTML payloads in title, subtitle, and summary strictly as text without inline styles", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <EntryRow
+          to="/lexicon/kanji/k_xss"
+          emblem={<span className="entry-row-kanji">{XSS_PAYLOAD}</span>}
+          title={`Title ${XSS_PAYLOAD}`}
+          subtitle={`Sub ${XSS_PAYLOAD}`}
+          summary={`Summary ${XSS_PAYLOAD}`}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(XSS_PAYLOAD)).toBeInTheDocument();
+    expect(screen.getByText(`Title ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(screen.getByText(`Sub ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(screen.getByText(`Summary ${XSS_PAYLOAD}`)).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("passes vitest-axe across link, option, and control-hosting variants", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <EntryRow
+          to="/lexicon/kanji/k_taberu"
+          emblem={
+            <span className="entry-row-kanji" lang="ja">
+              食
+            </span>
+          }
+          title="eat, food"
+          subtitle="ショク · た.べる"
+          subtitleLang="ja"
+          summary="2/5 readings"
+          meta={<span className="badge">9 strokes</span>}
+        />
+        <div role="listbox" aria-label="Results">
+          <EntryRow
+            role="option"
+            tabIndex={0}
+            aria-selected
+            active
+            density="compact"
+            emblem={<span lang="ja">氵</span>}
+            title="Three-drop Water"
+            onClick={() => {}}
+          />
+        </div>
+        <EntryRow
+          leadingSlot={<button type="button">Grip</button>}
+          emblem={<span>木</span>}
+          title="tree"
+          trailingSlot={<button type="button">Edit</button>}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

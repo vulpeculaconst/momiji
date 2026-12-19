@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import * as momijiBurst from "../BookmarkButton/momijiBurst";
 import { FallenLeavesIllustration } from "./FallenLeavesIllustration";
 
@@ -43,5 +44,10 @@ describe("FallenLeavesIllustration", () => {
 
     expect(burstSpy).toHaveBeenCalledTimes(1);
     expect(burstSpy).toHaveBeenCalledWith(wrapper, { origin: "center" });
+  });
+
+  it("passes vitest-axe as a decorative illustration", async () => {
+    const { container } = render(<FallenLeavesIllustration />);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

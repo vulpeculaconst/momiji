@@ -6,11 +6,13 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import {
   EntryOverlayEditor,
   type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
 } from "./EntryOverlayEditor";
+import { expectNoInjectedMarkup, OVERLAY_XSS } from "./overlaysTestHarness";
 
 const SAMPLE_READINGS: readonly KanjiReading[] = [
   { type: "on", reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
@@ -344,5 +346,67 @@ describe("EntryOverlayEditor", () => {
     expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
     expect(screen.getByLabelText("Study note")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Custom save error");
+  });
+});
+
+describe("EntryOverlayEditor accessibility & security", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const xssValue: EntryOverlayValue = {
+    ...EMPTY_VALUE,
+    note: OVERLAY_XSS.note,
+    meaningMnemonic: OVERLAY_XSS.meaningMnemonic,
+    readingMnemonic: OVERLAY_XSS.readingMnemonic,
+    synonyms: [OVERLAY_XSS.synonym, OVERLAY_XSS.styled],
+  };
+
+  it("passes axe and renders XSS payloads strictly as text in personal mode", async () => {
+    const { container } = await renderEditor({
+      mode: "personal",
+      value: xssValue,
+    });
+
+    expect(screen.getByLabelText("Study note")).toHaveValue(OVERLAY_XSS.note);
+    expect(screen.getByLabelText("Meaning mnemonic")).toHaveValue(OVERLAY_XSS.meaningMnemonic);
+    expect(screen.getByLabelText("Reading mnemonic")).toHaveValue(OVERLAY_XSS.readingMnemonic);
+    expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
+    expect(screen.getByText((text) => text.includes(OVERLAY_XSS.styled))).toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("passes axe and renders XSS payloads strictly as text in collection mode", async () => {
+    const { container } = await renderEditor({
+      mode: "collection",
+      value: xssValue,
+    });
+
+    expect(screen.getByLabelText("Study note")).toHaveValue(OVERLAY_XSS.note);
+    expect(screen.getByLabelText("Meaning mnemonic")).toHaveValue(OVERLAY_XSS.meaningMnemonic);
+    expect(screen.getByLabelText("Reading mnemonic")).toHaveValue(OVERLAY_XSS.readingMnemonic);
+    expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("passes axe and renders XSS payloads strictly as text in locked state", async () => {
+    const { container } = await renderEditor({
+      mode: "personal",
+      value: xssValue,
+      deckReference: {
+        lockedCategories: ["readings", "meanings", "mnemonics"],
+        lockedByDeckTitle: OVERLAY_XSS.note,
+      },
+    });
+
+    expect(screen.getAllByText(`Locked by ${OVERLAY_XSS.note}`).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByLabelText("Study note")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
+    expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

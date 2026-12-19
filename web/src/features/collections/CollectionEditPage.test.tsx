@@ -1,13 +1,23 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
   installCollectionsMatchMediaStub,
   jsonResponse,
   makeDetail,
   makeItem,
   makeSummary,
+  mswApiError,
+  mswAuthHandlers,
+  READ_ONLY_PERMISSIONS,
   renderDecksRoutes,
+  XSS,
 } from "./collectionsTestHarness";
+
+const server = setupMswServer();
 
 describe("CollectionEditPage", () => {
   beforeEach(() => {
@@ -946,5 +956,110 @@ describe("CollectionEditPage", () => {
       within(rootPanel).queryByRole("checkbox", { name: /Inherit from parent deck/ }),
     ).not.toBeInTheDocument();
     expect(within(rootPanel).getByRole("radiogroup", { name: "Visibility" })).toBeInTheDocument();
+  });
+});
+
+describe("CollectionEditPage accessibility & security", () => {
+  beforeEach(() => {
+    installCollectionsMatchMediaStub();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("has no axe violations on Content and Settings tabs; XSS title, description, and item note render as text", async () => {
+    const user = userEvent.setup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_xss_edit", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_xss_edit",
+            title: XSS.title,
+            description: XSS.description,
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_xss_edit/items", () =>
+        HttpResponse.json({
+          items: [makeItem({ note: XSS.note })],
+          total: 1,
+        }),
+      ),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_xss_edit/edit");
+    expect(await screen.findByRole("heading", { name: XSS.title })).toBeInTheDocument();
+    expect(await screen.findByText((text) => text.includes(XSS.note))).toBeInTheDocument();
+    expect(container.querySelector('img[src="x"]')).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    const settingsPanel = await screen.findByRole("tabpanel");
+    expect(within(settingsPanel).getByLabelText("Title")).toHaveValue(XSS.title);
+    expect(within(settingsPanel).getByLabelText("Description (optional)")).toHaveValue(
+      XSS.description,
+    );
+    expect(container.querySelector('img[src="x"]')).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  // SortableListItem in web/src/ui/SortableList.tsx sets inline style="--dnd-transition: ..." for dnd-kit.
+  it.todo(
+    "emits zero inline [style] attributes on CollectionEditPage (SortableListItem sets inline --dnd-transition style)",
+  );
+
+  it("fails closed when canEdit=false: withholds edit UI and passes axe", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_ro_edit", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_ro_edit",
+            title: "Read Only Deck",
+            permissions: { ...READ_ONLY_PERMISSIONS },
+          }),
+        ),
+      ),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_ro_edit/edit");
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have permission to perform this action.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 403 and 401 loading the deck", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_403", () => mswApiError(403, "auth.forbidden")),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_403/edit");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Settings" })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    cleanup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_401", () => mswApiError(401, "auth.unauthorized")),
+    );
+    await renderDecksRoutes("/decks/col_401/edit");
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/login/);
+    });
   });
 });

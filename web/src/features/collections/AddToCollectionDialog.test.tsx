@@ -1,13 +1,22 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import { AddToCollectionDialog } from "./AddToCollectionDialog";
 import {
+  expectNoInjectedMarkup,
   installCollectionsMatchMediaStub,
   jsonResponse,
   makeDetail,
   makeSummary,
+  mswApiError,
   renderCollectionsHarness,
+  XSS,
 } from "./collectionsTestHarness";
+
+const server = setupMswServer();
 
 describe("AddToCollectionDialog", () => {
   beforeEach(() => {
@@ -159,5 +168,83 @@ describe("AddToCollectionDialog", () => {
     expect(
       (await screen.findAllByText(/Added 桜 \(cherry blossom\)/)).length,
     ).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("AddToCollectionDialog accessibility & security", () => {
+  beforeEach(() => {
+    installCollectionsMatchMediaStub();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("requests editable-only decks, renders XSS titles and notes as text, and passes axe", async () => {
+    const user = userEvent.setup();
+    const listUrls: URL[] = [];
+    const addBodies: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/collections", ({ request }) => {
+        listUrls.push(new URL(request.url));
+        return HttpResponse.json({
+          items: [makeSummary({ id: "col_xss", title: XSS.title, childCount: 0 })],
+          total: 1,
+        });
+      }),
+      http.post("*/api/v1/collections/col_xss/items", async ({ request }) => {
+        addBodies.push(await request.json());
+        return mswApiError(403, "auth.forbidden");
+      }),
+    );
+
+    const { container } = await renderCollectionsHarness(
+      <AddToCollectionDialog
+        open={true}
+        onClose={vi.fn()}
+        entryId="k_sakura"
+        entryKind="kanji"
+        entryLabel={XSS.description}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Add to deck" });
+    expect(await within(dialog).findByText(XSS.title)).toBeInTheDocument();
+    expect(within(dialog).getByText(XSS.description)).toBeInTheDocument();
+    expect(listUrls[0]?.searchParams.get("editableOnly")).toBe("true");
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.type(within(dialog).getByLabelText("Shared note (optional)"), XSS.note);
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    // 403 on the mutation fails closed: alert shown, dialog stays open, nothing injected.
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(addBodies).toHaveLength(1);
+    expect(addBodies[0]).toMatchObject({ entries: [{ entryId: "k_sakura", note: XSS.note }] });
+    expect(screen.getByRole("dialog", { name: "Add to deck" })).toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 403 loading editable decks: alert, no deck targets, Add disabled, passes axe", async () => {
+    server.use(http.get("*/api/v1/collections", () => mswApiError(403, "auth.forbidden")));
+
+    const { container } = await renderCollectionsHarness(
+      <AddToCollectionDialog
+        open={true}
+        onClose={vi.fn()}
+        entryId="k_sakura"
+        entryKind="kanji"
+        entryLabel="桜"
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Add to deck" });
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(within(dialog).queryByText("JLPT N5 Foundation")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

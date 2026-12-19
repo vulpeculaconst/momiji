@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { Option } from "./Option";
 
 describe("Option", () => {
@@ -108,5 +109,20 @@ describe("Option", () => {
     expect(option).toHaveAttribute("aria-selected", "true");
     expect(option).toHaveAttribute("aria-busy", "true");
     expect(option).not.toHaveAttribute("data-active");
+  });
+
+  it("passes vitest-axe inside a listbox for default, selected, and disabled options", async () => {
+    const { container } = render(
+      <div role="listbox" aria-label="Kanji options">
+        <Option id="opt-a" selected active>
+          Water
+        </Option>
+        <Option id="opt-b" disabled>
+          Fire
+        </Option>
+      </div>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

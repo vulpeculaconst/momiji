@@ -1,11 +1,20 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  expectNoInjectedMarkup,
   installOverlayTestEnvironment,
   jsonResponse,
+  mswOverlayApiError,
+  mswOverlayAuthHandlers,
+  OVERLAY_XSS,
   renderOverlayRoutes,
 } from "./overlaysTestHarness";
+
+const server = setupMswServer();
 
 describe("BookmarksPage", () => {
   beforeEach(() => {
@@ -15,6 +24,7 @@ describe("BookmarksPage", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders BookmarksPage with Bookmarks default tab, removes unbookmarked entries with notes, preserves view=all across filters/clear, and shows empty hanko state", async () => {
@@ -296,5 +306,145 @@ describe("BookmarksPage", () => {
       "aria-selected",
       "true",
     );
+  });
+});
+
+describe("BookmarksPage accessibility & security", () => {
+  beforeEach(() => {
+    installOverlayTestEnvironment();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("renders XSS in note, meaningMnemonic, readingMnemonic, synonyms, and tags strictly as text and passes axe", async () => {
+    server.use(
+      ...mswOverlayAuthHandlers(),
+      http.get("*/api/v1/me/overlay-tags", () =>
+        HttpResponse.json({
+          items: [{ tag: OVERLAY_XSS.tag, count: 1 }],
+        }),
+      ),
+      http.get("*/api/v1/me/overlays", () =>
+        HttpResponse.json({
+          total: 3,
+          items: [
+            {
+              entry: {
+                entryId: "k_sakura",
+                kind: "kanji",
+                character: "桜",
+                slug: "",
+                displayName: "cherry blossom",
+                strokeCount: 10,
+                jlptLevel: 2,
+              },
+              bookmarked: true,
+              meaningMnemonic: OVERLAY_XSS.meaningMnemonic,
+              readingMnemonic: OVERLAY_XSS.readingMnemonic,
+              note: OVERLAY_XSS.note,
+              synonyms: [OVERLAY_XSS.synonym],
+              tags: [OVERLAY_XSS.tag, OVERLAY_XSS.styled],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-13T08:00:00Z",
+              updatedAt: "2026-12-13T09:00:00Z",
+            },
+            {
+              entry: {
+                entryId: "rad_ki",
+                kind: "radical",
+                character: "木",
+                slug: "tree",
+                displayName: "Tree",
+                strokeCount: 4,
+                jlptLevel: null,
+              },
+              bookmarked: true,
+              meaningMnemonic: "",
+              readingMnemonic: "",
+              note: OVERLAY_XSS.note,
+              synonyms: [],
+              tags: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-13T08:00:00Z",
+              updatedAt: "2026-12-13T09:10:00Z",
+            },
+            {
+              entry: {
+                entryId: "k_mizu",
+                kind: "kanji",
+                character: "水",
+                slug: "",
+                displayName: "water",
+                strokeCount: 4,
+                jlptLevel: 5,
+              },
+              bookmarked: true,
+              meaningMnemonic: "",
+              readingMnemonic: OVERLAY_XSS.readingMnemonic,
+              note: "",
+              synonyms: [],
+              tags: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-13T08:00:00Z",
+              updatedAt: "2026-12-13T09:20:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+
+    const { container } = await renderOverlayRoutes("/bookmarks");
+    expect(await screen.findByText("cherry blossom")).toBeInTheDocument();
+    expect(screen.getByText(OVERLAY_XSS.meaningMnemonic)).toBeInTheDocument();
+    expect(screen.getByText(OVERLAY_XSS.note)).toBeInTheDocument();
+    expect(screen.getByText(OVERLAY_XSS.readingMnemonic)).toBeInTheDocument();
+    expect(screen.getByText(OVERLAY_XSS.synonym)).toBeInTheDocument();
+    expect(screen.getByText((text) => text.includes(OVERLAY_XSS.styled))).toBeInTheDocument();
+    expect(
+      screen.getAllByText((text) => text.includes(OVERLAY_XSS.tag)).length,
+    ).toBeGreaterThanOrEqual(1);
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 403 and 401 loading bookmarks", async () => {
+    server.use(
+      ...mswOverlayAuthHandlers(),
+      http.get("*/api/v1/me/overlay-tags", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/me/overlays", () => mswOverlayApiError(403, "auth.forbidden")),
+    );
+
+    const { container } = await renderOverlayRoutes("/bookmarks");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("cherry blossom")).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    cleanup();
+    server.use(
+      ...mswOverlayAuthHandlers(),
+      http.get("*/api/v1/me/overlay-tags", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/me/overlays", () => mswOverlayApiError(401, "auth.unauthorized")),
+    );
+
+    await renderOverlayRoutes("/bookmarks");
+    await waitFor(() => {
+      expect(screen.queryByText("cherry blossom")).not.toBeInTheDocument();
+    });
   });
 });

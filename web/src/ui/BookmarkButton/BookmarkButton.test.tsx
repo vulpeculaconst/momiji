@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { BookmarkButton } from "./BookmarkButton";
 import { BookmarkShubunBadge } from "./BookmarkShubunBadge";
 
@@ -308,5 +309,18 @@ describe("BookmarkButton & BookmarkShubunBadge", () => {
     expect(badges[1]).toHaveAttribute("data-size", "xs");
     expect(badges[1]?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector(".visually-hidden")).toHaveTextContent("Bookmarked");
+  });
+
+  it("passes vitest-axe for unbookmarked, bookmarked, and BookmarkShubunBadge states", async () => {
+    const { container } = await renderWithI18n(
+      <>
+        <BookmarkButton bookmarked={false} onToggle={vi.fn()} />
+        <BookmarkButton bookmarked onToggle={vi.fn()} />
+        <BookmarkShubunBadge size="sm" />
+        <BookmarkShubunBadge size="xs" decorative label="Bookmarked" />
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

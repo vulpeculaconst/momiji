@@ -1,7 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { CopyField } from "./CopyField";
+
+const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
 
 describe("CopyField", () => {
   const originalClipboard = navigator.clipboard;
@@ -137,5 +141,83 @@ describe("CopyField", () => {
     );
     expect(screen.queryByText("Manual copy required.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("renders HTML payloads in label, value, note, and feedback strictly as text without inline styles", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn().mockReturnValue(false),
+    });
+
+    const { container } = render(
+      <CopyField
+        label={`Label ${XSS_PAYLOAD}`}
+        value={XSS_PAYLOAD}
+        copyLabel={`Copy ${XSS_PAYLOAD}`}
+        copiedLabel={`Copied ${XSS_PAYLOAD}`}
+        note={`Note ${XSS_PAYLOAD}`}
+        unavailableLabel={`Unavailable ${XSS_PAYLOAD}`}
+      />,
+    );
+
+    expect(screen.getByLabelText(`Label ${XSS_PAYLOAD}`)).toHaveValue(XSS_PAYLOAD);
+    expect(screen.getByText(`Note ${XSS_PAYLOAD}`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: `Copy ${XSS_PAYLOAD}` }));
+    expect(await screen.findByRole("status")).toHaveTextContent(`Unavailable ${XSS_PAYLOAD}`);
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("passes vitest-axe in default, copied, and clipboard-unavailable states", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const { container, unmount } = render(
+      <CopyField
+        label="One-time invite link"
+        value="https://momiji.test/register#secret-token"
+        copyLabel="Copy link"
+        copiedLabel="Copied!"
+        note="Share securely; shown once."
+      />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(await screen.findByRole("button", { name: "Copied!" })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+    unmount();
+
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn().mockReturnValue(false),
+    });
+    const unavailable = render(
+      <CopyField
+        label="Reset token"
+        value="tok_12345"
+        copyLabel="Copy"
+        copiedLabel="Copied"
+        unavailableLabel="Clipboard unavailable — copy manually."
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Clipboard unavailable");
+    expect(await axe(unavailable.container)).toHaveNoViolations();
   });
 });

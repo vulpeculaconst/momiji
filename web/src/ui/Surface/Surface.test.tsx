@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { Surface } from "./Surface";
 
 describe("Surface", () => {
@@ -45,5 +46,20 @@ describe("Surface", () => {
     expect(tile).toHaveAttribute("data-tone", "recessed");
     expect(tile).toHaveAttribute("data-padding", "lg");
     expect(tile).toHaveAttribute("data-radius", "squircle-sm");
+  });
+
+  it("passes vitest-axe for default and semantic list variants", async () => {
+    const { container } = render(
+      <>
+        <Surface>Well content</Surface>
+        <ul>
+          <Surface as="li" variant="interactive" tone="recessed" aria-label="Kanji tile">
+            木
+          </Surface>
+        </ul>
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

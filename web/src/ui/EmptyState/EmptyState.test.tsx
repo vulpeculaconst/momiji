@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { EmptyState } from "./EmptyState";
 
 describe("EmptyState", () => {
@@ -54,5 +55,26 @@ describe("EmptyState", () => {
       "compact",
     );
     expect(screen.getByTestId("custom-art")).toBeInTheDocument();
+  });
+
+  it("passes vitest-axe for status and alert empty states", async () => {
+    const { container } = render(
+      <>
+        <EmptyState
+          illustration="fallen-leaves"
+          title="No matching kanji"
+          description="Try clearing your stroke count filter."
+          action={<button type="button">Clear filters</button>}
+        />
+        <EmptyState
+          illustration={<span>Art</span>}
+          title="Could not load decks"
+          density="compact"
+          role="alert"
+        />
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

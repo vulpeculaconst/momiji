@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { ReorderControls } from "../ReorderControls/ReorderControls";
 import { SortableList } from "./SortableList";
 
@@ -349,5 +350,37 @@ describe("SortableList", () => {
 
     fireEvent.keyDown(document, { code: "Space", key: " " });
     expect(onReorder).toHaveBeenCalledWith("a", "b", 0, 1);
+  });
+
+  it("passes vitest-axe in default and disabled states", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <SortableList
+          items={SAMPLE_ITEMS}
+          getItemId={(item) => item.id}
+          onReorder={vi.fn()}
+          ariaLabel="Sortable entries"
+          renderItem={(item, ctx) => (
+            <div>
+              <ReorderControls
+                index={ctx.index}
+                total={SAMPLE_ITEMS.length}
+                itemLabel={item.label}
+                onMoveUp={vi.fn()}
+                onMoveDown={vi.fn()}
+                showDragHandle
+                dragHandleRef={ctx.dragHandleRef}
+                dragHandleAttributes={ctx.dragHandleAttributes}
+                dragHandleListeners={ctx.dragHandleListeners}
+              />
+              <span>{item.label}</span>
+            </div>
+          )}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

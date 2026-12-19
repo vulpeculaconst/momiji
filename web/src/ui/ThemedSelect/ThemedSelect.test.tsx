@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { FormField } from "../FormField/FormField";
 import { ThemedSelect } from "./ThemedSelect";
 
@@ -163,5 +164,40 @@ describe("ThemedSelect", () => {
     expect(trigger).toBeDisabled();
     expect(trigger).toHaveAttribute("aria-invalid", "true");
     expect(trigger).toHaveAttribute("aria-describedby", errorEl.id);
+  });
+
+  it("passes vitest-axe in closed, open, and FormField error states", async () => {
+    const { container, rerender } = render(
+      <ThemedSelect
+        ariaLabel="Role"
+        value="user"
+        onChange={vi.fn()}
+        options={[
+          { value: "user", label: "User" },
+          { value: "curator", label: "Curator" },
+          { value: "admin", label: "Admin" },
+        ]}
+      />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Role" }));
+    expect(await axe(container)).toHaveNoViolations();
+
+    rerender(
+      <FormField error="Choose a valid role.">
+        <FormField.Label>Member role</FormField.Label>
+        <ThemedSelect
+          value="user"
+          onChange={vi.fn()}
+          options={[
+            { value: "user", label: "User" },
+            { value: "curator", label: "Curator" },
+          ]}
+        />
+        <FormField.Error />
+      </FormField>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

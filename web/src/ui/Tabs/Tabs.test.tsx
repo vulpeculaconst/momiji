@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useId, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { getPanelId, getTabId, type TabItem, Tabs } from "./Tabs";
 
 type Scope = "mine" | "shared" | "archived" | "published";
@@ -210,5 +211,10 @@ describe("Tabs", () => {
     fireEvent.keyDown(alphaTab, { key: "ArrowRight", isComposing: true });
     fireEvent.keyDown(alphaTab, { key: "ArrowRight", keyCode: 229 });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("passes vitest-axe with bordered tabs, counts, disabled tab, endSlot, and panels", async () => {
+    const { container } = render(<TabsHarness bordered withEndSlot />);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

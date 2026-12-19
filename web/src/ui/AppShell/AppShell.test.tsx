@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { AppShell } from "./AppShell";
 
 vi.mock("virtual:pwa-register/react", () => ({
@@ -418,5 +419,46 @@ describe("AppShell", () => {
     );
 
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+  });
+
+  it("passes vitest-axe for signed-in (closed and open account popover) and signed-out states", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container, rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/decks"]}>
+          <AppShell
+            account={{
+              username: "hana",
+              displayName: "Hana Sato",
+              canManageUsers: true,
+              canManageInvites: true,
+            }}
+            onOpenSpotlight={vi.fn()}
+            onLogout={vi.fn()}
+          >
+            <h1>Decks</h1>
+            <p>Body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hana Sato — Account menu" }));
+    expect(await axe(container)).toHaveNoViolations();
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={["/login"]}>
+          <AppShell showSignInLink>
+            <h1>Sign in</h1>
+            <p>Login body</p>
+          </AppShell>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

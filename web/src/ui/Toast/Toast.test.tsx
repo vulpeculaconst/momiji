@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { ToastProvider, useToast } from "./ToastProvider";
 
 function ToastHarness() {
@@ -112,5 +113,22 @@ describe("ToastProvider & useToast", () => {
       ).not.toBeInTheDocument();
       expect(document.activeElement).toBe(trigger);
     });
+  });
+
+  it("passes vitest-axe with success, error, and info toasts visible", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <ToastProvider>
+          <ToastHarness />
+        </ToastProvider>
+      </I18nextProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Show success" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show error" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show info" }));
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -1,12 +1,22 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  expectNoInjectedMarkup,
   installCollectionsMatchMediaStub,
   jsonResponse,
   makeDetail,
   makeItem,
+  mswApiError,
+  mswAuthHandlers,
+  READ_ONLY_PERMISSIONS,
   renderDecksRoutes,
+  XSS,
 } from "./collectionsTestHarness";
+
+const server = setupMswServer();
 
 describe("CollectionViewPage", () => {
   beforeEach(() => {
@@ -176,5 +186,75 @@ describe("CollectionViewPage", () => {
     expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
       "Too many attempts. Please wait a moment and try again.",
     );
+  });
+});
+
+describe("CollectionViewPage accessibility & security", () => {
+  beforeEach(() => {
+    installCollectionsMatchMediaStub();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders XSS title, description, and item note strictly as text, withholds edit UI when canEdit=false, and passes axe", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_ro", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_ro",
+            title: XSS.title,
+            description: XSS.description,
+            permissions: { ...READ_ONLY_PERMISSIONS },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_ro/items", () =>
+        HttpResponse.json({
+          items: [makeItem({ note: XSS.note })],
+          total: 1,
+        }),
+      ),
+      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_ro");
+    expect(await screen.findByRole("heading", { name: XSS.title })).toBeInTheDocument();
+    expect(screen.getByText(XSS.description)).toBeInTheDocument();
+    expect(await screen.findByText((text) => text.includes(XSS.note))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expectNoInjectedMarkup(container);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 403: shows alert without protected deck data and passes axe", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_secret", () => mswApiError(403, "auth.forbidden")),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_secret");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /JLPT/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("fails closed on 401: redirects to login without rendering protected deck", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_secret", () => mswApiError(401, "auth.unauthorized")),
+    );
+
+    await renderDecksRoutes("/decks/col_secret");
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/login/);
+    });
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
   });
 });

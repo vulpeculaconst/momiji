@@ -4,13 +4,29 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import { apiClient } from "../../lib/api";
 import { ShortcutProvider } from "../../lib/shortcuts";
 import { SpotlightDialog } from "./SpotlightDialog";
+
+const server = setupMswServer();
+
+const XSS_IMG_PAYLOAD = "<img src=x onerror=alert(1)>";
+const XSS_SCRIPT_PAYLOAD = '"><script>alert("xss")</script>';
+const XSS_STYLE_PAYLOAD = '<b style="color:red" onclick="alert(1)">bold</b>';
+
+function expectNoInjectedMarkup(root: ParentNode = document.body): void {
+  expect(root.querySelectorAll("img, script, iframe, b")).toHaveLength(0);
+  expect(root.querySelectorAll("[style]")).toHaveLength(0);
+  expect(root.querySelectorAll("[onerror], [onclick], [onload]")).toHaveLength(0);
+}
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -144,6 +160,7 @@ describe("SpotlightDialog", () => {
     cleanup();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("queries /api/v1/lexicon/entries with strokes default, relevance search, EntryRow rendering, and Load more", async () => {
@@ -771,5 +788,136 @@ describe("SpotlightDialog", () => {
       expect(dialog).not.toHaveAttribute("open");
       expect(document.activeElement).toBe(openButton);
     });
+  });
+
+  describe("accessibility (vitest-axe)", () => {
+    it("open SpotlightDialog with results has no axe violations", async () => {
+      server.use(
+        http.get("*/api/v1/lexicon/entries", () =>
+          HttpResponse.json(
+            makeEntriesPage([makeKanjiEntry("k_1", 0), makeRadicalEntry("r_1", 0)], 1, 1),
+          ),
+        ),
+      );
+
+      const { container } = await renderSpotlight({ initialOpen: true });
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText("meaning-k_1")).toBeInTheDocument();
+      expect(within(dialog).getByText("radical-r_1")).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("SpotlightDialog empty results state has no axe violations", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.get("*/api/v1/lexicon/entries", () => HttpResponse.json(makeEntriesPage([], 0, 0))),
+      );
+
+      const { container } = await renderSpotlight({ initialOpen: true });
+      const dialog = await screen.findByRole("dialog");
+      const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+      await user.type(combobox, "zzzz");
+      expect(
+        await within(dialog).findByText('No kanji or radicals matched "zzzz".'),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("SpotlightDialog with open SearchSyntaxHelp popover has no axe violations", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.get("*/api/v1/lexicon/entries", () =>
+          HttpResponse.json(makeEntriesPage([makeKanjiEntry("k_1", 0)], 1, 0)),
+        ),
+      );
+
+      const { container } = await renderSpotlight({ initialOpen: true });
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("meaning-k_1");
+
+      await user.click(
+        within(dialog).getByRole("button", { name: "Search syntax and romaji help" }),
+      );
+      expect(within(dialog).getByRole("heading", { name: "Search Syntax & Romaji" })).toBeVisible();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("security", () => {
+    it("renders XSS search queries and result payloads strictly as text", async () => {
+      const user = userEvent.setup();
+      const requestedQueries: string[] = [];
+      server.use(
+        http.get("*/api/v1/lexicon/entries", ({ request }) => {
+          const q = new URL(request.url).searchParams.get("q");
+          if (q !== null) {
+            requestedQueries.push(q);
+          }
+          const kanji = makeKanjiEntry("k_xss", 0);
+          const radical = makeRadicalEntry("r_xss", 0);
+          if (!kanji.kanji || !radical.radical) {
+            throw new Error("Expected kanji and radical payloads");
+          }
+          return HttpResponse.json(
+            makeEntriesPage(
+              [
+                {
+                  ...kanji,
+                  kanji: {
+                    ...kanji.kanji,
+                    meanings: [{ text: XSS_IMG_PAYLOAD, isPrimary: true, sortOrder: 0 }],
+                  },
+                },
+                {
+                  ...radical,
+                  radical: {
+                    ...radical.radical,
+                    name: XSS_STYLE_PAYLOAD,
+                  },
+                },
+              ],
+              1,
+              1,
+            ),
+          );
+        }),
+      );
+
+      const { container } = await renderSpotlight({ initialOpen: true });
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText(XSS_IMG_PAYLOAD)).toBeInTheDocument();
+      expect(within(dialog).getByText(XSS_STYLE_PAYLOAD)).toBeInTheDocument();
+      expectNoInjectedMarkup(container);
+
+      const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+      await user.type(combobox, XSS_SCRIPT_PAYLOAD);
+      await waitFor(() => {
+        expect(requestedQueries).toContain(XSS_SCRIPT_PAYLOAD);
+      });
+      expect(combobox).toHaveValue(XSS_SCRIPT_PAYLOAD);
+      expectNoInjectedMarkup(container);
+    });
+
+    it.each([
+      [401, { code: "auth.unauthorized", message: "Authentication required" }],
+      [403, { code: "auth.forbidden", message: "Forbidden" }],
+    ])(
+      "fails closed and withholds entries when lexicon entries returns %i",
+      async (status, body) => {
+        server.use(http.get("*/api/v1/lexicon/entries", () => HttpResponse.json(body, { status })));
+
+        const { container } = await renderSpotlight({ initialOpen: true });
+        const dialog = await screen.findByRole("dialog");
+
+        await waitFor(() => {
+          expect(within(dialog).queryByText("meaning-k_1")).not.toBeInTheDocument();
+        });
+        expect(within(dialog).queryByText(body.message)).not.toBeInTheDocument();
+        expect(
+          within(dialog).queryByRole("group", { name: "Kanji & Radicals" }),
+        ).not.toBeInTheDocument();
+        expectNoInjectedMarkup(container);
+      },
+    );
   });
 });

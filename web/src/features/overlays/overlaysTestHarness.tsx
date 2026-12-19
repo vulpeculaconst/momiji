@@ -3,9 +3,10 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, LexiconAccessGate, RequireAuth } from "../auth";
@@ -23,6 +24,53 @@ export function jsonResponse(payload: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** Field-specific stored-XSS payloads for overlays; each must render strictly as inert text. */
+export const OVERLAY_XSS = {
+  note: '<img src=x onerror=alert("note")>',
+  meaningMnemonic: '<script>alert("meaningMnemonic")</script>',
+  readingMnemonic: '<svg onload=alert("readingMnemonic")>',
+  synonym: '<img src=x onerror=alert("synonym")>',
+  tag: '<img src=x onerror=alert("tag")>',
+  styled: '<span style="color:red">styled</span>',
+} as const;
+
+/** Asserts no injected markup (img/script/event handlers) and no inline `style` attributes (strict CSP). */
+export function expectNoInjectedMarkup(root: ParentNode = document.body): void {
+  expect(root.querySelector('img[src="x"]')).toBeNull();
+  expect(root.querySelector("script")).toBeNull();
+  expect(root.querySelector("[onerror]")).toBeNull();
+  expect(root.querySelector("[onload]")).toBeNull();
+  expect(root.querySelector("[style]")).toBeNull();
+}
+
+export function mswOverlayAuthHandlers() {
+  return [
+    http.get("*/api/v1/auth/status", () =>
+      HttpResponse.json({
+        setupRequired: false,
+        registrationMode: "invite",
+        publicLexiconRead: false,
+      }),
+    ),
+    http.get("*/api/v1/me", () =>
+      HttpResponse.json({
+        id: "usr_1",
+        username: "hana",
+        displayName: "Hana",
+        globalRole: "user",
+        mustChangePassword: false,
+        capabilities: ["lexicon.read"],
+        createdAt: "2026-12-13T00:00:00Z",
+        updatedAt: "2026-12-13T00:00:00Z",
+      }),
+    ),
+  ];
+}
+
+export function mswOverlayApiError(status: 401 | 403, code: string) {
+  return HttpResponse.json({ code, message: "Denied" }, { status });
 }
 
 function createMemoryStorage(): Storage {

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { StrokeRangeSlider } from "./StrokeRangeSlider";
 
 function StrokeRangeHarness() {
@@ -92,5 +93,10 @@ describe("StrokeRangeSlider", () => {
     // Returning below midpoint restores normal stacking priority.
     fireEvent.change(minInput, { target: { value: "15" } });
     expect(minInput).not.toHaveAttribute("data-priority");
+  });
+
+  it("passes vitest-axe", async () => {
+    const { container } = render(<StrokeRangeHarness />);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

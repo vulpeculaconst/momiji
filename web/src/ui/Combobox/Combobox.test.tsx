@@ -4,6 +4,7 @@ import { cleanup, createEvent, fireEvent, render, screen, within } from "@testin
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { FormField } from "../FormField/FormField";
 import { Option } from "../Option/Option";
 import { Combobox, type ComboboxProps } from "./Combobox";
@@ -1090,5 +1091,15 @@ describe("Combobox", () => {
     fireEvent.keyDown(secondInput, { key: "ArrowUp" });
     const beta = screen.getByRole("option", { name: "Beta" });
     expect(secondInput).toHaveAttribute("aria-activedescendant", beta.id);
+  });
+
+  it("passes vitest-axe in closed and open states", async () => {
+    const { container } = await renderCombobox();
+    expect(await axe(container)).toHaveNoViolations();
+
+    const input = screen.getByRole("combobox", { name: "Search" });
+    fireEvent.change(input, { target: { value: "ka" } });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

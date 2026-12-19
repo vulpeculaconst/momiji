@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { PwaStatus } from "./PwaStatus";
 
 let mockNeedRefresh = false;
@@ -81,5 +82,20 @@ describe("PwaStatus", () => {
     const updateBtn = screen.getByRole("button", { name: /Reload/i });
     fireEvent.click(updateBtn);
     expect(mockUpdateServiceWorker).toHaveBeenCalledWith(true);
+  });
+
+  it("passes vitest-axe in offline and update-available states", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    mockNeedRefresh = true;
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <PwaStatus />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reload/i })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

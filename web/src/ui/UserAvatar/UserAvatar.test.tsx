@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { extractAvatarInitials, resolveAvatarTone } from "@momiji/core/auth";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { UserAvatar } from "./UserAvatar";
 
 describe("UserAvatar", () => {
@@ -95,5 +96,58 @@ describe("UserAvatar", () => {
     expect(screen.getByRole("img", { name: "Js User" })).toHaveTextContent("JU");
     expect(screen.getByRole("img", { name: "Ext User" })).toHaveTextContent("EU");
     expect(screen.getByRole("img", { name: "Proto User" })).toHaveTextContent("PU");
+  });
+
+  it.each([
+    ["javascript: scheme", "javascript:alert(1)"],
+    ["mixed-case javascript: scheme", "JaVaScRiPt:alert(1)"],
+    ["data:text/html", "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="],
+    ["data:image/svg+xml", "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+"],
+    ["protocol-relative //evil.com", "//evil.com/avatar.png"],
+    ["backslash protocol-relative", "/\\evil.com/avatar.png"],
+    ["NUL control character", "/avatars/a\u0000.png"],
+    ["newline control character", "/avatars/a\n.png"],
+    ["tab control character", "/avatars/\ta.png"],
+    ["DEL control character", "/avatars/a\u007f.png"],
+    ["control character before javascript:", "\u0001javascript:alert(1)"],
+  ])("rejects unsafe avatar src (%s) and renders the initials fallback", (_label, src) => {
+    const { container } = render(
+      <UserAvatar username="mallory" displayName="Mallory Evil" src={src} alt="Mallory Evil" />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("img", { name: "Mallory Evil" })).toHaveTextContent(
+      extractAvatarInitials("Mallory Evil", "mallory"),
+    );
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("renders an HTML payload display name strictly as text initials", () => {
+    const payload = "<img src=x onerror=alert(1)>";
+    const { container } = render(<UserAvatar username="xss" displayName={payload} />);
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+    expect(container.querySelector(".user-avatar")).toHaveTextContent(
+      extractAvatarInitials(payload, "xss"),
+    );
+  });
+
+  it("passes vitest-axe for decorative, labelled-initials, photo, and failed-photo variants", async () => {
+    const { container } = render(
+      <>
+        <UserAvatar username="hana" displayName="Hana Sato" size="xs" />
+        <UserAvatar username="hanako" displayName="花子" size="lg" alt="花子" />
+        <UserAvatar username="kenji" src="/avatars/kenji.png" alt="Kenji Tanaka" />
+        <UserAvatar username="deco" src="/avatars/deco.png" />
+        <UserAvatar username="broken" src="/avatars/broken.png" alt="Broken Photo" />
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.error(screen.getByRole("img", { name: "Broken Photo" }));
+    expect(screen.getByRole("img", { name: "Broken Photo" }).tagName).toBe("SPAN");
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

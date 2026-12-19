@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { PageHeader } from "./PageHeader";
 
 describe("PageHeader", () => {
@@ -47,5 +48,23 @@ describe("PageHeader", () => {
     expect(hr).toBeInTheDocument();
     expect(hr).toHaveAttribute("data-variant", "section");
     expect(hr).toHaveAttribute("data-spacing", "none");
+  });
+
+  it("passes vitest-axe with backLink, bilingual titleJa, actions, and divider", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <PageHeader
+          backLink={{ to: "/collections", label: "All decks" }}
+          eyebrow="Collection"
+          title="JLPT N5 Core"
+          titleJa="基礎"
+          lead="Starter kanji and radicals for daily study."
+          actions={<button type="button">Edit</button>}
+          divider
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

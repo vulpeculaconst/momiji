@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef, type ReactElement, useCallback, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { SegmentedControl } from "../SegmentedControl/SegmentedControl";
 import { FieldInputFrame, FormField, useFormField } from "./FormField";
 
@@ -415,5 +416,40 @@ describe("FormField", () => {
     fireEvent.click(screen.getByRole("button", { name: "Toggle frame affix" }));
     expect(container.querySelector(".field-clear-wrap")).toBeNull();
     expect(screen.getByTestId("frame-tag")).toHaveTextContent("INPUT");
+  });
+
+  it("passes vitest-axe for Input, Textarea, error/hint, disabled, and Group states", async () => {
+    const { container } = await renderWithI18n(
+      <>
+        <FormField hint="Must be at least 12 characters." error="Password is too short.">
+          <FormField.Label>Password</FormField.Label>
+          <FormField.Input />
+          <FormField.Hint />
+          <FormField.Error />
+        </FormField>
+        <FormField as="search">
+          <FormField.Label>Search</FormField.Label>
+          <FormField.Input type="search" startIcon="search" />
+        </FormField>
+        <ClearableTextareaHarness />
+        <FormField id="vis-a11y" hint="Choose visibility." error="Required.">
+          <FormField.Group as="div" label="Visibility">
+            <SegmentedControl
+              ariaLabel="Visibility options"
+              value="private"
+              onChange={vi.fn()}
+              options={[
+                { value: "private", label: "Private" },
+                { value: "published", label: "Published" },
+              ]}
+            />
+          </FormField.Group>
+          <FormField.Hint />
+          <FormField.Error />
+        </FormField>
+      </>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

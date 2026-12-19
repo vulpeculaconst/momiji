@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { Popover, usePopoverClose } from "./Popover";
 
 async function renderWithI18n(ui: ReactElement) {
@@ -377,5 +378,27 @@ describe("Popover", () => {
     fireEvent.click(deleteBtn);
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("passes vitest-axe in closed and open states", async () => {
+    const { container } = await renderWithI18n(
+      <Popover>
+        <Popover.Trigger>Actions</Popover.Trigger>
+        <Popover.Content ariaLabel="Item actions">
+          <Popover.MenuItem icon="settings" onClick={vi.fn()}>
+            Settings
+          </Popover.MenuItem>
+          <Popover.Divider />
+          <Popover.MenuItem variant="danger" icon="trash" onClick={vi.fn()}>
+            Delete
+          </Popover.MenuItem>
+        </Popover.Content>
+      </Popover>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

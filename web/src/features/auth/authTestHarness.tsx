@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import type { AuthStatus, MeProfile } from "@momiji/core/auth";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
+import { type HttpHandler, HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
@@ -21,6 +23,103 @@ export function getRequestUrl(input: RequestInfo | URL): string {
 
 export function getRequestMethod(input: RequestInfo | URL, init?: RequestInit): string {
   return init?.method ?? (input instanceof Request ? input.method : "GET");
+}
+
+export const USER_CAPABILITIES: MeProfile["capabilities"] = ["lexicon.read"];
+export const ADMIN_CAPABILITIES: MeProfile["capabilities"] = [
+  "lexicon.read",
+  "lexicon.write",
+  "admin.users",
+  "admin.invites",
+];
+
+/** Builds a signed-in `/api/v1/me` profile fixture. */
+export function meFixture(overrides: Partial<MeProfile> = {}): MeProfile {
+  return {
+    id: "usr_actor",
+    username: "akari",
+    displayName: "Akari",
+    email: "akari@example.edu",
+    globalRole: "user",
+    mustChangePassword: false,
+    capabilities: USER_CAPABILITIES,
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function apiErrorResponse(status: number, code: string, message: string) {
+  return HttpResponse.json({ code, message }, { status });
+}
+
+/**
+ * MSW handlers for auth bootstrap (`/auth/status` + `/me`) and the home ledger
+ * counts. Pass `me: null` for an anonymous visitor (`401` from `/me`).
+ */
+export function authBootstrapHandlers(options: {
+  status?: Partial<AuthStatus>;
+  me: MeProfile | null;
+  ledgerTotal?: number;
+}): HttpHandler[] {
+  const status: AuthStatus = {
+    setupRequired: false,
+    registrationMode: "invite",
+    publicLexiconRead: false,
+    ...options.status,
+  };
+  const ledgerTotal = options.ledgerTotal ?? 10;
+  return [
+    http.get("*/api/v1/auth/status", () => HttpResponse.json(status)),
+    http.get("*/api/v1/me", () =>
+      options.me
+        ? HttpResponse.json(options.me)
+        : apiErrorResponse(401, "auth.unauthorized", "Authentication required."),
+    ),
+    http.get("*/api/v1/kanji", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
+    http.get("*/api/v1/radicals", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
+  ];
+}
+
+function createMemoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    removeItem: (key) => {
+      values.delete(key);
+    },
+    setItem: (key, value) => {
+      values.set(key, String(value));
+    },
+  };
+}
+
+/** Installs fresh in-memory `localStorage` / `sessionStorage` so persistence can be audited. */
+export function installMemoryWebStorage(): void {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    const storage = createMemoryStorage();
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: storage });
+    Object.defineProperty(window, name, { configurable: true, writable: true, value: storage });
+  }
+}
+
+/** Serializes every key and value in `localStorage` and `sessionStorage`. */
+export function dumpWebStorage(): string {
+  const parts: string[] = [];
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== null) {
+        parts.push(`${key}=${storage.getItem(key) ?? ""}`);
+      }
+    }
+  }
+  return parts.join("\n");
 }
 
 export function setupAuthTestDom(): void {

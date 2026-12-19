@@ -126,4 +126,98 @@ describe("AttributionsPage", () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("renders the empty state with zero sources and no axe violations", async () => {
+    server.use(
+      http.get("*/api/v1/lexicon/attributions", () => HttpResponse.json({ total: 0, items: [] })),
+    );
+
+    const { container } = await renderAttributionsPage();
+
+    expect(await screen.findByText("0 sources")).toBeInTheDocument();
+    expect(container.querySelector(".attributions-list")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it.each([
+    [
+      "data: license / javascript: source",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "javascript:alert(document.cookie)",
+    ],
+    ["mixed-case + padded schemes", "  JavaScript:alert(1)", " DATA:text/html,<b>x</b>"],
+    ["control-char obfuscated scheme", "java\tscript:alert(1)", "\u0001javascript:alert(1)"],
+  ])("never renders an <a> with an unsafe href (%s)", async (_label, licenseUrl, sourceUrl) => {
+    const payload: AttributionList = {
+      total: 1,
+      items: [
+        {
+          key: "hostile",
+          name: "Hostile Dataset",
+          active: true,
+          holder: "Mallory",
+          license: "MIT",
+          licenseUrl,
+          sourceUrl,
+          notice: "",
+          adaptations: [],
+          syncedAt: null,
+        },
+      ],
+    };
+    server.use(http.get("*/api/v1/lexicon/attributions", () => HttpResponse.json(payload)));
+
+    const { container } = await renderAttributionsPage();
+
+    expect(await screen.findByRole("heading", { name: "Hostile Dataset" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View license" })).not.toBeInTheDocument();
+    expect(screen.getByText("Bundled locally in Momiji")).toBeInTheDocument();
+    for (const anchor of container.querySelectorAll("a[href]")) {
+      expect(anchor.getAttribute("href")?.trim().toLowerCase()).not.toMatch(
+        /^(javascript|data|vbscript):/,
+      );
+    }
+    expect(container.querySelector('a[href*="script" i]')).toBeNull();
+    expect(container.querySelector('a[href^="data:" i]')).toBeNull();
+  });
+
+  it("renders notice, adaptations, and metadata strictly as text with zero inline styles", async () => {
+    const xss = '<img src=x onerror="alert(1)">';
+    const svgXss = "<svg onload=alert(2)></svg>";
+    const payload: AttributionList = {
+      total: 1,
+      items: [
+        {
+          key: "xss",
+          name: `Dataset ${svgXss}`,
+          active: true,
+          holder: `<b style="color:red">Mallory</b>`,
+          license: "<script>alert(3)</script>",
+          licenseUrl: "https://example.com/license",
+          sourceUrl: "https://example.com/source",
+          notice: `Notice ${xss}`,
+          adaptations: [`Adapted ${xss}`, '<a href="javascript:alert(4)">click</a>'],
+          syncedAt: null,
+        },
+      ],
+    };
+    server.use(http.get("*/api/v1/lexicon/attributions", () => HttpResponse.json(payload)));
+
+    const { container } = await renderAttributionsPage();
+
+    expect(await screen.findByRole("heading", { name: `Dataset ${svgXss}` })).toBeInTheDocument();
+    expect(screen.getByText(`Notice ${xss}`)).toBeInTheDocument();
+    expect(screen.getByText(`Adapted ${xss}`)).toBeInTheDocument();
+    expect(screen.getByText('<a href="javascript:alert(4)">click</a>')).toBeInTheDocument();
+    expect(screen.getByText(`<b style="color:red">Mallory</b>`)).toBeInTheDocument();
+    expect(screen.getByText("<script>alert(3)</script>")).toBeInTheDocument();
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector("[onerror], [onload]")).toBeNull();
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

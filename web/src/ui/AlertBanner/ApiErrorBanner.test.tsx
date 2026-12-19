@@ -5,7 +5,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { ApiErrorBanner } from "./ApiErrorBanner";
+
+const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
 
 type ProviderI18n = Parameters<typeof I18nextProvider>[0]["i18n"];
 
@@ -109,5 +112,64 @@ describe("ApiErrorBanner", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Session timed out.");
+  });
+
+  it("renders server-supplied interpolation params and inline messages strictly as text", async () => {
+    const i18n = await createI18n();
+    const err = new ApiError({
+      status: 422,
+      code: "validation.failed",
+      message: XSS_PAYLOAD,
+      issues: [
+        {
+          field: "ttl",
+          code: "admin.reset_link.invalid_ttl",
+          params: { maxDuration: XSS_PAYLOAD },
+        },
+      ],
+    });
+
+    const { container } = render(
+      <TestI18nWrapper i18n={i18n}>
+        <ApiErrorBanner error={err} />
+        <ApiErrorBanner inlineMessage={XSS_PAYLOAD} />
+      </TestI18nWrapper>,
+    );
+
+    const banners = screen.getAllByRole("alert");
+    expect(banners).toHaveLength(2);
+    expect(banners[0]).toHaveTextContent(`and ${XSS_PAYLOAD}.`);
+    expect(banners[1]).toHaveTextContent(XSS_PAYLOAD);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("passes vitest-axe for headline, validation-issue, and inline-message error states", async () => {
+    const i18n = await createI18n();
+    const { container } = render(
+      <TestI18nWrapper i18n={i18n}>
+        <ApiErrorBanner
+          error={new ApiError({ status: 500, code: "internal", message: "Internal" })}
+          action={<button type="button">Retry</button>}
+        />
+        <ApiErrorBanner
+          error={
+            new ApiError({
+              status: 422,
+              code: "validation.failed",
+              message: "Validation failed",
+              issues: [
+                { field: "a", code: "validation.required" },
+                { field: "b", code: "validation.invalid" },
+              ],
+            })
+          }
+        />
+        <ApiErrorBanner inlineMessage="Session timed out." surface="recessed" />
+      </TestI18nWrapper>,
+    );
+
+    expect(screen.getAllByRole("alert")).toHaveLength(3);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
 describe("LocaleSwitcher", () => {
@@ -42,5 +43,19 @@ describe("LocaleSwitcher", () => {
     await waitFor(() => {
       expect(deBtn).toHaveAttribute("aria-current", "true");
     });
+  });
+
+  it("passes vitest-axe", async () => {
+    const i18n = await createI18nInstance({
+      lng: "en",
+      plugins: [initReactI18next],
+    });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <LocaleSwitcher />
+      </I18nextProvider>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

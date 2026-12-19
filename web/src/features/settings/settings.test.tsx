@@ -4,12 +4,24 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
 import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth, RequireCapability } from "../auth";
+import {
+  ADMIN_CAPABILITIES,
+  apiErrorResponse,
+  authBootstrapHandlers,
+  meFixture,
+  setupAuthTestDom,
+  teardownAuthTestDom,
+} from "../auth/authTestHarness";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./index";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -530,5 +542,194 @@ describe("Settings Editorial Left Sidebar, Account, Users & Invites", () => {
     expect(
       within(banner).queryByText("Please check the highlighted fields."),
     ).not.toBeInTheDocument();
+  });
+});
+
+const server = setupMswServer();
+
+const DEFAULT_ADMIN_CONFIG: AdminConfigDTO = {
+  resetLinkDefaultTtlSeconds: 1800,
+  resetLinkMaxTtlSeconds: 86_400,
+  inviteDefaultTtlSeconds: 604_800,
+  registrationMode: "invite",
+};
+
+async function renderSettingsWithMsw(initialPath: string) {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <ToastProvider>
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider subscribeAuthError={subscribeAuthError}>
+                <Routes>
+                  <Route element={<RequireAuth />}>
+                    <Route path="/settings/account" element={<AccountSettingsPage />} />
+                    <Route element={<RequireCapability capability="admin.invites" />}>
+                      <Route path="/settings/admin/invites" element={<AdminInvitesPage />} />
+                    </Route>
+                  </Route>
+                </Routes>
+              </AuthProvider>
+            </ApiClientProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+describe("Settings accessibility & security", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setupAuthTestDom();
+  });
+  afterEach(teardownAuthTestDom);
+
+  it("AccountSettingsPage passes vitest-axe in loaded & error states and renders XSS payloads strictly as text", async () => {
+    const user = userEvent.setup();
+    const xssDisplay = '<img src=x onerror="alert(1)">';
+    const xssEmail = "hana+<svg onload=alert(2)>@example.edu";
+    const xssLabel = '<b style="color:red">Firefox</b>';
+
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          displayName: xssDisplay,
+          email: xssEmail,
+        }),
+      }),
+      http.get("*/api/v1/me/sessions", () =>
+        HttpResponse.json({
+          total: 1,
+          items: [
+            {
+              id: "ses_cur",
+              kind: "web",
+              label: xssLabel,
+              current: true,
+              lastSeenAt: "2026-12-13T10:00:00Z",
+              expiresAt: "2026-12-20T10:00:00Z",
+              createdAt: "2026-12-13T08:00:00Z",
+            },
+          ],
+        }),
+      ),
+      http.post("*/api/v1/me/password", () =>
+        apiErrorResponse(403, "auth.invalid_current_password", "Current password is incorrect."),
+      ),
+    );
+
+    const { container } = await renderSettingsWithMsw("/settings/account");
+
+    expect(
+      await screen.findByRole("heading", { name: "Account & active sessions" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(xssLabel)).toBeInTheDocument();
+    expect(screen.getByLabelText("Display name (optional)")).toHaveValue(xssDisplay);
+    expect(screen.getByLabelText("Email (optional)")).toHaveValue(xssEmail);
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("svg[onload]")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector("[onerror], [onload]")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Error state on password update
+    await user.type(screen.getByLabelText("Current password"), "wrong-pw");
+    await user.type(screen.getByLabelText("New password"), "new-passphrase-123");
+    await user.type(screen.getByLabelText("Confirm new password"), "new-passphrase-123");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect((await screen.findAllByRole("alert")).length).toBeGreaterThan(0);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("AdminInvitesPage passes vitest-axe on list, Create dialog, and error states, and renders note XSS strictly as text", async () => {
+    const user = userEvent.setup();
+    const xssNote = '<img src=x onerror="alert(1)"><b style="color:red">Cohort</b>';
+    let failInvites = false;
+
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          globalRole: "admin",
+          capabilities: ADMIN_CAPABILITIES,
+        }),
+      }),
+      http.get("*/api/v1/admin/config", () => HttpResponse.json(DEFAULT_ADMIN_CONFIG)),
+      http.get("*/api/v1/admin/invites", () =>
+        failInvites
+          ? apiErrorResponse(500, "internal_error", "Failed to load invites.")
+          : HttpResponse.json({
+              total: 1,
+              items: [
+                {
+                  id: "inv_xss",
+                  note: xssNote,
+                  role: "user",
+                  maxUses: 5,
+                  useCount: 1,
+                  createdByUsername: "akari",
+                  createdAt: "2026-12-13T00:00:00Z",
+                },
+              ],
+            }),
+      ),
+    );
+
+    const { container } = await renderSettingsWithMsw("/settings/admin/invites");
+
+    expect(await screen.findByText(xssNote)).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Open Create invite dialog
+    await user.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Create registration invite" }),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Close dialog, then verify error state
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    cleanup();
+    failInvites = true;
+    const { container: errorContainer } = await renderSettingsWithMsw("/settings/admin/invites");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await axe(errorContainer)).toHaveNoViolations();
+  });
+
+  it("withholds AdminInvitesPage UI when user lacks admin.invites capability (403)", async () => {
+    server.use(
+      ...authBootstrapHandlers({
+        me: meFixture({
+          globalRole: "user",
+          capabilities: ["lexicon.read"],
+        }),
+      }),
+      http.get("*/api/v1/admin/invites", () =>
+        apiErrorResponse(403, "auth.forbidden", "Administrator access required."),
+      ),
+    );
+
+    await renderSettingsWithMsw("/settings/admin/invites");
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have permission to perform this action.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create invite" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Invites" })).not.toBeInTheDocument();
   });
 });
