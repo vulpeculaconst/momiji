@@ -133,6 +133,72 @@ describe("EntryOverlayEditor", () => {
     });
   });
 
+  it("converts romaji custom readings based on reading type, previews finalized n, and restores focus", async () => {
+    const { container, onSave } = await renderEditor();
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+
+    // Kun reading converts lowercase romaji to Hiragana and preserves dot notation.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const kunInput = within(readingsRegion).getByLabelText(
+      "Dot-notation reading",
+    ) as HTMLInputElement;
+    fireEvent.change(kunInput, { target: { value: "ta.bemasu", selectionStart: 9 } });
+    expect(kunInput.value).toBe("た.べます");
+    expect(within(readingsRegion).getByText("た（べます）")).toBeInTheDocument();
+    expect((await axe(container)).violations).toHaveLength(0);
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
+    expect(
+      within(readingsRegion).getByRole("button", { name: "Add custom reading" }),
+    ).toHaveFocus();
+
+    // On reading forces Katakana even for lowercase romaji (including n' -> ン).
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "On'yomi" }));
+    const onInput = within(readingsRegion).getByLabelText(
+      "Dot-notation reading",
+    ) as HTMLInputElement;
+    fireEvent.change(onInput, { target: { value: "kan'i", selectionStart: 5 } });
+    expect(onInput.value).toBe("カンイ");
+    fireEvent.keyDown(onInput, { key: "Enter" });
+
+    // Reopening resets type back to Kun'yomi; pending 'n' previews finalized ほん and commits on Enter.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    expect(within(readingsRegion).getByRole("radio", { name: "Kun'yomi" })).toBeChecked();
+    const nInput = within(readingsRegion).getByLabelText(
+      "Dot-notation reading",
+    ) as HTMLInputElement;
+    fireEvent.change(nInput, { target: { value: "hon", selectionStart: 3 } });
+    expect(nInput.value).toBe("ほn");
+    expect(within(readingsRegion).getByText("ほん")).toBeInTheDocument();
+    fireEvent.keyDown(nInput, { key: "Enter" });
+
+    // Escape closes the composer and restores focus to the trigger button.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "On'yomi" }));
+    const escInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.keyDown(escInput, { key: "Escape" });
+    expect(
+      within(readingsRegion).getByRole("button", { name: "Add custom reading" }),
+    ).toHaveFocus();
+
+    // Confirm customType reset to Kun'yomi after Escape.
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    expect(within(readingsRegion).getByRole("radio", { name: "Kun'yomi" })).toBeChecked();
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customReadings: [
+          { type: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
+          { type: "on", reading: "カンイ", okurigana: "", isPrimary: true, sortOrder: 1 },
+          { type: "kun", reading: "ほん", okurigana: "", isPrimary: true, sortOrder: 2 },
+        ],
+      }),
+    );
+  });
+
   it("validates custom reading composer errors, supports Escape cancel, and removes custom readings", async () => {
     const { onSave } = await renderEditor();
     const readingsRegion = screen.getByRole("region", { name: "Readings" });

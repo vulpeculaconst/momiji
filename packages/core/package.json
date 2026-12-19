@@ -9,6 +9,7 @@
     "./auth": "./src/auth/index.ts",
     "./collections": "./src/collections/index.ts",
     "./i18n": "./src/i18n/index.ts",
+    "./kana": "./src/kana/index.ts",
     "./lexicon": "./src/lexicon/index.ts",
     "./overlays": "./src/overlays/index.ts",
     "./shortcuts": "./src/shortcuts/index.ts",
@@ -25,7 +26,8 @@
   "dependencies": {
     "@momiji/icons": "*",
     "i18next": "^27.2.13",
-    "openapi-fetch": "^0.17.0"
+    "openapi-fetch": "^0.17.0",
+    "wanakana": "^5.3.1"
   },
   "devDependencies": {
     "@momiji/tsconfig": "*",

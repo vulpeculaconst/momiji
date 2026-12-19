@@ -9,6 +9,7 @@
     "./auth": "./src/auth/index.ts",
     "./collections": "./src/collections/index.ts",
     "./i18n": "./src/i18n/index.ts",
+    "./kana": "./src/kana/index.ts",
     "./lexicon": "./src/lexicon/index.ts",
     "./overlays": "./src/overlays/index.ts",
     "./search": "./src/search/index.ts",

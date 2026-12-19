@@ -74,6 +74,13 @@ export {
   useFormField,
 } from "./FormField/FormField";
 export { Icon, type IconName, type IconProps } from "./Icon/Icon";
+export { KanaInput, type KanaInputProps } from "./KanaInput/KanaInput";
+export {
+  type KanaInputElementProps,
+  type UseKanaInputPropsOptions,
+  type UseKanaInputPropsResult,
+  useKanaInputProps,
+} from "./KanaInput/useKanaInputProps";
 export { ListPagination, type ListPaginationProps } from "./ListPagination/ListPagination";
 export { LocaleSwitcher } from "./LocaleSwitcher/LocaleSwitcher";
 export {

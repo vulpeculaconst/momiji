@@ -1,4 +1,5 @@
 import type { KanjiReading, OverlayReadingType } from "@momiji/core/api";
+import { finalizeKanaInput } from "@momiji/core/kana";
 import { formatReadingDisplay, groupKanjiReadings } from "@momiji/core/lexicon";
 import {
   applyReadingQuickPreset,
@@ -9,15 +10,23 @@ import {
   formatReadingWithOkuriganaPreview,
   isReadingSelected,
   MAX_CUSTOM_READINGS,
+  OVERLAY_LIMITS,
   parseDotReading,
   readingNaturalKey,
   switchReadingSelectionMode,
   toggleCanonicalReadingRule,
 } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { type KeyboardEvent as ReactKeyboardEvent, useId, useMemo, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { Button, FormField, Icon, SegmentedControl, Surface } from "../../ui";
+import { Button, FormField, Icon, KanaInput, SegmentedControl, Surface } from "../../ui";
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
 
 interface OverlayReadingsSectionProps {
@@ -55,13 +64,25 @@ export function OverlayReadingsSection({
   const [customDotInput, setCustomDotInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
   const [prevResetCount, setPrevResetCount] = useState(resetCount);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shouldRestoreFocusRef = useRef(false);
 
   if (prevResetCount !== resetCount) {
     setPrevResetCount(resetCount);
     setComposerOpen(false);
+    setCustomType("kun");
     setCustomDotInput("");
     setCustomError(null);
   }
+
+  useEffect(() => {
+    if (!composerOpen && shouldRestoreFocusRef.current) {
+      shouldRestoreFocusRef.current = false;
+      addButtonRef.current?.focus();
+    }
+  }, [composerOpen]);
+
+  const readingKanaMode = customType === "on" ? "katakana" : "hiragana";
 
   const groupedReadings = useMemo(() => groupKanjiReadings(canonicalReadings), [canonicalReadings]);
   const readingRuleKeys = useMemo(
@@ -74,9 +95,10 @@ export function OverlayReadingsSection({
     if (!trimmed) {
       return null;
     }
-    const parsed = parseDotReading(trimmed);
+    const finalized = finalizeKanaInput(trimmed, { mode: readingKanaMode });
+    const parsed = parseDotReading(finalized);
     return parsed.ok ? formatReadingWithOkuriganaPreview(parsed.reading, parsed.okurigana) : null;
-  }, [customDotInput]);
+  }, [customDotInput, readingKanaMode]);
 
   const readingTypeLabels: Record<OverlayReadingType, string> = {
     on: t("overlays:editor.group_on"),
@@ -90,11 +112,20 @@ export function OverlayReadingsSection({
     { type: "nanori", label: t("overlays:editor.group_nanori"), items: groupedReadings.nanori },
   ];
 
+  const closeComposer = () => {
+    shouldRestoreFocusRef.current = true;
+    setCustomError(null);
+    setCustomDotInput("");
+    setCustomType("kun");
+    setComposerOpen(false);
+  };
+
   const handleAddCustomReading = () => {
     if (isSaving || isLocked) {
       return;
     }
-    const parsed = parseDotReading(customDotInput);
+    const finalizedInput = finalizeKanaInput(customDotInput, { mode: readingKanaMode });
+    const parsed = parseDotReading(finalizedInput);
     if (!parsed.ok) {
       switch (parsed.reason) {
         case "empty":
@@ -126,8 +157,10 @@ export function OverlayReadingsSection({
       return;
     }
 
+    shouldRestoreFocusRef.current = true;
     setCustomError(null);
     setCustomDotInput("");
+    setCustomType("kun");
     setComposerOpen(false);
     onUpdateDraft((prev) => ({
       ...prev,
@@ -136,8 +169,13 @@ export function OverlayReadingsSection({
   };
 
   const handleComposerKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.defaultPrevented) {
+      return;
+    }
     if (isImeComposingEvent(event.nativeEvent)) {
-      event.preventDefault();
+      if (event.key === "Enter") {
+        event.preventDefault();
+      }
       return;
     }
     if (event.key === "Enter") {
@@ -145,9 +183,7 @@ export function OverlayReadingsSection({
       handleAddCustomReading();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setCustomError(null);
-      setCustomDotInput("");
-      setComposerOpen(false);
+      closeComposer();
     }
   };
 
@@ -344,17 +380,20 @@ export function OverlayReadingsSection({
                   disabled={isSaving}
                 >
                   <FormField.Label>{t("overlays:editor.reading_input_label")}</FormField.Label>
-                  <FormField.Input
+                  <KanaInput
                     type="text"
+                    mode={readingKanaMode}
                     value={customDotInput}
+                    maxLength={
+                      OVERLAY_LIMITS.maxReadingLength + 1 + OVERLAY_LIMITS.maxOkuriganaLength
+                    }
                     placeholder={t("overlays:editor.reading_input_placeholder")}
-                    onChange={(event) => {
+                    onValueChange={(next) => {
                       setCustomError(null);
-                      setCustomDotInput(event.target.value);
+                      setCustomDotInput(next);
                     }}
                     onClear={() => {
                       setCustomError(null);
-                      setCustomDotInput("");
                     }}
                     onKeyDown={handleComposerKeyDown}
                   />
@@ -369,15 +408,7 @@ export function OverlayReadingsSection({
                   >
                     {t("overlays:editor.reading_add_confirm")}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={isSaving}
-                    onClick={() => {
-                      setCustomError(null);
-                      setCustomDotInput("");
-                      setComposerOpen(false);
-                    }}
-                  >
+                  <Button variant="ghost" disabled={isSaving} onClick={closeComposer}>
                     {t("overlays:editor.reading_cancel")}
                   </Button>
                 </div>
@@ -392,6 +423,7 @@ export function OverlayReadingsSection({
           ) : (
             <div>
               <button
+                ref={addButtonRef}
                 type="button"
                 className="token-suggest-btn"
                 disabled={isSaving || customReadings.length >= MAX_CUSTOM_READINGS}
