@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Variant C · Full-Page Immersion Stage — Momiji Study Cards</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/features/lexicon/StrokeOrderDiagram.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-study.css">
+
+  <style>
+    @layer components {
+      /*
+       * Variant C — Full-Page Immersion Stage
+       * Inspired by WaniKani + Ringotan:
+       * Full-bleed deep mineral pigment hero stage with minimal floating session bar,
+       * tonal Cue Strip, stark centered answer well below, and expandable Item Info folio.
+       */
+      .stage-shell {
+        min-block-size: 100dvb;
+        display: flex;
+        flex-direction: column;
+        background-color: var(--color-bg);
+      }
+
+      .stage-hero {
+        position: relative;
+        inline-size: 100%;
+        background-color: var(--entity-stage);
+        color: var(--entity-on-stage);
+        display: grid;
+        grid-template-rows: auto 1fr;
+        min-block-size: clamp(14rem, 34dvb, 21rem);
+        transition: min-block-size var(--duration-normal) var(--ease-out);
+      }
+
+      .stage-hero[data-compact="true"] {
+        min-block-size: clamp(10.5rem, 22dvb, 13.5rem);
+      }
+
+      .stage-topbar {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: var(--space-2);
+        inline-size: 100%;
+        max-inline-size: 72rem;
+        margin-inline: auto;
+        padding-block: var(--space-2);
+        padding-inline: var(--space-3);
+      }
+
+      .stage-topbar-start {
+        justify-self: start;
+        display: flex;
+        align-items: center;
+      }
+
+      .stage-topbar-end {
+        justify-self: end;
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+      }
+
+      .stage-shell .stage-hero .study-icon-btn {
+        color: var(--entity-on-stage);
+        border-color: transparent;
+      }
+
+      .stage-shell .stage-hero .study-icon-btn:hover {
+        background-color: var(--entity-stage-wash);
+        border-color: var(--entity-stage-edge);
+      }
+
+      .stage-shell .stage-hero .study-icon-btn:focus-visible,
+      .stage-shell .stage-hero .study-modality-btn:focus-visible {
+        outline: 2.5px solid var(--entity-on-stage);
+        outline-offset: 2px;
+      }
+
+      .stage-shell .stage-hero .study-progress-count {
+        color: var(--entity-on-stage-muted);
+      }
+
+      .stage-shell .stage-hero .study-modality-btn {
+        background-color: transparent;
+        border-color: var(--entity-stage-edge);
+        color: var(--entity-on-stage);
+      }
+
+      .stage-shell .stage-hero .study-modality-btn:hover,
+      .stage-shell .stage-hero .study-modality-btn[aria-pressed="true"] {
+        background-color: var(--entity-stage-wash);
+      }
+
+      .stage-glyph-wrap {
+        display: grid;
+        place-items: center;
+        padding-block: var(--space-2) var(--space-6);
+        padding-inline: var(--space-4);
+        text-align: center;
+      }
+
+      .stage-hero[data-compact="true"] .stage-glyph-wrap {
+        padding-block: 0 var(--space-4);
+      }
+
+      .stage-glyph {
+        font-family: var(--font-ja-display);
+        font-size: clamp(5rem, 12vw, 7.25rem);
+        font-weight: 500;
+        line-height: 1.05;
+        color: var(--entity-on-stage);
+      }
+
+      .stage-hero[data-compact="true"] .stage-glyph {
+        font-size: clamp(3.75rem, 9vw, 5rem);
+      }
+
+      /* Tonal Cue Strip directly beneath hero stage */
+      .stage-cue-strip {
+        inline-size: 100%;
+        background-color: var(--color-surface);
+        color: var(--entity-ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-block-size: 3rem;
+        padding-block: var(--space-2);
+        padding-inline: var(--space-4);
+      }
+
+      .stage-cue-strip .prompt-cue {
+        color: var(--color-text);
+        font-size: var(--text-sm);
+        letter-spacing: 0.08em;
+      }
+
+      .stage-cue-strip .entity-emblem {
+        color: var(--entity-ink);
+      }
+
+      /* Stark, calm centered answer well on --color-bg */
+      .stage-answer-zone {
+        inline-size: 100%;
+        max-inline-size: 36rem;
+        margin-inline: auto;
+        padding-block: var(--space-6) var(--space-4);
+        padding-inline: var(--space-4);
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      /* WaniKani-style expandable Item Info folio below */
+      .stage-info-folio {
+        inline-size: 100%;
+        max-inline-size: 52rem;
+        margin-inline: auto;
+        padding-block: var(--space-2) var(--space-12);
+        padding-inline: var(--space-4);
+        display: grid;
+        gap: var(--space-5);
+      }
+
+      .stage-info-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-block-size: 2.75rem;
+        font-size: var(--text-xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-text-secondary);
+      }
+
+      @media (min-width: 52rem) {
+        .stage-info-folio .ref-grid {
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+          gap: var(--space-6) var(--space-8);
+          align-items: start;
+        }
+
+        .stage-info-folio .ref-grid > .ref-section:last-child {
+          grid-column: 1 / -1;
+        }
+      }
+
+      /* Writing Mode (Ringotan-inspired: compact full-bleed cue band + open paper canvas) */
+      .stage-write-band {
+        display: grid;
+        justify-items: center;
+        gap: 0.35rem;
+        padding-block: 0 var(--space-4);
+        padding-inline: var(--space-4);
+        text-align: center;
+      }
+
+      .stage-write-canvas-zone {
+        inline-size: 100%;
+        max-inline-size: 40rem;
+        margin-inline: auto;
+        padding-block: var(--space-5) var(--space-8);
+        padding-inline: var(--space-4);
+        display: grid;
+        justify-items: center;
+        gap: var(--space-4);
+      }
+
+      /* Tablet Landscape (e.g., 1024x768): compact band + zero vertical scroll */
+      @media (min-width: 54rem) and (max-height: 54rem) {
+        .stage-hero[data-compact="true"] {
+          min-block-size: 6.25rem;
+        }
+
+        .stage-write-band {
+          padding-block: 0 var(--space-2);
+          gap: 0.15rem;
+        }
+
+        .stage-write-canvas-zone {
+          padding-block: var(--space-3) var(--space-4);
+          gap: var(--space-3);
+        }
+
+        .stage-write-canvas-zone .write-canvas-frame {
+          inline-size: min(100%, 24rem, 50dvb);
+        }
+      }
+
+      @media (max-width: 30rem) {
+        .stage-topbar {
+          padding-inline: var(--space-2);
+        }
+
+        .study-modality-label {
+          display: none;
+        }
+      }
+
+      /* Smartphone virtual-keyboard clearance (e.g., 390x480) */
+      @media (max-height: 560px) {
+        .stage-hero {
+          min-block-size: 7.5rem;
+        }
+
+        .stage-topbar {
+          padding-block: 0.25rem;
+        }
+
+        .stage-glyph-wrap {
+          padding-block: 0 var(--space-2);
+        }
+
+        .stage-glyph {
+          font-size: 3.35rem;
+        }
+
+        .stage-cue-strip {
+          min-block-size: 2.25rem;
+          padding-block: 0.25rem;
+        }
+
+        .stage-answer-zone {
+          padding-block: var(--space-3) var(--space-2);
+          gap: var(--space-2);
+        }
+
+        .answer-form {
+          gap: var(--space-2);
+        }
+
+        .answer-input,
+        .multi-input-box {
+          min-block-size: 2.75rem;
+          padding-block: 0.35rem;
+        }
+
+        .stage-write-band {
+          padding-block: 0 var(--space-2);
+        }
+
+        .stage-write-canvas-zone {
+          padding-block: var(--space-2) var(--space-3);
+          gap: var(--space-2);
+        }
+
+        .write-canvas-frame {
+          inline-size: min(100%, 15rem);
+          padding: var(--space-2);
+        }
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared-mock.js"></script>
+  <script>
+    window.MOMIJI_MOCK.mount("C", (card, params, h) => {
+      const isBack = params.state !== "front";
+      const emblem = h.EMBLEMS[card.entity] || h.EMBLEMS.kanji;
+      const modeIcon = params.mode === "flip" ? h.ICONS.flip : h.ICONS.keyboard;
+      const modeLabel = params.mode === "flip" ? "Flip" : "Typed";
+
+      const topbar = `
+        <header class="stage-topbar">
+          <div class="stage-topbar-start">
+            <button type="button" class="study-icon-btn" aria-label="Back to deck">${h.ICONS.back}</button>
+          </div>
+          <span class="study-progress-count" aria-label="Progress">${card.progress}</span>
+          <div class="stage-topbar-end">
+            ${
+              card.isWriting
+                ? ""
+                : `<button type="button" class="study-modality-btn" data-action="toggle-modality" aria-pressed="${params.mode === "flip"}" aria-label="Switch to ${params.mode === "flip" ? "Typed" : "Flip"} mode">${modeIcon}<span class="study-modality-label">${modeLabel}</span></button>`
+            }
+            <button type="button" id="legend-trigger" class="study-icon-btn" popovertarget="info-popover" aria-label="Entity legend and shortcuts">${h.ICONS.info}</button>
+          </div>
+        </header>
+      `;
+
+      if (card.isWriting) {
+        return `
+          <div class="stage-shell" data-entity="${card.entity}">
+            <section class="stage-hero" data-compact="true" aria-label="${card.ariaLabel}">
+              ${topbar}
+              <div class="stage-write-band">
+                ${
+                  isBack
+                    ? `<span class="stage-glyph" lang="ja">${card.glyph}</span>`
+                    : `
+                  <h1 class="write-cue-meaning" style="color:var(--entity-on-stage);">${card.cue}</h1>
+                  <div class="write-cue-readings" lang="ja" style="color:var(--entity-on-stage-muted);">
+                    <span>${card.readingsInline[0]}</span>
+                    <span class="write-cue-sep" aria-hidden="true">·</span>
+                    <span>${card.readingsInline[1]}</span>
+                  </div>
+                `
+                }
+              </div>
+            </section>
+            <div class="stage-cue-strip">
+              ${emblem}
+              <span class="prompt-cue">${isBack ? `${card.cue} · ${card.readingsInline.join(" · ")}` : "Write"}</span>
+            </div>
+            <main>
+              ${
+                isBack
+                  ? `
+                <section class="stage-answer-zone" style="max-inline-size:52rem;" aria-label="Result">
+                  ${h.renderVerdictAndEscapes(card, params.state)}
+                </section>
+                <section class="stage-info-folio" aria-label="Item information">
+                  <hr class="sumi-divider" />
+                  <div class="stage-info-toggle">Item Info · <span class="kbd-pill">F</span></div>
+                  ${h.renderReferenceBody(card)}
+                </section>
+              `
+                  : `
+                <section class="stage-write-canvas-zone" aria-label="Drawing workspace">
+                  ${h.renderStrokeDots(card.strokeCount, card.drawnCount)}
+                  <div class="write-canvas-frame">
+                    ${h.renderWritingCanvasSvg(card.strokes, card.drawnCount, params.hint >= 3)}
+                  </div>
+                  ${h.renderWritingHints(card, params.hint)}
+                  <div class="write-tool-strip">
+                    <button type="button" class="btn btn-secondary" data-action="hint-step">${h.ICONS.hint}<span>Hint ${params.hint}/3</span></button>
+                    <button type="button" class="study-icon-btn" aria-label="Undo last stroke">${h.ICONS.undo}</button>
+                    <button type="button" class="study-icon-btn" aria-label="Clear canvas">${h.ICONS.erase}</button>
+                    <button type="button" class="btn btn-ghost btn-dont-know" data-action="dont-know">I don't know</button>
+                  </div>
+                </section>
+              `
+              }
+            </main>
+          </div>
+        `;
+      }
+
+      // Unified Recall Card Template (Radical Naming, Kanji Meaning, Kanji Reading)
+      return `
+        <div class="stage-shell" data-entity="${card.entity}">
+          <section class="stage-hero" data-compact="${isBack}" aria-label="${card.ariaLabel}">
+            ${topbar}
+            <div class="stage-glyph-wrap">
+              <span class="stage-glyph" lang="ja">${card.glyph}</span>
+            </div>
+          </section>
+          <div class="stage-cue-strip">
+            ${emblem}
+            <span class="prompt-cue">${card.cue}</span>
+          </div>
+          <main>
+            <section class="stage-answer-zone" ${isBack ? 'style="max-inline-size:52rem;"' : ""} aria-label="${isBack ? "Result" : "Answer input"}">
+              ${isBack ? h.renderVerdictAndEscapes(card, params.state) : h.renderAnswerArea(card, params.mode)}
+            </section>
+            ${
+              isBack
+                ? `
+              <section class="stage-info-folio" aria-label="Item information">
+                <hr class="sumi-divider" />
+                <div class="stage-info-toggle">Item Info · <span class="kbd-pill">F</span></div>
+                ${h.renderReferenceBody(card)}
+              </section>
+            `
+                : ""
+            }
+          </main>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>

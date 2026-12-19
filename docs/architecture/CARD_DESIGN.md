@@ -1,0 +1,103 @@
+# Card & Ad-Hoc Learning Design Specification
+
+> **Status: Evolving — initial v1 design, open to refinement.**
+>
+> These specifications define *what cards exist*, *what is on each card*, *how answers are evaluated*, and *how ad-hoc deck practice flows* before SRS scheduling (`internal/study`) is built. Expect details to evolve as we build, test, and study with real decks.
+
+For product thesis, deck equivalence, and cross-deck scheduling concepts, see [LEARNING_MODEL.md](LEARNING_MODEL.md). For locked visual tokens and layout grammar, see [DESIGN.md](../design/DESIGN.md).
+
+---
+
+## 1. Core Principles
+
+1. **Minimum Information Principle (Atomicity):** Each card tests one clear retrieval target rather than bundling meaning, all *on'yomi*, all *kun'yomi*, and writing into a single pass/fail prompt.
+2. **Zero-Overhead Entity Visual Context (`P2 · Autumn Nature`):** Every entity kind (`Radical` *Matsu-Ba* Forest Olive, `Kanji` *Kaki* Persimmon Clay, and reserved `Vocabulary` *Aizome* Slate Blue) carries an unmistakable, consistent **color context + flat-pressed Momiji *Hanko* entity stamp** (`bookmark-hanko-stamped.svg` geometry; `0°`, zero drop-shadow) everywhere it appears (study cards, component chips, deck rows, and search). Redundant corner `"Kanji"`/`"Radical"` text labels are omitted on card fronts; an on-demand `(i)` `popover="auto"` info legend explains the color & stamp system. *(Mandatory gate: run the full SVG workflow loop in [SVG_WORKFLOW_EVAL.md](../design/SVG_WORKFLOW_EVAL.md) before promoting final entity stamp SVGs to `packages/icons/src/`.)*
+3. **Script-Explicit Reading Recall:** `On'yomi` is strictly **Katakana** and `Kun'yomi` is strictly **Hiragana** so learners always encode which reading system a pronunciation belongs to.
+4. **Auto-Grading with Bidirectional Escape Hatches:** Typed active recall and stroke-by-stroke writing avoid the *illusion of competence* and eliminate subjective 4-button grading overhead, while `"I don't know"`, `"Mark correct / Undo"`, and `"Mark incorrect"` keep grading truthful.
+5. **Overlay Fidelity:** Card content always resolves the effective deck + personal overlay (`selected_only` / `all_except_hidden` readings and meanings, custom readings, synonyms, and mnemonics).
+
+---
+
+## 2. Entity Scope (v1 vs. Reserved v2)
+
+| Entity | v1 (Ad-Hoc Study) | Reserved for v2 (Vocabulary & Drills) |
+| --- | --- | --- |
+| **Radical** | First-class (`lexicon_entries.kind = 'radical'`). Isolated Naming in core v1; In-Kanji Highlighted Radical in v1.5 once KanjiVG stroke groups are synced. | — |
+| **Kanji** | First-class (`lexicon_entries.kind = 'kanji'`). Meaning, On'yomi, Kun'yomi, and Writing/Stroke Order in core v1; Full-Kanji Decomposition in v1.5 once KanjiVG stroke groups are synced. | Optional inline example-word chips on card backs. |
+| **Vocabulary** | **Not in v1** — visual identity slot (`color + emblem`) reserved now so UI grammar never has to be rewritten. | Standalone Vocab cards (including single-kanji vocab), word audio, **pitch accent diagrams**, vocab-based kanji reading mode, and a JMDict-backed **verb conjugation engine** (`packages/core`) for `ます`-form acceptance and future conjugation drills. |
+
+> [!NOTE]
+> **Audio & Pitch Accent:** Because lexical pitch accent is a property of *words* rather than isolated kanji characters, audio playback and pitch accent diagrams are scoped to Vocabulary (v2) and future example-word chips on Kanji backs.
+
+---
+
+## 3. Card Taxonomy (Progressive Disclosure)
+
+Each card type has its own focused specification under `docs/architecture/cards/`. Read only the card spec relevant to your task.
+
+```mermaid
+flowchart LR
+    R["Radical (Color Context A + Emblem)"] --> R1["Radical Naming (Core v1)"]
+    R --> R2["In-Kanji Highlighted Radical (v1.5)"]
+
+    K["Kanji (Color Context B + Emblem)"] --> K1["Meaning (Core v1)"]
+    K --> K2["On'yomi · Katakana (Core v1)"]
+    K --> K3["Kun'yomi · Hiragana (Core v1)"]
+    K --> K4["Writing · Stroke Order (Core v1)"]
+    K --> K5["Full-Kanji Decomposition (v1.5)"]
+
+    V["Vocabulary (Reserved v2 · Color Context C + Emblem)"] -.-> V1["Word Reading + Meaning + Audio + Pitch"]
+```
+
+| Card Spec | Entity | Status | Retrieval Target |
+| --- | --- | --- | --- |
+| [cards/radical-naming.md](cards/radical-naming.md) | Radical | Core v1 (Isolated) · v1.5 (In-Kanji Highlight) | Recall radical name (`en`/`de` or synonym), standalone or highlighted inside a kanji |
+| [cards/kanji-meaning.md](cards/kanji-meaning.md) | Kanji | Core v1 | Recall kanji meaning(s) in active locale or synonym |
+| [cards/kanji-reading.md](cards/kanji-reading.md) | Kanji | Core v1 | Recall `On'yomi` (Katakana), `Kun'yomi` (Hiragana), or deck-activated `Nanori` |
+| [cards/kanji-writing.md](cards/kanji-writing.md) | Kanji | Core v1 | Draw kanji stroke-by-stroke from meaning + reading cue via KanjiVG validation |
+| [cards/kanji-decomposition.md](cards/kanji-decomposition.md) | Kanji | v1.5 (requires KanjiVG stroke groups) | Select and name every component radical inside a kanji |
+
+---
+
+## 4. Input Ergonomics, Dual-Platform Layout & Auto-Grading
+
+### Primary & Optional Modalities
+- **Unified Recall Card Template:** `Radical Naming`, `Kanji Meaning`, and `Kanji Reading` share one calm carved-sheet recall layout (tonal entity cap + flat *Hanko* stamp + Zen Old Mincho glyph + flat-carved Option B2 input area). Minimal fronts omit corner entity text labels and instructional copy; only reading cards show a subtle **`On`** / **`Kun`** pill anchored right at the input zone.
+- **Active-Only Backs & Plain-Text Mnemonics (Core v1):** Card backs show active meanings/readings only (no collapsed inactive dictionary clutter on study cards) and treat mnemonics as plain text for Core v1 (rich inline formatting is a planned future slice).
+- **Primary modality:** Typed active recall for Radical Naming, Kanji Meaning, and Kanji Reading cards, with an explicit soft-keyboard **`Add`** button inside Hard-mode multi-item inputs alongside `Enter`/chip entry.
+- **Optional toggle:** Flip / Self-Grade mode (handy for one-handed mobile commuting).
+- **Writing cards (Mobile/Tablet-First):** Use the dedicated stroke-order drawing canvas (with self-grade fallback only if KanjiVG stroke data is missing for a kanji): unified bottom thumb/stylus control bar on phones & portrait tablets (`Hint n/3`, `Undo`, `Clear` grouped; `I don't know` spatially separated), `>= 28px` phone edge clearance + `touch-action: none` (OS edge-swipe safe), `~27–28rem` portrait-tablet *genkō yōshi* canvas, and orientation-based landscape 2-column split with left/right-hand swap toggle.
+
+### First-Class Desktop *and* Smartphone/Tablet
+- **Auto-focus input** on card mount across both desktop and mobile/tablet.
+- **Desktop:** Full keyboard-driven workflow on a generous folio canvas — never cramped or visually compromised by mobile-only layout constraints.
+- **Smartphone & Tablet:** Layouts explicitly account for the **virtual keyboard overlay**, keeping the hero glyph, prompt cue, answer input, and primary action bar visible above the keyboard viewport (plus generous touch/stylus clearance for Writing mode).
+- **Decoupled input layer:** Answer grading stays cleanly separated from the input widget so a future **custom non-IME Japanese input method** (separate slice) plugs in without rewriting card grading logic.
+
+### Auto-Grading & Bidirectional Escape Hatches
+| Control | When Shown | Effect |
+| --- | --- | --- |
+| **`I don't know`** | Pre-submit | Immediately reveals the card back and records the card as missed (no dummy text required). |
+| **`Mark correct / Undo`** | Post-wrong reveal | Overrides an auto-grader rejection (e.g., mobile fat-finger or valid unlisted phrasing). On Meaning cards, offers one-tap **`Add as personal synonym`** into `user_overlays`. |
+| **`Mark incorrect`** | Post-right reveal | Overrides an accidental pass (e.g., lucky guess or overly generous typo tolerance) and marks the card missed. |
+| **Non-penalizing input guards** | On submit | Wrong kana script (Hiragana on `On'yomi`, Katakana on `Kun'yomi`), missing `.` boundary in strict okurigana mode, or duplicate entry in multi-item input ("already entered") shakes/hints without counting as a wrong answer. |
+
+---
+
+## 5. Ad-Hoc Deck Study Flow (Pre-SRS)
+
+To let learners immediately practice and evaluate the card experience without blocking on FSRS:
+
+- **Entry point:** Launch an ad-hoc practice session directly from any deck view (**no SRS scheduling or state mutation**).
+- **Per-session toggles:**
+  - **Facets:** `Radicals`, `Meaning`, `On'yomi`, `Kun'yomi`, `Writing` (e.g., disable Writing on desktop without a stylus, or drill Writing-only on tablet).
+  - **Strictness:** Meaning (`Any 1` Default / `All active, count shown` Strict / `All active, count hidden` Hard), Readings (`Count shown` Default / `Count hidden` Hard), Okurigana (`Guided cue` Default / `Hidden + '.'` boundary Strict — `Count hidden` on `Kun'yomi` implies hidden okurigana).
+  - **Modality:** `Typed` vs. `Flip`.
+- **Queue behavior:**
+  - **Interleaved order:** Facets of the same kanji are spaced apart across the session queue (interleaving effect) rather than shown back-to-back.
+  - **Retry-until-cleared:** Missed cards re-enter the queue a few cards later until answered correctly.
+
+### Deferred to the SRS Slice
+- `Learn (Introduce) → Review` flow separation and batch introduction sizes.
+- Per-deck vs. global introduction defaults.
+- Layer 2 cross-deck equivalence and facet-level delta scheduling ([LEARNING_MODEL.md](LEARNING_MODEL.md)).

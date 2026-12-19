@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Variant A · Tatsutagawa Unboxed Folio — Momiji Study Cards</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/klee-one/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/features/lexicon/StrokeOrderDiagram.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-study.css">
+
+  <style>
+    @layer components {
+      /*
+       * Variant A — Tatsutagawa Unboxed Folio
+       * Inspired by JPDB.io + Anki JPMN + Kanji Study:
+       * Open Washi/Sumi page canvas, mineral-tinted carved specimen box,
+       * calm in-place Back expansion into a 2-column reference monograph.
+       */
+      .folio-shell {
+        min-block-size: 100dvb;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        background-color: var(--color-bg);
+      }
+
+      .folio-header {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: var(--space-2);
+        max-inline-size: 62rem;
+        inline-size: 100%;
+        margin-inline: auto;
+        padding-block: var(--space-3);
+        padding-inline: var(--space-4);
+      }
+
+      .folio-header-start {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        justify-self: start;
+      }
+
+      .folio-header-end {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        justify-self: end;
+      }
+
+      .folio-main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        inline-size: 100%;
+        max-inline-size: 56rem;
+        margin-inline: auto;
+        padding-block: clamp(1.25rem, 5dvb, 3.5rem) var(--space-10);
+        padding-inline: var(--space-4);
+        gap: var(--space-6);
+      }
+
+      /* Unified Recall Card Template */
+      .folio-recall {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-5);
+        inline-size: 100%;
+        max-inline-size: 30rem;
+      }
+
+      .folio-specimen {
+        position: relative;
+        inline-size: clamp(9.5rem, 26vw, 12.25rem);
+        aspect-ratio: 1 / 1;
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--entity-border);
+        border-width: var(--border-carved);
+        background-color: var(--entity-tint);
+        color: var(--entity-ink);
+        display: grid;
+        place-items: center;
+        transition:
+          inline-size var(--duration-normal) var(--ease-out),
+          background-color var(--duration-fast) var(--ease-out);
+      }
+
+      .folio-specimen-emblem {
+        position: absolute;
+        inset-block-start: var(--space-2);
+        inset-inline-start: var(--space-2);
+        color: var(--entity-ink);
+        display: inline-flex;
+        opacity: 0.9;
+      }
+
+      .folio-glyph {
+        font-family: var(--font-ja-display);
+        font-size: clamp(4.75rem, 12vw, 6.25rem);
+        font-weight: 500;
+        line-height: 1;
+        color: var(--entity-ink);
+      }
+
+      .folio-recall[data-state^="back-"] .folio-specimen {
+        inline-size: clamp(6.75rem, 16vw, 8.25rem);
+      }
+
+      .folio-recall[data-state^="back-"] .folio-glyph {
+        font-size: clamp(3.5rem, 8vw, 4.5rem);
+      }
+
+      /* Expanded Back Monograph (unboxed on Tier 1 canvas) */
+      .folio-back {
+        inline-size: 100%;
+        max-inline-size: 48rem;
+        display: grid;
+        gap: var(--space-6);
+      }
+
+      @media (min-width: 52rem) {
+        .folio-back .ref-grid {
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+          gap: var(--space-6) var(--space-8);
+          align-items: start;
+        }
+
+        .folio-back .ref-grid > .ref-section:last-child {
+          grid-column: 1 / -1;
+        }
+      }
+
+      /* Writing Mode — unified bottom thumb bar on mobile/portrait; 2-column split on landscape/desktop */
+      .folio-writing {
+        inline-size: 100%;
+        max-inline-size: 54rem;
+        display: grid;
+        gap: var(--space-4);
+        align-items: center;
+        justify-items: center;
+      }
+
+      .folio-write-cue {
+        display: grid;
+        gap: var(--space-2);
+        justify-items: center;
+        text-align: center;
+        inline-size: 100%;
+        max-inline-size: 24rem;
+      }
+
+      .folio-write-emblem-row {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--entity-ink);
+      }
+
+      .folio-write-stage {
+        display: grid;
+        gap: var(--space-3);
+        justify-items: center;
+        inline-size: 100%;
+      }
+
+      .folio-write-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        inline-size: 100%;
+      }
+
+      .folio-write-controls .btn {
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+        padding-inline: var(--space-3);
+      }
+
+      .folio-write-hints-wrap {
+        display: flex;
+        justify-content: center;
+        inline-size: 100%;
+      }
+
+      .folio-write-hints-wrap:empty {
+        display: none;
+      }
+
+      @media (min-width: 54rem) {
+        .folio-writing[data-state="front"] {
+          grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+          grid-template-areas:
+            "cue stage"
+            "hints stage"
+            "controls stage";
+          grid-template-rows: auto auto auto;
+          align-content: center;
+          gap: var(--space-4) var(--space-8);
+          align-items: start;
+        }
+
+        .folio-writing[data-state="front"] .folio-write-cue {
+          grid-area: cue;
+          justify-items: start;
+          text-align: start;
+          align-self: end;
+        }
+
+        .folio-writing[data-state="front"] .folio-write-hints-wrap {
+          grid-area: hints;
+          justify-content: flex-start;
+        }
+
+        .folio-writing[data-state="front"] .write-hint-bar {
+          justify-content: flex-start;
+        }
+
+        .folio-writing[data-state="front"] .folio-write-controls {
+          grid-area: controls;
+          justify-content: flex-start;
+          align-self: start;
+        }
+
+        .folio-writing[data-state="front"] .folio-write-stage {
+          grid-area: stage;
+          align-self: center;
+        }
+      }
+
+      /* Writing Back compact hero */
+      .folio-write-back-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-4) var(--space-6);
+        inline-size: 100%;
+      }
+
+      /* Smartphone virtual-keyboard clearance (e.g., 390x480) */
+      @media (max-height: 560px) {
+        .folio-header {
+          padding-block: var(--space-2);
+        }
+
+        .folio-main {
+          padding-block: var(--space-2) var(--space-4);
+          gap: var(--space-3);
+        }
+
+        .folio-recall {
+          gap: var(--space-3);
+        }
+
+        .folio-specimen {
+          inline-size: 6.75rem;
+        }
+
+        .folio-glyph {
+          font-size: 3.5rem;
+        }
+
+        .answer-form {
+          gap: var(--space-2);
+        }
+
+        .answer-input,
+        .multi-input-box {
+          min-block-size: 2.75rem;
+          padding-block: 0.35rem;
+        }
+
+        .write-canvas-frame {
+          inline-size: min(100%, 15.5rem);
+          padding: var(--space-2);
+        }
+      }
+
+      @media (max-width: 30rem) {
+        .folio-header {
+          padding-inline: var(--space-2);
+        }
+
+        .study-modality-label {
+          display: none;
+        }
+
+        .folio-main {
+          padding-inline: var(--space-3);
+        }
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared-mock.js"></script>
+  <script>
+    window.MOMIJI_MOCK.mount("A", (card, params, h) => {
+      const isBack = params.state !== "front";
+      const emblem = h.EMBLEMS[card.entity] || h.EMBLEMS.kanji;
+      const modeIcon = params.mode === "flip" ? h.ICONS.flip : h.ICONS.keyboard;
+      const modeLabel = params.mode === "flip" ? "Flip" : "Typed";
+
+      const header = `
+        <header class="folio-header">
+          <div class="folio-header-start">
+            <button type="button" class="study-icon-btn" aria-label="Back to deck">${h.ICONS.back}</button>
+          </div>
+          <span class="study-progress-count" aria-label="Progress">${card.progress}</span>
+          <div class="folio-header-end">
+            ${
+              card.isWriting
+                ? ""
+                : `<button type="button" class="study-modality-btn" data-action="toggle-modality" aria-pressed="${params.mode === "flip"}" aria-label="Switch to ${params.mode === "flip" ? "Typed" : "Flip"} mode">${modeIcon}<span class="study-modality-label">${modeLabel}</span></button>`
+            }
+            <button type="button" id="legend-trigger" class="study-icon-btn" popovertarget="info-popover" aria-label="Entity legend and shortcuts">${h.ICONS.info}</button>
+          </div>
+        </header>
+      `;
+
+      if (card.isWriting) {
+        if (!isBack) {
+          return `
+            <div class="folio-shell" data-entity="${card.entity}">
+              ${header}
+              <main class="folio-main">
+                <section class="folio-writing" data-state="front" aria-label="${card.ariaLabel}">
+                  <div class="folio-write-cue">
+                    <div class="folio-write-emblem-row">
+                      ${emblem}
+                      <span class="prompt-cue">Write</span>
+                    </div>
+                    <h1 class="write-cue-meaning">${card.cue}</h1>
+                    <div class="write-cue-readings" lang="ja">
+                      <span>${card.readingsInline[0]}</span>
+                      <span class="write-cue-sep" aria-hidden="true">·</span>
+                      <span>${card.readingsInline[1]}</span>
+                    </div>
+                  </div>
+                  <div class="folio-write-stage">
+                    ${h.renderStrokeDots(card.strokeCount, card.drawnCount)}
+                    <div class="write-canvas-frame">
+                      ${h.renderWritingCanvasSvg(card.strokes, card.drawnCount, params.hint >= 3)}
+                    </div>
+                  </div>
+                  <div class="folio-write-hints-wrap">${h.renderWritingHints(card, params.hint)}</div>
+                  <div class="folio-write-controls" role="toolbar" aria-label="Writing canvas controls">
+                    <button type="button" class="btn btn-secondary" data-action="hint-step">${h.ICONS.hint}<span>Hint ${params.hint}/3</span></button>
+                    <button type="button" class="study-icon-btn" aria-label="Undo last stroke">${h.ICONS.undo}</button>
+                    <button type="button" class="study-icon-btn" aria-label="Clear canvas">${h.ICONS.erase}</button>
+                    <button type="button" class="btn btn-ghost btn-dont-know" data-action="dont-know">I don't know</button>
+                  </div>
+                </section>
+              </main>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="folio-shell" data-entity="${card.entity}">
+            ${header}
+            <main class="folio-main">
+              <section class="folio-back" aria-label="${card.ariaLabel} answer">
+                <div class="folio-write-back-top">
+                  <div class="folio-specimen" style="inline-size:7.75rem;">
+                    <span class="folio-specimen-emblem">${emblem}</span>
+                    <span class="folio-glyph" style="font-size:4.25rem;" lang="ja">${card.glyph}</span>
+                  </div>
+                  <div style="display:grid;gap:var(--space-1);justify-items:start;">
+                    <h1 class="write-cue-meaning">${card.cue}</h1>
+                    <div class="write-cue-readings" lang="ja">
+                      <span>${card.readingsInline[0]}</span>
+                      <span class="write-cue-sep" aria-hidden="true">·</span>
+                      <span>${card.readingsInline[1]}</span>
+                    </div>
+                  </div>
+                </div>
+                ${h.renderVerdictAndEscapes(card, params.state)}
+                <hr class="sumi-divider" />
+                ${h.renderReferenceBody(card)}
+              </section>
+            </main>
+          </div>
+        `;
+      }
+
+      // Unified Recall Card Template (Radical Naming, Kanji Meaning, Kanji Reading)
+      return `
+        <div class="folio-shell" data-entity="${card.entity}">
+          ${header}
+          <main class="folio-main">
+            <section class="folio-recall" data-state="${params.state}" aria-label="${card.ariaLabel}">
+              <div class="folio-specimen" role="img" aria-label="${card.ariaLabel}: ${card.glyph}">
+                <span class="folio-specimen-emblem" aria-hidden="true">${emblem}</span>
+                <span class="folio-glyph" lang="ja">${card.glyph}</span>
+              </div>
+              <div class="prompt-cue-row">
+                <span class="prompt-cue">${card.cue}</span>
+              </div>
+              ${isBack ? "" : h.renderAnswerArea(card, params.mode)}
+            </section>
+            ${
+              isBack
+                ? `
+              <section class="folio-back" aria-label="Answer and reference">
+                ${h.renderVerdictAndEscapes(card, params.state)}
+                <hr class="sumi-divider" />
+                ${h.renderReferenceBody(card)}
+              </section>
+            `
+                : ""
+            }
+          </main>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,1390 @@
+@layer tokens {
+  :root {
+    /*
+     * Proposed Core v1 Entity Color System — Tatsutagawa Mineral Triad
+     * Tuned for Warm Washi light (#FAF7F0 / #FFFDF9 / #F1ECE1) and
+     * Neutral Charcoal dark (#141413 / #1D1C1B / #252422).
+     * Zero #FFFFFF / #000000. All text >= 4.5:1 (most >= 7:1), borders >= 3.0:1.
+     */
+
+    /* Radical — Asagi (Mineral Teal, ~184deg) */
+    --entity-radical-tint: light-dark(#e4f1f0, #192726);
+    --entity-radical-ink: light-dark(#135c58, #70cfc8);
+    --entity-radical-border: light-dark(#2a7e78, #4ba39c);
+    --entity-radical-stage: light-dark(#155b57, #163836);
+    --entity-radical-on-stage: light-dark(#faf7f0, #f2efe8);
+    --entity-radical-on-stage-muted: light-dark(#cfe6e4, #a8ccc9);
+    --entity-radical-stage-edge: light-dark(#3b827d, #2d5d5a);
+    --entity-radical-stage-wash: light-dark(rgb(250 247 240 / 0.14), rgb(242 239 232 / 0.12));
+
+    /* Kanji — Ume (Deep Crimson-Plum, ~348deg; aligns with existing tokens.css ume) */
+    --entity-kanji-tint: light-dark(#f8eaef, #2b1b20);
+    --entity-kanji-ink: light-dark(#8a1e3a, #f28fa6);
+    --entity-kanji-border: light-dark(#a8405a, #c7647d);
+    --entity-kanji-stage: light-dark(#841d38, #3a1923);
+    --entity-kanji-on-stage: light-dark(#faf7f0, #f2efe8);
+    --entity-kanji-on-stage-muted: light-dark(#f0ced6, #dfb5bf);
+    --entity-kanji-stage-edge: light-dark(#a64660, #663041);
+    --entity-kanji-stage-wash: light-dark(rgb(250 247 240 / 0.14), rgb(242 239 232 / 0.12));
+
+    /* Vocabulary (Reserved v2) — Shikon (Muted Mineral Violet, ~270deg) */
+    --entity-vocab-tint: light-dark(#efeaf6, #251e2f);
+    --entity-vocab-ink: light-dark(#553478, #c3a6eb);
+    --entity-vocab-border: light-dark(#76549c, #9376ba);
+    --entity-vocab-stage: light-dark(#4f3170, #2a1f38);
+    --entity-vocab-on-stage: light-dark(#faf7f0, #f2efe8);
+    --entity-vocab-on-stage-muted: light-dark(#ddd0ee, #c2b0da);
+    --entity-vocab-stage-edge: light-dark(#78589c, #513e69);
+    --entity-vocab-stage-wash: light-dark(rgb(250 247 240 / 0.14), rgb(242 239 232 / 0.12));
+
+    /* Default fallback entity context (overridden by [data-entity]) */
+    --entity-tint: var(--entity-kanji-tint);
+    --entity-ink: var(--entity-kanji-ink);
+    --entity-border: var(--entity-kanji-border);
+    --entity-stage: var(--entity-kanji-stage);
+    --entity-on-stage: var(--entity-kanji-on-stage);
+    --entity-on-stage-muted: var(--entity-kanji-on-stage-muted);
+    --entity-stage-edge: var(--entity-kanji-stage-edge);
+    --entity-stage-wash: var(--entity-kanji-stage-wash);
+
+    /* Pronounced hand-carved organic squircle & woodblock border tokens (Var D/E) */
+    --radius-squircle-organic: 24px 15px 26px 17px / 16px 24px 17px 22px;
+    --radius-squircle-organic-sm: 14px 10px 16px 11px / 11px 14px 10px 15px;
+    --border-woodblock: 1.5px 2.8px 2.8px 1.4px;
+
+    /* Seasoned Yamazakura light / Sumi-inked dark woodblock writing plate (Var E) */
+    --wood-plate-bg: light-dark(#ece2ce, #201e1b);
+    --wood-plate-border: light-dark(#7d705c, #7d7466);
+    --wood-plate-guide: light-dark(#8f826d, #5b554c);
+    --wood-plate-stroke: light-dark(#1a1918, #f2efe8);
+    --wood-plate-inset: light-dark(
+      inset 0 2px 6px rgb(90 74 52 / 0.16),
+      inset 0 2px 7px rgb(8 8 7 / 0.55)
+    );
+    --wood-plate-lip: light-dark(
+      inset 0 0 0 5px #e4d8c0,
+      inset 0 0 0 5px #2a2723
+    );
+    --wood-stroke-carve-shadow: light-dark(
+      drop-shadow(0 1px 0 rgb(250 247 240 / 0.6)),
+      drop-shadow(0 1px 1px rgb(8 8 7 / 0.75))
+    );
+  }
+
+  [data-entity="radical"] {
+    --entity-tint: var(--entity-radical-tint);
+    --entity-ink: var(--entity-radical-ink);
+    --entity-border: var(--entity-radical-border);
+    --entity-stage: var(--entity-radical-stage);
+    --entity-on-stage: var(--entity-radical-on-stage);
+    --entity-on-stage-muted: var(--entity-radical-on-stage-muted);
+    --entity-stage-edge: var(--entity-radical-stage-edge);
+    --entity-stage-wash: var(--entity-radical-stage-wash);
+  }
+
+  [data-entity="kanji"] {
+    --entity-tint: var(--entity-kanji-tint);
+    --entity-ink: var(--entity-kanji-ink);
+    --entity-border: var(--entity-kanji-border);
+    --entity-stage: var(--entity-kanji-stage);
+    --entity-on-stage: var(--entity-kanji-on-stage);
+    --entity-on-stage-muted: var(--entity-kanji-on-stage-muted);
+    --entity-stage-edge: var(--entity-kanji-stage-edge);
+    --entity-stage-wash: var(--entity-kanji-stage-wash);
+  }
+
+  [data-entity="vocab"] {
+    --entity-tint: var(--entity-vocab-tint);
+    --entity-ink: var(--entity-vocab-ink);
+    --entity-border: var(--entity-vocab-border);
+    --entity-stage: var(--entity-vocab-stage);
+    --entity-on-stage: var(--entity-vocab-on-stage);
+    --entity-on-stage-muted: var(--entity-vocab-on-stage-muted);
+    --entity-stage-edge: var(--entity-vocab-stage-edge);
+    --entity-stage-wash: var(--entity-vocab-stage-wash);
+  }
+
+  @media (forced-colors: active) {
+    :root,
+    [data-entity] {
+      --entity-tint: Canvas;
+      --entity-ink: CanvasText;
+      --entity-border: CanvasText;
+      --entity-stage: Canvas;
+      --entity-on-stage: CanvasText;
+      --entity-on-stage-muted: CanvasText;
+      --entity-stage-edge: CanvasText;
+      --entity-stage-wash: ButtonFace;
+    }
+  }
+}
+
+@layer components {
+  /* =========================================================================
+   * Icons & Entity Emblems (simple placeholder SVGs for design loop)
+   * ========================================================================= */
+  .ui-icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    flex: none;
+    display: inline-block;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+  }
+
+  .entity-emblem {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    flex: none;
+    display: inline-block;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+  }
+
+  .entity-emblem-lg {
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+  }
+
+  /* Flat Momiji Hanko stamp (zero drop-shadow, 0deg — sits pressed into paper) */
+  .entity-hanko-flat {
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    flex: none;
+    display: inline-block;
+    transform: none;
+    filter: none;
+  }
+
+  .entity-hanko-flat-sm {
+    inline-size: 1.625rem;
+    block-size: 1.625rem;
+  }
+
+  .entity-hanko-flat svg {
+    inline-size: 100%;
+    block-size: 100%;
+    display: block;
+    transform: none;
+    filter: none;
+  }
+
+  /* Subtle reading cue pill (On / Kun only — zero loud banners) */
+  .reading-cue-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    margin-block-end: -0.15rem;
+  }
+
+  .reading-cue-pill {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0.14rem;
+    padding-inline: 0.55rem;
+    border-radius: var(--radius-code);
+    background-color: var(--color-surface);
+    border: var(--border-hairline) solid var(--color-border);
+    color: var(--color-text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+  }
+
+  .pos-icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    flex: none;
+    display: inline-block;
+    --icon-accent: var(--entity-radical-ink);
+  }
+
+  .entity-chip.entity-chip-phonetic {
+    background-color: var(--color-indigo-soft);
+    border-color: var(--color-indigo-border);
+    color: var(--color-indigo-text);
+    --icon-accent: currentColor;
+  }
+
+  .entity-chip.entity-chip-phonetic:hover {
+    border-color: var(--color-indigo-text);
+  }
+
+  .entity-chip.entity-chip-phonetic .ui-icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
+
+  .entity-chip.entity-chip-phonetic .entity-chip-glyph {
+    color: var(--color-indigo-text);
+  }
+
+  /* Solid carved hanko stamp emblems (binary 100% ink vs 0% paper void, evenodd) */
+  .entity-emblem-carved {
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    flex: none;
+    display: inline-block;
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .entity-emblem-carved-lg {
+    inline-size: 1.625rem;
+    block-size: 1.625rem;
+  }
+
+  /* Visually hidden utility */
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* =========================================================================
+   * Mock Preview Toolbar (hidden cleanly when html[data-chrome="0"])
+   * ========================================================================= */
+  .mock-toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    background-color: var(--color-surface);
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-xs);
+  }
+
+  html[data-chrome="0"] .mock-toolbar {
+    display: none;
+  }
+
+  .mock-toolbar-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .mock-toolbar-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--color-text-secondary);
+    margin-inline-end: 0.15rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .mock-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: 0.65rem;
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+
+  .mock-pill:hover {
+    background-color: var(--color-surface-hover);
+  }
+
+  .mock-pill[aria-pressed="true"],
+  .mock-pill[aria-current="page"] {
+    background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-fill);
+    color: var(--color-accent);
+  }
+
+  /* =========================================================================
+   * Shared Study Session Chrome Buttons & Progress
+   * ========================================================================= */
+  .study-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+    text-decoration: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+
+  .study-icon-btn:hover {
+    background-color: var(--color-wash-hover);
+    border-color: var(--color-border);
+  }
+
+  .study-progress-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .study-modality-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out);
+  }
+
+  .study-modality-btn:hover {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-border-strong);
+  }
+
+  .study-modality-btn[aria-pressed="true"] {
+    background-color: var(--color-surface-elevated);
+    border-color: var(--color-border-strong);
+  }
+
+  /* =========================================================================
+   * Native (i) Info Popover — Tier 3B Unified Floating Overlay
+   * ========================================================================= */
+  #legend-trigger {
+    anchor-name: --legend-trigger;
+  }
+
+  .info-popover {
+    margin: 0;
+    padding: 0;
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    border-radius: var(--radius-squircle);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md);
+    inline-size: min(21.5rem, calc(100vw - 1.5rem));
+    max-block-size: min(86dvb, 39rem);
+    overflow: auto;
+    position-anchor: --legend-trigger;
+    inset-block-start: calc(anchor(bottom) + 0.5rem);
+    inset-inline-end: anchor(end);
+    inset-inline-start: auto;
+    inset-block-end: auto;
+    position-try-fallbacks: flip-inline, flip-block;
+  }
+
+  @supports not (anchor-name: --legend-trigger) {
+    .info-popover {
+      position: fixed;
+      inset-block-start: 4.25rem;
+      inset-inline-end: 0.75rem;
+      inset-inline-start: auto;
+      inset-block-end: auto;
+    }
+  }
+
+  .info-popover::backdrop {
+    background-color: transparent;
+  }
+
+  .info-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-4) var(--space-2);
+    background-color: var(--color-surface);
+  }
+
+  .info-popover-title {
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .info-popover-body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .legend-list {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--entity-tint, var(--color-surface));
+    border: var(--border-hairline) solid var(--entity-border, var(--color-border));
+    color: var(--entity-ink, var(--color-text));
+  }
+
+  .legend-item-phonetic {
+    --entity-tint: var(--color-indigo-soft);
+    --entity-border: var(--color-indigo-border);
+    --entity-ink: var(--color-indigo-text);
+  }
+
+  .legend-meta {
+    display: grid;
+    gap: 0.1rem;
+    min-inline-size: 0;
+  }
+
+  .legend-name {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .legend-desc {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    line-height: 1.3;
+  }
+
+  .legend-reserved {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    padding-inline: 0.35rem;
+    padding-block: 0.08rem;
+    border-radius: var(--radius-code);
+    border: var(--border-hairline) solid var(--entity-border);
+    margin-inline-start: 0.35rem;
+    vertical-align: middle;
+  }
+
+  .popover-divider {
+    block-size: 1.5px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--divider-fade);
+    margin: 0;
+  }
+
+  .shortcut-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .shortcut-list dt {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .shortcut-list dd {
+    margin: 0;
+  }
+
+  .info-popover-note {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  /* =========================================================================
+   * Shared Tapered Sumi Ink Divider
+   * ========================================================================= */
+  .sumi-divider {
+    block-size: 1.5px;
+    inline-size: 100%;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--divider-fade);
+    margin: 0;
+  }
+
+  /* =========================================================================
+   * Prompt Cue & Answer Inputs (Flat-Carved Option B2)
+   * ========================================================================= */
+  .prompt-cue-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .prompt-cue {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--entity-ink);
+    line-height: 1.3;
+  }
+
+  .prompt-cue:empty {
+    display: none;
+  }
+
+  .answer-form {
+    display: grid;
+    gap: var(--space-3);
+    inline-size: 100%;
+  }
+
+  .answer-slots {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: 100%;
+  }
+
+  .answer-slots-dual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 30rem) {
+    .answer-slots-dual {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .answer-slot-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+  }
+
+  .answer-input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 3.125rem;
+    padding-block: 0.625rem;
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: none;
+    font-family: var(--font-sans);
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    caret-color: var(--color-accent);
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .answer-input:lang(ja),
+  .answer-input[data-script="kana"] {
+    font-family: var(--font-ja);
+    font-size: 1.25rem;
+    letter-spacing: 0.04em;
+  }
+
+  .answer-input::placeholder {
+    color: var(--color-text-muted);
+    font-size: var(--text-base);
+    font-weight: 400;
+  }
+
+  .answer-input:focus-visible {
+    outline: 2.5px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .okurigana-tail {
+    flex: none;
+    font-family: var(--font-ja);
+    font-size: 1.375rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    line-height: 1;
+    padding-inline-end: 0.25rem;
+  }
+
+  /* Hard mode open multi-item chip input */
+  .multi-input-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem var(--space-2);
+    min-block-size: 3.125rem;
+    padding-block: 0.35rem;
+    padding-inline: var(--space-3) 0.35rem;
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    box-shadow: none;
+  }
+
+  .multi-add-btn {
+    flex: none;
+    min-block-size: 2.75rem;
+    min-inline-size: 3.25rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+  }
+
+  .multi-input-box:focus-within {
+    outline: 2.5px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .entered-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: 2.25rem;
+    padding-inline: var(--space-3) 0.25rem;
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+    border: var(--border-hairline) solid var(--color-border);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .entered-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    margin-block: -0.45rem;
+    margin-inline-end: -0.25rem;
+    border-radius: var(--radius-squircle-sm);
+    border: 0;
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .entered-chip-remove:hover {
+    color: var(--color-text);
+    background-color: var(--color-wash-hover);
+  }
+
+  .multi-input-field {
+    flex: 1 1 8rem;
+    min-inline-size: 6rem;
+    min-block-size: 2.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    outline: none;
+  }
+
+  .multi-input-field::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  /* Non-penalizing input guard notice (solid carved — never mimics dashed :disabled) */
+  .input-guard {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .input-guard .ui-icon {
+    color: var(--color-text-secondary);
+  }
+
+  /* Action Row (pre-submit & post-reveal) */
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2) var(--space-3);
+    inline-size: 100%;
+  }
+
+  .action-row .btn {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+
+  .btn-submit-wide {
+    flex: 1 1 10rem;
+    max-inline-size: 16rem;
+  }
+
+  .btn-dont-know {
+    color: var(--color-text-secondary);
+  }
+
+  .btn-dont-know:hover {
+    color: var(--color-text);
+  }
+
+  /* =========================================================================
+   * Revealed Back: Verdict, Hard-Mode Diff, Escape Hatches & Reference
+   * ========================================================================= */
+  .verdict-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding-block: var(--space-3);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-width: var(--border-hairline);
+  }
+
+  .verdict-row[data-verdict="correct"] {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success);
+    color: var(--color-success);
+  }
+
+  .verdict-row[data-verdict="wrong"] {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
+  .verdict-main {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+
+  .verdict-detail {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    font-weight: 500;
+  }
+
+  .verdict-typo-note {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-success);
+  }
+
+  .diff-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .diff-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2rem;
+    padding-block: 0.25rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--color-border);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .diff-chip[data-diff="hit"] {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success);
+    color: var(--color-success);
+  }
+
+  .diff-chip[data-diff="wrong"] {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+
+  .diff-chip[data-diff="missing"] {
+    background-color: var(--color-surface);
+    border-style: dashed;
+    border-color: var(--color-border-strong);
+    color: var(--color-text-secondary);
+  }
+
+  .escape-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .token-suggest-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1.5px dashed var(--color-border-strong);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out);
+  }
+
+  .token-suggest-btn:hover {
+    background-color: var(--color-surface);
+    border-color: var(--color-text);
+    border-style: solid;
+  }
+
+  /* Back Reference Sections */
+  .ref-section {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .ref-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    margin: 0;
+  }
+
+  .ref-primary-answer {
+    font-family: var(--font-display);
+    font-size: clamp(1.375rem, 1.15rem + 0.8vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-text);
+    margin: 0;
+  }
+
+  .ref-readings-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ref-reading-ja {
+    font-family: var(--font-ja);
+    font-size: 1.375rem;
+    font-weight: 700;
+    color: var(--color-text);
+    letter-spacing: 0.02em;
+  }
+
+  .ref-reading-stem {
+    color: var(--color-text);
+  }
+
+  .ref-reading-sep {
+    color: var(--color-text-secondary);
+    padding-inline: 0.08em;
+    font-weight: 400;
+  }
+
+  .ref-reading-okuri {
+    color: var(--color-text-secondary);
+    font-weight: 400;
+  }
+
+  .ref-synonyms {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    margin: 0;
+  }
+
+  .ref-mnemonic-well {
+    padding: var(--space-4);
+    border-radius: var(--radius-squircle);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    max-inline-size: 62ch;
+  }
+
+  .ref-mnemonic-well strong {
+    font-weight: 600;
+  }
+
+  .ref-mnemonic-source {
+    display: inline-block;
+    margin-block-start: var(--space-2);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  /* Collapsed inactive meanings/readings */
+  .inactive-disclosure {
+    margin-block-start: var(--space-1);
+  }
+
+  .inactive-disclosure > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: var(--space-2);
+    margin-inline-start: calc(-1 * var(--space-2));
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .inactive-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .inactive-disclosure > summary:hover {
+    color: var(--color-text);
+    background-color: var(--color-wash-hover);
+  }
+
+  .inactive-disclosure[open] > summary .chevron-icon {
+    transform: rotate(180deg);
+  }
+
+  .inactive-disclosure-body {
+    padding-block: var(--space-1) var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  /* Clickable Entity-Coded Component Chips */
+  .component-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .entity-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-block: 0.35rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--entity-border);
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--detent-neutral);
+    transition:
+      transform 110ms var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  .entity-chip:hover {
+    border-color: var(--entity-ink);
+  }
+
+  .entity-chip:active {
+    transform: scale(0.98) translateY(1px);
+    box-shadow: none;
+  }
+
+  .entity-chip-glyph {
+    font-family: var(--font-ja);
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .entity-chip-static {
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .entity-chip-static:hover {
+    filter: none;
+  }
+
+  .phonetic-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2rem;
+    padding-block: 0.2rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--color-indigo-border);
+    background-color: var(--color-indigo-soft);
+    color: var(--color-indigo-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    cursor: default;
+  }
+
+  .origin-line {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-base);
+    color: var(--color-text);
+  }
+
+  .origin-glyph {
+    font-family: var(--font-ja-display);
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  /* =========================================================================
+   * Kanji Writing Canvas (shared KanjiVG styling)
+   * ========================================================================= */
+  .write-canvas-frame {
+    position: relative;
+    inline-size: min(calc(100% - 2rem), 21rem, 48dvb);
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    display: grid;
+    place-items: center;
+    padding: var(--space-3);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Tablet Portrait: generous genko yoshi stylus square (~448px) */
+  @media (min-width: 46rem) and (orientation: portrait) {
+    .write-canvas-frame {
+      inline-size: min(100%, 28rem);
+    }
+  }
+
+  /* Tablet Landscape & Desktop: zero vertical scroll */
+  @media (min-width: 54rem) and (orientation: landscape) {
+    .write-canvas-frame {
+      inline-size: min(100%, 26rem, 62dvb);
+    }
+  }
+
+  .write-canvas-svg {
+    inline-size: 100%;
+    block-size: 100%;
+    display: block;
+  }
+
+  .write-guide-line {
+    stroke: light-dark(var(--washi-300), var(--sumi-600));
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    stroke-dasharray: 2.2 4.4;
+  }
+
+  .write-stroke-prior {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .write-stroke-active {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 4.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .write-stroke-ghost {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-opacity: 0.24;
+    stroke-width: 4.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: none;
+  }
+
+  .write-start-dot {
+    fill: var(--color-accent);
+    stroke: var(--color-surface-elevated);
+    stroke-width: 1.8;
+  }
+
+  .stroke-progress-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .stroke-dot {
+    inline-size: 0.5625rem;
+    block-size: 0.5625rem;
+    border-radius: var(--radius-full);
+    background-color: transparent;
+    border: 1.5px solid var(--color-border-strong);
+  }
+
+  .stroke-dot[data-done="true"] {
+    background-color: var(--color-text);
+    border-color: var(--color-text);
+  }
+
+  .stroke-dot[data-current="true"] {
+    background-color: var(--color-accent-fill);
+    border-color: var(--color-accent-fill);
+  }
+
+  .write-hint-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+  }
+
+  .write-hint-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: 0.3rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+    border: var(--border-hairline) solid var(--color-border);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .write-cue-meaning {
+    font-family: var(--font-display);
+    font-size: clamp(1.375rem, 1.15rem + 0.9vw, 1.875rem);
+    font-weight: 600;
+    line-height: 1.2;
+    margin: 0;
+  }
+
+  .write-cue-readings {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-family: var(--font-ja);
+    font-size: 1.125rem;
+    font-weight: 500;
+  }
+
+  .write-cue-sep {
+    opacity: 0.55;
+  }
+
+  .write-completed-glyph {
+    font-family: var(--font-ja-display);
+    font-size: clamp(4.5rem, 8vw, 6rem);
+    font-weight: 500;
+    line-height: 1.1;
+  }
+
+  .stroke-step-section {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: 100%;
+    container: monograph / inline-size;
+  }
+
+  /* Compact grouped tool strip for Writing canvas */
+  .write-tool-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .write-tool-strip .btn {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-inline: var(--space-3);
+  }
+
+  /* Flip modality bar */
+  .flip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+  }
+
+  /* Forced colors safety */
+  @media (forced-colors: active) {
+    .info-popover {
+      border: 2px solid CanvasText;
+    }
+
+    .entity-chip {
+      border: 1.5px solid CanvasText;
+    }
+
+    .ref-mnemonic-well {
+      border: 1px solid CanvasText;
+    }
+
+    .study-modality-btn[aria-pressed="true"] {
+      border: 2px solid Highlight;
+    }
+
+    .stroke-dot {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background-color: transparent;
+    }
+
+    .stroke-dot[data-done="true"] {
+      background-color: CanvasText;
+    }
+
+    .stroke-dot[data-current="true"] {
+      background-color: Highlight;
+      border-color: Highlight;
+    }
+
+    .write-canvas-frame {
+      border: 2px solid CanvasText;
+    }
+
+    .write-guide-line {
+      stroke: GrayText;
+    }
+
+    .write-stroke-prior,
+    .write-stroke-active {
+      stroke: CanvasText;
+    }
+
+    .write-stroke-ghost {
+      fill: none;
+      stroke: Highlight;
+    }
+
+    .write-start-dot {
+      forced-color-adjust: none;
+      fill: Highlight;
+      stroke: Canvas;
+    }
+  }
+
+  /* Reduced motion safety: preserve clear state transitions without disorienting motion */
+  @media (prefers-reduced-motion: reduce) {
+    .entity-chip:active {
+      transform: none;
+    }
+
+    .chevron-icon {
+      transition: none;
+    }
+  }
+}

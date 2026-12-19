@@ -2,7 +2,7 @@
 
 > **Status: Alpha / Initial Design — intentionally evolving, not locked in.**
 >
-> This document captures Momiji's current product thesis, the implemented Layer 1 deck-authoring equivalence rules, and the initial architectural direction for the upcoming SRS / study engine (`internal/study`). Unlike `BACKEND.md` and `FRONTEND.md`, the study-time sections here are exploratory and expected to evolve as the SRS slice is built.
+> This document captures Momiji's current product thesis, the implemented Layer 1 deck-authoring equivalence rules, and the initial architectural direction for the upcoming SRS / study engine (`internal/study`). For card types, prompts, evaluation rules, and pre-SRS ad-hoc study flow, see [CARD_DESIGN.md](CARD_DESIGN.md) and its per-card specs under `docs/architecture/cards/`. Unlike `BACKEND.md` and `FRONTEND.md`, the study-time sections here are exploratory and expected to evolve as the SRS slice is built.
 
 ---
 
@@ -30,7 +30,7 @@ Momiji bridges both:
 - **Keep learned items in decks by default**: Personal, course, and book-mining decks intentionally retain already-learned kanji and radicals at authoring time—because SRS deduplicates scheduling canonically, keeping the full list preserves source fidelity and shareability, supports pre-exam cramming over a whole chapter, enables real coverage stats (e.g., *"73% already known, 68 new to learn"*), and keeps reading/meaning deltas and stroke-order writing practice intact. Once `internal/study` exists, two opt-in conveniences can complement this: a non-destructive `"Unlearned only"` deck view filter and an optional `skipLearned` add/import toggle (default `false`, patterned after `skipEarlierItems`) for lean personal scratchpad lists.
 
 ### 2.2 Granular Facet Mastery (Planned for `internal/study`)
-Instead of a single opaque "card passed" flag per deck item, learner knowledge in `internal/study` is intended to track canonical character mastery with facet awareness:
+Instead of a single opaque "card passed" flag per deck item, learner knowledge in `internal/study` is intended to track canonical character mastery with facet awareness (see [CARD_DESIGN.md](CARD_DESIGN.md) for the exact per-card breakdown):
 - **Meaning & Reading facets**: Knowing `生` from an earlier deck with primary meaning/readings avoids re-introducing it in a book-mining deck that uses the same subset. If a new deck's overlay activates an additional reading or meaning (for example, a specific *kun'yomi* or *nanori* reading not yet studied), the study engine can surface just that **unlearned delta**.
 - **Writing / Stroke-order modality**: Stroke-order drawing practice (especially on tablet/stylus and mobile touch) is treated as a first-class recall facet linked to the canonical character rather than tied to a single deck.
 

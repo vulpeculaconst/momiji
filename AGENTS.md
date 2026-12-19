@@ -26,3 +26,4 @@ Multi-user Kanji & Radical SRS monorepo: Go/SQLite API (`internal/`, entrypoint 
 - `docs/design/DESIGN.md` — before designing or styling UI, tokens, typography, or SVGs.
 - `CONTRIBUTING.md` — detailed setup, tool-module, and pull-request expectations.
 - `docs/architecture/LEARNING_MODEL.md` — before changing SRS scheduling or rating logic.
+- `docs/architecture/CARD_DESIGN.md` (and `docs/architecture/cards/`) — before designing or implementing study cards or ad-hoc study sessions.
