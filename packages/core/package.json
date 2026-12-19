@@ -16,7 +16,8 @@
     "./storage": "./src/storage/adapter.ts",
     "./theme": "./src/theme/index.ts",
     "./toast": "./src/toast/index.ts",
-    "./version": "./src/version/index.ts"
+    "./version": "./src/version/index.ts",
+    "./writing": "./src/writing/index.ts"
   },
   "scripts": {
     "generate:api": "openapi-typescript ../../api/openapi.yaml -o src/api/schema.d.ts",

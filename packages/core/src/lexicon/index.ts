@@ -7,6 +7,7 @@ import type {
   RadicalListParams,
 } from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
+import type { StrokePoint } from "../writing/types.js";
 
 export const JLPT_LEVELS = [5, 4, 3, 2, 1] as const;
 export const JOYO_GRADES = [1, 2, 3, 4, 5, 6, 8] as const;
@@ -130,10 +131,7 @@ export interface SplitKanjiMeanings {
   secondary: KanjiMeaning[];
 }
 
-export interface StrokePoint {
-  readonly x: number;
-  readonly y: number;
-}
+export type { StrokePoint };
 
 function skipSvgSeparators(s: string, pos: number, allowComma: boolean): number {
   let i = pos;
