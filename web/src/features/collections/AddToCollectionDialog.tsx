@@ -1,18 +1,22 @@
 import "./collections.css";
 import type { IncludeComponentsMode, OverlayEntryKind } from "@momiji/core/api";
-import { COLLECTION_LIMITS, collectionKeys, formatAddItemsOutcome } from "@momiji/core/collections";
+import {
+  COLLECTION_LIMITS,
+  collectionKeys,
+  type EditableDeckNode,
+  formatAddItemsOutcome,
+  formatAddItemsToast,
+} from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { useApiFieldError } from "@momiji/react";
+import { useApiFieldError, useLocale } from "@momiji/react";
+import { useEditableDeckTree } from "@momiji/react/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, FormField, ModalDialog, Surface, useToast } from "../../ui";
-import { formatAddItemsToast } from "./addItemsToast";
 import { CollectionTargetList } from "./CollectionTargetList";
-import { type EditableDeckNode, useEditableDeckTree } from "./deckTree";
 import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
-import { useCollectionsLocale } from "./useCollectionsLocale";
 
 export interface AddToCollectionDialogProps {
   open: boolean;
@@ -30,7 +34,7 @@ export function AddToCollectionDialog({
   entryLabel,
 }: AddToCollectionDialogProps) {
   const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
-  const locale = useCollectionsLocale();
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
   const fieldError = useApiFieldError("collections");

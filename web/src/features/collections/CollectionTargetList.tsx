@@ -1,6 +1,6 @@
+import type { EditableDeckNode } from "@momiji/core/collections";
 import { useTranslation } from "react-i18next";
 import { FormField } from "../../ui";
-import type { EditableDeckNode } from "./deckTree";
 
 export interface CollectionTargetListProps {
   targets: readonly EditableDeckNode[];

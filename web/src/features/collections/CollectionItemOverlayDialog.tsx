@@ -1,18 +1,19 @@
 import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
+import type { LocaleCode } from "@momiji/core/i18n";
 import {
   createEmptyOverlayValue,
   type EntryOverlayValue,
   editorValueToPutCollectionOverlay,
   overlayDtoToEditorValue,
 } from "@momiji/core/overlays";
+import { collectionEffectiveItemQueryOptions } from "@momiji/react/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, ModalDialog, useToast } from "../../ui";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
-import type { useCollectionsLocale } from "./useCollectionsLocale";
 
 export function CollectionItemOverlayDialog({
   item,
@@ -22,7 +23,7 @@ export function CollectionItemOverlayDialog({
 }: {
   item: CollectionItemDTO | null;
   collectionId: string;
-  locale: ReturnType<typeof useCollectionsLocale>;
+  locale: LocaleCode;
   onClose: () => void;
 }) {
   const { t } = useTranslation(["collections", "overlays", "common"]);
@@ -31,12 +32,9 @@ export function CollectionItemOverlayDialog({
   const editorRef = useRef<EntryOverlayEditorHandle | null>(null);
 
   const entryId = item?.entry.id ?? "";
-  const effectiveQuery = useQuery({
-    queryKey: collectionKeys.effectiveItem(collectionId, entryId, locale),
-    enabled: Boolean(item),
-    queryFn: ({ signal }) =>
-      apiClient.collections.getEffectiveItem(collectionId, entryId, { locale }, { signal }),
-  });
+  const effectiveQuery = useQuery(
+    collectionEffectiveItemQueryOptions(apiClient, collectionId, entryId, locale, Boolean(item)),
+  );
 
   const saveOverlayMutation = useMutation({
     mutationFn: (nextValue: EntryOverlayValue) => {

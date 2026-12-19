@@ -1,13 +1,13 @@
 import type { CollectionItemDTO } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
+import type { LocaleCode } from "@momiji/core/i18n";
+import { useEditableDeckTree } from "@momiji/react/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, ModalDialog, useToast } from "../../ui";
 import { CollectionTargetList } from "./CollectionTargetList";
-import { useEditableDeckTree } from "./deckTree";
-import type { useCollectionsLocale } from "./useCollectionsLocale";
 
 export function MoveItemDialog({
   item,
@@ -17,7 +17,7 @@ export function MoveItemDialog({
 }: {
   item: CollectionItemDTO | null;
   collectionId: string;
-  locale: ReturnType<typeof useCollectionsLocale>;
+  locale: LocaleCode;
   onClose: () => void;
 }) {
   const { t } = useTranslation(["collections", "common"]);

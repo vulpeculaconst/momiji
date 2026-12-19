@@ -1,19 +1,21 @@
 import "./collections.css";
 import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
 import {
+  COLLECTION_HUB_TABS,
   type CollectionFilterState,
   type CollectionScope,
+  canPublishCollections,
   collectionKeys,
   countActiveCollectionFilters,
   parseCollectionFilters,
   serializeCollectionFilters,
-  toCollectionListParams,
 } from "@momiji/core/collections";
 import CollectionPublishedEmptySvg from "@momiji/icons/collection-published-empty.svg?react";
 import CollectionSharedEmptySvg from "@momiji/icons/collection-shared-empty.svg?react";
 import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-empty.svg?react";
 import CollectionWahonEmptySvg from "@momiji/icons/collection-wahon-empty.svg?react";
 import { useDebouncedSearch } from "@momiji/react";
+import { collectionListInfiniteOptions } from "@momiji/react/collections";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   type ComponentType,
@@ -50,16 +52,6 @@ import {
 import { useAuth } from "../auth";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
-import { canPublishCollections } from "./collectionPermissions";
-
-const COLLECTIONS_PAGE_SIZE = 24;
-const HUB_TABS: readonly CollectionScope[] = [
-  "accessible",
-  "mine",
-  "shared",
-  "subscribed",
-  "published",
-];
 
 const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
   accessible: "layers",
@@ -122,24 +114,9 @@ export function CollectionsHubPage() {
     ),
   );
 
-  const listParams = useMemo(
-    () => toCollectionListParams(effectiveFilters, { limit: COLLECTIONS_PAGE_SIZE }),
-    [effectiveFilters],
+  const collectionsQuery = useInfiniteQuery(
+    collectionListInfiniteOptions(apiClient, effectiveFilters),
   );
-
-  const collectionsQuery = useInfiniteQuery({
-    queryKey: collectionKeys.list(listParams),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.collections.list(
-        toCollectionListParams(effectiveFilters, {
-          cursor: pageParam,
-          limit: COLLECTIONS_PAGE_SIZE,
-        }),
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
 
   const items = useMemo(
     () => collectionsQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -214,7 +191,7 @@ export function CollectionsHubPage() {
 
   const tabItems = useMemo<readonly TabItem<CollectionScope>[]>(
     () =>
-      HUB_TABS.map((scope) => ({
+      COLLECTION_HUB_TABS.map((scope) => ({
         id: scope,
         label: t(`collections:hub.tabs.${scope}`),
         icon: HUB_TAB_ICONS[scope],

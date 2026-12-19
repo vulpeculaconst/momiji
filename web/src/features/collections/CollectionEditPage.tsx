@@ -5,7 +5,21 @@ import type {
   CollectionDetailDTO,
   CollectionItemDTO,
 } from "@momiji/core/api";
-import { collectionKeys, moveIdByOffset, reorderIdsByIndex } from "@momiji/core/collections";
+import {
+  COLLECTION_EDIT_ITEMS_PAGE_SIZE,
+  canPublishCollections,
+  collectionKeys,
+  formatCollectionEntryReadings,
+  formatCollectionOverlayMicroSummary,
+  moveIdByOffset,
+  reorderIdsByIndex,
+} from "@momiji/core/collections";
+import type { LocaleCode } from "@momiji/core/i18n";
+import { useLocale } from "@momiji/react";
+import {
+  collectionDetailQueryOptions,
+  collectionItemsInfiniteOptions,
+} from "@momiji/react/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,29 +49,18 @@ import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { CollectionSettingsTab } from "./CollectionSettingsTab";
 import { CreateChildDeckDialog } from "./CreateChildDeckDialog";
-import {
-  formatCollectionEntryReadings,
-  formatCollectionOverlayMicroSummary,
-} from "./collectionEntryFormatting";
-import { canPublishCollections } from "./collectionPermissions";
 import { MoveItemDialog } from "./MoveItemDialog";
 import { QuickAddBar } from "./QuickAddBar";
-import { useCollectionsLocale } from "./useCollectionsLocale";
 
-const EDIT_ITEMS_PAGE_SIZE = 200;
 type EditTab = "content" | "settings";
 
 export function CollectionEditPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
   const { user } = useAuth();
-  const locale = useCollectionsLocale();
+  const locale = useLocale();
 
-  const detailQuery = useQuery({
-    queryKey: collectionKeys.detail(collectionId ?? "", locale),
-    enabled: Boolean(collectionId),
-    queryFn: ({ signal }) => apiClient.collections.get(collectionId ?? "", { locale }, { signal }),
-  });
+  const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
 
   const collection = detailQuery.data;
 
@@ -132,7 +135,7 @@ function CollectionEditWorkbench({
 }: {
   collection: CollectionDetailDTO;
   currentUserId?: string;
-  locale: ReturnType<typeof useCollectionsLocale>;
+  locale: LocaleCode;
   allowPublish: boolean;
 }) {
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
@@ -198,17 +201,12 @@ function CollectionEditWorkbench({
   };
 
   // --- Direct Entries Listing, Reordering, Removal ---
-  const itemsQuery = useInfiniteQuery({
-    queryKey: collectionKeys.itemList(collection.id, { locale, limit: EDIT_ITEMS_PAGE_SIZE }),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.collections.listItems(
-        collection.id,
-        { locale, limit: EDIT_ITEMS_PAGE_SIZE, cursor: pageParam },
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const itemsQuery = useInfiniteQuery(
+    collectionItemsInfiniteOptions(apiClient, collection.id, {
+      locale,
+      limit: COLLECTION_EDIT_ITEMS_PAGE_SIZE,
+    }),
+  );
 
   useEffect(() => {
     if (
@@ -257,7 +255,7 @@ function CollectionEditWorkbench({
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
       await queryClient.invalidateQueries({
-        queryKey: [...collectionKeys.all, "presence", collection.id],
+        queryKey: collectionKeys.presencePrefix(collection.id),
       });
     },
   });

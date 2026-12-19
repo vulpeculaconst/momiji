@@ -1,7 +1,17 @@
 import "./collections.css";
 import type { OverlayEntryKind } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
-import { useDebouncedSearch, useOverlayBadgesLookup } from "@momiji/react";
+import {
+  COLLECTION_VIEW_ITEMS_PAGE_SIZE,
+  collectionKeys,
+  formatCollectionEntryReadings,
+  formatCollectionOverlayMicroSummary,
+  getEntryLexiconPath,
+} from "@momiji/core/collections";
+import { useDebouncedSearch, useLocale, useOverlayBadgesLookup } from "@momiji/react";
+import {
+  collectionDetailQueryOptions,
+  collectionItemsInfiniteOptions,
+} from "@momiji/react/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,21 +40,14 @@ import { useOptionalAuth } from "../auth";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
-import {
-  formatCollectionEntryReadings,
-  formatCollectionOverlayMicroSummary,
-  getEntryLexiconPath,
-} from "./collectionEntryFormatting";
-import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
+import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
-import { useCollectionsLocale } from "./useCollectionsLocale";
-
-const VIEW_ITEMS_PAGE_SIZE = 50;
+import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
-  const locale = useCollectionsLocale();
+  const locale = useLocale();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const queryClient = useQueryClient();
@@ -64,11 +67,7 @@ export function CollectionViewPage() {
     }, []),
   );
 
-  const detailQuery = useQuery({
-    queryKey: collectionKeys.detail(collectionId ?? "", locale),
-    enabled: Boolean(collectionId),
-    queryFn: ({ signal }) => apiClient.collections.get(collectionId ?? "", { locale }, { signal }),
-  });
+  const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
 
   const collection = detailQuery.data;
 
@@ -83,23 +82,14 @@ export function CollectionViewPage() {
       locale,
       ...(kindFilter ? { kind: kindFilter } : {}),
       ...(debouncedQuery ? { q: debouncedQuery } : {}),
-      limit: VIEW_ITEMS_PAGE_SIZE,
+      limit: COLLECTION_VIEW_ITEMS_PAGE_SIZE,
     }),
     [debouncedQuery, kindFilter, locale],
   );
 
-  const itemsQuery = useInfiniteQuery({
-    queryKey: collectionKeys.itemList(collectionId ?? "", itemListParams),
-    enabled: Boolean(collectionId && collection),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      apiClient.collections.listItems(
-        collectionId ?? "",
-        { ...itemListParams, cursor: pageParam },
-        { signal },
-      ),
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-  });
+  const itemsQuery = useInfiniteQuery(
+    collectionItemsInfiniteOptions(apiClient, collectionId, itemListParams, Boolean(collection)),
+  );
 
   const items = useMemo(
     () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -149,7 +139,7 @@ export function CollectionViewPage() {
     },
   });
 
-  const deleteDialog = useDeleteCollection(collection);
+  const deleteDialog = useDeleteCollectionDialog(collection);
 
   if (detailQuery.isPending) {
     return (

@@ -9,9 +9,13 @@ import {
   collectionKeys,
   extractKanjiCharacters,
   formatAddItemsOutcome,
+  formatAddItemsToast,
+  getQuickAddEntryDisplayLabel,
+  type QuickAddScope,
 } from "@momiji/core/collections";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { useDebouncedSearch } from "@momiji/react";
+import { useDebouncedSearch, useLocale } from "@momiji/react";
+import { quickAddDecksQueryOptions, quickAddEntriesQueryOptions } from "@momiji/react/collections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,11 +34,7 @@ import {
 } from "../../ui";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
 import { RadicalEmblem } from "../lexicon/RadicalEmblem";
-import { formatAddItemsToast } from "./addItemsToast";
 import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
-import { useCollectionsLocale } from "./useCollectionsLocale";
-
-type QuickAddScope = "all" | "kanji" | "radical" | "decks";
 
 const EMPTY_ENTRIES: readonly LexiconEntryListItem[] = [];
 const EMPTY_DECKS: readonly CollectionSummaryDTO[] = [];
@@ -46,13 +46,6 @@ export interface QuickAddBarProps {
   onOpenNewDeckDialog: () => void;
 }
 
-function getEntryDisplayLabel(entry: LexiconEntryListItem): string {
-  if (entry.kind === "kanji") {
-    return entry.character ?? entry.kanji?.meanings[0]?.text ?? entry.id;
-  }
-  return entry.character ?? entry.radical?.name ?? entry.id;
-}
-
 export function QuickAddBar({
   collection,
   currentUserId,
@@ -60,7 +53,7 @@ export function QuickAddBar({
   onOpenNewDeckDialog,
 }: QuickAddBarProps) {
   const { t } = useTranslation(["collections", "lexicon", "overlays", "common"]);
-  const locale = useCollectionsLocale();
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -119,59 +112,9 @@ export function QuickAddBar({
   const entriesEnabled = showResults && effectiveScope !== "decks";
   const decksEnabled = showResults && canNestChild && decksScope;
 
-  const entriesQuery = useQuery({
-    queryKey: ["collections", "quickAdd", "entries", locale, effectiveScope, activeQuery],
-    enabled: entriesEnabled,
-    queryFn: async ({ signal }) => {
-      if (isMultiKanjiQuery) {
-        const chars = extractedKanji.slice(0, 20);
-        const pages = await Promise.all(
-          chars.map((ch) =>
-            apiClient.lexicon.listEntries(
-              { q: ch, kind: "kanji", locale, sort: "relevance", limit: 1 },
-              { signal },
-            ),
-          ),
-        );
-        const seen = new Set<string>();
-        const combined: LexiconEntryListItem[] = [];
-        for (const page of pages) {
-          for (const item of page.items) {
-            if (!seen.has(item.id)) {
-              seen.add(item.id);
-              combined.push(item);
-            }
-          }
-        }
-        return combined;
-      }
-
-      const res = await apiClient.lexicon.listEntries(
-        {
-          q: activeQuery,
-          ...(effectiveScope === "kanji" || effectiveScope === "radical"
-            ? { kind: effectiveScope }
-            : {}),
-          locale,
-          sort: "relevance",
-          limit: 8,
-        },
-        { signal },
-      );
-      if (
-        effectiveScope === "all" &&
-        Array.from(activeQuery).length === 1 &&
-        extractedKanji.length === 1
-      ) {
-        return [...res.items].sort((a, b) => {
-          const aScore = a.character === activeQuery ? (a.kind === "kanji" ? 0 : 1) : 2;
-          const bScore = b.character === activeQuery ? (b.kind === "kanji" ? 0 : 1) : 2;
-          return aScore - bScore;
-        });
-      }
-      return res.items;
-    },
-  });
+  const entriesQuery = useQuery(
+    quickAddEntriesQueryOptions(apiClient, locale, effectiveScope, activeQuery, entriesEnabled),
+  );
 
   const entryResults = entriesEnabled ? (entriesQuery.data ?? EMPTY_ENTRIES) : EMPTY_ENTRIES;
   const resultEntryIds = useMemo(() => entryResults.map((e) => e.id), [entryResults]);
@@ -183,17 +126,9 @@ export function QuickAddBar({
       apiClient.collections.checkPresence(collection.id, { entryIds: resultEntryIds }, { signal }),
   });
 
-  const decksQuery = useQuery({
-    queryKey: ["collections", "quickAdd", "decks", collection.id, activeQuery],
-    enabled: decksEnabled,
-    queryFn: async ({ signal }) => {
-      const res = await apiClient.collections.list(
-        { q: activeQuery, excludeSubtreeOf: collection.id, limit: 6 },
-        { signal },
-      );
-      return res.items;
-    },
-  });
+  const decksQuery = useQuery(
+    quickAddDecksQueryOptions(apiClient, collection.id, activeQuery, decksEnabled),
+  );
 
   const entriesError = entriesEnabled && entriesQuery.isError ? entriesQuery.error : null;
   const decksError = decksEnabled && decksQuery.isError ? decksQuery.error : null;
@@ -270,7 +205,7 @@ export function QuickAddBar({
         queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) }),
         queryClient.invalidateQueries({ queryKey: collectionKeys.lists() }),
         queryClient.invalidateQueries({
-          queryKey: [...collectionKeys.all, "presence", collection.id],
+          queryKey: collectionKeys.presencePrefix(collection.id),
         }),
       ]);
       if (vars.fromKeyboard) {
@@ -310,7 +245,7 @@ export function QuickAddBar({
       await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
       await queryClient.invalidateQueries({
-        queryKey: ["collections", "quickAdd", "decks", collection.id],
+        queryKey: collectionKeys.quickAddDecksPrefix(collection.id),
       });
     },
   });
@@ -467,7 +402,7 @@ export function QuickAddBar({
                       const inDeck = presentIdsSet.has(entry.id);
                       const coveredRef = coveredByEarlier[entry.id];
                       const isRowPending = pendingEntryIds.has(entry.id);
-                      const displayLabel = getEntryDisplayLabel(entry);
+                      const displayLabel = getQuickAddEntryDisplayLabel(entry);
 
                       const previewCopy =
                         entry.kind === "kanji" && entry.kanji

@@ -1,5 +1,5 @@
 import "./collections.css";
-import { collectionKeys } from "@momiji/core/collections";
+import { buildCloneCandidateTitle, collectionKeys } from "@momiji/core/collections";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,8 +61,7 @@ export function CloneCollectionDialog({
     if (!wasOpen) {
       resetClone();
     }
-    const candidate = `${initialTitle} (${t("collections:actions.clone")})`;
-    setTitle(candidate.slice(0, 120));
+    setTitle(buildCloneCandidateTitle(initialTitle, t("collections:actions.clone")));
     setDescription(initialDescription);
     setIncludeNotes(true);
   }, [initialDescription, initialTitle, open, resetClone, t]);

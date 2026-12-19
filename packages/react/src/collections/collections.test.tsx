@@ -1,0 +1,423 @@
+import { createApiClient } from "@momiji/core/api";
+import { collectionKeys } from "@momiji/core/collections";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiClientProvider } from "../api/ApiClientProvider.js";
+import {
+  collectionDetailQueryOptions,
+  collectionEffectiveItemQueryOptions,
+  collectionItemsInfiniteOptions,
+  collectionListInfiniteOptions,
+  editableDeckTreeQueryOptions,
+  quickAddDecksQueryOptions,
+  quickAddEntriesQueryOptions,
+  useDeckStudyContext,
+  useDeleteCollection,
+  useEditableDeckTree,
+} from "./index.js";
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const SETTINGS = {
+  defaultIncludeComponents: "none",
+  defaultSkipEarlierItems: false,
+  learnerOverlayPolicy: {
+    allowOverlays: true,
+    allowReadings: true,
+    allowMeanings: true,
+    allowMnemonics: true,
+  },
+};
+
+function requestInfo(input: RequestInfo | URL, init?: RequestInit) {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  return { url, method };
+}
+
+function setup(fetchMock: typeof fetch) {
+  const client = createApiClient({ baseUrl: "https://example.test", fetch: fetchMock });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <ApiClientProvider client={client}>{children}</ApiClientProvider>
+    </QueryClientProvider>
+  );
+  return { client, queryClient, wrapper };
+}
+
+describe("@momiji/react/collections", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("builds collection queryOptions keyed by the core collectionKeys factory", () => {
+    const client = createApiClient({ baseUrl: "https://example.test", fetch: vi.fn() });
+
+    const detail = collectionDetailQueryOptions(client, "col_1", "de");
+    expect(detail.queryKey).toEqual(collectionKeys.detail("col_1", "de"));
+    expect(detail.enabled).toBe(true);
+    expect(collectionDetailQueryOptions(client, undefined, "en").enabled).toBe(false);
+    expect(collectionDetailQueryOptions(client, "col_1", "en", false).enabled).toBe(false);
+
+    const items = collectionItemsInfiniteOptions(client, "col_1", { locale: "en", limit: 50 });
+    expect(items.queryKey).toEqual(collectionKeys.itemList("col_1", { locale: "en", limit: 50 }));
+    expect(items.enabled).toBe(true);
+    expect(collectionItemsInfiniteOptions(client, undefined, {}).enabled).toBe(false);
+
+    const effective = collectionEffectiveItemQueryOptions(client, "col_1", "k_1", "en");
+    expect(effective.queryKey).toEqual(collectionKeys.effectiveItem("col_1", "k_1", "en"));
+    expect(effective.enabled).toBe(true);
+    expect(collectionEffectiveItemQueryOptions(client, "col_1", undefined, "en").enabled).toBe(
+      false,
+    );
+
+    expect(editableDeckTreeQueryOptions(client, true, "k_1").queryKey).toEqual(
+      collectionKeys.editableTree("k_1"),
+    );
+    expect(editableDeckTreeQueryOptions(client, true).queryKey).toEqual(
+      collectionKeys.editableTree(),
+    );
+  });
+
+  it("keys the hub listing by normalized list params and forwards the cursor", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      requestedUrls.push(url);
+      return url.includes("cursor=n2")
+        ? jsonResponse({ total: 2, items: [{ id: "b" }] })
+        : jsonResponse({ total: 2, nextCursor: "n2", items: [{ id: "a" }] });
+    });
+    const { client, wrapper } = setup(fetchMock);
+
+    expect(collectionListInfiniteOptions(client, { scope: "mine", q: " kanji " }).queryKey).toEqual(
+      collectionKeys.list({ scope: "mine", q: "kanji", limit: 24 }),
+    );
+
+    const { result } = renderHook(
+      () => useInfiniteQuery(collectionListInfiniteOptions(client, { scope: "shared" }, 10)),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(requestedUrls[0]).toContain("scope=shared");
+    expect(requestedUrls[0]).toContain("limit=10");
+    expect(requestedUrls[1]).toContain("cursor=n2");
+  });
+
+  it("runs QuickAdd entry searches: multi-kanji paste fan-out, single-char ranking, scoped kinds", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      requestedUrls.push(url);
+      const q = new URL(url).searchParams.get("q");
+      if (url.includes("/api/v1/lexicon/entries")) {
+        if (q === "水") {
+          return jsonResponse({
+            total: 3,
+            items: [
+              { id: "k_other", kind: "kanji", character: "氷" },
+              { id: "rad_water", kind: "radical", character: "水" },
+              { id: "k_water", kind: "kanji", character: "水" },
+            ],
+          });
+        }
+        if (q === "海" || q === "山") {
+          return jsonResponse({ total: 1, items: [{ id: `k_${q}`, kind: "kanji", character: q }] });
+        }
+        return jsonResponse({ total: 1, items: [{ id: "k_dup", kind: "kanji", character: q }] });
+      }
+      if (url.includes("/api/v1/collections?")) {
+        return jsonResponse({ items: [{ id: "deck_x", title: "Deck X" }] });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { client, wrapper } = setup(fetchMock);
+
+    expect(quickAddEntriesQueryOptions(client, "en", "all", "水").queryKey).toEqual(
+      collectionKeys.quickAddEntries("en", "all", "水"),
+    );
+    expect(quickAddDecksQueryOptions(client, "col_1", "N5").queryKey).toEqual(
+      collectionKeys.quickAddDecks("col_1", "N5"),
+    );
+
+    const single = renderHook(
+      () => useQuery(quickAddEntriesQueryOptions(client, "en", "all", "水")),
+      { wrapper },
+    );
+    await waitFor(() => expect(single.result.current.isSuccess).toBe(true));
+    expect(single.result.current.data?.map((e) => e.id)).toEqual([
+      "k_water",
+      "rad_water",
+      "k_other",
+    ]);
+
+    const multi = renderHook(
+      () => useQuery(quickAddEntriesQueryOptions(client, "en", "kanji", "海山海")),
+      { wrapper },
+    );
+    await waitFor(() => expect(multi.result.current.isSuccess).toBe(true));
+    expect(multi.result.current.data?.map((e) => e.id)).toEqual(["k_海", "k_山"]);
+    const multiUrls = requestedUrls.filter((u) => u.includes("limit=1"));
+    expect(multiUrls).toHaveLength(2);
+    expect(multiUrls.every((u) => u.includes("kind=kanji"))).toBe(true);
+
+    const radicalScoped = renderHook(
+      () => useQuery(quickAddEntriesQueryOptions(client, "en", "radical", "海山")),
+      { wrapper },
+    );
+    await waitFor(() => expect(radicalScoped.result.current.isSuccess).toBe(true));
+    const radicalUrl = requestedUrls.at(-1) ?? "";
+    expect(radicalUrl).toContain("kind=radical");
+    expect(radicalUrl).toContain("limit=8");
+
+    const disabled = renderHook(
+      () => useQuery(quickAddEntriesQueryOptions(client, "en", "all", "x", false)),
+      { wrapper },
+    );
+    expect(disabled.result.current.fetchStatus).toBe("idle");
+
+    const decks = renderHook(() => useQuery(quickAddDecksQueryOptions(client, "col_1", "N5")), {
+      wrapper,
+    });
+    await waitFor(() => expect(decks.result.current.data?.[0]?.id).toBe("deck_x"));
+    const deckUrl = requestedUrls.find((u) => u.includes("/api/v1/collections?")) ?? "";
+    expect(deckUrl).toContain("excludeSubtreeOf=col_1");
+    expect(deckUrl).toContain("limit=6");
+  });
+
+  it("paginates collection items by forwarding the next cursor", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      requestedUrls.push(url);
+      if (url.includes("/api/v1/collections/col_1/items")) {
+        return url.includes("cursor=c2")
+          ? jsonResponse({ total: 2, items: [{ position: 1 }] })
+          : jsonResponse({ total: 2, nextCursor: "c2", items: [{ position: 0 }] });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { client, wrapper } = setup(fetchMock);
+
+    const { result } = renderHook(
+      () => useInfiniteQuery(collectionItemsInfiniteOptions(client, "col_1", { locale: "en" })),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+    expect(result.current.hasNextPage).toBe(true);
+
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(result.current.hasNextPage).toBe(false);
+    expect(requestedUrls.some((u) => u.includes("cursor=c2"))).toBe(true);
+  });
+
+  it("flattens the editable deck tree depth-first and keeps a stable empty fallback", async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      requestedUrls.push(url);
+      if (url.includes("/api/v1/collections?")) {
+        return jsonResponse({
+          items: [
+            {
+              id: "root_a",
+              title: "Root A",
+              itemCount: 3,
+              childCount: 1,
+              containsEntry: true,
+              effectiveSettings: SETTINGS,
+            },
+            {
+              id: "root_b",
+              title: "Root B",
+              itemCount: 0,
+              childCount: 0,
+              effectiveSettings: SETTINGS,
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/api/v1/collections/root_a")) {
+        return jsonResponse({
+          id: "root_a",
+          depth: 0,
+          children: [
+            {
+              id: "child_a1",
+              title: "Child A1",
+              itemCount: 1,
+              totalItemCount: 2,
+              childCount: 1,
+              effectiveSettings: SETTINGS,
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/api/v1/collections/child_a1")) {
+        return jsonResponse({
+          id: "child_a1",
+          depth: 1,
+          children: [
+            {
+              id: "grand_a1",
+              title: "Grand A1",
+              itemCount: 1,
+              totalItemCount: 1,
+              childCount: 0,
+              effectiveSettings: SETTINGS,
+            },
+          ],
+        });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { wrapper } = setup(fetchMock);
+
+    const disabled = renderHook(() => useEditableDeckTree(false), { wrapper });
+    const firstNodes = disabled.result.current.nodes;
+    disabled.rerender();
+    expect(disabled.result.current.nodes).toEqual([]);
+    expect(disabled.result.current.nodes).toBe(firstNodes);
+    expect(disabled.result.current.fetchStatus).toBe("idle");
+
+    const { result } = renderHook(() => useEditableDeckTree(true, "k_umi"), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const listUrl = requestedUrls.find((u) => u.includes("/api/v1/collections?"));
+    expect(listUrl).toContain("editableOnly=true");
+    expect(listUrl).toContain("containsEntryId=k_umi");
+    expect(listUrl).toContain("limit=50");
+    expect(requestedUrls.some((u) => u.endsWith("/api/v1/collections/root_b"))).toBe(false);
+
+    expect(
+      result.current.nodes.map(({ id, depth, parentId, containsEntry, totalItemCount }) => ({
+        id,
+        depth,
+        parentId,
+        containsEntry,
+        totalItemCount,
+      })),
+    ).toEqual([
+      { id: "root_a", depth: 0, parentId: null, containsEntry: true, totalItemCount: 3 },
+      { id: "child_a1", depth: 1, parentId: "root_a", containsEntry: false, totalItemCount: 2 },
+      { id: "grand_a1", depth: 2, parentId: "child_a1", containsEntry: false, totalItemCount: 1 },
+      { id: "root_b", depth: 0, parentId: null, containsEntry: false, totalItemCount: 0 },
+    ]);
+  });
+
+  it("loads deck study context only when enabled and both ids are present", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      if (url.includes("/api/v1/collections/deck_1/items/k_1/effective")) {
+        return jsonResponse({ lockedCategories: ["readings"], deckNote: "Deck note" });
+      }
+      if (url.includes("/api/v1/collections/deck_1")) {
+        return jsonResponse({ id: "deck_1", title: "Deck One" });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { wrapper } = setup(fetchMock);
+
+    const disabled = renderHook(() => useDeckStudyContext("deck_1", "k_1", false, "en"), {
+      wrapper,
+    });
+    expect(disabled.result.current.deckQuery.fetchStatus).toBe("idle");
+    expect(disabled.result.current.effectiveQuery.fetchStatus).toBe("idle");
+
+    const noEntry = renderHook(() => useDeckStudyContext("deck_1", undefined, true, "en"), {
+      wrapper,
+    });
+    expect(noEntry.result.current.effectiveQuery.fetchStatus).toBe("idle");
+
+    const { result } = renderHook(() => useDeckStudyContext("deck_1", "k_1", true, "en"), {
+      wrapper,
+    });
+    await waitFor(() => {
+      expect(result.current.deckQuery.data?.title).toBe("Deck One");
+      expect(result.current.effectiveQuery.data?.deckNote).toBe("Deck note");
+    });
+    expect(fetchMock.mock.calls.every(([input]) => !String(input).includes("/undefined"))).toBe(
+      true,
+    );
+  });
+
+  it("deletes a nested collection, invalidates list + parent caches, and notifies the shell", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestInfo(input, init);
+      if (url.endsWith("/api/v1/collections/child_1") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { queryClient, wrapper } = setup(fetchMock);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const onDeleted = vi.fn();
+    const collection = { id: "child_1", title: "Child", parentId: "parent_1" };
+
+    const { result } = renderHook(() => useDeleteCollection(collection, { onDeleted }), {
+      wrapper,
+    });
+    expect(result.current.open).toBe(false);
+
+    act(() => result.current.openConfirm());
+    expect(result.current.open).toBe(true);
+    act(() => result.current.closeConfirm());
+    expect(result.current.open).toBe(false);
+
+    act(() => result.current.openConfirm());
+    act(() => result.current.confirmDelete());
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(collection));
+    expect(result.current.open).toBe(false);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: collectionKeys.detail("parent_1"),
+    });
+  });
+
+  it("keeps the confirm dialog open and surfaces the error when delete fails", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ code: "forbidden", message: "Forbidden" }, 403),
+    );
+    const { wrapper } = setup(fetchMock);
+    const onDeleted = vi.fn();
+
+    const { result } = renderHook(
+      () => useDeleteCollection({ id: "root_1", title: "Root", parentId: null }, { onDeleted }),
+      { wrapper },
+    );
+
+    act(() => result.current.openConfirm());
+    act(() => result.current.confirmDelete());
+
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.open).toBe(true);
+    expect(onDeleted).not.toHaveBeenCalled();
+
+    act(() => result.current.openConfirm());
+    await waitFor(() => expect(result.current.error).toBeNull());
+  });
+});

@@ -293,7 +293,9 @@ export async function renderCollectionsHarness(
     return (
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={queryClient}>
-          <ToastProvider>{content}</ToastProvider>
+          <ToastProvider>
+            <ApiClientProvider client={apiClient}>{content}</ApiClientProvider>
+          </ToastProvider>
         </QueryClientProvider>
       </I18nextProvider>
     );

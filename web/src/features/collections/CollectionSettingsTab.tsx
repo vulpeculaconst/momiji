@@ -3,7 +3,8 @@ import type {
   CollectionVisibility,
   IncludeComponentsMode,
 } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
+import { collectionKeys, isDefaultsInherited, isPolicyInherited } from "@momiji/core/collections";
+import type { LocaleCode } from "@momiji/core/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,30 +12,13 @@ import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, Divider, useToast } from "../../ui";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
-import { DeleteCollectionConfirm, useDeleteCollection } from "./DeleteCollectionConfirm";
-import type { useCollectionsLocale } from "./useCollectionsLocale";
+import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
+import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 export interface CollectionSettingsTabProps {
   collection: CollectionDetailDTO;
-  locale: ReturnType<typeof useCollectionsLocale>;
+  locale: LocaleCode;
   allowPublish: boolean;
-}
-
-function isPolicyInherited(collection: CollectionDetailDTO): boolean {
-  const policy = collection.settings.learnerOverlayPolicy;
-  return (
-    policy.allowOverlays === null &&
-    policy.allowReadings === null &&
-    policy.allowMeanings === null &&
-    policy.allowMnemonics === null
-  );
-}
-
-function isDefaultsInherited(collection: CollectionDetailDTO): boolean {
-  return (
-    collection.settings.defaultIncludeComponents === null &&
-    collection.settings.defaultSkipEarlierItems === null
-  );
 }
 
 export function CollectionSettingsTab({
@@ -130,7 +114,7 @@ export function CollectionSettingsTab({
     },
   });
 
-  const deleteDialog = useDeleteCollection(collection);
+  const deleteDialog = useDeleteCollectionDialog(collection);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -1,6 +1,7 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
 import { ApiError, type KanjiListItem, type KanjiReading } from "@momiji/core/api";
+import { buildDeckReferenceFromEffective, toLockedCategories } from "@momiji/core/collections";
 import {
   buildLexiconPath,
   deriveCustomReadingKeys,
@@ -23,6 +24,7 @@ import {
   useOverlayBadgesLookup,
   usePatchOverlayMutation,
 } from "@momiji/react";
+import { useDeckStudyContext } from "@momiji/react/collections";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -34,12 +36,7 @@ import {
   EntrySynonymsSection,
   PersonalStudyNotesSection,
 } from "../overlays";
-import {
-  buildDeckReferenceFromEffective,
-  DeckContextBanner,
-  toLockedCategories,
-  useDeckStudyContext,
-} from "./DeckStudyContext";
+import { DeckContextBanner } from "./DeckStudyContext";
 import { KanjiNotesSection } from "./KanjiNotesSection";
 import { KanjiReadingsSection } from "./KanjiReadingsSection";
 import { KanjiStructureSection } from "./KanjiStructureSection";

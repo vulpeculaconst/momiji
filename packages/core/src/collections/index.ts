@@ -1,10 +1,21 @@
+import type { TFunction } from "i18next";
 import type {
   AddCollectionItemsResultDTO,
+  CollectionDetailDTO,
+  CollectionEntrySummaryDTO,
+  CollectionItemDTO,
   CollectionItemListParams,
   CollectionListParams,
   CollectionNavRefDTO,
+  EffectiveCollectionItemDTO,
+  EffectiveCollectionSettingsDTO,
+  EffectiveReadingDTO,
+  KanjiReading,
+  LexiconEntryListItem,
 } from "../api/client.js";
+import { hasCapability, type MeProfile } from "../auth/index.js";
 import type { LocaleCode } from "../i18n/index.js";
+import type { EntryOverlayDeckReference, EntryOverlayLockedCategory } from "../overlays/index.js";
 
 export const COLLECTION_VISIBILITIES = ["private", "published"] as const;
 export const COLLECTION_SCOPES = [
@@ -14,8 +25,20 @@ export const COLLECTION_SCOPES = [
   "published",
   "accessible",
 ] as const;
+export const COLLECTION_HUB_TABS = [
+  "accessible",
+  "mine",
+  "shared",
+  "subscribed",
+  "published",
+] as const;
 export const COLLECTION_MEMBER_ROLES = ["viewer", "editor"] as const;
 export const INCLUDE_COMPONENTS_MODES = ["none", "direct", "recursive"] as const;
+export const QUICK_ADD_SCOPES = ["all", "kanji", "radical", "decks"] as const;
+
+export const COLLECTIONS_PAGE_SIZE = 24;
+export const COLLECTION_VIEW_ITEMS_PAGE_SIZE = 50;
+export const COLLECTION_EDIT_ITEMS_PAGE_SIZE = 200;
 
 export const COLLECTION_LIMITS = {
   maxOwnedRootCollections: 200,
@@ -33,6 +56,19 @@ export const COLLECTION_LIMITS = {
 } as const;
 
 export type CollectionScope = (typeof COLLECTION_SCOPES)[number];
+export type QuickAddScope = (typeof QUICK_ADD_SCOPES)[number];
+
+export interface EditableDeckNode {
+  id: string;
+  title: string;
+  depth: number;
+  itemCount: number;
+  totalItemCount: number;
+  childCount: number;
+  parentId: string | null;
+  containsEntry: boolean;
+  effectiveSettings: EffectiveCollectionSettingsDTO;
+}
 
 export interface CollectionFilterState {
   scope?: CollectionScope;
@@ -272,11 +308,221 @@ export function formatAddItemsOutcome(result: AddCollectionItemsResultDTO): AddI
   };
 }
 
+/** Checks whether the given user has permission to publish collections. */
+export function canPublishCollections(
+  user: Pick<MeProfile, "capabilities"> | null | undefined,
+): boolean {
+  return hasCapability(user, "collections.publish");
+}
+
+/** Returns true when a child collection inherits its learner overlay policy from its parent. */
+export function isPolicyInherited(collection: Pick<CollectionDetailDTO, "settings">): boolean {
+  const policy = collection.settings.learnerOverlayPolicy;
+  return (
+    policy.allowOverlays === null &&
+    policy.allowReadings === null &&
+    policy.allowMeanings === null &&
+    policy.allowMnemonics === null
+  );
+}
+
+/** Returns true when a child collection inherits its add-item defaults from its parent. */
+export function isDefaultsInherited(collection: Pick<CollectionDetailDTO, "settings">): boolean {
+  return (
+    collection.settings.defaultIncludeComponents === null &&
+    collection.settings.defaultSkipEarlierItems === null
+  );
+}
+
+/** Builds a bounded default title when cloning a collection. */
+export function buildCloneCandidateTitle(initialTitle: string, cloneLabel: string): string {
+  return `${initialTitle} (${cloneLabel})`.slice(0, COLLECTION_LIMITS.maxTitle);
+}
+
+/** Formats a single-line reading preview for a collection entry summary + custom readings. */
+export function formatCollectionEntryReadings(item: CollectionItemDTO): string {
+  if (item.entry.kind !== "kanji") {
+    return item.entry.japaneseName?.trim() ?? "";
+  }
+  const canonical = item.entry.readings.map((r) =>
+    r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading,
+  );
+  const custom = item.overlaySummary.customReadings.map((r) =>
+    r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading,
+  );
+  const combined = [...canonical, ...custom];
+  return combined.slice(0, 6).join(" · ");
+}
+
+/** Builds a quiet at-a-glance overlay micro-summary for deck entry rows. */
+export function formatCollectionOverlayMicroSummary(
+  item: CollectionItemDTO,
+  t: TFunction<readonly ["collections", "lexicon", "overlays", "common"]>,
+): string {
+  const parts: string[] = [];
+  const { overlaySummary } = item;
+
+  if (item.entry.kind === "kanji" && overlaySummary.totalReadingCount > 0) {
+    parts.push(
+      t("collections:items.overlay_readings_count", {
+        active: overlaySummary.activeReadingCount,
+        total: overlaySummary.totalReadingCount,
+      }),
+    );
+  }
+
+  for (const cr of overlaySummary.customReadings.slice(0, 2)) {
+    parts.push(`+${cr.okurigana ? `${cr.reading}.${cr.okurigana}` : cr.reading}`);
+  }
+
+  if (overlaySummary.hasMnemonic) {
+    parts.push(t("collections:items.overlay_mnemonic_badge"));
+  }
+
+  if (overlaySummary.hasNote || item.note.trim().length > 0) {
+    parts.push(t("collections:items.overlay_note_badge"));
+  }
+
+  return parts.join(" · ");
+}
+
+/** Resolves the lexicon detail route path for a collection entry, preserving optional deck context. */
+export function getEntryLexiconPath(
+  entry: Pick<CollectionEntrySummaryDTO, "id" | "kind">,
+  deckId?: string,
+): string {
+  const base =
+    entry.kind === "kanji"
+      ? `/lexicon/kanji/${encodeURIComponent(entry.id)}`
+      : `/lexicon/radicals/${encodeURIComponent(entry.id)}`;
+  return deckId ? `${base}?deck=${encodeURIComponent(deckId)}` : base;
+}
+
+/** Formats a navigation deck reference label. */
+export function formatNavDeckLabel(ref: CollectionNavRefDTO): string {
+  return ref.title;
+}
+
+/** Formats a single-line Toast message summarizing add-items API outcome. */
+export function formatAddItemsToast(
+  summary: AddItemsOutcomeSummary,
+  targetLabel: string,
+  t: TFunction<readonly ["collections", "lexicon", "overlays", "common"]>,
+): { message: string; variant: "success" | "info" } {
+  const totalSkipped =
+    summary.skippedAlreadyPresentCount + summary.skippedCoveredByEarlierItemsCount;
+
+  if (!summary.hasAdded) {
+    if (summary.skippedCoveredByEarlierItemsCount > 0) {
+      const deckNames = summary.distinctCoveringCollections.map((d) => d.title).join(", ");
+      return {
+        message: t("collections:outcome.toast_none_added_earlier", { decks: deckNames }),
+        variant: "info",
+      };
+    }
+    return {
+      message: t("collections:outcome.toast_none_added_present"),
+      variant: "info",
+    };
+  }
+
+  const extras: string[] = [];
+  if (summary.componentAddedCount > 0) {
+    extras.push(
+      t("collections:outcome.toast_components_part", { count: summary.componentAddedCount }),
+    );
+  }
+  if (totalSkipped > 0) {
+    extras.push(t("collections:outcome.toast_skipped_part", { count: totalSkipped }));
+  }
+
+  const base = t("collections:outcome.toast_added_label", { label: targetLabel });
+  return {
+    message: extras.length > 0 ? `${base} (${extras.join(", ")})` : base,
+    variant: "success",
+  };
+}
+
+/** Resolves a concise display label for a QuickAdd lexicon search result entry. */
+export function getQuickAddEntryDisplayLabel(entry: LexiconEntryListItem): string {
+  if (entry.kind === "kanji") {
+    return entry.character ?? entry.kanji?.meanings[0]?.text ?? entry.id;
+  }
+  return entry.character ?? entry.radical?.name ?? entry.id;
+}
+
+/** Prioritizes exact-character kanji/radical matches when QuickAdd searches a single kanji character. */
+export function sortQuickAddEntriesForSingleChar(
+  items: readonly LexiconEntryListItem[],
+  query: string,
+): LexiconEntryListItem[] {
+  return [...items].sort((a, b) => {
+    const aScore = a.character === query ? (a.kind === "kanji" ? 0 : 1) : 2;
+    const bScore = b.character === query ? (b.kind === "kanji" ? 0 : 1) : 2;
+    return aScore - bScore;
+  });
+}
+
+const VALID_LOCKED_CATEGORIES: ReadonlySet<string> = new Set(["readings", "meanings", "mnemonics"]);
+
+/** Filters raw locked category strings from an effective item DTO into typed overlay categories. */
+export function toLockedCategories(
+  raw: readonly string[] | undefined,
+): EntryOverlayLockedCategory[] {
+  if (!raw) {
+    return [];
+  }
+  return raw.filter((cat): cat is EntryOverlayLockedCategory => VALID_LOCKED_CATEGORIES.has(cat));
+}
+
+/** Maps an effective collection item DTO + optional deck title into an overlay editor deck reference. */
+export function buildDeckReferenceFromEffective(
+  effective: EffectiveCollectionItemDTO | undefined,
+  deckTitle: string | undefined,
+): EntryOverlayDeckReference | undefined {
+  if (!effective) {
+    return undefined;
+  }
+  return {
+    deckTitle: deckTitle?.trim() || undefined,
+    lockedCategories: toLockedCategories(effective.lockedCategories),
+    lockedByDeckTitle: effective.lockedByDeckTitle || undefined,
+    meaningMnemonic: effective.courseMeaningMnemonic,
+    readingMnemonic: effective.courseReadingMnemonic,
+    note: effective.deckNote,
+    effectiveReadings: effective.readings.map((r) => ({
+      type: r.readingType,
+      reading: r.reading,
+      okurigana: r.okurigana,
+      isPrimary: r.isPrimary,
+      sortOrder: r.sortOrder,
+    })),
+    effectiveMeanings: effective.meanings.map((m) => m.meaning),
+  };
+}
+
+/** Converts effective collection reading DTOs into canonical `KanjiReading` display shapes. */
+export function effectiveReadingsToKanjiReadings(
+  readings: readonly EffectiveReadingDTO[],
+): KanjiReading[] {
+  return readings.map((r) => ({
+    type: r.readingType,
+    reading: r.reading,
+    okurigana: r.okurigana,
+    isPrimary: r.isPrimary,
+    isJoyo: r.isJoyo,
+    sortOrder: r.sortOrder,
+  }));
+}
+
 /** TanStack Query key factory for decks, items, presence, effective items, and members. */
 export const collectionKeys = {
   all: ["collections"] as const,
   lists: () => [...collectionKeys.all, "list"] as const,
   list: (filters: CollectionListParams = {}) => [...collectionKeys.lists(), filters] as const,
+  editableTreePrefix: () => [...collectionKeys.lists(), "editableTree"] as const,
+  editableTree: (containsEntryId?: string) =>
+    [...collectionKeys.lists(), "editableTree", containsEntryId ?? ""] as const,
   details: () => [...collectionKeys.all, "detail"] as const,
   detail: (collectionId: string, locale?: LocaleCode) =>
     locale !== undefined
@@ -285,13 +531,22 @@ export const collectionKeys = {
   items: (collectionId: string) => [...collectionKeys.all, "items", collectionId] as const,
   itemList: (collectionId: string, params: CollectionItemListParams = {}) =>
     [...collectionKeys.items(collectionId), params] as const,
+  allEffectiveItems: () => [...collectionKeys.all, "effectiveItem"] as const,
   effectiveItems: (collectionId: string) =>
     [...collectionKeys.all, "effectiveItem", collectionId] as const,
   effectiveItem: (collectionId: string, entryId: string, locale?: LocaleCode) =>
     locale !== undefined
       ? ([...collectionKeys.effectiveItems(collectionId), entryId, locale] as const)
       : ([...collectionKeys.effectiveItems(collectionId), entryId] as const),
+  presencePrefix: (collectionId: string) =>
+    [...collectionKeys.all, "presence", collectionId] as const,
   presence: (collectionId: string, entryIds: readonly string[]) =>
     [...collectionKeys.all, "presence", collectionId, [...entryIds].sort()] as const,
   members: (collectionId: string) => [...collectionKeys.all, "members", collectionId] as const,
+  quickAddEntries: (locale: LocaleCode, scope: string, query: string) =>
+    [...collectionKeys.all, "quickAdd", "entries", locale, scope, query] as const,
+  quickAddDecksPrefix: (collectionId: string) =>
+    [...collectionKeys.all, "quickAdd", "decks", collectionId] as const,
+  quickAddDecks: (collectionId: string, query: string) =>
+    [...collectionKeys.all, "quickAdd", "decks", collectionId, query] as const,
 } as const;
