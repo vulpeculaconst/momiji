@@ -207,6 +207,7 @@
     "write_close": "Schließen",
     "write_canvas_aria": "Schreibübungsfläche für {{character}}",
     "write_hint": "Hinweis",
+    "write_hint_tip": "Aktuellen Strich anzeigen",
     "write_clear": "Leeren",
     "write_practice_again": "Nochmal üben",
     "write_snap_strokes": "Striche einrasten",

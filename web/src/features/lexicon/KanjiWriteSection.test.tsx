@@ -190,6 +190,7 @@ describe("KanjiWriteSection", () => {
     // Counter starts at 0 / 4; Hint reveals guide and disables itself.
     expect(screen.getByText("0 / 4")).toBeInTheDocument();
     const hintButton = screen.getByRole("button", { name: "Hint" });
+    expect(hintButton).toHaveAttribute("title", "Show the current stroke");
     await user.click(hintButton);
     expect(hintButton).toBeDisabled();
     expect(document.querySelector(".stroke-canvas-guide-next")).not.toBeNull();

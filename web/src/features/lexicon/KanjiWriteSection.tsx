@@ -286,7 +286,12 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
         </div>
 
         <div className="btn-strip kanji-write-strip">
-          <button type="button" disabled={guideKnobs.isHintRedundant} onClick={handleHint}>
+          <button
+            type="button"
+            title={t("kanji_detail.write_hint_tip")}
+            disabled={guideKnobs.isHintRedundant}
+            onClick={handleHint}
+          >
             {t("kanji_detail.write_hint")}
           </button>
           <button

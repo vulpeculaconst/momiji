@@ -207,6 +207,7 @@
     "write_close": "Close",
     "write_canvas_aria": "Writing practice canvas for {{character}}",
     "write_hint": "Hint",
+    "write_hint_tip": "Show the current stroke",
     "write_clear": "Clear",
     "write_practice_again": "Practice again",
     "write_snap_strokes": "Snap strokes",
