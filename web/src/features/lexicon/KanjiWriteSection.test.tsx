@@ -241,12 +241,57 @@ describe("KanjiWriteSection", () => {
     expect(items[3]).not.toHaveAttribute("data-practice-state");
   });
 
+  it("switches Try / Guided / Trace presets, disables redundant Hint, and opens mode info popover", async () => {
+    const user = userEvent.setup();
+    await renderWriteSection("木", KI_PATHS);
+
+    await user.click(screen.getByRole("button", { name: "Write" }));
+
+    const tryRadio = screen.getByRole("radio", { name: "Try" });
+    const guidedRadio = screen.getByRole("radio", { name: "Guided" });
+    const traceRadio = screen.getByRole("radio", { name: "Trace" });
+    const hintButton = screen.getByRole("button", { name: "Hint" });
+
+    // Default Try preset: blank canvas, Hint enabled, tooltips present.
+    expect(tryRadio).toHaveAttribute("aria-checked", "true");
+    expect(tryRadio).toHaveAttribute("title", "Blank canvas — use Hint when stuck");
+    expect(guidedRadio).toHaveAttribute("title", "Shows the next stroke outline and start point");
+    expect(traceRadio).toHaveAttribute("title", "Shows all remaining strokes faintly to trace");
+    expect(hintButton).not.toBeDisabled();
+    expect(document.querySelectorAll(".stroke-canvas-guide")).toHaveLength(0);
+
+    // Guided preset shows only current stroke + disables redundant Hint.
+    await user.click(guidedRadio);
+    expect(guidedRadio).toHaveAttribute("aria-checked", "true");
+    expect(hintButton).toBeDisabled();
+    expect(document.querySelectorAll(".stroke-canvas-guide-next")).toHaveLength(1);
+    expect(document.querySelectorAll(".stroke-canvas-guide-faint")).toHaveLength(0);
+    expect(document.querySelector(".stroke-canvas-start-dot")).not.toBeNull();
+
+    // Trace preset shows current stroke + remaining strokes faintly.
+    await user.click(traceRadio);
+    expect(traceRadio).toHaveAttribute("aria-checked", "true");
+    expect(hintButton).toBeDisabled();
+    expect(document.querySelectorAll(".stroke-canvas-guide-next")).toHaveLength(1);
+    expect(document.querySelectorAll(".stroke-canvas-guide-faint")).toHaveLength(3);
+
+    // Info popover opens calmly and Escape closes only the popover (well stays expanded).
+    const infoTrigger = screen.getByRole("button", { name: "About writing practice modes" });
+    await user.click(infoTrigger);
+    expect(screen.getByText("Shows all remaining strokes faintly to trace")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Close" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("renders German localization strings cleanly", async () => {
     const user = userEvent.setup();
     await renderWriteSection("木", KI_PATHS, "de");
 
     await user.click(screen.getByRole("button", { name: "Schreiben" }));
     expect(screen.getByRole("button", { name: "Schließen" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Frei" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Geführt" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Nachzeichnen" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hinweis" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Leeren" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Striche einrasten" })).toBeInTheDocument();

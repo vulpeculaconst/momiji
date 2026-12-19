@@ -7,6 +7,7 @@ export interface SegmentedControlOption<T extends string = string> {
   value: T;
   label: string;
   ariaLabel?: string;
+  title?: string;
   icon?: IconName;
   disabled?: boolean;
 }
@@ -113,6 +114,7 @@ export function SegmentedControl<T extends string = string>(
               key={opt.value}
               type="button"
               aria-label={opt.ariaLabel}
+              title={opt.title}
               aria-pressed={selectedSet.has(opt.value)}
               disabled={optDisabled}
               className="segmented-control-item"
@@ -225,6 +227,7 @@ export function SegmentedControl<T extends string = string>(
               key={opt.value}
               type="button"
               aria-label={opt.ariaLabel}
+              title={opt.title}
               aria-pressed={opt.value === value}
               disabled={optDisabled}
               className="segmented-control-item"
@@ -272,6 +275,7 @@ export function SegmentedControl<T extends string = string>(
             type="button"
             role="radio"
             aria-label={opt.ariaLabel}
+            title={opt.title}
             aria-checked={opt.value === value}
             tabIndex={index === focusableIndex ? 0 : -1}
             disabled={optDisabled}

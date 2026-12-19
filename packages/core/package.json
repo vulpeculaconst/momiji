@@ -14,6 +14,7 @@
     "./overlays": "./src/overlays/index.ts",
     "./shortcuts": "./src/shortcuts/index.ts",
     "./storage": "./src/storage/adapter.ts",
+    "./study": "./src/study/index.ts",
     "./theme": "./src/theme/index.ts",
     "./toast": "./src/toast/index.ts",
     "./version": "./src/version/index.ts",
