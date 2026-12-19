@@ -13,7 +13,8 @@
     "./lexicon": "./src/lexicon/index.ts",
     "./overlays": "./src/overlays/index.ts",
     "./search": "./src/search/index.ts",
-    "./settings": "./src/settings/index.ts"
+    "./settings": "./src/settings/index.ts",
+    "./writing": "./src/writing/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",

@@ -7,5 +7,6 @@ export * from "./lexicon/index.js";
 export * from "./overlays/index.js";
 export * from "./search/index.js";
 export * from "./settings/index.js";
+export * from "./writing/index.js";
 
 export const MOMIJI_REACT_PACKAGE = "@momiji/react" as const;

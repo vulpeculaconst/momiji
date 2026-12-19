@@ -5,6 +5,25 @@ export {
   type GeometricScorerPreset,
 } from "./geometricEvaluator.js";
 export {
+  DEFAULT_WRITING_PREFERENCES,
+  loadWritingPreferences,
+  parseWritingPreferences,
+  saveWritingPreferences,
+  serializeWritingPreferences,
+  WRITING_PREFERENCES_STORAGE_KEY,
+  type WritingPreferences,
+} from "./preferences.js";
+export {
+  type AcceptedStroke,
+  type CreateWritingSessionOptions,
+  createWritingSessionState,
+  type WritingSessionAction,
+  type WritingSessionReducerOptions,
+  type WritingSessionState,
+  type WritingSessionStatus,
+  writingSessionReducer,
+} from "./session.js";
+export {
   isFiniteStrokePoint,
   type ParseSvgPathOptions,
   type PrepareCanonicalStrokesOptions,
