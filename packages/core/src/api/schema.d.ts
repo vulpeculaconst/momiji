@@ -1673,6 +1673,8 @@ export interface components {
              * @description Number of active readings after applying the deck overlay
              */
             activeReadingCount: number;
+            /** @description Active readings after applying the deck overlay */
+            activeReadings: components["schemas"]["EffectiveReadingDTO"][];
             /** @description Overlay-added custom readings */
             customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
             /** @description Whether the item has a deck meaning or reading mnemonic */
@@ -1683,7 +1685,7 @@ export interface components {
             hasOverlay: boolean;
             /**
              * Format: int64
-             * @description Total canonical plus custom readings
+             * @description Total non-nanori canonical readings plus active nanori and custom readings
              */
             totalReadingCount: number;
         };

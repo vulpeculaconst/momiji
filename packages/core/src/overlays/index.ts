@@ -747,7 +747,10 @@ export function isReadingSelected(
   ruleKeys: ReadonlySet<string>,
 ): boolean {
   const inRules = ruleKeys.has(readingNaturalKey(reading));
-  return mode === "all_except_hidden" ? !inRules : inRules;
+  if (mode === "selected_only") {
+    return inRules;
+  }
+  return reading.type === "nanori" ? inRules : !inRules;
 }
 
 export function isMeaningSelected(
@@ -790,7 +793,8 @@ export function switchReadingSelectionMode(
   const readingRules: EntryOverlayReadingRule[] = [];
   for (const r of canonicalReadings) {
     const active = isReadingSelected(r, prev.readingSelectionMode, prevKeys);
-    const shouldStoreRule = nextMode === "all_except_hidden" ? !active : active;
+    const shouldStoreRule =
+      nextMode === "selected_only" ? active : r.type === "nanori" ? active : !active;
     if (shouldStoreRule) {
       readingRules.push({
         type: r.type,
@@ -802,22 +806,102 @@ export function switchReadingSelectionMode(
   return { ...prev, readingSelectionMode: nextMode, readingRules };
 }
 
-export function applyReadingQuickPreset(
+export function setReadingGroupSelected(
   prev: EntryOverlayValue,
-  preset: "all" | "primary",
+  groupType: OverlayReadingType,
+  selected: boolean,
   canonicalReadings: readonly KanjiReading[],
 ): EntryOverlayValue {
-  if (preset === "all") {
+  const groupReadings = canonicalReadings.filter((r) => r.type === groupType);
+  if (groupReadings.length === 0) {
+    return prev;
+  }
+  const groupKeys = new Set(groupReadings.map((r) => readingNaturalKey(r)));
+  const remaining = prev.readingRules.filter((r) => !groupKeys.has(readingNaturalKey(r)));
+  const shouldStore =
+    prev.readingSelectionMode === "selected_only"
+      ? selected
+      : groupType === "nanori"
+        ? selected
+        : !selected;
+  if (!shouldStore) {
+    return { ...prev, readingRules: remaining };
+  }
+  const seen = new Set(remaining.map((r) => readingNaturalKey(r)));
+  const additions: EntryOverlayReadingRule[] = [];
+  for (const r of groupReadings) {
+    const key = readingNaturalKey(r);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    additions.push({
+      type: r.type,
+      reading: r.reading.normalize("NFC").trim(),
+      okurigana: r.okurigana.normalize("NFC").trim(),
+    });
+  }
+  return { ...prev, readingRules: [...remaining, ...additions] };
+}
+
+export function getActiveReadingPreset(
+  mode: EntryOverlaySelectionMode,
+  readingRules: readonly (OverlayReadingRefDTO | EntryOverlayReadingRule | ReadingRuleDTO)[],
+  canonicalReadings: readonly KanjiReading[],
+): "on_kun" | "all" | null {
+  if (canonicalReadings.length === 0) {
+    return null;
+  }
+  const ruleKeys = new Set(readingRules.map((r) => readingNaturalKey(r)));
+  let matchesAll = true;
+  let matchesOnKun = true;
+  let hasNanori = false;
+  let hasOnKun = false;
+  for (const r of canonicalReadings) {
+    const selected = isReadingSelected(r, mode, ruleKeys);
+    if (!selected) {
+      matchesAll = false;
+    }
+    if (r.type === "nanori") {
+      hasNanori = true;
+      if (selected) {
+        matchesOnKun = false;
+      }
+    } else {
+      hasOnKun = true;
+      if (!selected) {
+        matchesOnKun = false;
+      }
+    }
+  }
+  if (!hasNanori) {
+    return matchesAll ? "all" : null;
+  }
+  if (hasOnKun && matchesOnKun) {
+    return "on_kun";
+  }
+  if (matchesAll) {
+    return "all";
+  }
+  return null;
+}
+
+export function applyReadingQuickPreset(
+  prev: EntryOverlayValue,
+  preset: "on_kun" | "all",
+  canonicalReadings: readonly KanjiReading[],
+): EntryOverlayValue {
+  if (preset === "on_kun") {
     return { ...prev, readingSelectionMode: "all_except_hidden", readingRules: [] };
   }
   const readingRules = canonicalReadings
-    .filter((r) => r.isPrimary)
+    .filter((r) => r.type === "nanori")
     .map((r) => ({
       type: r.type,
       reading: r.reading.normalize("NFC").trim(),
       okurigana: r.okurigana.normalize("NFC").trim(),
     }));
-  return { ...prev, readingSelectionMode: "selected_only", readingRules };
+  return { ...prev, readingSelectionMode: "all_except_hidden", readingRules };
 }
 
 export function toggleCanonicalMeaningRule(

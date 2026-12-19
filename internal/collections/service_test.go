@@ -1383,8 +1383,10 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	kanji1ID, kanji1Pub := seedKanji(t, f.database, "休", "rest", &rad2ID)
 	seedKanjiReading(t, f.database, kanji1ID, "on", "キュウ", "", true, true, 0)
 	seedKanjiReading(t, f.database, kanji1ID, "kun", "やす", "む", true, true, 1)
+	seedKanjiReading(t, f.database, kanji1ID, "nanori", "よし", "", false, false, 2)
 	kanji2ID, kanji2Pub := seedKanji(t, f.database, "浴", "bathe", &rad1ID)
 	seedKanjiReading(t, f.database, kanji2ID, "on", "ヨク", "", true, true, 0)
+	seedKanjiReading(t, f.database, kanji2ID, "nanori", "みち", "", false, false, 1)
 	_ = rad1ID
 
 	// Root deck defaults: includeComponents=direct, skipEarlierItems=true, allowMnemonics=false.
@@ -1469,13 +1471,26 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	}
 	k1Item := ch2Items.Items[0]
 	if !k1Item.OverlaySummary.HasOverlay ||
-		k1Item.OverlaySummary.ActiveReadingCount != 2 || // canonical キュウ (1 active after hiding やすむ) + custom きゅう (1) = 2
-		k1Item.OverlaySummary.TotalReadingCount != 3 || // 2 canonical + 1 custom = 3
+		k1Item.OverlaySummary.ActiveReadingCount != 2 || // canonical キュウ (1 active after hiding やすむ; nanori excluded) + custom きゅう (1) = 2
+		k1Item.OverlaySummary.TotalReadingCount != 3 || // 2 non-nanori canonical + 1 custom = 3 (nanori よし excluded)
+		len(k1Item.OverlaySummary.ActiveReadings) != 2 ||
+		k1Item.OverlaySummary.ActiveReadings[0].Reading != "キュウ" ||
+		k1Item.OverlaySummary.ActiveReadings[1].Reading != "きゅう" ||
+		k1Item.OverlaySummary.ActiveReadings[1].Source != entryoverlay.SourceCollection ||
 		!k1Item.OverlaySummary.HasNote ||
 		!k1Item.OverlaySummary.HasMnemonic ||
 		len(k1Item.Entry.Meanings) != 1 ||
-		len(k1Item.Entry.Readings) != 2 {
+		len(k1Item.Entry.Readings) != 3 {
 		t.Fatalf("unexpected enriched kanji item / overlaySummary: %+v", k1Item)
+	}
+	// Untouched kanji2 (1 on + 1 excluded nanori) reports 1/1 readings, not 1/2.
+	k2Item := ch2Items.Items[1]
+	if k2Item.OverlaySummary.HasOverlay ||
+		k2Item.OverlaySummary.ActiveReadingCount != 1 ||
+		k2Item.OverlaySummary.TotalReadingCount != 1 ||
+		len(k2Item.OverlaySummary.ActiveReadings) != 1 ||
+		k2Item.OverlaySummary.ActiveReadings[0].Reading != "ヨク" {
+		t.Fatalf("unexpected untouched kanji2 overlaySummary (nanori should not inflate total): %+v", k2Item.OverlaySummary)
 	}
 
 	// Seed personal overlay for owner on kanji1, then check GetItemEffective:
@@ -1536,7 +1551,14 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	if err != nil {
 		t.Fatalf("MoveItem ch2 -> ch1: %v", err)
 	}
-	if !movedItem.OverlaySummary.HasOverlay || movedItem.Note != "Deck kanji note" || len(movedItem.OverlaySummary.CustomReadings) != 1 {
+	if !movedItem.OverlaySummary.HasOverlay ||
+		movedItem.Note != "Deck kanji note" ||
+		len(movedItem.OverlaySummary.CustomReadings) != 1 ||
+		movedItem.OverlaySummary.ActiveReadingCount != 2 ||
+		movedItem.OverlaySummary.TotalReadingCount != 3 ||
+		len(movedItem.OverlaySummary.ActiveReadings) != 2 ||
+		movedItem.OverlaySummary.ActiveReadings[0].Reading != "キュウ" ||
+		movedItem.OverlaySummary.ActiveReadings[1].Reading != "きゅう" {
 		t.Fatalf("expected deck overlay preserved after MoveItem: %+v", movedItem)
 	}
 	if _, err := f.svc.GetItemEffective(ctx, f.owner.principal, ch2.ID, kanji1Pub, "en"); !errors.Is(err, collections.ErrItemNotFound) {
@@ -2055,5 +2077,135 @@ func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
 		resCyc.Added[0].EntryID != kBPub || resCyc.Added[0].AddedAsComponent ||
 		resCyc.Added[1].EntryID != kAPub || resCyc.Added[1].AddedAsComponent {
 		t.Fatalf("cycle rewrite = %+v, want [kB(explicit), kA(explicit)]", resCyc.Added)
+	}
+}
+
+func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	k1ID, k1Pub := seedKanji(t, f.database, "休", "rest", nil)
+	seedKanjiReading(t, f.database, k1ID, "on", "キュウ", "", true, true, 0)
+	seedKanjiReading(t, f.database, k1ID, "kun", "やす", "む", true, true, 1)
+	seedKanjiReading(t, f.database, k1ID, "nanori", "よし", "", false, false, 2)
+
+	k2ID, k2Pub := seedKanji(t, f.database, "浴", "bathe", nil)
+	seedKanjiReading(t, f.database, k2ID, "on", "ヨク", "", true, true, 0)
+	seedKanjiReading(t, f.database, k2ID, "kun", "あ", "びる", true, true, 1)
+	seedKanjiReading(t, f.database, k2ID, "nanori", "みち", "", false, false, 2)
+
+	k3ID, k3Pub := seedKanji(t, f.database, "明", "bright", nil)
+	seedKanjiReading(t, f.database, k3ID, "on", "メイ", "", true, true, 0)
+	seedKanjiReading(t, f.database, k3ID, "nanori", "あき", "", false, false, 1)
+
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Reading Summary Deck"})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: k1Pub},
+			{EntryID: k2Pub},
+			{EntryID: k3Pub},
+		},
+	}); err != nil {
+		t.Fatalf("AddItems: %v", err)
+	}
+
+	// 1. All non-nanori readings hidden (selected_only with no rules).
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k1Pub, entryoverlay.ContentOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+	}); err != nil {
+		t.Fatalf("PutItemOverlay k1 hide all: %v", err)
+	}
+
+	// 2. Custom reading matching a hidden canonical reading must not double-count TotalReadingCount.
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, k2Pub, entryoverlay.ContentOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
+		ReadingRules: []entryoverlay.ReadingKey{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "あ", Okurigana: "びる"},
+		},
+		CustomReadings: []entryoverlay.CustomReading{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "あ", Okurigana: "びる", SortOrder: 0},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay k2 re-add kun: %v", err)
+	}
+
+	listed, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listed.Items) != 3 {
+		t.Fatalf("ListItems = (%d, %v), want 3", len(listed.Items), err)
+	}
+	k1Sum := listed.Items[0].OverlaySummary
+	if len(k1Sum.ActiveReadings) != 0 || k1Sum.ActiveReadingCount != 0 || k1Sum.TotalReadingCount != 2 {
+		t.Fatalf("k1 hidden-all summary = (active=%d, len=%d, total=%d), want (0, 0, 2)",
+			k1Sum.ActiveReadingCount, len(k1Sum.ActiveReadings), k1Sum.TotalReadingCount)
+	}
+	k2Sum := listed.Items[1].OverlaySummary
+	if len(k2Sum.ActiveReadings) != 2 || k2Sum.ActiveReadingCount != 2 || k2Sum.TotalReadingCount != 2 {
+		t.Fatalf("k2 custom-matches-hidden summary = (active=%d, len=%d, total=%d), want (2, 2, 2)",
+			k2Sum.ActiveReadingCount, len(k2Sum.ActiveReadings), k2Sum.TotalReadingCount)
+	}
+
+	// Verify single-item reload path (loadCollectionItemByEntry) matches ListItems.
+	k1Reloaded, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, k1Pub, collections.PatchItemInput{
+		HasNote: true, Note: "check summary",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem k1: %v", err)
+	}
+	if len(k1Reloaded.OverlaySummary.ActiveReadings) != 0 || k1Reloaded.OverlaySummary.ActiveReadingCount != 0 || k1Reloaded.OverlaySummary.TotalReadingCount != 2 {
+		t.Fatalf("k1 reloaded summary = %+v, want active=0 total=2", k1Reloaded.OverlaySummary)
+	}
+	k2Reloaded, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, k2Pub, collections.PatchItemInput{
+		HasNote: true, Note: "check summary",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem k2: %v", err)
+	}
+	if len(k2Reloaded.OverlaySummary.ActiveReadings) != 2 || k2Reloaded.OverlaySummary.ActiveReadingCount != 2 || k2Reloaded.OverlaySummary.TotalReadingCount != 2 {
+		t.Fatalf("k2 reloaded summary = %+v, want active=2 total=2", k2Reloaded.OverlaySummary)
+	}
+
+	// 3. Untouched deck item (k3) with learner personal nanori opt-in.
+	if _, err := f.overlaySvc.Put(ctx, f.owner.principal, k3Pub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
+			ReadingRules: []entryoverlay.ReadingKey{
+				{ReadingType: entryoverlay.ReadingTypeNanori, Reading: "あき"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("overlaySvc.Put k3 nanori opt-in: %v", err)
+	}
+	eff, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, k3Pub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective k3: %v", err)
+	}
+	hasOn, hasNanori := false, false
+	for _, r := range eff.Resolved.Readings {
+		if r.ReadingType == entryoverlay.ReadingTypeOn && r.Reading == "メイ" && r.Source == entryoverlay.SourceBase {
+			hasOn = true
+		}
+		if r.ReadingType == entryoverlay.ReadingTypeNanori && r.Reading == "あき" && r.Source == entryoverlay.SourceBase {
+			hasNanori = true
+		}
+	}
+	if len(eff.Resolved.Readings) != 2 || len(eff.Resolved.HiddenCanonicalReadings) != 0 || !hasOn || !hasNanori {
+		t.Fatalf("untouched deck item + personal nanori opt-in = (%+v, hidden=%+v), want {on メイ, nanori あき} and hidden=[]",
+			eff.Resolved.Readings, eff.Resolved.HiddenCanonicalReadings)
+	}
+
+	// With personal overlays disabled, nanori returns to hidden default.
+	if _, err := f.svc.PatchPreferences(ctx, f.owner.principal, deck.ID, false); err != nil {
+		t.Fatalf("PatchPreferences false: %v", err)
+	}
+	effNoPersonal, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, k3Pub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective k3 applyPersonal=false: %v", err)
+	}
+	if len(effNoPersonal.Resolved.Readings) != 1 || len(effNoPersonal.Resolved.HiddenCanonicalReadings) != 1 {
+		t.Fatalf("untouched deck item with applyPersonal=false = (%+v, hidden=%+v), want (1, 1)",
+			effNoPersonal.Resolved.Readings, effNoPersonal.Resolved.HiddenCanonicalReadings)
 	}
 }

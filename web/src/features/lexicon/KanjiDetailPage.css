@@ -74,6 +74,23 @@
     color: var(--color-text-secondary);
   }
 
+  .kanji-reading-pill-nanori-muted {
+    padding-block: 0.125rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px dashed var(--color-border-strong);
+    color: var(--color-text-muted);
+  }
+
+  .kanji-reading-pill-nanori-muted .kanji-reading-kana {
+    color: var(--color-text-muted);
+  }
+
+  .kanji-reading-pill-nanori-active .kanji-reading-kana {
+    color: var(--color-text);
+    font-weight: 700;
+  }
+
   .reading-non-joyo-tag {
     font-size: var(--text-xs);
     font-weight: 500;
@@ -97,14 +114,6 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-  }
-
-  .reading-primary-dot {
-    inline-size: 0.3125rem;
-    block-size: 0.3125rem;
-    border-radius: var(--radius-full);
-    background-color: var(--color-accent-fill);
-    flex: none;
   }
 
   .reading-toggle-btn {
@@ -236,11 +245,6 @@
   }
 
   @media (forced-colors: active) {
-    .reading-primary-dot {
-      forced-color-adjust: none;
-      background-color: Highlight;
-    }
-
     .kanji-phonetic-filter-link {
       border-color: ButtonText;
       color: LinkText;

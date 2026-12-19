@@ -338,12 +338,40 @@ describe("@momiji/core/collections", () => {
             isJoyo: true,
             sortOrder: 1,
           },
+          {
+            type: "nanori",
+            reading: "さき",
+            okurigana: "",
+            isPrimary: false,
+            isJoyo: false,
+            sortOrder: 2,
+          },
         ],
       },
       overlaySummary: {
         hasOverlay: true,
         activeReadingCount: 1,
         totalReadingCount: 2,
+        activeReadings: [
+          {
+            readingType: "on",
+            reading: "オウ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+            source: "base",
+          },
+          {
+            readingType: "kun",
+            reading: "はな",
+            okurigana: "びら",
+            isPrimary: false,
+            isJoyo: false,
+            sortOrder: 0,
+            source: "collection",
+          },
+        ],
         customReadings: [
           {
             readingType: "kun",
@@ -354,7 +382,7 @@ describe("@momiji/core/collections", () => {
           },
         ],
         hasMnemonic: true,
-        hasNote: false,
+        hasNote: true,
       },
     };
 
@@ -378,15 +406,45 @@ describe("@momiji/core/collections", () => {
         hasOverlay: false,
         activeReadingCount: 0,
         totalReadingCount: 0,
+        activeReadings: [],
         customReadings: [],
         hasMnemonic: false,
         hasNote: false,
       },
     };
 
-    expect(formatCollectionEntryReadings(kanjiItem)).toBe("オウ · さくら · はな.びら");
+    // Prefers activeReadings when populated.
+    expect(formatCollectionEntryReadings(kanjiItem)).toBe("オウ · はな.びら");
+    // Returns empty string when all readings are intentionally hidden.
+    expect(
+      formatCollectionEntryReadings({
+        ...kanjiItem,
+        overlaySummary: {
+          ...kanjiItem.overlaySummary,
+          activeReadingCount: 0,
+          activeReadings: [],
+          customReadings: [],
+        },
+      }),
+    ).toBe("");
+    // Falls back to non-nanori canonical + custom readings only when activeReadings is absent.
+    expect(
+      formatCollectionEntryReadings({
+        ...kanjiItem,
+        overlaySummary: {
+          ...kanjiItem.overlaySummary,
+          activeReadings:
+            undefined as unknown as CollectionItemDTO["overlaySummary"]["activeReadings"],
+        },
+      }),
+    ).toBe("オウ · さくら · はな.びら");
     expect(formatCollectionEntryReadings(radicalItem)).toBe("さんずい");
+    // Omits redundant "Note" badge when item.note is already rendered inline.
     expect(formatCollectionOverlayMicroSummary(kanjiItem, t)).toBe(
+      "1/2 readings · +はな.びら · Mnemonic",
+    );
+    // Keeps "Note" badge when hasNote is true and item.note is empty.
+    expect(formatCollectionOverlayMicroSummary({ ...kanjiItem, note: "   " }, t)).toBe(
       "1/2 readings · +はな.びら · Mnemonic · Note",
     );
     expect(formatCollectionOverlayMicroSummary(radicalItem, t)).toBe("");

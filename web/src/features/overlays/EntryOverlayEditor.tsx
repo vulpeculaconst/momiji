@@ -75,6 +75,7 @@ export function EntryOverlayEditor({
 
   const [draft, setDraft] = useState<EntryOverlayValue>(() => cloneOverlayValue(value));
   const [composerResetCount, setComposerResetCount] = useState(0);
+  const [disclosureResetCount, setDisclosureResetCount] = useState(0);
   const isDirtyRef = useRef(false);
   const prevResetKeyRef = useRef(resetKey);
 
@@ -100,6 +101,9 @@ export function EntryOverlayEditor({
     }
     setDraft(cloneOverlayValue(value));
     setComposerResetCount((count) => count + 1);
+    if (resetKeyChanged) {
+      setDisclosureResetCount((count) => count + 1);
+    }
   }, [resetKey, value]);
 
   const lockedSet = useMemo(
@@ -118,6 +122,7 @@ export function EntryOverlayEditor({
       return;
     }
     setComposerResetCount((count) => count + 1);
+    setDisclosureResetCount((count) => count + 1);
     isDirtyRef.current = true;
     setDraft((prev) => resetPersonalOverlayValue(prev, lockedSet));
   };
@@ -155,6 +160,7 @@ export function EntryOverlayEditor({
             wellTone={wellTone}
             isSaving={isSaving}
             resetCount={composerResetCount}
+            disclosureResetCount={disclosureResetCount}
             onUpdateDraft={(updater) => updateUnlocked(readingsLocked, updater)}
           />
           <Divider variant="inset" spacing="none" />

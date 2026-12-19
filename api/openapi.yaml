@@ -1010,6 +1010,11 @@ components:
           description: Number of active readings after applying the deck overlay
           format: int64
           type: integer
+        activeReadings:
+          description: Active readings after applying the deck overlay
+          items:
+            $ref: "#/components/schemas/EffectiveReadingDTO"
+          type: array
         customReadings:
           description: Overlay-added custom readings
           items:
@@ -1025,13 +1030,14 @@ components:
           description: Whether the item carries any non-default deck overlay customizations
           type: boolean
         totalReadingCount:
-          description: Total canonical plus custom readings
+          description: Total non-nanori canonical readings plus active nanori and custom readings
           format: int64
           type: integer
       required:
         - hasOverlay
         - activeReadingCount
         - totalReadingCount
+        - activeReadings
         - customReadings
         - hasNote
         - hasMnemonic

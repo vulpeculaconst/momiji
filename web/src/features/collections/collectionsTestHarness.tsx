@@ -295,6 +295,26 @@ export function makeItem(overrides: Partial<CollectionItemDTO> = {}): Collection
       hasOverlay: true,
       activeReadingCount: 1,
       totalReadingCount: 2,
+      activeReadings: [
+        {
+          readingType: "on",
+          reading: "オウ",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 0,
+          source: "base",
+        },
+        {
+          readingType: "kun",
+          reading: "はな",
+          okurigana: "びら",
+          isPrimary: false,
+          isJoyo: false,
+          sortOrder: 0,
+          source: "collection",
+        },
+      ],
       customReadings: [
         { readingType: "kun", reading: "はな", okurigana: "びら", isPrimary: false, sortOrder: 0 },
       ],

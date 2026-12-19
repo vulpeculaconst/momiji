@@ -8,7 +8,7 @@ import type {
   OverlayDTO,
   ReadingRuleDTO,
 } from "../api/client.js";
-import { readingNaturalKey } from "../overlays/index.js";
+import { isReadingSelected, readingNaturalKey } from "../overlays/index.js";
 import { type SplitKanjiMeanings, splitKanjiMeanings } from "./index.js";
 
 /** Splits canonical or deck-effective meanings into primary and secondary groups. */
@@ -123,10 +123,7 @@ export function deriveHiddenReadings(
   }
   const mode = overlay?.readingSelectionMode ?? "all_except_hidden";
   const ruleKeys = new Set((overlay?.readingRules ?? []).map((rule) => readingNaturalKey(rule)));
-  if (mode === "selected_only") {
-    return kanji.readings.filter((r) => !ruleKeys.has(readingNaturalKey(r)));
-  }
-  return kanji.readings.filter((r) => ruleKeys.has(readingNaturalKey(r)));
+  return kanji.readings.filter((r) => !isReadingSelected(r, mode, ruleKeys));
 }
 
 /** Returns kanji decomposition components sorted by ascending `sortOrder`. */

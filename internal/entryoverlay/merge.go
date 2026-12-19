@@ -124,23 +124,16 @@ func resolveReadings(
 	userOverlay *ContentOverlay,
 ) ([]EffectiveReading, []CanonicalReading) {
 	visible := slices.Clone(canonical)
-	if deckOverlay != nil {
-		visible = filterCanonicalReadings(visible, deckOverlay)
-	}
-	if userOverlay != nil {
-		visible = filterCanonicalReadings(visible, userOverlay)
-	}
-
-	visibleSet := make(map[ReadingKey]struct{}, len(visible))
-	for _, r := range visible {
-		visibleSet[canonicalReadingKey(r)] = struct{}{}
-	}
-
-	hidden := make([]CanonicalReading, 0)
-	for _, r := range canonical {
-		if _, ok := visibleSet[canonicalReadingKey(r)]; !ok {
-			hidden = append(hidden, r)
+	switch {
+	case deckOverlay != nil:
+		visible = filterCanonicalReadings(visible, deckOverlay, true)
+		if userOverlay != nil {
+			visible = filterCanonicalReadings(visible, userOverlay, false)
 		}
+	case userOverlay != nil:
+		visible = filterCanonicalReadings(visible, userOverlay, true)
+	default:
+		visible = excludeNanoriReadings(visible)
 	}
 
 	effective := make([]EffectiveReading, 0, len(visible))
@@ -204,12 +197,32 @@ func resolveReadings(
 		appendCustom(userOverlay.CustomReadings, SourceUser)
 	}
 
+	// Exclude canonical readings re-added via custom readings so they are neither
+	// duplicated in the UI nor double-counted in TotalReadingCount.
+	hidden := make([]CanonicalReading, 0)
+	for _, r := range canonical {
+		if _, ok := seen[canonicalReadingKey(r)]; !ok {
+			hidden = append(hidden, r)
+		}
+	}
+
 	return effective, hidden
+}
+
+func excludeNanoriReadings(current []CanonicalReading) []CanonicalReading {
+	out := make([]CanonicalReading, 0, len(current))
+	for _, r := range current {
+		if r.ReadingType != ReadingTypeNanori {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func filterCanonicalReadings(
 	current []CanonicalReading,
 	overlay *ContentOverlay,
+	nanoriOptIn bool,
 ) []CanonicalReading {
 	mode := overlay.ReadingSelectionMode
 	if mode == "" {
@@ -235,12 +248,22 @@ func filterCanonicalReadings(
 		return out
 	}
 
-	if len(rules) == 0 {
+	if !nanoriOptIn && len(rules) == 0 {
 		return current
 	}
 	out := make([]CanonicalReading, 0, len(current))
 	for _, r := range current {
-		if _, hidden := rules[canonicalReadingKey(r)]; !hidden {
+		if r.ReadingType == ReadingTypeNanori {
+			if !nanoriOptIn {
+				out = append(out, r)
+				continue
+			}
+			if _, inRules := rules[canonicalReadingKey(r)]; inRules {
+				out = append(out, r)
+			}
+			continue
+		}
+		if _, inRules := rules[canonicalReadingKey(r)]; !inRules {
 			out = append(out, r)
 		}
 	}

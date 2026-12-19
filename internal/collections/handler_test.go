@@ -450,7 +450,10 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 
 	_, radPub := seedRadical(t, fx.database, "water", "水", "water")
-	_, kanjiPub := seedKanji(t, fx.database, "泉", "spring", nil)
+	kanjiID, kanjiPub := seedKanji(t, fx.database, "泉", "spring", nil)
+	seedKanjiReading(t, fx.database, kanjiID, "on", "セン", "", true, true, 0)
+	seedKanjiReading(t, fx.database, kanjiID, "kun", "いずみ", "", true, true, 1)
+	seedKanjiReading(t, fx.database, kanjiID, "nanori", "いず", "", false, false, 2)
 
 	// Create root deck & 2 children via HTTP.
 	cRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"E2E Deck","visibility":"private"}`, "owner-tok", "")
@@ -487,8 +490,20 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	var itemsOut collections.CollectionItemListDTO
 	_ = json.Unmarshal(listItems.Body.Bytes(), &itemsOut)
-	if len(itemsOut.Items) != 2 || !itemsOut.Items[0].OverlaySummary.HasNote || itemsOut.Items[1].Entry.JapaneseName == nil {
+	if len(itemsOut.Items) != 2 ||
+		!itemsOut.Items[0].OverlaySummary.HasNote ||
+		itemsOut.Items[0].OverlaySummary.ActiveReadingCount != 2 ||
+		itemsOut.Items[0].OverlaySummary.TotalReadingCount != 2 ||
+		len(itemsOut.Items[0].OverlaySummary.ActiveReadings) != 2 ||
+		itemsOut.Items[0].OverlaySummary.ActiveReadings[0].Reading != "いずみ" ||
+		itemsOut.Items[0].OverlaySummary.ActiveReadings[1].Reading != "セン" ||
+		itemsOut.Items[1].Entry.JapaneseName == nil ||
+		itemsOut.Items[1].OverlaySummary.ActiveReadings == nil ||
+		len(itemsOut.Items[1].OverlaySummary.ActiveReadings) != 0 {
 		t.Fatalf("unexpected enriched items list: %+v", itemsOut)
+	}
+	if !strings.Contains(listItems.Body.String(), `"activeReadings":[]`) {
+		t.Fatalf("expected non-null empty activeReadings JSON array for radical, got %s", listItems.Body.String())
 	}
 	reordItems := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+u2DTO.ID+"/items/order", fmt.Sprintf(`{"entryIds":[%q,%q]}`, radPub, kanjiPub), "owner-tok", "")
 	if reordItems.Code != http.StatusOK {

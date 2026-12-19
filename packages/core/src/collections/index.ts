@@ -344,9 +344,21 @@ export function formatCollectionEntryReadings(item: CollectionItemDTO): string {
   if (item.entry.kind !== "kanji") {
     return item.entry.japaneseName?.trim() ?? "";
   }
-  const canonical = item.entry.readings.map((r) =>
-    r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading,
-  );
+  const active = item.overlaySummary.activeReadings;
+  if (
+    active !== undefined &&
+    (active.length > 0 ||
+      item.overlaySummary.hasOverlay ||
+      item.overlaySummary.totalReadingCount > 0)
+  ) {
+    return active
+      .map((r) => (r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading))
+      .slice(0, 6)
+      .join(" · ");
+  }
+  const canonical = item.entry.readings
+    .filter((r) => r.type !== "nanori")
+    .map((r) => (r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading));
   const custom = item.overlaySummary.customReadings.map((r) =>
     r.okurigana ? `${r.reading}.${r.okurigana}` : r.reading,
   );
@@ -379,7 +391,7 @@ export function formatCollectionOverlayMicroSummary(
     parts.push(t("collections:items.overlay_mnemonic_badge"));
   }
 
-  if (overlaySummary.hasNote || item.note.trim().length > 0) {
+  if (overlaySummary.hasNote && item.note.trim().length === 0) {
     parts.push(t("collections:items.overlay_note_badge"));
   }
 

@@ -16,6 +16,7 @@ import {
   editorValueToPutCollectionOverlay,
   filterValidHiddenReadings,
   formatReadingWithOkuriganaPreview,
+  getActiveReadingPreset,
   hasUnsafeOverlayText,
   isMeaningSelected,
   isOverlayEmpty,
@@ -33,6 +34,7 @@ import {
   readingNaturalKey,
   resetPersonalOverlayValue,
   serializeOverlayFilters,
+  setReadingGroupSelected,
   switchMeaningSelectionMode,
   switchReadingSelectionMode,
   toggleCanonicalMeaningRule,
@@ -330,6 +332,14 @@ describe("@momiji/core/overlays", () => {
       isJoyo: true,
       sortOrder: 1,
     };
+    const nanoriReading: KanjiReading = {
+      type: "nanori",
+      reading: "ぐい",
+      okurigana: "",
+      isPrimary: false,
+      isJoyo: false,
+      sortOrder: 0,
+    };
     const sampleReadings: readonly KanjiReading[] = [
       primaryOn,
       secondaryOn,
@@ -342,21 +352,81 @@ describe("@momiji/core/overlays", () => {
         sortOrder: 0,
       },
       { type: "kun", reading: "く", okurigana: "う", isPrimary: false, isJoyo: true, sortOrder: 1 },
+      nanoriReading,
     ];
 
     const empty = createEmptyOverlayValue();
     expect(isReadingSelected(primaryOn, "all_except_hidden", new Set())).toBe(true);
     expect(isReadingSelected(primaryOn, "selected_only", new Set())).toBe(false);
+    // Nanori is opt-in in all_except_hidden mode.
+    expect(isReadingSelected(nanoriReading, "all_except_hidden", new Set())).toBe(false);
+    expect(
+      isReadingSelected(
+        nanoriReading,
+        "all_except_hidden",
+        new Set([readingNaturalKey(nanoriReading)]),
+      ),
+    ).toBe(true);
+    expect(isReadingSelected(nanoriReading, "selected_only", new Set())).toBe(false);
+    expect(
+      isReadingSelected(
+        nanoriReading,
+        "selected_only",
+        new Set([readingNaturalKey(nanoriReading)]),
+      ),
+    ).toBe(true);
 
-    const primaryOnly = applyReadingQuickPreset(empty, "primary", sampleReadings);
-    expect(primaryOnly.readingSelectionMode).toBe("selected_only");
-    expect(primaryOnly.readingRules).toEqual([
-      { type: "on", reading: "ショク", okurigana: "" },
-      { type: "kun", reading: "た", okurigana: "べる" },
-    ]);
+    // Default empty overlay matches "on_kun" preset when nanori readings exist.
+    expect(getActiveReadingPreset("all_except_hidden", [], sampleReadings)).toBe("on_kun");
+    expect(
+      getActiveReadingPreset(
+        "all_except_hidden",
+        [{ type: "nanori", reading: "ぐい", okurigana: "" }],
+        sampleReadings,
+      ),
+    ).toBe("all");
+    expect(
+      getActiveReadingPreset(
+        "all_except_hidden",
+        [{ type: "on", reading: "ジキ", okurigana: "" }],
+        sampleReadings,
+      ),
+    ).toBeNull();
+    // Without nanori readings, all on/kun active resolves to "all" (and partial to null).
+    expect(getActiveReadingPreset("all_except_hidden", [], sampleReadings.slice(0, 4))).toBe("all");
+    expect(
+      getActiveReadingPreset(
+        "all_except_hidden",
+        [{ type: "on", reading: "ジキ", okurigana: "" }],
+        sampleReadings.slice(0, 4),
+      ),
+    ).toBeNull();
+    // Nanori-only kanji resolves to null when 0 active and "all" when all active.
+    expect(getActiveReadingPreset("all_except_hidden", [], [nanoriReading])).toBeNull();
+    expect(
+      getActiveReadingPreset(
+        "all_except_hidden",
+        [{ type: "nanori", reading: "ぐい", okurigana: "" }],
+        [nanoriReading],
+      ),
+    ).toBe("all");
 
-    const switched = switchReadingSelectionMode(primaryOnly, "all_except_hidden", sampleReadings);
+    const selectedSubset = {
+      ...empty,
+      readingSelectionMode: "selected_only" as const,
+      readingRules: [
+        { type: "on" as const, reading: "ショク", okurigana: "" },
+        { type: "kun" as const, reading: "た", okurigana: "べる" },
+      ],
+    };
+
+    const switched = switchReadingSelectionMode(
+      selectedSubset,
+      "all_except_hidden",
+      sampleReadings,
+    );
     expect(switched.readingSelectionMode).toBe("all_except_hidden");
+    // Nanori was inactive in selected_only, so it must NOT be stored as an opt-in rule.
     expect(switched.readingRules).toEqual([
       { type: "on", reading: "ジキ", okurigana: "" },
       { type: "kun", reading: "く", okurigana: "う" },
@@ -365,7 +435,75 @@ describe("@momiji/core/overlays", () => {
     const toggled = toggleCanonicalReadingRule(switched, secondaryOn);
     expect(toggled.readingRules).toEqual([{ type: "kun", reading: "く", okurigana: "う" }]);
 
-    expect(applyReadingQuickPreset(toggled, "all", sampleReadings)).toEqual(empty);
+    // Switching to selected_only and back preserves an opted-in nanori reading.
+    const withNanori = applyReadingQuickPreset(toggled, "all", sampleReadings);
+    expect(withNanori).toEqual({
+      ...empty,
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [{ type: "nanori", reading: "ぐい", okurigana: "" }],
+    });
+    const allSelectedOnly = switchReadingSelectionMode(withNanori, "selected_only", sampleReadings);
+    expect(allSelectedOnly.readingRules).toHaveLength(5);
+    expect(
+      switchReadingSelectionMode(allSelectedOnly, "all_except_hidden", sampleReadings).readingRules,
+    ).toEqual([{ type: "nanori", reading: "ぐい", okurigana: "" }]);
+
+    expect(applyReadingQuickPreset(withNanori, "on_kun", sampleReadings)).toEqual(empty);
+
+    // Group selection toggles handle on/kun (invert) and nanori (opt-in) cleanly.
+    const hiddenOn = setReadingGroupSelected(empty, "on", false, sampleReadings);
+    expect(hiddenOn.readingRules).toEqual([
+      { type: "on", reading: "ショク", okurigana: "" },
+      { type: "on", reading: "ジキ", okurigana: "" },
+    ]);
+    const restoredOn = setReadingGroupSelected(hiddenOn, "on", true, sampleReadings);
+    expect(restoredOn.readingRules).toEqual([]);
+    const optedInNanori = setReadingGroupSelected(restoredOn, "nanori", true, sampleReadings);
+    expect(optedInNanori.readingRules).toEqual([
+      { type: "nanori", reading: "ぐい", okurigana: "" },
+    ]);
+    expect(setReadingGroupSelected(optedInNanori, "nanori", false, sampleReadings)).toEqual(empty);
+
+    const selOnlyWithKun = setReadingGroupSelected(
+      { ...empty, readingSelectionMode: "selected_only" },
+      "kun",
+      true,
+      sampleReadings,
+    );
+    expect(selOnlyWithKun.readingRules).toEqual([
+      { type: "kun", reading: "た", okurigana: "べる" },
+      { type: "kun", reading: "く", okurigana: "う" },
+    ]);
+    const selOnlyWithNanori = setReadingGroupSelected(
+      selOnlyWithKun,
+      "nanori",
+      true,
+      sampleReadings,
+    );
+    expect(selOnlyWithNanori.readingRules).toHaveLength(3);
+    expect(
+      setReadingGroupSelected(selOnlyWithNanori, "kun", false, sampleReadings).readingRules,
+    ).toEqual([{ type: "nanori", reading: "ぐい", okurigana: "" }]);
+
+    // Toggling nanori preserves existing on/kun rules in both modes.
+    const hiddenOnRule = { type: "on" as const, reading: "ジキ", okurigana: "" };
+    const allExceptWithHiddenOnAndNanori = setReadingGroupSelected(
+      { ...empty, readingRules: [hiddenOnRule] },
+      "nanori",
+      true,
+      sampleReadings,
+    );
+    expect(allExceptWithHiddenOnAndNanori.readingRules).toEqual([
+      hiddenOnRule,
+      { type: "nanori", reading: "ぐい", okurigana: "" },
+    ]);
+    expect(
+      setReadingGroupSelected(allExceptWithHiddenOnAndNanori, "nanori", false, sampleReadings)
+        .readingRules,
+    ).toEqual([hiddenOnRule]);
+    expect(
+      setReadingGroupSelected(selOnlyWithNanori, "nanori", false, sampleReadings).readingRules,
+    ).toEqual(selOnlyWithKun.readingRules);
   });
 
   it("handles meaning selection checks, presets, mode switching, and locked personal reset", () => {

@@ -204,10 +204,13 @@ func TestNormalizeAndValidate(t *testing.T) {
 func TestResolve(t *testing.T) {
 	kanji := sampleKanjiCanonical()
 
-	t.Run("base only", func(t *testing.T) {
+	t.Run("base only excludes nanori by default", func(t *testing.T) {
 		res := Resolve(kanji, nil, nil, DefaultLearnerOverlayPolicy(), true)
-		if len(res.Readings) != 5 || len(res.HiddenCanonicalReadings) != 0 {
-			t.Fatalf("readings = (%d, hidden=%d), want (5, 0)", len(res.Readings), len(res.HiddenCanonicalReadings))
+		if len(res.Readings) != 4 || len(res.HiddenCanonicalReadings) != 1 {
+			t.Fatalf("readings = (%d, hidden=%d), want (4, 1)", len(res.Readings), len(res.HiddenCanonicalReadings))
+		}
+		if res.HiddenCanonicalReadings[0].ReadingType != ReadingTypeNanori || res.HiddenCanonicalReadings[0].Reading != "ぐい" {
+			t.Fatalf("hidden canonical reading = %+v, want nanori ぐい", res.HiddenCanonicalReadings)
 		}
 		if res.Readings[0].Source != SourceBase {
 			t.Fatalf("reading source = %q, want base", res.Readings[0].Source)
@@ -333,8 +336,8 @@ func TestResolve(t *testing.T) {
 		if !slices.Equal(clampedAll.LockedCategories, []OverlayCategory{CategoryReadings, CategoryMeanings, CategoryMnemonics}) {
 			t.Fatalf("LockedCategories = %v", clampedAll.LockedCategories)
 		}
-		if len(clampedAll.Readings) != 5 || len(clampedAll.Meanings) != 3 {
-			t.Fatalf("expected uncustomized readings/meanings when clamped, got (%d, %d)", len(clampedAll.Readings), len(clampedAll.Meanings))
+		if len(clampedAll.Readings) != 4 || len(clampedAll.Meanings) != 3 {
+			t.Fatalf("expected uncustomized non-nanori readings/meanings when clamped, got (%d, %d)", len(clampedAll.Readings), len(clampedAll.Meanings))
 		}
 		if clampedAll.MeaningMnemonicSource != SourceCollection || clampedAll.ReadingMnemonicSource != SourceCollection {
 			t.Fatalf("expected deck mnemonics when clamped, got (%q, %q)", clampedAll.MeaningMnemonicSource, clampedAll.ReadingMnemonicSource)
@@ -353,8 +356,8 @@ func TestResolve(t *testing.T) {
 		if !slices.Equal(partial.LockedCategories, []OverlayCategory{CategoryReadings, CategoryMnemonics}) {
 			t.Fatalf("partial LockedCategories = %v", partial.LockedCategories)
 		}
-		if len(partial.Readings) != 5 {
-			t.Fatalf("expected user readings clamped, got %d readings", len(partial.Readings))
+		if len(partial.Readings) != 4 {
+			t.Fatalf("expected user readings clamped (4 non-nanori), got %d readings", len(partial.Readings))
 		}
 		// Meanings allowed -> "Food" hidden, "User syn" added.
 		if len(partial.HiddenCanonicalMeanings) != 1 || len(partial.Meanings) != 3 {
@@ -429,6 +432,155 @@ func TestResolve(t *testing.T) {
 		}
 		if len(res.HiddenCanonicalMeanings) != 2 {
 			t.Fatalf("expected 2 hidden meanings, got %d", len(res.HiddenCanonicalMeanings))
+		}
+	})
+
+	t.Run("nanori opt-in semantics across deck and personal layers", func(t *testing.T) {
+		deckEmpty := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+		}
+		resEmpty := Resolve(kanji, deckEmpty, nil, DefaultLearnerOverlayPolicy(), false)
+		if len(resEmpty.Readings) != 4 || len(resEmpty.HiddenCanonicalReadings) != 1 || resEmpty.HiddenCanonicalReadings[0].ReadingType != ReadingTypeNanori {
+			t.Fatalf("deck empty all_except_hidden = (%d visible, %+v hidden), want (4, [nanori])", len(resEmpty.Readings), resEmpty.HiddenCanonicalReadings)
+		}
+
+		deckOptIn := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい"},
+			},
+		}
+		resDeckOptIn := Resolve(kanji, deckOptIn, nil, DefaultLearnerOverlayPolicy(), false)
+		if len(resDeckOptIn.Readings) != 5 || len(resDeckOptIn.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("deck nanori opt-in = (%d visible, %d hidden), want (5, 0)", len(resDeckOptIn.Readings), len(resDeckOptIn.HiddenCanonicalReadings))
+		}
+
+		// Untouched personal overlay (all_except_hidden, empty rules) preserves deck's opted-in nanori.
+		userEmpty := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+		}
+		resPreserved := Resolve(kanji, deckOptIn, userEmpty, DefaultLearnerOverlayPolicy(), true)
+		if len(resPreserved.Readings) != 5 || len(resPreserved.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("deck opt-in + empty user overlay = (%d visible, %d hidden), want (5, 0)", len(resPreserved.Readings), len(resPreserved.HiddenCanonicalReadings))
+		}
+
+		// Personal selected_only narrows deck's opted-in readings to learner's subset.
+		userSubset := &ContentOverlay{
+			ReadingSelectionMode: SelectionSelectedOnly,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeOn, Reading: "ショク"},
+			},
+		}
+		resNarrowed := Resolve(kanji, deckOptIn, userSubset, DefaultLearnerOverlayPolicy(), true)
+		if len(resNarrowed.Readings) != 1 || resNarrowed.Readings[0].Reading != "ショク" {
+			t.Fatalf("deck opt-in + user selected_only = %+v, want [ショク]", resNarrowed.Readings)
+		}
+
+		// Personal overlay with no deck overlay treats nanori as opt-in.
+		resPersonalEmpty := Resolve(kanji, nil, userEmpty, DefaultLearnerOverlayPolicy(), true)
+		if len(resPersonalEmpty.Readings) != 4 || len(resPersonalEmpty.HiddenCanonicalReadings) != 1 {
+			t.Fatalf("nil deck + empty user overlay = (%d visible, %d hidden), want (4, 1)", len(resPersonalEmpty.Readings), len(resPersonalEmpty.HiddenCanonicalReadings))
+		}
+		userOptIn := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい"},
+			},
+		}
+		resPersonalOptIn := Resolve(kanji, nil, userOptIn, DefaultLearnerOverlayPolicy(), true)
+		if len(resPersonalOptIn.Readings) != 5 || len(resPersonalOptIn.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("nil deck + user nanori opt-in = (%d visible, %d hidden), want (5, 0)", len(resPersonalOptIn.Readings), len(resPersonalOptIn.HiddenCanonicalReadings))
+		}
+
+		// deckOptIn([N1]) + userOptIn([N1]) -> N1 stays visible (must not be treated as denylist).
+		resBothOptIn := Resolve(kanji, deckOptIn, userOptIn, DefaultLearnerOverlayPolicy(), true)
+		if len(resBothOptIn.Readings) != 5 || len(resBothOptIn.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("deck opt-in [ぐい] + user opt-in [ぐい] = (%d visible, %d hidden), want (5, 0)", len(resBothOptIn.Readings), len(resBothOptIn.HiddenCanonicalReadings))
+		}
+
+		// deckOptIn([N1, N2]) + userOptIn([N2]) -> both N1 and N2 stay visible in all_except_hidden.
+		kanjiTwoNanori := sampleKanjiCanonical()
+		kanjiTwoNanori.Readings = append(kanjiTwoNanori.Readings, CanonicalReading{
+			ReadingType: ReadingTypeNanori, Reading: "たべ", IsPrimary: false, IsJoyo: false, SortOrder: 1,
+		})
+		deckTwoNanori := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい"},
+				{ReadingType: ReadingTypeNanori, Reading: "たべ"},
+			},
+		}
+		userSecondNanori := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeNanori, Reading: "たべ"},
+			},
+		}
+		resTwoNanori := Resolve(kanjiTwoNanori, deckTwoNanori, userSecondNanori, DefaultLearnerOverlayPolicy(), true)
+		if len(resTwoNanori.Readings) != 6 || len(resTwoNanori.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("deck opt-in [ぐい, たべ] + user opt-in [たべ] = (%d visible, %d hidden), want (6, 0)", len(resTwoNanori.Readings), len(resTwoNanori.HiddenCanonicalReadings))
+		}
+
+		// deckSelectedOnly([O1, N1]) + userAllExceptHidden([N1]) -> [O1, N1] stay visible.
+		deckSelected := &ContentOverlay{
+			ReadingSelectionMode: SelectionSelectedOnly,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeOn, Reading: "ショク"},
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい"},
+			},
+		}
+		resSelectedPlusUserNanori := Resolve(kanji, deckSelected, userOptIn, DefaultLearnerOverlayPolicy(), true)
+		if len(resSelectedPlusUserNanori.Readings) != 2 ||
+			resSelectedPlusUserNanori.Readings[0].Reading != "ショク" ||
+			resSelectedPlusUserNanori.Readings[1].Reading != "ぐい" ||
+			len(resSelectedPlusUserNanori.HiddenCanonicalReadings) != 3 {
+			t.Fatalf("deck selected_only [ショク, ぐい] + user all_except_hidden [ぐい] = (%+v, hidden=%d), want ([ショク, ぐい], 3)",
+				resSelectedPlusUserNanori.Readings, len(resSelectedPlusUserNanori.HiddenCanonicalReadings))
+		}
+
+		// deckSelectedOnly([]) -> visible = [], all canonical in HiddenCanonicalReadings.
+		deckSelectNone := &ContentOverlay{
+			ReadingSelectionMode: SelectionSelectedOnly,
+		}
+		resSelectNone := Resolve(kanji, deckSelectNone, nil, DefaultLearnerOverlayPolicy(), false)
+		if len(resSelectNone.Readings) != 0 || len(resSelectNone.HiddenCanonicalReadings) != len(kanji.Readings) {
+			t.Fatalf("deck selected_only [] = (%d visible, %d hidden), want (0, %d)",
+				len(resSelectNone.Readings), len(resSelectNone.HiddenCanonicalReadings), len(kanji.Readings))
+		}
+	})
+
+	t.Run("custom reading matching hidden canonical reading is excluded from hidden", func(t *testing.T) {
+		deck := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			ReadingRules: []ReadingKey{
+				{ReadingType: ReadingTypeKun, Reading: "く", Okurigana: "う"},
+			},
+			CustomReadings: []CustomReading{
+				{ReadingType: ReadingTypeKun, Reading: "く", Okurigana: "う", SortOrder: 0},
+			},
+		}
+		user := &ContentOverlay{
+			ReadingSelectionMode: SelectionAllExceptHidden,
+			CustomReadings: []CustomReading{
+				{ReadingType: ReadingTypeNanori, Reading: "ぐい", SortOrder: 0},
+			},
+		}
+
+		res := Resolve(kanji, deck, user, DefaultLearnerOverlayPolicy(), true)
+		if len(res.Readings) != 5 || len(res.HiddenCanonicalReadings) != 0 {
+			t.Fatalf("readings = (%d visible, %+v hidden), want (5, [])", len(res.Readings), res.HiddenCanonicalReadings)
+		}
+		foundKun, foundNanori := false, false
+		for _, r := range res.Readings {
+			if r.ReadingType == ReadingTypeKun && r.Reading == "く" && r.Okurigana == "う" && r.Source == SourceCollection {
+				foundKun = true
+			}
+			if r.ReadingType == ReadingTypeNanori && r.Reading == "ぐい" && r.Source == SourceUser {
+				foundNanori = true
+			}
+		}
+		if !foundKun || !foundNanori {
+			t.Fatalf("expected re-added kun (collection) and nanori (user) in Readings, got %+v", res.Readings)
 		}
 	})
 }

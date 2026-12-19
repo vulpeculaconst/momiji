@@ -345,6 +345,7 @@ type ItemOverlaySummary struct {
 	HasOverlay         bool
 	ActiveReadingCount int
 	TotalReadingCount  int
+	ActiveReadings     []entryoverlay.EffectiveReading
 	CustomReadings     []entryoverlay.CustomReading
 	HasNote            bool
 	HasMnemonic        bool

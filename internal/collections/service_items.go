@@ -957,9 +957,13 @@ func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, c
 		userOverlay = uo
 	}
 
+	var deckOverlayPtr *entryoverlay.ContentOverlay
+	if !deckOverlay.IsEmpty() {
+		deckOverlayPtr = &deckOverlay
+	}
 	resolved := entryoverlay.Resolve(
 		canonical,
-		&deckOverlay,
+		deckOverlayPtr,
 		userOverlay,
 		res.effective.LearnerOverlayPolicy,
 		applyPersonal,
@@ -1314,6 +1318,7 @@ func hydrateCollectionItemRows(
 		kind := EntryKind(r.EntryKind)
 		var entry LexiconEntrySummary
 		var activeReadingCount, totalReadingCount int
+		activeReadings := make([]entryoverlay.EffectiveReading, 0)
 		customReadings := crByID[r.EntryID]
 		if customReadings == nil {
 			customReadings = make([]entryoverlay.CustomReading, 0)
@@ -1382,31 +1387,12 @@ func hydrateCollectionItemRows(
 				Positions:   make([]string, 0),
 			}
 
-			canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(readings))
-			for _, rd := range readings {
-				canonicalReadings = append(canonicalReadings, entryoverlay.CanonicalReading{
-					ReadingType: entryoverlay.ReadingType(rd.Type),
-					Reading:     rd.Reading,
-					Okurigana:   rd.Okurigana,
-					IsPrimary:   rd.IsPrimary,
-					IsJoyo:      rd.IsJoyo,
-					SortOrder:   rd.SortOrder,
-				})
-			}
 			deckOverlay := entryoverlay.ContentOverlay{
 				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
 				ReadingRules:         rrByID[r.EntryID],
 				CustomReadings:       customReadings,
 			}
-			resolved := entryoverlay.Resolve(
-				entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
-				&deckOverlay,
-				nil,
-				entryoverlay.DefaultLearnerOverlayPolicy(),
-				false,
-			)
-			activeReadingCount = len(resolved.Readings)
-			totalReadingCount = len(resolved.Readings) + len(resolved.HiddenCanonicalReadings)
+			activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(readings, &deckOverlay)
 		}
 
 		hasNote := r.HasNote != 0
@@ -1428,6 +1414,7 @@ func hydrateCollectionItemRows(
 				HasOverlay:         hasOverlay,
 				ActiveReadingCount: activeReadingCount,
 				TotalReadingCount:  totalReadingCount,
+				ActiveReadings:     activeReadings,
 				CustomReadings:     customReadings,
 				HasNote:            hasNote,
 				HasMnemonic:        hasMnemonic,
@@ -1465,27 +1452,9 @@ func loadCollectionItemByEntry(
 	}
 
 	var activeReadingCount, totalReadingCount int
+	activeReadings := make([]entryoverlay.EffectiveReading, 0)
 	if summary.Kind == EntryKindKanji {
-		canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(summary.Readings))
-		for _, rd := range summary.Readings {
-			canonicalReadings = append(canonicalReadings, entryoverlay.CanonicalReading{
-				ReadingType: entryoverlay.ReadingType(rd.Type),
-				Reading:     rd.Reading,
-				Okurigana:   rd.Okurigana,
-				IsPrimary:   rd.IsPrimary,
-				IsJoyo:      rd.IsJoyo,
-				SortOrder:   rd.SortOrder,
-			})
-		}
-		resolved := entryoverlay.Resolve(
-			entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
-			&deckOverlay,
-			nil,
-			entryoverlay.DefaultLearnerOverlayPolicy(),
-			false,
-		)
-		activeReadingCount = len(resolved.Readings)
-		totalReadingCount = len(resolved.Readings) + len(resolved.HiddenCanonicalReadings)
+		activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(summary.Readings, &deckOverlay)
 	}
 
 	return CollectionItem{
@@ -1496,6 +1465,7 @@ func loadCollectionItemByEntry(
 			HasOverlay:         !deckOverlay.IsEmpty(),
 			ActiveReadingCount: activeReadingCount,
 			TotalReadingCount:  totalReadingCount,
+			ActiveReadings:     activeReadings,
 			CustomReadings:     deckOverlay.CustomReadings,
 			HasNote:            itemRow.Note != "",
 			HasMnemonic:        itemRow.MeaningMnemonic != "" || itemRow.ReadingMnemonic != "",
@@ -1503,6 +1473,47 @@ func loadCollectionItemByEntry(
 		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(itemRow.UpdatedAt, 0).UTC(),
 	}, nil
+}
+
+func resolveDeckReadingSummary(
+	readings []KanjiReading,
+	deckOverlay *entryoverlay.ContentOverlay,
+) ([]entryoverlay.EffectiveReading, int, int) {
+	canonicalReadings := make([]entryoverlay.CanonicalReading, 0, len(readings))
+	for _, rd := range readings {
+		canonicalReadings = append(canonicalReadings, entryoverlay.CanonicalReading{
+			ReadingType: entryoverlay.ReadingType(rd.Type),
+			Reading:     rd.Reading,
+			Okurigana:   rd.Okurigana,
+			IsPrimary:   rd.IsPrimary,
+			IsJoyo:      rd.IsJoyo,
+			SortOrder:   rd.SortOrder,
+		})
+	}
+	resolved := entryoverlay.Resolve(
+		entryoverlay.CanonicalEntry{Kind: entryoverlay.EntryKindKanji, Readings: canonicalReadings},
+		deckOverlay,
+		nil,
+		entryoverlay.DefaultLearnerOverlayPolicy(),
+		false,
+	)
+	activeReadings := resolved.Readings
+	if activeReadings == nil {
+		activeReadings = make([]entryoverlay.EffectiveReading, 0)
+	}
+	activeReadingCount := len(activeReadings)
+	totalReadingCount := activeReadingCount + countNonNanoriHiddenReadings(resolved.HiddenCanonicalReadings)
+	return activeReadings, activeReadingCount, totalReadingCount
+}
+
+func countNonNanoriHiddenReadings(hidden []entryoverlay.CanonicalReading) int {
+	count := 0
+	for _, r := range hidden {
+		if r.ReadingType != entryoverlay.ReadingTypeNanori {
+			count++
+		}
+	}
+	return count
 }
 
 func loadDeckContentOverlay(

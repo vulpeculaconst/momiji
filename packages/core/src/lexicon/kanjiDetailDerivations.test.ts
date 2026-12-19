@@ -219,14 +219,26 @@ describe("deriveHiddenReadings", () => {
     ]);
   });
 
-  it("computes hidden readings for all_except_hidden and selected_only modes", () => {
+  it("computes hidden readings for all_except_hidden and selected_only modes with nanori opt-in", () => {
     const rule = { readingType: "on" as const, reading: "キョウ", okurigana: "" };
+    const nanoriRule = { readingType: "nanori" as const, reading: "おと", okurigana: "" };
+    expect(
+      deriveHiddenReadings(SAMPLE_KANJI, undefined, true, undefined).map((r) => r.reading),
+    ).toEqual(["おと"]);
+
     expect(
       deriveHiddenReadings(SAMPLE_KANJI, undefined, true, {
         readingSelectionMode: "all_except_hidden",
         readingRules: [rule],
       }).map((r) => r.reading),
-    ).toEqual(["キョウ"]);
+    ).toEqual(["キョウ", "おと"]);
+
+    expect(
+      deriveHiddenReadings(SAMPLE_KANJI, undefined, true, {
+        readingSelectionMode: "all_except_hidden",
+        readingRules: [nanoriRule],
+      }).map((r) => r.reading),
+    ).toEqual([]);
 
     expect(
       deriveHiddenReadings(SAMPLE_KANJI, undefined, true, {

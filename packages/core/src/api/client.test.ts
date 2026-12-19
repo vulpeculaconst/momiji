@@ -650,6 +650,7 @@ describe("createApiClient", () => {
         hasOverlay: false,
         activeReadingCount: 0,
         totalReadingCount: 0,
+        activeReadings: [],
         customReadings: [],
         hasMnemonic: false,
         hasNote: false,

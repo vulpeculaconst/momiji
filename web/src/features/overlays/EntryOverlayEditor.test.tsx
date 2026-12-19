@@ -64,9 +64,24 @@ describe("EntryOverlayEditor", () => {
     // Only ONE .btn-primary in the editor footer.
     expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
 
-    // Quick "Primary only" switches readingSelectionMode to selected_only with primary readings.
+    // Without nanori readings, only the single "All" preset button is rendered.
     const readingsRegion = screen.getByRole("region", { name: "Readings" });
-    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Primary only" }));
+    expect(within(readingsRegion).queryByRole("button", { name: "Primary only" })).toBeNull();
+    expect(within(readingsRegion).queryByRole("button", { name: "On & Kun" })).toBeNull();
+    expect(within(readingsRegion).getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "ジキ" }));
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "く.う" }));
+    expect(within(readingsRegion).getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Switching to "Selected only" and back to "All except hidden" preserves the effective hidden set (ジキ, く.う).
+    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "Selected only" }));
     expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -75,8 +90,6 @@ describe("EntryOverlayEditor", () => {
       "aria-pressed",
       "false",
     );
-
-    // Switching back to "All except hidden" preserves the effective hidden set (ジキ, く.う).
     fireEvent.click(within(readingsRegion).getByRole("radio", { name: "All except hidden" }));
     expect(within(readingsRegion).getByRole("button", { name: "ショク" })).toHaveAttribute(
       "aria-pressed",
@@ -397,6 +410,153 @@ describe("EntryOverlayEditor", () => {
       editorRef.current?.submit();
     });
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ note: "" }));
+  });
+
+  it("discloses nanori readings progressively, supports Select all / Clear, auto-opens when selected, and passes axe", async () => {
+    const readingsWithNanori: readonly KanjiReading[] = [
+      ...SAMPLE_READINGS,
+      {
+        type: "nanori",
+        reading: "さき",
+        okurigana: "",
+        isPrimary: false,
+        isJoyo: false,
+        sortOrder: 0,
+      },
+      {
+        type: "nanori",
+        reading: "たべ",
+        okurigana: "",
+        isPrimary: false,
+        isJoyo: false,
+        sortOrder: 1,
+      },
+    ];
+
+    const { container, i18n, onSave, rerender } = await renderEditor({
+      canonicalReadings: readingsWithNanori,
+      resetKey: "nanori-empty",
+    });
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+    const details = readingsRegion.querySelector(
+      "details.overlay-nanori-details",
+    ) as HTMLDetailsElement | null;
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
+    expect(within(readingsRegion).getByText("0/2")).toBeInTheDocument();
+    expect(within(readingsRegion).getByRole("button", { name: "On & Kun" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      within(readingsRegion).getByRole("button", { name: "All (incl. nanori)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Expand nanori, use Select all / Clear, and confirm presets update.
+    fireEvent.click(within(readingsRegion).getByText("Nanori (names)"));
+    expect(details?.open).toBe(true);
+    expect(
+      within(readingsRegion).getByText("Name readings are excluded by default."),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Select all" }));
+    expect(within(readingsRegion).getByText("2/2")).toHaveAttribute("data-active", "true");
+    expect(
+      within(readingsRegion).getByRole("button", { name: "All (incl. nanori)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Clear" }));
+    expect(within(readingsRegion).getByText("0/2")).not.toHaveAttribute("data-active");
+    expect(within(readingsRegion).getByRole("button", { name: "On & Kun" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Passive value identity change (e.g. background refetch) with same resetKey keeps disclosure open.
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EntryOverlayEditor
+          mode="collection"
+          entryKind="kanji"
+          canonicalReadings={readingsWithNanori}
+          canonicalMeanings={SAMPLE_MEANINGS}
+          resetKey="nanori-empty"
+          value={createEmptyOverlayValue()}
+          onSave={onSave}
+        />
+      </I18nextProvider>,
+    );
+    expect(
+      (container.querySelector("details.overlay-nanori-details") as HTMLDetailsElement).open,
+    ).toBe(true);
+
+    // In selected_only mode, Select all / Clear inside Nanori updates pill aria-pressed states and save payload.
+    fireEvent.click(within(readingsRegion).getByRole("radio", { name: "Selected only" }));
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Select all" }));
+    expect(within(readingsRegion).getByRole("button", { name: "さき" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(readingsRegion).getByRole("button", { name: "たべ" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        readingSelectionMode: "selected_only",
+        readingRules: expect.arrayContaining([
+          { type: "nanori", reading: "さき", okurigana: "" },
+          { type: "nanori", reading: "たべ", okurigana: "" },
+        ]),
+      }),
+    );
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Clear" }));
+    expect(within(readingsRegion).getByRole("button", { name: "さき" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(within(readingsRegion).getByRole("button", { name: "たべ" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        readingSelectionMode: "selected_only",
+        readingRules: SAMPLE_READINGS.map(({ type, reading, okurigana }) => ({
+          type,
+          reading,
+          okurigana,
+        })),
+      }),
+    );
+
+    // Changing resetKey to a value with an opted-in nanori auto-opens the disclosure.
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EntryOverlayEditor
+          mode="collection"
+          entryKind="kanji"
+          canonicalReadings={readingsWithNanori}
+          canonicalMeanings={SAMPLE_MEANINGS}
+          resetKey="nanori-selected"
+          value={{
+            ...EMPTY_VALUE,
+            readingRules: [{ type: "nanori", reading: "さき", okurigana: "" }],
+          }}
+          onSave={onSave}
+        />
+      </I18nextProvider>,
+    );
+    const updatedDetails = container.querySelector(
+      "details.overlay-nanori-details",
+    ) as HTMLDetailsElement;
+    expect(updatedDetails.open).toBe(true);
+    expect(screen.getByText("1/2")).toHaveAttribute("data-active", "true");
   });
 
   it("omits readings and reading mnemonic for radical entries and displays string errors", async () => {

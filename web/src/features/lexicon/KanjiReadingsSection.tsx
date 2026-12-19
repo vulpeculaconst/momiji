@@ -55,6 +55,10 @@ export function KanjiReadingsSection({
     () => new Set(hiddenReadings.map((reading) => readingNaturalKey(reading))),
     [hiddenReadings],
   );
+  const hiddenNonNanoriReadings = useMemo(
+    () => hiddenReadings.filter((reading) => reading.type !== "nanori"),
+    [hiddenReadings],
+  );
 
   const hasAnyReadings =
     groupedReadings.on.length > 0 ||
@@ -69,8 +73,9 @@ export function KanjiReadingsSection({
     if (readings.length === 0) {
       return null;
     }
+    const isNanori = groupKey === "nanori";
     const displayReadings =
-      !isAuthenticated || effectiveManaging || showHiddenReadings
+      !isAuthenticated || effectiveManaging || showHiddenReadings || isNanori
         ? readings
         : readings.filter((r) => !hiddenKeysSet.has(readingNaturalKey(r)));
 
@@ -93,11 +98,15 @@ export function KanjiReadingsSection({
                 const display = formatReadingDisplay(reading);
                 const naturalKey = readingNaturalKey(reading);
                 const isHidden = isAuthenticated && hiddenKeysSet.has(naturalKey);
-                const showPrimaryDot = reading.isPrimary && displayReadings.length > 1;
+                const isNanoriExcluded = isNanori && isHidden && !effectiveManaging;
+                const isNanoriActive =
+                  isNanori && isAuthenticated && !isHidden && !effectiveManaging;
                 const itemClassName = [
                   "kanji-reading-pill",
                   effectiveManaging ? "kanji-reading-pill-managing" : "",
-                  isHidden ? "kanji-reading-pill-hidden" : "",
+                  isHidden && !isNanoriExcluded ? "kanji-reading-pill-hidden" : "",
+                  isNanoriExcluded ? "kanji-reading-pill-nanori-muted" : "",
+                  isNanoriActive ? "kanji-reading-pill-nanori-active" : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -106,6 +115,9 @@ export function KanjiReadingsSection({
                   <li
                     key={`${groupKey}:${reading.reading}:${reading.okurigana}:${reading.sortOrder}`}
                     className={itemClassName}
+                    title={
+                      isNanoriExcluded ? t("overlays:readings.excluded_by_default") : undefined
+                    }
                   >
                     <span
                       className="kanji-reading-kana"
@@ -114,15 +126,14 @@ export function KanjiReadingsSection({
                     >
                       {display}
                     </span>
-                    {showPrimaryDot && (
-                      <span
-                        className="reading-primary-dot"
-                        aria-hidden="true"
-                        title={t("kanji_detail.reading_primary")}
-                      />
-                    )}
                     {reading.isPrimary && (
                       <span className="visually-hidden">{t("overlays:readings.primary_sr")}</span>
+                    )}
+                    {isNanoriExcluded && (
+                      <span className="visually-hidden">
+                        {" "}
+                        ({t("overlays:readings.excluded_by_default")})
+                      </span>
                     )}
                     {showJoyoBadge && !reading.isJoyo && (
                       <span className="reading-non-joyo-tag">
@@ -209,7 +220,7 @@ export function KanjiReadingsSection({
             {renderReadingGroup("kun", groupedReadings.kun, true)}
             {renderReadingGroup("nanori", groupedReadings.nanori, false)}
           </dl>
-          {isAuthenticated && hiddenReadings.length > 0 && !effectiveManaging && (
+          {isAuthenticated && hiddenNonNanoriReadings.length > 0 && !effectiveManaging && (
             <div className="hidden-readings-bar">
               <Button
                 variant="ghost"
@@ -219,7 +230,7 @@ export function KanjiReadingsSection({
               >
                 {showHiddenReadings
                   ? t("overlays:readings.hide_hidden")
-                  : t("overlays:readings.show_hidden", { count: hiddenReadings.length })}
+                  : t("overlays:readings.show_hidden", { count: hiddenNonNanoriReadings.length })}
               </Button>
             </div>
           )}

@@ -404,7 +404,8 @@ type CollectionContentOverlayDTO struct {
 type CollectionItemOverlaySummaryDTO struct {
 	HasOverlay         bool                         `json:"hasOverlay" doc:"Whether the item carries any non-default deck overlay customizations"`
 	ActiveReadingCount int                          `json:"activeReadingCount" doc:"Number of active readings after applying the deck overlay"`
-	TotalReadingCount  int                          `json:"totalReadingCount" doc:"Total canonical plus custom readings"`
+	TotalReadingCount  int                          `json:"totalReadingCount" doc:"Total non-nanori canonical readings plus active nanori and custom readings"`
+	ActiveReadings     []EffectiveReadingDTO        `json:"activeReadings" nullable:"false" doc:"Active readings after applying the deck overlay"`
 	CustomReadings     []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings"`
 	HasNote            bool                         `json:"hasNote" doc:"Whether the item has a deck note"`
 	HasMnemonic        bool                         `json:"hasMnemonic" doc:"Whether the item has a deck meaning or reading mnemonic"`
@@ -1063,6 +1064,22 @@ func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.Content
 	}
 }
 
+func toEffectiveReadingDTOs(in []entryoverlay.EffectiveReading) []EffectiveReadingDTO {
+	out := make([]EffectiveReadingDTO, 0, len(in))
+	for _, r := range in {
+		out = append(out, EffectiveReadingDTO{
+			ReadingType: string(r.ReadingType),
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+			IsPrimary:   r.IsPrimary,
+			IsJoyo:      r.IsJoyo,
+			SortOrder:   r.SortOrder,
+			Source:      string(r.Source),
+		})
+	}
+	return out
+}
+
 func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	return CollectionItemDTO{
 		Entry:    toCollectionEntrySummaryDTO(it.Entry),
@@ -1072,6 +1089,7 @@ func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 			HasOverlay:         it.OverlaySummary.HasOverlay,
 			ActiveReadingCount: it.OverlaySummary.ActiveReadingCount,
 			TotalReadingCount:  it.OverlaySummary.TotalReadingCount,
+			ActiveReadings:     toEffectiveReadingDTOs(it.OverlaySummary.ActiveReadings),
 			CustomReadings:     toCustomReadingDTOs(it.OverlaySummary.CustomReadings),
 			HasNote:            it.OverlaySummary.HasNote,
 			HasMnemonic:        it.OverlaySummary.HasMnemonic,
@@ -1124,18 +1142,7 @@ func toAddCollectionItemsResultDTO(r AddItemsResult) AddCollectionItemsResultDTO
 }
 
 func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollectionItemDTO {
-	readings := make([]EffectiveReadingDTO, 0, len(e.Resolved.Readings))
-	for _, r := range e.Resolved.Readings {
-		readings = append(readings, EffectiveReadingDTO{
-			ReadingType: string(r.ReadingType),
-			Reading:     r.Reading,
-			Okurigana:   r.Okurigana,
-			IsPrimary:   r.IsPrimary,
-			IsJoyo:      r.IsJoyo,
-			SortOrder:   r.SortOrder,
-			Source:      string(r.Source),
-		})
-	}
+	readings := toEffectiveReadingDTOs(e.Resolved.Readings)
 	hiddenReadings := make([]CanonicalReadingDTO, 0, len(e.Resolved.HiddenCanonicalReadings))
 	for _, r := range e.Resolved.HiddenCanonicalReadings {
 		hiddenReadings = append(hiddenReadings, CanonicalReadingDTO{
