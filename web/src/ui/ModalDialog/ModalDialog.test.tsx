@@ -655,6 +655,40 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(css).toContain("inset-block-start: var(--modal-safe-block-start)");
     expect(css).toContain("inset-block-end: var(--modal-safe-block-end)");
     expect(css).toContain("max-inline-size: var(--modal-available-inline-size)");
+    expect(css).toContain("overscroll-behavior: contain");
+    expect(css).toContain("scroll-padding-block: var(--space-4)");
+    expect(css).toContain("--radius-sheet");
+    expect(css).toContain("--modal-sheet-footer-safe-end");
+  });
+
+  it("defaults to dialog mobile presentation and supports opt-in sheet presentation with zero axe violations", async () => {
+    const { container, i18n, rerender } = await renderWithI18n(
+      <ModalDialog open title="Default presentation" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalDialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Default presentation" });
+    expect(dialog).toHaveAttribute("data-mobile-presentation", "dialog");
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ModalDialog
+          open
+          title="Sheet presentation"
+          description="Mobile bottom sheet."
+          mobilePresentation="sheet"
+          onClose={vi.fn()}
+          footer={<button type="button">Done</button>}
+        >
+          <p>Sheet body content.</p>
+        </ModalDialog>
+      </I18nextProvider>,
+    );
+
+    const sheetDialog = screen.getByRole("dialog", { name: "Sheet presentation" });
+    expect(sheetDialog).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("passes vitest-axe for open ModalDialog and ConfirmDialog (default and danger)", async () => {

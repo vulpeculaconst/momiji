@@ -19,7 +19,8 @@
     margin: 0;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
     inline-size: min(
       22rem,
       calc(
@@ -121,10 +122,55 @@
   }
 
   .toast-message {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
     font-size: var(--text-sm);
     line-height: 1.45;
     padding-block: 0.25rem;
     overflow-wrap: anywhere;
+  }
+
+  .toast-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-inline-start: auto;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-3);
+    border: var(--border-hairline) solid var(--color-border-strong);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-surface-hover);
+      border-color: var(--color-text);
+      color: var(--color-text);
+    }
+
+    &:focus-visible {
+      outline: 2.5px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .toast-message + .toast-close {
+    margin-inline-start: auto;
   }
 
   .toast-close {
@@ -153,6 +199,16 @@
   @media (forced-colors: active) {
     .toast[popover] {
       border: 2px solid CanvasText;
+    }
+
+    .toast-action {
+      border: 1px solid ButtonBorder;
+      background-color: ButtonFace;
+      color: ButtonText;
+    }
+
+    .toast-action:hover:not(:disabled) {
+      border-color: Highlight;
     }
 
     .toast-close:hover:not(:disabled) {

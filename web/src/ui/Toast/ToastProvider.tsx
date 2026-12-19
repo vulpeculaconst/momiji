@@ -25,8 +25,18 @@ import { Icon } from "../Icon/Icon";
 
 export type { ToastLevel };
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastShowOptions {
+  action?: ToastAction;
+}
+
 interface ToastItem extends ToastRecord {
   priorFocus: HTMLElement | null;
+  action?: ToastAction;
 }
 
 interface ToastTimerState {
@@ -38,7 +48,7 @@ interface ToastTimerState {
 }
 
 interface ToastContextValue {
-  show: (message: string, level?: ToastLevel) => void;
+  show: (message: string, level?: ToastLevel, options?: ToastShowOptions) => void;
 }
 
 const STACK_GAP_PX = 10;
@@ -109,6 +119,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const finalizeClose = useCallback(
     (id: string, restoreFocusTarget: HTMLElement | null) => {
+      const closingEl = elementsRef.current.get(id);
       clearTimer(id);
       timersRef.current.delete(id);
       elementsRef.current.delete(id);
@@ -120,6 +131,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       if (restoreFocusTarget?.isConnected) {
         queueMicrotask(() => {
+          const active = document.activeElement;
+          const movedOutsideClosingToast =
+            active instanceof HTMLElement &&
+            active !== document.body &&
+            active !== document.documentElement &&
+            !closingEl?.contains(active);
+          if (document.querySelector("dialog[open]") || movedOutsideClosingToast) {
+            return;
+          }
           const nextToast = remaining[0];
           if (nextToast) {
             const nextEl = elementsRef.current.get(nextToast.id);
@@ -137,7 +157,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const dismiss = useCallback(
-    (id: string, options: { allowFocusPause?: boolean } = {}) => {
+    (id: string, options: { allowFocusPause?: boolean; skipFocusRestore?: boolean } = {}) => {
       if (closingIdsRef.current.has(id)) {
         return;
       }
@@ -162,7 +182,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       clearTimer(id);
 
       const wasFocusedOnClose = Boolean(el?.contains(document.activeElement));
-      const priorFocusToRestore = wasFocusedOnClose ? target.priorFocus : null;
+      const priorFocusToRestore =
+        wasFocusedOnClose && !options.skipFocusRestore ? target.priorFocus : null;
 
       setToasts((prev) => markToastClosing(prev, id));
 
@@ -228,7 +249,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const show = useCallback(
-    (message: string, level: ToastLevel = "info") => {
+    (message: string, level: ToastLevel = "info", options?: ToastShowOptions) => {
       const normalized = normalizeToastMessage(message);
       if (!normalized) {
         return;
@@ -244,6 +265,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         level,
         closing: false,
         priorFocus,
+        action: options?.action,
       };
 
       const { next, evicted } = enqueueToast(toastsRef.current, newToast, MAX_ACTIVE_TOASTS);
@@ -407,6 +429,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               }}
             >
               <span className="toast-message">{toast.message}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    if (closingIdsRef.current.has(toast.id)) {
+                      return;
+                    }
+                    toast.action?.onClick();
+                    dismiss(toast.id, { skipFocusRestore: true });
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 className="toast-close"

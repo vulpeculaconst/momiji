@@ -105,6 +105,7 @@
     --radius-full: 9999px;
     --radius-squircle: 18px 14px 20px 15px / 14px 18px 15px 19px;
     --radius-squircle-sm: 12px 9px 14px 10px / 10px 12px 9px 13px;
+    --radius-sheet: 18px 14px 0 0 / 14px 18px 0 0;
     --radius-code: 7px 6px 8px 6px;
     --radius-strip-outer: 18px;
     --radius-strip-inner: 7px;

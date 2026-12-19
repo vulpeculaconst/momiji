@@ -92,6 +92,7 @@ export {
   ModalDialog,
   type ModalDialogBodyProps,
   type ModalDialogFooterProps,
+  type ModalDialogMobilePresentation,
   type ModalDialogProps,
   type ModalDialogSize,
 } from "./ModalDialog/ModalDialog";
@@ -161,7 +162,13 @@ export {
   type ThemedSelectProps,
 } from "./ThemedSelect/ThemedSelect";
 export { ThemeToggle } from "./ThemeToggle/ThemeToggle";
-export { type ToastLevel, ToastProvider, useToast } from "./Toast/ToastProvider";
+export {
+  type ToastAction,
+  type ToastLevel,
+  ToastProvider,
+  type ToastShowOptions,
+  useToast,
+} from "./Toast/ToastProvider";
 export {
   TokenChipInput,
   type TokenChipInputMessages,

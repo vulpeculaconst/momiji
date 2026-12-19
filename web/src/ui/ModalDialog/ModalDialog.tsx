@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../Icon/Icon";
 
 export type ModalDialogSize = "sm" | "md" | "lg";
+export type ModalDialogMobilePresentation = "dialog" | "sheet";
 
 export interface ModalDialogProps {
   open: boolean;
@@ -24,6 +25,7 @@ export interface ModalDialogProps {
   onClose: () => void;
   busy?: boolean;
   size?: ModalDialogSize;
+  mobilePresentation?: ModalDialogMobilePresentation;
   closeLabel?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   footer?: ReactNode;
@@ -139,6 +141,7 @@ function ModalDialogRoot({
   onClose,
   busy = false,
   size = "md",
+  mobilePresentation = "dialog",
   closeLabel,
   initialFocusRef,
   footer,
@@ -258,6 +261,7 @@ function ModalDialogRoot({
         ref={dialogRef}
         className={className ? `modal-dialog ${className}` : "modal-dialog"}
         data-size={size}
+        data-mobile-presentation={mobilePresentation}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
