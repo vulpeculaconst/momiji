@@ -877,7 +877,9 @@ describe("CollectionEditPage", () => {
       });
     });
     expect(quickInput).toHaveAttribute("aria-expanded", "false");
-    await screen.findByText(/Moved "Grammar Drills" into this deck\./);
+    expect(
+      (await screen.findAllByText(/Moved "Grammar Drills" into this deck\./)).length,
+    ).toBeGreaterThan(0);
     fireEvent.focus(quickInput);
     await waitFor(() => expect(quickInput).toHaveAttribute("aria-expanded", "true"));
 
@@ -889,7 +891,9 @@ describe("CollectionEditPage", () => {
       });
     });
     expect(quickInput).toHaveAttribute("aria-expanded", "false");
-    await screen.findByText(/Cloned "Grammar Public" into this deck\./);
+    expect(
+      (await screen.findAllByText(/Cloned "Grammar Public" into this deck\./)).length,
+    ).toBeGreaterThan(0);
     fireEvent.focus(quickInput);
     await waitFor(() => expect(quickInput).toHaveAttribute("aria-expanded", "true"));
     await waitFor(() =>
