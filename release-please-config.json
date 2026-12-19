@@ -5,6 +5,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "draft": true,
       "version-file": "VERSION",
       "changelog-path": "CHANGELOG.md",
       "versioning": "prerelease",

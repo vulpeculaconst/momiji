@@ -17,9 +17,106 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  lint-go:
-    name: Go Lint & Format
+  changes:
+    name: Detect Changes
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      web: ${{ steps.filter.outputs.web }}
+      codegen: ${{ steps.filter.outputs.codegen }}
+      container: ${{ steps.filter.outputs.container }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          go_changed="false"
+          web_changed="false"
+          codegen_changed="false"
+          container_changed="false"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            go_changed="true"
+            web_changed="true"
+            codegen_changed="true"
+            container_changed="true"
+          else
+            base=""
+            range=""
+            if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+              base="$PR_BASE_SHA"
+              range="${base}...HEAD"
+            elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+              base="$PUSH_BEFORE_SHA"
+              range="${base}..${HEAD_SHA}"
+            fi
+
+            if [ -z "$base" ] || ! git rev-parse --verify "${base}^{commit}" >/dev/null 2>&1; then
+              echo "Base commit unavailable; enabling all CI jobs."
+              go_changed="true"
+              web_changed="true"
+              codegen_changed="true"
+              container_changed="true"
+            else
+              mapfile -t files < <(git diff --name-only "$range")
+              echo "Changed files (${#files[@]}):"
+              for f in "${files[@]}"; do
+                echo "  - $f"
+                case "$f" in
+                  cmd/*|internal/*|pkg/*|go.mod|go.sum|tools.mod|tools.sum|golangci-lint.mod|golangci-lint.sum|.golangci.yml|Makefile|web/embed.go|VERSION|.github/workflows/ci.yml)
+                    go_changed="true"
+                    ;;
+                esac
+                case "$f" in
+                  web/*|packages/*|package.json|package-lock.json|tsconfig.json|biome.json|VERSION|.github/workflows/ci.yml)
+                    web_changed="true"
+                    ;;
+                esac
+                case "$f" in
+                  internal/db/migrations/*|internal/db/queries/*|internal/db/sqlcgen/*|sqlc.yaml|cmd/openapi/*|internal/*|pkg/apierr/*|api/openapi.yaml|packages/core/src/api/*|tools.mod|tools.sum|Makefile|.github/workflows/ci.yml)
+                    codegen_changed="true"
+                    ;;
+                esac
+                case "$f" in
+                  Containerfile|.dockerignore|VERSION)
+                    container_changed="true"
+                    ;;
+                esac
+              done
+
+              if [ "$go_changed" = "true" ] || [ "$web_changed" = "true" ]; then
+                container_changed="true"
+              fi
+            fi
+          fi
+
+          {
+            echo "go=${go_changed}"
+            echo "web=${web_changed}"
+            echo "codegen=${codegen_changed}"
+            echo "container=${container_changed}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Outputs: go=${go_changed} web=${web_changed} codegen=${codegen_changed} container=${container_changed}"
+
+  go:
+    name: Go Lint & Tests
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -28,7 +125,6 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          check-latest: true
           cache: true
           cache-dependency-path: |
             go.sum
@@ -38,32 +134,21 @@ jobs:
       - name: Run Go lint and format checks
         run: make lint-go
 
-  test-go:
-    name: Go Tests
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            tools.sum
-            golangci-lint.sum
-
       - name: Run Go race tests with coverage
         run: |
           go test -race -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out | tail -n 1
 
-  lint-web:
-    name: Web Lint & Typecheck
+      - name: Verify linux/arm64 static cross-compile
+        if: github.event_name == 'pull_request'
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/momiji
+
+  web:
+    name: Web Lint, Tests & Build
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -82,12 +167,29 @@ jobs:
           npm run lint
           npm run typecheck
 
-  test-web:
-    name: Web Tests & Build
+      - name: Run Vitest suites and Vite production build
+        run: |
+          npm run test
+          npm --workspace @momiji/web run build
+
+  codegen-check:
+    name: Codegen Sync Check
+    needs: [changes]
+    if: needs.changes.outputs.codegen == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            tools.sum
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -98,25 +200,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run Vitest suites and production bundle build
+      - name: Verify generated files are up to date
         run: |
-          npm run test
-          npm run build
+          make generate
+          git diff --exit-code -- api/openapi.yaml internal/db/sqlcgen packages/core/src/api/schema.d.ts
 
-  container-verify:
-    name: Container Verify (${{ matrix.platform }})
-    needs: [lint-go, test-go, lint-web, test-web]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            arch: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            arch: arm64
-    runs-on: ${{ matrix.runner }}
+  container-verify-pr:
+    name: Container Verify (PR amd64)
+    needs: [changes, go, web, codegen-check]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      needs.changes.outputs.container == 'true' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
@@ -124,24 +223,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Resolve build metadata
+      - name: Resolve deterministic build metadata
         id: vars
         run: |
           {
             echo "version=$(tr -d '[:space:]' < VERSION)"
             echo "commit=$(git rev-parse --short=12 HEAD)"
-            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "build_date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build container image for native smoke test
+      - name: Build linux/amd64 container image for smoke test
         uses: docker/build-push-action@v7
         with:
           context: .
           file: Containerfile
-          platforms: ${{ matrix.platform }}
+          platforms: linux/amd64
           load: true
           tags: momiji:ci-smoke
           build-args: |
@@ -149,8 +248,7 @@ jobs:
             MOMIJI_COMMIT=${{ steps.vars.outputs.commit }}
             MOMIJI_BUILD_DATE=${{ steps.vars.outputs.build_date }}
             MOMIJI_DIRTY=false
-          cache-from: type=gha,scope=momiji-${{ matrix.arch }}
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=momiji-{0}', matrix.arch) || '' }}
+          cache-from: type=gha,scope=momiji-buildx
 
       - name: Inspect image metadata and run hardened smoke test
         env:
@@ -166,6 +264,9 @@ jobs:
 
           img_source="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' momiji:ci-smoke)"
           test -n "$img_source"
+
+          img_version="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' momiji:ci-smoke)"
+          test "$img_version" = "$EXPECTED_VERSION"
 
           ver_out="$(docker run --rm momiji:ci-smoke --version)"
           echo "$ver_out"
@@ -212,65 +313,62 @@ jobs:
           echo ""
           curl -fsS http://127.0.0.1:18080/ | grep -qi '<!doctype html>'
 
-      - name: Scan image vulnerabilities (summary)
-        if: matrix.arch == 'amd64'
+      - name: Scan image vulnerabilities (single-pass JSON)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: momiji:ci-smoke
-          format: table
+          format: json
+          output: trivy-results.json
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "0"
 
-      - name: Generate Trivy SARIF report
-        if: matrix.arch == 'amd64'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: momiji:ci-smoke
-          format: sarif
-          output: trivy-results.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "0"
+      - name: Render Trivy summary table and SARIF report
+        run: |
+          set -euo pipefail
+          trivy convert --format table trivy-results.json
+          trivy convert --format sarif --output trivy-results.sarif trivy-results.json
 
       - name: Upload Trivy SARIF report
-        if: matrix.arch == 'amd64'
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-results.sarif
 
       - name: Enforce zero fixable CRITICAL vulnerabilities
-        if: matrix.arch == 'amd64'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: momiji:ci-smoke
-          format: table
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+        run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-results.json
 
-  container-publish:
-    name: Publish Multi-Arch Image to GHCR
-    needs: [container-verify]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  container-build:
+    name: Build Multi-Arch Container
+    needs: [changes, go, web, codegen-check]
+    if: >-
+      always() &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') &&
+      needs.changes.outputs.container == 'true' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
+    outputs:
+      image_digest: ${{ steps.build.outputs.digest }}
+      version: ${{ steps.vars.outputs.version }}
+      commit: ${{ steps.vars.outputs.commit }}
+      build_date: ${{ steps.vars.outputs.build_date }}
+      repo_lower: ${{ steps.vars.outputs.repo_lower }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Resolve build metadata
+      - name: Resolve deterministic build metadata
         id: vars
         run: |
           {
             echo "version=$(tr -d '[:space:]' < VERSION)"
             echo "commit=$(git rev-parse --short=12 HEAD)"
-            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "build_date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
             echo "repo_lower=${GITHUB_REPOSITORY,,}"
           } >> "$GITHUB_OUTPUT"
 
@@ -291,19 +389,23 @@ jobs:
           images: ghcr.io/${{ steps.vars.outputs.repo_lower }}
           flavor: |
             latest=false
-          tags: |
-            type=raw,value=main
-            type=sha,prefix=sha-,format=short
+          labels: |
+            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
+            org.opencontainers.image.created=${{ steps.vars.outputs.build_date }}
+            org.opencontainers.image.licenses=MIT
+          annotations: |
+            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
+            org.opencontainers.image.created=${{ steps.vars.outputs.build_date }}
+            org.opencontainers.image.licenses=MIT
 
-      - name: Build and push multi-arch GHCR image
+      - name: Build and push multi-arch image by digest
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: Containerfile
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=ghcr.io/${{ steps.vars.outputs.repo_lower }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           provenance: mode=max
@@ -313,16 +415,207 @@ jobs:
             MOMIJI_COMMIT=${{ steps.vars.outputs.commit }}
             MOMIJI_BUILD_DATE=${{ steps.vars.outputs.build_date }}
             MOMIJI_DIRTY=false
-          cache-from: |
-            type=gha,scope=momiji-amd64
-            type=gha,scope=momiji-arm64
-            type=gha,scope=momiji-multiarch
-          cache-to: type=gha,mode=max,scope=momiji-multiarch
+          cache-from: type=gha,scope=momiji-buildx
+          cache-to: type=gha,mode=max,scope=momiji-buildx
+
+  container-verify:
+    name: Container Verify (${{ matrix.platform }})
+    needs: [container-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull image by digest and run hardened smoke test
+        env:
+          IMAGE_REF: ghcr.io/${{ needs.container-build.outputs.repo_lower }}@${{ needs.container-build.outputs.image_digest }}
+          EXPECTED_VERSION: ${{ needs.container-build.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          docker pull "$IMAGE_REF"
+
+          img_user="$(docker image inspect -f '{{.Config.User}}' "$IMAGE_REF")"
+          test "$img_user" = "65532:65532"
+
+          img_license="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$IMAGE_REF")"
+          test "$img_license" = "MIT"
+
+          img_source="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE_REF")"
+          test -n "$img_source"
+
+          img_version="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE_REF")"
+          test "$img_version" = "$EXPECTED_VERSION"
+
+          ver_out="$(docker run --rm "$IMAGE_REF" --version)"
+          echo "$ver_out"
+          case "$ver_out" in
+            "momiji ${EXPECTED_VERSION} "*) ;;
+            *)
+              echo "Unexpected --version output: $ver_out" >&2
+              exit 1
+              ;;
+          esac
+
+          cleanup() {
+            docker rm -f momiji-smoke >/dev/null 2>&1 || true
+            docker volume rm momiji-smoke-data >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d \
+            --name momiji-smoke \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v momiji-smoke-data:/data \
+            -p 127.0.0.1:18080:8080 \
+            "$IMAGE_REF"
+
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz >/tmp/healthz.json 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$ready" != "true" ]; then
+            echo "Container failed /healthz check; logs:" >&2
+            docker logs momiji-smoke >&2 || true
+            exit 1
+          fi
+
+          cat /tmp/healthz.json
+          echo ""
+          curl -fsS http://127.0.0.1:18080/ | grep -qi '<!doctype html>'
+
+      - name: Scan image vulnerabilities (single-pass JSON)
+        if: matrix.arch == 'amd64'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ needs.container-build.outputs.repo_lower }}@${{ needs.container-build.outputs.image_digest }}
+          format: json
+          output: trivy-results.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Render Trivy summary table and SARIF report
+        if: matrix.arch == 'amd64'
+        run: |
+          set -euo pipefail
+          trivy convert --format table trivy-results.json
+          trivy convert --format sarif --output trivy-results.sarif trivy-results.json
+
+      - name: Upload Trivy SARIF report
+        if: matrix.arch == 'amd64'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Enforce zero fixable CRITICAL vulnerabilities
+        if: matrix.arch == 'amd64'
+        run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-results.json
+
+  container-publish:
+    name: Publish Multi-Arch Image to GHCR
+    needs: [container-build, container-verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote verified multi-arch image tags
+        env:
+          REPO_LOWER: ${{ needs.container-build.outputs.repo_lower }}
+          IMAGE_DIGEST: ${{ needs.container-build.outputs.image_digest }}
+          COMMIT: ${{ needs.container-build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            -t "ghcr.io/${REPO_LOWER}:main" \
+            -t "ghcr.io/${REPO_LOWER}:sha-${COMMIT}" \
+            "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
 
       - name: Attest container build provenance
         if: github.event.repository.private == false
         uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ghcr.io/${{ steps.vars.outputs.repo_lower }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-name: ghcr.io/${{ needs.container-build.outputs.repo_lower }}
+          subject-digest: ${{ needs.container-build.outputs.image_digest }}
           push-to-registry: true
+
+  ci-gate:
+    name: CI Gate
+    needs:
+      [
+        changes,
+        go,
+        web,
+        codegen-check,
+        container-verify-pr,
+        container-build,
+        container-verify,
+        container-publish,
+      ]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify all CI jobs succeeded or were skipped
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          failed = []
+          for name, info in needs.items():
+              result = info.get("result")
+              print(f"{name}: {result}")
+              if result in ("failure", "cancelled"):
+                  failed.append(f"{name}={result}")
+
+          if failed:
+              print("CI Gate failed: " + ", ".join(failed), file=sys.stderr)
+              sys.exit(1)
+          print("CI Gate passed.")
+          PY

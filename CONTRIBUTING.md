@@ -39,11 +39,15 @@ Run `make help` for all targets (including `fmt`, `image`, `image-multiarch`, an
 
 ## Versioning, CI/CD & Releases
 
-- **Continuous Integration**: Every pull request and push to `main` runs Go lint/tests, Biome/TypeScript/Vitest checks, native `linux/amd64` and `linux/arm64` hardened container smoke tests, and Trivy vulnerability scans. Pushes to `main` publish multi-arch images to `ghcr.io/vulpeculaconst/momiji:main` and `:sha-<short>` with Buildx SBOM & provenance attestations.
+- **Continuous Integration (`CI`)**:
+  - Path-filtered `changes` gating skips irrelevant jobs (for example, docs-only PRs skip Go, Web, codegen, and container builds) while reporting a single stable **`CI Gate`** required status check.
+  - Code PRs run consolidated Go (`lint-go`, race tests, and `linux/arm64` cross-compile check), Web (Biome, `tsc`, Vitest, and Vite build), codegen sync verification, a native `linux/amd64` hardened container smoke test, and single-pass Trivy scanning (JSON converted to table, SARIF, and CRITICAL gate).
+  - Pushes to `main` build the multi-arch image (`linux/amd64` and `linux/arm64`) **once** by digest with SBOM and BuildKit provenance (`push-by-digest=true`, deterministic commit timestamp), verify that exact digest natively on `ubuntu-24.04` and `ubuntu-24.04-arm` plus single-pass Trivy, then promote it via `docker buildx imagetools create` to `ghcr.io/vulpeculaconst/momiji:main` and `:sha-<short>` with GitHub build provenance attestation.
 - **Automated Releases (`release-please`)**:
   - Root [`VERSION`](VERSION) is the single source of truth for bare SemVer.
-  - `release-please` reads Conventional Commits on `main` and maintains an open **Release PR** that updates `VERSION`, `.release-please-manifest.json`, and `CHANGELOG.md`.
-  - Merging the Release PR creates a `vX.Y.Z` (or `vX.Y.Z-alpha.N`) Git tag and GitHub Release, then automatically verifies `make release-check`, pushes multi-arch SemVer GHCR tags (`:latest` only on stable non-prerelease tags), and uploads static Linux `amd64`/`arm64` `.tar.gz` archives + `SHA256SUMS.txt`.
+  - The **Release** workflow triggers after **CI** succeeds on `main` (never in parallel with it) and verifies the commit is still the tip of `main`.
+  - `release-please` reads Conventional Commits on `main`, maintains an open **Release PR** updating `VERSION`, `.release-please-manifest.json`, and `CHANGELOG.md`, and creates a **draft** GitHub Release (`"draft": true`) when merged—keeping the release mutable for GitHub **Immutable Releases**.
+  - The release job reuses the already-verified `:sha-<short>` GHCR image (zero rebuild on normal releases), extracts the static Linux `amd64`/`arm64` binaries from it, generates `.tar.gz` archives + `SHA256SUMS.txt` with provenance attestations, uploads everything to the draft release, promotes SemVer GHCR tags (`:X.Y.Z`, plus `:X.Y`, `:X` for `>=1`, and `:latest` only on stable tags) via `imagetools create`, and atomically publishes (`draft=false`) to create the tag and lock the release.
 - **Dependabot & Security Updates**:
   - Routine non-major dependency updates use `build(deps):` / `ci(deps):` and auto-merge once CI passes without triggering a release.
   - Non-major Dependabot PRs tied to a GitHub Security Advisory are squashed as `fix(deps):`, which prompts `release-please` to open or update a Release PR.

@@ -37,9 +37,80 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect Affected Ecosystems
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      npm: ${{ steps.filter.outputs.npm }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed dependency files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          go_changed="false"
+          npm_changed="false"
+
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            go_changed="true"
+            npm_changed="true"
+          else
+            base=""
+            range=""
+            if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+              base="$PR_BASE_SHA"
+              range="${base}...HEAD"
+            elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+              base="$PUSH_BEFORE_SHA"
+              range="${base}..${HEAD_SHA}"
+            fi
+
+            if [ -z "$base" ] || ! git rev-parse --verify "${base}^{commit}" >/dev/null 2>&1; then
+              go_changed="true"
+              npm_changed="true"
+            else
+              mapfile -t files < <(git diff --name-only "$range")
+              for f in "${files[@]}"; do
+                case "$f" in
+                  go.mod|go.sum|Containerfile|.github/workflows/security.yml)
+                    go_changed="true"
+                    ;;
+                esac
+                case "$f" in
+                  package.json|package-lock.json|packages/*/package.json|web/package.json|Containerfile|.github/workflows/security.yml)
+                    npm_changed="true"
+                    ;;
+                esac
+              done
+            fi
+          fi
+
+          {
+            echo "go=${go_changed}"
+            echo "npm=${npm_changed}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Outputs: go=${go_changed} npm=${npm_changed}"
+
   go-vulncheck:
     name: Go Vulnerability Check
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -48,7 +119,6 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          check-latest: true
           cache: true
           cache-dependency-path: go.sum
 
@@ -57,7 +127,10 @@ jobs:
 
   npm-audit:
     name: npm Dependency Audit
+    needs: [changes]
+    if: needs.changes.outputs.npm == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -78,6 +151,7 @@ jobs:
     name: Scheduled GHCR Image Scan
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: read
@@ -108,26 +182,23 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Scan GHCR image (table)
+      - name: Scan GHCR image vulnerabilities (single-pass JSON)
         if: steps.check.outputs.exists == 'true'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.vars.outputs.image }}
-          format: table
+          format: json
+          output: trivy-scheduled.json
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "0"
 
-      - name: Generate Trivy SARIF report
+      - name: Render Trivy summary table and SARIF report
         if: steps.check.outputs.exists == 'true'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ steps.vars.outputs.image }}
-          format: sarif
-          output: trivy-scheduled.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "0"
+        run: |
+          set -euo pipefail
+          trivy convert --format table trivy-scheduled.json
+          trivy convert --format sarif --output trivy-scheduled.sarif trivy-scheduled.json
 
       - name: Upload Trivy SARIF report
         if: steps.check.outputs.exists == 'true'
