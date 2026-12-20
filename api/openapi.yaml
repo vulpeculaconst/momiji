@@ -524,6 +524,50 @@ components:
         - isJoyo
         - sortOrder
       type: object
+    CardComponentRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Glyph character if available.
+          type:
+            - string
+            - "null"
+        componentId:
+          description: Opaque component entry public ID.
+          type: string
+        displayName:
+          description: Localized display name or primary meaning.
+          type: string
+        kind:
+          description: Component entity kind.
+          enum:
+            - radical
+            - kanji
+          type: string
+        position:
+          description: Structural position inside the kanji.
+          type:
+            - string
+            - "null"
+        role:
+          description: Component role (e.g. semantic, phonetic, component).
+          type: string
+        slug:
+          description: Radical slug if component is a radical.
+          type:
+            - string
+            - "null"
+        sortOrder:
+          description: Display order.
+          format: int64
+          type: integer
+      required:
+        - componentId
+        - kind
+        - displayName
+        - role
+        - sortOrder
+      type: object
     ChangePasswordDTO:
       additionalProperties: false
       properties:
@@ -1315,6 +1359,51 @@ components:
         - defaultIncludeComponents
         - defaultSkipEarlierItems
       type: object
+    CollectionStudySourceDTO:
+      additionalProperties: false
+      properties:
+        collectionId:
+          description: Opaque collection public ID.
+          maxLength: 32
+          minLength: 8
+          type: string
+        includeSubcollections:
+          description: Include descendant collections in DFS pre-order.
+          type: boolean
+        kind:
+          const: collection
+          description: Source discriminator.
+          type: string
+      required:
+        - kind
+        - collectionId
+      type: object
+    CollectionStudySourceSummaryDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Resolved study locale used to build card snapshots.
+          type: string
+        collectionId:
+          description: Opaque source collection public ID.
+          type: string
+        collectionTitle:
+          description: Snapshot title of the source collection.
+          type: string
+        includeSubcollections:
+          description: Whether descendant collections were included.
+          type: boolean
+        kind:
+          const: collection
+          description: Source discriminator.
+          type: string
+      required:
+        - kind
+        - collectionId
+        - collectionTitle
+        - includeSubcollections
+        - activeLocale
+      type: object
     CollectionSubscriptionDTO:
       additionalProperties: false
       properties:
@@ -1720,6 +1809,56 @@ components:
           format: int64
           minimum: 1
           type: integer
+      type: object
+    CreateStudySessionOptionsDTO:
+      additionalProperties: false
+      properties:
+        cardTypes:
+          description: Card types to generate (defaults to all supported types).
+          items:
+            type: string
+          maxItems: 2
+          minItems: 1
+          type: array
+        locale:
+          description: Requested study locale (falls back via root deck locales).
+          maxLength: 8
+          type: string
+        maxEntries:
+          description: Optional cap on distinct entries before expanding cards.
+          format: int64
+          maximum: 250
+          minimum: 1
+          type: integer
+        order:
+          description: Queue ordering strategy (default deck_interleaved).
+          enum:
+            - deck_interleaved
+            - shuffled_interleaved
+          type: string
+        retryMissed:
+          description: Re-insert missed cards a few slots ahead until cleared (default true).
+          type: boolean
+        settings:
+          $ref: "#/components/schemas/PatchStudySessionSettingsDTO"
+          description: Initial typed session settings.
+      type: object
+    CreateStudySessionRequestDTO:
+      additionalProperties: false
+      properties:
+        options:
+          $ref: "#/components/schemas/CreateStudySessionOptionsDTO"
+          description: Optional session generation and UI settings.
+        source:
+          description: Origin of cards for the session.
+          discriminator:
+            mapping:
+              collection: "#/components/schemas/CollectionStudySourceDTO"
+            propertyName: kind
+          oneOf:
+            - $ref: "#/components/schemas/CollectionStudySourceDTO"
+      required:
+        - source
       type: object
     CustomReadingDTO:
       additionalProperties: false
@@ -2487,6 +2626,75 @@ components:
         - createdAt
         - updatedAt
       type: object
+    KanjiMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Number of submitted attempts on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: kanji_meaning
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+          type: string
+        facetKey:
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun).
+          type: string
+        id:
+          description: Opaque study session card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        payload:
+          $ref: "#/components/schemas/KanjiMeaningPayloadDTO"
+          description: Resolved kanji meaning card payload.
+        sourceCollectionId:
+          description: Source collection public ID if resolved from a deck.
+          type:
+            - string
+            - "null"
+        status:
+          description: Card status inside the session.
+          enum:
+            - pending
+            - cleared
+            - failed
+          type: string
+        wrongCount:
+          description: Number of incorrect or dont_know attempts on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
     KanjiMeaningDTO:
       additionalProperties: false
       properties:
@@ -2521,6 +2729,145 @@ components:
           type: string
       required:
         - text
+      type: object
+    KanjiMeaningPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active session locale.
+          type: string
+        character:
+          description: Kanji character glyph.
+          type: string
+        components:
+          description: Component chips for card back reference.
+          items:
+            $ref: "#/components/schemas/CardComponentRefDTO"
+          type: array
+        deckNote:
+          description: Optional deck item note.
+          type: string
+        jlptLevel:
+          description: JLPT level (5..1) if assigned.
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo grade (1..8) if assigned.
+          format: int64
+          type:
+            - integer
+            - "null"
+        meaningMnemonic:
+          description: Plain-text resolved meaning mnemonic.
+          type: string
+        meaningMnemonicLocale:
+          description: Locale that provided the meaning mnemonic.
+          type: string
+        meaningMnemonicSource:
+          description: Origin of the meaning mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        meanings:
+          description: Active meanings and deck synonyms.
+          items:
+            $ref: "#/components/schemas/MeaningItemDTO"
+          type: array
+        resolvedMeaningLocale:
+          description: Locale that provided the active meanings (may differ when falling back).
+          type: string
+        sourceCollectionId:
+          description: Opaque source deck public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Title snapshot of the source deck.
+          type: string
+        strokeCount:
+          description: Canonical stroke count.
+          format: int64
+          type: integer
+      required:
+        - character
+        - activeLocale
+        - resolvedMeaningLocale
+        - meanings
+        - meaningMnemonic
+        - meaningMnemonicLocale
+        - meaningMnemonicSource
+        - components
+        - strokeCount
+      type: object
+    KanjiReadingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Number of submitted attempts on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: kanji_reading
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+          type: string
+        facetKey:
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun).
+          type: string
+        id:
+          description: Opaque study session card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        payload:
+          $ref: "#/components/schemas/KanjiReadingPayloadDTO"
+          description: Resolved kanji reading card payload.
+        sourceCollectionId:
+          description: Source collection public ID if resolved from a deck.
+          type:
+            - string
+            - "null"
+        status:
+          description: Card status inside the session.
+          enum:
+            - pending
+            - cleared
+            - failed
+          type: string
+        wrongCount:
+          description: Number of incorrect or dont_know attempts on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
       type: object
     KanjiReadingDTO:
       additionalProperties: false
@@ -2586,6 +2933,69 @@ components:
       required:
         - type
         - reading
+      type: object
+    KanjiReadingPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active session locale.
+          type: string
+        character:
+          description: Kanji character glyph.
+          type: string
+        components:
+          description: Component chips (phonetic highlighted on On'yomi back).
+          items:
+            $ref: "#/components/schemas/CardComponentRefDTO"
+          type: array
+        deckNote:
+          description: Optional deck item note.
+          type: string
+        meanings:
+          description: Brief active meaning texts for back reference.
+          items:
+            type: string
+          type: array
+        readingMnemonic:
+          description: Plain-text resolved reading mnemonic.
+          type: string
+        readingMnemonicLocale:
+          description: Locale that provided the reading mnemonic.
+          type: string
+        readingMnemonicSource:
+          description: Origin of the reading mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        readingType:
+          description: Reading type tested by this card.
+          enum:
+            - "on"
+            - kun
+            - nanori
+          type: string
+        readings:
+          description: Active readings of this readingType only.
+          items:
+            $ref: "#/components/schemas/ReadingItemDTO"
+          type: array
+        sourceCollectionId:
+          description: Opaque source deck public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Title snapshot of the source deck.
+          type: string
+      required:
+        - character
+        - readingType
+        - activeLocale
+        - readings
+        - readingMnemonic
+        - readingMnemonicLocale
+        - readingMnemonicSource
+        - meanings
+        - components
       type: object
     KanjiTagDTO:
       additionalProperties: false
@@ -2941,6 +3351,22 @@ components:
         - items
         - total
       type: object
+    ListStudySessionsResponseDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching non-expired study sessions.
+          items:
+            $ref: "#/components/schemas/StudySessionSummaryDTO"
+          type: array
+        total:
+          description: Total matching non-expired study sessions.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     LoginInputDTOBody:
       additionalProperties: false
       properties:
@@ -3036,6 +3462,26 @@ components:
         - capabilities
         - createdAt
         - updatedAt
+      type: object
+    MeaningItemDTO:
+      additionalProperties: false
+      properties:
+        isPrimary:
+          description: Whether this is a primary canonical meaning.
+          type: boolean
+        source:
+          description: Origin of this meaning.
+          enum:
+            - base
+            - collection
+          type: string
+        text:
+          description: Active meaning text.
+          type: string
+      required:
+        - text
+        - isPrimary
+        - source
       type: object
     MeaningRuleDTO:
       additionalProperties: false
@@ -3705,6 +4151,35 @@ components:
           description: Replaces all localized translations when provided
           type: object
       type: object
+    PatchStudySessionSettingsDTO:
+      additionalProperties: false
+      properties:
+        meaningStrictness:
+          description: Strictness mode for meaning cards.
+          enum:
+            - any_one
+            - all_shown
+            - all_hidden
+          type: string
+        modality:
+          description: Primary answer modality.
+          enum:
+            - typed
+            - flip
+          type: string
+        okuriganaMode:
+          description: Okurigana display mode for kun'yomi cards.
+          enum:
+            - guided
+            - strict
+          type: string
+        readingStrictness:
+          description: Strictness mode for reading cards.
+          enum:
+            - count_shown
+            - count_hidden
+          type: string
+      type: object
     PutCollectionItemOverlayBody:
       additionalProperties: false
       properties:
@@ -4131,6 +4606,34 @@ components:
         - name
         - positions
       type: object
+    ReadingItemDTO:
+      additionalProperties: false
+      properties:
+        isJoyo:
+          description: Whether this is a Joyo reading.
+          type: boolean
+        isPrimary:
+          description: Whether this is a primary reading.
+          type: boolean
+        okurigana:
+          description: Trailing okurigana (empty when none).
+          type: string
+        reading:
+          description: Reading stem (kana).
+          type: string
+        source:
+          description: Origin of this reading.
+          enum:
+            - base
+            - collection
+          type: string
+      required:
+        - reading
+        - okurigana
+        - isPrimary
+        - isJoyo
+        - source
+      type: object
     ReadingRuleDTO:
       additionalProperties: false
       properties:
@@ -4151,6 +4654,32 @@ components:
         - readingType
         - reading
         - okurigana
+      type: object
+    RecordCardResultRequestDTO:
+      additionalProperties: false
+      properties:
+        attemptKey:
+          description: Optional idempotency key preventing duplicate commits on retry.
+          maxLength: 64
+          type: string
+        durationMs:
+          description: Optional time spent on the card in milliseconds.
+          format: int64
+          maximum: 86400000
+          minimum: 0
+          type: integer
+        outcome:
+          description: Settled card outcome.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type: string
+        overridden:
+          description: Whether an escape-hatch override changed the auto-graded outcome.
+          type: boolean
+      required:
+        - outcome
       type: object
     RegisterInputDTOBody:
       additionalProperties: false
@@ -4354,6 +4883,275 @@ components:
             - all
           type: string
       type: object
+    StudySessionDetailDTO:
+      additionalProperties: false
+      properties:
+        cardTypes:
+          description: Enabled card types for this session.
+          items:
+            type: string
+          type: array
+        completedAt:
+          description: Completion or abandonment timestamp (UTC ISO-8601).
+          format: date-time
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        currentCard:
+          description: Current card to present, or null when session is complete or abandoned.
+          discriminator:
+            mapping:
+              kanji_meaning: "#/components/schemas/KanjiMeaningCardDTO"
+              kanji_reading: "#/components/schemas/KanjiReadingCardDTO"
+            propertyName: cardType
+          oneOf:
+            - $ref: "#/components/schemas/KanjiMeaningCardDTO"
+            - $ref: "#/components/schemas/KanjiReadingCardDTO"
+            - type: "null"
+        expiresAt:
+          description: Expiry timestamp after which the session is pruned (UTC ISO-8601).
+          format: date-time
+          type: string
+        id:
+          description: Opaque study session public ID.
+          type: string
+        kind:
+          description: Session kind.
+          enum:
+            - adhoc
+          type: string
+        lastActivityAt:
+          description: Last learner activity timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        order:
+          description: Queue ordering strategy.
+          enum:
+            - deck_interleaved
+            - shuffled_interleaved
+          type: string
+        progress:
+          $ref: "#/components/schemas/StudySessionProgressDTO"
+          description: Session progress and first-try accuracy counters.
+        retryMissed:
+          description: Whether missed cards re-enter the queue until cleared.
+          type: boolean
+        settings:
+          $ref: "#/components/schemas/StudySessionSettingsDTO"
+          description: Persisted client study-mode settings.
+        source:
+          description: Origin summary of the session.
+          discriminator:
+            mapping:
+              collection: "#/components/schemas/CollectionStudySourceSummaryDTO"
+            propertyName: kind
+          oneOf:
+            - $ref: "#/components/schemas/CollectionStudySourceSummaryDTO"
+        status:
+          description: Session lifecycle status.
+          enum:
+            - active
+            - completed
+            - abandoned
+          type: string
+        upcomingCards:
+          description: Next up to 3 pending cards for instant transitions.
+          items:
+            discriminator:
+              mapping:
+                kanji_meaning: "#/components/schemas/KanjiMeaningCardDTO"
+                kanji_reading: "#/components/schemas/KanjiReadingCardDTO"
+              propertyName: cardType
+            oneOf:
+              - $ref: "#/components/schemas/KanjiMeaningCardDTO"
+              - $ref: "#/components/schemas/KanjiReadingCardDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+      required:
+        - currentCard
+        - upcomingCards
+        - id
+        - kind
+        - status
+        - source
+        - order
+        - retryMissed
+        - cardTypes
+        - settings
+        - progress
+        - createdAt
+        - updatedAt
+        - lastActivityAt
+        - completedAt
+        - expiresAt
+      type: object
+    StudySessionProgressDTO:
+      additionalProperties: false
+      properties:
+        accuracy:
+          description: First-try accuracy ratio (0..1), or null before any card is resolved.
+          format: double
+          type:
+            - number
+            - "null"
+        clearedCards:
+          description: Cards answered correctly.
+          format: int64
+          type: integer
+        failedCards:
+          description: Cards failed terminally (when retryMissed is false).
+          format: int64
+          type: integer
+        firstTryCorrectCards:
+          description: Cards answered correctly on the very first attempt.
+          format: int64
+          type: integer
+        remainingCards:
+          description: Cards still pending.
+          format: int64
+          type: integer
+        totalAttempts:
+          description: Total submitted attempts across all cards.
+          format: int64
+          type: integer
+        totalCards:
+          description: Total cards in this session.
+          format: int64
+          type: integer
+      required:
+        - totalCards
+        - clearedCards
+        - failedCards
+        - remainingCards
+        - firstTryCorrectCards
+        - totalAttempts
+        - accuracy
+      type: object
+    StudySessionSettingsDTO:
+      additionalProperties: false
+      properties:
+        meaningStrictness:
+          description: Strictness mode for meaning cards.
+          enum:
+            - any_one
+            - all_shown
+            - all_hidden
+          type: string
+        modality:
+          description: Primary answer modality.
+          enum:
+            - typed
+            - flip
+          type: string
+        okuriganaMode:
+          description: Okurigana display mode for kun'yomi cards.
+          enum:
+            - guided
+            - strict
+          type: string
+        readingStrictness:
+          description: Strictness mode for reading cards.
+          enum:
+            - count_shown
+            - count_hidden
+          type: string
+      required:
+        - modality
+        - meaningStrictness
+        - readingStrictness
+        - okuriganaMode
+      type: object
+    StudySessionSummaryDTO:
+      additionalProperties: false
+      properties:
+        cardTypes:
+          description: Enabled card types for this session.
+          items:
+            type: string
+          type: array
+        completedAt:
+          description: Completion or abandonment timestamp (UTC ISO-8601).
+          format: date-time
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        expiresAt:
+          description: Expiry timestamp after which the session is pruned (UTC ISO-8601).
+          format: date-time
+          type: string
+        id:
+          description: Opaque study session public ID.
+          type: string
+        kind:
+          description: Session kind.
+          enum:
+            - adhoc
+          type: string
+        lastActivityAt:
+          description: Last learner activity timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        order:
+          description: Queue ordering strategy.
+          enum:
+            - deck_interleaved
+            - shuffled_interleaved
+          type: string
+        progress:
+          $ref: "#/components/schemas/StudySessionProgressDTO"
+          description: Session progress and first-try accuracy counters.
+        retryMissed:
+          description: Whether missed cards re-enter the queue until cleared.
+          type: boolean
+        settings:
+          $ref: "#/components/schemas/StudySessionSettingsDTO"
+          description: Persisted client study-mode settings.
+        source:
+          description: Origin summary of the session.
+          discriminator:
+            mapping:
+              collection: "#/components/schemas/CollectionStudySourceSummaryDTO"
+            propertyName: kind
+          oneOf:
+            - $ref: "#/components/schemas/CollectionStudySourceSummaryDTO"
+        status:
+          description: Session lifecycle status.
+          enum:
+            - active
+            - completed
+            - abandoned
+          type: string
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+      required:
+        - id
+        - kind
+        - status
+        - source
+        - order
+        - retryMissed
+        - cardTypes
+        - settings
+        - progress
+        - createdAt
+        - updatedAt
+        - lastActivityAt
+        - completedAt
+        - expiresAt
+      type: object
     SyncJobDTO:
       additionalProperties: false
       properties:
@@ -4424,6 +5222,15 @@ components:
         - scope
         - mergeMode
         - force
+      type: object
+    UpdateStudySessionRequestDTO:
+      additionalProperties: false
+      properties:
+        settings:
+          $ref: "#/components/schemas/PatchStudySessionSettingsDTO"
+          description: Partial update to mutable session settings.
+      required:
+        - settings
       type: object
     ValidationIssue:
       additionalProperties: false
@@ -9841,3 +10648,578 @@ paths:
       summary: Update radical
       tags:
         - radicals
+  /api/v1/study/sessions:
+    get:
+      description: Lists non-expired study sessions owned by the authenticated user.
+      operationId: listStudySessions
+      parameters:
+        - description: Filter by session status (default active).
+          explode: false
+          in: query
+          name: status
+          schema:
+            default: active
+            description: Filter by session status (default active).
+            enum:
+              - active
+              - completed
+              - abandoned
+              - all
+            type: string
+        - description: Optional filter by source collection public ID.
+          explode: false
+          in: query
+          name: sourceCollectionId
+          schema:
+            description: Optional filter by source collection public ID.
+            maxLength: 32
+            type: string
+        - description: Maximum number of sessions to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Maximum number of sessions to return.
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListStudySessionsResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List study sessions
+      tags:
+        - study
+    post:
+      description: Builds and persists a new ad-hoc study session from a pluggable card source and returns the current card plus up to 3 lookahead cards.
+      operationId: createStudySession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStudySessionRequestDTO"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudySessionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: URL of the newly created study session.
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Create study session
+      tags:
+        - study
+  /api/v1/study/sessions/{sessionId}:
+    delete:
+      description: Hard-deletes a study session and cascades all associated session cards.
+      operationId: deleteStudySession
+      parameters:
+        - description: Opaque study session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque study session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Delete study session
+      tags:
+        - study
+    get:
+      description: Returns a non-expired study session with its current card and up to 3 lookahead cards.
+      operationId: getStudySession
+      parameters:
+        - description: Opaque study session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque study session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudySessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get study session
+      tags:
+        - study
+    patch:
+      description: Partially updates mutable study-mode settings on an active study session.
+      operationId: updateStudySession
+      parameters:
+        - description: Opaque study session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque study session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStudySessionRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudySessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update study session settings
+      tags:
+        - study
+  /api/v1/study/sessions/{sessionId}/abandon:
+    post:
+      description: Marks an active study session as abandoned with short terminal retention.
+      operationId: abandonStudySession
+      parameters:
+        - description: Opaque study session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque study session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudySessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Abandon study session
+      tags:
+        - study
+  /api/v1/study/sessions/{sessionId}/cards/{cardId}/result:
+    post:
+      description: Commits the settled outcome for the current card, handling idempotency via attemptKey, retry re-insertion, and auto-completion.
+      operationId: recordStudyCardResult
+      parameters:
+        - description: Opaque study session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque study session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+        - description: Opaque study session card public ID.
+          in: path
+          name: cardId
+          required: true
+          schema:
+            description: Opaque study session card public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordCardResultRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudySessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Record study card result
+      tags:
+        - study

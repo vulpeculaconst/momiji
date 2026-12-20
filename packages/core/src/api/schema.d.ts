@@ -1048,6 +1048,98 @@ export interface paths {
         patch: operations["patchRadical"];
         trace?: never;
     };
+    "/api/v1/study/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List study sessions
+         * @description Lists non-expired study sessions owned by the authenticated user.
+         */
+        get: operations["listStudySessions"];
+        put?: never;
+        /**
+         * Create study session
+         * @description Builds and persists a new ad-hoc study session from a pluggable card source and returns the current card plus up to 3 lookahead cards.
+         */
+        post: operations["createStudySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/study/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get study session
+         * @description Returns a non-expired study session with its current card and up to 3 lookahead cards.
+         */
+        get: operations["getStudySession"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete study session
+         * @description Hard-deletes a study session and cascades all associated session cards.
+         */
+        delete: operations["deleteStudySession"];
+        options?: never;
+        head?: never;
+        /**
+         * Update study session settings
+         * @description Partially updates mutable study-mode settings on an active study session.
+         */
+        patch: operations["updateStudySession"];
+        trace?: never;
+    };
+    "/api/v1/study/sessions/{sessionId}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Abandon study session
+         * @description Marks an active study session as abandoned with short terminal retention.
+         */
+        post: operations["abandonStudySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/study/sessions/{sessionId}/cards/{cardId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record study card result
+         * @description Commits the settled outcome for the current card, handling idempotency via attemptKey, retry re-insertion, and auto-completion.
+         */
+        post: operations["recordStudyCardResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1351,6 +1443,30 @@ export interface components {
             /**
              * Format: int64
              * @description Display sort order
+             */
+            sortOrder: number;
+        };
+        CardComponentRefDTO: {
+            /** @description Glyph character if available. */
+            character?: string | null;
+            /** @description Opaque component entry public ID. */
+            componentId: string;
+            /** @description Localized display name or primary meaning. */
+            displayName: string;
+            /**
+             * @description Component entity kind.
+             * @enum {string}
+             */
+            kind: "radical" | "kanji";
+            /** @description Structural position inside the kanji. */
+            position?: string | null;
+            /** @description Component role (e.g. semantic, phonetic, component). */
+            role: string;
+            /** @description Radical slug if component is a radical. */
+            slug?: string | null;
+            /**
+             * Format: int64
+             * @description Display order.
              */
             sortOrder: number;
         };
@@ -1817,6 +1933,32 @@ export interface components {
             /** @description Primary content locale on a root collection (null on child collections) */
             primaryLocale?: string | null;
         };
+        CollectionStudySourceDTO: {
+            /** @description Opaque collection public ID. */
+            collectionId: string;
+            /** @description Include descendant collections in DFS pre-order. */
+            includeSubcollections?: boolean;
+            /**
+             * @description Source discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "collection";
+        };
+        CollectionStudySourceSummaryDTO: {
+            /** @description Resolved study locale used to build card snapshots. */
+            activeLocale: string;
+            /** @description Opaque source collection public ID. */
+            collectionId: string;
+            /** @description Snapshot title of the source collection. */
+            collectionTitle: string;
+            /** @description Whether descendant collections were included. */
+            includeSubcollections: boolean;
+            /**
+             * @description Source discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "collection";
+        };
         CollectionSubscriptionDTO: {
             /** @description Opaque collection public ID */
             collectionId: string;
@@ -2049,6 +2191,32 @@ export interface components {
              * @description Optional lifetime override in seconds (clamped to server max)
              */
             ttlSeconds?: number;
+        };
+        CreateStudySessionOptionsDTO: {
+            /** @description Card types to generate (defaults to all supported types). */
+            cardTypes?: string[];
+            /** @description Requested study locale (falls back via root deck locales). */
+            locale?: string;
+            /**
+             * Format: int64
+             * @description Optional cap on distinct entries before expanding cards.
+             */
+            maxEntries?: number;
+            /**
+             * @description Queue ordering strategy (default deck_interleaved).
+             * @enum {string}
+             */
+            order?: "deck_interleaved" | "shuffled_interleaved";
+            /** @description Re-insert missed cards a few slots ahead until cleared (default true). */
+            retryMissed?: boolean;
+            /** @description Initial typed session settings. */
+            settings?: components["schemas"]["PatchStudySessionSettingsDTO"];
+        };
+        CreateStudySessionRequestDTO: {
+            /** @description Optional session generation and UI settings. */
+            options?: components["schemas"]["CreateStudySessionOptionsDTO"];
+            /** @description Origin of cards for the session. */
+            source: components["schemas"]["CollectionStudySourceDTO"];
         };
         CustomReadingDTO: {
             /** @description Whether this reading is highlighted as primary */
@@ -2496,6 +2664,50 @@ export interface components {
              */
             updatedAt: string;
         };
+        KanjiMeaningCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_meaning";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Resolved kanji meaning card payload. */
+            payload: components["schemas"]["KanjiMeaningPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
+        };
         KanjiMeaningDTO: {
             /** @description Whether this is a primary meaning */
             isPrimary: boolean;
@@ -2517,6 +2729,92 @@ export interface components {
             sortOrder?: number;
             /** @description Localized kanji meaning */
             text: string;
+        };
+        KanjiMeaningPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Kanji character glyph. */
+            character: string;
+            /** @description Component chips for card back reference. */
+            components: components["schemas"]["CardComponentRefDTO"][];
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /**
+             * Format: int64
+             * @description JLPT level (5..1) if assigned.
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo grade (1..8) if assigned.
+             */
+            joyoGrade?: number | null;
+            /** @description Plain-text resolved meaning mnemonic. */
+            meaningMnemonic: string;
+            /** @description Locale that provided the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active meanings and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Locale that provided the active meanings (may differ when falling back). */
+            resolvedMeaningLocale: string;
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
+            /**
+             * Format: int64
+             * @description Canonical stroke count.
+             */
+            strokeCount: number;
+        };
+        KanjiReadingCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_reading";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Resolved kanji reading card payload. */
+            payload: components["schemas"]["KanjiReadingPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
         };
         KanjiReadingDTO: {
             /** @description Whether this is an official Joyo reading */
@@ -2557,6 +2855,38 @@ export interface components {
              * @enum {string}
              */
             type: "on" | "kun" | "nanori";
+        };
+        KanjiReadingPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Kanji character glyph. */
+            character: string;
+            /** @description Component chips (phonetic highlighted on On'yomi back). */
+            components: components["schemas"]["CardComponentRefDTO"][];
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /** @description Brief active meaning texts for back reference. */
+            meanings: string[];
+            /** @description Plain-text resolved reading mnemonic. */
+            readingMnemonic: string;
+            /** @description Locale that provided the reading mnemonic. */
+            readingMnemonicLocale: string;
+            /**
+             * @description Origin of the reading mnemonic.
+             * @enum {string}
+             */
+            readingMnemonicSource: "base" | "collection";
+            /**
+             * @description Reading type tested by this card.
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
+            /** @description Active readings of this readingType only. */
+            readings: components["schemas"]["ReadingItemDTO"][];
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
         };
         KanjiTagDTO: {
             /** @description Tag key (1-64 characters after trimming) */
@@ -2759,6 +3089,15 @@ export interface components {
              */
             total: number;
         };
+        ListStudySessionsResponseDTO: {
+            /** @description Matching non-expired study sessions. */
+            items: components["schemas"]["StudySessionSummaryDTO"][];
+            /**
+             * Format: int64
+             * @description Total matching non-expired study sessions.
+             */
+            total: number;
+        };
         LoginInputDTOBody: {
             /**
              * @description Session transport type (web cookie default, or bearer)
@@ -2814,6 +3153,17 @@ export interface components {
             updatedAt: string;
             /** @description Display username */
             username: string;
+        };
+        MeaningItemDTO: {
+            /** @description Whether this is a primary canonical meaning. */
+            isPrimary: boolean;
+            /**
+             * @description Origin of this meaning.
+             * @enum {string}
+             */
+            source: "base" | "collection";
+            /** @description Active meaning text. */
+            text: string;
         };
         MeaningRuleDTO: {
             /**
@@ -3192,6 +3542,28 @@ export interface components {
                 [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
             };
         };
+        PatchStudySessionSettingsDTO: {
+            /**
+             * @description Strictness mode for meaning cards.
+             * @enum {string}
+             */
+            meaningStrictness?: "any_one" | "all_shown" | "all_hidden";
+            /**
+             * @description Primary answer modality.
+             * @enum {string}
+             */
+            modality?: "typed" | "flip";
+            /**
+             * @description Okurigana display mode for kun'yomi cards.
+             * @enum {string}
+             */
+            okuriganaMode?: "guided" | "strict";
+            /**
+             * @description Strictness mode for reading cards.
+             * @enum {string}
+             */
+            readingStrictness?: "count_shown" | "count_hidden";
+        };
         PutCollectionItemOverlayBody: {
             /** @description Custom readings (kanji only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
@@ -3422,6 +3794,21 @@ export interface components {
              */
             strokeCount: number;
         };
+        ReadingItemDTO: {
+            /** @description Whether this is a Joyo reading. */
+            isJoyo: boolean;
+            /** @description Whether this is a primary reading. */
+            isPrimary: boolean;
+            /** @description Trailing okurigana (empty when none). */
+            okurigana: string;
+            /** @description Reading stem (kana). */
+            reading: string;
+            /**
+             * @description Origin of this reading.
+             * @enum {string}
+             */
+            source: "base" | "collection";
+        };
         ReadingRuleDTO: {
             /** @description Okurigana suffix (empty if none) */
             okurigana: string;
@@ -3432,6 +3819,22 @@ export interface components {
              * @enum {string}
              */
             readingType: "on" | "kun" | "nanori";
+        };
+        RecordCardResultRequestDTO: {
+            /** @description Optional idempotency key preventing duplicate commits on retry. */
+            attemptKey?: string;
+            /**
+             * Format: int64
+             * @description Optional time spent on the card in milliseconds.
+             */
+            durationMs?: number;
+            /**
+             * @description Settled card outcome.
+             * @enum {string}
+             */
+            outcome: "correct" | "incorrect" | "dont_know";
+            /** @description Whether an escape-hatch override changed the auto-graded outcome. */
+            overridden?: boolean;
         };
         RegisterInputDTOBody: {
             /**
@@ -3543,6 +3946,177 @@ export interface components {
              */
             scope?: "joyo" | "standard" | "all";
         };
+        StudySessionDetailDTO: {
+            /** @description Enabled card types for this session. */
+            cardTypes: string[];
+            /**
+             * Format: date-time
+             * @description Completion or abandonment timestamp (UTC ISO-8601).
+             */
+            completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /** @description Current card to present, or null when session is complete or abandoned. */
+            currentCard: components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | null;
+            /**
+             * Format: date-time
+             * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
+             */
+            expiresAt: string;
+            /** @description Opaque study session public ID. */
+            id: string;
+            /**
+             * @description Session kind.
+             * @enum {string}
+             */
+            kind: "adhoc";
+            /**
+             * Format: date-time
+             * @description Last learner activity timestamp (UTC ISO-8601).
+             */
+            lastActivityAt: string;
+            /**
+             * @description Queue ordering strategy.
+             * @enum {string}
+             */
+            order: "deck_interleaved" | "shuffled_interleaved";
+            /** @description Session progress and first-try accuracy counters. */
+            progress: components["schemas"]["StudySessionProgressDTO"];
+            /** @description Whether missed cards re-enter the queue until cleared. */
+            retryMissed: boolean;
+            /** @description Persisted client study-mode settings. */
+            settings: components["schemas"]["StudySessionSettingsDTO"];
+            /** @description Origin summary of the session. */
+            source: components["schemas"]["CollectionStudySourceSummaryDTO"];
+            /**
+             * @description Session lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "completed" | "abandoned";
+            /** @description Next up to 3 pending cards for instant transitions. */
+            upcomingCards: (components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"])[];
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+        };
+        StudySessionProgressDTO: {
+            /**
+             * Format: double
+             * @description First-try accuracy ratio (0..1), or null before any card is resolved.
+             */
+            accuracy: number | null;
+            /**
+             * Format: int64
+             * @description Cards answered correctly.
+             */
+            clearedCards: number;
+            /**
+             * Format: int64
+             * @description Cards failed terminally (when retryMissed is false).
+             */
+            failedCards: number;
+            /**
+             * Format: int64
+             * @description Cards answered correctly on the very first attempt.
+             */
+            firstTryCorrectCards: number;
+            /**
+             * Format: int64
+             * @description Cards still pending.
+             */
+            remainingCards: number;
+            /**
+             * Format: int64
+             * @description Total submitted attempts across all cards.
+             */
+            totalAttempts: number;
+            /**
+             * Format: int64
+             * @description Total cards in this session.
+             */
+            totalCards: number;
+        };
+        StudySessionSettingsDTO: {
+            /**
+             * @description Strictness mode for meaning cards.
+             * @enum {string}
+             */
+            meaningStrictness: "any_one" | "all_shown" | "all_hidden";
+            /**
+             * @description Primary answer modality.
+             * @enum {string}
+             */
+            modality: "typed" | "flip";
+            /**
+             * @description Okurigana display mode for kun'yomi cards.
+             * @enum {string}
+             */
+            okuriganaMode: "guided" | "strict";
+            /**
+             * @description Strictness mode for reading cards.
+             * @enum {string}
+             */
+            readingStrictness: "count_shown" | "count_hidden";
+        };
+        StudySessionSummaryDTO: {
+            /** @description Enabled card types for this session. */
+            cardTypes: string[];
+            /**
+             * Format: date-time
+             * @description Completion or abandonment timestamp (UTC ISO-8601).
+             */
+            completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
+             */
+            expiresAt: string;
+            /** @description Opaque study session public ID. */
+            id: string;
+            /**
+             * @description Session kind.
+             * @enum {string}
+             */
+            kind: "adhoc";
+            /**
+             * Format: date-time
+             * @description Last learner activity timestamp (UTC ISO-8601).
+             */
+            lastActivityAt: string;
+            /**
+             * @description Queue ordering strategy.
+             * @enum {string}
+             */
+            order: "deck_interleaved" | "shuffled_interleaved";
+            /** @description Session progress and first-try accuracy counters. */
+            progress: components["schemas"]["StudySessionProgressDTO"];
+            /** @description Whether missed cards re-enter the queue until cleared. */
+            retryMissed: boolean;
+            /** @description Persisted client study-mode settings. */
+            settings: components["schemas"]["StudySessionSettingsDTO"];
+            /** @description Origin summary of the session. */
+            source: components["schemas"]["CollectionStudySourceSummaryDTO"];
+            /**
+             * @description Session lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "completed" | "abandoned";
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+        };
         SyncJobDTO: {
             /** @description Job run public identifier */
             id: string;
@@ -3584,6 +4158,10 @@ export interface components {
              * @enum {string}
              */
             sourceMode: "remote" | "local";
+        };
+        UpdateStudySessionRequestDTO: {
+            /** @description Partial update to mutable session settings. */
+            settings: components["schemas"]["PatchStudySessionSettingsDTO"];
         };
         ValidationIssue: {
             /** @description Machine-readable issue code for client localization */
@@ -9839,6 +10417,703 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listStudySessions: {
+        parameters: {
+            query?: {
+                /** @description Filter by session status (default active). */
+                status?: "active" | "completed" | "abandoned" | "all";
+                /** @description Optional filter by source collection public ID. */
+                sourceCollectionId?: string;
+                /** @description Maximum number of sessions to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListStudySessionsResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createStudySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStudySessionRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getStudySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque study session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteStudySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque study session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateStudySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque study session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStudySessionRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    abandonStudySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque study session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    recordStudyCardResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque study session public ID. */
+                sessionId: string;
+                /** @description Opaque study session card public ID. */
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCardResultRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

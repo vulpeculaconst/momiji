@@ -241,6 +241,21 @@
         "not_found": "Lexicon entry was not found."
       }
     },
+    "study": {
+      "session_not_found": "Study session was not found.",
+      "session_not_active": "Study session is no longer active.",
+      "card_not_found": "Study card was not found.",
+      "card_not_current": "This card is not the current card in the session.",
+      "card_already_resolved": "This card has already been answered.",
+      "session_incompatible": "This study session is no longer compatible with the current version.",
+      "session": {
+        "empty_cards": "No eligible study cards could be generated from this source.",
+        "too_large": "This source exceeds the maximum session size of {{maxCards}} cards ({{cardCount}} generated)."
+      },
+      "source": {
+        "unsupported": "Selected study source is not supported."
+      }
+    },
     "rate_limited": "Too many attempts. Please wait a moment and try again.",
     "rate_limit_exceeded": "Too many requests. Please wait a moment and try again.",
     "service_unavailable": "Authentication service is temporarily busy. Please try again.",

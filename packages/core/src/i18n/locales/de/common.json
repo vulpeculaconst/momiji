@@ -241,6 +241,21 @@
         "not_found": "Der Lexikon-Eintrag wurde nicht gefunden."
       }
     },
+    "study": {
+      "session_not_found": "Die Lernsitzung wurde nicht gefunden.",
+      "session_not_active": "Die Lernsitzung ist nicht mehr aktiv.",
+      "card_not_found": "Die Lernkarte wurde nicht gefunden.",
+      "card_not_current": "Diese Karte ist nicht die aktuelle Karte der Sitzung.",
+      "card_already_resolved": "Diese Karte wurde bereits beantwortet.",
+      "session_incompatible": "Diese Lernsitzung ist nicht mehr mit der aktuellen Version kompatibel.",
+      "session": {
+        "empty_cards": "Aus dieser Quelle konnten keine passenden Lernkarten erzeugt werden.",
+        "too_large": "Diese Quelle überschreitet das Limit von {{maxCards}} Karten pro Sitzung ({{cardCount}} erzeugt)."
+      },
+      "source": {
+        "unsupported": "Die gewählte Lernquelle wird nicht unterstützt."
+      }
+    },
     "rate_limited": "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
     "rate_limit_exceeded": "Zu viele Anfragen. Bitte warte kurz und versuche es erneut.",
     "service_unavailable": "Der Anmeldedienst ist vorübergehend ausgelastet. Bitte versuche es erneut.",

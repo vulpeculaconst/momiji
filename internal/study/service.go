@@ -303,7 +303,7 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 	default:
 		return nil, 0, newValidationError(ValidationIssue{
 			Field: "status",
-			Code:  "validation.invalid_enum",
+			Code:  "validation.invalid",
 		})
 	}
 
@@ -314,8 +314,8 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 	if limit > MaxListLimit {
 		return nil, 0, newValidationError(ValidationIssue{
 			Field:  "limit",
-			Code:   "validation.max",
-			Params: map[string]any{"max": MaxListLimit},
+			Code:   "validation.out_of_range",
+			Params: map[string]any{"min": 1, "max": MaxListLimit},
 		})
 	}
 
@@ -950,7 +950,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 		if out.Collection == nil || !publicid.IsValid(out.Collection.CollectionID) {
 			issues = append(issues, ValidationIssue{
 				Field: "source.collectionId",
-				Code:  "validation.invalid_id",
+				Code:  "validation.invalid",
 			})
 		}
 	}
@@ -960,7 +960,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 	} else if !out.Order.Valid() {
 		issues = append(issues, ValidationIssue{
 			Field: "options.order",
-			Code:  "validation.invalid_enum",
+			Code:  "validation.invalid",
 		})
 	}
 
@@ -978,7 +978,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 			if !ct.Valid() {
 				issues = append(issues, ValidationIssue{
 					Field:  "options.cardTypes",
-					Code:   "validation.invalid_enum",
+					Code:   "validation.invalid",
 					Params: map[string]any{"value": string(ct)},
 				})
 				continue
@@ -986,7 +986,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 			if _, dup := seen[ct]; dup {
 				issues = append(issues, ValidationIssue{
 					Field:  "options.cardTypes",
-					Code:   "validation.duplicate",
+					Code:   "validation.invalid",
 					Params: map[string]any{"value": string(ct)},
 				})
 				continue
@@ -1000,7 +1000,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 	if out.Locale != "" && !entryoverlay.SupportedLocale(out.Locale) {
 		issues = append(issues, ValidationIssue{
 			Field: "options.locale",
-			Code:  "validation.invalid_locale",
+			Code:  "validation.invalid",
 		})
 	}
 
@@ -1008,7 +1008,7 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 		if *out.MaxEntries < 1 || *out.MaxEntries > MaxEntriesOption {
 			issues = append(issues, ValidationIssue{
 				Field:  "options.maxEntries",
-				Code:   "validation.range",
+				Code:   "validation.out_of_range",
 				Params: map[string]any{"min": 1, "max": MaxEntriesOption},
 			})
 		}
@@ -1035,16 +1035,16 @@ func validateSettingsPatch(patch UpdateSettingsInput) error {
 func collectSettingsIssues(patch UpdateSettingsInput) []ValidationIssue {
 	var issues []ValidationIssue
 	if patch.Modality != nil && !patch.Modality.Valid() {
-		issues = append(issues, ValidationIssue{Field: "settings.modality", Code: "validation.invalid_enum"})
+		issues = append(issues, ValidationIssue{Field: "settings.modality", Code: "validation.invalid"})
 	}
 	if patch.MeaningStrictness != nil && !patch.MeaningStrictness.Valid() {
-		issues = append(issues, ValidationIssue{Field: "settings.meaningStrictness", Code: "validation.invalid_enum"})
+		issues = append(issues, ValidationIssue{Field: "settings.meaningStrictness", Code: "validation.invalid"})
 	}
 	if patch.ReadingStrictness != nil && !patch.ReadingStrictness.Valid() {
-		issues = append(issues, ValidationIssue{Field: "settings.readingStrictness", Code: "validation.invalid_enum"})
+		issues = append(issues, ValidationIssue{Field: "settings.readingStrictness", Code: "validation.invalid"})
 	}
 	if patch.OkuriganaMode != nil && !patch.OkuriganaMode.Valid() {
-		issues = append(issues, ValidationIssue{Field: "settings.okuriganaMode", Code: "validation.invalid_enum"})
+		issues = append(issues, ValidationIssue{Field: "settings.okuriganaMode", Code: "validation.invalid"})
 	}
 	return issues
 }
@@ -1067,19 +1067,19 @@ func applySettingsPatch(dst *SessionSettings, patch UpdateSettingsInput) {
 func validateRecordResultInput(input RecordResultInput) error {
 	var issues []ValidationIssue
 	if !input.Outcome.Valid() {
-		issues = append(issues, ValidationIssue{Field: "outcome", Code: "validation.invalid_enum"})
+		issues = append(issues, ValidationIssue{Field: "outcome", Code: "validation.invalid"})
 	}
 	if input.DurationMs != nil && (*input.DurationMs < 0 || *input.DurationMs > MaxDurationMs) {
 		issues = append(issues, ValidationIssue{
 			Field:  "durationMs",
-			Code:   "validation.range",
+			Code:   "validation.out_of_range",
 			Params: map[string]any{"min": 0, "max": MaxDurationMs},
 		})
 	}
 	if len(input.AttemptKey) > MaxAttemptKeyLength {
 		issues = append(issues, ValidationIssue{
 			Field:  "attemptKey",
-			Code:   "validation.max_length",
+			Code:   "validation.too_long",
 			Params: map[string]any{"max": MaxAttemptKeyLength},
 		})
 	}
