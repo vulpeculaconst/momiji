@@ -11,6 +11,12 @@ Multi-user Kanji & Radical SRS monorepo: Go/SQLite API (`internal/`, entrypoint 
 - **Intentional `log/slog` logging**: Log meaningful lifecycle, mutation, security, and error events with `*Context` methods (`server.EnsureContextLogger` propagates `request_id`, zero PII, `sloglint` attr-only) and review every log site for necessity and accurate level (`Debug`/`Info`/`Warn`/`Error`).
 - **Verify before finishing**: Run `make check` (`lint` + `test`); run `make help` for build, migration, and release targets.
 
+## Delivery Workflow
+
+- **Pre-implementation API & DX review**: Before coding a new vertical slice or API contract, validate abstraction boundaries, extensibility, maintainability, testability, idiomaticity, and OpenAPI/TS DX.
+- **Incremental commits & final review gate**: Build multi-part features on a feature branch in small, independently verifiable slices (linear history), finishing with one parallel read-only `architect-review` milestone gate and `make check`.
+- **Optional subagent delegation**: Use appropriately scoped subagents across planning, implementation, and review to keep main context compact when helpful (not needed when already running inside `/swarm`).
+
 ## Workflow Commands
 
 - `make dev` starts Vite plus Air hot-reloaded Go API. It intentionally sets `MOMIJI_LOG_FORMAT=text`, `MOMIJI_EXPOSE_OPENAPI=true`, and `MOMIJI_ALLOW_INSECURE_COOKIES=true` for the local Go process.

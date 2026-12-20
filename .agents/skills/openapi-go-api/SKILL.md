@@ -12,7 +12,7 @@ Follow [`docs/architecture/BACKEND.md`](../../docs/architecture/BACKEND.md) and 
 Every feature slice isolates persistence, domain logic, and HTTP transport across separate files:
 
 1. **Persistence (`internal/db/sqlcgen`)**: SQLite-shaped rows (`INTEGER` Unix epochs, `:execrows`). Never serialize `sqlcgen` structs directly as HTTP JSON.
-2. **Domain (`model.go`, `service.go`)**: Pure Go structs (`time.Time`, semantic field names) and typed domain errors (`ErrNotFound`, `BodyTooLongError`). **Zero** `net/http`, `huma`, or JSON imports/tags.
+2. **Domain (`model.go`, `service.go`)**: Pure Go structs (`time.Time`, semantic field names) and typed domain errors (`ErrNotFound`, `BodyTooLongError`). **Zero** `net/http`, `huma`, or JSON imports/tags — even for internal SQLite JSON blob columns, isolate DB JSON wire structs and encode/decode helpers in a dedicated `codec.go`.
 3. **HTTP Transport (`dto.go`, `handler.go`)**:
    - Owns `huma.NewGroup(api, "/api/v1/<resource>")` route registration, `camelCase` DTOs with `doc` descriptions, explicit `toDTO(...)` mappers, and domain-error → `*apierr.APIError` conversion.
    - Wire every new handler in **both** `cmd/momiji/main.go` and `cmd/openapi/main.go`.
@@ -32,6 +32,9 @@ Verify every endpoint against these standards before committing:
 - **Unified `APIError` (`pkg/apierr`, Huma adapter `pkg/apierr/humaerr`)**: Map domain validation failures to `apierr.Validation(apierr.ValidationIssue{Field, Code, Params}).WithRequestID(reqID)` so the SPA & mobile clients translate exact issue codes via `i18next` without parsing English error prose. Non-Huma packages can import `pkg/apierr` without pulling in `huma/v2`.
 - **Mixed create/mutate endpoints & JSON `POST` bounds**: Any endpoint mode that creates a new resource (e.g., `clone`) must return `201 Created` + `Location`; every JSON-body `POST`/`PUT`/`PATCH` route must declare `413`/`415` in OpenAPI `Errors` and `minItems`/`maxItems`/`maxLength` schema bounds (including `maxLength:"128"` on `cursor`).
 - **i18n Error Key Parity**: Every machine-readable `APIError` `code` and `ValidationIssue.Code` emitted by Go must have matching `en` and `de` entries in `packages/core/src/i18n/locales/`.
+- **Discriminated Unions (`huma.SchemaProvider`)**: Use `oneOf` with `$ref` items (`r.Schema(reflect.TypeFor[Variant](), true, "")`), full `#/components/schemas/<TypeName>` entries in `Discriminator.Mapping`, and `const:"..."` on every variant's discriminator field so `openapi-typescript` generates flat TypeScript discriminated unions. For nullable unions, wrap them in a `SchemaProvider` appending `{Type: huma.TypeNull}` to `OneOf` (never `nullable:"true"` on a pointer to a `oneOf` schema). Always validate discriminators explicitly in Go (`UnmarshalJSON` + domain check) because Huma's `validateDiscriminator` silently skips `null` values.
+- **Partial `PATCH` DTOs (`server.PatchValue[T]`)**: Tag `PatchValue[T]` struct fields with `,omitzero` — never `,omitempty` (flagged by `modernize`) and never bare tags (marks PATCH fields `required:` in OpenAPI).
+- **Uniform Rate-Limit Code**: Emit `"rate_limited"` on `429` responses across all handlers.
 - **Alpha API Policy**: Keep backend URL prefixes stable when UI copy evolves (e.g., `/api/v1/collections*` backing `/decks` SPA routes), and avoid backward-compatibility DTO shims while pre-beta.
 - **Zero External CDNs & No `IsDev` Checks**: Keep `cfg.DocsPath = ""` unconditionally in `server.NewAPI`, and use explicit capability flags (`ExposeOpenAPI`, `SPAOptions`) rather than `isDev` mode-switching.
 

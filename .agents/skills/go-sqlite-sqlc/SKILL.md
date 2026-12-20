@@ -19,6 +19,7 @@ Edit the generated `.sql` file with both `-- +goose Up` and `-- +goose Down` sec
 - **Always use `STRICT` tables**: `CREATE TABLE IF NOT EXISTS ... (...) STRICT;`.
 - **Store timestamps as Unix epoch `INTEGER`s**: `created_at INTEGER NOT NULL DEFAULT (unixepoch())` (never `DATETIME` / `TEXT` timestamps unless explicitly justified).
 - Enforce `CHECK`, `NOT NULL`, and `FOREIGN KEY ... ON DELETE CASCADE` constraints (`foreign_keys(1)` is enabled on all pools).
+- **Index `ON DELETE SET NULL` foreign keys**: Add partial indexes (`WHERE col IS NOT NULL`) on nullable FK columns so parent deletes don't full-scan child tables under `foreign_keys(1)`.
 - **Rebuilding FK-referenced tables**: SQLite ignores `PRAGMA foreign_keys = OFF` inside transactions. Use `-- +goose NO TRANSACTION` with explicit `PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE; ... COMMIT; PRAGMA foreign_keys = ON;`.
 - **Keep forward migrations in alpha**: Prefer forward numbered migrations over editing already-applied migrations so local dev DBs and synced lexicons upgrade cleanly without manual DB wipes.
 - **Keep `main` buildable across schema changes**: Land `sqlcgen` schema changes together with their Go caller updates (or on a stacked feature branch) so `make dev` stays compilable at every commit on `main`.
@@ -28,6 +29,7 @@ Edit the generated `.sql` file with both `-- +goose Up` and `-- +goose Down` sec
 Add or update `.sql` files in `internal/db/queries/` using `sqlc` annotations:
 - Use `:one` / `:many` for reads.
 - Use **`:execrows`** on `UPDATE` and `DELETE` mutations (so callers fail closed when `rows == 0`, especially for `AND user_id = ?` multi-tenant checks).
+- **Never mix anonymous `?` with named `sqlc.arg(...)` in one query**: SQLite advances positional `?` indices past numbered `?N` placeholders emitted by `sqlc.arg`, silently swapping parameter bindings at runtime. Once a query uses any `sqlc.arg(...)`, use `sqlc.arg(...)` for *all* parameters in that query. Also chunk `sqlc.slice(...)` inputs (e.g., `slices.Chunk(..., 400)`) to stay under `SQLITE_MAX_VARIABLE_NUMBER`.
 - Note `sqlc.yaml` sets `engine: "sqlite"`, `out: "internal/db/sqlcgen"`, `sql_package: "database/sql"`, and `emit_empty_slices: true`.
 
 ## 3. Regenerate Go Code
@@ -42,13 +44,13 @@ make generate
 
 `internal/db` enforces separate hardened DSNs and pools:
 - **Writer Pool (`db.WriteQueries()`, `db.WriteTx(ctx, fn)`)**: `MaxOpenConns(1)` with `_txlock=immediate`, `journal_mode(WAL)`, `synchronous(NORMAL)`, `busy_timeout(5000)`, `foreign_keys(1)`, `temp_store(MEMORY)`, `trusted_schema(0)`, `cell_size_check(1)`, and `secure_delete(1)`. Use `WriteTx` for all multi-statement or read-then-write mutations.
-- **Reader Pool (`db.ReadQueries()`)**: `MaxOpenConns(max(4, NumCPU))` with `query_only(1)` enforced inside SQLite itself. Never run mutations on `ReadQueries()`.
+- **Reader Pool (`db.ReadQueries()`, `db.ReadTx(ctx, fn)`)**: `MaxOpenConns(max(4, NumCPU))` with `query_only(1)` enforced inside SQLite itself. Never run mutations on `ReadQueries()`. Use `ReadTx` for multi-query read fan-outs so reads share a single consistent WAL snapshot without TOCTOU tears.
 - **Migrations & File Hardening**: `internal/db` uses non-global `goose.NewProvider(...)`, rejects `file:` URI paths, and enforces `0o700` dir / `0o600` DB/WAL/SHM permissions.
 
 ## 5. Verification
 
 Test against real SQLite files in `t.TempDir()` with embedded migrations applied:
-- **Verify migrations on populated prior-version DBs**: Seed representative rows at version `N-1`, migrate `Up` to `N` (and test `DownTo(N-1)`), assert zero data loss, and explicitly run `QueryContext(ctx, "PRAGMA foreign_key_check")` in Go asserting 0 rows (`goose` discards rows from SQL-only `PRAGMA foreign_key_check;`).
+- **Verify migrations on populated prior-version DBs**: Seed representative rows at version `N-1`, migrate `Up` to `N`, populate the *new* version-`N` tables before calling `DownTo(N-1)`, assert surviving `N-1` rows, and explicitly run `QueryContext(ctx, "PRAGMA foreign_key_check")` in Go asserting 0 rows after `Up(N)`, `DownTo(N-1)`, and re-`Up(N)` (`goose` discards rows from SQL-only `PRAGMA foreign_key_check;`).
 
 ```bash
 go test -race ./internal/db/...
