@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional existing v* tag to publish (e.g. v0.1.0-alpha.0)"
+        description: "Optional existing v* tag or draft release tag to publish (e.g. v0.1.0-alpha.3)"
         required: false
         type: string
 
@@ -39,12 +39,11 @@ jobs:
       upload_url: ${{ steps.resolve.outputs.upload_url }}
       tag_name: ${{ steps.resolve.outputs.tag_name }}
       version: ${{ steps.resolve.outputs.version }}
-      sha: ${{ steps.resolve.outputs.sha }}
+      checkout_ref: ${{ steps.resolve.outputs.checkout_ref }}
       is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
       is_stable: ${{ steps.resolve.outputs.is_stable }}
       major: ${{ steps.resolve.outputs.major }}
       minor: ${{ steps.resolve.outputs.minor }}
-      manual_tag: ${{ steps.resolve.outputs.manual_tag }}
     steps:
       - name: Verify workflow_run matches tip of main
         id: tip
@@ -83,6 +82,8 @@ jobs:
         id: resolve
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           IS_TIP: ${{ steps.tip.outputs.is_tip }}
@@ -95,11 +96,10 @@ jobs:
           set -euo pipefail
 
           should_publish="false"
-          manual_tag="false"
           tag_name=""
           release_id=""
           upload_url=""
-          release_sha=""
+          checkout_ref=""
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
             if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -107,14 +107,27 @@ jobs:
               exit 1
             fi
             should_publish="true"
-            manual_tag="true"
             tag_name="$INPUT_TAG"
+            checkout_ref="$INPUT_TAG"
+
+            existing_json="$(gh api --paginate "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"${INPUT_TAG}\") | {id, draft, target_commitish, upload_url}" | head -n 1 || true)"
+            if [ -n "$existing_json" ]; then
+              is_draft="$(printf '%s' "$existing_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["draft"])')"
+              if [ "$is_draft" != "True" ]; then
+                echo "Release ${INPUT_TAG} is already published and cannot be modified under Immutable Releases." >&2
+                exit 1
+              fi
+              release_id="$(printf '%s' "$existing_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+              upload_url="$(printf '%s' "$existing_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["upload_url"])')"
+              checkout_ref="$(printf '%s' "$existing_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_commitish"])')"
+              echo "Found existing draft release ${INPUT_TAG} (id=${release_id}, target_commitish=${checkout_ref})."
+            fi
           elif [ "$IS_TIP" = "true" ] && [ "$RP_CREATED" = "true" ]; then
             should_publish="true"
             tag_name="$RP_TAG_NAME"
             release_id="$RP_ID"
             upload_url="$RP_UPLOAD_URL"
-            release_sha="$RP_SHA"
+            checkout_ref="$RP_SHA"
           fi
 
           if [ "$should_publish" != "true" ]; then
@@ -140,37 +153,38 @@ jobs:
             echo "upload_url=${upload_url}"
             echo "tag_name=${tag_name}"
             echo "version=${version}"
-            echo "sha=${release_sha}"
+            echo "checkout_ref=${checkout_ref}"
             echo "is_prerelease=${is_prerelease}"
             echo "is_stable=${is_stable}"
             echo "major=${major}"
             echo "minor=${minor}"
-            echo "manual_tag=${manual_tag}"
           } >> "$GITHUB_OUTPUT"
 
-  prepare-release:
-    name: Verify Image, Package Binaries & Upload Draft
+  build-image:
+    name: Build Multi-Arch Release Image
     needs: [release-please]
-    if: needs.release-please.outputs.should_publish == 'true'
+    if: >-
+      always() &&
+      needs.release-please.result == 'success' &&
+      needs.release-please.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       packages: write
-      id-token: write
-      attestations: write
     outputs:
-      image_digest: ${{ steps.final_digest.outputs.image_digest }}
-      release_id: ${{ steps.upload_draft.outputs.release_id }}
+      image_digest: ${{ steps.build.outputs.digest }}
+      commit: ${{ steps.vars.outputs.commit }}
+      build_date: ${{ steps.vars.outputs.build_date }}
       repo_lower: ${{ steps.vars.outputs.repo_lower }}
     steps:
       - name: Checkout release commit or tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.manual_tag == 'true' && needs.release-please.outputs.tag_name || needs.release-please.outputs.sha }}
+          ref: ${{ needs.release-please.outputs.checkout_ref }}
           fetch-depth: 0
 
-      - name: Resolve release metadata and verify VERSION
+      - name: Resolve deterministic release metadata and verify VERSION
         id: vars
         env:
           EXPECTED_VERSION: ${{ needs.release-please.outputs.version }}
@@ -200,61 +214,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check for verified GHCR image from CI
-        id: resolve_image
-        env:
-          REPO_LOWER: ${{ steps.vars.outputs.repo_lower }}
-          COMMIT: ${{ steps.vars.outputs.commit }}
-          EXPECTED_VERSION: ${{ needs.release-please.outputs.version }}
-        run: |
-          set -euo pipefail
-          image_ref="ghcr.io/${REPO_LOWER}:sha-${COMMIT}"
-          if digest="$(docker buildx imagetools inspect "$image_ref" --format '{{.Manifest.Digest}}' 2>/dev/null)" && [ -n "$digest" ]; then
-            echo "Found existing CI image ${image_ref} -> ${digest}"
-            docker pull --platform linux/amd64 "ghcr.io/${REPO_LOWER}@${digest}"
-            img_version="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "ghcr.io/${REPO_LOWER}@${digest}")"
-            if [ "$img_version" = "$EXPECTED_VERSION" ]; then
-              echo "Verified image label org.opencontainers.image.version=${img_version}; reusing without rebuild."
-              {
-                echo "reused=true"
-                echo "image_digest=${digest}"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "Existing image version label (${img_version}) != expected (${EXPECTED_VERSION}); rebuilding."
-          else
-            echo "No existing CI image found at ${image_ref}; running fallback release check and build."
-          fi
-          echo "reused=false" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Go (fallback build)
-        if: steps.resolve_image.outputs.reused != 'true'
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            tools.sum
-            golangci-lint.sum
-
-      - name: Set up Node.js (fallback build)
-        if: steps.resolve_image.outputs.reused != 'true'
-        uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-          cache: npm
-
-      - name: Run release-check gate (fallback build)
-        if: steps.resolve_image.outputs.reused != 'true'
-        run: |
-          npm ci
-          make release-check
-
-      - name: Extract Docker metadata (fallback build)
+      - name: Extract Docker metadata
         id: meta
-        if: steps.resolve_image.outputs.reused != 'true'
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ steps.vars.outputs.repo_lower }}
@@ -269,9 +230,8 @@ jobs:
             org.opencontainers.image.created=${{ steps.vars.outputs.build_date }}
             org.opencontainers.image.licenses=MIT
 
-      - name: Build and push multi-arch image by digest (fallback build)
-        id: fallback_build
-        if: steps.resolve_image.outputs.reused != 'true'
+      - name: Build and push multi-arch image by digest
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -288,79 +248,182 @@ jobs:
             MOMIJI_BUILD_DATE=${{ steps.vars.outputs.build_date }}
             MOMIJI_DIRTY=false
           cache-from: type=gha,scope=momiji-buildx
+          cache-to: type=gha,mode=max,scope=momiji-buildx
 
-      - name: Pull fallback amd64 image for Trivy scan
-        if: steps.resolve_image.outputs.reused != 'true'
+  verify-image:
+    name: Verify Release Image (${{ matrix.platform }})
+    needs: [release-please, build-image]
+    if: always() && needs.build-image.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull image by digest and run hardened smoke test
         env:
-          REPO_LOWER: ${{ steps.vars.outputs.repo_lower }}
-          IMAGE_DIGEST: ${{ steps.fallback_build.outputs.digest }}
-        run: docker pull --platform linux/amd64 "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
+          IMAGE_REF: ghcr.io/${{ needs.build-image.outputs.repo_lower }}@${{ needs.build-image.outputs.image_digest }}
+          EXPECTED_VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          set -euo pipefail
 
-      - name: Scan fallback image vulnerabilities (single-pass JSON)
-        if: steps.resolve_image.outputs.reused != 'true'
+          docker pull "$IMAGE_REF"
+
+          img_user="$(docker image inspect -f '{{.Config.User}}' "$IMAGE_REF")"
+          test "$img_user" = "65532:65532"
+
+          img_license="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$IMAGE_REF")"
+          test "$img_license" = "MIT"
+
+          img_source="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE_REF")"
+          test -n "$img_source"
+
+          img_version="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE_REF")"
+          test "$img_version" = "$EXPECTED_VERSION"
+
+          ver_out="$(docker run --rm "$IMAGE_REF" --version)"
+          echo "$ver_out"
+          case "$ver_out" in
+            "momiji ${EXPECTED_VERSION} "*) ;;
+            *)
+              echo "Unexpected --version output: $ver_out" >&2
+              exit 1
+              ;;
+          esac
+
+          cleanup() {
+            docker rm -f momiji-smoke >/dev/null 2>&1 || true
+            docker volume rm momiji-smoke-data >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d \
+            --name momiji-smoke \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v momiji-smoke-data:/data \
+            -p 127.0.0.1:18080:8080 \
+            "$IMAGE_REF"
+
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz >/tmp/healthz.json 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$ready" != "true" ]; then
+            echo "Container failed /healthz check; logs:" >&2
+            docker logs momiji-smoke >&2 || true
+            exit 1
+          fi
+
+          cat /tmp/healthz.json
+          echo ""
+          curl -fsS http://127.0.0.1:18080/ | grep -qi '<!doctype html>'
+
+      - name: Scan image vulnerabilities (single-pass JSON)
+        if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ steps.vars.outputs.repo_lower }}@${{ steps.fallback_build.outputs.digest }}
+          image-ref: ghcr.io/${{ needs.build-image.outputs.repo_lower }}@${{ needs.build-image.outputs.image_digest }}
           format: json
-          output: trivy-release.json
+          output: trivy-results.json
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "0"
 
-      - name: Enforce zero fixable CRITICAL vulnerabilities (fallback build)
-        if: steps.resolve_image.outputs.reused != 'true'
-        run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-release.json
-
-      - name: Tag fallback image with sha-<short>
-        if: steps.resolve_image.outputs.reused != 'true'
-        env:
-          REPO_LOWER: ${{ steps.vars.outputs.repo_lower }}
-          IMAGE_DIGEST: ${{ steps.fallback_build.outputs.digest }}
-          COMMIT: ${{ steps.vars.outputs.commit }}
-        run: |
-          docker buildx imagetools create \
-            -t "ghcr.io/${REPO_LOWER}:sha-${COMMIT}" \
-            "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
-
-      - name: Attest fallback container build provenance
-        if: steps.resolve_image.outputs.reused != 'true' && github.event.repository.private == false
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/${{ steps.vars.outputs.repo_lower }}
-          subject-digest: ${{ steps.fallback_build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Record final image digest
-        id: final_digest
-        env:
-          REUSED: ${{ steps.resolve_image.outputs.reused }}
-          REUSED_DIGEST: ${{ steps.resolve_image.outputs.image_digest }}
-          FALLBACK_DIGEST: ${{ steps.fallback_build.outputs.digest }}
+      - name: Render Trivy summary table and SARIF report
+        if: matrix.arch == 'amd64'
         run: |
           set -euo pipefail
-          if [ "$REUSED" = "true" ]; then
-            echo "image_digest=${REUSED_DIGEST}" >> "$GITHUB_OUTPUT"
-          else
-            echo "image_digest=${FALLBACK_DIGEST}" >> "$GITHUB_OUTPUT"
-          fi
+          trivy convert --format table trivy-results.json
+          trivy convert --format sarif --output trivy-results.sarif trivy-results.json
+
+      - name: Upload Trivy SARIF report
+        if: matrix.arch == 'amd64'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Enforce zero fixable CRITICAL vulnerabilities
+        if: matrix.arch == 'amd64'
+        run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-results.json
+
+  package-binaries:
+    name: Package & Upload Draft Release Binaries
+    needs: [release-please, build-image, verify-image]
+    if: >-
+      always() &&
+      needs.build-image.result == 'success' &&
+      needs.verify-image.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: read
+      id-token: write
+      attestations: write
+    outputs:
+      release_id: ${{ steps.upload_draft.outputs.release_id }}
+    steps:
+      - name: Checkout release commit or tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.checkout_ref }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract and package static Linux binaries from verified image
         env:
-          REPO_LOWER: ${{ steps.vars.outputs.repo_lower }}
-          IMAGE_DIGEST: ${{ steps.final_digest.outputs.image_digest }}
+          REPO_LOWER: ${{ needs.build-image.outputs.repo_lower }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
           VERSION: ${{ needs.release-please.outputs.version }}
         run: |
           set -euo pipefail
           rm -rf dist release-assets
           mkdir -p release-assets
 
+          image_ref="ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
           for arch in amd64 arm64; do
             stage="dist/linux_${arch}"
             mkdir -p "$stage"
-            docker pull --platform "linux/${arch}" "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
-            cid="$(docker create --platform "linux/${arch}" "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}")"
+            # Drop any cached platform manifest for the same multi-arch digest so Docker
+            # does not fail with "cannot overwrite digest sha256:..." on the second arch.
+            docker rmi -f "$image_ref" >/dev/null 2>&1 || true
+            docker pull --platform "linux/${arch}" "$image_ref"
+            cid="$(docker create --platform "linux/${arch}" "$image_ref")"
             docker cp "${cid}:/momiji" "${stage}/momiji"
             docker rm "$cid" >/dev/null
+            docker rmi -f "$image_ref" >/dev/null 2>&1 || true
             chmod 0755 "${stage}/momiji"
 
             if [ "$arch" = "amd64" ]; then
@@ -462,12 +525,19 @@ jobs:
 
   publish-release:
     name: Publish GHCR Tags & Finalize Release
-    needs: [release-please, prepare-release]
+    needs: [release-please, build-image, verify-image, package-binaries]
+    if: >-
+      always() &&
+      needs.build-image.result == 'success' &&
+      needs.verify-image.result == 'success' &&
+      needs.package-binaries.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -479,17 +549,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Promote GHCR SemVer tags
+      - name: Promote GHCR tags
         env:
-          REPO_LOWER: ${{ needs.prepare-release.outputs.repo_lower }}
-          IMAGE_DIGEST: ${{ needs.prepare-release.outputs.image_digest }}
+          REPO_LOWER: ${{ needs.build-image.outputs.repo_lower }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
+          COMMIT: ${{ needs.build-image.outputs.commit }}
           VERSION: ${{ needs.release-please.outputs.version }}
           IS_STABLE: ${{ needs.release-please.outputs.is_stable }}
           MAJOR: ${{ needs.release-please.outputs.major }}
           MINOR: ${{ needs.release-please.outputs.minor }}
         run: |
           set -euo pipefail
-          tag_args=(-t "ghcr.io/${REPO_LOWER}:${VERSION}")
+          tag_args=(
+            -t "ghcr.io/${REPO_LOWER}:${VERSION}"
+            -t "ghcr.io/${REPO_LOWER}:sha-${COMMIT}"
+            -t "ghcr.io/${REPO_LOWER}:main"
+          )
           if [ "$IS_STABLE" = "true" ]; then
             tag_args+=(-t "ghcr.io/${REPO_LOWER}:${MAJOR}.${MINOR}")
             tag_args+=(-t "ghcr.io/${REPO_LOWER}:latest")
@@ -499,11 +574,19 @@ jobs:
           fi
           docker buildx imagetools create "${tag_args[@]}" "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
 
+      - name: Attest container build provenance
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ needs.build-image.outputs.repo_lower }}
+          subject-digest: ${{ needs.build-image.outputs.image_digest }}
+          push-to-registry: true
+
       - name: Publish draft GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          RELEASE_ID: ${{ needs.package-binaries.outputs.release_id }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           set -euo pipefail

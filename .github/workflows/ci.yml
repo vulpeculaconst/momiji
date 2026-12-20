@@ -76,12 +76,12 @@ jobs:
               for f in "${files[@]}"; do
                 echo "  - $f"
                 case "$f" in
-                  cmd/*|internal/*|pkg/*|go.mod|go.sum|tools.mod|tools.sum|golangci-lint.mod|golangci-lint.sum|.golangci.yml|Makefile|web/embed.go|VERSION|.github/workflows/ci.yml)
+                  cmd/*|internal/*|pkg/*|go.mod|go.sum|tools.mod|tools.sum|golangci-lint.mod|golangci-lint.sum|.golangci.yml|Makefile|web/embed.go|.github/workflows/ci.yml)
                     go_changed="true"
                     ;;
                 esac
                 case "$f" in
-                  web/*|packages/*|package.json|package-lock.json|tsconfig.json|biome.json|VERSION|.github/workflows/ci.yml)
+                  web/*|packages/*|package.json|package-lock.json|tsconfig.json|biome.json|.github/workflows/ci.yml)
                     web_changed="true"
                     ;;
                 esac
@@ -91,15 +91,11 @@ jobs:
                     ;;
                 esac
                 case "$f" in
-                  Containerfile|.dockerignore|VERSION)
+                  Containerfile|.dockerignore)
                     container_changed="true"
                     ;;
                 esac
               done
-
-              if [ "$go_changed" = "true" ] || [ "$web_changed" = "true" ]; then
-                container_changed="true"
-              fi
             fi
           fi
 
@@ -141,7 +137,6 @@ jobs:
           go tool cover -func=coverage.out | tail -n 1
 
       - name: Verify linux/arm64 static cross-compile
-        if: github.event_name == 'pull_request'
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/momiji
 
   web:
@@ -208,11 +203,11 @@ jobs:
           git diff --exit-code -- api/openapi.yaml internal/db/sqlcgen packages/core/src/api/schema.d.ts
 
   container-verify-pr:
-    name: Container Verify (PR amd64)
+    name: Container Verify (amd64)
     needs: [changes, go, web, codegen-check]
     if: >-
       always() &&
-      github.event_name == 'pull_request' &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') &&
       needs.changes.outputs.container == 'true' &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
@@ -340,249 +335,6 @@ jobs:
       - name: Enforce zero fixable CRITICAL vulnerabilities
         run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-results.json
 
-  container-build:
-    name: Build Multi-Arch Container
-    needs: [changes, go, web, codegen-check]
-    if: >-
-      always() &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') &&
-      needs.changes.outputs.container == 'true' &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image_digest: ${{ steps.build.outputs.digest }}
-      version: ${{ steps.vars.outputs.version }}
-      commit: ${{ steps.vars.outputs.commit }}
-      build_date: ${{ steps.vars.outputs.build_date }}
-      repo_lower: ${{ steps.vars.outputs.repo_lower }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Resolve deterministic build metadata
-        id: vars
-        run: |
-          {
-            echo "version=$(tr -d '[:space:]' < VERSION)"
-            echo "commit=$(git rev-parse --short=12 HEAD)"
-            echo "build_date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-            echo "repo_lower=${GITHUB_REPOSITORY,,}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ steps.vars.outputs.repo_lower }}
-          flavor: |
-            latest=false
-          labels: |
-            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
-            org.opencontainers.image.created=${{ steps.vars.outputs.build_date }}
-            org.opencontainers.image.licenses=MIT
-          annotations: |
-            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
-            org.opencontainers.image.created=${{ steps.vars.outputs.build_date }}
-            org.opencontainers.image.licenses=MIT
-
-      - name: Build and push multi-arch image by digest
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Containerfile
-          platforms: linux/amd64,linux/arm64
-          outputs: type=image,name=ghcr.io/${{ steps.vars.outputs.repo_lower }},push-by-digest=true,name-canonical=true,push=true
-          labels: ${{ steps.meta.outputs.labels }}
-          annotations: ${{ steps.meta.outputs.annotations }}
-          provenance: mode=max
-          sbom: true
-          build-args: |
-            MOMIJI_VERSION=${{ steps.vars.outputs.version }}
-            MOMIJI_COMMIT=${{ steps.vars.outputs.commit }}
-            MOMIJI_BUILD_DATE=${{ steps.vars.outputs.build_date }}
-            MOMIJI_DIRTY=false
-          cache-from: type=gha,scope=momiji-buildx
-          cache-to: type=gha,mode=max,scope=momiji-buildx
-
-  container-verify:
-    name: Container Verify (${{ matrix.platform }})
-    needs: [container-build]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            arch: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: read
-      security-events: write
-    steps:
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Pull image by digest and run hardened smoke test
-        env:
-          IMAGE_REF: ghcr.io/${{ needs.container-build.outputs.repo_lower }}@${{ needs.container-build.outputs.image_digest }}
-          EXPECTED_VERSION: ${{ needs.container-build.outputs.version }}
-        run: |
-          set -euo pipefail
-
-          docker pull "$IMAGE_REF"
-
-          img_user="$(docker image inspect -f '{{.Config.User}}' "$IMAGE_REF")"
-          test "$img_user" = "65532:65532"
-
-          img_license="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$IMAGE_REF")"
-          test "$img_license" = "MIT"
-
-          img_source="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE_REF")"
-          test -n "$img_source"
-
-          img_version="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE_REF")"
-          test "$img_version" = "$EXPECTED_VERSION"
-
-          ver_out="$(docker run --rm "$IMAGE_REF" --version)"
-          echo "$ver_out"
-          case "$ver_out" in
-            "momiji ${EXPECTED_VERSION} "*) ;;
-            *)
-              echo "Unexpected --version output: $ver_out" >&2
-              exit 1
-              ;;
-          esac
-
-          cleanup() {
-            docker rm -f momiji-smoke >/dev/null 2>&1 || true
-            docker volume rm momiji-smoke-data >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-
-          docker run -d \
-            --name momiji-smoke \
-            --read-only \
-            --cap-drop=ALL \
-            --security-opt no-new-privileges:true \
-            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
-            -v momiji-smoke-data:/data \
-            -p 127.0.0.1:18080:8080 \
-            "$IMAGE_REF"
-
-          ready=false
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18080/healthz >/tmp/healthz.json 2>/dev/null; then
-              ready=true
-              break
-            fi
-            sleep 0.5
-          done
-
-          if [ "$ready" != "true" ]; then
-            echo "Container failed /healthz check; logs:" >&2
-            docker logs momiji-smoke >&2 || true
-            exit 1
-          fi
-
-          cat /tmp/healthz.json
-          echo ""
-          curl -fsS http://127.0.0.1:18080/ | grep -qi '<!doctype html>'
-
-      - name: Scan image vulnerabilities (single-pass JSON)
-        if: matrix.arch == 'amd64'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ghcr.io/${{ needs.container-build.outputs.repo_lower }}@${{ needs.container-build.outputs.image_digest }}
-          format: json
-          output: trivy-results.json
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "0"
-
-      - name: Render Trivy summary table and SARIF report
-        if: matrix.arch == 'amd64'
-        run: |
-          set -euo pipefail
-          trivy convert --format table trivy-results.json
-          trivy convert --format sarif --output trivy-results.sarif trivy-results.json
-
-      - name: Upload Trivy SARIF report
-        if: matrix.arch == 'amd64'
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-results.sarif
-
-      - name: Enforce zero fixable CRITICAL vulnerabilities
-        if: matrix.arch == 'amd64'
-        run: trivy convert --format table --severity CRITICAL --exit-code 1 trivy-results.json
-
-  container-publish:
-    name: Publish Multi-Arch Image to GHCR
-    needs: [container-build, container-verify]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    steps:
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Promote verified multi-arch image tags
-        env:
-          REPO_LOWER: ${{ needs.container-build.outputs.repo_lower }}
-          IMAGE_DIGEST: ${{ needs.container-build.outputs.image_digest }}
-          COMMIT: ${{ needs.container-build.outputs.commit }}
-        run: |
-          set -euo pipefail
-          docker buildx imagetools create \
-            -t "ghcr.io/${REPO_LOWER}:main" \
-            -t "ghcr.io/${REPO_LOWER}:sha-${COMMIT}" \
-            "ghcr.io/${REPO_LOWER}@${IMAGE_DIGEST}"
-
-      - name: Attest container build provenance
-        if: github.event.repository.private == false
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/${{ needs.container-build.outputs.repo_lower }}
-          subject-digest: ${{ needs.container-build.outputs.image_digest }}
-          push-to-registry: true
-
   ci-gate:
     name: CI Gate
     needs:
@@ -592,9 +344,6 @@ jobs:
         web,
         codegen-check,
         container-verify-pr,
-        container-build,
-        container-verify,
-        container-publish,
       ]
     if: always()
     runs-on: ubuntu-24.04
