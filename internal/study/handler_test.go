@@ -1,0 +1,363 @@
+package study
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/apierr"
+)
+
+type staticTokenAuth map[string]authz.Principal
+
+func (a staticTokenAuth) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	if p, found := a[creds.Token]; found {
+		return p, nil
+	}
+	return authz.Anonymous(), nil
+}
+
+type stubRateLimiter struct {
+	deny bool
+}
+
+func (l stubRateLimiter) CheckUserWrite(string) (time.Duration, bool) {
+	if l.deny {
+		return 12 * time.Second, false
+	}
+	return 0, true
+}
+
+func newHTTPTestServer(t *testing.T, f *studyFixture, limiter RateLimiter, logBuf *bytes.Buffer) http.Handler {
+	t.Helper()
+	logger := slog.New(slog.DiscardHandler)
+	if logBuf != nil {
+		logger = slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+
+	rotAlice := f.alice
+	rotAlice.MustChangePassword = true
+
+	svc := NewService(f.database, logger)
+	h := NewHandler(svc, limiter, logger)
+
+	srv, err := server.NewServer(server.Options{
+		Health: f.database,
+		Logger: logger,
+		Authenticator: staticTokenAuth{
+			"alice-tok": f.alice,
+			"bob-tok":   f.bob,
+			"rot-tok":   rotAlice,
+		},
+		RegisterAPI: func(api huma.API) {
+			h.Register(api)
+		},
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+	return srv
+}
+
+func doJSONReq(t *testing.T, srv http.Handler, method, target, body, token, contentType string) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != "" {
+		buf.WriteString(body)
+	}
+	req := httptest.NewRequest(method, target, &buf)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		if contentType == "" {
+			contentType = "application/json"
+		}
+		req.Header.Set("Content-Type", contentType)
+	}
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
+	f := newStudyFixture(t)
+	var logBuf bytes.Buffer
+	srv := newHTTPTestServer(t, f, stubRateLimiter{}, &logBuf)
+
+	k1 := f.seedKanji(t, seedKanjiSpec{pub: "kan_http0000001", char: "山", meaningEn: "mountain", on: "サン"})
+	k2 := f.seedKanji(t, seedKanjiSpec{pub: "kan_http0000002", char: "川", meaningEn: "river", on: "セン"})
+	col := f.seedRootCollection(t, f.alice, "col_httpdeck001", "Nature", "private", "en", []string{"en"})
+	f.addItem(t, col, k1, 0, f.alice, "", "")
+	f.addItem(t, col, k2, 1, f.alice, "", "")
+
+	rad := f.seedRadical(t, "rad_http0000001", "drop", "丶", "Drop", "")
+	radCol := f.seedRootCollection(t, f.alice, "col_httprad0001", "Radicals", "private", "en", []string{"en"})
+	f.addItem(t, radCol, rad, 0, f.alice, "", "")
+
+	// 401 unauthenticated.
+	if rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions", "", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth GET = %d %s, want 401", rec.Code, rec.Body.String())
+	}
+
+	// 403 mustChangePassword.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "rot-tok", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("mustChangePassword POST = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+
+	// 403 CSRF cross-origin request with cookie/no bearer.
+	csrfReq := httptest.NewRequest(http.MethodPost, "/api/v1/study/sessions", strings.NewReader(`{}`))
+	csrfReq.Host = "momiji.local"
+	csrfReq.Header.Set("Origin", "https://evil.example")
+	csrfReq.Header.Set("Content-Type", "application/json")
+	csrfRec := httptest.NewRecorder()
+	srv.ServeHTTP(csrfRec, csrfReq)
+	if csrfRec.Code != http.StatusForbidden {
+		t.Fatalf("CSRF POST = %d %s, want 403", csrfRec.Code, csrfRec.Body.String())
+	}
+
+	// 415 unsupported media type.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{}`, "alice-tok", "text/plain"); rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("non-JSON POST = %d %s, want 415", rec.Code, rec.Body.String())
+	}
+
+	// 413 oversized body.
+	bigBody := `{"source":{"kind":"collection","collectionId":"` + strings.Repeat("a", 2<<20) + `"}}`
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", bigBody, "alice-tok", ""); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized POST = %d, want 413", rec.Code)
+	}
+
+	// 422 null/unknown source.kind discriminator (defense against Huma silent null-discriminator skip).
+	for _, bad := range []string{
+		`{"source":null}`,
+		`{"source":{"kind":null}}`,
+		`{"source":{"kind":"unknown"}}`,
+	} {
+		rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", bad, "alice-tok", "")
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("POST %s = %d %s, want 422", bad, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 422 radical-only deck -> study.session.empty_cards.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httprad0001"}}`, "alice-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "study.session.empty_cards") {
+		t.Fatalf("radical-only POST = %d %s, want 422 study.session.empty_cards", rec.Code, rec.Body.String())
+	}
+
+	// 404 private collection concealment for bob.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "bob-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
+		t.Fatalf("bob POST private deck = %d %s, want 404 collection.not_found", rec.Code, rec.Body.String())
+	}
+
+	// 201 Created + Location + lookahead window.
+	createRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "alice-tok", "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create POST = %d %s, want 201", createRec.Code, createRec.Body.String())
+	}
+	var created StudySessionDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal created: %v\nbody=%s", err, createRec.Body.String())
+	}
+	if loc := createRec.Header().Get("Location"); loc != "/api/v1/study/sessions/"+created.ID {
+		t.Fatalf("Location = %q, want %q", loc, "/api/v1/study/sessions/"+created.ID)
+	}
+	if created.CurrentCard.Card == nil || len(created.UpcomingCards) != 3 {
+		t.Fatalf("expected current + 3 upcoming cards, got current=%v upcoming=%d", created.CurrentCard.Card, len(created.UpcomingCards))
+	}
+
+	// Cross-user GET session -> 404 study.session_not_found.
+	if rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions/"+created.ID, "", "bob-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "study.session_not_found") {
+		t.Fatalf("bob GET alice session = %d %s, want 404", rec.Code, rec.Body.String())
+	}
+
+	// Bob filtering list by alice's private collection returns empty list (no leak).
+	listBobRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions?sourceCollectionId=col_httpdeck001", "", "bob-tok", "")
+	if listBobRec.Code != http.StatusOK {
+		t.Fatalf("bob list = %d %s", listBobRec.Code, listBobRec.Body.String())
+	}
+	var bobList ListStudySessionsResponseDTO
+	if err := json.Unmarshal(listBobRec.Body.Bytes(), &bobList); err != nil {
+		t.Fatalf("unmarshal bob list: %v", err)
+	}
+	if bobList.Total != 0 || len(bobList.Items) != 0 {
+		t.Fatalf("expected empty bob list, got %+v", bobList)
+	}
+
+	// Alice list finds 1 active session.
+	listAliceRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions?sourceCollectionId=col_httpdeck001", "", "alice-tok", "")
+	var aliceList ListStudySessionsResponseDTO
+	if err := json.Unmarshal(listAliceRec.Body.Bytes(), &aliceList); err != nil || aliceList.Total != 1 {
+		t.Fatalf("alice list = (%d, %v, %+v)", listAliceRec.Code, err, aliceList)
+	}
+
+	// PATCH partial settings works; explicit null fails 422.
+	patchRec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/study/sessions/"+created.ID, `{"settings":{"modality":"flip"}}`, "alice-tok", "")
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s, want 200", patchRec.Code, patchRec.Body.String())
+	}
+	var patched StudySessionDetailDTO
+	if err := json.Unmarshal(patchRec.Body.Bytes(), &patched); err != nil || patched.Settings.Modality != "flip" || patched.Settings.MeaningStrictness != "any_one" {
+		t.Fatalf("unexpected patched settings: %+v err=%v", patched.Settings, err)
+	}
+	if rec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/study/sessions/"+created.ID, `{"settings":{"modality":null}}`, "alice-tok", ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("PATCH null = %d %s, want 422", rec.Code, rec.Body.String())
+	}
+
+	// 409 non-current card submission.
+	nonCurrID := created.UpcomingCards[0].ID()
+	if rec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, nonCurrID), `{"outcome":"correct"}`, "alice-tok", ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "study.card_not_current") {
+		t.Fatalf("non-current result = %d %s, want 409 study.card_not_current", rec.Code, rec.Body.String())
+	}
+
+	// Complete session via POST .../result (including miss + retry + attemptKey replay).
+	curr := patched
+	missID := curr.CurrentCard.Card.ID()
+	missRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, missID), `{"outcome":"incorrect","attemptKey":"m1"}`, "alice-tok", "")
+	if missRec.Code != http.StatusOK {
+		t.Fatalf("miss result = %d %s", missRec.Code, missRec.Body.String())
+	}
+	if err := json.Unmarshal(missRec.Body.Bytes(), &curr); err != nil {
+		t.Fatalf("unmarshal miss: %v", err)
+	}
+	for curr.CurrentCard.Card != nil {
+		cid := curr.CurrentCard.Card.ID()
+		resRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, cid), `{"outcome":"correct","attemptKey":"ok-`+cid+`"}`, "alice-tok", "")
+		if resRec.Code != http.StatusOK {
+			t.Fatalf("clear %s = %d %s", cid, resRec.Code, resRec.Body.String())
+		}
+		if err := json.Unmarshal(resRec.Body.Bytes(), &curr); err != nil {
+			t.Fatalf("unmarshal clear: %v", err)
+		}
+	}
+	if curr.Status != "completed" || curr.CurrentCard.Card != nil || len(curr.UpcomingCards) != 0 {
+		t.Fatalf("expected completed session with null currentCard, got %+v", curr)
+	}
+
+	// Abandon on completed session -> 409.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions/"+created.ID+"/abandon", "", "alice-tok", ""); rec.Code != http.StatusConflict {
+		t.Fatalf("abandon completed = %d %s, want 409", rec.Code, rec.Body.String())
+	}
+
+	// Create second session and abandon it -> 200 abandoned.
+	c2Rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "alice-tok", "")
+	var c2 StudySessionDetailDTO
+	if err := json.Unmarshal(c2Rec.Body.Bytes(), &c2); err != nil {
+		t.Fatalf("unmarshal c2: %v", err)
+	}
+	abRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions/"+c2.ID+"/abandon", "", "alice-tok", "")
+	if abRec.Code != http.StatusOK || !strings.Contains(abRec.Body.String(), `"status":"abandoned"`) {
+		t.Fatalf("abandon = %d %s", abRec.Code, abRec.Body.String())
+	}
+
+	// DELETE -> 204, second DELETE -> 404.
+	if rec := doJSONReq(t, srv, http.MethodDelete, "/api/v1/study/sessions/"+c2.ID, "", "alice-tok", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE = %d %s, want 204", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONReq(t, srv, http.MethodDelete, "/api/v1/study/sessions/"+c2.ID, "", "alice-tok", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("second DELETE = %d %s, want 404", rec.Code, rec.Body.String())
+	}
+
+	// Verify structured logs contain expected levels and request_id, zero PII/answers.
+	logs := logBuf.String()
+	for _, needle := range []string{`"msg":"study session created"`, `"msg":"study session completed"`, `"msg":"study card result recorded"`, `"msg":"study request rejected"`, `"request_id"`} {
+		if !strings.Contains(logs, needle) {
+			t.Fatalf("expected structured log containing %s, got:\n%s", needle, logs)
+		}
+	}
+
+	// 429 Rate limited with Retry-After header.
+	rlSrv := newHTTPTestServer(t, f, stubRateLimiter{deny: true}, nil)
+	rlRec := doJSONReq(t, rlSrv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "alice-tok", "")
+	if rlRec.Code != http.StatusTooManyRequests {
+		t.Fatalf("rate-limited POST = %d %s, want 429", rlRec.Code, rlRec.Body.String())
+	}
+	if rlRec.Header().Get("Retry-After") != "12" {
+		t.Fatalf("Retry-After = %q, want 12", rlRec.Header().Get("Retry-After"))
+	}
+	var rlErr apierr.APIError
+	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErr); err != nil || rlErr.Code != "rate_limit_exceeded" {
+		t.Fatalf("unexpected 429 body: %s err=%v", rlRec.Body.String(), err)
+	}
+}
+
+func (c StudyCardDTO) ID() string {
+	switch {
+	case c.KanjiMeaning != nil:
+		return c.KanjiMeaning.ID
+	case c.KanjiReading != nil:
+		return c.KanjiReading.ID
+	default:
+		return ""
+	}
+}
+
+func TestOpenAPIDiscriminatorRefsResolve(t *testing.T) {
+	mux := http.NewServeMux()
+	api := server.NewAPI(mux, server.APIOptions{})
+	NewHandler(nil, nil, nil).Register(api)
+
+	spec := api.OpenAPI()
+	var checked int
+	var checkSchema func(s *huma.Schema)
+	checkSchema = func(s *huma.Schema) {
+		if s == nil {
+			return
+		}
+		if s.Discriminator != nil {
+			if len(s.OneOf) == 0 {
+				t.Fatalf("discriminator on %q has empty oneOf", s.Discriminator.PropertyName)
+			}
+			for key, ref := range s.Discriminator.Mapping {
+				name, ok := strings.CutPrefix(ref, "#/components/schemas/")
+				if !ok {
+					t.Fatalf("discriminator mapping %q -> %q must use #/components/schemas/ prefix", key, ref)
+				}
+				if _, exists := spec.Components.Schemas.Map()[name]; !exists {
+					t.Fatalf("discriminator mapping %q -> %q not found in components.schemas", key, ref)
+				}
+				checked++
+			}
+		}
+		for _, sub := range s.OneOf {
+			checkSchema(sub)
+		}
+		checkSchema(s.Items)
+		for _, prop := range s.Properties {
+			checkSchema(prop)
+		}
+	}
+	for _, s := range spec.Components.Schemas.Map() {
+		checkSchema(s)
+	}
+	for _, pathItem := range spec.Paths {
+		for _, op := range []*huma.Operation{pathItem.Get, pathItem.Post, pathItem.Patch, pathItem.Delete} {
+			if op == nil {
+				continue
+			}
+			if op.RequestBody != nil {
+				for _, mt := range op.RequestBody.Content {
+					checkSchema(mt.Schema)
+				}
+			}
+			for _, resp := range op.Responses {
+				for _, mt := range resp.Content {
+					checkSchema(mt.Schema)
+				}
+			}
+		}
+	}
+	if checked < 6 {
+		t.Fatalf("expected >= 6 verified discriminator mapping refs across study API, got %d", checked)
+	}
+}
