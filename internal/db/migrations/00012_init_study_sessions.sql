@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS study_sessions (
     completed_at INTEGER,
     expires_at INTEGER NOT NULL CHECK (expires_at >= created_at),
     CHECK (cleared_cards + failed_cards <= total_cards),
+    CHECK (first_try_correct_cards <= cleared_cards),
     UNIQUE (id, user_id)
 ) STRICT;
 
@@ -29,6 +30,8 @@ CREATE INDEX IF NOT EXISTS idx_study_sessions_expires_at
     ON study_sessions (expires_at);
 CREATE INDEX IF NOT EXISTS idx_study_sessions_user_source_col
     ON study_sessions (user_id, source_collection_id) WHERE source_collection_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_study_sessions_source_col
+    ON study_sessions (source_collection_id) WHERE source_collection_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS study_session_cards (
     id INTEGER PRIMARY KEY,
@@ -53,6 +56,7 @@ CREATE TABLE IF NOT EXISTS study_session_cards (
     last_attempt_key TEXT,
     last_answered_at INTEGER,
     cleared_at INTEGER,
+    CHECK (wrong_count <= attempt_count),
     FOREIGN KEY (session_id, user_id) REFERENCES study_sessions (id, user_id) ON DELETE CASCADE
 ) STRICT;
 
@@ -61,12 +65,19 @@ CREATE INDEX IF NOT EXISTS idx_study_session_cards_queue
     ON study_session_cards (session_id, user_id, status, queue_position ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_study_session_cards_session_public
     ON study_session_cards (session_id, user_id, public_id);
+CREATE INDEX IF NOT EXISTS idx_study_session_cards_entry_id
+    ON study_session_cards (entry_id) WHERE entry_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_study_session_cards_source_col
+    ON study_session_cards (source_collection_id) WHERE source_collection_id IS NOT NULL;
 
 -- +goose Down
+DROP INDEX IF EXISTS idx_study_session_cards_source_col;
+DROP INDEX IF EXISTS idx_study_session_cards_entry_id;
 DROP INDEX IF EXISTS idx_study_session_cards_session_public;
 DROP INDEX IF EXISTS idx_study_session_cards_queue;
 DROP TABLE IF EXISTS study_session_cards;
 
+DROP INDEX IF EXISTS idx_study_sessions_source_col;
 DROP INDEX IF EXISTS idx_study_sessions_user_source_col;
 DROP INDEX IF EXISTS idx_study_sessions_expires_at;
 DROP INDEX IF EXISTS idx_study_sessions_user_status_activity;

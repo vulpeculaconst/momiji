@@ -1,0 +1,277 @@
+package study
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+)
+
+type storedSessionSettings struct {
+	Modality          Modality          `json:"modality"`
+	MeaningStrictness MeaningStrictness `json:"meaningStrictness"`
+	ReadingStrictness ReadingStrictness `json:"readingStrictness"`
+	OkuriganaMode     OkuriganaMode     `json:"okuriganaMode"`
+}
+
+type storedSessionConfig struct {
+	Order       QueueOrder            `json:"order"`
+	RetryMissed bool                  `json:"retryMissed"`
+	CardTypes   []CardType            `json:"cardTypes"`
+	Locale      string                `json:"locale,omitempty"`
+	MaxEntries  *int                  `json:"maxEntries,omitempty"`
+	Settings    storedSessionSettings `json:"settings"`
+}
+
+type storedSourceMeta struct {
+	Kind                  SourceKind `json:"kind"`
+	CollectionID          string     `json:"collectionId,omitempty"`
+	CollectionTitle       string     `json:"collectionTitle,omitempty"`
+	IncludeSubcollections bool       `json:"includeSubcollections,omitempty"`
+	ActiveLocale          string     `json:"activeLocale,omitempty"`
+}
+
+type storedMeaningItem struct {
+	Text      string                     `json:"text"`
+	IsPrimary bool                       `json:"isPrimary"`
+	Source    entryoverlay.OverlaySource `json:"source"`
+}
+
+type storedReadingItem struct {
+	Reading   string                     `json:"reading"`
+	Okurigana string                     `json:"okurigana"`
+	IsPrimary bool                       `json:"isPrimary"`
+	IsJoyo    bool                       `json:"isJoyo"`
+	Source    entryoverlay.OverlaySource `json:"source"`
+}
+
+type storedCardComponentRef struct {
+	ComponentID string                 `json:"componentId"`
+	Kind        entryoverlay.EntryKind `json:"kind"`
+	Character   *string                `json:"character,omitempty"`
+	Slug        *string                `json:"slug,omitempty"`
+	DisplayName string                 `json:"displayName"`
+	Role        string                 `json:"role"`
+	Position    *string                `json:"position,omitempty"`
+	SortOrder   int                    `json:"sortOrder"`
+}
+
+type storedKanjiMeaningPayload struct {
+	Character             string                     `json:"character"`
+	ActiveLocale          string                     `json:"activeLocale"`
+	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
+	Meanings              []storedMeaningItem        `json:"meanings"`
+	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
+	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
+	DeckNote              string                     `json:"deckNote,omitempty"`
+	Components            []storedCardComponentRef   `json:"components"`
+	StrokeCount           int                        `json:"strokeCount"`
+	JLPTLevel             *int                       `json:"jlptLevel,omitempty"`
+	JoyoGrade             *int                       `json:"joyoGrade,omitempty"`
+	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+}
+
+type storedKanjiReadingPayload struct {
+	Character             string                     `json:"character"`
+	ReadingType           entryoverlay.ReadingType   `json:"readingType"`
+	ActiveLocale          string                     `json:"activeLocale"`
+	Readings              []storedReadingItem        `json:"readings"`
+	ReadingMnemonic       string                     `json:"readingMnemonic"`
+	ReadingMnemonicLocale string                     `json:"readingMnemonicLocale"`
+	ReadingMnemonicSource entryoverlay.OverlaySource `json:"readingMnemonicSource"`
+	Meanings              []string                   `json:"meanings"`
+	DeckNote              string                     `json:"deckNote,omitempty"`
+	Components            []storedCardComponentRef   `json:"components"`
+	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+}
+
+func encodeSourceMeta(m SourceMeta) (string, error) {
+	raw, err := json.Marshal(storedSourceMeta(m))
+	if err != nil {
+		return "", fmt.Errorf("study: marshal source meta: %w", err)
+	}
+	return string(raw), nil
+}
+
+func decodeSourceMeta(raw string) (SourceMeta, error) {
+	var s storedSourceMeta
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		return SourceMeta{}, fmt.Errorf("%w: decode source meta: %w", ErrIncompatibleCardPayload, err)
+	}
+	return SourceMeta(s), nil
+}
+
+func encodeSessionConfig(c SessionConfig) (string, error) {
+	raw, err := json.Marshal(storedSessionConfig{
+		Order:       c.Order,
+		RetryMissed: c.RetryMissed,
+		CardTypes:   c.CardTypes,
+		Locale:      c.Locale,
+		MaxEntries:  c.MaxEntries,
+		Settings:    storedSessionSettings(c.Settings),
+	})
+	if err != nil {
+		return "", fmt.Errorf("study: marshal session config: %w", err)
+	}
+	return string(raw), nil
+}
+
+func decodeSessionConfig(raw string) (SessionConfig, error) {
+	var s storedSessionConfig
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		return SessionConfig{}, fmt.Errorf("%w: decode session config: %w", ErrIncompatibleCardPayload, err)
+	}
+	return SessionConfig{
+		Order:       s.Order,
+		RetryMissed: s.RetryMissed,
+		CardTypes:   s.CardTypes,
+		Locale:      s.Locale,
+		MaxEntries:  s.MaxEntries,
+		Settings:    SessionSettings(s.Settings),
+	}, nil
+}
+
+func encodeCardPayload(cardType CardType, payload any) (string, error) {
+	switch cardType {
+	case CardKanjiMeaning:
+		p, ok := payload.(KanjiMeaningPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid kanji_meaning payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
+		for _, m := range p.Meanings {
+			meanings = append(meanings, storedMeaningItem(m))
+		}
+		raw, err := json.Marshal(storedKanjiMeaningPayload{
+			Character:             p.Character,
+			ActiveLocale:          p.ActiveLocale,
+			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
+			MeaningMnemonicSource: p.MeaningMnemonicSource,
+			DeckNote:              p.DeckNote,
+			Components:            toStoredComponents(p.Components),
+			StrokeCount:           p.StrokeCount,
+			JLPTLevel:             p.JLPTLevel,
+			JoyoGrade:             p.JoyoGrade,
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal kanji_meaning payload: %w", err)
+		}
+		return string(raw), nil
+	case CardKanjiReading:
+		p, ok := payload.(KanjiReadingPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid kanji_reading payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		readings := make([]storedReadingItem, 0, len(p.Readings))
+		for _, r := range p.Readings {
+			readings = append(readings, storedReadingItem(r))
+		}
+		meanings := make([]string, len(p.Meanings))
+		copy(meanings, p.Meanings)
+		raw, err := json.Marshal(storedKanjiReadingPayload{
+			Character:             p.Character,
+			ReadingType:           p.ReadingType,
+			ActiveLocale:          p.ActiveLocale,
+			Readings:              readings,
+			ReadingMnemonic:       p.ReadingMnemonic,
+			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
+			ReadingMnemonicSource: p.ReadingMnemonicSource,
+			Meanings:              meanings,
+			DeckNote:              p.DeckNote,
+			Components:            toStoredComponents(p.Components),
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal kanji_reading payload: %w", err)
+		}
+		return string(raw), nil
+	default:
+		return "", fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
+	}
+}
+
+// DecodeCardPayload deserializes a persisted card payload strictly by card type and version.
+func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) {
+	if version != PayloadVersionV1 {
+		return nil, fmt.Errorf("%w: unsupported payload version %d for %s", ErrIncompatibleCardPayload, version, cardType)
+	}
+	switch cardType {
+	case CardKanjiMeaning:
+		var s storedKanjiMeaningPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode kanji_meaning payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		meanings := make([]MeaningItem, 0, len(s.Meanings))
+		for _, m := range s.Meanings {
+			meanings = append(meanings, MeaningItem(m))
+		}
+		return KanjiMeaningPayload{
+			Character:             s.Character,
+			ActiveLocale:          s.ActiveLocale,
+			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
+			MeaningMnemonicSource: s.MeaningMnemonicSource,
+			DeckNote:              s.DeckNote,
+			Components:            fromStoredComponents(s.Components),
+			StrokeCount:           s.StrokeCount,
+			JLPTLevel:             s.JLPTLevel,
+			JoyoGrade:             s.JoyoGrade,
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
+	case CardKanjiReading:
+		var s storedKanjiReadingPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode kanji_reading payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		readings := make([]ReadingItem, 0, len(s.Readings))
+		for _, r := range s.Readings {
+			readings = append(readings, ReadingItem(r))
+		}
+		meanings := make([]string, len(s.Meanings))
+		copy(meanings, s.Meanings)
+		return KanjiReadingPayload{
+			Character:             s.Character,
+			ReadingType:           s.ReadingType,
+			ActiveLocale:          s.ActiveLocale,
+			Readings:              readings,
+			ReadingMnemonic:       s.ReadingMnemonic,
+			ReadingMnemonicLocale: s.ReadingMnemonicLocale,
+			ReadingMnemonicSource: s.ReadingMnemonicSource,
+			Meanings:              meanings,
+			DeckNote:              s.DeckNote,
+			Components:            fromStoredComponents(s.Components),
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
+	default:
+		return nil, fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
+	}
+}
+
+func toStoredComponents(refs []CardComponentRef) []storedCardComponentRef {
+	out := make([]storedCardComponentRef, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, storedCardComponentRef(r))
+	}
+	return out
+}
+
+func fromStoredComponents(refs []storedCardComponentRef) []CardComponentRef {
+	out := make([]CardComponentRef, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, CardComponentRef(r))
+	}
+	return out
+}

@@ -2194,7 +2194,7 @@ export interface components {
         };
         CreateStudySessionOptionsDTO: {
             /** @description Card types to generate (defaults to all supported types). */
-            cardTypes?: string[];
+            cardTypes?: ("kanji_meaning" | "kanji_reading")[];
             /** @description Requested study locale (falls back via root deck locales). */
             locale?: string;
             /**
@@ -3948,7 +3948,7 @@ export interface components {
         };
         StudySessionDetailDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: string[];
+            cardTypes: ("kanji_meaning" | "kanji_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).
@@ -4065,7 +4065,7 @@ export interface components {
         };
         StudySessionSummaryDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: string[];
+            cardTypes: ("kanji_meaning" | "kanji_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).

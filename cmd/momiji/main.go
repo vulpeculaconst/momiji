@@ -182,8 +182,12 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	overlaySvc := overlays.NewService(database, logger)
 	collectionSvc := collections.NewService(database, logger)
 	studySvc := study.NewService(database, logger)
-	waitStudyCleanup := studySvc.StartCleanupLoop(ctx)
-	defer waitStudyCleanup()
+	studyCleanupCtx, cancelStudyCleanup := context.WithCancel(ctx)
+	waitStudyCleanup := studySvc.StartCleanupLoop(studyCleanupCtx)
+	defer func() {
+		cancelStudyCleanup()
+		waitStudyCleanup()
+	}()
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:              cfg.Sync.SourceDir,

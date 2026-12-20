@@ -1,28 +1,30 @@
 package study
 
 import (
-	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 )
 
 const (
-	MaxActiveSessionsPerUser = 5
-	ActiveIdleTTL            = 7 * 24 * time.Hour
-	TerminalRetentionTTL     = 24 * time.Hour
-	CleanupInterval          = time.Hour
-	DefaultLookahead         = 3
-	RetryReinsertOffset      = 3
-	MaxSessionCards          = 500
-	MaxEntriesOption         = 250
-	PayloadVersionV1         = 1
-	DefaultListLimit         = 20
-	MaxListLimit             = 50
-	MaxAttemptKeyLength      = 64
-	MaxDurationMs            = 86_400_000
-	interleaveWindowSize     = 5
+	MaxActiveSessionsPerUser   = 5
+	MaxTerminalSessionsPerUser = 20
+	ActiveIdleTTL              = 7 * 24 * time.Hour
+	MaxSessionLifetime         = 14 * 24 * time.Hour
+	TerminalRetentionTTL       = 24 * time.Hour
+	CleanupInterval            = time.Hour
+	DefaultLookahead           = 3
+	RetryReinsertOffset        = 3
+	MaxSessionCards            = 500
+	MaxEntriesOption           = 250
+	MaxSubtreeCollections      = 500
+	sqlBatchChunkSize          = 400
+	PayloadVersionV1           = 1
+	DefaultListLimit           = 20
+	MaxListLimit               = 50
+	MaxAttemptKeyLength        = 64
+	MaxDurationMs              = 86_400_000
+	interleaveWindowSize       = 5
 )
 
 type SessionKind string
@@ -196,10 +198,10 @@ func (m OkuriganaMode) Valid() bool {
 }
 
 type SessionSettings struct {
-	Modality          Modality          `json:"modality"`
-	MeaningStrictness MeaningStrictness `json:"meaningStrictness"`
-	ReadingStrictness ReadingStrictness `json:"readingStrictness"`
-	OkuriganaMode     OkuriganaMode     `json:"okuriganaMode"`
+	Modality          Modality
+	MeaningStrictness MeaningStrictness
+	ReadingStrictness ReadingStrictness
+	OkuriganaMode     OkuriganaMode
 }
 
 func DefaultSessionSettings() SessionSettings {
@@ -212,20 +214,20 @@ func DefaultSessionSettings() SessionSettings {
 }
 
 type SessionConfig struct {
-	Order       QueueOrder      `json:"order"`
-	RetryMissed bool            `json:"retryMissed"`
-	CardTypes   []CardType      `json:"cardTypes"`
-	Locale      string          `json:"locale,omitempty"`
-	MaxEntries  *int            `json:"maxEntries,omitempty"`
-	Settings    SessionSettings `json:"settings"`
+	Order       QueueOrder
+	RetryMissed bool
+	CardTypes   []CardType
+	Locale      string
+	MaxEntries  *int
+	Settings    SessionSettings
 }
 
 type SourceMeta struct {
-	Kind                  SourceKind `json:"kind"`
-	CollectionID          string     `json:"collectionId,omitempty"`
-	CollectionTitle       string     `json:"collectionTitle,omitempty"`
-	IncludeSubcollections bool       `json:"includeSubcollections,omitempty"`
-	ActiveLocale          string     `json:"activeLocale,omitempty"`
+	Kind                  SourceKind
+	CollectionID          string
+	CollectionTitle       string
+	IncludeSubcollections bool
+	ActiveLocale          string
 }
 
 type SessionProgress struct {
@@ -297,60 +299,60 @@ type Card struct {
 }
 
 type MeaningItem struct {
-	Text      string                     `json:"text"`
-	IsPrimary bool                       `json:"isPrimary"`
-	Source    entryoverlay.OverlaySource `json:"source"`
+	Text      string
+	IsPrimary bool
+	Source    entryoverlay.OverlaySource
 }
 
 type ReadingItem struct {
-	Reading   string                     `json:"reading"`
-	Okurigana string                     `json:"okurigana"`
-	IsPrimary bool                       `json:"isPrimary"`
-	IsJoyo    bool                       `json:"isJoyo"`
-	Source    entryoverlay.OverlaySource `json:"source"`
+	Reading   string
+	Okurigana string
+	IsPrimary bool
+	IsJoyo    bool
+	Source    entryoverlay.OverlaySource
 }
 
 type CardComponentRef struct {
-	ComponentID string                 `json:"componentId"`
-	Kind        entryoverlay.EntryKind `json:"kind"`
-	Character   *string                `json:"character,omitempty"`
-	Slug        *string                `json:"slug,omitempty"`
-	DisplayName string                 `json:"displayName"`
-	Role        string                 `json:"role"`
-	Position    *string                `json:"position,omitempty"`
-	SortOrder   int                    `json:"sortOrder"`
+	ComponentID string
+	Kind        entryoverlay.EntryKind
+	Character   *string
+	Slug        *string
+	DisplayName string
+	Role        string
+	Position    *string
+	SortOrder   int
 }
 
 type KanjiMeaningPayload struct {
-	Character             string                     `json:"character"`
-	ActiveLocale          string                     `json:"activeLocale"`
-	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
-	Meanings              []MeaningItem              `json:"meanings"`
-	MeaningMnemonic       string                     `json:"meaningMnemonic"`
-	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
-	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
-	Components            []CardComponentRef         `json:"components"`
-	StrokeCount           int                        `json:"strokeCount"`
-	JLPTLevel             *int                       `json:"jlptLevel,omitempty"`
-	JoyoGrade             *int                       `json:"joyoGrade,omitempty"`
-	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
-	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+	Character             string
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []MeaningItem
+	MeaningMnemonic       string
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	DeckNote              string
+	Components            []CardComponentRef
+	StrokeCount           int
+	JLPTLevel             *int
+	JoyoGrade             *int
+	SourceCollectionID    string
+	SourceCollectionTitle string
 }
 
 type KanjiReadingPayload struct {
-	Character             string                     `json:"character"`
-	ReadingType           entryoverlay.ReadingType   `json:"readingType"`
-	ActiveLocale          string                     `json:"activeLocale"`
-	Readings              []ReadingItem              `json:"readings"`
-	ReadingMnemonic       string                     `json:"readingMnemonic"`
-	ReadingMnemonicLocale string                     `json:"readingMnemonicLocale"`
-	ReadingMnemonicSource entryoverlay.OverlaySource `json:"readingMnemonicSource"`
-	Meanings              []string                   `json:"meanings"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
-	Components            []CardComponentRef         `json:"components"`
-	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
-	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+	Character             string
+	ReadingType           entryoverlay.ReadingType
+	ActiveLocale          string
+	Readings              []ReadingItem
+	ReadingMnemonic       string
+	ReadingMnemonicLocale string
+	ReadingMnemonicSource entryoverlay.OverlaySource
+	Meanings              []string
+	DeckNote              string
+	Components            []CardComponentRef
+	SourceCollectionID    string
+	SourceCollectionTitle string
 }
 
 type GeneratedCard struct {
@@ -363,44 +365,6 @@ type GeneratedCard struct {
 	SourceCollectionPublicID string
 	PayloadVersion           int
 	Payload                  any
-}
-
-// DecodeCardPayload deserializes a persisted card payload strictly by card type and version.
-func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) {
-	if version != PayloadVersionV1 {
-		return nil, fmt.Errorf("%w: unsupported payload version %d for %s", ErrIncompatibleCardPayload, version, cardType)
-	}
-	switch cardType {
-	case CardKanjiMeaning:
-		var p KanjiMeaningPayload
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, fmt.Errorf("%w: decode kanji_meaning payload: %w", ErrIncompatibleCardPayload, err)
-		}
-		if p.Meanings == nil {
-			p.Meanings = make([]MeaningItem, 0)
-		}
-		if p.Components == nil {
-			p.Components = make([]CardComponentRef, 0)
-		}
-		return p, nil
-	case CardKanjiReading:
-		var p KanjiReadingPayload
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, fmt.Errorf("%w: decode kanji_reading payload: %w", ErrIncompatibleCardPayload, err)
-		}
-		if p.Readings == nil {
-			p.Readings = make([]ReadingItem, 0)
-		}
-		if p.Meanings == nil {
-			p.Meanings = make([]string, 0)
-		}
-		if p.Components == nil {
-			p.Components = make([]CardComponentRef, 0)
-		}
-		return p, nil
-	default:
-		return nil, fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
-	}
 }
 
 type CollectionSourceRequest struct {

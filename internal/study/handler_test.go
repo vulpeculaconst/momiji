@@ -196,9 +196,18 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 
 	// Alice list finds 1 active session.
 	listAliceRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions?sourceCollectionId=col_httpdeck001", "", "alice-tok", "")
+	if listAliceRec.Code != http.StatusOK {
+		t.Fatalf("alice list = %d %s, want 200", listAliceRec.Code, listAliceRec.Body.String())
+	}
 	var aliceList ListStudySessionsResponseDTO
 	if err := json.Unmarshal(listAliceRec.Body.Bytes(), &aliceList); err != nil || aliceList.Total != 1 {
 		t.Fatalf("alice list = (%d, %v, %+v)", listAliceRec.Code, err, aliceList)
+	}
+
+	// Missing collection filter returns empty 200 without leaking existence.
+	missingListRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions?sourceCollectionId=col_missing0001", "", "alice-tok", "")
+	if missingListRec.Code != http.StatusOK {
+		t.Fatalf("missing col list = %d %s, want 200", missingListRec.Code, missingListRec.Body.String())
 	}
 
 	// PATCH partial settings works; explicit null fails 422.
@@ -220,19 +229,31 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("non-current result = %d %s, want 409 study.card_not_current", rec.Code, rec.Body.String())
 	}
 
-	// Complete session via POST .../result (including miss + retry + attemptKey replay).
+	// Complete session via POST .../result (including miss + retry + HTTP attemptKey replays).
 	curr := patched
 	missID := curr.CurrentCard.Card.ID()
-	missRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, missID), `{"outcome":"incorrect","attemptKey":"m1"}`, "alice-tok", "")
+	missRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, missID), `{"outcome":"dont_know","attemptKey":"m1"}`, "alice-tok", "")
 	if missRec.Code != http.StatusOK {
 		t.Fatalf("miss result = %d %s", missRec.Code, missRec.Body.String())
 	}
 	if err := json.Unmarshal(missRec.Body.Bytes(), &curr); err != nil {
 		t.Fatalf("unmarshal miss: %v", err)
 	}
+	// Replay miss attemptKey over HTTP -> 200 without double-counting attempts.
+	missReplayRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, missID), `{"outcome":"dont_know","attemptKey":"m1"}`, "alice-tok", "")
+	if missReplayRec.Code != http.StatusOK {
+		t.Fatalf("miss replay = %d %s, want 200", missReplayRec.Code, missReplayRec.Body.String())
+	}
+	var missReplayed StudySessionDetailDTO
+	if err := json.Unmarshal(missReplayRec.Body.Bytes(), &missReplayed); err != nil || missReplayed.Progress.TotalAttempts != curr.Progress.TotalAttempts {
+		t.Fatalf("miss replay mutated attempts: got %+v want %+v err=%v", missReplayed.Progress, curr.Progress, err)
+	}
+
+	var finalCardID string
 	for curr.CurrentCard.Card != nil {
 		cid := curr.CurrentCard.Card.ID()
-		resRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, cid), `{"outcome":"correct","attemptKey":"ok-`+cid+`"}`, "alice-tok", "")
+		finalCardID = cid
+		resRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, cid), `{"outcome":"correct","overridden":true,"attemptKey":"ok-`+cid+`"}`, "alice-tok", "")
 		if resRec.Code != http.StatusOK {
 			t.Fatalf("clear %s = %d %s", cid, resRec.Code, resRec.Body.String())
 		}
@@ -243,6 +264,11 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 	if curr.Status != "completed" || curr.CurrentCard.Card != nil || len(curr.UpcomingCards) != 0 {
 		t.Fatalf("expected completed session with null currentCard, got %+v", curr)
 	}
+	// Replay final completing card over HTTP -> 200 completed.
+	finalReplayRec := doJSONReq(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, finalCardID), `{"outcome":"correct","overridden":true,"attemptKey":"ok-`+finalCardID+`"}`, "alice-tok", "")
+	if finalReplayRec.Code != http.StatusOK || !strings.Contains(finalReplayRec.Body.String(), `"status":"completed"`) {
+		t.Fatalf("final replay = %d %s, want 200 completed", finalReplayRec.Code, finalReplayRec.Body.String())
+	}
 
 	// Abandon on completed session -> 409.
 	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions/"+created.ID+"/abandon", "", "alice-tok", ""); rec.Code != http.StatusConflict {
@@ -251,6 +277,9 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 
 	// Create second session and abandon it -> 200 abandoned.
 	c2Rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "alice-tok", "")
+	if c2Rec.Code != http.StatusCreated {
+		t.Fatalf("c2 POST = %d %s, want 201", c2Rec.Code, c2Rec.Body.String())
+	}
 	var c2 StudySessionDetailDTO
 	if err := json.Unmarshal(c2Rec.Body.Bytes(), &c2); err != nil {
 		t.Fatalf("unmarshal c2: %v", err)
@@ -270,9 +299,20 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 
 	// Verify structured logs contain expected levels and request_id, zero PII/answers.
 	logs := logBuf.String()
-	for _, needle := range []string{`"msg":"study session created"`, `"msg":"study session completed"`, `"msg":"study card result recorded"`, `"msg":"study request rejected"`, `"request_id"`} {
+	for _, needle := range []string{
+		`"level":"INFO","msg":"study session created"`,
+		`"level":"INFO","msg":"study session completed"`,
+		`"level":"DEBUG","msg":"study card result recorded"`,
+		`"level":"DEBUG","msg":"study request rejected"`,
+		`"request_id"`,
+	} {
 		if !strings.Contains(logs, needle) {
 			t.Fatalf("expected structured log containing %s, got:\n%s", needle, logs)
+		}
+	}
+	for _, forbidden := range []string{`"alice"`, `"mountain"`, `"サン"`, `"attemptKey"`, `"ok-`} {
+		if strings.Contains(logs, forbidden) {
+			t.Fatalf("structured logs leaked forbidden value %s:\n%s", forbidden, logs)
 		}
 	}
 
@@ -286,7 +326,7 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("Retry-After = %q, want 12", rlRec.Header().Get("Retry-After"))
 	}
 	var rlErr apierr.APIError
-	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErr); err != nil || rlErr.Code != "rate_limit_exceeded" {
+	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErr); err != nil || rlErr.Code != "rate_limited" {
 		t.Fatalf("unexpected 429 body: %s err=%v", rlRec.Body.String(), err)
 	}
 }

@@ -241,6 +241,9 @@
         "not_found": "Lexicon entry was not found."
       }
     },
+    "collection": {
+      "not_found": "Collection was not found."
+    },
     "study": {
       "session_not_found": "Study session was not found.",
       "session_not_active": "Study session is no longer active.",

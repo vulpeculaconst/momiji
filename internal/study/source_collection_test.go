@@ -258,7 +258,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 	radMouth := f.seedRadical(t, "rad_mouth000001", "mouth", "口", "Mouth", "Mund")
 	kEat := f.seedKanji(t, seedKanjiSpec{pub: "kan_eat00000001", char: "食", meaningEn: "eat", on: "ショク", kun: "た", kunOkuri: "べる", nanori: "ぐ", compID: radMouth, compRole: "phonetic"})
 	kSun := f.seedKanji(t, seedKanjiSpec{pub: "kan_sun00000001", char: "日", meaningEn: "sun", meaningDe: "Sonne", on: "ニチ", kun: "ひ"})
-	kMoon := f.seedKanji(t, seedKanjiSpec{pub: "kan_moon0000001", char: "月", meaningEn: "moon", on: "ゲツ", kun: "つき"})
+	kMoon := f.seedKanji(t, seedKanjiSpec{pub: "kan_moon0000001", char: "月", meaningEn: "moon", on: "ゲツ", kun: "つき", compID: kSun, compRole: "semantic"})
 	kWater := f.seedKanji(t, seedKanjiSpec{pub: "kan_water000001", char: "水", meaningEn: "water", on: "スイ", kun: "みず"})
 
 	// Course -> Ch1(L1, L2) -> Ch2(Empty, L3).
@@ -390,19 +390,35 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 		t.Fatalf("child deck did not inherit root 'de' locale: %+v", sunP)
 	}
 
-	// 4. MaxEntries caps distinct kanji before expansion.
+	// Verify kanji-component chip branch (mapCardComponents else path) on kMoon.
+	var moonMeaning *KanjiMeaningPayload
+	for _, c := range batch.Cards {
+		if c.EntryPublicID == "kan_moon0000001" && c.CardType == CardKanjiMeaning {
+			p := c.Payload.(KanjiMeaningPayload)
+			moonMeaning = &p
+		}
+	}
+	if moonMeaning == nil || len(moonMeaning.Components) != 1 || moonMeaning.Components[0].Kind != entryoverlay.EntryKindKanji || moonMeaning.Components[0].DisplayName != "Sonne" || *moonMeaning.Components[0].Character != "日" {
+		t.Fatalf("expected kanji component chip Sonne/日 on kMoon, got %+v", moonMeaning)
+	}
+
+	// 4. MaxEntries caps distinct kanji BEFORE card expansion (each kanji emits >= 2 cards).
 	maxE := 2
 	capped, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
 		SourceKind: SourceCollection,
 		Collection: &CollectionSourceRequest{CollectionID: "col_course00001", IncludeSubcollections: true},
 		MaxEntries: &maxE,
 		Order:      OrderShuffledInterleaved,
-		CardTypes:  []CardType{CardKanjiMeaning},
+		CardTypes:  []CardType{CardKanjiMeaning, CardKanjiReading},
 	}, rand.New(rand.NewPCG(42, 99)))
 	if err != nil {
 		t.Fatalf("capped BuildCards: %v", err)
 	}
-	if len(capped.Cards) != 2 {
-		t.Fatalf("capped len = %d, want 2", len(capped.Cards))
+	distinctCapped := map[string]bool{}
+	for _, c := range capped.Cards {
+		distinctCapped[c.EntryPublicID] = true
+	}
+	if len(distinctCapped) != 2 || len(capped.Cards) < 4 {
+		t.Fatalf("expected 2 distinct entries expanded into >= 4 cards, got entries=%d cards=%d", len(distinctCapped), len(capped.Cards))
 	}
 }

@@ -1,10 +1,16 @@
 package study
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"math/rand/v2"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
 
 func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
@@ -69,7 +75,7 @@ func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
 		t.Fatalf("expected wrongCount=1 attemptCount=1, got %+v", afterMiss.UpcomingCards[2])
 	}
 
-	// Idempotent replay of the exact same attemptKey returns 200 without double-counting.
+	// Idempotent replay of the exact same attemptKey returns 200 without mutating state or re-queueing.
 	replayed, err := svc.RecordCardResult(ctx, f.alice, detail.ID, firstCardID, RecordResultInput{
 		Outcome:    OutcomeDontKnow,
 		AttemptKey: "att-miss-1",
@@ -80,6 +86,66 @@ func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
 	if replayed.Progress.TotalAttempts != afterMiss.Progress.TotalAttempts {
 		t.Fatalf("replay mutated TotalAttempts: got %d want %d", replayed.Progress.TotalAttempts, afterMiss.Progress.TotalAttempts)
 	}
+	if replayed.CurrentCard == nil || replayed.CurrentCard.ID != afterMiss.CurrentCard.ID {
+		t.Fatalf("replay mutated CurrentCard: got %+v want %+v", replayed.CurrentCard, afterMiss.CurrentCard)
+	}
+	if len(replayed.UpcomingCards) != 3 || replayed.UpcomingCards[2].ID != firstCardID {
+		t.Fatalf("replay mutated UpcomingCards order: %+v", replayed.UpcomingCards)
+	}
+	if replayed.UpcomingCards[2].WrongCount != 1 || replayed.UpcomingCards[2].AttemptCount != 1 {
+		t.Fatalf("replay mutated card attempt/wrong counts: %+v", replayed.UpcomingCards[2])
+	}
+	if replayed.UpcomingCards[2].LastOutcome == nil || *replayed.UpcomingCards[2].LastOutcome != OutcomeDontKnow {
+		t.Fatalf("expected LastOutcome=dont_know preserved, got %+v", replayed.UpcomingCards[2].LastOutcome)
+	}
+
+	// Whitespace-only attemptKey rejected with validation error.
+	if _, err := svc.RecordCardResult(ctx, f.alice, detail.ID, expectedNextID, RecordResultInput{
+		Outcome:    OutcomeCorrect,
+		AttemptKey: "   ",
+	}); err == nil {
+		t.Fatal("expected validation error for whitespace-only attemptKey")
+	}
+
+	// Clear one card with Overridden=true, then verify ErrCardAlreadyResolved on non-matching key.
+	clearedOne, err := svc.RecordCardResult(ctx, f.alice, detail.ID, expectedNextID, RecordResultInput{
+		Outcome:    OutcomeCorrect,
+		Overridden: true,
+		AttemptKey: "clear-override",
+	})
+	if err != nil {
+		t.Fatalf("clear with override: %v", err)
+	}
+	if _, err := svc.RecordCardResult(ctx, f.alice, detail.ID, expectedNextID, RecordResultInput{
+		Outcome:    OutcomeCorrect,
+		AttemptKey: "different-key",
+	}); !errors.Is(err, ErrCardAlreadyResolved) {
+		t.Fatalf("expected ErrCardAlreadyResolved, got %v", err)
+	}
+	if _, err := svc.RecordCardResult(ctx, f.alice, detail.ID, "scd_missing00001", RecordResultInput{
+		Outcome: OutcomeCorrect,
+	}); !errors.Is(err, ErrCardNotFound) {
+		t.Fatalf("expected ErrCardNotFound, got %v", err)
+	}
+	// Verify card row preserved LastOverridden=1 and LastOutcome='correct'.
+	cardRow, err := f.database.ReadQueries().GetOwnStudySessionCardByPublicID(ctx, sqlcgen.GetOwnStudySessionCardByPublicIDParams{
+		SessionID: func() int64 {
+			s, err := f.database.ReadQueries().GetOwnStudySessionByPublicID(ctx, sqlcgen.GetOwnStudySessionByPublicIDParams{
+				UserID:   f.alice.UserID.Int64(),
+				PublicID: detail.ID,
+			})
+			if err != nil {
+				t.Fatalf("get session row: %v", err)
+			}
+			return s.ID
+		}(),
+		UserID:   f.alice.UserID.Int64(),
+		PublicID: expectedNextID,
+	})
+	if err != nil || cardRow.LastOverridden != 1 || cardRow.LastOutcome.String != string(OutcomeCorrect) {
+		t.Fatalf("expected LastOverridden=1 LastOutcome=correct, got (%+v, %v)", cardRow, err)
+	}
+	_ = clearedOne
 
 	// Update settings mid-session.
 	mod := ModalityFlip
@@ -141,6 +207,103 @@ func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
 	}); !errors.Is(err, ErrSessionNotActive) {
 		t.Fatalf("expected ErrSessionNotActive on completed session, got %v", err)
 	}
+}
+
+func TestServiceConcurrentCreateSessionNoRNGDeadlock(t *testing.T) {
+	f := newStudyFixture(t)
+	ctx := t.Context()
+
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	first := true
+
+	src := &blockingCardSource{
+		fn: func() {
+			if first {
+				first = false
+				entered <- struct{}{}
+				<-release
+			}
+		},
+	}
+	svc := NewService(f.database, nil, WithSourceRegistry(NewSourceRegistry(src)))
+
+	done1 := make(chan error, 1)
+	go func() {
+		_, err := svc.CreateSession(ctx, f.alice, CreateSessionInput{
+			SourceKind: SourceCollection,
+			Collection: &CollectionSourceRequest{CollectionID: "col_block000001"},
+		})
+		done1 <- err
+	}()
+	<-entered
+
+	// Second caller MUST finish immediately even while first BuildCards is blocked.
+	done2 := make(chan error, 1)
+	go func() {
+		_, err := svc.CreateSession(ctx, f.bob, CreateSessionInput{
+			SourceKind: SourceCollection,
+			Collection: &CollectionSourceRequest{CollectionID: "col_block000002"},
+		})
+		done2 <- err
+	}()
+	select {
+	case err := <-done2:
+		if err != nil {
+			t.Fatalf("second CreateSession failed: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("second CreateSession blocked on first BuildCards (rngMu held across I/O?)")
+	}
+	close(release)
+	if err := <-done1; err != nil {
+		t.Fatalf("first CreateSession failed: %v", err)
+	}
+}
+
+type stubCardSource struct {
+	cards []GeneratedCard
+}
+
+func (s stubCardSource) Kind() SourceKind { return SourceCollection }
+
+func (s stubCardSource) BuildCards(_ context.Context, _ *sqlcgen.Queries, _ authz.Principal, _ CreateSessionInput, _ *rand.Rand) (ResolvedCardBatch, error) {
+	return ResolvedCardBatch{
+		SourceMeta: SourceMeta{Kind: SourceCollection, CollectionID: "col_stub0000001"},
+		Cards:      s.cards,
+	}, nil
+}
+
+type blockingCardSource struct {
+	mu sync.Mutex
+	fn func()
+}
+
+func (s *blockingCardSource) Kind() SourceKind { return SourceCollection }
+
+func (s *blockingCardSource) BuildCards(_ context.Context, _ *sqlcgen.Queries, _ authz.Principal, _ CreateSessionInput, _ *rand.Rand) (ResolvedCardBatch, error) {
+	s.mu.Lock()
+	fn := s.fn
+	s.fn = nil
+	s.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+	return ResolvedCardBatch{
+		SourceMeta: SourceMeta{Kind: SourceCollection, CollectionID: "col_block000001"},
+		Cards: []GeneratedCard{
+			{
+				CardType:       CardKanjiMeaning,
+				FacetKey:       "meaning",
+				EntryID:        0,
+				EntryPublicID:  "kan_one00000001",
+				EntryKind:      "kanji",
+				PayloadVersion: PayloadVersionV1,
+				Payload:        KanjiMeaningPayload{Character: "一"},
+			},
+		},
+	}, nil
 }
 
 func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
@@ -221,21 +384,125 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 		t.Fatalf("AbandonSession = (%+v, %v)", abandoned.Status, err)
 	}
 
-	// Advance 25 hours -> terminal sessions expired inline and pruned by PruneExpired.
+	// Verify negative lifecycle checks on completed session.
+	mod := ModalityFlip
+	if _, err := svc.UpdateSessionSettings(ctx, f.alice, spDone.ID, UpdateSettingsInput{Modality: &mod}); !errors.Is(err, ErrSessionNotActive) {
+		t.Fatalf("expected ErrSessionNotActive on UpdateSessionSettings(completed), got %v", err)
+	}
+	if _, err := svc.AbandonSession(ctx, f.alice, spDone.ID); !errors.Is(err, ErrSessionNotActive) {
+		t.Fatalf("expected ErrSessionNotActive on AbandonSession(completed), got %v", err)
+	}
+	if err := svc.DeleteSession(ctx, f.bob, spDone.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound on bob DeleteSession, got %v", err)
+	}
+
+	// Revoked deck access: publish -> bob creates session -> unpublish -> bob gets ErrSessionNotFound.
+	pubCol := f.seedRootCollection(t, f.alice, "col_pubrev00001", "Public Deck", "published", "en", []string{"en"})
+	f.addItem(t, pubCol, k1, 0, f.alice, "", "")
+	bobSess, err := svc.CreateSession(ctx, f.bob, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_pubrev00001"},
+		CardTypes:  []CardType{CardKanjiMeaning},
+	})
+	if err != nil {
+		t.Fatalf("bob CreateSession(published): %v", err)
+	}
+	if _, err := f.database.WriteQueries().UpdateCollection(ctx, sqlcgen.UpdateCollectionParams{
+		ID:                       pubCol,
+		Title:                    "Public Deck",
+		Description:              "",
+		Visibility:               sql.NullString{String: "private", Valid: true},
+		PublishedAt:              sql.NullInt64{},
+		DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
+		DefaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
+		PrimaryLocale:            sql.NullString{String: "en", Valid: true},
+		UpdatedAt:                now.Unix(),
+	}); err != nil {
+		t.Fatalf("unpublish col: %v", err)
+	}
+	if _, err := svc.GetSession(ctx, f.bob, bobSess.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound after deck unpublish, got %v", err)
+	}
+	if _, err := svc.UpdateSessionSettings(ctx, f.bob, bobSess.ID, UpdateSettingsInput{Modality: &mod}); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound on PATCH after unpublish, got %v", err)
+	}
+	if _, err := svc.AbandonSession(ctx, f.bob, bobSess.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound on abandon after unpublish, got %v", err)
+	}
+	if _, err := svc.RecordCardResult(ctx, f.bob, bobSess.ID, bobSess.CurrentCard.ID, RecordResultInput{Outcome: OutcomeCorrect}); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound on result after unpublish, got %v", err)
+	}
+
+	// Empty deck (0 entries) returns study.session.empty_cards with totalEntries=0.
+	_ = f.seedRootCollection(t, f.alice, "col_emptydeck01", "Empty", "private", "en", []string{"en"})
+	_, err = svc.CreateSession(ctx, f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_emptydeck01"},
+	})
+	var emptyValErr *ValidationError
+	if !errors.As(err, &emptyValErr) || len(emptyValErr.Issues) != 1 || emptyValErr.Issues[0].Code != "study.session.empty_cards" || emptyValErr.Issues[0].Params["totalEntries"] != 0 {
+		t.Fatalf("expected empty_cards totalEntries=0, got %v", err)
+	}
+
+	// selected_only overlay with 0 meanings skips kanji cleanly.
+	selCol := f.seedRootCollection(t, f.alice, "col_selonly0001", "Selected Only", "private", "en", []string{"en"})
+	f.addItem(t, selCol, k1, 0, f.alice, "", "")
+	if err := f.database.WriteQueries().UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+		CollectionID:         selCol,
+		EntryID:              k1,
+		Locale:               "en",
+		MeaningSelectionMode: "selected_only",
+	}); err != nil {
+		t.Fatalf("UpsertCollectionItemOverlayTranslation: %v", err)
+	}
+	_, err = svc.CreateSession(ctx, f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_selonly0001"},
+		CardTypes:  []CardType{CardKanjiMeaning},
+	})
+	var selValErr *ValidationError
+	if !errors.As(err, &selValErr) || len(selValErr.Issues) != 1 || selValErr.Issues[0].Code != "study.session.empty_cards" || selValErr.Issues[0].Params["skippedNoMatchingFacetEntries"] != 1 {
+		t.Fatalf("expected empty_cards skippedNoMatchingFacetEntries=1, got %v", err)
+	}
+
+	// study.session.too_large via stub source returning MaxSessionCards + 1 cards.
+	bigCards := make([]GeneratedCard, MaxSessionCards+1)
+	for i := range bigCards {
+		bigCards[i] = GeneratedCard{
+			CardType:       CardKanjiMeaning,
+			FacetKey:       "meaning",
+			EntryID:        int64(i + 1),
+			EntryPublicID:  "kan_big",
+			EntryKind:      "kanji",
+			PayloadVersion: PayloadVersionV1,
+			Payload:        KanjiMeaningPayload{Character: "一"},
+		}
+	}
+	bigSvc := NewService(f.database, nil, WithSourceRegistry(NewSourceRegistry(stubCardSource{cards: bigCards})))
+	_, err = bigSvc.CreateSession(ctx, f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_fire0000001"},
+	})
+	var bigValErr *ValidationError
+	if !errors.As(err, &bigValErr) || len(bigValErr.Issues) != 1 || bigValErr.Issues[0].Code != "study.session.too_large" {
+		t.Fatalf("expected study.session.too_large, got %v", err)
+	}
+
+	// Advance 25 hours -> exact 2 terminal sessions expired (completed + abandoned), 4 active remain.
 	now = now.Add(25 * time.Hour)
 	if _, err := svc.GetSession(ctx, f.alice, ids[5]); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("expected abandoned session expired inline after 25h, got %v", err)
 	}
 	pruned, err := svc.PruneExpired(ctx)
-	if err != nil || pruned < 2 {
-		t.Fatalf("PruneExpired = (%d, %v), want >= 2 (completed + abandoned)", pruned, err)
+	if err != nil || pruned != 2 {
+		t.Fatalf("PruneExpired = (%d, %v), want exactly 2 (completed + abandoned)", pruned, err)
 	}
 
-	// Advance past 7d idle -> remaining active sessions expire too.
+	// Advance past 7d idle -> remaining active sessions (4 alice + 1 bob) expire too.
 	now = now.Add(ActiveIdleTTL)
 	pruned, err = svc.PruneExpired(ctx)
-	if err != nil || pruned != 4 {
-		t.Fatalf("PruneExpired after 7d = (%d, %v), want 4", pruned, err)
+	if err != nil || pruned != 5 {
+		t.Fatalf("PruneExpired after 7d = (%d, %v), want 5", pruned, err)
 	}
 
 	// Explicit DELETE works and returns ErrSessionNotFound on second delete.

@@ -1816,10 +1816,14 @@ components:
         cardTypes:
           description: Card types to generate (defaults to all supported types).
           items:
+            enum:
+              - kanji_meaning
+              - kanji_reading
             type: string
           maxItems: 2
           minItems: 1
           type: array
+          uniqueItems: true
         locale:
           description: Requested study locale (falls back via root deck locales).
           maxLength: 8
@@ -4889,6 +4893,9 @@ components:
         cardTypes:
           description: Enabled card types for this session.
           items:
+            enum:
+              - kanji_meaning
+              - kanji_reading
             type: string
           type: array
         completedAt:
@@ -5074,6 +5081,9 @@ components:
         cardTypes:
           description: Enabled card types for this session.
           items:
+            enum:
+              - kanji_meaning
+              - kanji_reading
             type: string
           type: array
         completedAt:

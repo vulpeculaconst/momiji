@@ -5,18 +5,20 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	mathrand "math/rand/v2"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
@@ -32,7 +34,7 @@ func WithClock(nowFn func() time.Time) Option {
 	}
 }
 
-// WithRand overrides the pseudo-random generator used for shuffling queues and maxEntries sampling.
+// WithRand overrides the pseudo-random generator used to seed per-request shuffles.
 func WithRand(rng *mathrand.Rand) Option {
 	return func(s *Service) {
 		if rng != nil {
@@ -63,7 +65,7 @@ type Service struct {
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
 	s := &Service{
 		db:      database,
-		logger:  logger,
+		logger:  server.EnsureContextLogger(logger),
 		sources: NewSourceRegistry(NewCollectionCardSource(DefaultBuilderRegistry())),
 		nowFn:   time.Now,
 		rng:     newCryptoSeededRand(),
@@ -89,10 +91,15 @@ func (s *Service) now() time.Time {
 	return s.nowFn().UTC()
 }
 
-func (s *Service) withRand(fn func(r *mathrand.Rand)) {
+// nextLocalRand derives an uncontended per-request PRNG under s.rngMu so callers never
+// hold the mutex across SQLite reads or queue planning.
+func (s *Service) nextLocalRand() *mathrand.Rand {
 	s.rngMu.Lock()
-	defer s.rngMu.Unlock()
-	fn(s.rng)
+	s1 := s.rng.Uint64()
+	s2 := s.rng.Uint64()
+	s.rngMu.Unlock()
+	//nolint:gosec // Non-security study queue shuffling derived from service RNG.
+	return mathrand.New(mathrand.NewPCG(s1, s2))
 }
 
 func (s *Service) log(ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
@@ -102,8 +109,15 @@ func (s *Service) log(ctx context.Context, level slog.Level, msg string, attrs .
 	s.logger.LogAttrs(ctx, level, msg, attrs...)
 }
 
-// CreateSession validates input, builds cards on the reader pool, plans the queue,
-// and atomically persists the session + cards + active-cap pruning inside WriteTx.
+// activeExpiresAt computes the sliding active expiry clamped by MaxSessionLifetime.
+func activeExpiresAt(createdUnix int64, nowTime time.Time) int64 {
+	sliding := nowTime.Add(ActiveIdleTTL).Unix()
+	ceiling := time.Unix(createdUnix, 0).UTC().Add(MaxSessionLifetime).Unix()
+	return min(sliding, ceiling)
+}
+
+// CreateSession validates input, builds cards inside a consistent ReadTx snapshot,
+// plans the queue, and atomically persists the session + cards + active-cap pruning inside WriteTx.
 func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, input CreateSessionInput) (SessionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return SessionDetail{}, err
@@ -123,13 +137,15 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 		})
 	}
 
+	localRNG := s.nextLocalRand()
+
 	var batch ResolvedCardBatch
-	var buildErr error
-	s.withRand(func(r *mathrand.Rand) {
-		batch, buildErr = source.BuildCards(ctx, s.db.ReadQueries(), actor, normalized, r)
-	})
-	if buildErr != nil {
-		return SessionDetail{}, buildErr
+	if err := s.db.ReadTx(ctx, func(q *sqlcgen.Queries) error {
+		var buildErr error
+		batch, buildErr = source.BuildCards(ctx, q, actor, normalized, localRNG)
+		return buildErr
+	}); err != nil {
+		return SessionDetail{}, err
 	}
 
 	if len(batch.Cards) == 0 {
@@ -154,10 +170,7 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 		})
 	}
 
-	var planned []GeneratedCard
-	s.withRand(func(r *mathrand.Rand) {
-		planned = PlanQueue(batch.Cards, normalized.Order, r)
-	})
+	planned := PlanQueue(batch.Cards, normalized.Order, localRNG)
 
 	settings := DefaultSessionSettings()
 	if normalized.Settings != nil {
@@ -171,13 +184,13 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 		MaxEntries:  cloneIntPtr(normalized.MaxEntries),
 		Settings:    settings,
 	}
-	sourceMetaJSON, err := json.Marshal(batch.SourceMeta)
+	sourceMetaJSON, err := encodeSourceMeta(batch.SourceMeta)
 	if err != nil {
-		return SessionDetail{}, fmt.Errorf("study: marshal source meta: %w", err)
+		return SessionDetail{}, err
 	}
-	configJSON, err := json.Marshal(cfg)
+	configJSON, err := encodeSessionConfig(cfg)
 	if err != nil {
-		return SessionDetail{}, fmt.Errorf("study: marshal config: %w", err)
+		return SessionDetail{}, err
 	}
 
 	sessionPub, err := publicid.New()
@@ -192,17 +205,17 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 		if err != nil {
 			return SessionDetail{}, fmt.Errorf("study: generate card public id: %w", err)
 		}
-		raw, err := json.Marshal(c.Payload)
+		raw, err := encodeCardPayload(c.CardType, c.Payload)
 		if err != nil {
-			return SessionDetail{}, fmt.Errorf("study: marshal card payload: %w", err)
+			return SessionDetail{}, err
 		}
 		cardPubs[i] = pub
-		cardPayloads[i] = string(raw)
+		cardPayloads[i] = raw
 	}
 
 	nowTime := s.now()
 	nowUnix := nowTime.Unix()
-	expiresUnix := nowTime.Add(ActiveIdleTTL).Unix()
+	expiresUnix := activeExpiresAt(nowUnix, nowTime)
 
 	var (
 		createdSess sqlcgen.StudySession
@@ -221,8 +234,8 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 			Status:             string(StatusActive),
 			SourceKind:         string(batch.SourceMeta.Kind),
 			SourceCollectionID: srcColID,
-			SourceMetaJson:     string(sourceMetaJSON),
-			ConfigJson:         string(configJSON),
+			SourceMetaJson:     sourceMetaJSON,
+			ConfigJson:         configJSON,
 			TotalCards:         int64(len(planned)),
 			CreatedAt:          nowUnix,
 			UpdatedAt:          nowUnix,
@@ -243,7 +256,7 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 			if c.SourceCollectionPublicID != "" {
 				cardSrcColPub = sql.NullString{String: c.SourceCollectionPublicID, Valid: true}
 			}
-			if _, err := q.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+			if err := q.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
 				PublicID:                 cardPubs[i],
 				SessionID:                sess.ID,
 				UserID:                   actor.UserID.Int64(),
@@ -263,9 +276,9 @@ func (s *Service) CreateSession(ctx context.Context, actor authz.Principal, inpu
 		}
 
 		pruned, err := q.PruneExcessActiveStudySessionsForUser(ctx, sqlcgen.PruneExcessActiveStudySessionsForUserParams{
-			UserID:   actor.UserID.Int64(),
-			UserID_2: actor.UserID.Int64(),
-			Keep:     MaxActiveSessionsPerUser,
+			UserID: actor.UserID.Int64(),
+			KeepID: sess.ID,
+			Keep:   MaxActiveSessionsPerUser,
 		})
 		if err != nil {
 			return fmt.Errorf("study: prune excess active sessions: %w", err)
@@ -322,6 +335,9 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 	rq := s.db.ReadQueries()
 	var sourceColFilter sql.NullInt64
 	if input.SourceCollectionID != "" {
+		if !publicid.IsValid(input.SourceCollectionID) {
+			return make([]SessionSummary, 0), 0, nil
+		}
 		colCtx, err := resolveAccessibleCollection(ctx, rq, actor, input.SourceCollectionID)
 		if err != nil {
 			if errors.Is(err, authz.ErrNotFound) {
@@ -366,6 +382,7 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 }
 
 // GetSession returns an active or terminal non-expired study session with its lookahead window.
+// If the source collection still exists, access is re-verified so revoked decks are concealed.
 func (s *Service) GetSession(ctx context.Context, actor authz.Principal, sessionPublicID string) (SessionDetail, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return SessionDetail{}, err
@@ -388,6 +405,9 @@ func (s *Service) GetSession(ctx context.Context, actor authz.Principal, session
 	if row.ExpiresAt <= s.now().Unix() {
 		return SessionDetail{}, ErrSessionNotFound
 	}
+	if err := verifySourceCollectionAccess(ctx, rq, actor, row.SourceCollectionID); err != nil {
+		return SessionDetail{}, err
+	}
 
 	return loadSessionDetail(ctx, rq, actor.UserID.Int64(), row)
 }
@@ -407,7 +427,6 @@ func (s *Service) UpdateSessionSettings(ctx context.Context, actor authz.Princip
 	var detail SessionDetail
 	nowTime := s.now()
 	nowUnix := nowTime.Unix()
-	expiresUnix := nowTime.Add(ActiveIdleTTL).Unix()
 
 	if err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		row, err := q.GetOwnStudySessionByPublicID(ctx, sqlcgen.GetOwnStudySessionByPublicIDParams{
@@ -423,22 +442,26 @@ func (s *Service) UpdateSessionSettings(ctx context.Context, actor authz.Princip
 		if row.ExpiresAt <= nowUnix {
 			return ErrSessionNotFound
 		}
+		if err := verifySourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
+			return err
+		}
 		if row.Status != string(StatusActive) {
 			return ErrSessionNotActive
 		}
 
-		var cfg SessionConfig
-		if err := json.Unmarshal([]byte(row.ConfigJson), &cfg); err != nil {
-			return fmt.Errorf("study: decode session config: %w", err)
+		cfg, err := decodeSessionConfig(row.ConfigJson)
+		if err != nil {
+			return err
 		}
 		applySettingsPatch(&cfg.Settings, patch)
-		cfgRaw, err := json.Marshal(cfg)
+		cfgRaw, err := encodeSessionConfig(cfg)
 		if err != nil {
-			return fmt.Errorf("study: marshal session config: %w", err)
+			return err
 		}
 
+		expiresUnix := activeExpiresAt(row.CreatedAt, nowTime)
 		updated, err := q.UpdateOwnStudySessionConfig(ctx, sqlcgen.UpdateOwnStudySessionConfigParams{
-			ConfigJson:     string(cfgRaw),
+			ConfigJson:     cfgRaw,
 			UpdatedAt:      nowUnix,
 			LastActivityAt: nowUnix,
 			ExpiresAt:      expiresUnix,
@@ -452,7 +475,7 @@ func (s *Service) UpdateSessionSettings(ctx context.Context, actor authz.Princip
 		if updated == 0 {
 			return ErrSessionNotActive
 		}
-		row.ConfigJson = string(cfgRaw)
+		row.ConfigJson = cfgRaw
 		row.UpdatedAt = nowUnix
 		row.LastActivityAt = nowUnix
 		row.ExpiresAt = expiresUnix
@@ -463,11 +486,14 @@ func (s *Service) UpdateSessionSettings(ctx context.Context, actor authz.Princip
 		return SessionDetail{}, err
 	}
 
+	s.log(ctx, slog.LevelDebug, "study session settings updated",
+		slog.String("session_id", sessionPublicID),
+	)
 	return detail, nil
 }
 
 // RecordCardResult commits a settled card outcome on the current head card, handling idempotent
-// replay via attemptKey, retry-until-cleared re-insertion, and auto-completion.
+// replay via last_attempt_key, retry-until-cleared re-insertion, and auto-completion.
 func (s *Service) RecordCardResult(
 	ctx context.Context,
 	actor authz.Principal,
@@ -484,7 +510,8 @@ func (s *Service) RecordCardResult(
 	if !publicid.IsValid(cardPublicID) {
 		return SessionDetail{}, ErrCardNotFound
 	}
-	if err := validateRecordResultInput(input); err != nil {
+	attemptKey, err := validateRecordResultInput(input)
+	if err != nil {
 		return SessionDetail{}, err
 	}
 
@@ -492,10 +519,11 @@ func (s *Service) RecordCardResult(
 	nowUnix := nowTime.Unix()
 
 	var (
-		detail    SessionDetail
-		replayed  bool
-		completed bool
-		requeued  bool
+		detail        SessionDetail
+		replayed      bool
+		loggedOutcome string
+		completed     bool
+		requeued      bool
 	)
 	if err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		sess, err := q.GetOwnStudySessionByPublicID(ctx, sqlcgen.GetOwnStudySessionByPublicIDParams{
@@ -511,6 +539,9 @@ func (s *Service) RecordCardResult(
 		if sess.ExpiresAt <= nowUnix {
 			return ErrSessionNotFound
 		}
+		if err := verifySourceCollectionAccess(ctx, q, actor, sess.SourceCollectionID); err != nil {
+			return err
+		}
 
 		card, err := q.GetOwnStudySessionCardByPublicID(ctx, sqlcgen.GetOwnStudySessionCardByPublicIDParams{
 			SessionID: sess.ID,
@@ -525,9 +556,11 @@ func (s *Service) RecordCardResult(
 		}
 
 		// Idempotency check BEFORE status/head checks so retrying a lost response on the
-		// session-completing card cleanly returns 200 instead of 409.
-		if input.AttemptKey != "" && card.LastAttemptKey.Valid && card.LastAttemptKey.String == input.AttemptKey {
+		// session-completing card cleanly returns 200 instead of 409. Only last_attempt_key
+		// is retained per card.
+		if attemptKey != "" && card.LastAttemptKey.Valid && card.LastAttemptKey.String == attemptKey {
 			replayed = true
+			loggedOutcome = card.LastOutcome.String
 			detail, err = loadSessionDetail(ctx, q, actor.UserID.Int64(), sess)
 			return err
 		}
@@ -550,9 +583,9 @@ func (s *Service) RecordCardResult(
 			return ErrCardNotCurrent
 		}
 
-		var cfg SessionConfig
-		if err := json.Unmarshal([]byte(sess.ConfigJson), &cfg); err != nil {
-			return fmt.Errorf("study: decode session config: %w", err)
+		cfg, err := decodeSessionConfig(sess.ConfigJson)
+		if err != nil {
+			return err
 		}
 
 		newCardStatus := CardPending
@@ -583,13 +616,17 @@ func (s *Service) RecordCardResult(
 				}
 				updates := ComputeReinsertUpdates(pendingIDs, card.ID, RetryReinsertOffset)
 				for _, u := range updates {
-					if _, err := q.UpdateOwnStudySessionCardQueuePosition(ctx, sqlcgen.UpdateOwnStudySessionCardQueuePositionParams{
+					n, err := q.UpdateOwnStudySessionCardQueuePosition(ctx, sqlcgen.UpdateOwnStudySessionCardQueuePositionParams{
 						QueuePosition: int64(u.QueuePosition),
 						ID:            u.CardID,
 						SessionID:     sess.ID,
 						UserID:        actor.UserID.Int64(),
-					}); err != nil {
+					})
+					if err != nil {
 						return fmt.Errorf("study: update card queue position: %w", err)
+					}
+					if n != 1 {
+						return fmt.Errorf("study: update card queue position affected %d rows, want 1", n)
 					}
 				}
 			} else {
@@ -603,10 +640,10 @@ func (s *Service) RecordCardResult(
 			lastOverridden = 1
 		}
 		var lastAttemptKey sql.NullString
-		if input.AttemptKey != "" {
-			lastAttemptKey = sql.NullString{String: input.AttemptKey, Valid: true}
+		if attemptKey != "" {
+			lastAttemptKey = sql.NullString{String: attemptKey, Valid: true}
 		}
-		if _, err := q.UpdateOwnStudySessionCardResult(ctx, sqlcgen.UpdateOwnStudySessionCardResultParams{
+		cardRows, err := q.UpdateOwnStudySessionCardResult(ctx, sqlcgen.UpdateOwnStudySessionCardResultParams{
 			Status:         string(newCardStatus),
 			AttemptCount:   newAttemptCount,
 			WrongCount:     newWrongCount,
@@ -618,13 +655,18 @@ func (s *Service) RecordCardResult(
 			ID:             card.ID,
 			SessionID:      sess.ID,
 			UserID:         actor.UserID.Int64(),
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("study: update card result: %w", err)
 		}
+		if cardRows != 1 {
+			return fmt.Errorf("study: update card result affected %d rows, want 1", cardRows)
+		}
+		loggedOutcome = string(input.Outcome)
 
 		newSessStatus := StatusActive
 		newCompletedAt := sess.CompletedAt
-		newExpiresAt := nowTime.Add(ActiveIdleTTL).Unix()
+		newExpiresAt := activeExpiresAt(sess.CreatedAt, nowTime)
 		if newClearedCards+newFailedCards >= sess.TotalCards {
 			completed = true
 			newSessStatus = StatusCompleted
@@ -632,7 +674,7 @@ func (s *Service) RecordCardResult(
 			newExpiresAt = nowTime.Add(TerminalRetentionTTL).Unix()
 		}
 
-		if _, err := q.UpdateOwnStudySessionProgress(ctx, sqlcgen.UpdateOwnStudySessionProgressParams{
+		sessRows, err := q.UpdateOwnStudySessionProgress(ctx, sqlcgen.UpdateOwnStudySessionProgressParams{
 			Status:               string(newSessStatus),
 			ClearedCards:         newClearedCards,
 			FailedCards:          newFailedCards,
@@ -644,8 +686,23 @@ func (s *Service) RecordCardResult(
 			ExpiresAt:            newExpiresAt,
 			ID:                   sess.ID,
 			UserID:               actor.UserID.Int64(),
-		}); err != nil {
+			Now:                  nowUnix,
+		})
+		if err != nil {
 			return fmt.Errorf("study: update session progress: %w", err)
+		}
+		if sessRows != 1 {
+			return ErrSessionNotActive
+		}
+
+		if completed {
+			if _, err := q.PruneExcessTerminalStudySessionsForUser(ctx, sqlcgen.PruneExcessTerminalStudySessionsForUserParams{
+				UserID: actor.UserID.Int64(),
+				KeepID: sess.ID,
+				Keep:   MaxTerminalSessionsPerUser,
+			}); err != nil {
+				return fmt.Errorf("study: prune excess terminal sessions: %w", err)
+			}
 		}
 
 		sess.Status = string(newSessStatus)
@@ -675,7 +732,7 @@ func (s *Service) RecordCardResult(
 		s.log(ctx, slog.LevelDebug, "study card result recorded",
 			slog.String("session_id", sessionPublicID),
 			slog.String("card_id", cardPublicID),
-			slog.String("outcome", string(input.Outcome)),
+			slog.String("outcome", loggedOutcome),
 			slog.Bool("requeued", requeued),
 			slog.Bool("replayed", replayed),
 		)
@@ -712,6 +769,9 @@ func (s *Service) AbandonSession(ctx context.Context, actor authz.Principal, ses
 		if sess.ExpiresAt <= nowUnix {
 			return ErrSessionNotFound
 		}
+		if err := verifySourceCollectionAccess(ctx, q, actor, sess.SourceCollectionID); err != nil {
+			return err
+		}
 		if sess.Status != string(StatusActive) {
 			return ErrSessionNotActive
 		}
@@ -730,6 +790,14 @@ func (s *Service) AbandonSession(ctx context.Context, actor authz.Principal, ses
 		}
 		if updated == 0 {
 			return ErrSessionNotActive
+		}
+
+		if _, err := q.PruneExcessTerminalStudySessionsForUser(ctx, sqlcgen.PruneExcessTerminalStudySessionsForUserParams{
+			UserID: actor.UserID.Int64(),
+			KeepID: sess.ID,
+			Keep:   MaxTerminalSessionsPerUser,
+		}); err != nil {
+			return fmt.Errorf("study: prune excess terminal sessions: %w", err)
 		}
 
 		sess.Status = string(StatusAbandoned)
@@ -826,6 +894,29 @@ func (s *Service) StartCleanupLoop(ctx context.Context) func() {
 	return func() { <-done }
 }
 
+// verifySourceCollectionAccess re-checks CanViewCollection if the session's source collection
+// still exists, concealing revoked private decks with ErrSessionNotFound. Deleted collections
+// (source_collection_id IS NULL via ON DELETE SET NULL) keep their snapshots readable.
+func verifySourceCollectionAccess(ctx context.Context, q *sqlcgen.Queries, actor authz.Principal, sourceColID sql.NullInt64) error {
+	if !sourceColID.Valid {
+		return nil
+	}
+	colRow, err := q.GetCollectionByID(ctx, sourceColID.Int64)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("study: verify source collection: %w", err)
+	}
+	if _, err := resolveAccessibleCollection(ctx, q, actor, colRow.PublicID); err != nil {
+		if errors.Is(err, authz.ErrNotFound) {
+			return ErrSessionNotFound
+		}
+		return err
+	}
+	return nil
+}
+
 func loadSessionDetail(ctx context.Context, q *sqlcgen.Queries, userID int64, row sqlcgen.StudySession) (SessionDetail, error) {
 	summary, err := mapSessionSummary(row)
 	if err != nil {
@@ -868,13 +959,13 @@ func loadSessionDetail(ctx context.Context, q *sqlcgen.Queries, userID int64, ro
 }
 
 func mapSessionSummary(row sqlcgen.StudySession) (SessionSummary, error) {
-	var src SourceMeta
-	if err := json.Unmarshal([]byte(row.SourceMetaJson), &src); err != nil {
-		return SessionSummary{}, fmt.Errorf("%w: decode source meta: %w", ErrIncompatibleCardPayload, err)
+	src, err := decodeSourceMeta(row.SourceMetaJson)
+	if err != nil {
+		return SessionSummary{}, err
 	}
-	var cfg SessionConfig
-	if err := json.Unmarshal([]byte(row.ConfigJson), &cfg); err != nil {
-		return SessionSummary{}, fmt.Errorf("%w: decode session config: %w", ErrIncompatibleCardPayload, err)
+	cfg, err := decodeSessionConfig(row.ConfigJson)
+	if err != nil {
+		return SessionSummary{}, err
 	}
 	var completedAt *time.Time
 	if row.CompletedAt.Valid {
@@ -977,17 +1068,15 @@ func validateCreateInput(input CreateSessionInput) (CreateSessionInput, error) {
 		for _, ct := range out.CardTypes {
 			if !ct.Valid() {
 				issues = append(issues, ValidationIssue{
-					Field:  "options.cardTypes",
-					Code:   "validation.invalid",
-					Params: map[string]any{"value": string(ct)},
+					Field: "options.cardTypes",
+					Code:  "validation.invalid",
 				})
 				continue
 			}
 			if _, dup := seen[ct]; dup {
 				issues = append(issues, ValidationIssue{
-					Field:  "options.cardTypes",
-					Code:   "validation.invalid",
-					Params: map[string]any{"value": string(ct)},
+					Field: "options.cardTypes",
+					Code:  "validation.invalid",
 				})
 				continue
 			}
@@ -1064,7 +1153,7 @@ func applySettingsPatch(dst *SessionSettings, patch UpdateSettingsInput) {
 	}
 }
 
-func validateRecordResultInput(input RecordResultInput) error {
+func validateRecordResultInput(input RecordResultInput) (string, error) {
 	var issues []ValidationIssue
 	if !input.Outcome.Valid() {
 		issues = append(issues, ValidationIssue{Field: "outcome", Code: "validation.invalid"})
@@ -1076,7 +1165,13 @@ func validateRecordResultInput(input RecordResultInput) error {
 			Params: map[string]any{"min": 0, "max": MaxDurationMs},
 		})
 	}
-	if len(input.AttemptKey) > MaxAttemptKeyLength {
+	trimmedKey := strings.TrimSpace(input.AttemptKey)
+	if input.AttemptKey != "" && trimmedKey == "" {
+		issues = append(issues, ValidationIssue{
+			Field: "attemptKey",
+			Code:  "validation.invalid",
+		})
+	} else if utf8.RuneCountInString(trimmedKey) > MaxAttemptKeyLength {
 		issues = append(issues, ValidationIssue{
 			Field:  "attemptKey",
 			Code:   "validation.too_long",
@@ -1084,7 +1179,7 @@ func validateRecordResultInput(input RecordResultInput) error {
 		})
 	}
 	if len(issues) > 0 {
-		return newValidationError(issues...)
+		return "", newValidationError(issues...)
 	}
-	return nil
+	return trimmedKey, nil
 }

@@ -333,7 +333,7 @@ type PatchStudySessionSettingsDTO struct {
 
 // CreateStudySessionOptionsDTO configures queue construction and initial session settings.
 type CreateStudySessionOptionsDTO struct {
-	CardTypes   []string                      `json:"cardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"2" doc:"Card types to generate (defaults to all supported types)."`
+	CardTypes   []string                      `json:"cardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"2" uniqueItems:"true" enum:"kanji_meaning,kanji_reading" doc:"Card types to generate (defaults to all supported types)."`
 	Locale      string                        `json:"locale,omitempty" maxLength:"8" doc:"Requested study locale (falls back via root deck locales)."`
 	Order       string                        `json:"order,omitempty" enum:"deck_interleaved,shuffled_interleaved" doc:"Queue ordering strategy (default deck_interleaved)."`
 	RetryMissed *bool                         `json:"retryMissed,omitempty" doc:"Re-insert missed cards a few slots ahead until cleared (default true)."`
@@ -379,7 +379,7 @@ type StudySessionSummaryDTO struct {
 	Source         StudySourceSummaryDTO   `json:"source" doc:"Origin summary of the session."`
 	Order          string                  `json:"order" enum:"deck_interleaved,shuffled_interleaved" doc:"Queue ordering strategy."`
 	RetryMissed    bool                    `json:"retryMissed" doc:"Whether missed cards re-enter the queue until cleared."`
-	CardTypes      []string                `json:"cardTypes" nullable:"false" doc:"Enabled card types for this session."`
+	CardTypes      []string                `json:"cardTypes" nullable:"false" enum:"kanji_meaning,kanji_reading" doc:"Enabled card types for this session."`
 	Settings       StudySessionSettingsDTO `json:"settings" doc:"Persisted client study-mode settings."`
 	Progress       StudySessionProgressDTO `json:"progress" doc:"Session progress and first-try accuracy counters."`
 	CreatedAt      time.Time               `json:"createdAt" doc:"Creation timestamp (UTC ISO-8601)."`
@@ -396,24 +396,11 @@ type NullableStudyCardDTO struct {
 	Card *StudyCardDTO
 }
 
-// Schema exposes a nullable OpenAPI 3.1 discriminated oneOf schema.
+// Schema exposes a nullable OpenAPI 3.1 discriminated oneOf schema reusing StudyCardDTO.
 func (NullableStudyCardDTO) Schema(r huma.Registry) *huma.Schema {
-	meaningRef := r.Schema(reflect.TypeFor[KanjiMeaningCardDTO](), true, "")
-	readingRef := r.Schema(reflect.TypeFor[KanjiReadingCardDTO](), true, "")
-	return &huma.Schema{
-		OneOf: []*huma.Schema{
-			meaningRef,
-			readingRef,
-			{Type: huma.TypeNull},
-		},
-		Discriminator: &huma.Discriminator{
-			PropertyName: "cardType",
-			Mapping: map[string]string{
-				string(CardKanjiMeaning): meaningRef.Ref,
-				string(CardKanjiReading): readingRef.Ref,
-			},
-		},
-	}
+	base := (StudyCardDTO{}).Schema(r)
+	base.OneOf = append(base.OneOf, &huma.Schema{Type: huma.TypeNull})
+	return base
 }
 
 // MarshalJSON encodes null or the active card variant.
@@ -548,16 +535,11 @@ func parsePatchSettings(dto *PatchStudySessionSettingsDTO) (*UpdateSettingsInput
 	return &out, issues
 }
 
-func toSummaryDTO(s SessionSummary) StudySessionSummaryDTO {
-	cardTypes := make([]string, 0, len(s.CardTypes))
-	for _, ct := range s.CardTypes {
-		cardTypes = append(cardTypes, string(ct))
-	}
-	return StudySessionSummaryDTO{
-		ID:     s.ID,
-		Kind:   string(s.Kind),
-		Status: string(s.Status),
-		Source: StudySourceSummaryDTO{
+func toSummaryDTO(s SessionSummary) (StudySessionSummaryDTO, error) {
+	var source StudySourceSummaryDTO
+	switch s.Source.Kind {
+	case SourceCollection:
+		source = StudySourceSummaryDTO{
 			Kind: string(s.Source.Kind),
 			Collection: &CollectionStudySourceSummaryDTO{
 				Kind:                  string(s.Source.Kind),
@@ -566,7 +548,19 @@ func toSummaryDTO(s SessionSummary) StudySessionSummaryDTO {
 				IncludeSubcollections: s.Source.IncludeSubcollections,
 				ActiveLocale:          s.Source.ActiveLocale,
 			},
-		},
+		}
+	default:
+		return StudySessionSummaryDTO{}, fmt.Errorf("%w: unsupported source kind %q", ErrIncompatibleCardPayload, s.Source.Kind)
+	}
+	cardTypes := make([]string, 0, len(s.CardTypes))
+	for _, ct := range s.CardTypes {
+		cardTypes = append(cardTypes, string(ct))
+	}
+	return StudySessionSummaryDTO{
+		ID:          s.ID,
+		Kind:        string(s.Kind),
+		Status:      string(s.Status),
+		Source:      source,
 		Order:       string(s.Order),
 		RetryMissed: s.RetryMissed,
 		CardTypes:   cardTypes,
@@ -590,10 +584,14 @@ func toSummaryDTO(s SessionSummary) StudySessionSummaryDTO {
 		LastActivityAt: s.LastActivityAt,
 		CompletedAt:    s.CompletedAt,
 		ExpiresAt:      s.ExpiresAt,
-	}
+	}, nil
 }
 
 func toDetailDTO(d SessionDetail) (StudySessionDetailDTO, error) {
+	summary, err := toSummaryDTO(d.SessionSummary)
+	if err != nil {
+		return StudySessionDetailDTO{}, err
+	}
 	upcoming := make([]StudyCardDTO, 0, len(d.UpcomingCards))
 	for _, c := range d.UpcomingCards {
 		dto, err := toCardDTO(c)
@@ -611,7 +609,7 @@ func toDetailDTO(d SessionDetail) (StudySessionDetailDTO, error) {
 		current = &dto
 	}
 	return StudySessionDetailDTO{
-		StudySessionSummaryDTO: toSummaryDTO(d.SessionSummary),
+		StudySessionSummaryDTO: summary,
 		CurrentCard:            NullableStudyCardDTO{Card: current},
 		UpcomingCards:          upcoming,
 	}, nil

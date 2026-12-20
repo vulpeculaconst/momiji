@@ -241,6 +241,9 @@
         "not_found": "Der Lexikon-Eintrag wurde nicht gefunden."
       }
     },
+    "collection": {
+      "not_found": "Die Sammlung wurde nicht gefunden."
+    },
     "study": {
       "session_not_found": "Die Lernsitzung wurde nicht gefunden.",
       "session_not_active": "Die Lernsitzung ist nicht mehr aktiv.",

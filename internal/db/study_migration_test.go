@@ -94,9 +94,14 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		UPDATE study_sessions SET cleared_cards = 2, failed_cards = 1 WHERE id = ?`, sess.ID); err == nil {
 		t.Fatal("expected CHECK constraint failure for cleared_cards + failed_cards > total_cards")
 	}
+	// CHECK constraint: first_try_correct_cards <= cleared_cards.
+	if _, err := database.writer.ExecContext(ctx, `
+		UPDATE study_sessions SET cleared_cards = 0, first_try_correct_cards = 1 WHERE id = ?`, sess.ID); err == nil {
+		t.Fatal("expected CHECK constraint failure for first_try_correct_cards > cleared_cards")
+	}
 
 	// Composite FK constraint: cannot insert a card owned by bob into alice's session.
-	if _, err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+	if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
 		PublicID:                 "scd_crossuser01",
 		SessionID:                sess.ID,
 		UserID:                   bobID,
@@ -115,7 +120,7 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 	}
 
 	// Valid card inserts (non-unique queue_position allows duplicate transient positions during shifts).
-	c1, err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+	if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
 		PublicID:                 "scd_valid000001",
 		SessionID:                sess.ID,
 		UserID:                   aliceID,
@@ -129,11 +134,18 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		SourceCollectionPublicID: sql.NullString{String: "col_study000001", Valid: true},
 		PayloadVersion:           1,
 		PayloadJson:              `{}`,
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatalf("CreateStudySessionCard c1: %v", err)
 	}
-	if _, err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+	c1, err := wq.GetOwnStudySessionCardByPublicID(ctx, sqlcgen.GetOwnStudySessionCardByPublicIDParams{
+		SessionID: sess.ID,
+		UserID:    aliceID,
+		PublicID:  "scd_valid000001",
+	})
+	if err != nil {
+		t.Fatalf("GetOwnStudySessionCardByPublicID c1: %v", err)
+	}
+	if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
 		PublicID:                 "scd_valid000002",
 		SessionID:                sess.ID,
 		UserID:                   aliceID,
@@ -149,6 +161,12 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		PayloadJson:              `{}`,
 	}); err != nil {
 		t.Fatalf("CreateStudySessionCard c2 with same transient queue_position: %v", err)
+	}
+
+	// CHECK constraint: wrong_count <= attempt_count.
+	if _, err := database.writer.ExecContext(ctx, `
+		UPDATE study_session_cards SET attempt_count = 0, wrong_count = 1 WHERE id = ?`, c1.ID); err == nil {
+		t.Fatal("expected CHECK constraint failure for wrong_count > attempt_count")
 	}
 
 	// ON DELETE SET NULL on source_collection_id preserves active session when deck is deleted.
@@ -182,7 +200,70 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		t.Fatalf("expected 0 cards after session delete cascade, got %d", cardCount)
 	}
 
-	// DownTo(11) -> PRAGMA foreign_key_check == 0 rows -> Up back to 12.
+	// Helper to assert PRAGMA foreign_key_check returns 0 rows.
+	assertNoFKViolations := func(label string) {
+		t.Helper()
+		fkRows, err := database.writer.QueryContext(ctx, `PRAGMA foreign_key_check`)
+		if err != nil {
+			t.Fatalf("PRAGMA foreign_key_check (%s): %v", label, err)
+		}
+		defer fkRows.Close()
+		if fkRows.Next() {
+			t.Fatalf("expected 0 rows from PRAGMA foreign_key_check (%s)", label)
+		}
+		if err := fkRows.Err(); err != nil {
+			t.Fatalf("fkRows.Err (%s): %v", label, err)
+		}
+	}
+
+	assertNoFKViolations("after initial Up(12)")
+
+	// Seed a second collection and populated session/card BEFORE DownTo(11) so we verify
+	// dropping populated tables with active FKs leaves v11 data intact.
+	var colSurviveID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (public_id, owner_user_id, visibility, title, primary_locale, default_include_components, default_skip_earlier_items)
+		VALUES ('col_survive0001', ?, 'private', 'Survive', 'en', 'direct', 1)
+		RETURNING id`, aliceID).Scan(&colSurviveID); err != nil {
+		t.Fatalf("seed surviving collection: %v", err)
+	}
+	popSess, err := wq.CreateStudySession(ctx, sqlcgen.CreateStudySessionParams{
+		PublicID:           "std_populated01",
+		UserID:             aliceID,
+		Kind:               "adhoc",
+		Status:             "active",
+		SourceKind:         "collection",
+		SourceCollectionID: sql.NullInt64{Int64: colSurviveID, Valid: true},
+		SourceMetaJson:     `{"kind":"collection","collectionId":"col_survive0001"}`,
+		ConfigJson:         `{"order":"deck_interleaved","retryMissed":true}`,
+		TotalCards:         1,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+		LastActivityAt:     now,
+		ExpiresAt:          now + 3600,
+	})
+	if err != nil {
+		t.Fatalf("CreateStudySession(populated): %v", err)
+	}
+	if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+		PublicID:                 "scd_populated01",
+		SessionID:                popSess.ID,
+		UserID:                   aliceID,
+		QueuePosition:            0,
+		CardType:                 "kanji_meaning",
+		FacetKey:                 "meaning",
+		EntryID:                  sql.NullInt64{Int64: entryID, Valid: true},
+		EntryPublicID:            "kan_sun00000001",
+		EntryKind:                "kanji",
+		SourceCollectionID:       sql.NullInt64{Int64: colSurviveID, Valid: true},
+		SourceCollectionPublicID: sql.NullString{String: "col_survive0001", Valid: true},
+		PayloadVersion:           1,
+		PayloadJson:              `{}`,
+	}); err != nil {
+		t.Fatalf("CreateStudySessionCard(populated): %v", err)
+	}
+
+	// DownTo(11) on populated tables -> PRAGMA foreign_key_check == 0 rows -> verify v11 rows survived -> Up back to 12.
 	if _, err := provider.DownTo(ctx, 11); err != nil {
 		t.Fatalf("provider.DownTo(11): %v", err)
 	}
@@ -195,18 +276,26 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 			t.Fatalf("table %s still exists after DownTo(11)", tbl)
 		}
 	}
-	fkRows, err := database.writer.QueryContext(ctx, `PRAGMA foreign_key_check`)
-	if err != nil {
-		t.Fatalf("PRAGMA foreign_key_check: %v", err)
-	}
-	defer fkRows.Close()
-	if fkRows.Next() {
-		t.Fatal("expected 0 rows from PRAGMA foreign_key_check after DownTo(11)")
-	}
-	if err := fkRows.Err(); err != nil {
-		t.Fatalf("fkRows.Err: %v", err)
+	assertNoFKViolations("after DownTo(11)")
+	for _, tc := range []struct {
+		query string
+		arg   string
+		want  int
+	}{
+		{`SELECT COUNT(*) FROM users WHERE public_id = ?`, "usr_alice000001", 1},
+		{`SELECT COUNT(*) FROM collections WHERE public_id = ?`, "col_survive0001", 1},
+		{`SELECT COUNT(*) FROM lexicon_entries WHERE public_id = ?`, "kan_sun00000001", 1},
+	} {
+		var got int
+		if err := database.reader.QueryRowContext(ctx, tc.query, tc.arg).Scan(&got); err != nil {
+			t.Fatalf("verify surviving row %s: %v", tc.arg, err)
+		}
+		if got != tc.want {
+			t.Fatalf("surviving row %s count = %d, want %d", tc.arg, got, tc.want)
+		}
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("provider.Up after DownTo(11): %v", err)
 	}
+	assertNoFKViolations("after re-Up(12)")
 }

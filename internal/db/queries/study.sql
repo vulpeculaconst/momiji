@@ -82,7 +82,9 @@ SET status = ?,
     completed_at = ?,
     expires_at = ?
 WHERE id = ?
-  AND user_id = ?;
+  AND user_id = ?
+  AND status = 'active'
+  AND expires_at > CAST(sqlc.arg('now') AS INTEGER);
 
 -- name: AbandonOwnStudySession :execrows
 UPDATE study_sessions
@@ -103,13 +105,28 @@ WHERE public_id = ?
 
 -- name: PruneExcessActiveStudySessionsForUser :execrows
 DELETE FROM study_sessions
-WHERE study_sessions.user_id = ?
+WHERE study_sessions.user_id = CAST(sqlc.arg('user_id') AS INTEGER)
   AND study_sessions.status = 'active'
+  AND study_sessions.id != CAST(sqlc.arg('keep_id') AS INTEGER)
   AND study_sessions.id NOT IN (
       SELECT s2.id
       FROM study_sessions AS s2
-      WHERE s2.user_id = ?
+      WHERE s2.user_id = CAST(sqlc.arg('user_id') AS INTEGER)
         AND s2.status = 'active'
+      ORDER BY s2.last_activity_at DESC, s2.id DESC
+      LIMIT CAST(sqlc.arg('keep') AS INTEGER)
+  );
+
+-- name: PruneExcessTerminalStudySessionsForUser :execrows
+DELETE FROM study_sessions
+WHERE study_sessions.user_id = CAST(sqlc.arg('user_id') AS INTEGER)
+  AND study_sessions.status IN ('completed', 'abandoned')
+  AND study_sessions.id != CAST(sqlc.arg('keep_id') AS INTEGER)
+  AND study_sessions.id NOT IN (
+      SELECT s2.id
+      FROM study_sessions AS s2
+      WHERE s2.user_id = CAST(sqlc.arg('user_id') AS INTEGER)
+        AND s2.status IN ('completed', 'abandoned')
       ORDER BY s2.last_activity_at DESC, s2.id DESC
       LIMIT CAST(sqlc.arg('keep') AS INTEGER)
   );
@@ -118,7 +135,7 @@ WHERE study_sessions.user_id = ?
 DELETE FROM study_sessions
 WHERE expires_at <= ?;
 
--- name: CreateStudySessionCard :one
+-- name: CreateStudySessionCard :exec
 INSERT INTO study_session_cards (
     public_id,
     session_id,
@@ -134,13 +151,7 @@ INSERT INTO study_session_cards (
     payload_version,
     payload_json
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING
-    id, public_id, session_id, user_id, queue_position, card_type, facet_key,
-    entry_id, entry_public_id, entry_kind, source_collection_id,
-    source_collection_public_id, payload_version, payload_json, status,
-    attempt_count, wrong_count, last_outcome, last_overridden,
-    last_attempt_key, last_answered_at, cleared_at;
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetOwnStudySessionCardByPublicID :one
 SELECT
@@ -221,6 +232,7 @@ SELECT
     reading_mnemonic
 FROM collection_item_overlay_translations
 WHERE collection_id IN (sqlc.slice('collection_ids'))
+  AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY collection_id ASC, entry_id ASC, locale ASC;
 
 -- name: ListCollectionItemOverlaySynonymsByCollectionIDs :many
@@ -233,6 +245,7 @@ SELECT
     sort_order
 FROM collection_item_overlay_synonyms
 WHERE collection_id IN (sqlc.slice('collection_ids'))
+  AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY collection_id ASC, entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC;
 
 -- name: ListCollectionItemOverlayReadingRulesByCollectionIDs :many
@@ -244,6 +257,7 @@ SELECT
     okurigana
 FROM collection_item_overlay_reading_rules
 WHERE collection_id IN (sqlc.slice('collection_ids'))
+  AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY collection_id ASC, entry_id ASC, reading_type ASC, reading ASC, okurigana ASC;
 
 -- name: ListCollectionItemOverlayCustomReadingsByCollectionIDs :many
@@ -257,6 +271,7 @@ SELECT
     sort_order
 FROM collection_item_overlay_custom_readings
 WHERE collection_id IN (sqlc.slice('collection_ids'))
+  AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY collection_id ASC, entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC;
 
 -- name: ListCollectionItemOverlayMeaningRulesByCollectionIDs :many
@@ -267,4 +282,5 @@ SELECT
     meaning_norm
 FROM collection_item_overlay_meaning_rules
 WHERE collection_id IN (sqlc.slice('collection_ids'))
+  AND entry_id IN (sqlc.slice('entry_ids'))
 ORDER BY collection_id ASC, entry_id ASC, locale ASC, meaning_norm ASC;

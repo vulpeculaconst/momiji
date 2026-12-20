@@ -162,7 +162,7 @@ func (q *Queries) CreateStudySession(ctx context.Context, arg CreateStudySession
 	return i, err
 }
 
-const createStudySessionCard = `-- name: CreateStudySessionCard :one
+const createStudySessionCard = `-- name: CreateStudySessionCard :exec
 INSERT INTO study_session_cards (
     public_id,
     session_id,
@@ -179,12 +179,6 @@ INSERT INTO study_session_cards (
     payload_json
 )
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING
-    id, public_id, session_id, user_id, queue_position, card_type, facet_key,
-    entry_id, entry_public_id, entry_kind, source_collection_id,
-    source_collection_public_id, payload_version, payload_json, status,
-    attempt_count, wrong_count, last_outcome, last_overridden,
-    last_attempt_key, last_answered_at, cleared_at
 `
 
 type CreateStudySessionCardParams struct {
@@ -203,8 +197,8 @@ type CreateStudySessionCardParams struct {
 	PayloadJson              string
 }
 
-func (q *Queries) CreateStudySessionCard(ctx context.Context, arg CreateStudySessionCardParams) (StudySessionCard, error) {
-	row := q.db.QueryRowContext(ctx, createStudySessionCard,
+func (q *Queries) CreateStudySessionCard(ctx context.Context, arg CreateStudySessionCardParams) error {
+	_, err := q.db.ExecContext(ctx, createStudySessionCard,
 		arg.PublicID,
 		arg.SessionID,
 		arg.UserID,
@@ -219,32 +213,7 @@ func (q *Queries) CreateStudySessionCard(ctx context.Context, arg CreateStudySes
 		arg.PayloadVersion,
 		arg.PayloadJson,
 	)
-	var i StudySessionCard
-	err := row.Scan(
-		&i.ID,
-		&i.PublicID,
-		&i.SessionID,
-		&i.UserID,
-		&i.QueuePosition,
-		&i.CardType,
-		&i.FacetKey,
-		&i.EntryID,
-		&i.EntryPublicID,
-		&i.EntryKind,
-		&i.SourceCollectionID,
-		&i.SourceCollectionPublicID,
-		&i.PayloadVersion,
-		&i.PayloadJson,
-		&i.Status,
-		&i.AttemptCount,
-		&i.WrongCount,
-		&i.LastOutcome,
-		&i.LastOverridden,
-		&i.LastAttemptKey,
-		&i.LastAnsweredAt,
-		&i.ClearedAt,
-	)
-	return i, err
+	return err
 }
 
 const deleteExpiredStudySessions = `-- name: DeleteExpiredStudySessions :execrows
@@ -382,8 +351,14 @@ SELECT
     sort_order
 FROM collection_item_overlay_custom_readings
 WHERE collection_id IN (/*SLICE:collection_ids*/?)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY collection_id ASC, entry_id ASC, sort_order ASC, reading_type ASC, reading ASC, okurigana ASC
 `
+
+type ListCollectionItemOverlayCustomReadingsByCollectionIDsParams struct {
+	CollectionIds []int64
+	EntryIds      []int64
+}
 
 type ListCollectionItemOverlayCustomReadingsByCollectionIDsRow struct {
 	CollectionID int64
@@ -395,16 +370,24 @@ type ListCollectionItemOverlayCustomReadingsByCollectionIDsRow struct {
 	SortOrder    int64
 }
 
-func (q *Queries) ListCollectionItemOverlayCustomReadingsByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionItemOverlayCustomReadingsByCollectionIDsRow, error) {
+func (q *Queries) ListCollectionItemOverlayCustomReadingsByCollectionIDs(ctx context.Context, arg ListCollectionItemOverlayCustomReadingsByCollectionIDsParams) ([]ListCollectionItemOverlayCustomReadingsByCollectionIDsRow, error) {
 	query := listCollectionItemOverlayCustomReadingsByCollectionIDs
 	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
+	if len(arg.CollectionIds) > 0 {
+		for _, v := range arg.CollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(arg.CollectionIds))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -444,8 +427,14 @@ SELECT
     meaning_norm
 FROM collection_item_overlay_meaning_rules
 WHERE collection_id IN (/*SLICE:collection_ids*/?)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY collection_id ASC, entry_id ASC, locale ASC, meaning_norm ASC
 `
+
+type ListCollectionItemOverlayMeaningRulesByCollectionIDsParams struct {
+	CollectionIds []int64
+	EntryIds      []int64
+}
 
 type ListCollectionItemOverlayMeaningRulesByCollectionIDsRow struct {
 	CollectionID int64
@@ -454,16 +443,24 @@ type ListCollectionItemOverlayMeaningRulesByCollectionIDsRow struct {
 	MeaningNorm  string
 }
 
-func (q *Queries) ListCollectionItemOverlayMeaningRulesByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionItemOverlayMeaningRulesByCollectionIDsRow, error) {
+func (q *Queries) ListCollectionItemOverlayMeaningRulesByCollectionIDs(ctx context.Context, arg ListCollectionItemOverlayMeaningRulesByCollectionIDsParams) ([]ListCollectionItemOverlayMeaningRulesByCollectionIDsRow, error) {
 	query := listCollectionItemOverlayMeaningRulesByCollectionIDs
 	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
+	if len(arg.CollectionIds) > 0 {
+		for _, v := range arg.CollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(arg.CollectionIds))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -501,8 +498,14 @@ SELECT
     okurigana
 FROM collection_item_overlay_reading_rules
 WHERE collection_id IN (/*SLICE:collection_ids*/?)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY collection_id ASC, entry_id ASC, reading_type ASC, reading ASC, okurigana ASC
 `
+
+type ListCollectionItemOverlayReadingRulesByCollectionIDsParams struct {
+	CollectionIds []int64
+	EntryIds      []int64
+}
 
 type ListCollectionItemOverlayReadingRulesByCollectionIDsRow struct {
 	CollectionID int64
@@ -512,16 +515,24 @@ type ListCollectionItemOverlayReadingRulesByCollectionIDsRow struct {
 	Okurigana    string
 }
 
-func (q *Queries) ListCollectionItemOverlayReadingRulesByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionItemOverlayReadingRulesByCollectionIDsRow, error) {
+func (q *Queries) ListCollectionItemOverlayReadingRulesByCollectionIDs(ctx context.Context, arg ListCollectionItemOverlayReadingRulesByCollectionIDsParams) ([]ListCollectionItemOverlayReadingRulesByCollectionIDsRow, error) {
 	query := listCollectionItemOverlayReadingRulesByCollectionIDs
 	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
+	if len(arg.CollectionIds) > 0 {
+		for _, v := range arg.CollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(arg.CollectionIds))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -561,8 +572,14 @@ SELECT
     sort_order
 FROM collection_item_overlay_synonyms
 WHERE collection_id IN (/*SLICE:collection_ids*/?)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY collection_id ASC, entry_id ASC, locale ASC, sort_order ASC, synonym_norm ASC
 `
+
+type ListCollectionItemOverlaySynonymsByCollectionIDsParams struct {
+	CollectionIds []int64
+	EntryIds      []int64
+}
 
 type ListCollectionItemOverlaySynonymsByCollectionIDsRow struct {
 	CollectionID int64
@@ -573,16 +590,24 @@ type ListCollectionItemOverlaySynonymsByCollectionIDsRow struct {
 	SortOrder    int64
 }
 
-func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionItemOverlaySynonymsByCollectionIDsRow, error) {
+func (q *Queries) ListCollectionItemOverlaySynonymsByCollectionIDs(ctx context.Context, arg ListCollectionItemOverlaySynonymsByCollectionIDsParams) ([]ListCollectionItemOverlaySynonymsByCollectionIDsRow, error) {
 	query := listCollectionItemOverlaySynonymsByCollectionIDs
 	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
+	if len(arg.CollectionIds) > 0 {
+		for _, v := range arg.CollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(arg.CollectionIds))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -623,8 +648,14 @@ SELECT
     reading_mnemonic
 FROM collection_item_overlay_translations
 WHERE collection_id IN (/*SLICE:collection_ids*/?)
+  AND entry_id IN (/*SLICE:entry_ids*/?)
 ORDER BY collection_id ASC, entry_id ASC, locale ASC
 `
+
+type ListCollectionItemOverlayTranslationsByCollectionIDsParams struct {
+	CollectionIds []int64
+	EntryIds      []int64
+}
 
 type ListCollectionItemOverlayTranslationsByCollectionIDsRow struct {
 	CollectionID         int64
@@ -635,16 +666,24 @@ type ListCollectionItemOverlayTranslationsByCollectionIDsRow struct {
 	ReadingMnemonic      string
 }
 
-func (q *Queries) ListCollectionItemOverlayTranslationsByCollectionIDs(ctx context.Context, collectionIds []int64) ([]ListCollectionItemOverlayTranslationsByCollectionIDsRow, error) {
+func (q *Queries) ListCollectionItemOverlayTranslationsByCollectionIDs(ctx context.Context, arg ListCollectionItemOverlayTranslationsByCollectionIDsParams) ([]ListCollectionItemOverlayTranslationsByCollectionIDsRow, error) {
 	query := listCollectionItemOverlayTranslationsByCollectionIDs
 	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
+	if len(arg.CollectionIds) > 0 {
+		for _, v := range arg.CollectionIds {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(arg.CollectionIds))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	if len(arg.EntryIds) > 0 {
+		for _, v := range arg.EntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(arg.EntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -927,12 +966,13 @@ func (q *Queries) ListOwnStudySessions(ctx context.Context, arg ListOwnStudySess
 
 const pruneExcessActiveStudySessionsForUser = `-- name: PruneExcessActiveStudySessionsForUser :execrows
 DELETE FROM study_sessions
-WHERE study_sessions.user_id = ?
+WHERE study_sessions.user_id = CAST(?1 AS INTEGER)
   AND study_sessions.status = 'active'
+  AND study_sessions.id != CAST(?2 AS INTEGER)
   AND study_sessions.id NOT IN (
       SELECT s2.id
       FROM study_sessions AS s2
-      WHERE s2.user_id = ?
+      WHERE s2.user_id = CAST(?1 AS INTEGER)
         AND s2.status = 'active'
       ORDER BY s2.last_activity_at DESC, s2.id DESC
       LIMIT CAST(?3 AS INTEGER)
@@ -940,13 +980,42 @@ WHERE study_sessions.user_id = ?
 `
 
 type PruneExcessActiveStudySessionsForUserParams struct {
-	UserID   int64
-	UserID_2 int64
-	Keep     int64
+	UserID int64
+	KeepID int64
+	Keep   int64
 }
 
 func (q *Queries) PruneExcessActiveStudySessionsForUser(ctx context.Context, arg PruneExcessActiveStudySessionsForUserParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, pruneExcessActiveStudySessionsForUser, arg.UserID, arg.UserID_2, arg.Keep)
+	result, err := q.db.ExecContext(ctx, pruneExcessActiveStudySessionsForUser, arg.UserID, arg.KeepID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const pruneExcessTerminalStudySessionsForUser = `-- name: PruneExcessTerminalStudySessionsForUser :execrows
+DELETE FROM study_sessions
+WHERE study_sessions.user_id = CAST(?1 AS INTEGER)
+  AND study_sessions.status IN ('completed', 'abandoned')
+  AND study_sessions.id != CAST(?2 AS INTEGER)
+  AND study_sessions.id NOT IN (
+      SELECT s2.id
+      FROM study_sessions AS s2
+      WHERE s2.user_id = CAST(?1 AS INTEGER)
+        AND s2.status IN ('completed', 'abandoned')
+      ORDER BY s2.last_activity_at DESC, s2.id DESC
+      LIMIT CAST(?3 AS INTEGER)
+  )
+`
+
+type PruneExcessTerminalStudySessionsForUserParams struct {
+	UserID int64
+	KeepID int64
+	Keep   int64
+}
+
+func (q *Queries) PruneExcessTerminalStudySessionsForUser(ctx context.Context, arg PruneExcessTerminalStudySessionsForUserParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pruneExcessTerminalStudySessionsForUser, arg.UserID, arg.KeepID, arg.Keep)
 	if err != nil {
 		return 0, err
 	}
@@ -1081,6 +1150,8 @@ SET status = ?,
     expires_at = ?
 WHERE id = ?
   AND user_id = ?
+  AND status = 'active'
+  AND expires_at > CAST(?12 AS INTEGER)
 `
 
 type UpdateOwnStudySessionProgressParams struct {
@@ -1095,6 +1166,7 @@ type UpdateOwnStudySessionProgressParams struct {
 	ExpiresAt            int64
 	ID                   int64
 	UserID               int64
+	Now                  int64
 }
 
 func (q *Queries) UpdateOwnStudySessionProgress(ctx context.Context, arg UpdateOwnStudySessionProgressParams) (int64, error) {
@@ -1110,6 +1182,7 @@ func (q *Queries) UpdateOwnStudySessionProgress(ctx context.Context, arg UpdateO
 		arg.ExpiresAt,
 		arg.ID,
 		arg.UserID,
+		arg.Now,
 	)
 	if err != nil {
 		return 0, err

@@ -94,6 +94,17 @@ func (s *CollectionCardSource) BuildCards(
 		return ResolvedCardBatch{}, err
 	}
 
+	if len(orderedCols) > MaxSubtreeCollections {
+		return ResolvedCardBatch{}, newValidationError(ValidationIssue{
+			Field: "source",
+			Code:  "study.session.too_large",
+			Params: map[string]any{
+				"cardCount": len(orderedCols),
+				"maxCards":  MaxSessionCards,
+			},
+		})
+	}
+
 	colIDs := make([]int64, len(orderedCols))
 	colByID := make(map[int64]collectionNodeInfo, len(orderedCols))
 	for _, c := range orderedCols {
@@ -101,9 +112,13 @@ func (s *CollectionCardSource) BuildCards(
 		colByID[c.id] = c
 	}
 
-	rawItems, err := q.ListCollectionItemsByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return ResolvedCardBatch{}, fmt.Errorf("study: list collection items: %w", err)
+	var rawItems []sqlcgen.ListCollectionItemsByCollectionIDsRow
+	for chunk := range slices.Chunk(colIDs, sqlBatchChunkSize) {
+		part, err := q.ListCollectionItemsByCollectionIDs(ctx, chunk)
+		if err != nil {
+			return ResolvedCardBatch{}, fmt.Errorf("study: list collection items: %w", err)
+		}
+		rawItems = append(rawItems, part...)
 	}
 
 	slices.SortFunc(rawItems, func(a, b sqlcgen.ListCollectionItemsByCollectionIDsRow) int {
@@ -161,6 +176,19 @@ func (s *CollectionCardSource) BuildCards(
 		}, nil
 	}
 
+	// Fast-fail before loading kanji bundles/overlays if the entry count already guarantees
+	// exceeding MaxSessionCards (allowing a 2x buffer for entries that may lack matching facets).
+	if len(kanjiItems) > MaxSessionCards*2 {
+		return ResolvedCardBatch{}, newValidationError(ValidationIssue{
+			Field: "source",
+			Code:  "study.session.too_large",
+			Params: map[string]any{
+				"cardCount": len(kanjiItems),
+				"maxCards":  MaxSessionCards,
+			},
+		})
+	}
+
 	kanjiIDs := make([]int64, len(kanjiItems))
 	usedColSet := make(map[int64]struct{}, len(orderedCols))
 	for i, item := range kanjiItems {
@@ -176,7 +204,7 @@ func (s *CollectionCardSource) BuildCards(
 	if err != nil {
 		return ResolvedCardBatch{}, err
 	}
-	overlays, err := loadDeckOverlaysByCollectionIDs(ctx, q, usedColIDs, colCtx.enabledLocales)
+	overlays, err := loadDeckOverlaysByCollectionIDs(ctx, q, usedColIDs, kanjiIDs, colCtx.enabledLocales)
 	if err != nil {
 		return ResolvedCardBatch{}, err
 	}
@@ -266,6 +294,9 @@ func resolveAccessibleCollection(ctx context.Context, q *sqlcgen.Queries, actor 
 				return resolvedCollectionContext{}, authz.ErrNotFound
 			}
 			return resolvedCollectionContext{}, fmt.Errorf("study: get root collection: %w", err)
+		}
+		if rootRow.ParentCollectionID.Valid {
+			return resolvedCollectionContext{}, authz.ErrNotFound
 		}
 		rootID = rootRow.ID
 		primaryLocale = rootRow.PrimaryLocale.String
@@ -388,8 +419,13 @@ func collectOrderedCollections(
 	}
 
 	ordered := make([]collectionNodeInfo, 0, len(rows))
+	visited := make(map[int64]bool, len(rows))
 	var walk func(id int64)
 	walk = func(id int64) {
+		if visited[id] {
+			return
+		}
+		visited[id] = true
 		node, ok := byID[id]
 		if !ok {
 			return
@@ -409,49 +445,50 @@ func collectOrderedCollections(
 }
 
 func loadKanjiBundles(ctx context.Context, q *sqlcgen.Queries, kanjiIDs []int64) (map[int64]*kanjiBundle, error) {
-	kanjiRows, err := q.ListKanjiByIDs(ctx, kanjiIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list kanji: %w", err)
-	}
-	readings, err := q.ListKanjiReadingsByKanjiIDs(ctx, kanjiIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list kanji readings: %w", err)
-	}
-	meanings, err := q.ListKanjiMeaningsByKanjiIDs(ctx, kanjiIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list kanji meanings: %w", err)
-	}
-	translations, err := q.ListKanjiTranslationsByKanjiIDs(ctx, kanjiIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list kanji translations: %w", err)
-	}
-	components, err := q.ListKanjiComponentsResolvedByKanjiIDs(ctx, kanjiIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list kanji components: %w", err)
-	}
-
-	bundles := make(map[int64]*kanjiBundle, len(kanjiRows))
-	for _, r := range kanjiRows {
-		bundles[r.ID] = &kanjiBundle{row: r}
-	}
-	for _, r := range readings {
-		if b, ok := bundles[r.KanjiID]; ok {
-			b.readings = append(b.readings, r)
+	bundles := make(map[int64]*kanjiBundle, len(kanjiIDs))
+	for chunk := range slices.Chunk(kanjiIDs, sqlBatchChunkSize) {
+		kanjiRows, err := q.ListKanjiByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list kanji: %w", err)
 		}
-	}
-	for _, m := range meanings {
-		if b, ok := bundles[m.KanjiID]; ok {
-			b.meanings = append(b.meanings, m)
+		for _, r := range kanjiRows {
+			bundles[r.ID] = &kanjiBundle{row: r}
 		}
-	}
-	for _, tr := range translations {
-		if b, ok := bundles[tr.KanjiID]; ok {
-			b.translations = append(b.translations, tr)
+		readings, err := q.ListKanjiReadingsByKanjiIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list kanji readings: %w", err)
 		}
-	}
-	for _, c := range components {
-		if b, ok := bundles[c.KanjiID]; ok {
-			b.components = append(b.components, c)
+		for _, r := range readings {
+			if b, ok := bundles[r.KanjiID]; ok {
+				b.readings = append(b.readings, r)
+			}
+		}
+		meanings, err := q.ListKanjiMeaningsByKanjiIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list kanji meanings: %w", err)
+		}
+		for _, m := range meanings {
+			if b, ok := bundles[m.KanjiID]; ok {
+				b.meanings = append(b.meanings, m)
+			}
+		}
+		translations, err := q.ListKanjiTranslationsByKanjiIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list kanji translations: %w", err)
+		}
+		for _, tr := range translations {
+			if b, ok := bundles[tr.KanjiID]; ok {
+				b.translations = append(b.translations, tr)
+			}
+		}
+		components, err := q.ListKanjiComponentsResolvedByKanjiIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list kanji components: %w", err)
+		}
+		for _, c := range components {
+			if b, ok := bundles[c.KanjiID]; ok {
+				b.components = append(b.components, c)
+			}
 		}
 	}
 	return bundles, nil
@@ -461,6 +498,7 @@ func loadDeckOverlaysByCollectionIDs(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	colIDs []int64,
+	entryIDs []int64,
 	enabledLocales []string,
 ) (map[colEntryKey]*deckOverlayBundle, error) {
 	enabledSet := make(map[string]struct{}, len(enabledLocales))
@@ -482,57 +520,76 @@ func loadDeckOverlaysByCollectionIDs(
 		return b
 	}
 
-	trs, err := q.ListCollectionItemOverlayTranslationsByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list overlay translations: %w", err)
-	}
-	for _, row := range trs {
-		if _, ok := enabledSet[row.Locale]; !ok {
-			continue
+	for colChunk := range slices.Chunk(colIDs, sqlBatchChunkSize) {
+		for entryChunk := range slices.Chunk(entryIDs, sqlBatchChunkSize) {
+			trs, err := q.ListCollectionItemOverlayTranslationsByCollectionIDs(ctx, sqlcgen.ListCollectionItemOverlayTranslationsByCollectionIDsParams{
+				CollectionIds: colChunk,
+				EntryIds:      entryChunk,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("study: list overlay translations: %w", err)
+			}
+			for _, row := range trs {
+				if _, ok := enabledSet[row.Locale]; !ok {
+					continue
+				}
+				get(row.CollectionID, row.EntryID).translations[row.Locale] = row
+			}
+
+			syns, err := q.ListCollectionItemOverlaySynonymsByCollectionIDs(ctx, sqlcgen.ListCollectionItemOverlaySynonymsByCollectionIDsParams{
+				CollectionIds: colChunk,
+				EntryIds:      entryChunk,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("study: list overlay synonyms: %w", err)
+			}
+			for _, row := range syns {
+				if _, ok := enabledSet[row.Locale]; !ok {
+					continue
+				}
+				b := get(row.CollectionID, row.EntryID)
+				b.synonyms[row.Locale] = append(b.synonyms[row.Locale], row)
+			}
+
+			rrs, err := q.ListCollectionItemOverlayReadingRulesByCollectionIDs(ctx, sqlcgen.ListCollectionItemOverlayReadingRulesByCollectionIDsParams{
+				CollectionIds: colChunk,
+				EntryIds:      entryChunk,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("study: list overlay reading rules: %w", err)
+			}
+			for _, row := range rrs {
+				b := get(row.CollectionID, row.EntryID)
+				b.readingRules = append(b.readingRules, row)
+			}
+
+			crs, err := q.ListCollectionItemOverlayCustomReadingsByCollectionIDs(ctx, sqlcgen.ListCollectionItemOverlayCustomReadingsByCollectionIDsParams{
+				CollectionIds: colChunk,
+				EntryIds:      entryChunk,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("study: list overlay custom readings: %w", err)
+			}
+			for _, row := range crs {
+				b := get(row.CollectionID, row.EntryID)
+				b.customReadings = append(b.customReadings, row)
+			}
+
+			mrs, err := q.ListCollectionItemOverlayMeaningRulesByCollectionIDs(ctx, sqlcgen.ListCollectionItemOverlayMeaningRulesByCollectionIDsParams{
+				CollectionIds: colChunk,
+				EntryIds:      entryChunk,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("study: list overlay meaning rules: %w", err)
+			}
+			for _, row := range mrs {
+				if _, ok := enabledSet[row.Locale]; !ok {
+					continue
+				}
+				b := get(row.CollectionID, row.EntryID)
+				b.meaningRules[row.Locale] = append(b.meaningRules[row.Locale], row.MeaningNorm)
+			}
 		}
-		get(row.CollectionID, row.EntryID).translations[row.Locale] = row
-	}
-
-	syns, err := q.ListCollectionItemOverlaySynonymsByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list overlay synonyms: %w", err)
-	}
-	for _, row := range syns {
-		if _, ok := enabledSet[row.Locale]; !ok {
-			continue
-		}
-		b := get(row.CollectionID, row.EntryID)
-		b.synonyms[row.Locale] = append(b.synonyms[row.Locale], row)
-	}
-
-	rrs, err := q.ListCollectionItemOverlayReadingRulesByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list overlay reading rules: %w", err)
-	}
-	for _, row := range rrs {
-		b := get(row.CollectionID, row.EntryID)
-		b.readingRules = append(b.readingRules, row)
-	}
-
-	crs, err := q.ListCollectionItemOverlayCustomReadingsByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list overlay custom readings: %w", err)
-	}
-	for _, row := range crs {
-		b := get(row.CollectionID, row.EntryID)
-		b.customReadings = append(b.customReadings, row)
-	}
-
-	mrs, err := q.ListCollectionItemOverlayMeaningRulesByCollectionIDs(ctx, colIDs)
-	if err != nil {
-		return nil, fmt.Errorf("study: list overlay meaning rules: %w", err)
-	}
-	for _, row := range mrs {
-		if _, ok := enabledSet[row.Locale]; !ok {
-			continue
-		}
-		b := get(row.CollectionID, row.EntryID)
-		b.meaningRules[row.Locale] = append(b.meaningRules[row.Locale], row.MeaningNorm)
 	}
 
 	return bundles, nil

@@ -219,7 +219,11 @@ func (h *Handler) listSessions(ctx context.Context, input *ListStudySessionsHTTP
 	}
 	dtos := make([]StudySessionSummaryDTO, 0, len(items))
 	for _, s := range items {
-		dtos = append(dtos, toSummaryDTO(s))
+		dto, err := toSummaryDTO(s)
+		if err != nil {
+			return nil, h.mapError(ctx, "listStudySessions", err)
+		}
+		dtos = append(dtos, dto)
 	}
 	return &ListStudySessionsOutput{
 		Body: ListStudySessionsResponseDTO{
@@ -323,7 +327,7 @@ func (h *Handler) authorizeAndRateLimitWrite(ctx context.Context, op string) (au
 		if retryAfter, allowed := h.limiter.CheckUserWrite(actor.PublicID); !allowed {
 			retrySec := max(1, int(math.Ceil(retryAfter.Seconds())))
 			reqID := server.RequestIDFromContext(ctx)
-			apiErr := apierr.New(http.StatusTooManyRequests, "rate_limit_exceeded", "Too many requests. Please wait a moment and try again.").
+			apiErr := apierr.New(http.StatusTooManyRequests, "rate_limited", "Too many attempts. Please wait a moment and try again.").
 				WithRequestID(reqID)
 			h.logRejection(ctx, op, apiErr)
 			return authz.Principal{}, huma.ErrorWithHeaders(apiErr, http.Header{
