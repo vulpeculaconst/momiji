@@ -296,6 +296,53 @@ type Session struct {
 	ExpiresAt     int64
 }
 
+type StudySession struct {
+	ID                   int64
+	PublicID             string
+	UserID               int64
+	Kind                 string
+	Status               string
+	SourceKind           string
+	SourceCollectionID   sql.NullInt64
+	SourceMetaJson       string
+	ConfigJson           string
+	TotalCards           int64
+	ClearedCards         int64
+	FailedCards          int64
+	FirstTryCorrectCards int64
+	TotalAttempts        int64
+	CreatedAt            int64
+	UpdatedAt            int64
+	LastActivityAt       int64
+	CompletedAt          sql.NullInt64
+	ExpiresAt            int64
+}
+
+type StudySessionCard struct {
+	ID                       int64
+	PublicID                 string
+	SessionID                int64
+	UserID                   int64
+	QueuePosition            int64
+	CardType                 string
+	FacetKey                 string
+	EntryID                  sql.NullInt64
+	EntryPublicID            string
+	EntryKind                string
+	SourceCollectionID       sql.NullInt64
+	SourceCollectionPublicID sql.NullString
+	PayloadVersion           int64
+	PayloadJson              string
+	Status                   string
+	AttemptCount             int64
+	WrongCount               int64
+	LastOutcome              sql.NullString
+	LastOverridden           int64
+	LastAttemptKey           sql.NullString
+	LastAnsweredAt           sql.NullInt64
+	ClearedAt                sql.NullInt64
+}
+
 type User struct {
 	ID                 int64
 	PublicID           string

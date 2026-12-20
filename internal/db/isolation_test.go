@@ -44,6 +44,7 @@ var systemUserTableAllowlist = map[string]bool{
 	"GetJobRunByPublicID":              true,
 	"ListAllJobRuns":                   true,
 	"CountAllJobRuns":                  true,
+	"DeleteExpiredStudySessions":       true,
 }
 
 // collectionReBACAllowlist lists collection queries on user-owned tables whose tenant/access
@@ -150,6 +151,8 @@ func discoverUserOwnedTables(t *testing.T) []string {
 		"collections",
 		"collection_members",
 		"collection_subscriptions",
+		"study_sessions",
+		"study_session_cards",
 	}
 	for _, required := range requiredOwned {
 		if !slices.Contains(owned, required) {

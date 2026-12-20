@@ -1047,6 +1047,115 @@ func (q *Queries) ListKanjiComponentsResolved(ctx context.Context, kanjiID int64
 	return items, nil
 }
 
+const listKanjiComponentsResolvedByKanjiIDs = `-- name: ListKanjiComponentsResolvedByKanjiIDs :many
+SELECT
+    kc.kanji_id,
+    kc.component_id,
+    cle.public_id AS component_public_id,
+    cle.kind AS component_kind,
+    kc.role,
+    kc.position,
+    kc.sort_order,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.stroke_count AS radical_stroke_count,
+    rt_en.name AS radical_name_en,
+    rt_de.name AS radical_name_de,
+    ck.character AS kanji_character,
+    ck.stroke_count AS kanji_stroke_count,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = ck.id AND km.locale = 'en'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_en,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = ck.id AND km.locale = 'de'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_de
+FROM kanji_components kc
+JOIN lexicon_entries cle ON cle.id = kc.component_id
+LEFT JOIN radicals r ON r.id = cle.id AND cle.kind = 'radical'
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
+LEFT JOIN radical_translations rt_de ON rt_de.radical_id = r.id AND rt_de.locale = 'de'
+LEFT JOIN kanji ck ON ck.id = cle.id AND cle.kind = 'kanji'
+WHERE kc.kanji_id IN (/*SLICE:kanji_ids*/?)
+ORDER BY kc.kanji_id ASC, kc.sort_order ASC, cle.public_id ASC
+`
+
+type ListKanjiComponentsResolvedByKanjiIDsRow struct {
+	KanjiID               int64
+	ComponentID           int64
+	ComponentPublicID     string
+	ComponentKind         string
+	Role                  string
+	Position              sql.NullString
+	SortOrder             int64
+	RadicalSlug           sql.NullString
+	RadicalCharacter      sql.NullString
+	RadicalStrokeCount    sql.NullInt64
+	RadicalNameEn         sql.NullString
+	RadicalNameDe         sql.NullString
+	KanjiCharacter        sql.NullString
+	KanjiStrokeCount      sql.NullInt64
+	KanjiPrimaryMeaningEn string
+	KanjiPrimaryMeaningDe string
+}
+
+func (q *Queries) ListKanjiComponentsResolvedByKanjiIDs(ctx context.Context, kanjiIds []int64) ([]ListKanjiComponentsResolvedByKanjiIDsRow, error) {
+	query := listKanjiComponentsResolvedByKanjiIDs
+	var queryParams []interface{}
+	if len(kanjiIds) > 0 {
+		for _, v := range kanjiIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", strings.Repeat(",?", len(kanjiIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiComponentsResolvedByKanjiIDsRow{}
+	for rows.Next() {
+		var i ListKanjiComponentsResolvedByKanjiIDsRow
+		if err := rows.Scan(
+			&i.KanjiID,
+			&i.ComponentID,
+			&i.ComponentPublicID,
+			&i.ComponentKind,
+			&i.Role,
+			&i.Position,
+			&i.SortOrder,
+			&i.RadicalSlug,
+			&i.RadicalCharacter,
+			&i.RadicalStrokeCount,
+			&i.RadicalNameEn,
+			&i.RadicalNameDe,
+			&i.KanjiCharacter,
+			&i.KanjiStrokeCount,
+			&i.KanjiPrimaryMeaningEn,
+			&i.KanjiPrimaryMeaningDe,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKanjiDerivedRadicals = `-- name: ListKanjiDerivedRadicals :many
 SELECT
     r.id,

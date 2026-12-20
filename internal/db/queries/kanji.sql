@@ -501,6 +501,45 @@ LEFT JOIN kanji ck ON ck.id = cle.id AND cle.kind = 'kanji'
 WHERE kc.kanji_id = ?
 ORDER BY kc.sort_order ASC, cle.public_id ASC;
 
+-- name: ListKanjiComponentsResolvedByKanjiIDs :many
+SELECT
+    kc.kanji_id,
+    kc.component_id,
+    cle.public_id AS component_public_id,
+    cle.kind AS component_kind,
+    kc.role,
+    kc.position,
+    kc.sort_order,
+    r.slug AS radical_slug,
+    r.character AS radical_character,
+    r.stroke_count AS radical_stroke_count,
+    rt_en.name AS radical_name_en,
+    rt_de.name AS radical_name_de,
+    ck.character AS kanji_character,
+    ck.stroke_count AS kanji_stroke_count,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = ck.id AND km.locale = 'en'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_en,
+    CAST(COALESCE((
+        SELECT km.meaning
+        FROM kanji_meanings km
+        WHERE km.kanji_id = ck.id AND km.locale = 'de'
+        ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS kanji_primary_meaning_de
+FROM kanji_components kc
+JOIN lexicon_entries cle ON cle.id = kc.component_id
+LEFT JOIN radicals r ON r.id = cle.id AND cle.kind = 'radical'
+LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
+LEFT JOIN radical_translations rt_de ON rt_de.radical_id = r.id AND rt_de.locale = 'de'
+LEFT JOIN kanji ck ON ck.id = cle.id AND cle.kind = 'kanji'
+WHERE kc.kanji_id IN (sqlc.slice('kanji_ids'))
+ORDER BY kc.kanji_id ASC, kc.sort_order ASC, cle.public_id ASC;
+
 -- name: ListKanjiDerivedRadicals :many
 SELECT
     r.id,
