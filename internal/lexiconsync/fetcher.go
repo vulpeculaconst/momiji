@@ -21,7 +21,7 @@ const (
 	maxKanjiVGCompressedBytes  int64 = 32 << 20
 	maxJMdictCompressedBytes   int64 = 64 << 20
 	maxJMdictDecompressedBytes int64 = 400 << 20
-	defaultFetchTimeout              = 60 * time.Second
+	defaultFetchTimeout              = 180 * time.Second
 	defaultUserAgent                 = "momiji-lexicon-sync/1.0"
 )
 

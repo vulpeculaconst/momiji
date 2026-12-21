@@ -240,3 +240,140 @@ func TestParseJMdictGermanKanji_MissingRootAndErrors(t *testing.T) {
 		t.Fatalf("expected malformed XML error")
 	}
 }
+
+func TestParseJMdictStream_VocabScopesAndLinguisticRules(t *testing.T) {
+	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun (common) (futsuumeishi)">
+<!ENTITY v1 "Ichidan verb">
+<!ENTITY vt "transitive verb">
+<!ENTITY abbr "abbreviation">
+<!ENTITY uk "word usually written using kana alone">
+<!ENTITY sK "search-only kanji form">
+<!ENTITY sk "search-only kana form">
+<!ENTITY rK "rarely used kanji form">
+]>
+<JMdict>
+<entry>
+  <ent_seq>1358280</ent_seq>
+  <k_ele><keb>食べる</keb><ke_pri>ichi1</ke_pri><ke_pri>nf02</ke_pri></k_ele>
+  <k_ele><keb>喰べる</keb><ke_inf>&sK;</ke_inf></k_ele>
+  <r_ele><reb>たべる</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense>
+    <pos>&v1;</pos>
+    <pos>&vt;</pos>
+    <gloss>to eat</gloss>
+    <gloss g_type="expl">to consume food</gloss>
+    <gloss xml:lang="ger">essen</gloss>
+  </sense>
+  <sense>
+    <gloss>to live on</gloss>
+    <gloss xml:lang="ger">leben von</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>1046740</ent_seq>
+  <r_ele><reb>コーヒー</reb><re_pri>gai1</re_pri></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss>coffee</gloss>
+    <gloss xml:lang="ger">Kaffee</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>1000220</ent_seq>
+  <k_ele><keb>有り難う</keb><ke_inf>&rK;</ke_inf></k_ele>
+  <r_ele><reb>ありがとう</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense>
+    <misc>&uk;</misc>
+    <gloss>thank you</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>9000001</ent_seq>
+  <k_ele><keb>稀語</keb></k_ele>
+  <r_ele><reb>まれご</reb></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <misc>&abbr;</misc>
+    <gloss>rare abbreviation word</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>9000002</ent_seq>
+  <k_ele><keb>猫</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>ねこ</reb><re_pri>ichi1</re_pri></r_ele>
+  <r_ele><reb>ネコ</reb><re_nokanji/></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss>cat</gloss>
+  </sense>
+</entry>
+</JMdict>`
+
+	var common []ParsedVocab
+	if _, err := ParseJMdictStream([]byte(xmlData), nil, VocabScopeCommon, 2, func(batch []ParsedVocab) error {
+		common = append(common, batch...)
+		return nil
+	}); err != nil {
+		t.Fatalf("ParseJMdictStream(common): %v", err)
+	}
+	if len(common) != 4 {
+		t.Fatalf("common count = %d, want 4 (eat, coffee, arigatou, cat): %+v", len(common), common)
+	}
+
+	// Verify 食べる: nf02 -> 501, inherited <pos> on sense 2, sK separated, expl flagged.
+	eat := common[0]
+	if eat.DisplayForm != "食べる" || eat.PrimaryReading != "たべる" || eat.UsuallyKana || !eat.IsCommon {
+		t.Fatalf("unexpected eat header: %+v", eat)
+	}
+	if eat.FrequencyRank == nil || *eat.FrequencyRank != 501 {
+		t.Fatalf("eat freq = %v, want 501", eat.FrequencyRank)
+	}
+	if len(eat.Forms) != 2 || !eat.Forms[0].IsPrimary || !eat.Forms[1].IsSearchOnly {
+		t.Fatalf("eat forms = %+v", eat.Forms)
+	}
+	if len(eat.Senses) != 2 {
+		t.Fatalf("eat senses len = %d, want 2", len(eat.Senses))
+	}
+	// Sense 2 inherits v1, vt from sense 1.
+	var s2POS []string
+	for _, tg := range eat.Senses[1].Tags {
+		if tg.Kind == "pos" {
+			s2POS = append(s2POS, tg.Code)
+		}
+	}
+	if len(s2POS) != 2 || s2POS[0] != "v1" || s2POS[1] != "vt" {
+		t.Fatalf("sense 2 inherited POS = %v, want [v1 vt]", s2POS)
+	}
+	if !eat.Senses[0].Glosses[1].IsExpl {
+		t.Fatalf("expected second gloss to have IsExpl=true: %+v", eat.Senses[0].Glosses)
+	}
+
+	// Verify gai1 katakana loanword included in common.
+	if common[1].DisplayForm != "コーヒー" || !common[1].UsuallyKana || !common[1].IsCommon {
+		t.Fatalf("unexpected loanword: %+v", common[1])
+	}
+
+	// Verify rK + uk -> usuallyKana + kana-first displayForm.
+	if common[2].DisplayForm != "ありがとう" || !common[2].UsuallyKana {
+		t.Fatalf("unexpected ありがとう: %+v", common[2])
+	}
+
+	// Verify re_nokanji on ネコ.
+	if !common[3].Readings[1].NoKanji || common[3].PrimaryReading != "ねこ" {
+		t.Fatalf("unexpected 猫 readings: %+v", common[3].Readings)
+	}
+
+	// Verify all scope includes rare entry with abbr misc tag intact.
+	var all []ParsedVocab
+	if _, err := ParseJMdictStream([]byte(xmlData), nil, VocabScopeAll, 10, func(batch []ParsedVocab) error {
+		all = append(all, batch...)
+		return nil
+	}); err != nil {
+		t.Fatalf("ParseJMdictStream(all): %v", err)
+	}
+	if len(all) != 5 {
+		t.Fatalf("all count = %d, want 5", len(all))
+	}
+}

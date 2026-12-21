@@ -21,10 +21,11 @@ const (
 	defaultLogLevel         = "info"
 	defaultLogFormat        = "json"
 	defaultSyncScope        = "standard"
+	defaultVocabScope       = "common"
 	defaultSyncMode         = "merge"
 	defaultKanjidicURL      = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
 	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
-	defaultJMdictURL        = ""
+	defaultJMdictURL        = "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz"
 	defaultKanjiDEURL       = ""
 	defaultKanjiVGURL       = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
 	defaultRegistrationMode = "invite"
@@ -49,6 +50,7 @@ type SyncConfig struct {
 	EnableJobsAPI          bool
 	SyncOnStartup          bool
 	Scope                  string
+	VocabScope             string
 	Mode                   string
 	SourceDir              string
 	KanjidicURL            string
@@ -96,6 +98,7 @@ type SyncCLIConfig struct {
 	LogLevel               string
 	LogFormat              string
 	Scope                  string
+	VocabScope             string
 	Mode                   string
 	SourceDir              string
 	KanjidicURL            string
@@ -109,6 +112,7 @@ type SyncCLIConfig struct {
 
 type syncSourceOptions struct {
 	Scope                  string
+	VocabScope             string
 	Mode                   string
 	SourceDir              string
 	KanjidicURL            string
@@ -354,17 +358,22 @@ func ValidateCommonDBAndLog(dbPath, logLevel, logFormat *string) error {
 
 func loadSyncSourceDefaults() syncSourceOptions {
 	allowUnverified, allowUnverifiedErr := envBoolOrDefault("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", false)
+	jmdictURL := defaultJMdictURL
+	if raw, ok := os.LookupEnv("MOMIJI_SYNC_JMDICT_URL"); ok {
+		jmdictURL = strings.TrimSpace(raw)
+	}
 	kanjivgURL := defaultKanjiVGURL
 	if raw, ok := os.LookupEnv("MOMIJI_SYNC_KANJIVG_URL"); ok {
 		kanjivgURL = strings.TrimSpace(raw)
 	}
 	return syncSourceOptions{
 		Scope:                     envOrDefault("MOMIJI_SYNC_SCOPE", defaultSyncScope),
+		VocabScope:                envOrDefault("MOMIJI_SYNC_VOCAB_SCOPE", defaultVocabScope),
 		Mode:                      envOrDefault("MOMIJI_SYNC_MODE", defaultSyncMode),
 		SourceDir:                 strings.TrimSpace(os.Getenv("MOMIJI_SYNC_SOURCE_DIR")),
 		KanjidicURL:               envOrDefault("MOMIJI_SYNC_KANJIDIC_URL", defaultKanjidicURL),
 		KradfileURL:               envOrDefault("MOMIJI_SYNC_KRADFILE_URL", defaultKradfileURL),
-		JMdictURL:                 envOrDefault("MOMIJI_SYNC_JMDICT_URL", defaultJMdictURL),
+		JMdictURL:                 jmdictURL,
 		KanjiDEURL:                envOrDefault("MOMIJI_SYNC_KANJI_DE_URL", defaultKanjiDEURL),
 		KanjiVGURL:                kanjivgURL,
 		AllowUnverifiedGlosses:    allowUnverified,
@@ -374,11 +383,12 @@ func loadSyncSourceDefaults() syncSourceOptions {
 
 func (o *syncSourceOptions) registerFlags(fs *flag.FlagSet, prefix string) {
 	fs.StringVar(&o.Scope, prefix+"scope", o.Scope, "lexicon sync scope (joyo, standard, all)")
+	fs.StringVar(&o.VocabScope, prefix+"vocab-scope", o.VocabScope, "JMdict vocabulary sync scope (none, common, all)")
 	fs.StringVar(&o.Mode, prefix+"mode", o.Mode, "lexicon sync mode (merge, overwrite)")
 	fs.StringVar(&o.SourceDir, prefix+"source-dir", o.SourceDir, "optional local directory containing lexicon archives and overlays")
 	fs.StringVar(&o.KanjidicURL, prefix+"kanjidic-url", o.KanjidicURL, "HTTPS URL for kanjidic2.xml.gz")
 	fs.StringVar(&o.KradfileURL, prefix+"kradfile-url", o.KradfileURL, "HTTPS URL for kradfile.gz")
-	fs.StringVar(&o.JMdictURL, prefix+"jmdict-url", o.JMdictURL, "optional HTTPS URL for JMdict.gz (German gloss extraction)")
+	fs.StringVar(&o.JMdictURL, prefix+"jmdict-url", o.JMdictURL, "optional HTTPS URL for JMdict.gz (vocabulary & German gloss extraction)")
 	fs.StringVar(&o.KanjiDEURL, prefix+"kanji-de-url", o.KanjiDEURL, "optional HTTPS URL for kanji_glosses_de.json(.gz) overlay")
 	fs.StringVar(&o.KanjiVGURL, prefix+"kanjivg-url", o.KanjiVGURL, "optional HTTPS URL for KanjiVG stroke order archive (.zip or .xml.gz)")
 	fs.BoolVar(&o.AllowUnverifiedGlosses, prefix+"allow-unverified-glosses", o.AllowUnverifiedGlosses, "allow unverified German overlay entries during lexicon sync")
@@ -394,6 +404,13 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 	case "joyo", "standard", "all":
 	default:
 		return fmt.Errorf("config: invalid sync scope %q (must be joyo, standard, or all)", o.Scope)
+	}
+
+	o.VocabScope = strings.ToLower(strings.TrimSpace(o.VocabScope))
+	switch o.VocabScope {
+	case "none", "common", "all":
+	default:
+		return fmt.Errorf("config: invalid sync vocab scope %q (must be none, common, or all)", o.VocabScope)
 	}
 
 	o.Mode = strings.ToLower(strings.TrimSpace(o.Mode))
@@ -439,6 +456,7 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 
 func (o syncSourceOptions) applyToSyncConfig(dst *SyncConfig) {
 	dst.Scope = o.Scope
+	dst.VocabScope = o.VocabScope
 	dst.Mode = o.Mode
 	dst.SourceDir = o.SourceDir
 	dst.KanjidicURL = o.KanjidicURL
@@ -646,6 +664,7 @@ func LoadSync(args []string) (SyncCLIConfig, error) {
 	}
 
 	cfg.Scope = syncOpts.Scope
+	cfg.VocabScope = syncOpts.VocabScope
 	cfg.Mode = syncOpts.Mode
 	cfg.SourceDir = syncOpts.SourceDir
 	cfg.KanjidicURL = syncOpts.KanjidicURL

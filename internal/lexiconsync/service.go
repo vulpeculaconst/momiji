@@ -82,6 +82,7 @@ func NewService(
 type syncParamsWire struct {
 	SourceMode string `json:"sourceMode"`
 	Scope      string `json:"scope"`
+	VocabScope string `json:"vocabScope,omitempty"`
 	MergeMode  string `json:"mergeMode"`
 	Force      bool   `json:"force"`
 }
@@ -94,6 +95,9 @@ type syncResultWire struct {
 	ComponentsLinked     int  `json:"componentsLinked"`
 	GermanMeaningsLinked int  `json:"germanMeaningsLinked"`
 	KanjiStrokesLinked   int  `json:"kanjiStrokesLinked"`
+	VocabCreated         int  `json:"vocabCreated"`
+	VocabUpdated         int  `json:"vocabUpdated"`
+	VocabKanjiLinked     int  `json:"vocabKanjiLinked"`
 	SkippedUnchanged     bool `json:"skippedUnchanged"`
 }
 
@@ -225,16 +229,17 @@ func buildJMdictAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 	active := row.SourceKey == SourceKeyJMdict
 	return Attribution{
 		Key:        SourceKeyJMdict,
-		Name:       "JMdict (German Glosses)",
+		Name:       "JMdict",
 		Holder:     "Electronic Dictionary Research and Development Group (EDRDG) & Ulrich Apel / WaDokuJT contributors",
 		License:    edrdgLicenseName,
 		LicenseURL: edrdgLicenseURL,
 		SourceURL:  edrdgSourceURL,
-		Notice:     "Uses optional German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence (CC BY-SA 4.0).",
+		Notice:     "Uses vocabulary entries (English and German glosses) and single-kanji German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence (CC BY-SA 4.0).",
 		Adaptations: []string{
-			"Single-kanji entry filtering and KANJIDIC2 reading cross-matching",
-			"Priority ranking by common-word tags and exclusion of archaic/obscure/irregular forms",
-			"Unicode NFC normalization and case-insensitive gloss deduplication",
+			"Subsetted vocabulary sync (common priority entries or full dictionary) into Momiji SQLite tables",
+			"Single-kanji German gloss extraction cross-matched against KANJIDIC2 readings",
+			"Priority ranking by common-word tags and preservation of canonical POS/misc/field/dialect metadata",
+			"Unicode NFC normalization, case-insensitive gloss deduplication, and search-only form separation",
 		},
 		Active:   active,
 		SyncedAt: syncedAtPtr(row.SyncedAt),
@@ -317,6 +322,16 @@ func (s *Service) prepareSync(trigger pkgjobs.Trigger, opts SyncOptions) (SyncPa
 		})
 	}
 
+	vocabScope := VocabScope(strings.ToLower(strings.TrimSpace(string(opts.VocabScope))))
+	if vocabScope == "" {
+		vocabScope = VocabScopeCommon
+	} else if !vocabScope.IsValid() {
+		issues = append(issues, ValidationIssue{
+			Field: "vocabScope",
+			Code:  "lexicon.sync.invalid_vocab_scope",
+		})
+	}
+
 	mergeMode := MergeMode(strings.ToLower(strings.TrimSpace(string(opts.MergeMode))))
 	if mergeMode == "" {
 		mergeMode = MergeModeMerge
@@ -339,6 +354,7 @@ func (s *Service) prepareSync(trigger pkgjobs.Trigger, opts SyncOptions) (SyncPa
 	params := SyncParams{
 		SourceMode: sourceMode,
 		Scope:      scope,
+		VocabScope: vocabScope,
 		MergeMode:  mergeMode,
 		Force:      opts.Force,
 	}
@@ -346,6 +362,7 @@ func (s *Service) prepareSync(trigger pkgjobs.Trigger, opts SyncOptions) (SyncPa
 	raw, err := json.Marshal(syncParamsWire{
 		SourceMode: string(params.SourceMode),
 		Scope:      string(params.Scope),
+		VocabScope: string(params.VocabScope),
 		MergeMode:  string(params.MergeMode),
 		Force:      params.Force,
 	})
@@ -374,6 +391,7 @@ func decodeSyncParams(raw string) SyncParams {
 	return SyncParams{
 		SourceMode: SourceMode(wire.SourceMode),
 		Scope:      Scope(wire.Scope),
+		VocabScope: VocabScope(wire.VocabScope),
 		MergeMode:  MergeMode(wire.MergeMode),
 		Force:      wire.Force,
 	}
@@ -424,10 +442,15 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 	if err != nil {
 		return "", fmt.Errorf("count kanji: %w", err)
 	}
+	vocabCount, err := rq.CountVocabTotal(ctx)
+	if err != nil {
+		return "", fmt.Errorf("count vocab: %w", err)
+	}
 
-	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, s.cfg.AllowUnverifiedGlosses, radCount, kanjiCount) {
+	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, s.cfg.AllowUnverifiedGlosses, radCount, kanjiCount, vocabCount) {
 		s.logger.InfoContext(ctx, "lexicon sync skipped unchanged sources",
 			slog.String("scope", string(params.Scope)),
+			slog.String("vocab_scope", string(params.VocabScope)),
 			slog.String("merge_mode", string(params.MergeMode)),
 		)
 		return marshalSyncResult(SyncResult{SkippedUnchanged: true})
@@ -552,6 +575,15 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		}
 	}
 
+	if jmdictSrc, ok := fetched[SourceKeyJMdict]; ok && params.VocabScope != VocabScopeNone {
+		if err := s.syncJMdictVocabStream(ctx, jmdictSrc.Data, kanjiIDByChar, params.VocabScope, progress, &stats); err != nil {
+			return "", err
+		}
+		// Release JMdict archive buffer immediately after streaming vocab writes.
+		jmdictSrc.Data = nil
+		fetched[SourceKeyJMdict] = jmdictSrc
+	}
+
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -559,12 +591,13 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", err
 	}
 
-	if err := s.syncOriginLinksAndSources(ctx, allRadicals, radicalIDBySlug, kanjiIDByChar, builtinSHA, params.Scope, params.MergeMode, overlayMetaJSON, fetched); err != nil {
+	if err := s.syncOriginLinksAndSources(ctx, allRadicals, radicalIDBySlug, kanjiIDByChar, builtinSHA, params.Scope, params.VocabScope, params.MergeMode, overlayMetaJSON, fetched); err != nil {
 		return "", err
 	}
 
 	s.logger.InfoContext(ctx, "lexicon sync completed",
 		slog.String("scope", string(params.Scope)),
+		slog.String("vocab_scope", string(params.VocabScope)),
 		slog.String("merge_mode", string(params.MergeMode)),
 		slog.Int("radicals_created", stats.RadicalsCreated),
 		slog.Int("radicals_updated", stats.RadicalsUpdated),
@@ -573,6 +606,9 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		slog.Int("components_linked", stats.ComponentsLinked),
 		slog.Int("german_meanings_linked", stats.GermanMeaningsLinked),
 		slog.Int("kanji_strokes_linked", stats.KanjiStrokesLinked),
+		slog.Int("vocab_created", stats.VocabCreated),
+		slog.Int("vocab_updated", stats.VocabUpdated),
+		slog.Int("vocab_kanji_linked", stats.VocabKanjiLinked),
 	)
 
 	return marshalSyncResult(stats)
@@ -1237,6 +1273,7 @@ func (s *Service) syncOriginLinksAndSources(
 	kanjiIDByChar map[string]int64,
 	builtinSHA string,
 	scope Scope,
+	vocabScope VocabScope,
 	mergeMode MergeMode,
 	overlayMetaJSON string,
 	fetched map[string]FetchedSource,
@@ -1313,6 +1350,29 @@ func (s *Service) syncOriginLinksAndSources(
 			}
 		}
 
+		// Track JMdict vocabulary sync state separately so changing vocabScope invalidates cache.
+		if jmdictSrc, ok := fetched[SourceKeyJMdict]; ok && vocabScope != VocabScopeNone {
+			vocabMetaJSON, err := encodeVocabSourceMetadata(vocabScope)
+			if err != nil {
+				return err
+			}
+			if err := q.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+				SourceKey:     SourceKeyJMdictVocab,
+				SourceUrl:     jmdictSrc.URL,
+				Etag:          jmdictSrc.ETag,
+				LastModified:  jmdictSrc.LastModified,
+				ContentSha256: jmdictSrc.SHA256,
+				MetadataJson:  vocabMetaJSON,
+			}); err != nil {
+				return fmt.Errorf("upsert %s sync source: %w", SourceKeyJMdictVocab, err)
+			}
+		} else if mergeMode == MergeModeOverwrite && vocabScope == VocabScopeNone {
+			// Clear sync state marker only; never delete vocab rows so user decks/overlays stay intact.
+			if _, err := q.DeleteSyncSource(ctx, SourceKeyJMdictVocab); err != nil {
+				return fmt.Errorf("delete stale %s sync source: %w", SourceKeyJMdictVocab, err)
+			}
+		}
+
 		return nil
 	})
 }
@@ -1326,6 +1386,7 @@ func buildCachedSources(rows []sqlcgen.LexiconSyncSource) map[string]CachedSourc
 			ETag:         r.Etag,
 			LastModified: r.LastModified,
 			SHA256:       r.ContentSha256,
+			MetadataJSON: r.MetadataJson,
 			SyncedAt:     time.Unix(r.SyncedAt, 0).UTC(),
 		}
 	}
@@ -1340,6 +1401,7 @@ func canShortCircuitSync(
 	allowUnverified bool,
 	radCount int64,
 	kanjiCount int64,
+	vocabCount int64,
 ) bool {
 	if params.Force || params.MergeMode != MergeModeMerge {
 		return false
@@ -1366,6 +1428,19 @@ func canShortCircuitSync(
 			return false
 		}
 		if hasFetched && !isSourceUnchanged(src, prevSrc) {
+			return false
+		}
+	}
+	if jmdictSrc, hasJMdict := fetched[SourceKeyJMdict]; hasJMdict && params.VocabScope != VocabScopeNone {
+		if vocabCount <= 0 {
+			return false
+		}
+		prevVocab, hasPrevVocab := prev[SourceKeyJMdictVocab]
+		if !hasPrevVocab || !isSourceUnchanged(jmdictSrc, prevVocab) {
+			return false
+		}
+		prevVocabScope := decodeVocabSourceScope(prevVocab.MetadataJSON)
+		if !vocabScopeCovers(prevVocabScope, params.VocabScope) {
 			return false
 		}
 	}

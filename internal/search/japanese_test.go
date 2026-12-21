@@ -41,7 +41,7 @@ func TestClassifyScript(t *testing.T) {
 		{name: "whitespace only", input: "   \t\n ", want: search.ScriptOther},
 		{name: "digits only", input: "123", want: search.ScriptOther},
 		{name: "punctuation only", input: "---...", want: search.ScriptOther},
-		{name: "kanji and hiragana", input: "食べる", want: search.ScriptOther},
+		{name: "kanji and hiragana", input: "食べる", want: search.ScriptJapaneseMixed},
 		{name: "kanji and latin", input: "水mizu", want: search.ScriptOther},
 		{name: "hiragana and latin", input: "あa", want: search.ScriptOther},
 		{name: "latin and digits", input: "mizu123", want: search.ScriptOther},

@@ -7,9 +7,10 @@ import (
 
 // StartSyncBody is the JSON request payload for POST /api/v1/lexicon/sync.
 type StartSyncBody struct {
-	Scope string `json:"scope,omitempty" enum:"joyo,standard,all" doc:"Subset of kanji to import (defaults to standard)"`
-	Mode  string `json:"mode,omitempty" enum:"merge,overwrite" doc:"How synced data interacts with existing entries (defaults to merge)"`
-	Force bool   `json:"force,omitempty" doc:"Bypass conditional HTTP caching and force re-sync"`
+	Scope      string `json:"scope,omitempty" enum:"joyo,standard,all" doc:"Subset of kanji to import (defaults to standard)"`
+	VocabScope string `json:"vocabScope,omitempty" enum:"none,common,all" doc:"Subset of JMdict vocabulary to import (defaults to common)"`
+	Mode       string `json:"mode,omitempty" enum:"merge,overwrite" doc:"How synced data interacts with existing entries (defaults to merge)"`
+	Force      bool   `json:"force,omitempty" doc:"Bypass conditional HTTP caching and force re-sync"`
 }
 
 // StartSyncInput is the Huma request wrapper for POST /api/v1/lexicon/sync.
@@ -21,6 +22,7 @@ type StartSyncInput struct {
 type SyncParamsDTO struct {
 	SourceMode string `json:"sourceMode" enum:"remote,local" doc:"Source loading mode (remote or local)"`
 	Scope      string `json:"scope" enum:"joyo,standard,all" doc:"Subset of kanji targeted by this sync"`
+	VocabScope string `json:"vocabScope" enum:"none,common,all" doc:"Subset of JMdict vocabulary targeted by this sync"`
 	MergeMode  string `json:"mergeMode" enum:"merge,overwrite" doc:"Merge strategy applied to existing entries"`
 	Force      bool   `json:"force" doc:"Whether conditional caching was bypassed"`
 }
@@ -71,9 +73,10 @@ func toSyncOptions(in *StartSyncInput) SyncOptions {
 		return SyncOptions{}
 	}
 	return SyncOptions{
-		Scope:     Scope(in.Body.Scope),
-		MergeMode: MergeMode(in.Body.Mode),
-		Force:     in.Body.Force,
+		Scope:      Scope(in.Body.Scope),
+		VocabScope: VocabScope(in.Body.VocabScope),
+		MergeMode:  MergeMode(in.Body.Mode),
+		Force:      in.Body.Force,
 	}
 }
 
@@ -87,6 +90,7 @@ func toSyncJobDTO(run SyncRun) SyncJobDTO {
 		Params: SyncParamsDTO{
 			SourceMode: string(params.SourceMode),
 			Scope:      string(params.Scope),
+			VocabScope: string(params.VocabScope),
 			MergeMode:  string(params.MergeMode),
 			Force:      params.Force,
 		},

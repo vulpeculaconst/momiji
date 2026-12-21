@@ -22,6 +22,8 @@ const (
 	ScriptHiragana ScriptKind = "hiragana"
 	// ScriptKanaMixed indicates a mix of hiragana and katakana without kanji or Latin.
 	ScriptKanaMixed ScriptKind = "kana_mixed"
+	// ScriptJapaneseMixed indicates a mix of kanji and kana without Latin (e.g. 食べる).
+	ScriptJapaneseMixed ScriptKind = "japanese_mixed"
 	// ScriptLatin indicates ASCII or diacritic Latin letters without CJK or kana.
 	ScriptLatin ScriptKind = "latin"
 	// ScriptOther indicates empty input, digits/punctuation only, or mixed scripts.
@@ -114,6 +116,9 @@ func ClassifyScript(s string) ScriptKind {
 		scriptCount++
 	}
 	if scriptCount != 1 {
+		if hasKanji && (hasHiragana || hasKatakana) && !hasLatin {
+			return ScriptJapaneseMixed
+		}
 		return ScriptOther
 	}
 
@@ -177,7 +182,7 @@ func HiraganaToKatakana(s string) string {
 	var b strings.Builder
 	b.Grow(len(normalized))
 	for _, r := range normalized {
-		if (r >= hiraganaMin && r <= hiraganaMax) || r == hiraganaIterMark || r == hiraganaIterVoice {
+		if isHiraganaRune(r) {
 			b.WriteRune(r + kanaOffset)
 			continue
 		}

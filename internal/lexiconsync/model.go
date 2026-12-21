@@ -24,6 +24,8 @@ const (
 	SourceKeyRadicalsBuiltin = "radicals_builtin"
 	// SourceKeyJMdict identifies the optional EDRDG JMdict German gloss source.
 	SourceKeyJMdict = "jmdict"
+	// SourceKeyJMdictVocab identifies JMdict vocabulary sync state & scope metadata.
+	SourceKeyJMdictVocab = "jmdict_vocab"
 	// SourceKeyKanjiDEOverlay identifies an optional curated German kanji gloss overlay.
 	SourceKeyKanjiDEOverlay = "kanji_de_overlay"
 	// SourceKeyKanjiVG identifies the KanjiVG stroke order SVG dataset.
@@ -43,6 +45,25 @@ const (
 func (s Scope) IsValid() bool {
 	switch s {
 	case ScopeJoyo, ScopeStandard, ScopeAll:
+		return true
+	default:
+		return false
+	}
+}
+
+// VocabScope selects which subset of JMdict vocabulary entries to import.
+type VocabScope string
+
+const (
+	VocabScopeNone   VocabScope = "none"
+	VocabScopeCommon VocabScope = "common"
+	VocabScopeAll    VocabScope = "all"
+)
+
+// IsValid reports whether s is a supported vocabulary sync scope.
+func (s VocabScope) IsValid() bool {
+	switch s {
+	case VocabScopeNone, VocabScopeCommon, VocabScopeAll:
 		return true
 	default:
 		return false
@@ -90,15 +111,17 @@ type SyncRun = pkgjobs.Run
 
 // SyncOptions configures a lexicon sync invocation.
 type SyncOptions struct {
-	Scope     Scope
-	MergeMode MergeMode
-	Force     bool
+	Scope      Scope
+	VocabScope VocabScope
+	MergeMode  MergeMode
+	Force      bool
 }
 
 // SyncParams captures normalized, non-sensitive sync parameters stored with a job run.
 type SyncParams struct {
 	SourceMode SourceMode
 	Scope      Scope
+	VocabScope VocabScope
 	MergeMode  MergeMode
 	Force      bool
 }
@@ -112,6 +135,9 @@ type SyncResult struct {
 	ComponentsLinked     int
 	GermanMeaningsLinked int
 	KanjiStrokesLinked   int
+	VocabCreated         int
+	VocabUpdated         int
+	VocabKanjiLinked     int
 	SkippedUnchanged     bool
 }
 
@@ -134,6 +160,7 @@ type CachedSource struct {
 	ETag         string
 	LastModified string
 	SHA256       string
+	MetadataJSON string
 	SyncedAt     time.Time
 }
 
@@ -208,6 +235,69 @@ type ParsedMeaning struct {
 	Text      string
 	IsPrimary bool
 	SortOrder int
+}
+
+// ParsedVocabForm represents a single kanji/written form extracted from JMdict.
+type ParsedVocabForm struct {
+	Form         string
+	IsPrimary    bool
+	IsCommon     bool
+	IsSearchOnly bool
+	InfoTags     []string
+	PriorityTags []string
+	SortOrder    int
+}
+
+// ParsedVocabReading represents a single kana reading extracted from JMdict.
+type ParsedVocabReading struct {
+	Reading        string
+	IsPrimary      bool
+	IsCommon       bool
+	IsSearchOnly   bool
+	NoKanji        bool
+	InfoTags       []string
+	PriorityTags   []string
+	AppliesToForms []string
+	SortOrder      int
+}
+
+// ParsedVocabGloss represents a single localized gloss within a JMdict sense.
+type ParsedVocabGloss struct {
+	Locale    string
+	Gloss     string
+	GlossNorm string
+	IsExpl    bool
+	SortOrder int
+}
+
+// ParsedVocabTag represents a sense-level POS/misc/field/dialect code.
+type ParsedVocabTag struct {
+	Kind      string
+	Code      string
+	SortOrder int
+}
+
+// ParsedVocabSense represents an ordered sense extracted from JMdict.
+type ParsedVocabSense struct {
+	SortOrder         int
+	Glosses           []ParsedVocabGloss
+	Tags              []ParsedVocabTag
+	AppliesToForms    []string
+	AppliesToReadings []string
+}
+
+// ParsedVocab represents a single vocabulary entry streamed from JMdict.
+type ParsedVocab struct {
+	ExternalID     string
+	DisplayForm    string
+	PrimaryReading string
+	IsCommon       bool
+	UsuallyKana    bool
+	FrequencyRank  *int
+	POSMask        int64
+	Forms          []ParsedVocabForm
+	Readings       []ParsedVocabReading
+	Senses         []ParsedVocabSense
 }
 
 var (

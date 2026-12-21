@@ -119,9 +119,10 @@ func runSync(ctx context.Context, args []string) error {
 	syncService := lexiconsync.NewService(database, jobRunner, sourceCfg, &lexiconsync.HTTPSourceLoader{}, logger)
 
 	opts := lexiconsync.SyncOptions{
-		Scope:     lexiconsync.Scope(syncCfg.Scope),
-		MergeMode: lexiconsync.MergeMode(syncCfg.Mode),
-		Force:     syncCfg.Force,
+		Scope:      lexiconsync.Scope(syncCfg.Scope),
+		VocabScope: lexiconsync.VocabScope(syncCfg.VocabScope),
+		MergeMode:  lexiconsync.MergeMode(syncCfg.Mode),
+		Force:      syncCfg.Force,
 	}
 	if _, runErr := syncService.RunSync(ctx, authz.System("cli-sync"), pkgjobs.TriggerCLI, opts); runErr != nil {
 		return runErr
@@ -250,8 +251,9 @@ func runServer(ctx context.Context, cfg config.Config) error {
 
 	if cfg.Sync.SyncOnStartup {
 		if _, startErr := syncService.StartAsync(ctx, authz.System("startup-sync"), pkgjobs.TriggerStartup, lexiconsync.SyncOptions{
-			Scope:     lexiconsync.Scope(cfg.Sync.Scope),
-			MergeMode: lexiconsync.MergeMode(cfg.Sync.Mode),
+			Scope:      lexiconsync.Scope(cfg.Sync.Scope),
+			VocabScope: lexiconsync.VocabScope(cfg.Sync.VocabScope),
+			MergeMode:  lexiconsync.MergeMode(cfg.Sync.Mode),
 		}); startErr != nil {
 			if errors.Is(startErr, lexiconsync.ErrAlreadyRunning) || errors.Is(startErr, pkgjobs.ErrAlreadyRunning) {
 				logger.WarnContext(ctx, "startup lexicon sync skipped: already running")

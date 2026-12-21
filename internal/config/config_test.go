@@ -15,6 +15,7 @@ func clearSyncEnv(t *testing.T) {
 		"MOMIJI_ENABLE_JOBS_API",
 		"MOMIJI_SYNC_ON_STARTUP",
 		"MOMIJI_SYNC_SCOPE",
+		"MOMIJI_SYNC_VOCAB_SCOPE",
 		"MOMIJI_SYNC_MODE",
 		"MOMIJI_SYNC_SOURCE_DIR",
 		"MOMIJI_SYNC_KANJIDIC_URL",
@@ -105,8 +106,14 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	if cfg.Sync.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
 		t.Errorf("default Sync.KanjiVGURL = %q", cfg.Sync.KanjiVGURL)
 	}
-	if cfg.Sync.JMdictURL != "" || cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
-		t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg.Sync)
+	if cfg.Sync.VocabScope != "common" {
+		t.Errorf("default Sync.VocabScope = %q, want common", cfg.Sync.VocabScope)
+	}
+	if cfg.Sync.JMdictURL != "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz" {
+		t.Errorf("default Sync.JMdictURL = %q", cfg.Sync.JMdictURL)
+	}
+	if cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
+		t.Errorf("expected opt-in German overlay defaults empty/false, got %+v", cfg.Sync)
 	}
 
 	custom, err := config.Load([]string{"-log-format", "text", "-static-dir", "/tmp/dist", "-expose-openapi"})
@@ -148,6 +155,7 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	t.Setenv("MOMIJI_ENABLE_JOBS_API", "true")
 	t.Setenv("MOMIJI_SYNC_ON_STARTUP", "true")
 	t.Setenv("MOMIJI_SYNC_SCOPE", " JOYO ")
+	t.Setenv("MOMIJI_SYNC_VOCAB_SCOPE", " ALL ")
 	t.Setenv("MOMIJI_SYNC_MODE", " Overwrite ")
 	t.Setenv("MOMIJI_SYNC_SOURCE_DIR", " /var/lib/momiji/lexicon ")
 	t.Setenv("MOMIJI_SYNC_KANJIDIC_URL", " https://mirror.example/kanjidic2.xml.gz ")
@@ -163,8 +171,8 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	if !cfg.Sync.EnableJobsAPI || !cfg.Sync.SyncOnStartup || !cfg.Sync.AllowUnverifiedGlosses {
 		t.Errorf("expected EnableJobsAPI, SyncOnStartup, AllowUnverifiedGlosses true, got %+v", cfg.Sync)
 	}
-	if cfg.Sync.Scope != "joyo" || cfg.Sync.Mode != "overwrite" {
-		t.Errorf("unexpected Scope/Mode: %+v", cfg.Sync)
+	if cfg.Sync.Scope != "joyo" || cfg.Sync.VocabScope != "all" || cfg.Sync.Mode != "overwrite" {
+		t.Errorf("unexpected Scope/VocabScope/Mode: %+v", cfg.Sync)
 	}
 	if cfg.Sync.SourceDir != "/var/lib/momiji/lexicon" {
 		t.Errorf("SourceDir = %q, want /var/lib/momiji/lexicon", cfg.Sync.SourceDir)
@@ -183,6 +191,7 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 		"--enable-jobs-api=false",
 		"--sync-on-startup=false",
 		"--sync-scope", "all",
+		"--sync-vocab-scope", "none",
 		"--sync-mode", "merge",
 		"--sync-source-dir", "",
 		"--sync-kanjidic-url", " https://cdn.example/k.xml.gz ",
@@ -197,7 +206,7 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	if flagCfg.Sync.EnableJobsAPI || flagCfg.Sync.SyncOnStartup || flagCfg.Sync.AllowUnverifiedGlosses {
 		t.Errorf("expected EnableJobsAPI, SyncOnStartup, AllowUnverifiedGlosses false, got %+v", flagCfg.Sync)
 	}
-	if flagCfg.Sync.Scope != "all" || flagCfg.Sync.Mode != "merge" || flagCfg.Sync.SourceDir != "" {
+	if flagCfg.Sync.Scope != "all" || flagCfg.Sync.VocabScope != "none" || flagCfg.Sync.Mode != "merge" || flagCfg.Sync.SourceDir != "" {
 		t.Errorf("unexpected sync flag overrides: %+v", flagCfg.Sync)
 	}
 	if flagCfg.Sync.KanjidicURL != "https://cdn.example/k.xml.gz" || flagCfg.Sync.KradfileURL != "https://cdn.example/krad.gz" ||
@@ -324,6 +333,13 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 		}
 
 		// Explicit empty MOMIJI_SYNC_KANJIVG_URL="" disables KanjiVG remote sync.
+		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "")
+		optOutJMdict, err := config.LoadSync(nil)
+		if err != nil || optOutJMdict.JMdictURL != "" {
+			t.Errorf("LoadSync with MOMIJI_SYNC_JMDICT_URL=\"\" got (%q, %v), want empty opt-out", optOutJMdict.JMdictURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_URL")
+
 		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "")
 		optOutCfg, err := config.Load(nil)
 		if err != nil || optOutCfg.Sync.KanjiVGURL != "" {
@@ -397,8 +413,14 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if cfg.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
 			t.Errorf("KanjiVGURL = %q", cfg.KanjiVGURL)
 		}
-		if cfg.JMdictURL != "" || cfg.KanjiDEURL != "" || cfg.AllowUnverifiedGlosses {
-			t.Errorf("expected opt-in German sync defaults empty/false, got %+v", cfg)
+		if cfg.VocabScope != "common" {
+			t.Errorf("default VocabScope = %q, want common", cfg.VocabScope)
+		}
+		if cfg.JMdictURL != "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz" {
+			t.Errorf("default JMdictURL = %q", cfg.JMdictURL)
+		}
+		if cfg.KanjiDEURL != "" || cfg.AllowUnverifiedGlosses {
+			t.Errorf("expected opt-in German overlay defaults empty/false, got %+v", cfg)
 		}
 		if cfg.Force {
 			t.Error("default Force = true, want false")
@@ -477,6 +499,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			{"--log-level", "trace"},
 			{"--log-format", "yaml"},
 			{"--scope", "invalid"},
+			{"--vocab-scope", "invalid"},
 			{"--mode", "invalid"},
 			{"--kanjidic-url", "http://example.com/k.xml.gz"},
 			{"--kanjidic-url", "file:///etc/passwd"},
@@ -493,6 +516,13 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 				t.Errorf("config.LoadSync(%v) succeeded, want error", args)
 			}
 		}
+
+		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "")
+		optOutJMdict, err := config.LoadSync(nil)
+		if err != nil || optOutJMdict.JMdictURL != "" {
+			t.Errorf("LoadSync with MOMIJI_SYNC_JMDICT_URL=\"\" got (%q, %v), want empty opt-out", optOutJMdict.JMdictURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_URL")
 
 		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "")
 		optOutSync, err := config.LoadSync(nil)
