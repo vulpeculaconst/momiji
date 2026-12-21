@@ -151,7 +151,7 @@ describe("i18n catalog parity", () => {
       "overlays",
     );
     expect(i18nEn.t(overlayErr.keys, overlayErr.params)).toBe(
-      "Reading rules are only available for kanji entries.",
+      "Reading rules are only available for kanji and vocabulary entries.",
     );
 
     const collectionErr = resolveApiErrorTranslation(

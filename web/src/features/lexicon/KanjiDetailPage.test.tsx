@@ -209,6 +209,65 @@ describe("KanjiDetailPage", () => {
     ).toHaveAttribute("href", "/attributions");
   });
 
+  it("renders Vocabulary using preview section and supports retrying when vocab preview fails", async () => {
+    const user = userEvent.setup();
+    let vocabAttempts = 0;
+
+    server.use(
+      http.get("*/api/v1/kanji/k_hibiki", () =>
+        HttpResponse.json({
+          ...SAMPLE_KANJI_HIBIKI,
+          usedInKanjiCount: 0,
+          usedInVocabCount: 1,
+        }),
+      ),
+      http.get("*/api/v1/vocab", () => {
+        vocabAttempts += 1;
+        if (vocabAttempts === 1) {
+          return HttpResponse.json({ code: "internal.error", message: "boom" }, { status: 500 });
+        }
+        return HttpResponse.json({
+          items: [
+            {
+              id: "voc_hibiku",
+              displayForm: "響く",
+              primaryReading: "ひびく",
+              isCommon: true,
+              usuallyKana: false,
+              kanjiForms: ["響く"],
+              pos: ["v5k", "vi"],
+              primaryGlosses: ["to resound", "to echo"],
+              jlptLevel: 1,
+              frequencyRank: 2800,
+              resolvedLocale: "en",
+              tags: [],
+              createdAt: "2026-12-21T00:00:00Z",
+              updatedAt: "2026-12-21T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
+      }),
+    );
+
+    const { container } = await renderLexicon("/lexicon/kanji/k_hibiki");
+
+    const vocabHeading = await screen.findByRole("heading", { name: "Vocabulary using 響" });
+    const vocabSection = vocabHeading.closest("section") as HTMLElement;
+    expect(within(vocabSection).getByRole("link", { name: "View all 1 words" })).toHaveAttribute(
+      "href",
+      "/lexicon?kind=vocab&kanjiId=k_hibiki",
+    );
+
+    expect(await within(vocabSection).findByRole("alert")).toBeInTheDocument();
+    await user.click(within(vocabSection).getByRole("button", { name: "Try again" }));
+
+    expect(await within(vocabSection).findByText("to resound; to echo")).toBeVisible();
+    expect(within(vocabSection).getByText("ひびく")).toBeVisible();
+    expect(vocabAttempts).toBe(2);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it("shows localized de->en fallback notice on KanjiDetailPage when German entry is missing", async () => {
     vi.stubGlobal(
       "fetch",

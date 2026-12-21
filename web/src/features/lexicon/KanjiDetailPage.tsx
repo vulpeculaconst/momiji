@@ -134,6 +134,7 @@ export function KanjiDetailPage() {
   );
 
   const errorMessage = useLexiconErrorMessage(detailQuery.error);
+  const usedInVocabErrorMessage = useLexiconErrorMessage(usedInVocabQuery.error);
 
   const splitMeanings = useMemo(() => deriveSplitMeanings(kanji, effective), [effective, kanji]);
   const personalCustomReadingKeys = useMemo(
@@ -447,7 +448,20 @@ export function KanjiDetailPage() {
               </Link>
             </div>
             {usedInVocabQuery.isPending ? (
-              <p className="loading-indicator">{t("vocab.loading")}</p>
+              <p className="loading-indicator" role="status">
+                {t("vocab.loading")}
+              </p>
+            ) : usedInVocabQuery.isError ? (
+              <AlertBanner
+                tone="error"
+                action={
+                  <Button variant="secondary" onClick={() => void usedInVocabQuery.refetch()}>
+                    {t("pagination.retry")}
+                  </Button>
+                }
+              >
+                {usedInVocabErrorMessage}
+              </AlertBanner>
             ) : (
               usedInVocabQuery.data &&
               usedInVocabQuery.data.items.length > 0 && (

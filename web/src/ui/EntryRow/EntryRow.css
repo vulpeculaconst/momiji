@@ -74,6 +74,16 @@
     inline-size: 2.75rem;
   }
 
+  .entry-row[data-entity="vocab"] .entry-row-emblem {
+    inline-size: auto;
+    max-inline-size: min(11rem, 44%);
+    justify-content: flex-start;
+  }
+
+  .entry-row[data-entity="vocab"][data-density="compact"] .entry-row-emblem {
+    max-inline-size: min(9.5rem, 42%);
+  }
+
   .entry-row-deck-frame {
     display: inline-grid;
     place-items: center;
@@ -199,6 +209,10 @@
     .entry-row {
       flex-wrap: wrap;
       gap: var(--space-2);
+    }
+
+    .entry-row[data-entity="vocab"] .entry-row-emblem {
+      max-inline-size: 100%;
     }
 
     .entry-row-content {

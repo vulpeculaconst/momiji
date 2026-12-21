@@ -174,7 +174,7 @@
       },
       "reading_mnemonic": {
         "too_long": "Reading mnemonic must be {{max}} characters or fewer.",
-        "kanji_only": "Reading mnemonics are only available for kanji entries."
+        "kanji_only": "Reading mnemonics are only available for kanji and vocabulary entries."
       },
       "note": {
         "too_long": "Note must be {{max}} characters or fewer."
@@ -198,14 +198,14 @@
       },
       "reading_selection_mode": {
         "invalid": "Invalid reading selection mode.",
-        "kanji_only": "Reading selection is only available for kanji entries."
+        "kanji_only": "Reading selection is only available for kanji and vocabulary entries."
       },
       "meaning_selection_mode": {
         "invalid": "Invalid meaning selection mode."
       },
       "reading_rules": {
-        "kanji_only": "Reading rules are only available for kanji entries.",
-        "too_many": "You can specify at most {{max}} reading rules per kanji."
+        "kanji_only": "Reading rules are only available for kanji and vocabulary entries.",
+        "too_many": "You can specify at most {{max}} reading rules per entry."
       },
       "reading_rule": {
         "invalid_type": "Reading type must be on, kun, nanori, or vocab.",
@@ -216,7 +216,7 @@
         "not_found": "That reading no longer matches this entry."
       },
       "custom_readings": {
-        "kanji_only": "Custom readings are only available for kanji entries.",
+        "kanji_only": "Custom readings are only available for kanji and vocabulary entries.",
         "too_many": "You can add at most {{max}} custom readings."
       },
       "custom_reading": {
@@ -238,8 +238,8 @@
         "not_found": "That meaning no longer matches this entry."
       },
       "hidden_readings": {
-        "kanji_only": "Hidden readings are only available for kanji entries.",
-        "too_many": "You can hide at most {{max}} readings per kanji."
+        "kanji_only": "Hidden readings are only available for kanji and vocabulary entries.",
+        "too_many": "You can hide at most {{max}} readings per entry."
       },
       "hidden_reading": {
         "invalid_type": "Reading type must be on, kun, or nanori.",

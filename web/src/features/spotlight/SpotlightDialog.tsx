@@ -20,6 +20,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { JA_SPAN_TOKEN, renderWithJaSpan } from "../../lib/renderWithJaSpan";
 import { useShortcut } from "../../lib/shortcuts";
 import {
   AlertBanner,
@@ -541,14 +542,18 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
 
                   if (item.kind === "vocab") {
                     const preview = buildVocabPreviewCopy(item.vocab);
-                    const subtitleText = [
-                      preview.readingText,
-                      preview.altKanjiText
-                        ? t("lexicon:vocab.kanji_form_inline", { forms: preview.altKanjiText })
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
+                    const subtitleNode =
+                      preview.readingText || preview.altKanjiText ? (
+                        <>
+                          {preview.readingText && <span lang="ja">{preview.readingText}</span>}
+                          {preview.readingText && preview.altKanjiText && " · "}
+                          {preview.altKanjiText &&
+                            renderWithJaSpan(
+                              t("lexicon:vocab.kanji_form_inline", { forms: JA_SPAN_TOKEN }),
+                              preview.altKanjiText,
+                            )}
+                        </>
+                      ) : undefined;
 
                     return (
                       <li key={opt.id} role="presentation">
@@ -579,8 +584,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                               />
                             }
                             title={preview.glossText}
-                            subtitle={subtitleText || undefined}
-                            subtitleLang={subtitleText ? "ja" : undefined}
+                            subtitle={subtitleNode}
                             meta={
                               <>
                                 {preview.posCategories.map((cat) => (

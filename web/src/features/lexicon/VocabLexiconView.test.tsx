@@ -46,12 +46,28 @@ const SAMPLE_VOCAB_LIST: VocabList = {
       createdAt: "2026-12-21T00:00:00Z",
       updatedAt: "2026-12-21T00:00:00Z",
     },
+    {
+      id: "voc_rare_sample",
+      displayForm: "饗応",
+      primaryReading: "きょうおう",
+      isCommon: false,
+      usuallyKana: false,
+      kanjiForms: ["饗応"],
+      pos: ["n"],
+      primaryGlosses: ["hospitality", "feast"],
+      jlptLevel: null,
+      frequencyRank: null,
+      resolvedLocale: "en",
+      tags: [],
+      createdAt: "2026-12-21T00:00:00Z",
+      updatedAt: "2026-12-21T00:00:00Z",
+    },
   ] as VocabList["items"],
-  total: 2,
+  total: 3,
 };
 
 describe("VocabLexiconView", () => {
-  it("renders Variant A2 rows with Common only ON by default, omitting duplicate reading on kana-first words, and reveals Common badge when toggled OFF", async () => {
+  it("renders Variant A2 rows with Common only ON by default, omitting duplicate reading on kana-first words, and reveals Common badge only on common entries when toggled OFF", async () => {
     const user = userEvent.setup();
     const requestedUrls: string[] = [];
 
@@ -70,9 +86,16 @@ describe("VocabLexiconView", () => {
     expect(list.getByText("Verb")).toBeInTheDocument();
     expect(list.queryByText("vt")).not.toBeInTheDocument();
 
-    // Kana-first unified entry omits duplicate reading and surfaces alternate kanji inline.
+    // Kana-first unified entry omits duplicate reading and surfaces alternate kanji inline
+    // with lang="ja" strictly on the Japanese form.
     expect(list.getByText("delicious; tasty")).toBeInTheDocument();
-    expect(list.getByText("Kanji form: 美味しい")).toBeInTheDocument();
+    const altKanjiNote = list.getByText((_, el) =>
+      Boolean(
+        el?.classList.contains("vocab-row-alt-kanji") && el.textContent === "Kanji form: 美味しい",
+      ),
+    );
+    expect(altKanjiNote).not.toHaveAttribute("lang");
+    expect(within(altKanjiNote).getByText("美味しい")).toHaveAttribute("lang", "ja");
     expect(list.getByText("i-adjective")).toBeInTheDocument();
 
     // Quiet metadata: no "Common" badge on rows when Common only is ON (default).
@@ -83,7 +106,7 @@ describe("VocabLexiconView", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
-    // Toggle Common only OFF -> reveals quiet neutral Common badge on common items.
+    // Toggle Common only OFF -> reveals quiet neutral Common badge ONLY on isCommon: true items.
     const commonBtn = screen.getByRole("button", { name: "Common only" });
     expect(commonBtn).toHaveAttribute("aria-pressed", "true");
     await user.click(commonBtn);
@@ -92,6 +115,8 @@ describe("VocabLexiconView", () => {
       expect(commonBtn).toHaveAttribute("aria-pressed", "false");
     });
     expect(await screen.findAllByText("Common")).toHaveLength(2);
+    const rareRow = screen.getByRole("link", { name: /hospitality; feast/ });
+    expect(within(rareRow).queryByText("Common")).not.toBeInTheDocument();
     expect(requestedUrls[requestedUrls.length - 1]).not.toContain("commonOnly=true");
   });
 
@@ -109,9 +134,39 @@ describe("VocabLexiconView", () => {
     await renderLexicon("/lexicon?kind=vocab");
     await screen.findByText("to eat");
 
+    await user.click(screen.getByRole("combobox", { name: "Part of speech" }));
+    await user.click(await screen.findByRole("option", { name: "Verb" }));
+    await waitFor(() => {
+      expect(requestedUrls.some((url) => url.includes("pos=verb"))).toBe(true);
+    });
+
     await user.click(screen.getByRole("button", { name: "JLPT N5" }));
     await waitFor(() => {
       expect(requestedUrls.some((url) => url.includes("jlpt=5"))).toBe(true);
     });
+  });
+
+  it("switches to Grid Tiles (ScholarTile) view with lang=ja hygiene and zero axe violations", async () => {
+    const user = userEvent.setup();
+
+    server.use(http.get("*/api/v1/vocab", () => HttpResponse.json(SAMPLE_VOCAB_LIST)));
+
+    const { container } = await renderLexicon("/lexicon?kind=vocab");
+    await screen.findByText("to eat");
+
+    await user.click(screen.getByRole("button", { name: "Grid Tiles" }));
+    const gridList = await screen.findByRole("list");
+    expect(gridList).toHaveClass("scholar-tile-grid");
+
+    const altKanjiSub = within(gridList).getByText((_, el) =>
+      Boolean(
+        el?.classList.contains("vocab-row-alt-kanji") && el.textContent === "Kanji form: 美味しい",
+      ),
+    );
+    expect(altKanjiSub).not.toHaveAttribute("lang");
+    expect(within(altKanjiSub).getByText("美味しい")).toHaveAttribute("lang", "ja");
+
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

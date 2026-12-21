@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
+import { JA_SPAN_TOKEN, renderWithJaSpan } from "../../lib/renderWithJaSpan";
 import {
   ApiErrorBanner,
   Button,
@@ -424,31 +425,44 @@ export function QuickAddBar({
 
                       const previewCopy =
                         entry.kind === "kanji"
-                          ? buildKanjiPreviewCopy(
-                              entry.kanji.meanings,
-                              entry.kanji.readings,
-                              entry.character ?? entry.id,
-                            )
+                          ? (() => {
+                              const kp = buildKanjiPreviewCopy(
+                                entry.kanji.meanings,
+                                entry.kanji.readings,
+                                entry.character ?? entry.id,
+                              );
+                              return {
+                                meaningText: kp.meaningText,
+                                readingsText: kp.readingsText,
+                                subtitleLang: kp.readingsText ? "ja" : undefined,
+                              };
+                            })()
                           : entry.kind === "vocab"
                             ? (() => {
                                 const vp = buildVocabPreviewCopy(entry.vocab);
                                 return {
                                   meaningText: vp.glossText,
-                                  readingsText: [
-                                    vp.readingText,
-                                    vp.altKanjiText
-                                      ? t("lexicon:vocab.kanji_form_inline", {
-                                          forms: vp.altKanjiText,
-                                        })
-                                      : "",
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · "),
+                                  readingsText:
+                                    vp.readingText || vp.altKanjiText ? (
+                                      <>
+                                        {vp.readingText && <span lang="ja">{vp.readingText}</span>}
+                                        {vp.readingText && vp.altKanjiText && " · "}
+                                        {vp.altKanjiText &&
+                                          renderWithJaSpan(
+                                            t("lexicon:vocab.kanji_form_inline", {
+                                              forms: JA_SPAN_TOKEN,
+                                            }),
+                                            vp.altKanjiText,
+                                          )}
+                                      </>
+                                    ) : undefined,
+                                  subtitleLang: undefined,
                                 };
                               })()
                             : {
                                 meaningText: entry.radical.name || entry.radical.slug || entry.id,
                                 readingsText: entry.radical.japaneseName ?? "",
+                                subtitleLang: entry.radical.japaneseName ? "ja" : undefined,
                               };
 
                       const specimenChar =
@@ -503,7 +517,7 @@ export function QuickAddBar({
                               ) : undefined
                             }
                             subtitle={previewCopy.readingsText || undefined}
-                            subtitleLang={previewCopy.readingsText ? "ja" : undefined}
+                            subtitleLang={previewCopy.subtitleLang}
                             summary={
                               radicalSlug ? (
                                 <span className="collection-radical-slug">{radicalSlug}</span>

@@ -9,6 +9,7 @@ import {
   getEffectiveVocabSortOrder,
   JLPT_LEVELS,
   type JlptLevel,
+  type LexiconViewMode,
   parseVocabFilters,
   serializeVocabFilters,
   VOCAB_POS_CATEGORIES,
@@ -42,16 +43,24 @@ import { LexiconNoMatchesEmpty } from "./LexiconNoMatchesEmpty";
 import { LexiconPagination } from "./LexiconPagination";
 import { LexiconUnsyncedEmpty } from "./LexiconUnsyncedEmpty";
 import { SortControl } from "./SortControl";
+import { ViewModeToggle } from "./ViewModeToggle";
 import { VocabResultList } from "./VocabResultList";
 
 const EMPTY_VOCAB_ITEMS: readonly VocabListItem[] = [];
 
 export interface VocabLexiconViewProps {
   q: string | undefined;
+  viewMode: LexiconViewMode;
+  onViewModeChange: (mode: LexiconViewMode) => void;
   onResetSearch: () => void;
 }
 
-export function VocabLexiconView({ q, onResetSearch }: VocabLexiconViewProps) {
+export function VocabLexiconView({
+  q,
+  viewMode,
+  onViewModeChange,
+  onResetSearch,
+}: VocabLexiconViewProps) {
   const { t } = useTranslation("lexicon");
   const locale = useLocale();
   const baseId = useId();
@@ -137,7 +146,7 @@ export function VocabLexiconView({ q, onResetSearch }: VocabLexiconViewProps) {
       <section className="lexicon-filter-bar" aria-label={t("filters.heading")}>
         <div className="lexicon-filter-bar-row">
           <Button
-            variant={commonOnly ? "primary" : "secondary"}
+            variant="secondary"
             aria-pressed={commonOnly}
             onClick={() =>
               updateFilters({
@@ -228,6 +237,7 @@ export function VocabLexiconView({ q, onResetSearch }: VocabLexiconViewProps) {
               : t("pagination.showing", { shown: items.length, total })}
           </p>
         )}
+        <ViewModeToggle viewMode={viewMode} onChange={onViewModeChange} />
       </div>
 
       {vocabQuery.isError && (
@@ -266,6 +276,7 @@ export function VocabLexiconView({ q, onResetSearch }: VocabLexiconViewProps) {
       {items.length > 0 && (
         <VocabResultList
           items={items}
+          viewMode={viewMode}
           locale={locale}
           badgeMap={badgeMap}
           showCommonBadge={!commonOnly}

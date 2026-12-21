@@ -11,6 +11,7 @@ import {
   type LexiconViewMode,
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
+import { JA_SPAN_TOKEN, renderWithJaSpan } from "../../lib/renderWithJaSpan";
 import { BookmarkShubunBadge, EntitySpecimen, EntityStamp, EntryRow, Icon } from "../../ui";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
@@ -194,8 +195,11 @@ export function LexiconEntryResultList({
                           </span>
                         )}
                         {preview.altKanjiText && (
-                          <span className="vocab-row-alt-kanji" lang="ja">
-                            {t("vocab.kanji_form_inline", { forms: preview.altKanjiText })}
+                          <span className="vocab-row-alt-kanji">
+                            {renderWithJaSpan(
+                              t("vocab.kanji_form_inline", { forms: JA_SPAN_TOKEN }),
+                              preview.altKanjiText,
+                            )}
                           </span>
                         )}
                       </span>
@@ -253,8 +257,19 @@ export function LexiconEntryResultList({
                 </>
               }
               title={preview.glossText}
-              subtitle={preview.readingText || preview.altKanjiText || undefined}
-              subtitleLang={preview.readingText || preview.altKanjiText ? "ja" : undefined}
+              subtitle={
+                preview.readingText ? (
+                  preview.readingText
+                ) : preview.altKanjiText ? (
+                  <span className="vocab-row-alt-kanji">
+                    {renderWithJaSpan(
+                      t("vocab.kanji_form_inline", { forms: JA_SPAN_TOKEN }),
+                      preview.altKanjiText,
+                    )}
+                  </span>
+                ) : undefined
+              }
+              subtitleLang={preview.readingText ? "ja" : undefined}
               footerStart={
                 fallback || preview.posCategories.length > 0 ? (
                   <>

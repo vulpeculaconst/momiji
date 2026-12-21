@@ -150,7 +150,7 @@ export function OverlayReadingsSection({
     }
   }, [composerOpen]);
 
-  const readingKanaMode = customType === "on" ? "katakana" : "hiragana";
+  const readingKanaMode = isVocab ? "auto" : customType === "on" ? "katakana" : "hiragana";
 
   const parsedPreview = useMemo(() => {
     const trimmed = customDotInput.trim();

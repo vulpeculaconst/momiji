@@ -175,7 +175,8 @@
       "unknown_field": "Unerwartetes Feld in der Anfrage.",
       "too_short": "Eingabe ist zu kurz.",
       "too_long": "Eingabe ist zu lang.",
-      "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs."
+      "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs.",
+      "not_null": "Wert darf nicht null sein."
     },
     "auth": {
       "unauthorized": "Bitte melde dich an, um fortzufahren.",

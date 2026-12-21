@@ -69,14 +69,14 @@
         inline-size: 1.5rem;
         block-size: 1.5rem;
       }
+    }
 
-      &[data-surface="elevated"] {
-        border: 1px solid
-          var(
-            --entity-specimen-border,
-            light-dark(transparent, color-mix(in srgb, var(--entity-border) 38%, transparent))
-          );
-      }
+    &:is([data-size="sm"], [data-size="md"])[data-surface="elevated"] {
+      border: 1px solid
+        var(
+          --entity-specimen-border,
+          light-dark(transparent, color-mix(in srgb, var(--entity-border) 38%, transparent))
+        );
     }
 
     &[data-size="hero"] {
@@ -105,7 +105,8 @@
         font-family: var(--font-ja);
         font-weight: 700;
         line-height: 1.2;
-        white-space: nowrap;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
 
       &[data-size="xs"] {
@@ -156,8 +157,8 @@
         min-inline-size: 11.5rem;
         block-size: auto;
         min-block-size: 9rem;
-        padding-block: 1.65rem;
-        padding-inline: 2.25rem;
+        padding-block: 2.25rem 1.75rem;
+        padding-inline: 2.75rem;
 
         & .entity-specimen-glyph {
           font-family: var(--font-ja-display);
@@ -169,22 +170,6 @@
         }
       }
     }
-  }
-
-  .entity-specimen-vocab-stack {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-  }
-
-  .entity-specimen-reading {
-    font-family: var(--font-ja);
-    font-size: 0.92rem;
-    font-weight: 500;
-    line-height: 1.25;
-    color: var(--color-text-secondary);
-    text-align: center;
   }
 
   .entity-specimen-glyph {

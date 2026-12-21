@@ -496,6 +496,7 @@ describe("CollectionViewPage accessibility & security", () => {
                     isPrimary: true,
                     isJoyo: true,
                     sortOrder: 0,
+                    source: "base",
                   },
                 ],
                 customReadings: [],

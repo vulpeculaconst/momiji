@@ -220,7 +220,12 @@ export function LexiconPage() {
           onResetSearch={resetInput}
         />
       ) : scope === "vocab" ? (
-        <VocabLexiconView q={urlQuery} onResetSearch={resetInput} />
+        <VocabLexiconView
+          q={urlQuery}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onResetSearch={resetInput}
+        />
       ) : (
         <LexiconAllView
           q={urlQuery}

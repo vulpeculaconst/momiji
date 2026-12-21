@@ -25,6 +25,7 @@ import { useDeckStudyContext } from "@momiji/react/collections";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
+import { JA_SPAN_TOKEN, renderWithJaSpan } from "../../lib/renderWithJaSpan";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   AlertBanner,
@@ -103,6 +104,18 @@ export function VocabDetailPage() {
   const manageReadingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const doneManagingBtnRef = useRef<HTMLButtonElement | null>(null);
   const shouldFocusReadingsToggleRef = useRef(false);
+  const prevVocabIdRef = useRef(vocabId);
+  const resetPatchOverlay = patchOverlay.reset;
+
+  useEffect(() => {
+    if (prevVocabIdRef.current !== vocabId) {
+      prevVocabIdRef.current = vocabId;
+      setManagingReadings(false);
+      setShowHiddenReadings(false);
+      setDeckEditOpen(false);
+      resetPatchOverlay();
+    }
+  }, [vocabId, resetPatchOverlay]);
 
   useEffect(() => {
     if (!shouldFocusReadingsToggleRef.current) {
@@ -324,8 +337,20 @@ export function VocabDetailPage() {
       : allDisplayReadings.filter((r) => !hiddenKeysSet.has(readingNaturalKey(r)));
   const hiddenCount = hiddenKeysSet.size;
 
+  const hasLocalizedTitle = Boolean(
+    effective
+      ? effective.meanings.some((m) => m.meaning.trim().length > 0)
+      : firstSense?.glosses.length,
+  );
+  const titleLang = hasLocalizedTitle
+    ? effective?.resolvedMeaningLocale ||
+      firstSense?.resolvedLocale ||
+      vocab.resolvedLocale ||
+      undefined
+    : "ja";
+
   const handleToggleReading = (reading: OverlayCanonicalReading) => {
-    if (!isAuthenticated || isDeckContext) {
+    if (!isAuthenticated || isDeckContext || overlayQuery.isPending) {
       return;
     }
     const mode = overlayQuery.data?.readingSelectionMode ?? "all_except_hidden";
@@ -380,12 +405,7 @@ export function VocabDetailPage() {
       <article className="monograph-shell">
         <div className="vocab-top-grid">
           <div className="vocab-hero-box">
-            <EntitySpecimen
-              kind="vocab"
-              character={vocab.displayForm}
-              reading={vocab.primaryReading}
-              size="hero"
-            />
+            <EntitySpecimen kind="vocab" character={vocab.displayForm} size="hero" />
           </div>
 
           <div className="vocab-meanings-block">
@@ -403,7 +423,7 @@ export function VocabDetailPage() {
 
             <div className="monograph-header-row">
               <div className="monograph-header-title-wrap">
-                <h1 lang={effective?.resolvedMeaningLocale || undefined}>{primaryTitle}</h1>
+                <h1 lang={titleLang}>{primaryTitle}</h1>
                 {isAuthenticated && (
                   <EntrySynonymsSection
                     key={vocab.id}
@@ -441,8 +461,11 @@ export function VocabDetailPage() {
             </div>
 
             {vocab.usuallyKana && altKanjiForms.length > 0 && (
-              <p className="vocab-usually-kana-note" lang="ja">
-                {t("vocab.usually_kana_note", { forms: altKanjiForms.join(" · ") })}
+              <p className="vocab-usually-kana-note">
+                {renderWithJaSpan(
+                  t("vocab.usually_kana_note", { forms: JA_SPAN_TOKEN }),
+                  altKanjiForms.join(" · "),
+                )}
               </p>
             )}
           </div>
@@ -485,8 +508,11 @@ export function VocabDetailPage() {
                       {sense.glosses.map((g) => g.text).join("; ")}
                     </p>
                     {restrictions.length > 0 && (
-                      <p className="vocab-sense-restriction" lang="ja">
-                        {t("vocab.applies_to", { targets: restrictions.join(" · ") })}
+                      <p className="vocab-sense-restriction">
+                        {renderWithJaSpan(
+                          t("vocab.applies_to", { targets: JA_SPAN_TOKEN }),
+                          restrictions.join(" · "),
+                        )}
                       </p>
                     )}
                   </div>
@@ -585,7 +611,7 @@ export function VocabDetailPage() {
                                     : "overlays:readings.hide_aria",
                                   { reading: reading.reading },
                                 )}
-                                disabled={patchOverlay.isPending}
+                                disabled={overlayQuery.isPending || patchOverlay.isPending}
                                 onClick={() => handleToggleReading(reading)}
                               />
                             )}
@@ -652,7 +678,12 @@ export function VocabDetailPage() {
                     to={`/lexicon/kanji/${encodeURIComponent(k.id)}`}
                   >
                     <div className="monograph-kanji-card-head">
-                      <EntitySpecimen kind="kanji" character={k.character} size="sm" />
+                      <EntitySpecimen
+                        kind="kanji"
+                        character={k.character}
+                        size="md"
+                        surface="elevated"
+                      />
                       {k.jlptLevel !== null && k.jlptLevel !== undefined && (
                         <span className="badge lexicon-tabular-badge">
                           {t("jlpt.short", { level: k.jlptLevel })}

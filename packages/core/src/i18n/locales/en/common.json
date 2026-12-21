@@ -175,7 +175,8 @@
       "unknown_field": "Unexpected field in request.",
       "too_short": "Value is too short.",
       "too_long": "Value is too long.",
-      "out_of_range": "Value is outside the allowed range."
+      "out_of_range": "Value is outside the allowed range.",
+      "not_null": "Value cannot be null."
     },
     "auth": {
       "unauthorized": "Please sign in to continue.",

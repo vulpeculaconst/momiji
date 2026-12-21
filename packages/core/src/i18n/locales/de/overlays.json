@@ -174,7 +174,7 @@
       },
       "reading_mnemonic": {
         "too_long": "Die Lesungs-Merkhilfe darf höchstens {{max}} Zeichen lang sein.",
-        "kanji_only": "Lesungs-Merkhilfen sind nur für Kanji-Einträge verfügbar."
+        "kanji_only": "Lesungs-Merkhilfen sind nur für Kanji- und Vokabel-Einträge verfügbar."
       },
       "note": {
         "too_long": "Die Notiz darf höchstens {{max}} Zeichen lang sein."
@@ -198,14 +198,14 @@
       },
       "reading_selection_mode": {
         "invalid": "Ungültiger Auswahlmodus für Lesungen.",
-        "kanji_only": "Die Lesungsauswahl ist nur für Kanji-Einträge verfügbar."
+        "kanji_only": "Die Lesungsauswahl ist nur für Kanji- und Vokabel-Einträge verfügbar."
       },
       "meaning_selection_mode": {
         "invalid": "Ungültiger Auswahlmodus für Bedeutungen."
       },
       "reading_rules": {
-        "kanji_only": "Lesungsregeln sind nur für Kanji-Einträge verfügbar.",
-        "too_many": "Du kannst höchstens {{max}} Lesungsregeln pro Kanji festlegen."
+        "kanji_only": "Lesungsregeln sind nur für Kanji- und Vokabel-Einträge verfügbar.",
+        "too_many": "Du kannst höchstens {{max}} Lesungsregeln pro Eintrag festlegen."
       },
       "reading_rule": {
         "invalid_type": "Die Lesungsart muss on, kun, nanori oder vocab sein.",
@@ -216,7 +216,7 @@
         "not_found": "Diese Lesung gehört nicht mehr zu diesem Eintrag."
       },
       "custom_readings": {
-        "kanji_only": "Eigene Lesungen sind nur für Kanji-Einträge verfügbar.",
+        "kanji_only": "Eigene Lesungen sind nur für Kanji- und Vokabel-Einträge verfügbar.",
         "too_many": "Du kannst höchstens {{max}} eigene Lesungen hinzufügen."
       },
       "custom_reading": {
@@ -238,8 +238,8 @@
         "not_found": "Diese Bedeutung gehört nicht mehr zu diesem Eintrag."
       },
       "hidden_readings": {
-        "kanji_only": "Ausgeblendete Lesungen sind nur für Kanji-Einträge verfügbar.",
-        "too_many": "Du kannst höchstens {{max}} Lesungen pro Kanji ausblenden."
+        "kanji_only": "Ausgeblendete Lesungen sind nur für Kanji- und Vokabel-Einträge verfügbar.",
+        "too_many": "Du kannst höchstens {{max}} Lesungen pro Eintrag ausblenden."
       },
       "hidden_reading": {
         "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
