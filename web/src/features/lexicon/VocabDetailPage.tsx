@@ -406,6 +406,13 @@ export function VocabDetailPage() {
         <div className="vocab-top-grid">
           <div className="vocab-hero-box">
             <EntitySpecimen kind="vocab" character={vocab.displayForm} size="hero" />
+            {!vocab.usuallyKana &&
+              vocab.primaryReading &&
+              vocab.primaryReading !== vocab.displayForm && (
+                <p className="vocab-hero-reading" lang="ja">
+                  {vocab.primaryReading}
+                </p>
+              )}
           </div>
 
           <div className="vocab-meanings-block">
@@ -474,51 +481,53 @@ export function VocabDetailPage() {
         <section className="monograph-section" aria-labelledby="vocab-senses-heading">
           <h2 id="vocab-senses-heading">{t("vocab.senses_heading")}</h2>
           <ol className="vocab-senses-list">
-            {vocab.senses.map((sense, idx) => {
-              const seenLabels = new Set<string>();
-              const posLabels: string[] = [];
-              for (const code of sense.pos) {
-                const resolved = getVocabPOSCodeI18nKey(code);
-                if (!resolved) {
-                  continue;
+            {vocab.senses
+              .filter((sense) => sense.glosses.length > 0)
+              .map((sense, idx) => {
+                const seenLabels = new Set<string>();
+                const posLabels: string[] = [];
+                for (const code of sense.pos) {
+                  const resolved = getVocabPOSCodeI18nKey(code);
+                  if (!resolved) {
+                    continue;
+                  }
+                  const label = t(resolved.key);
+                  if (!seenLabels.has(label)) {
+                    seenLabels.add(label);
+                    posLabels.push(label);
+                  }
                 }
-                const label = t(resolved.key);
-                if (!seenLabels.has(label)) {
-                  seenLabels.add(label);
-                  posLabels.push(label);
-                }
-              }
-              const restrictions = [...sense.appliesToForms, ...sense.appliesToReadings].filter(
-                Boolean,
-              );
-              return (
-                <li key={sense.sortOrder} className="vocab-sense-item">
-                  <span className="vocab-sense-index">{idx + 1}.</span>
-                  <div className="vocab-sense-body">
-                    {posLabels.length > 0 && (
-                      <div className="vocab-sense-badges">
-                        {posLabels.map((label) => (
-                          <span key={label} className="badge">
-                            {label}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <p className="vocab-sense-glosses" lang={sense.resolvedLocale || undefined}>
-                      {sense.glosses.map((g) => g.text).join("; ")}
-                    </p>
-                    {restrictions.length > 0 && (
-                      <p className="vocab-sense-restriction">
-                        {renderWithJaSpan(
-                          t("vocab.applies_to", { targets: JA_SPAN_TOKEN }),
-                          restrictions.join(" · "),
-                        )}
+                const restrictions = [...sense.appliesToForms, ...sense.appliesToReadings].filter(
+                  Boolean,
+                );
+                return (
+                  <li key={sense.sortOrder} className="vocab-sense-item">
+                    <span className="vocab-sense-index">{idx + 1}.</span>
+                    <div className="vocab-sense-body">
+                      {posLabels.length > 0 && (
+                        <div className="vocab-sense-badges">
+                          {posLabels.map((label) => (
+                            <span key={label} className="badge">
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="vocab-sense-glosses" lang={sense.resolvedLocale || undefined}>
+                        {sense.glosses.map((g) => g.text).join("; ")}
                       </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+                      {restrictions.length > 0 && (
+                        <p className="vocab-sense-restriction">
+                          {renderWithJaSpan(
+                            t("vocab.applies_to", { targets: JA_SPAN_TOKEN }),
+                            restrictions.join(" · "),
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
           </ol>
         </section>
 

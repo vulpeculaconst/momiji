@@ -50,13 +50,7 @@ describe("EntitySpecimen", () => {
     expect(specimens[3]).toHaveAttribute("data-surface", "elevated");
 
     expect(specimens[4]).toHaveAttribute("data-size", "hero");
-    const heroStamp = specimens[4]?.querySelector(".entity-specimen-stamp");
-    expect(heroStamp).not.toBeNull();
-    expect(heroStamp).toHaveAttribute("data-size", "hero");
-    expect(
-      within(heroStamp as HTMLElement).getByRole("img", { name: "Kanji" }),
-    ).toBeInTheDocument();
-    expect(heroStamp?.querySelector(".visually-hidden")).toBeNull();
+    expect(specimens[4]?.querySelector(".entity-specimen-stamp")).toBeNull();
     expect(container.querySelector("[style]")).toBeNull();
   });
 
@@ -72,31 +66,40 @@ describe("EntitySpecimen", () => {
     const marks = container.querySelectorAll(".entity-specimen-mark");
     expect(marks).toHaveLength(3);
     expect(container.querySelector(".entity-specimen-glyph")).toBeNull();
-    expect(container.querySelectorAll(".entity-specimen-stamp")).toHaveLength(1);
+    expect(container.querySelectorAll(".entity-specimen-stamp")).toHaveLength(0);
     expect(container.querySelector("[style]")).toBeNull();
   });
 
-  it("respects showHeroStamp=false and custom stampLabel", async () => {
+  it("keeps hero stamp opt-in via showHeroStamp=true with optional stampLabel", async () => {
     const { container } = await renderWithI18n(
       <>
-        <EntitySpecimen kind="kanji" character="山" size="hero" showHeroStamp={false} />
-        <EntitySpecimen kind="radical" character="水" size="hero" stampLabel="Kangxi radical" />
+        <EntitySpecimen kind="kanji" character="山" size="hero" />
+        <EntitySpecimen
+          kind="radical"
+          character="水"
+          size="hero"
+          showHeroStamp
+          stampLabel="Kangxi radical"
+        />
       </>,
     );
 
     const stamps = container.querySelectorAll(".entity-specimen-stamp");
     expect(stamps).toHaveLength(1);
+    expect(stamps[0]).toHaveAttribute("data-size", "hero");
     expect(
       within(stamps[0] as HTMLElement).getByRole("img", { name: "Kangxi radical" }),
     ).toBeInTheDocument();
+    expect(stamps[0]?.querySelector(".visually-hidden")).toBeNull();
   });
 
-  it("passes vitest-axe across glyph, glyphless radical, and hero stamp variants", async () => {
+  it("passes vitest-axe across glyph, glyphless radical, and opt-in hero stamp variants", async () => {
     const { container } = await renderWithI18n(
       <>
         <EntitySpecimen kind="radical" character="氵" size="xs" />
         <EntitySpecimen kind="radical" character={null} size="md" />
         <EntitySpecimen kind="kanji" character="海" size="hero" />
+        <EntitySpecimen kind="kanji" character="山" size="hero" showHeroStamp />
       </>,
     );
 

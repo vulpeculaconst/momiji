@@ -156,8 +156,9 @@ describe("VocabDetailPage", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "delicious; tasty" }),
     ).toBeVisible();
-    // Hero omits duplicate reading above kana-first headword.
+    // Hero omits duplicate reading inside card and below kana-first headword.
     expect(container.querySelector(".entity-specimen-reading")).toBeNull();
+    expect(container.querySelector(".vocab-hero-reading")).toBeNull();
     expect(container.querySelector(".entity-specimen-glyph")).toHaveTextContent("おいしい");
 
     // Quiet metadata row & usually-kana note.
@@ -221,7 +222,7 @@ describe("VocabDetailPage", () => {
     });
   });
 
-  it("renders reading above kanji headword, omits usually-kana note, and scopes lang=ja on restrictions", async () => {
+  it("renders primary reading below hero card for kanji headword, omits usually-kana note, and scopes lang=ja on restrictions", async () => {
     const sampleTaberu: VocabDetail = {
       ...SAMPLE_OISHII,
       id: "voc_taberu",
@@ -282,6 +283,11 @@ describe("VocabDetailPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "to eat" })).toBeVisible();
     expect(container.querySelector(".entity-specimen-reading")).toBeNull();
+    const specimenEl = container.querySelector(".entity-specimen") as HTMLElement;
+    expect(specimenEl.querySelector(".vocab-hero-reading")).toBeNull();
+    const heroReading = container.querySelector(".vocab-hero-reading") as HTMLElement;
+    expect(heroReading).toHaveTextContent("たべる");
+    expect(heroReading).toHaveAttribute("lang", "ja");
     expect(container.querySelector(".entity-specimen-glyph")).toHaveTextContent("食べる");
     const readingsSection = screen
       .getByRole("heading", { name: "Readings & Other Forms" })

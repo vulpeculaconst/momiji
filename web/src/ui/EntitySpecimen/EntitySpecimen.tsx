@@ -12,6 +12,7 @@ export interface EntitySpecimenProps {
   size?: EntitySpecimenSize;
   compact?: boolean;
   surface?: EntitySpecimenSurface;
+  /** Opt-in corner Hanko stamp rendered only when explicitly `true` (default `false`). */
   showHeroStamp?: boolean;
   stampLabel?: string;
   className?: string;
@@ -35,7 +36,7 @@ export function EntitySpecimen({
   const trimmedCharacter = character?.trim() ?? "";
   const showRadicalMark = kind === "radical" && trimmedCharacter.length === 0;
   const showVocabMark = kind === "vocab" && trimmedCharacter.length === 0;
-  const shouldShowHeroStamp = showHeroStamp ?? size === "hero";
+  const shouldShowHeroStamp = showHeroStamp === true;
 
   return (
     <span
