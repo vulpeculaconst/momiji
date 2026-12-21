@@ -2,6 +2,7 @@ package study
 
 import (
 	"slices"
+	"unicode"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 )
@@ -15,6 +16,13 @@ type SubjectContext struct {
 	StrokeCount              int
 	JLPTLevel                *int
 	JoyoGrade                *int
+	DisplayForm              string
+	PrimaryReading           string
+	UsuallyKana              bool
+	FuriganaSegments         []FuriganaSegment
+	VocabSenses              []VocabSenseRef
+	VocabKanji               []VocabKanjiChipRef
+	ParentKanjiID            *string
 	SourceCollectionID       *int64
 	SourceCollectionPublicID string
 	SourceCollectionTitle    string
@@ -49,6 +57,8 @@ func DefaultBuilderRegistry() *BuilderRegistry {
 	return NewBuilderRegistry(
 		KanjiMeaningBuilder{},
 		KanjiReadingBuilder{},
+		VocabMeaningBuilder{},
+		VocabReadingBuilder{},
 	)
 }
 
@@ -221,4 +231,171 @@ func cloneInt64Ptr(v *int64) *int64 {
 	}
 	c := *v
 	return &c
+}
+
+func cloneStringPtr(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
+}
+
+func containsKanji(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneFuriganaSegments(in []FuriganaSegment) []FuriganaSegment {
+	if len(in) == 0 {
+		return make([]FuriganaSegment, 0)
+	}
+	return slices.Clone(in)
+}
+
+func cloneVocabSenses(in []VocabSenseRef) []VocabSenseRef {
+	if len(in) == 0 {
+		return make([]VocabSenseRef, 0)
+	}
+	out := make([]VocabSenseRef, len(in))
+	for i, s := range in {
+		pos := slices.Clone(s.POS)
+		if pos == nil {
+			pos = make([]string, 0)
+		}
+		gl := slices.Clone(s.Glosses)
+		if gl == nil {
+			gl = make([]string, 0)
+		}
+		out[i] = VocabSenseRef{
+			SortOrder: s.SortOrder,
+			POS:       pos,
+			Glosses:   gl,
+		}
+	}
+	return out
+}
+
+func cloneVocabKanji(in []VocabKanjiChipRef) []VocabKanjiChipRef {
+	if len(in) == 0 {
+		return make([]VocabKanjiChipRef, 0)
+	}
+	return slices.Clone(in)
+}
+
+// VocabMeaningBuilder emits one Meaning card per vocab item with at least one active meaning.
+type VocabMeaningBuilder struct{}
+
+func (VocabMeaningBuilder) CardType() CardType {
+	return CardVocabMeaning
+}
+
+func (VocabMeaningBuilder) Build(subject SubjectContext) []GeneratedCard {
+	if subject.EntryKind != entryoverlay.EntryKindVocab || len(subject.Effective.Meanings) == 0 {
+		return nil
+	}
+	meanings := make([]MeaningItem, 0, len(subject.Effective.Meanings))
+	for _, m := range subject.Effective.Meanings {
+		meanings = append(meanings, MeaningItem{
+			Text:      m.Meaning,
+			IsPrimary: m.IsPrimary,
+			Source:    m.Source,
+		})
+	}
+	payload := VocabMeaningPayload{
+		DisplayForm:           subject.DisplayForm,
+		PrimaryReading:        subject.PrimaryReading,
+		FuriganaSegments:      cloneFuriganaSegments(subject.FuriganaSegments),
+		UsuallyKana:           subject.UsuallyKana,
+		ActiveLocale:          subject.Effective.ActiveLocale,
+		ResolvedMeaningLocale: subject.Effective.ResolvedMeaningLocale,
+		Meanings:              meanings,
+		Senses:                cloneVocabSenses(subject.VocabSenses),
+		MeaningMnemonic:       subject.Effective.MeaningMnemonic,
+		MeaningMnemonicLocale: subject.Effective.MeaningMnemonicLocale,
+		MeaningMnemonicSource: subject.Effective.MeaningMnemonicSource,
+		DeckNote:              subject.Effective.DeckNote,
+		Kanji:                 cloneVocabKanji(subject.VocabKanji),
+		ParentKanjiID:         cloneStringPtr(subject.ParentKanjiID),
+		SourceCollectionID:    subject.SourceCollectionPublicID,
+		SourceCollectionTitle: subject.SourceCollectionTitle,
+	}
+	return []GeneratedCard{
+		{
+			CardType:                 CardVocabMeaning,
+			FacetKey:                 "meaning",
+			EntryID:                  subject.EntryID,
+			EntryPublicID:            subject.EntryPublicID,
+			EntryKind:                subject.EntryKind,
+			SourceCollectionID:       cloneInt64Ptr(subject.SourceCollectionID),
+			SourceCollectionPublicID: subject.SourceCollectionPublicID,
+			PayloadVersion:           PayloadVersionV1,
+			Payload:                  payload,
+		},
+	}
+}
+
+// VocabReadingBuilder emits one Reading card for kanji-containing non-usually-kana vocab
+// with at least one active reading; pure-kana and usually_kana words are auto-skipped.
+type VocabReadingBuilder struct{}
+
+func (VocabReadingBuilder) CardType() CardType {
+	return CardVocabReading
+}
+
+func (VocabReadingBuilder) Build(subject SubjectContext) []GeneratedCard {
+	if subject.EntryKind != entryoverlay.EntryKindVocab {
+		return nil
+	}
+	if subject.UsuallyKana || !containsKanji(subject.DisplayForm) || len(subject.Effective.Readings) == 0 {
+		return nil
+	}
+	readings := make([]ReadingItem, 0, len(subject.Effective.Readings))
+	for _, r := range subject.Effective.Readings {
+		readings = append(readings, ReadingItem{
+			Reading:   r.Reading,
+			Okurigana: r.Okurigana,
+			IsPrimary: r.IsPrimary,
+			IsJoyo:    r.IsJoyo,
+			Source:    r.Source,
+		})
+	}
+	meanings := make([]string, 0, len(subject.Effective.Meanings))
+	for _, m := range subject.Effective.Meanings {
+		meanings = append(meanings, m.Meaning)
+	}
+	payload := VocabReadingPayload{
+		DisplayForm:           subject.DisplayForm,
+		PrimaryReading:        subject.PrimaryReading,
+		FuriganaSegments:      cloneFuriganaSegments(subject.FuriganaSegments),
+		ActiveLocale:          subject.Effective.ActiveLocale,
+		Readings:              readings,
+		ReadingMnemonic:       subject.Effective.ReadingMnemonic,
+		ReadingMnemonicLocale: subject.Effective.ReadingMnemonicLocale,
+		ReadingMnemonicSource: subject.Effective.ReadingMnemonicSource,
+		Meanings:              meanings,
+		Senses:                cloneVocabSenses(subject.VocabSenses),
+		DeckNote:              subject.Effective.DeckNote,
+		Kanji:                 cloneVocabKanji(subject.VocabKanji),
+		ParentKanjiID:         cloneStringPtr(subject.ParentKanjiID),
+		SourceCollectionID:    subject.SourceCollectionPublicID,
+		SourceCollectionTitle: subject.SourceCollectionTitle,
+	}
+	return []GeneratedCard{
+		{
+			CardType:                 CardVocabReading,
+			FacetKey:                 "reading:vocab",
+			EntryID:                  subject.EntryID,
+			EntryPublicID:            subject.EntryPublicID,
+			EntryKind:                subject.EntryKind,
+			SourceCollectionID:       cloneInt64Ptr(subject.SourceCollectionID),
+			SourceCollectionPublicID: subject.SourceCollectionPublicID,
+			PayloadVersion:           PayloadVersionV1,
+			Payload:                  payload,
+		},
+	}
 }

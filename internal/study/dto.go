@@ -188,9 +188,9 @@ type CardComponentRefDTO struct {
 // StudyCardBaseDTO holds fields shared by every card variant.
 type StudyCardBaseDTO struct {
 	ID                 string  `json:"id" doc:"Opaque study session card public ID."`
-	FacetKey           string  `json:"facetKey" doc:"Facet identifier (e.g. meaning, reading:on, reading:kun)."`
+	FacetKey           string  `json:"facetKey" doc:"Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab)."`
 	EntryID            string  `json:"entryId" doc:"Opaque canonical lexicon entry public ID."`
-	EntryKind          string  `json:"entryKind" enum:"kanji,radical" doc:"Canonical entry kind."`
+	EntryKind          string  `json:"entryKind" enum:"kanji,radical,vocab" doc:"Canonical entry kind."`
 	SourceCollectionID *string `json:"sourceCollectionId,omitempty" nullable:"true" doc:"Source collection public ID if resolved from a deck."`
 	Status             string  `json:"status" enum:"pending,cleared,failed" doc:"Card status inside the session."`
 	AttemptCount       int     `json:"attemptCount" doc:"Number of submitted attempts on this card."`
@@ -247,24 +247,103 @@ type KanjiReadingCardDTO struct {
 	Payload  KanjiReadingPayloadDTO `json:"payload" doc:"Resolved kanji reading card payload."`
 }
 
+// StudyFuriganaSegmentDTO represents a surface text run and optional ruby reading.
+type StudyFuriganaSegmentDTO struct {
+	Text string `json:"text" doc:"Surface text segment."`
+	Ruby string `json:"ruby,omitempty" doc:"Optional kana ruby reading."`
+}
+
+// VocabSenseRefDTO holds an ordered vocab sense preview on a draft vocab study card.
+type VocabSenseRefDTO struct {
+	SortOrder int      `json:"sortOrder" doc:"Ordered sense index."`
+	POS       []string `json:"pos" nullable:"false" doc:"Canonical part-of-speech codes."`
+	Glosses   []string `json:"glosses" nullable:"false" doc:"Locale-resolved glosses."`
+}
+
+// VocabKanjiChipRefDTO links a constituent kanji shown on a draft vocab study card back.
+type VocabKanjiChipRefDTO struct {
+	EntryID        string `json:"entryId" doc:"Opaque kanji entry public ID."`
+	Character      string `json:"character" doc:"Kanji character glyph."`
+	PrimaryMeaning string `json:"primaryMeaning" doc:"Locale-resolved primary meaning."`
+}
+
+// VocabMeaningPayloadDTO contains the draft prompt/back data for a vocab meaning card.
+type VocabMeaningPayloadDTO struct {
+	DisplayForm           string                    `json:"displayForm" doc:"Primary vocabulary headword."`
+	PrimaryReading        string                    `json:"primaryReading" doc:"Primary kana reading."`
+	FuriganaSegments      []StudyFuriganaSegmentDTO `json:"furiganaSegments" nullable:"false" doc:"Furigana ruby segments for the headword."`
+	UsuallyKana           bool                      `json:"usuallyKana" doc:"Whether the word is usually written in kana."`
+	ActiveLocale          string                    `json:"activeLocale" doc:"Active session locale."`
+	ResolvedMeaningLocale string                    `json:"resolvedMeaningLocale" doc:"Locale that supplied active meanings."`
+	Meanings              []MeaningItemDTO          `json:"meanings" nullable:"false" doc:"Active meanings and deck synonyms."`
+	Senses                []VocabSenseRefDTO        `json:"senses" nullable:"false" doc:"Ordered sense previews for back reference."`
+	MeaningMnemonic       string                    `json:"meaningMnemonic" doc:"Plain-text resolved meaning mnemonic."`
+	MeaningMnemonicLocale string                    `json:"meaningMnemonicLocale" doc:"Locale that supplied the meaning mnemonic."`
+	MeaningMnemonicSource string                    `json:"meaningMnemonicSource" enum:"base,collection" doc:"Origin of the meaning mnemonic."`
+	DeckNote              string                    `json:"deckNote,omitempty" doc:"Optional deck item note."`
+	Kanji                 []VocabKanjiChipRefDTO    `json:"kanji" nullable:"false" doc:"Primary-form constituent kanji chips."`
+	ParentKanjiID         *string                   `json:"parentKanjiId,omitempty" nullable:"true" doc:"Parent kanji public ID when attached in the source deck."`
+	SourceCollectionID    string                    `json:"sourceCollectionId,omitempty" doc:"Opaque source deck public ID."`
+	SourceCollectionTitle string                    `json:"sourceCollectionTitle,omitempty" doc:"Title snapshot of the source deck."`
+}
+
+// VocabReadingPayloadDTO contains the draft prompt/back data for a vocab reading card.
+type VocabReadingPayloadDTO struct {
+	DisplayForm           string                    `json:"displayForm" doc:"Primary vocabulary headword."`
+	PrimaryReading        string                    `json:"primaryReading" doc:"Primary kana reading."`
+	FuriganaSegments      []StudyFuriganaSegmentDTO `json:"furiganaSegments" nullable:"false" doc:"Furigana ruby segments for the headword."`
+	ActiveLocale          string                    `json:"activeLocale" doc:"Active session locale."`
+	Readings              []ReadingItemDTO          `json:"readings" nullable:"false" doc:"Active vocabulary readings."`
+	ReadingMnemonic       string                    `json:"readingMnemonic" doc:"Plain-text resolved reading mnemonic."`
+	ReadingMnemonicLocale string                    `json:"readingMnemonicLocale" doc:"Locale that supplied the reading mnemonic."`
+	ReadingMnemonicSource string                    `json:"readingMnemonicSource" enum:"base,collection" doc:"Origin of the reading mnemonic."`
+	Meanings              []string                  `json:"meanings" nullable:"false" doc:"Brief active meaning texts for back reference."`
+	Senses                []VocabSenseRefDTO        `json:"senses" nullable:"false" doc:"Ordered sense previews for back reference."`
+	DeckNote              string                    `json:"deckNote,omitempty" doc:"Optional deck item note."`
+	Kanji                 []VocabKanjiChipRefDTO    `json:"kanji" nullable:"false" doc:"Primary-form constituent kanji chips."`
+	ParentKanjiID         *string                   `json:"parentKanjiId,omitempty" nullable:"true" doc:"Parent kanji public ID when attached in the source deck."`
+	SourceCollectionID    string                    `json:"sourceCollectionId,omitempty" doc:"Opaque source deck public ID."`
+	SourceCollectionTitle string                    `json:"sourceCollectionTitle,omitempty" doc:"Title snapshot of the source deck."`
+}
+
+// VocabMeaningCardDTO is the concrete StudyCardDTO variant for vocab_meaning cards.
+type VocabMeaningCardDTO struct {
+	StudyCardBaseDTO
+	CardType string                 `json:"cardType" const:"vocab_meaning" doc:"Card type discriminator."`
+	Payload  VocabMeaningPayloadDTO `json:"payload" doc:"Draft vocab meaning card payload."`
+}
+
+// VocabReadingCardDTO is the concrete StudyCardDTO variant for vocab_reading cards.
+type VocabReadingCardDTO struct {
+	StudyCardBaseDTO
+	CardType string                 `json:"cardType" const:"vocab_reading" doc:"Card type discriminator."`
+	Payload  VocabReadingPayloadDTO `json:"payload" doc:"Draft vocab reading card payload."`
+}
+
 // StudyCardDTO is a discriminated union (oneOf + discriminator.mapping on cardType).
 type StudyCardDTO struct {
 	CardType     string
 	KanjiMeaning *KanjiMeaningCardDTO
 	KanjiReading *KanjiReadingCardDTO
+	VocabMeaning *VocabMeaningCardDTO
+	VocabReading *VocabReadingCardDTO
 }
 
 // Schema exposes an OpenAPI 3.1 discriminated oneOf schema with fixed variant order.
 func (StudyCardDTO) Schema(r huma.Registry) *huma.Schema {
 	meaningRef := r.Schema(reflect.TypeFor[KanjiMeaningCardDTO](), true, "")
 	readingRef := r.Schema(reflect.TypeFor[KanjiReadingCardDTO](), true, "")
+	vocabMeaningRef := r.Schema(reflect.TypeFor[VocabMeaningCardDTO](), true, "")
+	vocabReadingRef := r.Schema(reflect.TypeFor[VocabReadingCardDTO](), true, "")
 	return &huma.Schema{
-		OneOf: []*huma.Schema{meaningRef, readingRef},
+		OneOf: []*huma.Schema{meaningRef, readingRef, vocabMeaningRef, vocabReadingRef},
 		Discriminator: &huma.Discriminator{
 			PropertyName: "cardType",
 			Mapping: map[string]string{
 				string(CardKanjiMeaning): meaningRef.Ref,
 				string(CardKanjiReading): readingRef.Ref,
+				string(CardVocabMeaning): vocabMeaningRef.Ref,
+				string(CardVocabReading): vocabReadingRef.Ref,
 			},
 		},
 	}
@@ -277,6 +356,10 @@ func (c StudyCardDTO) MarshalJSON() ([]byte, error) {
 		return json.Marshal(c.KanjiMeaning)
 	case c.KanjiReading != nil:
 		return json.Marshal(c.KanjiReading)
+	case c.VocabMeaning != nil:
+		return json.Marshal(c.VocabMeaning)
+	case c.VocabReading != nil:
+		return json.Marshal(c.VocabReading)
 	default:
 		return nil, fmt.Errorf("study: empty StudyCardDTO variant %q", c.CardType)
 	}
@@ -304,6 +387,20 @@ func (c *StudyCardDTO) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		*c = StudyCardDTO{CardType: peek.CardType, KanjiReading: &r}
+		return nil
+	case CardVocabMeaning:
+		var m VocabMeaningCardDTO
+		if err := json.Unmarshal(data, &m); err != nil {
+			return err
+		}
+		*c = StudyCardDTO{CardType: peek.CardType, VocabMeaning: &m}
+		return nil
+	case CardVocabReading:
+		var r VocabReadingCardDTO
+		if err := json.Unmarshal(data, &r); err != nil {
+			return err
+		}
+		*c = StudyCardDTO{CardType: peek.CardType, VocabReading: &r}
 		return nil
 	default:
 		return fmt.Errorf("study: unknown StudyCardDTO cardType %q", peek.CardType)
@@ -333,7 +430,7 @@ type PatchStudySessionSettingsDTO struct {
 
 // CreateStudySessionOptionsDTO configures queue construction and initial session settings.
 type CreateStudySessionOptionsDTO struct {
-	CardTypes   []string                      `json:"cardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"2" uniqueItems:"true" enum:"kanji_meaning,kanji_reading" doc:"Card types to generate (defaults to all supported types)."`
+	CardTypes   []string                      `json:"cardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"4" uniqueItems:"true" enum:"kanji_meaning,kanji_reading,vocab_meaning,vocab_reading" doc:"Card types to generate (defaults to all supported types)."`
 	Locale      string                        `json:"locale,omitempty" maxLength:"8" doc:"Requested study locale (falls back via root deck locales)."`
 	Order       string                        `json:"order,omitempty" enum:"deck_interleaved,shuffled_interleaved" doc:"Queue ordering strategy (default deck_interleaved)."`
 	RetryMissed *bool                         `json:"retryMissed,omitempty" doc:"Re-insert missed cards a few slots ahead until cleared (default true)."`
@@ -379,7 +476,7 @@ type StudySessionSummaryDTO struct {
 	Source         StudySourceSummaryDTO   `json:"source" doc:"Origin summary of the session."`
 	Order          string                  `json:"order" enum:"deck_interleaved,shuffled_interleaved" doc:"Queue ordering strategy."`
 	RetryMissed    bool                    `json:"retryMissed" doc:"Whether missed cards re-enter the queue until cleared."`
-	CardTypes      []string                `json:"cardTypes" nullable:"false" enum:"kanji_meaning,kanji_reading" doc:"Enabled card types for this session."`
+	CardTypes      []string                `json:"cardTypes" nullable:"false" enum:"kanji_meaning,kanji_reading,vocab_meaning,vocab_reading" doc:"Enabled card types for this session."`
 	Settings       StudySessionSettingsDTO `json:"settings" doc:"Persisted client study-mode settings."`
 	Progress       StudySessionProgressDTO `json:"progress" doc:"Session progress and first-try accuracy counters."`
 	CreatedAt      time.Time               `json:"createdAt" doc:"Creation timestamp (UTC ISO-8601)."`
@@ -708,6 +805,85 @@ func toCardDTO(c Card) (StudyCardDTO, error) {
 				},
 			},
 		}, nil
+	case CardVocabMeaning:
+		p, ok := c.Payload.(VocabMeaningPayload)
+		if !ok {
+			return StudyCardDTO{}, fmt.Errorf("%w: invalid vocab_meaning payload type %T", ErrIncompatibleCardPayload, c.Payload)
+		}
+		meanings := make([]MeaningItemDTO, 0, len(p.Meanings))
+		for _, m := range p.Meanings {
+			meanings = append(meanings, MeaningItemDTO{
+				Text:      m.Text,
+				IsPrimary: m.IsPrimary,
+				Source:    string(m.Source),
+			})
+		}
+		return StudyCardDTO{
+			CardType: string(CardVocabMeaning),
+			VocabMeaning: &VocabMeaningCardDTO{
+				StudyCardBaseDTO: base,
+				CardType:         string(CardVocabMeaning),
+				Payload: VocabMeaningPayloadDTO{
+					DisplayForm:           p.DisplayForm,
+					PrimaryReading:        p.PrimaryReading,
+					FuriganaSegments:      toFuriganaSegmentDTOs(p.FuriganaSegments),
+					UsuallyKana:           p.UsuallyKana,
+					ActiveLocale:          p.ActiveLocale,
+					ResolvedMeaningLocale: p.ResolvedMeaningLocale,
+					Meanings:              meanings,
+					Senses:                toVocabSenseRefDTOs(p.Senses),
+					MeaningMnemonic:       p.MeaningMnemonic,
+					MeaningMnemonicLocale: p.MeaningMnemonicLocale,
+					MeaningMnemonicSource: string(p.MeaningMnemonicSource),
+					DeckNote:              p.DeckNote,
+					Kanji:                 toVocabKanjiChipRefDTOs(p.Kanji),
+					ParentKanjiID:         p.ParentKanjiID,
+					SourceCollectionID:    p.SourceCollectionID,
+					SourceCollectionTitle: p.SourceCollectionTitle,
+				},
+			},
+		}, nil
+	case CardVocabReading:
+		p, ok := c.Payload.(VocabReadingPayload)
+		if !ok {
+			return StudyCardDTO{}, fmt.Errorf("%w: invalid vocab_reading payload type %T", ErrIncompatibleCardPayload, c.Payload)
+		}
+		readings := make([]ReadingItemDTO, 0, len(p.Readings))
+		for _, r := range p.Readings {
+			readings = append(readings, ReadingItemDTO{
+				Reading:   r.Reading,
+				Okurigana: r.Okurigana,
+				IsPrimary: r.IsPrimary,
+				IsJoyo:    r.IsJoyo,
+				Source:    string(r.Source),
+			})
+		}
+		meanings := make([]string, len(p.Meanings))
+		copy(meanings, p.Meanings)
+		return StudyCardDTO{
+			CardType: string(CardVocabReading),
+			VocabReading: &VocabReadingCardDTO{
+				StudyCardBaseDTO: base,
+				CardType:         string(CardVocabReading),
+				Payload: VocabReadingPayloadDTO{
+					DisplayForm:           p.DisplayForm,
+					PrimaryReading:        p.PrimaryReading,
+					FuriganaSegments:      toFuriganaSegmentDTOs(p.FuriganaSegments),
+					ActiveLocale:          p.ActiveLocale,
+					Readings:              readings,
+					ReadingMnemonic:       p.ReadingMnemonic,
+					ReadingMnemonicLocale: p.ReadingMnemonicLocale,
+					ReadingMnemonicSource: string(p.ReadingMnemonicSource),
+					Meanings:              meanings,
+					Senses:                toVocabSenseRefDTOs(p.Senses),
+					DeckNote:              p.DeckNote,
+					Kanji:                 toVocabKanjiChipRefDTOs(p.Kanji),
+					ParentKanjiID:         p.ParentKanjiID,
+					SourceCollectionID:    p.SourceCollectionID,
+					SourceCollectionTitle: p.SourceCollectionTitle,
+				},
+			},
+		}, nil
 	default:
 		return StudyCardDTO{}, fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, c.CardType)
 	}
@@ -726,6 +902,38 @@ func toComponentRefDTOs(refs []CardComponentRef) []CardComponentRefDTO {
 			Position:    r.Position,
 			SortOrder:   r.SortOrder,
 		})
+	}
+	return out
+}
+
+func toFuriganaSegmentDTOs(in []FuriganaSegment) []StudyFuriganaSegmentDTO {
+	out := make([]StudyFuriganaSegmentDTO, 0, len(in))
+	for _, s := range in {
+		out = append(out, StudyFuriganaSegmentDTO(s))
+	}
+	return out
+}
+
+func toVocabSenseRefDTOs(in []VocabSenseRef) []VocabSenseRefDTO {
+	out := make([]VocabSenseRefDTO, 0, len(in))
+	for _, s := range in {
+		pos := make([]string, len(s.POS))
+		copy(pos, s.POS)
+		gl := make([]string, len(s.Glosses))
+		copy(gl, s.Glosses)
+		out = append(out, VocabSenseRefDTO{
+			SortOrder: s.SortOrder,
+			POS:       pos,
+			Glosses:   gl,
+		})
+	}
+	return out
+}
+
+func toVocabKanjiChipRefDTOs(in []VocabKanjiChipRef) []VocabKanjiChipRefDTO {
+	out := make([]VocabKanjiChipRefDTO, 0, len(in))
+	for _, k := range in {
+		out = append(out, VocabKanjiChipRefDTO(k))
 	}
 	return out
 }

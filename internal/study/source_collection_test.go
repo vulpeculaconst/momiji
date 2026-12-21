@@ -423,7 +423,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 	}
 }
 
-func TestCollectionSourceSkipsVocabEntriesSafely(t *testing.T) {
+func TestCollectionSourceSupportsVocabEntriesAndFiltersByCardTypes(t *testing.T) {
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -458,7 +458,7 @@ func TestCollectionSourceSkipsVocabEntriesSafely(t *testing.T) {
 	if len(batch.Cards) != 1 || batch.Cards[0].EntryPublicID != "kan_mixed_sun01" {
 		t.Fatalf("expected 1 kanji card, got %+v", batch.Cards)
 	}
-	if batch.Stats.SkippedUnsupportedEntries != 1 {
-		t.Fatalf("SkippedUnsupportedEntries = %d, want 1", batch.Stats.SkippedUnsupportedEntries)
+	if batch.Stats.SkippedUnsupportedEntries != 0 || batch.Stats.SkippedNoMatchingFacetEntries != 1 {
+		t.Fatalf("stats = %+v, want unsupported=0 noMatchingFacet=1", batch.Stats)
 	}
 }

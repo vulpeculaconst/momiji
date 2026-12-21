@@ -1947,8 +1947,10 @@ components:
             enum:
               - kanji_meaning
               - kanji_reading
+              - vocab_meaning
+              - vocab_reading
             type: string
-          maxItems: 2
+          maxItems: 4
           minItems: 1
           type: array
           uniqueItems: true
@@ -2932,9 +2934,10 @@ components:
           enum:
             - kanji
             - radical
+            - vocab
           type: string
         facetKey:
-          description: Facet identifier (e.g. meaning, reading:on, reading:kun).
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab).
           type: string
         id:
           description: Opaque study session card public ID.
@@ -3106,9 +3109,10 @@ components:
           enum:
             - kanji
             - radical
+            - vocab
           type: string
         facetKey:
-          description: Facet identifier (e.g. meaning, reading:on, reading:kun).
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab).
           type: string
         id:
           description: Opaque study session card public ID.
@@ -5445,6 +5449,18 @@ components:
             - all
           type: string
       type: object
+    StudyFuriganaSegmentDTO:
+      additionalProperties: false
+      properties:
+        ruby:
+          description: Optional kana ruby reading.
+          type: string
+        text:
+          description: Surface text segment.
+          type: string
+      required:
+        - text
+      type: object
     StudySessionDetailDTO:
       additionalProperties: false
       properties:
@@ -5454,6 +5470,8 @@ components:
             enum:
               - kanji_meaning
               - kanji_reading
+              - vocab_meaning
+              - vocab_reading
             type: string
           type: array
         completedAt:
@@ -5472,10 +5490,14 @@ components:
             mapping:
               kanji_meaning: "#/components/schemas/KanjiMeaningCardDTO"
               kanji_reading: "#/components/schemas/KanjiReadingCardDTO"
+              vocab_meaning: "#/components/schemas/VocabMeaningCardDTO"
+              vocab_reading: "#/components/schemas/VocabReadingCardDTO"
             propertyName: cardType
           oneOf:
             - $ref: "#/components/schemas/KanjiMeaningCardDTO"
             - $ref: "#/components/schemas/KanjiReadingCardDTO"
+            - $ref: "#/components/schemas/VocabMeaningCardDTO"
+            - $ref: "#/components/schemas/VocabReadingCardDTO"
             - type: "null"
         expiresAt:
           description: Expiry timestamp after which the session is pruned (UTC ISO-8601).
@@ -5530,10 +5552,14 @@ components:
               mapping:
                 kanji_meaning: "#/components/schemas/KanjiMeaningCardDTO"
                 kanji_reading: "#/components/schemas/KanjiReadingCardDTO"
+                vocab_meaning: "#/components/schemas/VocabMeaningCardDTO"
+                vocab_reading: "#/components/schemas/VocabReadingCardDTO"
               propertyName: cardType
             oneOf:
               - $ref: "#/components/schemas/KanjiMeaningCardDTO"
               - $ref: "#/components/schemas/KanjiReadingCardDTO"
+              - $ref: "#/components/schemas/VocabMeaningCardDTO"
+              - $ref: "#/components/schemas/VocabReadingCardDTO"
           type: array
         updatedAt:
           description: Last update timestamp (UTC ISO-8601).
@@ -5642,6 +5668,8 @@ components:
             enum:
               - kanji_meaning
               - kanji_reading
+              - vocab_meaning
+              - vocab_reading
             type: string
           type: array
         completedAt:
@@ -6031,6 +6059,23 @@ components:
       required:
         - text
       type: object
+    VocabKanjiChipRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Kanji character glyph.
+          type: string
+        entryId:
+          description: Opaque kanji entry public ID.
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning.
+          type: string
+      required:
+        - entryId
+        - character
+        - primaryMeaning
+      type: object
     VocabKanjiRefDTO:
       additionalProperties: false
       properties:
@@ -6168,6 +6213,224 @@ components:
         - createdAt
         - updatedAt
       type: object
+    VocabMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Number of submitted attempts on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: vocab_meaning
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab).
+          type: string
+        id:
+          description: Opaque study session card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        payload:
+          $ref: "#/components/schemas/VocabMeaningPayloadDTO"
+          description: Draft vocab meaning card payload.
+        sourceCollectionId:
+          description: Source collection public ID if resolved from a deck.
+          type:
+            - string
+            - "null"
+        status:
+          description: Card status inside the session.
+          enum:
+            - pending
+            - cleared
+            - failed
+          type: string
+        wrongCount:
+          description: Number of incorrect or dont_know attempts on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    VocabMeaningPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active session locale.
+          type: string
+        deckNote:
+          description: Optional deck item note.
+          type: string
+        displayForm:
+          description: Primary vocabulary headword.
+          type: string
+        furiganaSegments:
+          description: Furigana ruby segments for the headword.
+          items:
+            $ref: "#/components/schemas/StudyFuriganaSegmentDTO"
+          type: array
+        kanji:
+          description: Primary-form constituent kanji chips.
+          items:
+            $ref: "#/components/schemas/VocabKanjiChipRefDTO"
+          type: array
+        meaningMnemonic:
+          description: Plain-text resolved meaning mnemonic.
+          type: string
+        meaningMnemonicLocale:
+          description: Locale that supplied the meaning mnemonic.
+          type: string
+        meaningMnemonicSource:
+          description: Origin of the meaning mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        meanings:
+          description: Active meanings and deck synonyms.
+          items:
+            $ref: "#/components/schemas/MeaningItemDTO"
+          type: array
+        parentKanjiId:
+          description: Parent kanji public ID when attached in the source deck.
+          type:
+            - string
+            - "null"
+        primaryReading:
+          description: Primary kana reading.
+          type: string
+        resolvedMeaningLocale:
+          description: Locale that supplied active meanings.
+          type: string
+        senses:
+          description: Ordered sense previews for back reference.
+          items:
+            $ref: "#/components/schemas/VocabSenseRefDTO"
+          type: array
+        sourceCollectionId:
+          description: Opaque source deck public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Title snapshot of the source deck.
+          type: string
+        usuallyKana:
+          description: Whether the word is usually written in kana.
+          type: boolean
+      required:
+        - displayForm
+        - primaryReading
+        - furiganaSegments
+        - usuallyKana
+        - activeLocale
+        - resolvedMeaningLocale
+        - meanings
+        - senses
+        - meaningMnemonic
+        - meaningMnemonicLocale
+        - meaningMnemonicSource
+        - kanji
+      type: object
+    VocabReadingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Number of submitted attempts on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: vocab_reading
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab).
+          type: string
+        id:
+          description: Opaque study session card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        payload:
+          $ref: "#/components/schemas/VocabReadingPayloadDTO"
+          description: Draft vocab reading card payload.
+        sourceCollectionId:
+          description: Source collection public ID if resolved from a deck.
+          type:
+            - string
+            - "null"
+        status:
+          description: Card status inside the session.
+          enum:
+            - pending
+            - cleared
+            - failed
+          type: string
+        wrongCount:
+          description: Number of incorrect or dont_know attempts on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
     VocabReadingDTO:
       additionalProperties: false
       properties:
@@ -6265,6 +6528,82 @@ components:
           type: string
       required:
         - text
+      type: object
+    VocabReadingPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active session locale.
+          type: string
+        deckNote:
+          description: Optional deck item note.
+          type: string
+        displayForm:
+          description: Primary vocabulary headword.
+          type: string
+        furiganaSegments:
+          description: Furigana ruby segments for the headword.
+          items:
+            $ref: "#/components/schemas/StudyFuriganaSegmentDTO"
+          type: array
+        kanji:
+          description: Primary-form constituent kanji chips.
+          items:
+            $ref: "#/components/schemas/VocabKanjiChipRefDTO"
+          type: array
+        meanings:
+          description: Brief active meaning texts for back reference.
+          items:
+            type: string
+          type: array
+        parentKanjiId:
+          description: Parent kanji public ID when attached in the source deck.
+          type:
+            - string
+            - "null"
+        primaryReading:
+          description: Primary kana reading.
+          type: string
+        readingMnemonic:
+          description: Plain-text resolved reading mnemonic.
+          type: string
+        readingMnemonicLocale:
+          description: Locale that supplied the reading mnemonic.
+          type: string
+        readingMnemonicSource:
+          description: Origin of the reading mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        readings:
+          description: Active vocabulary readings.
+          items:
+            $ref: "#/components/schemas/ReadingItemDTO"
+          type: array
+        senses:
+          description: Ordered sense previews for back reference.
+          items:
+            $ref: "#/components/schemas/VocabSenseRefDTO"
+          type: array
+        sourceCollectionId:
+          description: Opaque source deck public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Title snapshot of the source deck.
+          type: string
+      required:
+        - displayForm
+        - primaryReading
+        - furiganaSegments
+        - activeLocale
+        - readings
+        - readingMnemonic
+        - readingMnemonicLocale
+        - readingMnemonicSource
+        - meanings
+        - senses
+        - kanji
       type: object
     VocabSenseDTO:
       additionalProperties: false
@@ -6400,6 +6739,28 @@ components:
             - array
             - "null"
       required:
+        - glosses
+      type: object
+    VocabSenseRefDTO:
+      additionalProperties: false
+      properties:
+        glosses:
+          description: Locale-resolved glosses.
+          items:
+            type: string
+          type: array
+        pos:
+          description: Canonical part-of-speech codes.
+          items:
+            type: string
+          type: array
+        sortOrder:
+          description: Ordered sense index.
+          format: int64
+          type: integer
+      required:
+        - sortOrder
+        - pos
         - glosses
       type: object
     VocabSuggestionDTO:

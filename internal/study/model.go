@@ -69,18 +69,20 @@ type CardType string
 const (
 	CardKanjiMeaning CardType = "kanji_meaning"
 	CardKanjiReading CardType = "kanji_reading"
+	CardVocabMeaning CardType = "vocab_meaning"
+	CardVocabReading CardType = "vocab_reading"
 )
 
 func (t CardType) Valid() bool {
 	switch t {
-	case CardKanjiMeaning, CardKanjiReading:
+	case CardKanjiMeaning, CardKanjiReading, CardVocabMeaning, CardVocabReading:
 		return true
 	default:
 		return false
 	}
 }
 
-var DefaultCardTypes = []CardType{CardKanjiMeaning, CardKanjiReading}
+var DefaultCardTypes = []CardType{CardKanjiMeaning, CardKanjiReading, CardVocabMeaning, CardVocabReading}
 
 type CardStatus string
 
@@ -351,6 +353,60 @@ type KanjiReadingPayload struct {
 	Meanings              []string
 	DeckNote              string
 	Components            []CardComponentRef
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type FuriganaSegment struct {
+	Text string
+	Ruby string
+}
+
+type VocabSenseRef struct {
+	SortOrder int
+	POS       []string
+	Glosses   []string
+}
+
+type VocabKanjiChipRef struct {
+	EntryID        string
+	Character      string
+	PrimaryMeaning string
+}
+
+type VocabMeaningPayload struct {
+	DisplayForm           string
+	PrimaryReading        string
+	FuriganaSegments      []FuriganaSegment
+	UsuallyKana           bool
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []MeaningItem
+	Senses                []VocabSenseRef
+	MeaningMnemonic       string
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	DeckNote              string
+	Kanji                 []VocabKanjiChipRef
+	ParentKanjiID         *string
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type VocabReadingPayload struct {
+	DisplayForm           string
+	PrimaryReading        string
+	FuriganaSegments      []FuriganaSegment
+	ActiveLocale          string
+	Readings              []ReadingItem
+	ReadingMnemonic       string
+	ReadingMnemonicLocale string
+	ReadingMnemonicSource entryoverlay.OverlaySource
+	Meanings              []string
+	Senses                []VocabSenseRef
+	DeckNote              string
+	Kanji                 []VocabKanjiChipRef
+	ParentKanjiID         *string
 	SourceCollectionID    string
 	SourceCollectionTitle string
 }

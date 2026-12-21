@@ -60,6 +60,17 @@ type kanjiBundle struct {
 	components   []sqlcgen.ListKanjiComponentsResolvedByKanjiIDsRow
 }
 
+type vocabBundle struct {
+	row          sqlcgen.ListVocabByIDsRow
+	readings     []sqlcgen.VocabReading
+	senses       []sqlcgen.VocabSense
+	glosses      []sqlcgen.ListVocabSenseGlossesByVocabIDsRow
+	tags         []sqlcgen.ListVocabSenseTagsByVocabIDsRow
+	translations []sqlcgen.VocabTranslation
+	kanji        []sqlcgen.ListVocabKanjiResolvedByVocabIDsRow
+	furigana     []sqlcgen.VocabFurigana
+}
+
 type deckOverlayBundle struct {
 	translations   map[string]sqlcgen.ListCollectionItemOverlayTranslationsByCollectionIDsRow
 	synonyms       map[string][]sqlcgen.ListCollectionItemOverlaySynonymsByCollectionIDsRow
@@ -130,32 +141,33 @@ func (s *CollectionCardSource) BuildCards(
 		}
 		return cmp.Compare(a.EntryPublicID, b.EntryPublicID)
 	})
+	rawItems = groupCollectionItemsParentFirst(rawItems)
 
-	// Deduplicate by entry_id keeping first DFS encounter so repeated kanji across chapters
+	// Deduplicate by entry_id keeping first DFS encounter so repeated entries across chapters
 	// are neither duplicated nor overwritten by later chapters' overlays.
 	seenEntries := make(map[int64]struct{}, len(rawItems))
 	var stats SourceBuildStats
-	kanjiItems := make([]sqlcgen.ListCollectionItemsByCollectionIDsRow, 0, len(rawItems))
+	studyItems := make([]sqlcgen.ListCollectionItemsByCollectionIDsRow, 0, len(rawItems))
 	for _, item := range rawItems {
 		if _, dup := seenEntries[item.EntryID]; dup {
 			continue
 		}
 		seenEntries[item.EntryID] = struct{}{}
 		stats.TotalEntries++
-		if item.EntryKind != string(entryoverlay.EntryKindKanji) {
+		if item.EntryKind != string(entryoverlay.EntryKindKanji) && item.EntryKind != string(entryoverlay.EntryKindVocab) {
 			stats.SkippedUnsupportedEntries++
 			continue
 		}
-		kanjiItems = append(kanjiItems, item)
+		studyItems = append(studyItems, item)
 	}
 
-	if req.MaxEntries != nil && len(kanjiItems) > *req.MaxEntries {
+	if req.MaxEntries != nil && len(studyItems) > *req.MaxEntries {
 		if req.Order == OrderShuffledInterleaved && rng != nil {
-			rng.Shuffle(len(kanjiItems), func(i, j int) {
-				kanjiItems[i], kanjiItems[j] = kanjiItems[j], kanjiItems[i]
+			rng.Shuffle(len(studyItems), func(i, j int) {
+				studyItems[i], studyItems[j] = studyItems[j], studyItems[i]
 			})
 		}
-		kanjiItems = kanjiItems[:*req.MaxEntries]
+		studyItems = studyItems[:*req.MaxEntries]
 	}
 
 	targetID := colCtx.targetID
@@ -167,7 +179,7 @@ func (s *CollectionCardSource) BuildCards(
 		ActiveLocale:          activeLocale,
 	}
 
-	if len(kanjiItems) == 0 {
+	if len(studyItems) == 0 {
 		return ResolvedCardBatch{
 			SourceMeta:         meta,
 			SourceCollectionID: &targetID,
@@ -176,23 +188,30 @@ func (s *CollectionCardSource) BuildCards(
 		}, nil
 	}
 
-	// Fast-fail before loading kanji bundles/overlays if the entry count already guarantees
+	// Fast-fail before loading entry bundles/overlays if the entry count already guarantees
 	// exceeding MaxSessionCards (allowing a 2x buffer for entries that may lack matching facets).
-	if len(kanjiItems) > MaxSessionCards*2 {
+	if len(studyItems) > MaxSessionCards*2 {
 		return ResolvedCardBatch{}, newValidationError(ValidationIssue{
 			Field: "source",
 			Code:  "study.session.too_large",
 			Params: map[string]any{
-				"cardCount": len(kanjiItems),
+				"cardCount": len(studyItems),
 				"maxCards":  MaxSessionCards,
 			},
 		})
 	}
 
-	kanjiIDs := make([]int64, len(kanjiItems))
+	allEntryIDs := make([]int64, len(studyItems))
+	kanjiIDs := make([]int64, 0, len(studyItems))
+	vocabIDs := make([]int64, 0, len(studyItems))
 	usedColSet := make(map[int64]struct{}, len(orderedCols))
-	for i, item := range kanjiItems {
-		kanjiIDs[i] = item.EntryID
+	for i, item := range studyItems {
+		allEntryIDs[i] = item.EntryID
+		if item.EntryKind == string(entryoverlay.EntryKindVocab) {
+			vocabIDs = append(vocabIDs, item.EntryID)
+		} else {
+			kanjiIDs = append(kanjiIDs, item.EntryID)
+		}
 		usedColSet[item.CollectionID] = struct{}{}
 	}
 	usedColIDs := make([]int64, 0, len(usedColSet))
@@ -200,11 +219,21 @@ func (s *CollectionCardSource) BuildCards(
 		usedColIDs = append(usedColIDs, cid)
 	}
 
-	kanjiBundles, err := loadKanjiBundles(ctx, q, kanjiIDs)
-	if err != nil {
-		return ResolvedCardBatch{}, err
+	var kanjiBundles map[int64]*kanjiBundle
+	if len(kanjiIDs) > 0 {
+		kanjiBundles, err = loadKanjiBundles(ctx, q, kanjiIDs)
+		if err != nil {
+			return ResolvedCardBatch{}, err
+		}
 	}
-	overlays, err := loadDeckOverlaysByCollectionIDs(ctx, q, usedColIDs, kanjiIDs, colCtx.enabledLocales)
+	var vocabBundles map[int64]*vocabBundle
+	if len(vocabIDs) > 0 {
+		vocabBundles, err = loadVocabBundles(ctx, q, vocabIDs, activeLocale)
+		if err != nil {
+			return ResolvedCardBatch{}, err
+		}
+	}
+	overlays, err := loadDeckOverlaysByCollectionIDs(ctx, q, usedColIDs, allEntryIDs, colCtx.enabledLocales)
 	if err != nil {
 		return ResolvedCardBatch{}, err
 	}
@@ -214,32 +243,59 @@ func (s *CollectionCardSource) BuildCards(
 		enabledCardTypes = DefaultCardTypes
 	}
 
-	cards := make([]GeneratedCard, 0, len(kanjiItems)*2)
-	for _, item := range kanjiItems {
-		kb, ok := kanjiBundles[item.EntryID]
-		if !ok {
-			stats.SkippedNoMatchingFacetEntries++
-			continue
-		}
-		canonical := buildCanonicalKanjiEntry(kb)
-		deckOv := buildDeckOverlayForItem(item, overlays[colEntryKey{collectionID: item.CollectionID, entryID: item.EntryID}], colCtx.enabledLocales)
-		resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
-
+	cards := make([]GeneratedCard, 0, len(studyItems)*2)
+	for _, item := range studyItems {
 		colInfo := colByID[item.CollectionID]
 		srcColID := colInfo.id
-		subj := SubjectContext{
-			EntryID:                  kb.row.ID,
-			EntryPublicID:            kb.row.PublicID,
-			EntryKind:                entryoverlay.EntryKindKanji,
-			Character:                kb.row.Character,
-			StrokeCount:              int(kb.row.StrokeCount),
-			JLPTLevel:                nullInt64ToPtr(kb.row.JlptLevel),
-			JoyoGrade:                nullInt64ToPtr(kb.row.JoyoGrade),
-			SourceCollectionID:       &srcColID,
-			SourceCollectionPublicID: colInfo.publicID,
-			SourceCollectionTitle:    colInfo.title,
-			Effective:                resolved,
-			Components:               mapCardComponents(kb.components, activeLocale, colCtx.primaryLocale),
+		deckOv := buildDeckOverlayForItem(item, overlays[colEntryKey{collectionID: item.CollectionID, entryID: item.EntryID}], colCtx.enabledLocales)
+
+		var subj SubjectContext
+		if item.EntryKind == string(entryoverlay.EntryKindVocab) {
+			vb, ok := vocabBundles[item.EntryID]
+			if !ok {
+				stats.SkippedNoMatchingFacetEntries++
+				continue
+			}
+			canonical := buildCanonicalVocabEntry(vb)
+			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
+			subj = SubjectContext{
+				EntryID:                  vb.row.ID,
+				EntryPublicID:            vb.row.PublicID,
+				EntryKind:                entryoverlay.EntryKindVocab,
+				DisplayForm:              vb.row.DisplayForm,
+				PrimaryReading:           vb.row.PrimaryReading,
+				UsuallyKana:              vb.row.UsuallyKana != 0,
+				FuriganaSegments:         pickVocabFuriganaSegments(vb),
+				VocabSenses:              mapVocabSenseRefs(vb, resolved.ResolvedMeaningLocale, colCtx.primaryLocale),
+				VocabKanji:               mapVocabKanjiChipRefs(vb.kanji),
+				ParentKanjiID:            nullStringToPtr(item.ParentEntryPublicID),
+				SourceCollectionID:       &srcColID,
+				SourceCollectionPublicID: colInfo.publicID,
+				SourceCollectionTitle:    colInfo.title,
+				Effective:                resolved,
+			}
+		} else {
+			kb, ok := kanjiBundles[item.EntryID]
+			if !ok {
+				stats.SkippedNoMatchingFacetEntries++
+				continue
+			}
+			canonical := buildCanonicalKanjiEntry(kb)
+			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
+			subj = SubjectContext{
+				EntryID:                  kb.row.ID,
+				EntryPublicID:            kb.row.PublicID,
+				EntryKind:                entryoverlay.EntryKindKanji,
+				Character:                kb.row.Character,
+				StrokeCount:              int(kb.row.StrokeCount),
+				JLPTLevel:                nullInt64ToPtr(kb.row.JlptLevel),
+				JoyoGrade:                nullInt64ToPtr(kb.row.JoyoGrade),
+				SourceCollectionID:       &srcColID,
+				SourceCollectionPublicID: colInfo.publicID,
+				SourceCollectionTitle:    colInfo.title,
+				Effective:                resolved,
+				Components:               mapCardComponents(kb.components, activeLocale, colCtx.primaryLocale),
+			}
 		}
 
 		built := s.builders.BuildForSubject(subj, enabledCardTypes)
@@ -753,4 +809,264 @@ func nullStringToPtr(s sql.NullString) *string {
 	}
 	v := s.String
 	return &v
+}
+
+// groupCollectionItemsParentFirst performs a defensive per-collection grouping pass so
+// parent kanji always precede their attached vocab children in relative sort_order.
+// Orphan children whose parent is absent from the same collection stay at their original slot.
+func groupCollectionItemsParentFirst(rows []sqlcgen.ListCollectionItemsByCollectionIDsRow) []sqlcgen.ListCollectionItemsByCollectionIDsRow {
+	if len(rows) <= 1 {
+		return rows
+	}
+	out := make([]sqlcgen.ListCollectionItemsByCollectionIDsRow, 0, len(rows))
+	for start := 0; start < len(rows); {
+		colID := rows[start].CollectionID
+		end := start + 1
+		for end < len(rows) && rows[end].CollectionID == colID {
+			end++
+		}
+		group := rows[start:end]
+		present := make(map[int64]bool, len(group))
+		for _, r := range group {
+			present[r.EntryID] = true
+		}
+		childrenByParent := make(map[int64][]sqlcgen.ListCollectionItemsByCollectionIDsRow)
+		isAttached := make(map[int64]bool)
+		for _, r := range group {
+			if r.ParentEntryID.Valid && r.ParentEntryID.Int64 != r.EntryID && present[r.ParentEntryID.Int64] {
+				pid := r.ParentEntryID.Int64
+				childrenByParent[pid] = append(childrenByParent[pid], r)
+				isAttached[r.EntryID] = true
+			}
+		}
+		for _, r := range group {
+			if isAttached[r.EntryID] {
+				continue
+			}
+			out = append(out, r)
+			if kids := childrenByParent[r.EntryID]; len(kids) > 0 {
+				out = append(out, kids...)
+			}
+		}
+		start = end
+	}
+	return out
+}
+
+func loadVocabBundles(ctx context.Context, q *sqlcgen.Queries, vocabIDs []int64, locale string) (map[int64]*vocabBundle, error) {
+	bundles := make(map[int64]*vocabBundle, len(vocabIDs))
+	for chunk := range slices.Chunk(vocabIDs, sqlBatchChunkSize) {
+		vRows, err := q.ListVocabByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab: %w", err)
+		}
+		for _, r := range vRows {
+			bundles[r.ID] = &vocabBundle{row: r}
+		}
+		readings, err := q.ListVocabReadingsByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab readings: %w", err)
+		}
+		for _, r := range readings {
+			if b, ok := bundles[r.VocabID]; ok {
+				b.readings = append(b.readings, r)
+			}
+		}
+		senses, err := q.ListVocabSensesByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab senses: %w", err)
+		}
+		for _, s := range senses {
+			if b, ok := bundles[s.VocabID]; ok {
+				b.senses = append(b.senses, s)
+			}
+		}
+		glosses, err := q.ListVocabSenseGlossesByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab sense glosses: %w", err)
+		}
+		for _, g := range glosses {
+			if b, ok := bundles[g.VocabID]; ok {
+				b.glosses = append(b.glosses, g)
+			}
+		}
+		tags, err := q.ListVocabSenseTagsByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab sense tags: %w", err)
+		}
+		for _, t := range tags {
+			if b, ok := bundles[t.VocabID]; ok {
+				b.tags = append(b.tags, t)
+			}
+		}
+		translations, err := q.ListVocabTranslationsByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab translations: %w", err)
+		}
+		for _, tr := range translations {
+			if b, ok := bundles[tr.VocabID]; ok {
+				b.translations = append(b.translations, tr)
+			}
+		}
+		kanjiRows, err := q.ListVocabKanjiResolvedByVocabIDs(ctx, sqlcgen.ListVocabKanjiResolvedByVocabIDsParams{
+			Locale:   locale,
+			VocabIds: chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab kanji: %w", err)
+		}
+		for _, kr := range kanjiRows {
+			if b, ok := bundles[kr.VocabID]; ok {
+				b.kanji = append(b.kanji, kr)
+			}
+		}
+		fRows, err := q.ListVocabFuriganaByVocabIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list vocab furigana: %w", err)
+		}
+		for _, fr := range fRows {
+			if b, ok := bundles[fr.VocabID]; ok {
+				b.furigana = append(b.furigana, fr)
+			}
+		}
+	}
+	return bundles, nil
+}
+
+func buildCanonicalVocabEntry(vb *vocabBundle) entryoverlay.CanonicalEntry {
+	usuallyKana := vb.row.UsuallyKana != 0
+	readings := make([]entryoverlay.CanonicalReading, 0, len(vb.readings))
+	for _, r := range vb.readings {
+		if r.IsSearchOnly != 0 {
+			continue
+		}
+		if !usuallyKana && r.NoKanji != 0 {
+			continue
+		}
+		readings = append(readings, entryoverlay.CanonicalReading{
+			ReadingType: entryoverlay.ReadingTypeVocab,
+			Reading:     r.Reading,
+			Okurigana:   "",
+			IsPrimary:   r.IsPrimary != 0,
+			SortOrder:   int(r.SortOrder),
+		})
+	}
+	minSenseByLoc := make(map[string]int64, 4)
+	for _, g := range vb.glosses {
+		if cur, ok := minSenseByLoc[g.Locale]; !ok || g.SenseSortOrder < cur {
+			minSenseByLoc[g.Locale] = g.SenseSortOrder
+		}
+	}
+	meanings := make([]entryoverlay.CanonicalMeaning, 0, len(vb.glosses))
+	seenGloss := make(map[entryoverlay.MeaningRule]struct{}, len(vb.glosses))
+	for _, g := range vb.glosses {
+		key := entryoverlay.MeaningRule{Locale: g.Locale, MeaningNorm: entryoverlay.NormalizeKey(g.Gloss)}
+		if key.MeaningNorm == "" {
+			continue
+		}
+		if _, dup := seenGloss[key]; dup {
+			continue
+		}
+		seenGloss[key] = struct{}{}
+		meanings = append(meanings, entryoverlay.CanonicalMeaning{
+			Locale:    g.Locale,
+			Meaning:   g.Gloss,
+			IsPrimary: g.SenseSortOrder == minSenseByLoc[g.Locale] && g.IsExpl == 0,
+			SortOrder: len(meanings),
+		})
+	}
+	meaningMnemonics := make(map[string]string, len(vb.translations))
+	readingMnemonics := make(map[string]string, len(vb.translations))
+	for _, tr := range vb.translations {
+		if tr.MeaningMnemonic != "" {
+			meaningMnemonics[tr.Locale] = tr.MeaningMnemonic
+		}
+		if tr.ReadingMnemonic != "" {
+			readingMnemonics[tr.Locale] = tr.ReadingMnemonic
+		}
+	}
+	return entryoverlay.CanonicalEntry{
+		Kind:             entryoverlay.EntryKindVocab,
+		Readings:         readings,
+		Meanings:         meanings,
+		MeaningMnemonics: meaningMnemonics,
+		ReadingMnemonics: readingMnemonics,
+	}
+}
+
+func pickVocabFuriganaSegments(vb *vocabBundle) []FuriganaSegment {
+	if len(vb.furigana) > 0 {
+		return decodeVocabFuriganaSegments(vb.furigana[0].SegmentsJson, vb.row.DisplayForm)
+	}
+	return decodeVocabFuriganaSegments("", vb.row.DisplayForm)
+}
+
+func mapVocabSenseRefs(vb *vocabBundle, preferredLocale, primaryLocale string) []VocabSenseRef {
+	if len(vb.senses) == 0 {
+		return make([]VocabSenseRef, 0)
+	}
+	posBySense := make(map[int64][]string, len(vb.senses))
+	for _, tr := range vb.tags {
+		if tr.TagKind == "pos" {
+			posBySense[tr.SenseID] = append(posBySense[tr.SenseID], tr.Code)
+		}
+	}
+	glossBySenseLoc := make(map[int64]map[string][]string, len(vb.senses))
+	for _, gr := range vb.glosses {
+		byLoc := glossBySenseLoc[gr.SenseID]
+		if byLoc == nil {
+			byLoc = make(map[string][]string)
+			glossBySenseLoc[gr.SenseID] = byLoc
+		}
+		byLoc[gr.Locale] = append(byLoc[gr.Locale], gr.Gloss)
+	}
+	chain := []string{preferredLocale}
+	if primaryLocale != "" && !slices.Contains(chain, primaryLocale) {
+		chain = append(chain, primaryLocale)
+	}
+	if !slices.Contains(chain, "en") {
+		chain = append(chain, "en")
+	}
+
+	out := make([]VocabSenseRef, 0, len(vb.senses))
+	for _, s := range vb.senses {
+		var glosses []string
+		for _, loc := range chain {
+			if gl := glossBySenseLoc[s.ID][loc]; len(gl) > 0 {
+				glosses = gl
+				break
+			}
+		}
+		if glosses == nil {
+			glosses = make([]string, 0)
+		}
+		pos := posBySense[s.ID]
+		if pos == nil {
+			pos = make([]string, 0)
+		}
+		out = append(out, VocabSenseRef{
+			SortOrder: int(s.SortOrder),
+			POS:       pos,
+			Glosses:   glosses,
+		})
+	}
+	return out
+}
+
+func mapVocabKanjiChipRefs(rows []sqlcgen.ListVocabKanjiResolvedByVocabIDsRow) []VocabKanjiChipRef {
+	if len(rows) == 0 {
+		return make([]VocabKanjiChipRef, 0)
+	}
+	out := make([]VocabKanjiChipRef, 0, len(rows))
+	for _, r := range rows {
+		if r.InPrimaryForm != 1 {
+			continue
+		}
+		out = append(out, VocabKanjiChipRef{
+			EntryID:        r.KanjiPublicID,
+			Character:      r.Character,
+			PrimaryMeaning: r.PrimaryMeaning,
+		})
+	}
+	return out
 }

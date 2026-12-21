@@ -2353,7 +2353,7 @@ export interface components {
         };
         CreateStudySessionOptionsDTO: {
             /** @description Card types to generate (defaults to all supported types). */
-            cardTypes?: ("kanji_meaning" | "kanji_reading")[];
+            cardTypes?: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
             /** @description Requested study locale (falls back via root deck locales). */
             locale?: string;
             /**
@@ -2917,8 +2917,8 @@ export interface components {
              * @description Canonical entry kind.
              * @enum {string}
              */
-            entryKind: "kanji" | "radical";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun). */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -3025,8 +3025,8 @@ export interface components {
              * @description Canonical entry kind.
              * @enum {string}
              */
-            entryKind: "kanji" | "radical";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun). */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -4340,9 +4340,15 @@ export interface components {
              */
             vocabScope?: "none" | "common" | "all";
         };
+        StudyFuriganaSegmentDTO: {
+            /** @description Optional kana ruby reading. */
+            ruby?: string;
+            /** @description Surface text segment. */
+            text: string;
+        };
         StudySessionDetailDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: ("kanji_meaning" | "kanji_reading")[];
+            cardTypes: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).
@@ -4354,7 +4360,7 @@ export interface components {
              */
             createdAt: string;
             /** @description Current card to present, or null when session is complete or abandoned. */
-            currentCard: components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | null;
+            currentCard: components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"] | null;
             /**
              * Format: date-time
              * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
@@ -4391,7 +4397,7 @@ export interface components {
              */
             status: "active" | "completed" | "abandoned";
             /** @description Next up to 3 pending cards for instant transitions. */
-            upcomingCards: (components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"])[];
+            upcomingCards: (components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"])[];
             /**
              * Format: date-time
              * @description Last update timestamp (UTC ISO-8601).
@@ -4459,7 +4465,7 @@ export interface components {
         };
         StudySessionSummaryDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: ("kanji_meaning" | "kanji_reading")[];
+            cardTypes: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).
@@ -4676,6 +4682,14 @@ export interface components {
             /** @description Localized gloss text */
             text: string;
         };
+        VocabKanjiChipRefDTO: {
+            /** @description Kanji character glyph. */
+            character: string;
+            /** @description Opaque kanji entry public ID. */
+            entryId: string;
+            /** @description Locale-resolved primary meaning. */
+            primaryMeaning: string;
+        };
         VocabKanjiRefDTO: {
             /** @description Kanji character */
             character: string;
@@ -4759,6 +4773,131 @@ export interface components {
             /** @description Whether this word is usually written in kana */
             usuallyKana: boolean;
         };
+        VocabMeaningCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_meaning";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Draft vocab meaning card payload. */
+            payload: components["schemas"]["VocabMeaningPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
+        };
+        VocabMeaningPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /** @description Primary vocabulary headword. */
+            displayForm: string;
+            /** @description Furigana ruby segments for the headword. */
+            furiganaSegments: components["schemas"]["StudyFuriganaSegmentDTO"][];
+            /** @description Primary-form constituent kanji chips. */
+            kanji: components["schemas"]["VocabKanjiChipRefDTO"][];
+            /** @description Plain-text resolved meaning mnemonic. */
+            meaningMnemonic: string;
+            /** @description Locale that supplied the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active meanings and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Parent kanji public ID when attached in the source deck. */
+            parentKanjiId?: string | null;
+            /** @description Primary kana reading. */
+            primaryReading: string;
+            /** @description Locale that supplied active meanings. */
+            resolvedMeaningLocale: string;
+            /** @description Ordered sense previews for back reference. */
+            senses: components["schemas"]["VocabSenseRefDTO"][];
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
+            /** @description Whether the word is usually written in kana. */
+            usuallyKana: boolean;
+        };
+        VocabReadingCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_reading";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Draft vocab reading card payload. */
+            payload: components["schemas"]["VocabReadingPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
+        };
         VocabReadingDTO: {
             /** @description Written forms this reading is restricted to (empty means all) */
             appliesToForms: string[];
@@ -4799,6 +4938,41 @@ export interface components {
             priorityTags?: string[] | null;
             /** @description Kana reading */
             text: string;
+        };
+        VocabReadingPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /** @description Primary vocabulary headword. */
+            displayForm: string;
+            /** @description Furigana ruby segments for the headword. */
+            furiganaSegments: components["schemas"]["StudyFuriganaSegmentDTO"][];
+            /** @description Primary-form constituent kanji chips. */
+            kanji: components["schemas"]["VocabKanjiChipRefDTO"][];
+            /** @description Brief active meaning texts for back reference. */
+            meanings: string[];
+            /** @description Parent kanji public ID when attached in the source deck. */
+            parentKanjiId?: string | null;
+            /** @description Primary kana reading. */
+            primaryReading: string;
+            /** @description Plain-text resolved reading mnemonic. */
+            readingMnemonic: string;
+            /** @description Locale that supplied the reading mnemonic. */
+            readingMnemonicLocale: string;
+            /**
+             * @description Origin of the reading mnemonic.
+             * @enum {string}
+             */
+            readingMnemonicSource: "base" | "collection";
+            /** @description Active vocabulary readings. */
+            readings: components["schemas"]["ReadingItemDTO"][];
+            /** @description Ordered sense previews for back reference. */
+            senses: components["schemas"]["VocabSenseRefDTO"][];
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
         };
         VocabSenseDTO: {
             /** @description Written forms this sense is restricted to */
@@ -4844,6 +5018,17 @@ export interface components {
             misc?: string[] | null;
             /** @description Canonical part-of-speech codes */
             pos?: string[] | null;
+        };
+        VocabSenseRefDTO: {
+            /** @description Locale-resolved glosses. */
+            glosses: string[];
+            /** @description Canonical part-of-speech codes. */
+            pos: string[];
+            /**
+             * Format: int64
+             * @description Ordered sense index.
+             */
+            sortOrder: number;
         };
         VocabSuggestionDTO: {
             /** @description Whether this word is already in the target collection */

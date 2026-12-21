@@ -88,6 +88,87 @@ type storedKanjiReadingPayload struct {
 	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
 }
 
+type storedFuriganaSegment struct {
+	Text string `json:"text"`
+	Ruby string `json:"ruby,omitempty"`
+}
+
+type storedVocabSenseRef struct {
+	SortOrder int      `json:"sortOrder"`
+	POS       []string `json:"pos"`
+	Glosses   []string `json:"glosses"`
+}
+
+type storedVocabKanjiChipRef struct {
+	EntryID        string `json:"entryId"`
+	Character      string `json:"character"`
+	PrimaryMeaning string `json:"primaryMeaning"`
+}
+
+type storedVocabMeaningPayload struct {
+	DisplayForm           string                     `json:"displayForm"`
+	PrimaryReading        string                     `json:"primaryReading"`
+	FuriganaSegments      []storedFuriganaSegment    `json:"furiganaSegments"`
+	UsuallyKana           bool                       `json:"usuallyKana"`
+	ActiveLocale          string                     `json:"activeLocale"`
+	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
+	Meanings              []storedMeaningItem        `json:"meanings"`
+	Senses                []storedVocabSenseRef      `json:"senses"`
+	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
+	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
+	DeckNote              string                     `json:"deckNote,omitempty"`
+	Kanji                 []storedVocabKanjiChipRef  `json:"kanji"`
+	ParentKanjiID         *string                    `json:"parentKanjiId,omitempty"`
+	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+}
+
+type storedVocabReadingPayload struct {
+	DisplayForm           string                     `json:"displayForm"`
+	PrimaryReading        string                     `json:"primaryReading"`
+	FuriganaSegments      []storedFuriganaSegment    `json:"furiganaSegments"`
+	ActiveLocale          string                     `json:"activeLocale"`
+	Readings              []storedReadingItem        `json:"readings"`
+	ReadingMnemonic       string                     `json:"readingMnemonic"`
+	ReadingMnemonicLocale string                     `json:"readingMnemonicLocale"`
+	ReadingMnemonicSource entryoverlay.OverlaySource `json:"readingMnemonicSource"`
+	Meanings              []string                   `json:"meanings"`
+	Senses                []storedVocabSenseRef      `json:"senses"`
+	DeckNote              string                     `json:"deckNote,omitempty"`
+	Kanji                 []storedVocabKanjiChipRef  `json:"kanji"`
+	ParentKanjiID         *string                    `json:"parentKanjiId,omitempty"`
+	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+}
+
+type vocabFuriganaWireSegment struct {
+	Ruby string `json:"ruby"`
+	Rt   string `json:"rt,omitempty"`
+}
+
+func decodeVocabFuriganaSegments(raw, fallbackDisplayForm string) []FuriganaSegment {
+	if raw != "" {
+		var wire []vocabFuriganaWireSegment
+		if err := json.Unmarshal([]byte(raw), &wire); err == nil && len(wire) > 0 {
+			out := make([]FuriganaSegment, 0, len(wire))
+			for _, w := range wire {
+				if w.Ruby == "" && w.Rt == "" {
+					continue
+				}
+				out = append(out, FuriganaSegment{Text: w.Ruby, Ruby: w.Rt})
+			}
+			if len(out) > 0 {
+				return out
+			}
+		}
+	}
+	if fallbackDisplayForm == "" {
+		return make([]FuriganaSegment, 0)
+	}
+	return []FuriganaSegment{{Text: fallbackDisplayForm}}
+}
+
 func encodeSourceMeta(m SourceMeta) (string, error) {
 	raw, err := json.Marshal(storedSourceMeta(m))
 	if err != nil {
@@ -194,6 +275,69 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			return "", fmt.Errorf("study: marshal kanji_reading payload: %w", err)
 		}
 		return string(raw), nil
+	case CardVocabMeaning:
+		p, ok := payload.(VocabMeaningPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid vocab_meaning payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
+		for _, m := range p.Meanings {
+			meanings = append(meanings, storedMeaningItem(m))
+		}
+		raw, err := json.Marshal(storedVocabMeaningPayload{
+			DisplayForm:           p.DisplayForm,
+			PrimaryReading:        p.PrimaryReading,
+			FuriganaSegments:      toStoredFurigana(p.FuriganaSegments),
+			UsuallyKana:           p.UsuallyKana,
+			ActiveLocale:          p.ActiveLocale,
+			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			Senses:                toStoredVocabSenses(p.Senses),
+			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
+			MeaningMnemonicSource: p.MeaningMnemonicSource,
+			DeckNote:              p.DeckNote,
+			Kanji:                 toStoredVocabKanji(p.Kanji),
+			ParentKanjiID:         p.ParentKanjiID,
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal vocab_meaning payload: %w", err)
+		}
+		return string(raw), nil
+	case CardVocabReading:
+		p, ok := payload.(VocabReadingPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid vocab_reading payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		readings := make([]storedReadingItem, 0, len(p.Readings))
+		for _, r := range p.Readings {
+			readings = append(readings, storedReadingItem(r))
+		}
+		meanings := make([]string, len(p.Meanings))
+		copy(meanings, p.Meanings)
+		raw, err := json.Marshal(storedVocabReadingPayload{
+			DisplayForm:           p.DisplayForm,
+			PrimaryReading:        p.PrimaryReading,
+			FuriganaSegments:      toStoredFurigana(p.FuriganaSegments),
+			ActiveLocale:          p.ActiveLocale,
+			Readings:              readings,
+			ReadingMnemonic:       p.ReadingMnemonic,
+			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
+			ReadingMnemonicSource: p.ReadingMnemonicSource,
+			Meanings:              meanings,
+			Senses:                toStoredVocabSenses(p.Senses),
+			DeckNote:              p.DeckNote,
+			Kanji:                 toStoredVocabKanji(p.Kanji),
+			ParentKanjiID:         p.ParentKanjiID,
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal vocab_reading payload: %w", err)
+		}
+		return string(raw), nil
 	default:
 		return "", fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
 	}
@@ -255,6 +399,61 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			SourceCollectionID:    s.SourceCollectionID,
 			SourceCollectionTitle: s.SourceCollectionTitle,
 		}, nil
+	case CardVocabMeaning:
+		var s storedVocabMeaningPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode vocab_meaning payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		meanings := make([]MeaningItem, 0, len(s.Meanings))
+		for _, m := range s.Meanings {
+			meanings = append(meanings, MeaningItem(m))
+		}
+		return VocabMeaningPayload{
+			DisplayForm:           s.DisplayForm,
+			PrimaryReading:        s.PrimaryReading,
+			FuriganaSegments:      fromStoredFurigana(s.FuriganaSegments),
+			UsuallyKana:           s.UsuallyKana,
+			ActiveLocale:          s.ActiveLocale,
+			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			Senses:                fromStoredVocabSenses(s.Senses),
+			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
+			MeaningMnemonicSource: s.MeaningMnemonicSource,
+			DeckNote:              s.DeckNote,
+			Kanji:                 fromStoredVocabKanji(s.Kanji),
+			ParentKanjiID:         s.ParentKanjiID,
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
+	case CardVocabReading:
+		var s storedVocabReadingPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode vocab_reading payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		readings := make([]ReadingItem, 0, len(s.Readings))
+		for _, r := range s.Readings {
+			readings = append(readings, ReadingItem(r))
+		}
+		meanings := make([]string, len(s.Meanings))
+		copy(meanings, s.Meanings)
+		return VocabReadingPayload{
+			DisplayForm:           s.DisplayForm,
+			PrimaryReading:        s.PrimaryReading,
+			FuriganaSegments:      fromStoredFurigana(s.FuriganaSegments),
+			ActiveLocale:          s.ActiveLocale,
+			Readings:              readings,
+			ReadingMnemonic:       s.ReadingMnemonic,
+			ReadingMnemonicLocale: s.ReadingMnemonicLocale,
+			ReadingMnemonicSource: s.ReadingMnemonicSource,
+			Meanings:              meanings,
+			Senses:                fromStoredVocabSenses(s.Senses),
+			DeckNote:              s.DeckNote,
+			Kanji:                 fromStoredVocabKanji(s.Kanji),
+			ParentKanjiID:         s.ParentKanjiID,
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
 	default:
 		return nil, fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
 	}
@@ -272,6 +471,70 @@ func fromStoredComponents(refs []storedCardComponentRef) []CardComponentRef {
 	out := make([]CardComponentRef, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, CardComponentRef(r))
+	}
+	return out
+}
+
+func toStoredFurigana(in []FuriganaSegment) []storedFuriganaSegment {
+	out := make([]storedFuriganaSegment, 0, len(in))
+	for _, s := range in {
+		out = append(out, storedFuriganaSegment(s))
+	}
+	return out
+}
+
+func fromStoredFurigana(in []storedFuriganaSegment) []FuriganaSegment {
+	out := make([]FuriganaSegment, 0, len(in))
+	for _, s := range in {
+		out = append(out, FuriganaSegment(s))
+	}
+	return out
+}
+
+func toStoredVocabSenses(in []VocabSenseRef) []storedVocabSenseRef {
+	out := make([]storedVocabSenseRef, 0, len(in))
+	for _, s := range in {
+		pos := make([]string, len(s.POS))
+		copy(pos, s.POS)
+		gl := make([]string, len(s.Glosses))
+		copy(gl, s.Glosses)
+		out = append(out, storedVocabSenseRef{
+			SortOrder: s.SortOrder,
+			POS:       pos,
+			Glosses:   gl,
+		})
+	}
+	return out
+}
+
+func fromStoredVocabSenses(in []storedVocabSenseRef) []VocabSenseRef {
+	out := make([]VocabSenseRef, 0, len(in))
+	for _, s := range in {
+		pos := make([]string, len(s.POS))
+		copy(pos, s.POS)
+		gl := make([]string, len(s.Glosses))
+		copy(gl, s.Glosses)
+		out = append(out, VocabSenseRef{
+			SortOrder: s.SortOrder,
+			POS:       pos,
+			Glosses:   gl,
+		})
+	}
+	return out
+}
+
+func toStoredVocabKanji(in []VocabKanjiChipRef) []storedVocabKanjiChipRef {
+	out := make([]storedVocabKanjiChipRef, 0, len(in))
+	for _, k := range in {
+		out = append(out, storedVocabKanjiChipRef(k))
+	}
+	return out
+}
+
+func fromStoredVocabKanji(in []storedVocabKanjiChipRef) []VocabKanjiChipRef {
+	out := make([]VocabKanjiChipRef, 0, len(in))
+	for _, k := range in {
+		out = append(out, VocabKanjiChipRef(k))
 	}
 	return out
 }
