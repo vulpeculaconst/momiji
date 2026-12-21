@@ -156,3 +156,14 @@ ON CONFLICT (source_key, external_id) DO UPDATE SET
 DELETE FROM lexicon_entry_sources
 WHERE entry_id = sqlc.arg('entry_id');
 
+-- name: ListAllKanjiReadingsForSync :many
+SELECT
+    kr.kanji_id,
+    k.character,
+    kr.reading_type,
+    kr.reading,
+    kr.okurigana
+FROM kanji_readings kr
+JOIN kanji k ON k.id = kr.kanji_id
+ORDER BY kr.kanji_id ASC, kr.reading_type ASC, kr.sort_order ASC, kr.id ASC;
+

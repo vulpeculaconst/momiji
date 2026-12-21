@@ -21,6 +21,7 @@ func clearSyncEnv(t *testing.T) {
 		"MOMIJI_SYNC_KANJIDIC_URL",
 		"MOMIJI_SYNC_KRADFILE_URL",
 		"MOMIJI_SYNC_JMDICT_URL",
+		"MOMIJI_SYNC_JMDICT_FURIGANA_URL",
 		"MOMIJI_SYNC_KANJI_DE_URL",
 		"MOMIJI_SYNC_KANJIVG_URL",
 		"MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES",
@@ -111,6 +112,9 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	}
 	if cfg.Sync.JMdictURL != "https://www.edrdg.org/pub/Nihongo/JMdict.gz" {
 		t.Errorf("default Sync.JMdictURL = %q", cfg.Sync.JMdictURL)
+	}
+	if cfg.Sync.JMdictFuriganaURL != "https://github.com/Doublevil/JmdictFurigana/releases/latest/download/JmdictFurigana.json.tar.gz" {
+		t.Errorf("default Sync.JMdictFuriganaURL = %q", cfg.Sync.JMdictFuriganaURL)
 	}
 	if cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
 		t.Errorf("expected opt-in German overlay defaults empty/false, got %+v", cfg.Sync)
@@ -333,6 +337,20 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 		}
 
 		// Explicit empty MOMIJI_SYNC_KANJIVG_URL="" disables KanjiVG remote sync.
+		t.Setenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL", "")
+		optOutFurigana, err := config.Load(nil)
+		if err != nil || optOutFurigana.Sync.JMdictFuriganaURL != "" {
+			t.Errorf("Load with MOMIJI_SYNC_JMDICT_FURIGANA_URL=\"\" got (%q, %v), want empty opt-out", optOutFurigana.Sync.JMdictFuriganaURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL")
+
+		t.Setenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL", "https://mirror.example/JmdictFurigana.json.tar.gz")
+		envFurigana, err := config.LoadSync([]string{"--jmdict-furigana-url", "https://flag.example/JmdictFurigana.json.gz"})
+		if err != nil || envFurigana.JMdictFuriganaURL != "https://flag.example/JmdictFurigana.json.gz" {
+			t.Errorf("LoadSync --jmdict-furigana-url got (%q, %v)", envFurigana.JMdictFuriganaURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL")
+
 		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "")
 		optOutJMdict, err := config.LoadSync(nil)
 		if err != nil || optOutJMdict.JMdictURL != "" {
@@ -516,6 +534,20 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 				t.Errorf("config.LoadSync(%v) succeeded, want error", args)
 			}
 		}
+
+		t.Setenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL", "")
+		optOutFurigana, err := config.Load(nil)
+		if err != nil || optOutFurigana.Sync.JMdictFuriganaURL != "" {
+			t.Errorf("Load with MOMIJI_SYNC_JMDICT_FURIGANA_URL=\"\" got (%q, %v), want empty opt-out", optOutFurigana.Sync.JMdictFuriganaURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL")
+
+		t.Setenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL", "https://mirror.example/JmdictFurigana.json.tar.gz")
+		envFurigana, err := config.LoadSync([]string{"--jmdict-furigana-url", "https://flag.example/JmdictFurigana.json.gz"})
+		if err != nil || envFurigana.JMdictFuriganaURL != "https://flag.example/JmdictFurigana.json.gz" {
+			t.Errorf("LoadSync --jmdict-furigana-url got (%q, %v)", envFurigana.JMdictFuriganaURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_JMDICT_FURIGANA_URL")
 
 		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "")
 		optOutJMdict, err := config.LoadSync(nil)

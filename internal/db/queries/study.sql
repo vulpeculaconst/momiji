@@ -214,11 +214,14 @@ SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ple.public_id AS parent_entry_public_id,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 WHERE ci.collection_id IN (sqlc.slice('collection_ids'))
 ORDER BY ci.collection_id ASC, ci.sort_order ASC, le.public_id ASC;
 

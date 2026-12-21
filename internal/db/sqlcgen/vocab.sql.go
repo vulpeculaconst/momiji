@@ -11,6 +11,136 @@ import (
 	"strings"
 )
 
+const countKanjiVocabSuggestions = `-- name: CountKanjiVocabSuggestions :one
+
+SELECT COUNT(*) AS total
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?3 AS INTEGER) IS NULL
+      OR CAST(?3 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?4 AS TEXT)
+            AND (
+                CAST(?5 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?5 AS TEXT)
+            )
+      )
+  )
+`
+
+type CountKanjiVocabSuggestionsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+}
+
+// =============================================================================
+// Smart Vocab Suggestions (scope = 'all', reusable on standalone Kanji pages)
+// =============================================================================
+func (q *Queries) CountKanjiVocabSuggestions(ctx context.Context, arg CountKanjiVocabSuggestionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countKanjiVocabSuggestions,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countSearchKanjiVocabSuggestions = `-- name: CountSearchKanjiVocabSuggestions :one
+SELECT COUNT(*) AS total
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(?1 AS TEXT)
+  AND vk.kanji_id = CAST(?2 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?3 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?4 AS INTEGER) IS NULL
+      OR CAST(?4 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?5 AS TEXT) IS NULL
+      OR CAST(?5 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?5 AS TEXT)
+            AND (
+                CAST(?6 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?6 AS TEXT)
+            )
+      )
+  )
+`
+
+type CountSearchKanjiVocabSuggestionsParams struct {
+	FtsQuery           string
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+}
+
+func (q *Queries) CountSearchKanjiVocabSuggestions(ctx context.Context, arg CountSearchKanjiVocabSuggestionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSearchKanjiVocabSuggestions,
+		arg.FtsQuery,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countSearchVocab = `-- name: CountSearchVocab :one
 SELECT COUNT(*) AS total
 FROM vocab v
@@ -164,6 +294,18 @@ func (q *Queries) CountVocabByKanjiID(ctx context.Context, kanjiID int64) (int64
 	return total, err
 }
 
+const countVocabFuriganaTotal = `-- name: CountVocabFuriganaTotal :one
+SELECT COUNT(*) AS total
+FROM vocab_furigana
+`
+
+func (q *Queries) CountVocabFuriganaTotal(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countVocabFuriganaTotal)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countVocabTotal = `-- name: CountVocabTotal :one
 SELECT COUNT(*) AS total
 FROM vocab
@@ -257,6 +399,23 @@ WHERE vocab_id = ?1
 
 func (q *Queries) DeleteVocabForms(ctx context.Context, vocabID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteVocabForms, vocabID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteVocabFuriganaByVocabID = `-- name: DeleteVocabFuriganaByVocabID :execrows
+
+DELETE FROM vocab_furigana
+WHERE vocab_id = ?1
+`
+
+// =============================================================================
+// Furigana & Per-Kanji Reading Alignments
+// =============================================================================
+func (q *Queries) DeleteVocabFuriganaByVocabID(ctx context.Context, vocabID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVocabFuriganaByVocabID, vocabID)
 	if err != nil {
 		return 0, err
 	}
@@ -567,6 +726,70 @@ func (q *Queries) InsertVocabKanji(ctx context.Context, arg InsertVocabKanjiPara
 	return err
 }
 
+const insertVocabKanjiReading = `-- name: InsertVocabKanjiReading :exec
+INSERT INTO vocab_kanji_readings (
+    vocab_id,
+    form_id,
+    reading_id,
+    kanji_id,
+    char_index,
+    reading_kana,
+    reading_norm,
+    okurigana,
+    reading_type,
+    is_irregular,
+    in_primary_pair,
+    source
+)
+VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5,
+    ?6,
+    ?7,
+    ?8,
+    ?9,
+    ?10,
+    ?11,
+    ?12
+)
+`
+
+type InsertVocabKanjiReadingParams struct {
+	VocabID       int64
+	FormID        int64
+	ReadingID     int64
+	KanjiID       int64
+	CharIndex     int64
+	ReadingKana   string
+	ReadingNorm   string
+	Okurigana     string
+	ReadingType   sql.NullString
+	IsIrregular   int64
+	InPrimaryPair int64
+	Source        string
+}
+
+func (q *Queries) InsertVocabKanjiReading(ctx context.Context, arg InsertVocabKanjiReadingParams) error {
+	_, err := q.db.ExecContext(ctx, insertVocabKanjiReading,
+		arg.VocabID,
+		arg.FormID,
+		arg.ReadingID,
+		arg.KanjiID,
+		arg.CharIndex,
+		arg.ReadingKana,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.ReadingType,
+		arg.IsIrregular,
+		arg.InPrimaryPair,
+		arg.Source,
+	)
+	return err
+}
+
 const insertVocabReading = `-- name: InsertVocabReading :one
 INSERT INTO vocab_readings (
     vocab_id, reading, is_primary, is_common, is_search_only, no_kanji, info_tags, priority_tags, sort_order
@@ -751,6 +974,267 @@ func (q *Queries) InsertVocabSenseTag(ctx context.Context, arg InsertVocabSenseT
 		arg.SortOrder,
 	)
 	return err
+}
+
+const listKanjiVocabReadingCounts = `-- name: ListKanjiVocabReadingCounts :many
+SELECT
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.is_irregular,
+    COUNT(DISTINCT v.id) AS vocab_count
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+JOIN vocab_kanji_readings vkr
+  ON vkr.kanji_id = vk.kanji_id
+ AND vkr.vocab_id = v.id
+ AND vkr.in_primary_pair = 1
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+GROUP BY vkr.reading_norm, vkr.okurigana, vkr.is_irregular
+ORDER BY vkr.is_irregular ASC, vocab_count DESC, vkr.reading_norm ASC, vkr.okurigana ASC
+`
+
+type ListKanjiVocabReadingCountsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+}
+
+type ListKanjiVocabReadingCountsRow struct {
+	ReadingNorm string
+	Okurigana   string
+	IsIrregular int64
+	VocabCount  int64
+}
+
+func (q *Queries) ListKanjiVocabReadingCounts(ctx context.Context, arg ListKanjiVocabReadingCountsParams) ([]ListKanjiVocabReadingCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listKanjiVocabReadingCounts, arg.KanjiID, arg.IncludeUsuallyKana)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiVocabReadingCountsRow{}
+	for rows.Next() {
+		var i ListKanjiVocabReadingCountsRow
+		if err := rows.Scan(
+			&i.ReadingNorm,
+			&i.Okurigana,
+			&i.IsIrregular,
+			&i.VocabCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKanjiVocabSuggestions = `-- name: ListKanjiVocabSuggestions :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?3 AS INTEGER) IS NULL
+      OR CAST(?3 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?4 AS TEXT)
+            AND (
+                CAST(?5 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?5 AS TEXT)
+            )
+      )
+  )
+  AND (
+      CAST(?6 AS INTEGER) IS NULL
+      OR v.is_common < CAST(?7 AS INTEGER)
+      OR (
+          v.is_common = CAST(?7 AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(?8 AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(?8 AS INTEGER)
+                  AND v.id > CAST(?6 AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?9 AS INTEGER)
+`
+
+type ListKanjiVocabSuggestionsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CursorID           sql.NullInt64
+	CursorIsCommon     sql.NullInt64
+	CursorFreqKey      sql.NullInt64
+	Limit              int64
+}
+
+type ListKanjiVocabSuggestionsRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	UsuallyKana      int64
+}
+
+func (q *Queries) ListKanjiVocabSuggestions(ctx context.Context, arg ListKanjiVocabSuggestionsParams) ([]ListKanjiVocabSuggestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listKanjiVocabSuggestions,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CursorID,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiVocabSuggestionsRow{}
+	for rows.Next() {
+		var i ListKanjiVocabSuggestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.UsuallyKana,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVocabAlignmentPairsByVocabIDs = `-- name: ListVocabAlignmentPairsByVocabIDs :many
+SELECT
+    vf.vocab_id,
+    vf.id AS form_id,
+    vf.form,
+    vr.id AS reading_id,
+    vr.reading,
+    CAST(CASE WHEN vf.is_primary = 1 AND vr.is_primary = 1 THEN 1 ELSE 0 END AS INTEGER) AS in_primary_pair
+FROM vocab_forms vf
+JOIN vocab_readings vr
+  ON vr.vocab_id = vf.vocab_id
+ AND vr.is_search_only = 0
+ AND vr.no_kanji = 0
+WHERE vf.vocab_id IN (/*SLICE:vocab_ids*/?)
+  AND vf.is_search_only = 0
+  AND (
+      NOT EXISTS (
+          SELECT 1
+          FROM vocab_reading_restrictions vrr
+          WHERE vrr.vocab_id = vr.vocab_id
+            AND vrr.reading_id = vr.id
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_reading_restrictions vrr
+          WHERE vrr.vocab_id = vr.vocab_id
+            AND vrr.reading_id = vr.id
+            AND vrr.form_id = vf.id
+      )
+  )
+ORDER BY vf.vocab_id ASC, vf.sort_order ASC, vr.sort_order ASC, vf.id ASC, vr.id ASC
+`
+
+type ListVocabAlignmentPairsByVocabIDsRow struct {
+	VocabID       int64
+	FormID        int64
+	Form          string
+	ReadingID     int64
+	Reading       string
+	InPrimaryPair int64
+}
+
+func (q *Queries) ListVocabAlignmentPairsByVocabIDs(ctx context.Context, vocabIds []int64) ([]ListVocabAlignmentPairsByVocabIDsRow, error) {
+	query := listVocabAlignmentPairsByVocabIDs
+	var queryParams []interface{}
+	if len(vocabIds) > 0 {
+		for _, v := range vocabIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", strings.Repeat(",?", len(vocabIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVocabAlignmentPairsByVocabIDsRow{}
+	for rows.Next() {
+		var i ListVocabAlignmentPairsByVocabIDsRow
+		if err := rows.Scan(
+			&i.VocabID,
+			&i.FormID,
+			&i.Form,
+			&i.ReadingID,
+			&i.Reading,
+			&i.InPrimaryPair,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listVocabByFrequencyAsc = `-- name: ListVocabByFrequencyAsc :many
@@ -1649,6 +2133,183 @@ func (q *Queries) ListVocabFormsByVocabIDs(ctx context.Context, vocabIds []int64
 	return items, nil
 }
 
+const listVocabFuriganaByVocabIDs = `-- name: ListVocabFuriganaByVocabIDs :many
+SELECT
+    vocab_id,
+    form_id,
+    reading_id,
+    segments_json,
+    source,
+    is_irregular
+FROM vocab_furigana
+WHERE vocab_id IN (/*SLICE:vocab_ids*/?)
+ORDER BY vocab_id ASC, form_id ASC, reading_id ASC
+`
+
+func (q *Queries) ListVocabFuriganaByVocabIDs(ctx context.Context, vocabIds []int64) ([]VocabFurigana, error) {
+	query := listVocabFuriganaByVocabIDs
+	var queryParams []interface{}
+	if len(vocabIds) > 0 {
+		for _, v := range vocabIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", strings.Repeat(",?", len(vocabIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VocabFurigana{}
+	for rows.Next() {
+		var i VocabFurigana
+		if err := rows.Scan(
+			&i.VocabID,
+			&i.FormID,
+			&i.ReadingID,
+			&i.SegmentsJson,
+			&i.Source,
+			&i.IsIrregular,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVocabIDsWithKanjiPage = `-- name: ListVocabIDsWithKanjiPage :many
+SELECT DISTINCT vk.vocab_id
+FROM vocab_kanji vk
+WHERE vk.vocab_id > CAST(?1 AS INTEGER)
+ORDER BY vk.vocab_id ASC
+LIMIT CAST(?2 AS INTEGER)
+`
+
+type ListVocabIDsWithKanjiPageParams struct {
+	AfterVocabID int64
+	Limit        int64
+}
+
+func (q *Queries) ListVocabIDsWithKanjiPage(ctx context.Context, arg ListVocabIDsWithKanjiPageParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listVocabIDsWithKanjiPage, arg.AfterVocabID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var vocab_id int64
+		if err := rows.Scan(&vocab_id); err != nil {
+			return nil, err
+		}
+		items = append(items, vocab_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVocabKanjiReadingsByVocabIDs = `-- name: ListVocabKanjiReadingsByVocabIDs :many
+SELECT
+    vkr.vocab_id,
+    vkr.form_id,
+    vkr.reading_id,
+    vkr.kanji_id,
+    kle.public_id AS kanji_public_id,
+    k.character AS kanji_character,
+    vkr.char_index,
+    vkr.reading_kana,
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.reading_type,
+    vkr.is_irregular,
+    vkr.in_primary_pair,
+    vkr.source
+FROM vocab_kanji_readings vkr
+JOIN kanji k ON k.id = vkr.kanji_id
+JOIN lexicon_entries kle ON kle.id = k.id AND kle.kind = 'kanji'
+WHERE vkr.vocab_id IN (/*SLICE:vocab_ids*/?)
+ORDER BY vkr.vocab_id ASC, vkr.in_primary_pair DESC, vkr.char_index ASC, vkr.form_id ASC, vkr.reading_id ASC
+`
+
+type ListVocabKanjiReadingsByVocabIDsRow struct {
+	VocabID        int64
+	FormID         int64
+	ReadingID      int64
+	KanjiID        int64
+	KanjiPublicID  string
+	KanjiCharacter string
+	CharIndex      int64
+	ReadingKana    string
+	ReadingNorm    string
+	Okurigana      string
+	ReadingType    sql.NullString
+	IsIrregular    int64
+	InPrimaryPair  int64
+	Source         string
+}
+
+func (q *Queries) ListVocabKanjiReadingsByVocabIDs(ctx context.Context, vocabIds []int64) ([]ListVocabKanjiReadingsByVocabIDsRow, error) {
+	query := listVocabKanjiReadingsByVocabIDs
+	var queryParams []interface{}
+	if len(vocabIds) > 0 {
+		for _, v := range vocabIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", strings.Repeat(",?", len(vocabIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:vocab_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVocabKanjiReadingsByVocabIDsRow{}
+	for rows.Next() {
+		var i ListVocabKanjiReadingsByVocabIDsRow
+		if err := rows.Scan(
+			&i.VocabID,
+			&i.FormID,
+			&i.ReadingID,
+			&i.KanjiID,
+			&i.KanjiPublicID,
+			&i.KanjiCharacter,
+			&i.CharIndex,
+			&i.ReadingKana,
+			&i.ReadingNorm,
+			&i.Okurigana,
+			&i.ReadingType,
+			&i.IsIrregular,
+			&i.InPrimaryPair,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVocabKanjiResolvedByVocabIDs = `-- name: ListVocabKanjiResolvedByVocabIDs :many
 SELECT
     vk.vocab_id,
@@ -2322,6 +2983,127 @@ func (q *Queries) ListVocabTranslationsByVocabIDs(ctx context.Context, vocabIds 
 			&i.MeaningMnemonic,
 			&i.ReadingMnemonic,
 			&i.UsageNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchKanjiVocabSuggestions = `-- name: SearchKanjiVocabSuggestions :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(?1 AS TEXT)
+  AND vk.kanji_id = CAST(?2 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?3 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?4 AS INTEGER) IS NULL
+      OR CAST(?4 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?5 AS TEXT) IS NULL
+      OR CAST(?5 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?5 AS TEXT)
+            AND (
+                CAST(?6 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?6 AS TEXT)
+            )
+      )
+  )
+  AND (
+      CAST(?7 AS INTEGER) IS NULL
+      OR v.is_common < CAST(?8 AS INTEGER)
+      OR (
+          v.is_common = CAST(?8 AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(?9 AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(?9 AS INTEGER)
+                  AND v.id > CAST(?7 AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?10 AS INTEGER)
+`
+
+type SearchKanjiVocabSuggestionsParams struct {
+	FtsQuery           string
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CursorID           sql.NullInt64
+	CursorIsCommon     sql.NullInt64
+	CursorFreqKey      sql.NullInt64
+	Limit              int64
+}
+
+type SearchKanjiVocabSuggestionsRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	UsuallyKana      int64
+}
+
+func (q *Queries) SearchKanjiVocabSuggestions(ctx context.Context, arg SearchKanjiVocabSuggestionsParams) ([]SearchKanjiVocabSuggestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchKanjiVocabSuggestions,
+		arg.FtsQuery,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CursorID,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchKanjiVocabSuggestionsRow{}
+	for rows.Next() {
+		var i SearchKanjiVocabSuggestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.UsuallyKana,
 		); err != nil {
 			return nil, err
 		}
@@ -3369,6 +4151,50 @@ func (q *Queries) UpdateVocab(ctx context.Context, arg UpdateVocabParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertVocabFurigana = `-- name: UpsertVocabFurigana :exec
+INSERT INTO vocab_furigana (
+    vocab_id,
+    form_id,
+    reading_id,
+    segments_json,
+    source,
+    is_irregular
+)
+VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5,
+    ?6
+)
+ON CONFLICT (vocab_id, form_id, reading_id) DO UPDATE SET
+    segments_json = excluded.segments_json,
+    source = excluded.source,
+    is_irregular = excluded.is_irregular
+`
+
+type UpsertVocabFuriganaParams struct {
+	VocabID      int64
+	FormID       int64
+	ReadingID    int64
+	SegmentsJson string
+	Source       string
+	IsIrregular  int64
+}
+
+func (q *Queries) UpsertVocabFurigana(ctx context.Context, arg UpsertVocabFuriganaParams) error {
+	_, err := q.db.ExecContext(ctx, upsertVocabFurigana,
+		arg.VocabID,
+		arg.FormID,
+		arg.ReadingID,
+		arg.SegmentsJson,
+		arg.Source,
+		arg.IsIrregular,
+	)
+	return err
 }
 
 const upsertVocabTranslation = `-- name: UpsertVocabTranslation :exec

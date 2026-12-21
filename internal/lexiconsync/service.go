@@ -21,28 +21,30 @@ import (
 )
 
 const (
-	kanjiSyncBatchSize      = 250
-	builtinCatalogSourceURL = "embedded://radicals_catalog.json"
-	builtinScopeTagPrefix   = "scope:"
-	edrdgLicenseName        = "CC BY-SA 4.0"
-	edrdgLicenseURL         = "https://creativecommons.org/licenses/by-sa/4.0/"
-	edrdgSourceURL          = "https://www.edrdg.org/edrdg/licence.html"
-	edrdgHolderName         = "Electronic Dictionary Research and Development Group (EDRDG)"
-	kanjivgLicenseName      = "CC BY-SA 3.0"
-	kanjivgLicenseURL       = "https://creativecommons.org/licenses/by-sa/3.0/"
-	kanjivgSourceURL        = "https://kanjivg.tagaini.net/"
-	kanjivgHolderName       = "Ulrich Apel"
-	lexiconKindRadical      = "radical"
-	lexiconKindKanji        = "kanji"
-	componentRoleDefault    = "component"
-	tagKeyCategory          = "category"
-	tagValJinmeiyo          = "jinmeiyo"
-	stageFetching           = "fetching"
-	stageParsing            = "parsing"
-	stageRadicals           = "radicals"
-	stageKanji              = "kanji"
-	stageStrokes            = "strokes"
-	stageLinks              = "links"
+	kanjiSyncBatchSize       = 250
+	builtinCatalogSourceURL  = "embedded://radicals_catalog.json"
+	builtinScopeTagPrefix    = "scope:"
+	edrdgLicenseName         = "CC BY-SA 4.0"
+	edrdgLicenseURL          = "https://creativecommons.org/licenses/by-sa/4.0/"
+	edrdgSourceURL           = "https://www.edrdg.org/edrdg/licence.html"
+	edrdgHolderName          = "Electronic Dictionary Research and Development Group (EDRDG)"
+	jmdictFuriganaSourceURL  = "https://github.com/Doublevil/JmdictFurigana"
+	jmdictFuriganaHolderName = "Doublevil & JmdictFurigana contributors (based on EDRDG JMdict)"
+	kanjivgLicenseName       = "CC BY-SA 3.0"
+	kanjivgLicenseURL        = "https://creativecommons.org/licenses/by-sa/3.0/"
+	kanjivgSourceURL         = "https://kanjivg.tagaini.net/"
+	kanjivgHolderName        = "Ulrich Apel"
+	lexiconKindRadical       = "radical"
+	lexiconKindKanji         = "kanji"
+	componentRoleDefault     = "component"
+	tagKeyCategory           = "category"
+	tagValJinmeiyo           = "jinmeiyo"
+	stageFetching            = "fetching"
+	stageParsing             = "parsing"
+	stageRadicals            = "radicals"
+	stageKanji               = "kanji"
+	stageStrokes             = "strokes"
+	stageLinks               = "links"
 )
 
 // Service orchestrates lexicon source loading, parsing, attribution reporting,
@@ -88,17 +90,19 @@ type syncParamsWire struct {
 }
 
 type syncResultWire struct {
-	RadicalsCreated      int  `json:"radicalsCreated"`
-	RadicalsUpdated      int  `json:"radicalsUpdated"`
-	KanjiCreated         int  `json:"kanjiCreated"`
-	KanjiUpdated         int  `json:"kanjiUpdated"`
-	ComponentsLinked     int  `json:"componentsLinked"`
-	GermanMeaningsLinked int  `json:"germanMeaningsLinked"`
-	KanjiStrokesLinked   int  `json:"kanjiStrokesLinked"`
-	VocabCreated         int  `json:"vocabCreated"`
-	VocabUpdated         int  `json:"vocabUpdated"`
-	VocabKanjiLinked     int  `json:"vocabKanjiLinked"`
-	SkippedUnchanged     bool `json:"skippedUnchanged"`
+	RadicalsCreated        int  `json:"radicalsCreated"`
+	RadicalsUpdated        int  `json:"radicalsUpdated"`
+	KanjiCreated           int  `json:"kanjiCreated"`
+	KanjiUpdated           int  `json:"kanjiUpdated"`
+	ComponentsLinked       int  `json:"componentsLinked"`
+	GermanMeaningsLinked   int  `json:"germanMeaningsLinked"`
+	KanjiStrokesLinked     int  `json:"kanjiStrokesLinked"`
+	VocabCreated           int  `json:"vocabCreated"`
+	VocabUpdated           int  `json:"vocabUpdated"`
+	VocabKanjiLinked       int  `json:"vocabKanjiLinked"`
+	VocabFuriganaAligned   int  `json:"vocabFuriganaAligned"`
+	VocabFuriganaHeuristic int  `json:"vocabFuriganaHeuristic"`
+	SkippedUnchanged       bool `json:"skippedUnchanged"`
 }
 
 // RunSync validates opts and runs a lexicon synchronization synchronously under runner.
@@ -161,6 +165,7 @@ func (s *Service) ListAttributions(ctx context.Context) ([]Attribution, error) {
 		buildKanjidicAttribution(byKey[SourceKeyKanjidic2]),
 		buildKradfileAttribution(byKey[SourceKeyKradfile]),
 		buildJMdictAttribution(byKey[SourceKeyJMdict]),
+		buildJMdictFuriganaAttribution(byKey[SourceKeyJMdictFurigana]),
 		buildKanjiVGAttribution(byKey[SourceKeyKanjiVG]),
 	}
 	if overlayRow, ok := byKey[SourceKeyKanjiDEOverlay]; ok {
@@ -240,6 +245,26 @@ func buildJMdictAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 			"Single-kanji German gloss extraction cross-matched against KANJIDIC2 readings",
 			"Priority ranking by common-word tags and preservation of canonical POS/misc/field/dialect metadata",
 			"Unicode NFC normalization, case-insensitive gloss deduplication, and search-only form separation",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildJMdictFuriganaAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyJMdictFurigana
+	return Attribution{
+		Key:        SourceKeyJMdictFurigana,
+		Name:       "JmdictFurigana",
+		Holder:     jmdictFuriganaHolderName,
+		License:    edrdgLicenseName,
+		LicenseURL: edrdgLicenseURL,
+		SourceURL:  jmdictFuriganaSourceURL,
+		Notice:     "Uses furigana segmentation mappings from JmdictFurigana (derived from EDRDG JMdict), licensed under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).",
+		Adaptations: []string{
+			"Filtered to active kanji-bearing (form, reading) vocabulary pairs in Momiji SQLite tables",
+			"Per-kanji reading extraction with rendaku, handakuon, sokuonbin, okurigana, and reduplication resolution",
+			"Heuristic DP alignment fallback for pairs absent from JmdictFurigana",
 		},
 		Active:   active,
 		SyncedAt: syncedAtPtr(row.SyncedAt),
@@ -446,8 +471,12 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 	if err != nil {
 		return "", fmt.Errorf("count vocab: %w", err)
 	}
+	furiganaCount, err := rq.CountVocabFuriganaTotal(ctx)
+	if err != nil {
+		return "", fmt.Errorf("count vocab furigana: %w", err)
+	}
 
-	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, s.cfg.AllowUnverifiedGlosses, radCount, kanjiCount, vocabCount) {
+	if canShortCircuitSync(params, fetched, prevSources, builtinSHA, s.cfg.AllowUnverifiedGlosses, radCount, kanjiCount, vocabCount, furiganaCount) {
 		s.logger.InfoContext(ctx, "lexicon sync skipped unchanged sources",
 			slog.String("scope", string(params.Scope)),
 			slog.String("vocab_scope", string(params.VocabScope)),
@@ -584,6 +613,10 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		fetched[SourceKeyJMdict] = jmdictSrc
 	}
 
+	if err := s.syncFurigana(ctx, fetched, progress, &stats); err != nil {
+		return "", err
+	}
+
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -609,6 +642,8 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		slog.Int("vocab_created", stats.VocabCreated),
 		slog.Int("vocab_updated", stats.VocabUpdated),
 		slog.Int("vocab_kanji_linked", stats.VocabKanjiLinked),
+		slog.Int("vocab_furigana_aligned", stats.VocabFuriganaAligned),
+		slog.Int("vocab_furigana_heuristic", stats.VocabFuriganaHeuristic),
 	)
 
 	return marshalSyncResult(stats)
@@ -616,7 +651,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 
 func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]FetchedSource) error {
 	keysToCheck := []string{SourceKeyKanjidic2, SourceKeyKradfile}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		if _, present := fetched[optKey]; present {
 			keysToCheck = append(keysToCheck, optKey)
 		}
@@ -1319,7 +1354,7 @@ func (s *Service) syncOriginLinksAndSources(
 			}
 		}
 
-		for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+		for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 			src, present := fetched[optKey]
 			if !present {
 				if mergeMode == MergeModeOverwrite {
@@ -1402,11 +1437,16 @@ func canShortCircuitSync(
 	radCount int64,
 	kanjiCount int64,
 	vocabCount int64,
+	furiganaCount int64,
 ) bool {
 	if params.Force || params.MergeMode != MergeModeMerge {
 		return false
 	}
 	if radCount <= 0 || kanjiCount <= 0 {
+		return false
+	}
+	// Handle v13 -> v14 upgrades cleanly even when all source SHAs match.
+	if vocabCount > 0 && furiganaCount == 0 {
 		return false
 	}
 	prevBuiltin, ok := prev[SourceKeyRadicalsBuiltin]
@@ -1421,7 +1461,7 @@ func canShortCircuitSync(
 		!isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile]) {
 		return false
 	}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		src, hasFetched := fetched[optKey]
 		prevSrc, hasPrev := prev[optKey]
 		if hasFetched != hasPrev {

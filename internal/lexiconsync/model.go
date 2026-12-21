@@ -26,6 +26,8 @@ const (
 	SourceKeyJMdict = "jmdict"
 	// SourceKeyJMdictVocab identifies JMdict vocabulary sync state & scope metadata.
 	SourceKeyJMdictVocab = "jmdict_vocab"
+	// SourceKeyJMdictFurigana identifies the optional JmdictFurigana alignment dataset.
+	SourceKeyJMdictFurigana = "jmdict_furigana"
 	// SourceKeyKanjiDEOverlay identifies an optional curated German kanji gloss overlay.
 	SourceKeyKanjiDEOverlay = "kanji_de_overlay"
 	// SourceKeyKanjiVG identifies the KanjiVG stroke order SVG dataset.
@@ -128,17 +130,19 @@ type SyncParams struct {
 
 // SyncResult summarizes the outcome and mutations performed during a lexicon sync run.
 type SyncResult struct {
-	RadicalsCreated      int
-	RadicalsUpdated      int
-	KanjiCreated         int
-	KanjiUpdated         int
-	ComponentsLinked     int
-	GermanMeaningsLinked int
-	KanjiStrokesLinked   int
-	VocabCreated         int
-	VocabUpdated         int
-	VocabKanjiLinked     int
-	SkippedUnchanged     bool
+	RadicalsCreated        int
+	RadicalsUpdated        int
+	KanjiCreated           int
+	KanjiUpdated           int
+	ComponentsLinked       int
+	GermanMeaningsLinked   int
+	KanjiStrokesLinked     int
+	VocabCreated           int
+	VocabUpdated           int
+	VocabKanjiLinked       int
+	VocabFuriganaAligned   int
+	VocabFuriganaHeuristic int
+	SkippedUnchanged       bool
 }
 
 // SourceConfig specifies where external lexicon files are loaded from.
@@ -147,6 +151,7 @@ type SourceConfig struct {
 	KanjidicURL            string
 	KradfileURL            string
 	JMdictURL              string
+	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
 	AllowUnverifiedGlosses bool

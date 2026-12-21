@@ -720,11 +720,14 @@ SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ple.public_id AS parent_entry_public_id,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 WHERE ci.collection_id IN (/*SLICE:collection_ids*/?)
 ORDER BY ci.collection_id ASC, ci.sort_order ASC, le.public_id ASC
 `
@@ -734,6 +737,8 @@ type ListCollectionItemsByCollectionIDsRow struct {
 	EntryID              int64
 	EntryPublicID        string
 	EntryKind            string
+	ParentEntryID        sql.NullInt64
+	ParentEntryPublicID  sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -763,6 +768,8 @@ func (q *Queries) ListCollectionItemsByCollectionIDs(ctx context.Context, collec
 			&i.EntryID,
 			&i.EntryPublicID,
 			&i.EntryKind,
+			&i.ParentEntryID,
+			&i.ParentEntryPublicID,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,

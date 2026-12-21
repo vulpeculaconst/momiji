@@ -17,32 +17,33 @@ import (
 )
 
 const (
-	defaultDBPath           = "./data/momiji.db"
-	defaultLogLevel         = "info"
-	defaultLogFormat        = "json"
-	defaultSyncScope        = "standard"
-	defaultVocabScope       = "common"
-	defaultSyncMode         = "merge"
-	defaultKanjidicURL      = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
-	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
-	defaultJMdictURL        = "https://www.edrdg.org/pub/Nihongo/JMdict.gz"
-	defaultKanjiDEURL       = ""
-	defaultKanjiVGURL       = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
-	defaultRegistrationMode = "invite"
-	defaultSessionTTL       = 30 * 24 * time.Hour
-	defaultSessionIdleTTL   = 14 * 24 * time.Hour
-	defaultResetTokenTTL    = 30 * time.Minute
-	defaultResetTokenMaxTTL = 24 * time.Hour
-	defaultInviteTTL        = 7 * 24 * time.Hour
-	minSessionTTL           = time.Hour
-	maxSessionTTL           = 365 * 24 * time.Hour
-	minSessionIdleTTL       = 15 * time.Minute
-	minResetTokenTTL        = time.Minute
-	maxResetTokenTTL        = 7 * 24 * time.Hour
-	minInviteTTL            = time.Minute
-	maxInviteTTL            = 365 * 24 * time.Hour
-	minSetupTokenLength     = 32
-	maxArgon2Concurrent     = 32
+	defaultDBPath            = "./data/momiji.db"
+	defaultLogLevel          = "info"
+	defaultLogFormat         = "json"
+	defaultSyncScope         = "standard"
+	defaultVocabScope        = "common"
+	defaultSyncMode          = "merge"
+	defaultKanjidicURL       = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
+	defaultKradfileURL       = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
+	defaultJMdictURL         = "https://www.edrdg.org/pub/Nihongo/JMdict.gz"
+	defaultJMdictFuriganaURL = "https://github.com/Doublevil/JmdictFurigana/releases/latest/download/JmdictFurigana.json.tar.gz"
+	defaultKanjiDEURL        = ""
+	defaultKanjiVGURL        = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
+	defaultRegistrationMode  = "invite"
+	defaultSessionTTL        = 30 * 24 * time.Hour
+	defaultSessionIdleTTL    = 14 * 24 * time.Hour
+	defaultResetTokenTTL     = 30 * time.Minute
+	defaultResetTokenMaxTTL  = 24 * time.Hour
+	defaultInviteTTL         = 7 * 24 * time.Hour
+	minSessionTTL            = time.Hour
+	maxSessionTTL            = 365 * 24 * time.Hour
+	minSessionIdleTTL        = 15 * time.Minute
+	minResetTokenTTL         = time.Minute
+	maxResetTokenTTL         = 7 * 24 * time.Hour
+	minInviteTTL             = time.Minute
+	maxInviteTTL             = 365 * 24 * time.Hour
+	minSetupTokenLength      = 32
+	maxArgon2Concurrent      = 32
 )
 
 // SyncConfig holds lexicon synchronization settings for the server runtime.
@@ -56,6 +57,7 @@ type SyncConfig struct {
 	KanjidicURL            string
 	KradfileURL            string
 	JMdictURL              string
+	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
@@ -104,6 +106,7 @@ type SyncCLIConfig struct {
 	KanjidicURL            string
 	KradfileURL            string
 	JMdictURL              string
+	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
@@ -118,6 +121,7 @@ type syncSourceOptions struct {
 	KanjidicURL            string
 	KradfileURL            string
 	JMdictURL              string
+	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
 	AllowUnverifiedGlosses bool
@@ -362,6 +366,10 @@ func loadSyncSourceDefaults() syncSourceOptions {
 	if raw, ok := os.LookupEnv("MOMIJI_SYNC_JMDICT_URL"); ok {
 		jmdictURL = strings.TrimSpace(raw)
 	}
+	jmdictFuriganaURL := defaultJMdictFuriganaURL
+	if raw, ok := os.LookupEnv("MOMIJI_SYNC_JMDICT_FURIGANA_URL"); ok {
+		jmdictFuriganaURL = strings.TrimSpace(raw)
+	}
 	kanjivgURL := defaultKanjiVGURL
 	if raw, ok := os.LookupEnv("MOMIJI_SYNC_KANJIVG_URL"); ok {
 		kanjivgURL = strings.TrimSpace(raw)
@@ -374,6 +382,7 @@ func loadSyncSourceDefaults() syncSourceOptions {
 		KanjidicURL:               envOrDefault("MOMIJI_SYNC_KANJIDIC_URL", defaultKanjidicURL),
 		KradfileURL:               envOrDefault("MOMIJI_SYNC_KRADFILE_URL", defaultKradfileURL),
 		JMdictURL:                 jmdictURL,
+		JMdictFuriganaURL:         jmdictFuriganaURL,
 		KanjiDEURL:                envOrDefault("MOMIJI_SYNC_KANJI_DE_URL", defaultKanjiDEURL),
 		KanjiVGURL:                kanjivgURL,
 		AllowUnverifiedGlosses:    allowUnverified,
@@ -389,6 +398,7 @@ func (o *syncSourceOptions) registerFlags(fs *flag.FlagSet, prefix string) {
 	fs.StringVar(&o.KanjidicURL, prefix+"kanjidic-url", o.KanjidicURL, "HTTPS URL for kanjidic2.xml.gz")
 	fs.StringVar(&o.KradfileURL, prefix+"kradfile-url", o.KradfileURL, "HTTPS URL for kradfile.gz")
 	fs.StringVar(&o.JMdictURL, prefix+"jmdict-url", o.JMdictURL, "optional HTTPS URL for JMdict.gz (vocabulary & German gloss extraction)")
+	fs.StringVar(&o.JMdictFuriganaURL, prefix+"jmdict-furigana-url", o.JMdictFuriganaURL, "optional HTTPS URL for JmdictFurigana archive (.json.tar.gz, .json.gz, .json.zip, or .json)")
 	fs.StringVar(&o.KanjiDEURL, prefix+"kanji-de-url", o.KanjiDEURL, "optional HTTPS URL for kanji_glosses_de.json(.gz) overlay")
 	fs.StringVar(&o.KanjiVGURL, prefix+"kanjivg-url", o.KanjiVGURL, "optional HTTPS URL for KanjiVG stroke order archive (.zip or .xml.gz)")
 	fs.BoolVar(&o.AllowUnverifiedGlosses, prefix+"allow-unverified-glosses", o.AllowUnverifiedGlosses, "allow unverified German overlay entries during lexicon sync")
@@ -424,6 +434,7 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 	o.KanjidicURL = strings.TrimSpace(o.KanjidicURL)
 	o.KradfileURL = strings.TrimSpace(o.KradfileURL)
 	o.JMdictURL = strings.TrimSpace(o.JMdictURL)
+	o.JMdictFuriganaURL = strings.TrimSpace(o.JMdictFuriganaURL)
 	o.KanjiDEURL = strings.TrimSpace(o.KanjiDEURL)
 	o.KanjiVGURL = strings.TrimSpace(o.KanjiVGURL)
 
@@ -436,6 +447,11 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 		}
 		if o.JMdictURL != "" {
 			if err := validateHTTPSURL(o.JMdictURL, "sync jmdict url"); err != nil {
+				return err
+			}
+		}
+		if o.JMdictFuriganaURL != "" {
+			if err := validateHTTPSURL(o.JMdictFuriganaURL, "sync jmdict furigana url"); err != nil {
 				return err
 			}
 		}
@@ -462,6 +478,7 @@ func (o syncSourceOptions) applyToSyncConfig(dst *SyncConfig) {
 	dst.KanjidicURL = o.KanjidicURL
 	dst.KradfileURL = o.KradfileURL
 	dst.JMdictURL = o.JMdictURL
+	dst.JMdictFuriganaURL = o.JMdictFuriganaURL
 	dst.KanjiDEURL = o.KanjiDEURL
 	dst.KanjiVGURL = o.KanjiVGURL
 	dst.AllowUnverifiedGlosses = o.AllowUnverifiedGlosses
@@ -670,6 +687,7 @@ func LoadSync(args []string) (SyncCLIConfig, error) {
 	cfg.KanjidicURL = syncOpts.KanjidicURL
 	cfg.KradfileURL = syncOpts.KradfileURL
 	cfg.JMdictURL = syncOpts.JMdictURL
+	cfg.JMdictFuriganaURL = syncOpts.JMdictFuriganaURL
 	cfg.KanjiDEURL = syncOpts.KanjiDEURL
 	cfg.KanjiVGURL = syncOpts.KanjiVGURL
 	cfg.AllowUnverifiedGlosses = syncOpts.AllowUnverifiedGlosses

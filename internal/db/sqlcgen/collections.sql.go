@@ -117,6 +117,61 @@ func (q *Queries) CountChildCollectionsByParentIDs(ctx context.Context, parentId
 	return items, nil
 }
 
+const countCollectionItemChildrenByParentIDs = `-- name: CountCollectionItemChildrenByParentIDs :many
+SELECT
+    CAST(parent_entry_id AS INTEGER) AS parent_entry_id,
+    COUNT(*) AS child_count
+FROM collection_items
+WHERE collection_id = ?1
+  AND parent_entry_id IN (/*SLICE:parent_entry_ids*/?)
+GROUP BY parent_entry_id
+ORDER BY parent_entry_id ASC
+`
+
+type CountCollectionItemChildrenByParentIDsParams struct {
+	CollectionID   int64
+	ParentEntryIds []sql.NullInt64
+}
+
+type CountCollectionItemChildrenByParentIDsRow struct {
+	ParentEntryID int64
+	ChildCount    int64
+}
+
+func (q *Queries) CountCollectionItemChildrenByParentIDs(ctx context.Context, arg CountCollectionItemChildrenByParentIDsParams) ([]CountCollectionItemChildrenByParentIDsRow, error) {
+	query := countCollectionItemChildrenByParentIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CollectionID)
+	if len(arg.ParentEntryIds) > 0 {
+		for _, v := range arg.ParentEntryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:parent_entry_ids*/?", strings.Repeat(",?", len(arg.ParentEntryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:parent_entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountCollectionItemChildrenByParentIDsRow{}
+	for rows.Next() {
+		var i CountCollectionItemChildrenByParentIDsRow
+		if err := rows.Scan(&i.ParentEntryID, &i.ChildCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCollectionItems = `-- name: CountCollectionItems :one
 SELECT COUNT(*) AS total
 FROM collection_items
@@ -182,6 +237,7 @@ const countCollectionItemsFiltered = `-- name: CountCollectionItemsFiltered :one
 SELECT COUNT(*) AS total
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
@@ -436,6 +492,126 @@ func (q *Queries) CountCollectionSubtreeItemsByRootIDs(ctx context.Context, root
 	return items, nil
 }
 
+const countDeckKanjiVocabSuggestions = `-- name: CountDeckKanjiVocabSuggestions :one
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?6 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?6 AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(?1 AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT COUNT(*) AS total
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?3 AS INTEGER) IS NULL
+      OR CAST(?3 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?4 AS TEXT)
+            AND (
+                CAST(?5 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?5 AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+`
+
+type CountDeckKanjiVocabSuggestionsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CollectionID       int64
+}
+
+func (q *Queries) CountDeckKanjiVocabSuggestions(ctx context.Context, arg CountDeckKanjiVocabSuggestionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDeckKanjiVocabSuggestions,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CollectionID,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countOwnedCollections = `-- name: CountOwnedCollections :one
 SELECT COUNT(*) AS total
 FROM collections c
@@ -509,6 +685,130 @@ func (q *Queries) CountPublishedCollections(ctx context.Context, arg CountPublis
 		arg.EditableOnly,
 		arg.IsAdmin,
 		arg.Q,
+	)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countSearchDeckKanjiVocabSuggestions = `-- name: CountSearchDeckKanjiVocabSuggestions :one
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?7 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?7 AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(?2 AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT COUNT(*) AS total
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(?1 AS TEXT)
+  AND vk.kanji_id = CAST(?2 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?3 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?4 AS INTEGER) IS NULL
+      OR CAST(?4 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?5 AS TEXT) IS NULL
+      OR CAST(?5 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?5 AS TEXT)
+            AND (
+                CAST(?6 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?6 AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+`
+
+type CountSearchDeckKanjiVocabSuggestionsParams struct {
+	FtsQuery           string
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CollectionID       int64
+}
+
+func (q *Queries) CountSearchDeckKanjiVocabSuggestions(ctx context.Context, arg CountSearchDeckKanjiVocabSuggestionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSearchDeckKanjiVocabSuggestions,
+		arg.FtsQuery,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CollectionID,
 	)
 	var total int64
 	err := row.Scan(&total)
@@ -1080,6 +1380,28 @@ func (q *Queries) DeleteOwnCollectionSubscription(ctx context.Context, arg Delet
 	return result.RowsAffected()
 }
 
+const detachCollectionItemChildren = `-- name: DetachCollectionItemChildren :execrows
+UPDATE collection_items
+SET parent_entry_id = NULL,
+    updated_at = ?1
+WHERE collection_id = ?2
+  AND parent_entry_id = ?3
+`
+
+type DetachCollectionItemChildrenParams struct {
+	UpdatedAt     int64
+	CollectionID  int64
+	ParentEntryID sql.NullInt64
+}
+
+func (q *Queries) DetachCollectionItemChildren(ctx context.Context, arg DetachCollectionItemChildrenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, detachCollectionItemChildren, arg.UpdatedAt, arg.CollectionID, arg.ParentEntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCollectionByID = `-- name: GetCollectionByID :one
 SELECT
     c.id,
@@ -1222,6 +1544,7 @@ const getCollectionItem = `-- name: GetCollectionItem :one
 SELECT
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1244,6 +1567,7 @@ func (q *Queries) GetCollectionItem(ctx context.Context, arg GetCollectionItemPa
 	err := row.Scan(
 		&i.CollectionID,
 		&i.EntryID,
+		&i.ParentEntryID,
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
@@ -1330,6 +1654,7 @@ const insertCollectionItem = `-- name: InsertCollectionItem :one
 INSERT INTO collection_items (
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1337,10 +1662,21 @@ INSERT INTO collection_items (
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5,
+    ?6,
+    ?7,
+    ?8,
+    ?9
+)
 RETURNING
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1352,6 +1688,7 @@ RETURNING
 type InsertCollectionItemParams struct {
 	CollectionID         int64
 	EntryID              int64
+	ParentEntryID        sql.NullInt64
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -1364,6 +1701,7 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 	row := q.db.QueryRowContext(ctx, insertCollectionItem,
 		arg.CollectionID,
 		arg.EntryID,
+		arg.ParentEntryID,
 		arg.SortOrder,
 		arg.Note,
 		arg.ReadingSelectionMode,
@@ -1375,6 +1713,7 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 	err := row.Scan(
 		&i.CollectionID,
 		&i.EntryID,
+		&i.ParentEntryID,
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
@@ -2080,10 +2419,85 @@ func (q *Queries) ListCollectionIDsContainingEntry(ctx context.Context, arg List
 	return items, nil
 }
 
+const listCollectionItemChildren = `-- name: ListCollectionItemChildren :many
+SELECT
+    ci.collection_id,
+    ci.entry_id,
+    le.public_id AS entry_public_id,
+    le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ci.sort_order,
+    ci.note,
+    ci.reading_selection_mode,
+    ci.added_by_user_id,
+    ci.created_at,
+    ci.updated_at
+FROM collection_items ci
+JOIN lexicon_entries le ON le.id = ci.entry_id
+WHERE ci.collection_id = ?1
+  AND ci.parent_entry_id = ?2
+ORDER BY ci.sort_order ASC, le.public_id ASC
+`
+
+type ListCollectionItemChildrenParams struct {
+	CollectionID  int64
+	ParentEntryID sql.NullInt64
+}
+
+type ListCollectionItemChildrenRow struct {
+	CollectionID         int64
+	EntryID              int64
+	EntryPublicID        string
+	EntryKind            string
+	ParentEntryID        sql.NullInt64
+	SortOrder            int64
+	Note                 string
+	ReadingSelectionMode string
+	AddedByUserID        sql.NullInt64
+	CreatedAt            int64
+	UpdatedAt            int64
+}
+
+func (q *Queries) ListCollectionItemChildren(ctx context.Context, arg ListCollectionItemChildrenParams) ([]ListCollectionItemChildrenRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionItemChildren, arg.CollectionID, arg.ParentEntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCollectionItemChildrenRow{}
+	for rows.Next() {
+		var i ListCollectionItemChildrenRow
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.EntryID,
+			&i.EntryPublicID,
+			&i.EntryKind,
+			&i.ParentEntryID,
+			&i.SortOrder,
+			&i.Note,
+			&i.ReadingSelectionMode,
+			&i.AddedByUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCollectionItemEntryIDs = `-- name: ListCollectionItemEntryIDs :many
 SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
+    ci.parent_entry_id,
     ci.sort_order
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
@@ -2094,6 +2508,7 @@ ORDER BY ci.sort_order ASC, le.public_id ASC
 type ListCollectionItemEntryIDsRow struct {
 	EntryID       int64
 	EntryPublicID string
+	ParentEntryID sql.NullInt64
 	SortOrder     int64
 }
 
@@ -2106,7 +2521,12 @@ func (q *Queries) ListCollectionItemEntryIDs(ctx context.Context, collectionID i
 	items := []ListCollectionItemEntryIDsRow{}
 	for rows.Next() {
 		var i ListCollectionItemEntryIDsRow
-		if err := rows.Scan(&i.EntryID, &i.EntryPublicID, &i.SortOrder); err != nil {
+		if err := rows.Scan(
+			&i.EntryID,
+			&i.EntryPublicID,
+			&i.ParentEntryID,
+			&i.SortOrder,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2837,6 +3257,8 @@ SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ple.public_id AS parent_entry_public_id,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
@@ -2974,6 +3396,7 @@ SELECT
     CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
@@ -3084,6 +3507,8 @@ type ListCollectionItemsRow struct {
 	EntryID              int64
 	EntryPublicID        string
 	EntryKind            string
+	ParentEntryID        sql.NullInt64
+	ParentEntryPublicID  sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -3144,6 +3569,8 @@ func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionIte
 			&i.EntryID,
 			&i.EntryPublicID,
 			&i.EntryKind,
+			&i.ParentEntryID,
+			&i.ParentEntryPublicID,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -3193,6 +3620,7 @@ const listCollectionItemsByEntryIDs = `-- name: ListCollectionItemsByEntryIDs :m
 SELECT
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -3233,6 +3661,7 @@ func (q *Queries) ListCollectionItemsByEntryIDs(ctx context.Context, arg ListCol
 		if err := rows.Scan(
 			&i.CollectionID,
 			&i.EntryID,
+			&i.ParentEntryID,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -3256,6 +3685,7 @@ func (q *Queries) ListCollectionItemsByEntryIDs(ctx context.Context, arg ListCol
 const listCollectionItemsForClone = `-- name: ListCollectionItemsForClone :many
 SELECT
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode
@@ -3266,6 +3696,7 @@ ORDER BY sort_order ASC, entry_id ASC
 
 type ListCollectionItemsForCloneRow struct {
 	EntryID              int64
+	ParentEntryID        sql.NullInt64
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -3282,6 +3713,7 @@ func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID 
 		var i ListCollectionItemsForCloneRow
 		if err := rows.Scan(
 			&i.EntryID,
+			&i.ParentEntryID,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -3629,6 +4061,381 @@ func (q *Queries) ListCoveredEntriesInEarlierCollections(ctx context.Context, ar
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeckKanjiVocabReadingCounts = `-- name: ListDeckKanjiVocabReadingCounts :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?3 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?3 AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(?1 AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.is_irregular,
+    COUNT(DISTINCT v.id) AS vocab_count
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+JOIN vocab_kanji_readings vkr
+  ON vkr.kanji_id = vk.kanji_id
+ AND vkr.vocab_id = v.id
+ AND vkr.in_primary_pair = 1
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+GROUP BY vkr.reading_norm, vkr.okurigana, vkr.is_irregular
+ORDER BY vkr.is_irregular ASC, vocab_count DESC, vkr.reading_norm ASC, vkr.okurigana ASC
+`
+
+type ListDeckKanjiVocabReadingCountsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	CollectionID       int64
+}
+
+type ListDeckKanjiVocabReadingCountsRow struct {
+	ReadingNorm string
+	Okurigana   string
+	IsIrregular int64
+	VocabCount  int64
+}
+
+func (q *Queries) ListDeckKanjiVocabReadingCounts(ctx context.Context, arg ListDeckKanjiVocabReadingCountsParams) ([]ListDeckKanjiVocabReadingCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDeckKanjiVocabReadingCounts, arg.KanjiID, arg.IncludeUsuallyKana, arg.CollectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeckKanjiVocabReadingCountsRow{}
+	for rows.Next() {
+		var i ListDeckKanjiVocabReadingCountsRow
+		if err := rows.Scan(
+			&i.ReadingNorm,
+			&i.Okurigana,
+			&i.IsIrregular,
+			&i.VocabCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeckKanjiVocabSuggestions = `-- name: ListDeckKanjiVocabSuggestions :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?10 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?10 AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(?1 AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(?1 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?2 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?3 AS INTEGER) IS NULL
+      OR CAST(?3 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?4 AS TEXT) IS NULL
+      OR CAST(?4 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?1 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?4 AS TEXT)
+            AND (
+                CAST(?5 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?5 AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+  AND (
+      CAST(?6 AS INTEGER) IS NULL
+      OR v.is_common < CAST(?7 AS INTEGER)
+      OR (
+          v.is_common = CAST(?7 AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(?8 AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(?8 AS INTEGER)
+                  AND v.id > CAST(?6 AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?9 AS INTEGER)
+`
+
+type ListDeckKanjiVocabSuggestionsParams struct {
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CursorID           sql.NullInt64
+	CursorIsCommon     sql.NullInt64
+	CursorFreqKey      sql.NullInt64
+	Limit              int64
+	CollectionID       int64
+}
+
+type ListDeckKanjiVocabSuggestionsRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	UsuallyKana      int64
+}
+
+func (q *Queries) ListDeckKanjiVocabSuggestions(ctx context.Context, arg ListDeckKanjiVocabSuggestionsParams) ([]ListDeckKanjiVocabSuggestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDeckKanjiVocabSuggestions,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CursorID,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+		arg.CollectionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeckKanjiVocabSuggestionsRow{}
+	for rows.Next() {
+		var i ListDeckKanjiVocabSuggestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.UsuallyKana,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeckTreeScopeKanjiIDs = `-- name: ListDeckTreeScopeKanjiIDs :many
+
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?1 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?1 AS INTEGER)
+)
+SELECT DISTINCT CAST(ci.entry_id AS INTEGER) AS kanji_id
+FROM tree t
+CROSS JOIN target
+JOIN collection_items ci ON ci.collection_id = t.id
+JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+WHERE t.tree_path <= target.target_path
+ORDER BY kanji_id ASC
+`
+
+// =============================================================================
+// Deck-Tree Scope & Smart Vocab Suggestions (authorized via effective root)
+// =============================================================================
+// ListDeckTreeScopeKanjiIDs returns all distinct kanji entry IDs present in collection_id
+// or any collection strictly earlier in depth-first pre-order traversal from its root.
+func (q *Queries) ListDeckTreeScopeKanjiIDs(ctx context.Context, collectionID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listDeckTreeScopeKanjiIDs, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var kanji_id int64
+		if err := rows.Scan(&kanji_id); err != nil {
+			return nil, err
+		}
+		items = append(items, kanji_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -4362,6 +5169,186 @@ func (q *Queries) PruneInaccessibleSubscriptionsOnUnpublish(ctx context.Context,
 	return result.RowsAffected()
 }
 
+const searchDeckKanjiVocabSuggestions = `-- name: SearchDeckKanjiVocabSuggestions :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(?11 AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(?11 AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(?2 AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(?1 AS TEXT)
+  AND vk.kanji_id = CAST(?2 AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(?3 AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(?4 AS INTEGER) IS NULL
+      OR CAST(?4 AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(?5 AS TEXT) IS NULL
+      OR CAST(?5 AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(?2 AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(?5 AS TEXT)
+            AND (
+                CAST(?6 AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(?6 AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+  AND (
+      CAST(?7 AS INTEGER) IS NULL
+      OR v.is_common < CAST(?8 AS INTEGER)
+      OR (
+          v.is_common = CAST(?8 AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(?9 AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(?9 AS INTEGER)
+                  AND v.id > CAST(?7 AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?10 AS INTEGER)
+`
+
+type SearchDeckKanjiVocabSuggestionsParams struct {
+	FtsQuery           string
+	KanjiID            int64
+	IncludeUsuallyKana sql.NullInt64
+	IrregularOnly      sql.NullInt64
+	ReadingNorm        sql.NullString
+	Okurigana          sql.NullString
+	CursorID           sql.NullInt64
+	CursorIsCommon     sql.NullInt64
+	CursorFreqKey      sql.NullInt64
+	Limit              int64
+	CollectionID       int64
+}
+
+type SearchDeckKanjiVocabSuggestionsRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	UsuallyKana      int64
+}
+
+func (q *Queries) SearchDeckKanjiVocabSuggestions(ctx context.Context, arg SearchDeckKanjiVocabSuggestionsParams) ([]SearchDeckKanjiVocabSuggestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchDeckKanjiVocabSuggestions,
+		arg.FtsQuery,
+		arg.KanjiID,
+		arg.IncludeUsuallyKana,
+		arg.IrregularOnly,
+		arg.ReadingNorm,
+		arg.Okurigana,
+		arg.CursorID,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+		arg.CollectionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchDeckKanjiVocabSuggestionsRow{}
+	for rows.Next() {
+		var i SearchDeckKanjiVocabSuggestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.UsuallyKana,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const shiftAllChildCollectionSortOrders = `-- name: ShiftAllChildCollectionSortOrders :execrows
 UPDATE collections
 SET sort_order = sort_order + CAST(?1 AS INTEGER)
@@ -4598,6 +5585,34 @@ func (q *Queries) UpdateCollectionItemOverlay(ctx context.Context, arg UpdateCol
 	result, err := q.db.ExecContext(ctx, updateCollectionItemOverlay,
 		arg.Note,
 		arg.ReadingSelectionMode,
+		arg.UpdatedAt,
+		arg.CollectionID,
+		arg.EntryID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateCollectionItemParent = `-- name: UpdateCollectionItemParent :execrows
+UPDATE collection_items
+SET parent_entry_id = ?1,
+    updated_at = ?2
+WHERE collection_id = ?3
+  AND entry_id = ?4
+`
+
+type UpdateCollectionItemParentParams struct {
+	ParentEntryID sql.NullInt64
+	UpdatedAt     int64
+	CollectionID  int64
+	EntryID       int64
+}
+
+func (q *Queries) UpdateCollectionItemParent(ctx context.Context, arg UpdateCollectionItemParentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCollectionItemParent,
+		arg.ParentEntryID,
 		arg.UpdatedAt,
 		arg.CollectionID,
 		arg.EntryID,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/furigana"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -554,6 +556,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 		if err := replaceVocabChildren(ctx, q, entry.ID, normData); err != nil {
 			return err
 		}
+		if err := alignVocabFurigana(ctx, q, entry.ID); err != nil {
+			return err
+		}
 		if err := search.SyncVocabFTS(ctx, q, entry.ID); err != nil {
 			return fmt.Errorf("sync vocab fts: %w", err)
 		}
@@ -626,6 +631,9 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 		if err := replaceVocabChildren(ctx, q, row.ID, normData); err != nil {
 			return err
 		}
+		if err := alignVocabFurigana(ctx, q, row.ID); err != nil {
+			return err
+		}
 		if err := search.SyncVocabFTS(ctx, q, row.ID); err != nil {
 			return fmt.Errorf("sync vocab fts: %w", err)
 		}
@@ -640,6 +648,117 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 		return Vocab{}, err
 	}
 	return out, nil
+}
+
+const furiganaSourceHeuristic = "heuristic"
+
+type furiganaSegmentWire struct {
+	Ruby string `json:"ruby"`
+	Rt   string `json:"rt,omitempty"`
+}
+
+func alignVocabFurigana(ctx context.Context, q *sqlcgen.Queries, vocabID int64) error {
+	if _, err := q.DeleteVocabFuriganaByVocabID(ctx, vocabID); err != nil {
+		return fmt.Errorf("delete vocab furigana: %w", err)
+	}
+	pairs, err := q.ListVocabAlignmentPairsByVocabIDs(ctx, []int64{vocabID})
+	if err != nil {
+		return fmt.Errorf("list vocab alignment pairs: %w", err)
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+
+	var chars []string
+	seenChar := make(map[string]struct{})
+	for _, p := range pairs {
+		for _, r := range p.Form {
+			if !furigana.IsKanjiRune(r) {
+				continue
+			}
+			ch := string(r)
+			if _, exists := seenChar[ch]; !exists {
+				seenChar[ch] = struct{}{}
+				chars = append(chars, ch)
+			}
+		}
+	}
+
+	kanjiIDByChar := make(map[string]int64, len(chars))
+	var kanjiIDs []int64
+	for chunk := range slices.Chunk(chars, sqlBatchSize) {
+		kRows, err := q.ListKanjiByCharacters(ctx, chunk)
+		if err != nil {
+			return fmt.Errorf("list kanji for furigana alignment: %w", err)
+		}
+		for _, kr := range kRows {
+			kanjiIDByChar[kr.Character] = kr.ID
+			kanjiIDs = append(kanjiIDs, kr.ID)
+		}
+	}
+
+	charByKanjiID := make(map[int64]string, len(kanjiIDByChar))
+	for ch, id := range kanjiIDByChar {
+		charByKanjiID[id] = ch
+	}
+	kanjiReadings := make(map[string][]furigana.KanjiReadingSpec, len(kanjiIDByChar))
+	for chunk := range slices.Chunk(kanjiIDs, sqlBatchSize) {
+		rRows, err := q.ListKanjiReadingsByKanjiIDs(ctx, chunk)
+		if err != nil {
+			return fmt.Errorf("list kanji readings for furigana alignment: %w", err)
+		}
+		for _, rr := range rRows {
+			if ch, ok := charByKanjiID[rr.KanjiID]; ok {
+				kanjiReadings[ch] = append(kanjiReadings[ch], furigana.KanjiReadingSpec{
+					Type:      rr.ReadingType,
+					Reading:   rr.Reading,
+					Okurigana: rr.Okurigana,
+				})
+			}
+		}
+	}
+
+	for _, pair := range pairs {
+		segs, heurIrreg := furigana.AlignHeuristic(pair.Form, pair.Reading, kanjiReadings)
+		aligned, extIrreg := furigana.ExtractKanjiReadings(segs, kanjiIDByChar, kanjiReadings)
+		wire := make([]furiganaSegmentWire, 0, len(segs))
+		for _, s := range segs {
+			wire = append(wire, furiganaSegmentWire{Ruby: s.Ruby, Rt: s.Rt})
+		}
+		segsJSON, err := json.Marshal(wire)
+		if err != nil {
+			return fmt.Errorf("marshal furigana segments: %w", err)
+		}
+		if err := q.UpsertVocabFurigana(ctx, sqlcgen.UpsertVocabFuriganaParams{
+			VocabID:      vocabID,
+			FormID:       pair.FormID,
+			ReadingID:    pair.ReadingID,
+			SegmentsJson: string(segsJSON),
+			Source:       furiganaSourceHeuristic,
+			IsIrregular:  boolToInt64(heurIrreg || extIrreg),
+		}); err != nil {
+			return fmt.Errorf("upsert vocab furigana: %w", err)
+		}
+		for _, ar := range aligned {
+			if err := q.InsertVocabKanjiReading(ctx, sqlcgen.InsertVocabKanjiReadingParams{
+				VocabID:       vocabID,
+				FormID:        pair.FormID,
+				ReadingID:     pair.ReadingID,
+				KanjiID:       ar.KanjiID,
+				CharIndex:     int64(ar.CharIndex),
+				ReadingKana:   ar.ReadingKana,
+				ReadingNorm:   ar.ReadingNorm,
+				Okurigana:     ar.Okurigana,
+				ReadingType:   sql.NullString{String: ar.ReadingType, Valid: ar.ReadingType != ""},
+				IsIrregular:   boolToInt64(ar.IsIrregular),
+				InPrimaryPair: pair.InPrimaryPair,
+				Source:        furiganaSourceHeuristic,
+			}); err != nil {
+				return fmt.Errorf("insert vocab kanji reading: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) Delete(ctx context.Context, actor authz.Principal, publicID string) error {

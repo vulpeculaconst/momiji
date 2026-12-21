@@ -17,12 +17,14 @@ import (
 )
 
 const (
-	maxCompressedDownloadBytes int64 = 25 << 20
-	maxKanjiVGCompressedBytes  int64 = 32 << 20
-	maxJMdictCompressedBytes   int64 = 64 << 20
-	maxJMdictDecompressedBytes int64 = 400 << 20
-	defaultFetchTimeout              = 180 * time.Second
-	defaultUserAgent                 = "momiji-lexicon-sync/1.0"
+	maxCompressedDownloadBytes         int64 = 25 << 20
+	maxKanjiVGCompressedBytes          int64 = 32 << 20
+	maxJMdictCompressedBytes           int64 = 64 << 20
+	maxJMdictDecompressedBytes         int64 = 400 << 20
+	maxJMdictFuriganaCompressedBytes   int64 = 32 << 20
+	maxJMdictFuriganaDecompressedBytes int64 = 128 << 20
+	defaultFetchTimeout                      = 180 * time.Second
+	defaultUserAgent                         = "momiji-lexicon-sync/1.0"
 )
 
 // HTTPSourceLoader loads KANJIDIC2 and KRADFILE payloads from either a local
@@ -93,6 +95,22 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 			optional:        true,
 			maxCompressed:   maxJMdictCompressedBytes,
 			maxUncompressed: maxJMdictDecompressedBytes,
+		},
+		{
+			key: SourceKeyJMdictFurigana,
+			candidates: []string{
+				"JmdictFurigana.json.tar.gz",
+				"JmdictFurigana.json.gz",
+				"JmdictFurigana.json.zip",
+				"JmdictFurigana.json",
+				"jmdict_furigana.json.tar.gz",
+				"jmdict_furigana.json.gz",
+				"jmdict_furigana.json.zip",
+				"jmdict_furigana.json",
+			},
+			optional:        true,
+			maxCompressed:   maxJMdictFuriganaCompressedBytes,
+			maxUncompressed: maxJMdictFuriganaDecompressedBytes,
 		},
 		{
 			key:             SourceKeyKanjiDEOverlay,
@@ -250,6 +268,17 @@ func (l *HTTPSourceLoader) loadRemote(
 			key:           SourceKeyJMdict,
 			parsedURL:     jmdictURL,
 			maxCompressed: maxJMdictCompressedBytes,
+		})
+	}
+	if rawFurigana := strings.TrimSpace(cfg.JMdictFuriganaURL); rawFurigana != "" {
+		furiganaURL, urlErr := l.validateRemoteURL(SourceKeyJMdictFurigana, rawFurigana)
+		if urlErr != nil {
+			return nil, urlErr
+		}
+		specs = append(specs, remoteSpec{
+			key:           SourceKeyJMdictFurigana,
+			parsedURL:     furiganaURL,
+			maxCompressed: maxJMdictFuriganaCompressedBytes,
 		})
 	}
 	if rawOverlay := strings.TrimSpace(cfg.KanjiDEURL); rawOverlay != "" {

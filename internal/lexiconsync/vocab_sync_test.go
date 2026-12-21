@@ -126,7 +126,7 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunSync(common repeat): %v", err)
 	}
-	if run2.ResultJSON != `{"radicalsCreated":0,"radicalsUpdated":0,"kanjiCreated":0,"kanjiUpdated":0,"componentsLinked":0,"germanMeaningsLinked":0,"kanjiStrokesLinked":0,"vocabCreated":0,"vocabUpdated":0,"vocabKanjiLinked":0,"skippedUnchanged":true}` {
+	if run2.ResultJSON != `{"radicalsCreated":0,"radicalsUpdated":0,"kanjiCreated":0,"kanjiUpdated":0,"componentsLinked":0,"germanMeaningsLinked":0,"kanjiStrokesLinked":0,"vocabCreated":0,"vocabUpdated":0,"vocabKanjiLinked":0,"vocabFuriganaAligned":0,"vocabFuriganaHeuristic":0,"skippedUnchanged":true}` {
 		t.Fatalf("expected skippedUnchanged, got %s", run2.ResultJSON)
 	}
 

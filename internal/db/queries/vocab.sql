@@ -1382,3 +1382,365 @@ JOIN vocab v ON v.id = vs.vocab_id
 WHERE vsg.gloss_norm = sqlc.arg('gloss_norm')
 ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- =============================================================================
+-- Furigana & Per-Kanji Reading Alignments
+-- =============================================================================
+
+-- name: DeleteVocabFuriganaByVocabID :execrows
+DELETE FROM vocab_furigana
+WHERE vocab_id = sqlc.arg('vocab_id');
+
+-- name: UpsertVocabFurigana :exec
+INSERT INTO vocab_furigana (
+    vocab_id,
+    form_id,
+    reading_id,
+    segments_json,
+    source,
+    is_irregular
+)
+VALUES (
+    sqlc.arg('vocab_id'),
+    sqlc.arg('form_id'),
+    sqlc.arg('reading_id'),
+    sqlc.arg('segments_json'),
+    sqlc.arg('source'),
+    sqlc.arg('is_irregular')
+)
+ON CONFLICT (vocab_id, form_id, reading_id) DO UPDATE SET
+    segments_json = excluded.segments_json,
+    source = excluded.source,
+    is_irregular = excluded.is_irregular;
+
+-- name: InsertVocabKanjiReading :exec
+INSERT INTO vocab_kanji_readings (
+    vocab_id,
+    form_id,
+    reading_id,
+    kanji_id,
+    char_index,
+    reading_kana,
+    reading_norm,
+    okurigana,
+    reading_type,
+    is_irregular,
+    in_primary_pair,
+    source
+)
+VALUES (
+    sqlc.arg('vocab_id'),
+    sqlc.arg('form_id'),
+    sqlc.arg('reading_id'),
+    sqlc.arg('kanji_id'),
+    sqlc.arg('char_index'),
+    sqlc.arg('reading_kana'),
+    sqlc.arg('reading_norm'),
+    sqlc.arg('okurigana'),
+    sqlc.narg('reading_type'),
+    sqlc.arg('is_irregular'),
+    sqlc.arg('in_primary_pair'),
+    sqlc.arg('source')
+);
+
+-- name: CountVocabFuriganaTotal :one
+SELECT COUNT(*) AS total
+FROM vocab_furigana;
+
+-- name: ListVocabIDsWithKanjiPage :many
+SELECT DISTINCT vk.vocab_id
+FROM vocab_kanji vk
+WHERE vk.vocab_id > CAST(sqlc.arg('after_vocab_id') AS INTEGER)
+ORDER BY vk.vocab_id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: ListVocabAlignmentPairsByVocabIDs :many
+SELECT
+    vf.vocab_id,
+    vf.id AS form_id,
+    vf.form,
+    vr.id AS reading_id,
+    vr.reading,
+    CAST(CASE WHEN vf.is_primary = 1 AND vr.is_primary = 1 THEN 1 ELSE 0 END AS INTEGER) AS in_primary_pair
+FROM vocab_forms vf
+JOIN vocab_readings vr
+  ON vr.vocab_id = vf.vocab_id
+ AND vr.is_search_only = 0
+ AND vr.no_kanji = 0
+WHERE vf.vocab_id IN (sqlc.slice('vocab_ids'))
+  AND vf.is_search_only = 0
+  AND (
+      NOT EXISTS (
+          SELECT 1
+          FROM vocab_reading_restrictions vrr
+          WHERE vrr.vocab_id = vr.vocab_id
+            AND vrr.reading_id = vr.id
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_reading_restrictions vrr
+          WHERE vrr.vocab_id = vr.vocab_id
+            AND vrr.reading_id = vr.id
+            AND vrr.form_id = vf.id
+      )
+  )
+ORDER BY vf.vocab_id ASC, vf.sort_order ASC, vr.sort_order ASC, vf.id ASC, vr.id ASC;
+
+-- name: ListVocabFuriganaByVocabIDs :many
+SELECT
+    vocab_id,
+    form_id,
+    reading_id,
+    segments_json,
+    source,
+    is_irregular
+FROM vocab_furigana
+WHERE vocab_id IN (sqlc.slice('vocab_ids'))
+ORDER BY vocab_id ASC, form_id ASC, reading_id ASC;
+
+-- name: ListVocabKanjiReadingsByVocabIDs :many
+SELECT
+    vkr.vocab_id,
+    vkr.form_id,
+    vkr.reading_id,
+    vkr.kanji_id,
+    kle.public_id AS kanji_public_id,
+    k.character AS kanji_character,
+    vkr.char_index,
+    vkr.reading_kana,
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.reading_type,
+    vkr.is_irregular,
+    vkr.in_primary_pair,
+    vkr.source
+FROM vocab_kanji_readings vkr
+JOIN kanji k ON k.id = vkr.kanji_id
+JOIN lexicon_entries kle ON kle.id = k.id AND kle.kind = 'kanji'
+WHERE vkr.vocab_id IN (sqlc.slice('vocab_ids'))
+ORDER BY vkr.vocab_id ASC, vkr.in_primary_pair DESC, vkr.char_index ASC, vkr.form_id ASC, vkr.reading_id ASC;
+
+-- =============================================================================
+-- Smart Vocab Suggestions (scope = 'all', reusable on standalone Kanji pages)
+-- =============================================================================
+
+-- name: CountKanjiVocabSuggestions :one
+SELECT COUNT(*) AS total
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  );
+
+-- name: ListKanjiVocabSuggestions :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND (
+      CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+      OR v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+      OR (
+          v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                  AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: CountSearchKanjiVocabSuggestions :one
+SELECT COUNT(*) AS total
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+  AND vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  );
+
+-- name: SearchKanjiVocabSuggestions :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+  AND vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND (
+      CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+      OR v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+      OR (
+          v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                  AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: ListKanjiVocabReadingCounts :many
+SELECT
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.is_irregular,
+    COUNT(DISTINCT v.id) AS vocab_count
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+JOIN vocab_kanji_readings vkr
+  ON vkr.kanji_id = vk.kanji_id
+ AND vkr.vocab_id = v.id
+ AND vkr.in_primary_pair = 1
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+GROUP BY vkr.reading_norm, vkr.okurigana, vkr.is_irregular
+ORDER BY vkr.is_irregular ASC, vocab_count DESC, vkr.reading_norm ASC, vkr.okurigana ASC;

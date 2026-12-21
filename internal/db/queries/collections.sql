@@ -957,6 +957,8 @@ SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ple.public_id AS parent_entry_public_id,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
@@ -1094,6 +1096,7 @@ SELECT
     CAST((ci.note != '') AS INTEGER) AS has_note
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
@@ -1195,6 +1198,7 @@ WHERE collection_id = ?;
 SELECT COUNT(*) AS total
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
+LEFT JOIN lexicon_entries ple ON ple.id = ci.parent_entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
@@ -1287,6 +1291,7 @@ ORDER BY collection_id ASC;
 SELECT
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1301,6 +1306,7 @@ WHERE collection_id = ?
 SELECT
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1316,6 +1322,7 @@ ORDER BY sort_order ASC, entry_id ASC;
 SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
+    ci.parent_entry_id,
     ci.sort_order
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
@@ -1332,6 +1339,7 @@ ORDER BY entry_id ASC;
 -- name: ListCollectionItemsForClone :many
 SELECT
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode
@@ -1364,6 +1372,7 @@ WHERE collection_id = ?;
 INSERT INTO collection_items (
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
@@ -1371,16 +1380,70 @@ INSERT INTO collection_items (
     created_at,
     updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (
+    sqlc.arg('collection_id'),
+    sqlc.arg('entry_id'),
+    sqlc.narg('parent_entry_id'),
+    sqlc.arg('sort_order'),
+    sqlc.arg('note'),
+    sqlc.arg('reading_selection_mode'),
+    sqlc.narg('added_by_user_id'),
+    sqlc.arg('created_at'),
+    sqlc.arg('updated_at')
+)
 RETURNING
     collection_id,
     entry_id,
+    parent_entry_id,
     sort_order,
     note,
     reading_selection_mode,
     added_by_user_id,
     created_at,
     updated_at;
+
+-- name: UpdateCollectionItemParent :execrows
+UPDATE collection_items
+SET parent_entry_id = sqlc.narg('parent_entry_id'),
+    updated_at = sqlc.arg('updated_at')
+WHERE collection_id = sqlc.arg('collection_id')
+  AND entry_id = sqlc.arg('entry_id');
+
+-- name: DetachCollectionItemChildren :execrows
+UPDATE collection_items
+SET parent_entry_id = NULL,
+    updated_at = sqlc.arg('updated_at')
+WHERE collection_id = sqlc.arg('collection_id')
+  AND parent_entry_id = sqlc.arg('parent_entry_id');
+
+-- name: ListCollectionItemChildren :many
+SELECT
+    ci.collection_id,
+    ci.entry_id,
+    le.public_id AS entry_public_id,
+    le.kind AS entry_kind,
+    ci.parent_entry_id,
+    ci.sort_order,
+    ci.note,
+    ci.reading_selection_mode,
+    ci.added_by_user_id,
+    ci.created_at,
+    ci.updated_at
+FROM collection_items ci
+JOIN lexicon_entries le ON le.id = ci.entry_id
+WHERE ci.collection_id = sqlc.arg('collection_id')
+  AND ci.parent_entry_id = sqlc.arg('parent_entry_id')
+ORDER BY ci.sort_order ASC, le.public_id ASC;
+
+-- name: CountCollectionItemChildrenByParentIDs :many
+SELECT
+    CAST(parent_entry_id AS INTEGER) AS parent_entry_id,
+    COUNT(*) AS child_count
+FROM collection_items
+WHERE collection_id = sqlc.arg('collection_id')
+  AND parent_entry_id IN (sqlc.slice('parent_entry_ids'))
+GROUP BY parent_entry_id
+ORDER BY parent_entry_id ASC;
 
 -- name: UpdateCollectionItemNote :execrows
 UPDATE collection_items
@@ -1632,3 +1695,564 @@ DELETE FROM collection_item_overlay_meaning_rules
 WHERE collection_id = ?
   AND entry_id = ?
   AND locale = ?;
+
+-- =============================================================================
+-- Deck-Tree Scope & Smart Vocab Suggestions (authorized via effective root)
+-- =============================================================================
+
+-- ListDeckTreeScopeKanjiIDs returns all distinct kanji entry IDs present in collection_id
+-- or any collection strictly earlier in depth-first pre-order traversal from its root.
+-- name: ListDeckTreeScopeKanjiIDs :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+)
+SELECT DISTINCT CAST(ci.entry_id AS INTEGER) AS kanji_id
+FROM tree t
+CROSS JOIN target
+JOIN collection_items ci ON ci.collection_id = t.id
+JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+WHERE t.tree_path <= target.target_path
+ORDER BY kanji_id ASC;
+
+-- name: CountDeckKanjiVocabSuggestions :one
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(sqlc.arg('kanji_id') AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT COUNT(*) AS total
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  );
+
+-- name: ListDeckKanjiVocabSuggestions :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(sqlc.arg('kanji_id') AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+  AND (
+      CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+      OR v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+      OR (
+          v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                  AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: CountSearchDeckKanjiVocabSuggestions :one
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(sqlc.arg('kanji_id') AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT COUNT(*) AS total
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+  AND vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  );
+
+-- name: SearchDeckKanjiVocabSuggestions :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(sqlc.arg('kanji_id') AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.usually_kana
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN vocab_kanji vk ON vk.vocab_id = v.id
+WHERE vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+  AND vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND (
+      CAST(sqlc.narg('irregular_only') AS INTEGER) IS NULL
+      OR CAST(sqlc.narg('irregular_only') AS INTEGER) = 0
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.is_irregular = 1
+      )
+  )
+  AND (
+      CAST(sqlc.narg('reading_norm') AS TEXT) IS NULL
+      OR CAST(sqlc.narg('reading_norm') AS TEXT) = ''
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_kanji_readings vkr
+          WHERE vkr.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+            AND vkr.vocab_id = v.id
+            AND vkr.in_primary_pair = 1
+            AND vkr.reading_norm = CAST(sqlc.narg('reading_norm') AS TEXT)
+            AND (
+                CAST(sqlc.narg('okurigana') AS TEXT) IS NULL
+                OR vkr.okurigana = CAST(sqlc.narg('okurigana') AS TEXT)
+            )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+  AND (
+      CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+      OR v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+      OR (
+          v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+          AND (
+              v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+              OR (
+                  v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                  AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+              )
+          )
+      )
+  )
+ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: ListDeckKanjiVocabReadingCounts :many
+WITH RECURSIVE
+ancestors(id, depth) AS (
+    SELECT id, 0
+    FROM collections
+    WHERE id = CAST(sqlc.arg('collection_id') AS INTEGER)
+    UNION ALL
+    SELECT c.parent_collection_id, a.depth + 1
+    FROM collections c
+    JOIN ancestors a ON c.id = a.id
+    WHERE c.parent_collection_id IS NOT NULL
+      AND a.depth < 32
+),
+root_node(id) AS (
+    SELECT c.id
+    FROM collections c
+    JOIN ancestors a ON a.id = c.id
+    WHERE c.parent_collection_id IS NULL
+    LIMIT 1
+),
+tree(id, tree_path, depth) AS (
+    SELECT c.id, '' AS tree_path, 0 AS depth
+    FROM collections c
+    JOIN root_node r ON r.id = c.id
+    UNION ALL
+    SELECT
+        c.id,
+        CASE
+            WHEN t.tree_path = '' THEN printf('%012d', COALESCE(c.sort_order, 0))
+            ELSE t.tree_path || '/' || printf('%012d', COALESCE(c.sort_order, 0))
+        END AS tree_path,
+        t.depth + 1 AS depth
+    FROM collections c
+    JOIN tree t ON c.parent_collection_id = t.id
+    WHERE t.depth < 32
+),
+target(target_path) AS (
+    SELECT tr.tree_path
+    FROM tree tr
+    WHERE tr.id = CAST(sqlc.arg('collection_id') AS INTEGER)
+),
+allowed_kanji(kanji_id) AS (
+    SELECT CAST(sqlc.arg('kanji_id') AS INTEGER)
+    UNION
+    SELECT ci.entry_id
+    FROM tree t
+    CROSS JOIN target
+    JOIN collection_items ci ON ci.collection_id = t.id
+    JOIN lexicon_entries le ON le.id = ci.entry_id AND le.kind = 'kanji'
+    WHERE t.tree_path <= target.target_path
+)
+SELECT
+    vkr.reading_norm,
+    vkr.okurigana,
+    vkr.is_irregular,
+    COUNT(DISTINCT v.id) AS vocab_count
+FROM vocab_kanji vk
+JOIN vocab v ON v.id = vk.vocab_id
+JOIN vocab_kanji_readings vkr
+  ON vkr.kanji_id = vk.kanji_id
+ AND vkr.vocab_id = v.id
+ AND vkr.in_primary_pair = 1
+WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
+  AND vk.in_primary_form = 1
+  AND (
+      CAST(sqlc.narg('include_usually_kana') AS INTEGER) = 1
+      OR v.usually_kana = 0
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM vocab_kanji vk_req
+      WHERE vk_req.vocab_id = v.id
+        AND vk_req.in_primary_form = 1
+        AND vk_req.kanji_id NOT IN (SELECT ak.kanji_id FROM allowed_kanji ak)
+  )
+GROUP BY vkr.reading_norm, vkr.okurigana, vkr.is_irregular
+ORDER BY vkr.is_irregular ASC, vocab_count DESC, vkr.reading_norm ASC, vkr.okurigana ASC;

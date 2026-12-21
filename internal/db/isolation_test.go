@@ -74,6 +74,13 @@ var collectionReBACAllowlist = map[string]bool{
 	"CountCollectionSubtreeItemsByRootIDs":   true,
 	"ListRootIDsContainingEntry":             true,
 	"ListChildIDsContainingEntryByParentIDs": true,
+	// Deck-tree scope & smart vocab suggestions (effective root checked by service).
+	"ListDeckTreeScopeKanjiIDs":            true,
+	"CountDeckKanjiVocabSuggestions":       true,
+	"ListDeckKanjiVocabSuggestions":        true,
+	"CountSearchDeckKanjiVocabSuggestions": true,
+	"SearchDeckKanjiVocabSuggestions":      true,
+	"ListDeckKanjiVocabReadingCounts":      true,
 	// Tree reparenting & 2-phase reorder/compaction mutations (:execrows, WriteTx authorized).
 	"UpdateCollectionParent":             true,
 	"ShiftAllChildCollectionSortOrders":  true,

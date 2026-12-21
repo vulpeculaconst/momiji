@@ -365,6 +365,55 @@ func (q *Queries) ListAllKanjiCharIDs(ctx context.Context) ([]ListAllKanjiCharID
 	return items, nil
 }
 
+const listAllKanjiReadingsForSync = `-- name: ListAllKanjiReadingsForSync :many
+SELECT
+    kr.kanji_id,
+    k.character,
+    kr.reading_type,
+    kr.reading,
+    kr.okurigana
+FROM kanji_readings kr
+JOIN kanji k ON k.id = kr.kanji_id
+ORDER BY kr.kanji_id ASC, kr.reading_type ASC, kr.sort_order ASC, kr.id ASC
+`
+
+type ListAllKanjiReadingsForSyncRow struct {
+	KanjiID     int64
+	Character   string
+	ReadingType string
+	Reading     string
+	Okurigana   string
+}
+
+func (q *Queries) ListAllKanjiReadingsForSync(ctx context.Context) ([]ListAllKanjiReadingsForSyncRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllKanjiReadingsForSync)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllKanjiReadingsForSyncRow{}
+	for rows.Next() {
+		var i ListAllKanjiReadingsForSyncRow
+		if err := rows.Scan(
+			&i.KanjiID,
+			&i.Character,
+			&i.ReadingType,
+			&i.Reading,
+			&i.Okurigana,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllRadicalSlugIDs = `-- name: ListAllRadicalSlugIDs :many
 SELECT r.id, le.public_id, r.slug
 FROM radicals r

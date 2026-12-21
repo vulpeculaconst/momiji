@@ -28,6 +28,7 @@ type Collection struct {
 type CollectionItem struct {
 	CollectionID         int64
 	EntryID              int64
+	ParentEntryID        sql.NullInt64
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -475,11 +476,35 @@ type VocabFt struct {
 	Tags             string
 }
 
+type VocabFurigana struct {
+	VocabID      int64
+	FormID       int64
+	ReadingID    int64
+	SegmentsJson string
+	Source       string
+	IsIrregular  int64
+}
+
 type VocabKanji struct {
 	VocabID       int64
 	KanjiID       int64
 	InPrimaryForm int64
 	SortOrder     int64
+}
+
+type VocabKanjiReading struct {
+	VocabID       int64
+	FormID        int64
+	ReadingID     int64
+	KanjiID       int64
+	CharIndex     int64
+	ReadingKana   string
+	ReadingNorm   string
+	Okurigana     string
+	ReadingType   sql.NullString
+	IsIrregular   int64
+	InPrimaryPair int64
+	Source        string
 }
 
 type VocabReading struct {

@@ -201,10 +201,10 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	if err := json.Unmarshal(attrRec.Body.Bytes(), &beforeAttr); err != nil {
 		t.Fatalf("unmarshal attributions before sync: %v", err)
 	}
-	if beforeAttr.Total != 5 || len(beforeAttr.Items) != 5 {
-		t.Fatalf("expected 5 attributions, got %+v", beforeAttr)
+	if beforeAttr.Total != 6 || len(beforeAttr.Items) != 6 {
+		t.Fatalf("expected 6 attributions, got %+v", beforeAttr)
 	}
-	byKey := make(map[string]AttributionDTO, 5)
+	byKey := make(map[string]AttributionDTO, 6)
 	for _, item := range beforeAttr.Items {
 		byKey[item.Key] = item
 	}
@@ -219,6 +219,9 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 	}
 	if byKey[SourceKeyJMdict].Active || byKey[SourceKeyJMdict].SyncedAt != nil || byKey[SourceKeyJMdict].License != "CC BY-SA 4.0" {
 		t.Fatalf("unexpected jmdict attribution before sync: %+v", byKey[SourceKeyJMdict])
+	}
+	if byKey[SourceKeyJMdictFurigana].Active || byKey[SourceKeyJMdictFurigana].SyncedAt != nil || byKey[SourceKeyJMdictFurigana].License != "CC BY-SA 4.0" {
+		t.Fatalf("unexpected jmdict_furigana attribution before sync: %+v", byKey[SourceKeyJMdictFurigana])
 	}
 	if byKey[SourceKeyKanjiVG].Active || byKey[SourceKeyKanjiVG].SyncedAt != nil || byKey[SourceKeyKanjiVG].License != "CC BY-SA 3.0" || byKey[SourceKeyKanjiVG].Holder != "Ulrich Apel" {
 		t.Fatalf("unexpected kanjivg attribution before sync: %+v", byKey[SourceKeyKanjiVG])
@@ -309,7 +312,7 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 		t.Fatalf("unmarshal attributions after sync: %v", err)
 	}
 	for _, item := range afterAttr.Items {
-		if item.Key == SourceKeyJMdict || item.Key == SourceKeyKanjiVG {
+		if item.Key == SourceKeyJMdict || item.Key == SourceKeyJMdictFurigana || item.Key == SourceKeyKanjiVG {
 			if item.Active || item.SyncedAt != nil {
 				t.Fatalf("expected unsynced %s to stay inactive when not synced: %+v", item.Key, item)
 			}
