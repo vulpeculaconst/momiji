@@ -187,14 +187,7 @@ export function LexiconEntryResultList({
                 to={radicalPath}
                 entity="radical"
                 entitySeal
-                emblem={
-                  <EntitySpecimen
-                    kind="radical"
-                    character={item.character}
-                    slug={radicalSlug}
-                    size="sm"
-                  />
-                }
+                emblem={<EntitySpecimen kind="radical" character={item.character} size="sm" />}
                 title={radicalName}
                 titleBadges={
                   radicalJa ? (
@@ -251,7 +244,6 @@ export function LexiconEntryResultList({
               <EntitySpecimen
                 kind="radical"
                 character={item.character}
-                slug={radicalSlug}
                 size="md"
                 surface="elevated"
               />

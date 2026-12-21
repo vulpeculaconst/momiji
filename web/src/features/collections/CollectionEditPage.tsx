@@ -648,7 +648,6 @@ function CollectionEditWorkbench({
                             <EntitySpecimen
                               kind={item.entry.kind}
                               character={item.entry.character}
-                              slug={item.entry.slug ?? item.entry.id}
                               size="sm"
                             />
                           }

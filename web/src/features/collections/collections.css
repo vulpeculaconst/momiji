@@ -304,7 +304,11 @@
   }
 
   .collection-quick-option[aria-disabled="true"] .entity-specimen {
-    opacity: 0.58;
+    opacity: 1;
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+    border: var(--border-disabled) dashed var(--color-border-strong);
+    box-shadow: none;
   }
 
   .collection-quick-pill {
@@ -651,7 +655,9 @@
     }
 
     .collection-quick-option[aria-disabled="true"] .entity-specimen {
+      --entity-specimen-border: GrayText;
       border-color: GrayText;
+      background-color: Canvas;
       color: GrayText;
     }
 

@@ -531,7 +531,6 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                             <EntitySpecimen
                               kind="radical"
                               character={item.character}
-                              slug={radicalSlug}
                               size="sm"
                               compact
                             />

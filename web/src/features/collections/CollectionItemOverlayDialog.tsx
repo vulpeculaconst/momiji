@@ -28,6 +28,7 @@ import {
   ApiErrorBanner,
   Button,
   EntitySpecimen,
+  EntityStamp,
   Icon,
   ModalDialog,
   SegmentedControl,
@@ -265,10 +266,10 @@ export function CollectionItemOverlayDialog({
               <EntitySpecimen
                 kind={item.entry.kind}
                 character={item.entry.character}
-                slug={item.entry.slug ?? item.entry.id}
                 size="sm"
                 compact
               />
+              <EntityStamp kind={item.entry.kind} size="sm" />
               <div className="collection-overlay-scope-copy">
                 <span>{t("collections:items.deck_scope_compact", { title: collectionTitle })}</span>
                 {item.entry.kind === "radical" && !item.entry.character?.trim() && (

@@ -46,12 +46,12 @@ describe("EntityStamp", () => {
     expect(container.querySelector("[style]")).toBeNull();
   });
 
-  it("supports German localization, decorative hidden labels, and empty-label suppression", async () => {
+  it("supports German localization, silent decorative mode, and explicit decorative hidden labels", async () => {
     const { container } = await renderWithI18n(
       <>
         <EntityStamp kind="radical" size="sm" />
         <EntityStamp kind="vocab" size="md" decorative />
-        <EntityStamp kind="kanji" size="hero" decorative label="" />
+        <EntityStamp kind="kanji" size="hero" decorative label="Kanji-Stempel" />
       </>,
       "de",
     );
@@ -59,9 +59,9 @@ describe("EntityStamp", () => {
     expect(screen.getByRole("img", { name: "Radikal" })).toBeInTheDocument();
     const stamps = container.querySelectorAll(".entity-stamp");
     expect(stamps[1]?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(stamps[1]?.querySelector(".visually-hidden")).toHaveTextContent("Vokabel");
+    expect(stamps[1]?.querySelector(".visually-hidden")).toBeNull();
     expect(stamps[2]?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(stamps[2]?.querySelector(".visually-hidden")).toBeNull();
+    expect(stamps[2]?.querySelector(".visually-hidden")).toHaveTextContent("Kanji-Stempel");
   });
 
   it("passes vitest-axe across labeled and decorative variants", async () => {
@@ -69,7 +69,7 @@ describe("EntityStamp", () => {
       <>
         <EntityStamp kind="radical" size="sm" />
         <EntityStamp kind="kanji" size="md" decorative />
-        <EntityStamp kind="vocab" size="hero" decorative label="" />
+        <EntityStamp kind="vocab" size="hero" decorative label="Vocab seal" />
       </>,
     );
 

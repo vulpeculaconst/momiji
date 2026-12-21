@@ -346,7 +346,7 @@ describe("BookmarksPage accessibility & security", () => {
       ),
       http.get("*/api/v1/me/overlays", () =>
         HttpResponse.json({
-          total: 3,
+          total: 4,
           items: [
             {
               entry: {

@@ -37,6 +37,7 @@ export function EntityStamp({
   const { t } = useTranslation("common");
   const resolvedLabel = label ?? t(`entity.${kind}`);
   const iconName = size === "hero" ? HANKO_HERO_ICON_MAP[kind] : SEAL_SM_ICON_MAP[kind];
+  const hiddenLabel = decorative ? label : undefined;
 
   return (
     <span
@@ -49,9 +50,7 @@ export function EntityStamp({
         className="entity-stamp-icon"
         label={decorative ? undefined : resolvedLabel}
       />
-      {decorative && resolvedLabel !== "" && (
-        <span className="visually-hidden">{resolvedLabel}</span>
-      )}
+      {hiddenLabel && <span className="visually-hidden">{hiddenLabel}</span>}
     </span>
   );
 }

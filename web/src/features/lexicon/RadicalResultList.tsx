@@ -39,14 +39,7 @@ export function RadicalResultList({
               <EntryRow
                 to={path}
                 entity="radical"
-                emblem={
-                  <EntitySpecimen
-                    kind="radical"
-                    character={item.character}
-                    slug={item.slug}
-                    size="sm"
-                  />
-                }
+                emblem={<EntitySpecimen kind="radical" character={item.character} size="sm" />}
                 title={item.name}
                 titleBadges={
                   item.japaneseName ? (
@@ -102,7 +95,6 @@ export function RadicalResultList({
               <EntitySpecimen
                 kind="radical"
                 character={item.character}
-                slug={item.slug}
                 size="md"
                 surface="elevated"
               />

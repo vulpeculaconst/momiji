@@ -83,6 +83,13 @@
       & * {
         color: HighlightText;
       }
+
+      & .badge,
+      & .chip {
+        background-color: transparent;
+        border-color: HighlightText;
+        color: HighlightText;
+      }
     }
 
     .option[aria-disabled="true"] {

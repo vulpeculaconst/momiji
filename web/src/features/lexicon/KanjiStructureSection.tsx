@@ -34,12 +34,7 @@ export function KanjiStructureSection({
               data-entity="radical"
               to={`/lexicon/radicals/${kangxiRadical.id}`}
             >
-              <EntitySpecimen
-                kind="radical"
-                character={kangxiRadical.character}
-                slug={kangxiRadical.slug}
-                size="xs"
-              />
+              <EntitySpecimen kind="radical" character={kangxiRadical.character} size="xs" />
               <span>{kangxiRadical.name}</span>
               {!kangxiRadical.character?.trim() && (
                 <span className="lexicon-radical-slug">{kangxiRadical.slug}</span>
@@ -79,12 +74,7 @@ export function KanjiStructureSection({
                   className="kanji-component-row"
                 >
                   <Link className="kanji-structure-link" data-entity={comp.kind} to={targetPath}>
-                    <EntitySpecimen
-                      kind={comp.kind}
-                      character={comp.character}
-                      slug={comp.slug ?? comp.displayName}
-                      size="xs"
-                    />
+                    <EntitySpecimen kind={comp.kind} character={comp.character} size="xs" />
                     <span>{comp.displayName}</span>
                     {comp.kind === "radical" && !comp.character?.trim() && comp.slug && (
                       <span className="lexicon-radical-slug">{comp.slug}</span>
@@ -130,12 +120,7 @@ export function KanjiStructureSection({
                   data-entity="radical"
                   to={`/lexicon/radicals/${rad.id}`}
                 >
-                  <EntitySpecimen
-                    kind="radical"
-                    character={rad.character}
-                    slug={rad.slug}
-                    size="xs"
-                  />
+                  <EntitySpecimen kind="radical" character={rad.character} size="xs" />
                   <span>{rad.name}</span>
                   {!rad.character?.trim() && (
                     <span className="lexicon-radical-slug">{rad.slug}</span>

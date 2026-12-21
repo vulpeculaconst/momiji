@@ -210,12 +210,7 @@ export function RadicalDetailPage() {
       <article className="monograph-shell">
         <div className="monograph-top-grid">
           <div className="monograph-hero-box">
-            <EntitySpecimen
-              kind="radical"
-              character={radical.character}
-              slug={radical.slug}
-              size="hero"
-            />
+            <EntitySpecimen kind="radical" character={radical.character} size="hero" />
           </div>
 
           <div className="radical-header-block">
@@ -328,7 +323,6 @@ export function RadicalDetailPage() {
                           <EntitySpecimen
                             kind="radical"
                             character={canonicalQuery.data.character}
-                            slug={canonicalQuery.data.slug}
                             size="xs"
                           />
                           <span>{canonicalQuery.data.name}</span>
@@ -395,12 +389,7 @@ export function RadicalDetailPage() {
                     data-entity="radical"
                     to={`/lexicon/radicals/${variant.id}`}
                   >
-                    <EntitySpecimen
-                      kind="radical"
-                      character={variant.character}
-                      slug={variant.slug}
-                      size="xs"
-                    />
+                    <EntitySpecimen kind="radical" character={variant.character} size="xs" />
                     <span>{variant.name}</span>
                     {!variant.character?.trim() && (
                       <span className="lexicon-radical-slug">{variant.slug}</span>

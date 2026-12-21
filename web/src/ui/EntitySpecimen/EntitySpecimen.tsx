@@ -1,5 +1,5 @@
 import "./EntitySpecimen.css";
-import { type EntityKind, formatRadicalDisplayGlyph } from "@momiji/core/lexicon";
+import type { EntityKind } from "@momiji/core/lexicon";
 import { EntityStamp } from "../EntityStamp/EntityStamp";
 import { Icon } from "../Icon/Icon";
 
@@ -9,7 +9,6 @@ export type EntitySpecimenSurface = "canvas" | "elevated";
 export interface EntitySpecimenProps {
   kind: EntityKind;
   character: string | null | undefined;
-  slug?: string;
   size?: EntitySpecimenSize;
   compact?: boolean;
   surface?: EntitySpecimenSurface;
@@ -25,7 +24,6 @@ export interface EntitySpecimenProps {
 export function EntitySpecimen({
   kind,
   character,
-  slug,
   size = "sm",
   compact = false,
   surface = "canvas",
@@ -34,14 +32,7 @@ export function EntitySpecimen({
   className,
 }: EntitySpecimenProps) {
   const trimmedCharacter = character?.trim() ?? "";
-  const hasGlyph = trimmedCharacter.length > 0;
-  const showRadicalMark = kind === "radical" && !hasGlyph;
-  const displayGlyph =
-    kind === "radical"
-      ? hasGlyph
-        ? formatRadicalDisplayGlyph(trimmedCharacter, slug ?? "")
-        : ""
-      : trimmedCharacter;
+  const showRadicalMark = kind === "radical" && trimmedCharacter.length === 0;
   const shouldShowHeroStamp = showHeroStamp ?? size === "hero";
 
   return (
@@ -56,17 +47,11 @@ export function EntitySpecimen({
         <Icon name="entity-radical-mark" className="entity-specimen-mark" />
       ) : (
         <span className="entity-specimen-glyph" lang="ja">
-          {displayGlyph}
+          {trimmedCharacter}
         </span>
       )}
       {shouldShowHeroStamp && (
-        <EntityStamp
-          kind={kind}
-          size="hero"
-          decorative
-          label={stampLabel}
-          className="entity-specimen-stamp"
-        />
+        <EntityStamp kind={kind} size="hero" label={stampLabel} className="entity-specimen-stamp" />
       )}
     </span>
   );

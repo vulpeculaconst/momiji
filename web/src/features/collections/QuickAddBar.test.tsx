@@ -26,7 +26,12 @@ function makeKanjiSearchEntry(id: string, character: string, meaning: string) {
   };
 }
 
-function makeRadicalSearchEntry(id: string, character: string, name: string, japaneseName = "") {
+function makeRadicalSearchEntry(
+  id: string,
+  character: string | null,
+  name: string,
+  japaneseName = "",
+) {
   return {
     kind: "radical",
     id,
@@ -219,6 +224,7 @@ describe("QuickAddBar Combobox integration", () => {
       entriesByQuery: {
         食: [
           makeRadicalSearchEntry("rad_shoku", "食", "Food", "しょく"),
+          makeRadicalSearchEntry("rad_no_char", null, "Bottom-water", ""),
           makeKanjiSearchEntry("k_taberu", "食", "eat"),
         ],
         火: [makeKanjiSearchEntry("k_hi", "火", "fire")],
@@ -248,6 +254,11 @@ describe("QuickAddBar Combobox integration", () => {
     expect(within(kanjiOption).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
     expect(radicalOption.querySelector(".entry-row")).toHaveAttribute("data-entity", "radical");
     expect(within(radicalOption).getByRole("img", { name: "Radical" })).toBeInTheDocument();
+    const glyphlessRadicalOption = within(listbox).getByRole("option", { name: /Bottom-water/ });
+    expect(glyphlessRadicalOption.querySelector(".entity-specimen-mark")).not.toBeNull();
+    expect(glyphlessRadicalOption.querySelector(".collection-radical-slug")).toHaveTextContent(
+      "bottom-water",
+    );
     expect(within(listbox).getAllByRole("option")[0]).toBe(kanjiOption);
     await waitFor(() =>
       expect(within(kanjiOption).getByText("In Earlier Deck")).toBeInTheDocument(),
@@ -255,7 +266,7 @@ describe("QuickAddBar Combobox integration", () => {
     await waitFor(() => expect(kanjiOption).toHaveAttribute("data-active", "true"));
     expect(input).toHaveAttribute("aria-activedescendant", kanjiOption.id);
     expect(kanjiOption).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("2 results"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("3 results"));
 
     fireEvent(
       radicalOption,

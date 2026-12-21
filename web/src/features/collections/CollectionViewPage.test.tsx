@@ -148,7 +148,27 @@ describe("CollectionViewPage", () => {
           });
         }
         if (url.includes("/api/v1/collections/col_ch4/items")) {
-          return jsonResponse({ items: [makeItem()], total: 1 });
+          return jsonResponse({
+            items: [
+              makeItem(),
+              makeItem({
+                position: 1,
+                entry: {
+                  id: "rad_bottom_water",
+                  kind: "radical",
+                  character: null,
+                  slug: "bottom-water",
+                  displayName: "Bottom water",
+                  strokeCount: 5,
+                  jlptLevel: null,
+                  positions: [],
+                  meanings: [{ text: "Bottom water", isPrimary: true, sortOrder: 0 }],
+                  readings: [],
+                },
+              }),
+            ],
+            total: 2,
+          });
         }
         if (url.includes("/api/v1/collections/col_ch4") && method === "DELETE") {
           return jsonResponse({ code: "rate_limited", message: "Delete blocked" }, 429);
@@ -198,6 +218,11 @@ describe("CollectionViewPage", () => {
     expect(itemLink).toHaveAttribute("data-entity", "kanji");
     expect(itemLink.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
     expect(within(itemLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    const radicalLink = screen.getByRole("link", { name: /Bottom water/ });
+    expect(radicalLink).toHaveAttribute("data-entity", "radical");
+    expect(radicalLink.querySelector(".entity-specimen-mark")).not.toBeNull();
+    expect(radicalLink.querySelector(".collection-radical-slug")).toHaveTextContent("bottom-water");
+    expect(within(radicalLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
     // Editable view renders a sibling "Edit card" button (never nested inside <a>) opening the sheet dialog.
@@ -210,6 +235,8 @@ describe("CollectionViewPage", () => {
     });
     expect(overlayDialog).toHaveAttribute("data-mobile-presentation", "sheet");
     expect(overlayDialog.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
+    expect(overlayDialog.querySelector(".entity-stamp")).toHaveAttribute("data-entity", "kanji");
+    expect(within(overlayDialog).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
     expect(overlayDialog.querySelector(".collection-overlay-glyph")).toBeNull();
     expect(overlayDialog.querySelectorAll("[style]")).toHaveLength(0);
     expect(within(overlayDialog).getByText('Shared defaults in "Chapter 4"')).toBeInTheDocument();

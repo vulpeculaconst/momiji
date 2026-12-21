@@ -336,7 +336,6 @@ export function BookmarksPage() {
                       <EntitySpecimen
                         kind={item.entry.kind}
                         character={item.entry.character}
-                        slug={item.entry.slug ?? undefined}
                         size="sm"
                       />
                     }

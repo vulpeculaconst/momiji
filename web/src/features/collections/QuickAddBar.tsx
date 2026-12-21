@@ -466,7 +466,6 @@ export function QuickAddBar({
                               <EntitySpecimen
                                 kind={entry.kind}
                                 character={entry.character}
-                                slug={entry.radical?.slug ?? entry.id}
                                 size="sm"
                                 compact
                               />

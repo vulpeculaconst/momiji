@@ -72,7 +72,10 @@
 
       &[data-surface="elevated"] {
         border: 1px solid
-          light-dark(transparent, color-mix(in srgb, var(--entity-border) 38%, transparent));
+          var(
+            --entity-specimen-border,
+            light-dark(transparent, color-mix(in srgb, var(--entity-border) 38%, transparent))
+          );
       }
     }
 
@@ -81,7 +84,7 @@
       block-size: 10.5rem;
       padding: var(--space-8);
       border-radius: var(--radius-squircle);
-      border: 1px solid var(--entity-border);
+      border: 1px solid var(--entity-specimen-border, var(--entity-border));
 
       & .entity-specimen-glyph {
         font-size: clamp(3.75rem, 6.2vw, 4.75rem);
@@ -122,12 +125,14 @@
 
   @media (forced-colors: active) {
     .entity-specimen {
-      border: 1px solid CanvasText;
+      --entity-specimen-border: CanvasText;
+      border: 1px solid var(--entity-specimen-border);
     }
 
     [data-active="true"] .entity-specimen,
     [data-active="true"].entity-specimen {
-      border-color: HighlightText;
+      --entity-specimen-border: HighlightText;
+      border-color: var(--entity-specimen-border);
     }
   }
 }

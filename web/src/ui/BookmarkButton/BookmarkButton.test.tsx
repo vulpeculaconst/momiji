@@ -309,6 +309,7 @@ describe("BookmarkButton & BookmarkShubunBadge", () => {
     expect(badges[1]).toHaveAttribute("data-size", "xs");
     expect(badges[1]?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector(".visually-hidden")).toHaveTextContent("Bookmarked");
+    expect(container.querySelector("[style]")).toBeNull();
   });
 
   it("passes vitest-axe for unbookmarked, bookmarked, and BookmarkShubunBadge states", async () => {

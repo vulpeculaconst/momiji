@@ -235,10 +235,20 @@
       background-color: Highlight;
       border-color: Highlight;
       color: HighlightText;
+      --icon-accent: HighlightText;
+      --hanko-cutout: Highlight;
 
       & .entry-row-title,
       & .entry-row-subtitle,
-      & .entry-row-summary {
+      & .entry-row-summary,
+      & .entry-row-summary * {
+        color: HighlightText;
+      }
+
+      & .badge,
+      & .chip {
+        background-color: transparent;
+        border-color: HighlightText;
         color: HighlightText;
       }
     }
