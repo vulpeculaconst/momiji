@@ -43,6 +43,8 @@
   <link rel="stylesheet" href="../../../web/src/ui/LocaleSwitcher/LocaleSwitcher.css">
   <link rel="stylesheet" href="../../../web/src/ui/ThemeToggle/ThemeToggle.css">
   <link rel="stylesheet" href="../../../web/src/ui/Toast/Toast.css">
+  <link rel="stylesheet" href="../../../web/src/ui/EntityStamp/EntityStamp.css">
+  <link rel="stylesheet" href="../../../web/src/ui/EntitySpecimen/EntitySpecimen.css">
   <link rel="stylesheet" href="../../../web/src/features/lexicon/StrokeOrderDiagram.css">
   <link rel="stylesheet" href="../../../web/src/styles/utilities.css">
 
@@ -154,6 +156,137 @@
         border-radius: var(--radius-squircle);
         border: 1.5px solid var(--color-border-strong);
         box-shadow: 0 2px 0 var(--detent-neutral);
+      }
+
+      .guide-swatch-bg { background-color: var(--color-bg); }
+      .guide-swatch-surface { background-color: var(--color-surface); }
+      .guide-swatch-elevated { background-color: var(--color-surface-elevated); }
+      .guide-swatch-recessed { background-color: var(--color-surface-recessed); }
+      .guide-swatch-border { background-color: var(--color-border); border-color: var(--color-border-strong); }
+      .guide-swatch-text { background-color: var(--color-text); }
+      .guide-swatch-accent { background-color: var(--color-accent-fill); border-color: var(--color-accent-fill); }
+      .guide-swatch-danger { background-color: var(--color-surface-elevated); border: 2px dashed var(--color-danger); box-shadow: none; }
+      .guide-swatch-indigo { background-color: var(--color-indigo); border-color: var(--color-indigo-border); }
+
+      /* Entity Visual Context (P2 · Autumn Nature) Swatches & Specimens */
+      .guide-entity-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+        gap: var(--space-5);
+      }
+
+      .guide-entity-card {
+        display: grid;
+        gap: var(--space-3);
+        align-content: start;
+        padding: var(--space-4);
+        border-radius: var(--radius-squircle);
+        background-color: var(--entity-tint);
+        border: 1px solid light-dark(var(--entity-border), color-mix(in srgb, var(--entity-border) 55%, transparent));
+      }
+
+      .guide-entity-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      .guide-entity-card-title {
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--entity-ink);
+      }
+
+      .guide-entity-seal-pair {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .guide-entity-meta {
+        display: grid;
+        gap: 2px;
+      }
+
+      .guide-entity-specimens {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--space-4);
+      }
+
+      .guide-specimen-item {
+        display: grid;
+        justify-items: center;
+        gap: var(--space-2);
+      }
+
+      .guide-specimen-elevated-card {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        background-color: var(--color-surface-elevated);
+      }
+
+      .guide-mixed-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        background-color: var(--color-bg);
+      }
+
+      .guide-mixed-row-main {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-inline-size: 0;
+      }
+
+      .guide-mixed-row-copy {
+        display: grid;
+        gap: 2px;
+        min-inline-size: 0;
+      }
+
+      .guide-mixed-row-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--color-text);
+      }
+
+      .guide-mixed-row-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex: none;
+      }
+
+      .guide-bookmark-sm {
+        inline-size: 1rem;
+        block-size: 1rem;
+        flex: none;
+      }
+
+      .guide-ruby-do-sample {
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+
+      .guide-sticker-caption {
+        color: var(--sumi-600);
       }
 
       .guide-swatch-name {
@@ -956,66 +1089,188 @@
 
       <div class="guide-swatch-grid">
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-bg);"></div>
+          <div class="guide-swatch-stamp guide-swatch-bg"></div>
           <span class="guide-swatch-name">Page Ground</span>
           <span class="guide-mono"><code>--color-bg</code> · #FAF7F0 / #141413</span>
           <span class="guide-swatch-role">Warm Washi light; neutral Charcoal dark canvas.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-surface);"></div>
+          <div class="guide-swatch-stamp guide-swatch-surface"></div>
           <span class="guide-swatch-name">Secondary Tint</span>
           <span class="guide-mono"><code>--color-surface</code> · #F1ECE1 / #1D1C1B</span>
           <span class="guide-swatch-role">Borderless tonal wells on <code>--color-bg</code>, static chips, disabled ground.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-surface-elevated);"></div>
+          <div class="guide-swatch-stamp guide-swatch-elevated"></div>
           <span class="guide-swatch-name">Elevated Surface</span>
           <span class="guide-mono"><code>--color-surface-elevated</code> · #FFFDF9 / #252422</span>
           <span class="guide-swatch-role">Form inputs, FSRS strip, carved cards, floating overlays.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-surface-recessed);"></div>
+          <div class="guide-swatch-stamp guide-swatch-recessed"></div>
           <span class="guide-swatch-name">Recessed Well</span>
           <span class="guide-mono"><code>--color-surface-recessed</code> · #F1ECE1 / #141413</span>
           <span class="guide-swatch-role">Nested wells (<code>CopyField</code>) inside elevated modals &amp; overlays.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-border); border-color: var(--color-border-strong);"></div>
+          <div class="guide-swatch-stamp guide-swatch-border"></div>
           <span class="guide-swatch-name">Hairline &amp; Edge</span>
           <span class="guide-mono">#D7CFC0 / #383633 · #7D7466 / #807A70</span>
           <span class="guide-swatch-role">Band hairlines and 1.2px/2px woodblock control rims.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-text);"></div>
+          <div class="guide-swatch-stamp guide-swatch-text"></div>
           <span class="guide-swatch-name">Sumi Ink</span>
           <span class="guide-mono"><code>--color-text</code> · #1A1918 / #F2EFE8</span>
           <span class="guide-swatch-role">Body copy, headings, Kanji strokes; secondary <code>#5A5349</code> / <code>#B5AFA4</code>.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-accent-fill); border-color: var(--color-accent-fill);"></div>
+          <div class="guide-swatch-stamp guide-swatch-accent"></div>
           <span class="guide-swatch-name">Momiji Vermilion Primary</span>
           <span class="guide-mono"><code>--color-accent-fill</code> · #C42824 / #F06E65</span>
           <span class="guide-swatch-role">Forward commits only (<code>Save</code>, <code>Reveal Answer</code>, <code>Back to Review</code>).</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-surface-elevated); border: 2px dashed var(--color-danger); box-shadow: none;"></div>
+          <div class="guide-swatch-stamp guide-swatch-danger"></div>
           <span class="guide-swatch-name">Hollow Oxblood Danger</span>
           <span class="guide-mono"><code>--color-danger</code> · #9E1D1A / #F58880</span>
           <span class="guide-swatch-role">Dashed hollow <code>Delete</code> &amp; <code>422</code> invalid rims; never solid red fill.</span>
         </div>
 
         <div class="guide-swatch">
-          <div class="guide-swatch-stamp" style="background-color: var(--color-indigo); border-color: var(--color-indigo-border);"></div>
+          <div class="guide-swatch-stamp guide-swatch-indigo"></div>
           <span class="guide-swatch-name">River Prussian Indigo</span>
           <span class="guide-mono">#1B365D / #6E95CC–#89AFE0</span>
           <span class="guide-swatch-role"><code>2.5px</code> keyboard focus rings and <code>Phonetic</code> metadata chips &amp; links.</span>
+        </div>
+      </div>
+
+      <div class="guide-kit-group">
+        <h3>Entity Visual Context (P2 · Autumn Nature · Dark Seal B)</h3>
+        <p class="guide-field-hint">
+          Tri-scale hybrid <em>Hanko</em> set from <code>packages/icons/src/</code> (<code>Root</code> / pure-path <code>文</code> / <code>11°</code> single-stroke <em>Tanzaku</em>):
+          ringless <code>0.76</code> solid seals at <code>16px</code> paired with full dotted-ring <code>0.62</code> <em>Hanko</em> seals at <code>28px</code> and <code>bookmark-hanko-sm.svg</code> (<code>0.58</code> maple parity).
+        </p>
+        <div class="guide-entity-grid">
+          <div class="guide-entity-card" data-entity="radical">
+            <div class="guide-entity-card-head">
+              <span class="guide-entity-card-title">Radical · Matsu-Ba Olive</span>
+              <span class="guide-entity-seal-pair">
+                <span class="entity-stamp" data-size="sm" role="img" aria-label="Radical ringless seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                    <g id="radical-sm-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="radical-sm-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+                      <path d="M12 19.8V9.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/>
+                      <path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                      <path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                      <path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/>
+                    </g>
+                  </svg>
+                </span>
+                <span class="entity-stamp" data-size="hero" role="img" aria-label="Radical full Hanko seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+                    <g id="radical-hero-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="radical-hero-ring" class="hanko-ring"><path d="M12 3.85C17.3 3.85 20.15 6.7 20.15 12C20.15 17.3 17.3 20.15 12 20.15C6.7 20.15 3.85 17.3 3.85 12C3.85 6.7 6.7 3.85 12 3.85Z" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="0.95" stroke-linecap="round" pathLength="16" stroke-dasharray="0.22 0.78" stroke-dashoffset="0.11"/></g>
+                    <g id="radical-hero-motif" transform="translate(12 12) scale(0.62) translate(-12 -12)">
+                      <path d="M12 19.8V9.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.29" stroke-linecap="round"/>
+                      <path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                      <path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                      <path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.29" stroke-linecap="round"/>
+                    </g>
+                  </svg>
+                </span>
+              </span>
+            </div>
+            <div class="guide-entity-meta">
+              <span class="guide-mono">Tint #EEF2E3 / #202517</span>
+              <span class="guide-mono">Ink #45561A / #B5C976</span>
+              <span class="guide-mono">Border #60732E / #839649</span>
+              <span class="guide-mono">Seal #435319 / #B5C976 · Cutout #FAF7F0 / #141413</span>
+            </div>
+          </div>
+
+          <div class="guide-entity-card" data-entity="kanji">
+            <div class="guide-entity-card-head">
+              <span class="guide-entity-card-title">Kanji · Kaki Persimmon</span>
+              <span class="guide-entity-seal-pair">
+                <span class="entity-stamp" data-size="sm" role="img" aria-label="Kanji ringless seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                    <g id="kanji-sm-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="kanji-sm-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+                      <path d="M11.6 3.7C12 4.6 12.2 5.4 12.3 6.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                      <path d="M4.2 8.5C9 8.2 15 7.9 19.8 8.1" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                      <path d="M15.6 8.3C14.5 13.4 10.6 17.5 4.6 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                      <path d="M8.2 9.6C9.6 13.8 13.2 17.4 19.4 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                    </g>
+                  </svg>
+                </span>
+                <span class="entity-stamp" data-size="hero" role="img" aria-label="Kanji full Hanko seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+                    <g id="kanji-hero-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="kanji-hero-ring" class="hanko-ring"><path d="M12 3.85C17.3 3.85 20.15 6.7 20.15 12C20.15 17.3 17.3 20.15 12 20.15C6.7 20.15 3.85 17.3 3.85 12C3.85 6.7 6.7 3.85 12 3.85Z" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="0.95" stroke-linecap="round" pathLength="16" stroke-dasharray="0.22 0.78" stroke-dashoffset="0.11"/></g>
+                    <g id="kanji-hero-motif" transform="translate(12 12) scale(0.62) translate(-12 -12)">
+                      <path d="M11.6 3.7C12 4.6 12.2 5.4 12.3 6.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                      <path d="M4.2 8.5C9 8.2 15 7.9 19.8 8.1" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                      <path d="M15.6 8.3C14.5 13.4 10.6 17.5 4.6 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                      <path d="M8.2 9.6C9.6 13.8 13.2 17.4 19.4 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                    </g>
+                  </svg>
+                </span>
+              </span>
+            </div>
+            <div class="guide-entity-meta">
+              <span class="guide-mono">Tint #F7EAE3 / #2D1F18</span>
+              <span class="guide-mono">Ink #8A3512 / #EE9C76</span>
+              <span class="guide-mono">Border #A8532F / #BD6F4D</span>
+              <span class="guide-mono">Seal #843311 / #EE9C76 · Cutout #FAF7F0 / #141413</span>
+            </div>
+          </div>
+
+          <div class="guide-entity-card" data-entity="vocab">
+            <div class="guide-entity-card-head">
+              <span class="guide-entity-card-title">Vocabulary (v2) · Aizome Slate</span>
+              <span class="guide-entity-seal-pair">
+                <span class="entity-stamp" data-size="sm" role="img" aria-label="Vocabulary ringless seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                    <g id="vocab-sm-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="vocab-sm-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+                      <g transform="rotate(11 12 12)">
+                        <rect x="6.1" y="4.2" width="11.8" height="15.4" rx="2.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.02"/>
+                        <circle cx="12" cy="7.4" r="1.35" fill="var(--entity-on-seal, var(--color-bg))"/>
+                        <path d="M12 10.6V15.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.24" stroke-linecap="round"/>
+                      </g>
+                    </g>
+                  </svg>
+                </span>
+                <span class="entity-stamp" data-size="hero" role="img" aria-label="Vocabulary full Hanko seal">
+                  <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+                    <g id="vocab-hero-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                    <g id="vocab-hero-ring" class="hanko-ring"><path d="M12 3.85C17.3 3.85 20.15 6.7 20.15 12C20.15 17.3 17.3 20.15 12 20.15C6.7 20.15 3.85 17.3 3.85 12C3.85 6.7 6.7 3.85 12 3.85Z" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="0.95" stroke-linecap="round" pathLength="16" stroke-dasharray="0.22 0.78" stroke-dashoffset="0.11"/></g>
+                    <g id="vocab-hero-motif" transform="translate(12 12) scale(0.62) translate(-12 -12)">
+                      <g transform="rotate(11 12 12)">
+                        <rect x="6.1" y="4.2" width="11.8" height="15.4" rx="2.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.23"/>
+                        <circle cx="12" cy="7.4" r="1.35" fill="var(--entity-on-seal, var(--color-bg))"/>
+                        <path d="M12 10.6V15.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.48" stroke-linecap="round"/>
+                      </g>
+                    </g>
+                  </svg>
+                </span>
+              </span>
+            </div>
+            <div class="guide-entity-meta">
+              <span class="guide-mono">Tint #E6EFF4 / #18242C</span>
+              <span class="guide-mono">Ink #1B4D6E / #7ABAE0</span>
+              <span class="guide-mono">Border #3D6E8F / #4F8BAE</span>
+              <span class="guide-mono">Seal #1B4D6E / #7ABAE0 · Cutout #FAF7F0 / #141413</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1466,6 +1721,140 @@
           </p>
         </div>
       </div>
+
+      <div class="guide-kit-group">
+        <h3>Unified &lt;EntitySpecimen&gt; (<code>xs</code> / <code>sm</code> / <code>md</code> / <code>hero</code>) &amp; Semantic Hue Contrast</h3>
+        <p class="guide-field-hint">
+          Production CSS from <code>EntitySpecimen.css</code> and <code>EntityStamp.css</code>:
+          borderless wells on canvas, whisper-quiet Dark edge on elevated tiles, <code>1:1</code> bare root mark for glyphless radicals,
+          and flush trailing-end <code>EntityStamp</code> buffered away from Vermilion bookmarks and Indigo phonetic chips.
+        </p>
+
+        <div class="guide-entity-specimens">
+          <div class="guide-specimen-item">
+            <span class="entity-specimen" data-entity="radical" data-size="xs">
+              <span class="entity-specimen-glyph" lang="ja">糸</span>
+            </span>
+            <span class="guide-mono">xs · 2rem</span>
+          </div>
+
+          <div class="guide-specimen-item">
+            <span class="entity-specimen" data-entity="kanji" data-size="sm">
+              <span class="entity-specimen-glyph" lang="ja">紅</span>
+            </span>
+            <span class="guide-mono">sm · 3.25rem</span>
+          </div>
+
+          <div class="guide-specimen-item">
+            <span class="entity-specimen" data-entity="radical" data-size="sm">
+              <svg class="icon entity-specimen-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
+                <path d="M12 19.8V9.2" stroke="var(--entity-ink, currentColor)" stroke-width="1.85" stroke-linecap="round"/>
+                <path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-ink, currentColor)"/>
+                <path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-ink, currentColor)"/>
+                <path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-ink, currentColor)" stroke-width="1.85" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="guide-mono">k-no-char</span>
+          </div>
+
+          <div class="guide-specimen-item">
+            <span class="guide-specimen-elevated-card">
+              <span class="entity-specimen" data-entity="kanji" data-size="md" data-surface="elevated">
+                <span class="entity-specimen-glyph" lang="ja">響</span>
+              </span>
+              <span class="guide-mono">md · elevated</span>
+            </span>
+          </div>
+
+          <div class="guide-specimen-item">
+            <span class="entity-specimen" data-entity="kanji" data-size="hero">
+              <span class="entity-specimen-glyph" lang="ja">鬱</span>
+              <span class="entity-stamp entity-specimen-stamp" data-size="hero" aria-hidden="true">
+                <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+                  <g id="hero-demo-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                  <g id="hero-demo-ring" class="hanko-ring"><path d="M12 3.85C17.3 3.85 20.15 6.7 20.15 12C20.15 17.3 17.3 20.15 12 20.15C6.7 20.15 3.85 17.3 3.85 12C3.85 6.7 6.7 3.85 12 3.85Z" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="0.95" stroke-linecap="round" pathLength="16" stroke-dasharray="0.22 0.78" stroke-dashoffset="0.11"/></g>
+                  <g id="hero-demo-motif" transform="translate(12 12) scale(0.62) translate(-12 -12)">
+                    <path d="M11.6 3.7C12 4.6 12.2 5.4 12.3 6.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                    <path d="M4.2 8.5C9 8.2 15 7.9 19.8 8.1" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                    <path d="M15.6 8.3C14.5 13.4 10.6 17.5 4.6 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                    <path d="M8.2 9.6C9.6 13.8 13.2 17.4 19.4 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.42" stroke-linecap="round"/>
+                  </g>
+                </svg>
+              </span>
+            </span>
+            <span class="guide-mono">hero · 10.5rem</span>
+          </div>
+        </div>
+
+        <div class="guide-surface-well">
+          <span class="field-kicker">Phonetic Indigo vs. Bookmark Vermilion vs. Entity Seal</span>
+          <div class="guide-mixed-row" data-entity="kanji">
+            <div class="guide-mixed-row-main">
+              <span class="entity-specimen" data-entity="kanji" data-size="sm">
+                <span class="entity-specimen-glyph" lang="ja">紅</span>
+              </span>
+              <div class="guide-mixed-row-copy">
+                <div class="guide-mixed-row-title">
+                  <span>crimson; deep red</span>
+                  <span class="chip chip-phonetic">Phonetic · <span lang="ja">工</span></span>
+                </div>
+                <span class="guide-mono">mixed row · buffered trailing seals</span>
+              </div>
+            </div>
+            <div class="guide-mixed-row-meta">
+              <svg class="icon guide-bookmark-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" role="img" aria-label="Bookmarked">
+                <g id="bm-sm-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--icon-accent, var(--color-accent))"/></g>
+                <g id="bm-sm-motif" transform="translate(12 12.1) scale(0.58) translate(-16 -16.3)" fill="var(--hanko-cutout, var(--color-accent-on-fill))">
+                  <path d="M16 22.32 C15.45 23.52 14.41 24.94 11.55 25.4 C11.91 22.49 12.55 21.87 12.09 22.71 C11.12 23.23 8.2 23.63 3.61 21.23 C8.05 18.48 10.52 18.44 10.33 18.85 C9.36 18.58 6.85 16.26 4.81 10.37 C10.75 12.02 12.95 14.34 13.11 14.59 C12.94 13.4 12.88 9.18 16 2.5 C19.12 9.18 19.06 13.4 18.89 14.59 C19.05 14.34 21.25 12.02 27.19 10.37 C25.15 16.26 22.64 18.58 21.67 18.85 C21.48 18.44 23.95 18.48 28.39 21.23 C23.8 23.63 20.88 23.23 19.91 22.71 C19.45 21.87 20.09 22.49 20.45 25.4 C17.59 24.94 16.55 23.52 16 22.32 Z"/>
+                  <path d="M16.74 21.83 C16.6 24.64 15.96 27.25 14.82 29.66 Q14.08 30.04 13.88 29.24 C14.88 26.92 15.33 24.44 15.26 21.81 Q16.01 21.19 16.74 21.83 Z"/>
+                </g>
+              </svg>
+              <span class="entity-stamp" data-size="sm" role="img" aria-label="Kanji">
+                <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                  <g id="row-kanji-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                  <g id="row-kanji-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+                    <path d="M11.6 3.7C12 4.6 12.2 5.4 12.3 6.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                    <path d="M4.2 8.5C9 8.2 15 7.9 19.8 8.1" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                    <path d="M15.6 8.3C14.5 13.4 10.6 17.5 4.6 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                    <path d="M8.2 9.6C9.6 13.8 13.2 17.4 19.4 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/>
+                  </g>
+                </svg>
+              </span>
+            </div>
+          </div>
+          <div class="guide-mixed-row" data-entity="radical">
+            <div class="guide-mixed-row-main">
+              <span class="entity-specimen" data-entity="radical" data-size="sm">
+                <svg class="icon entity-specimen-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
+                  <path d="M12 19.8V9.2" stroke="var(--entity-ink, currentColor)" stroke-width="1.85" stroke-linecap="round"/>
+                  <path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-ink, currentColor)"/>
+                  <path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-ink, currentColor)"/>
+                  <path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-ink, currentColor)" stroke-width="1.85" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div class="guide-mixed-row-copy">
+                <div class="guide-mixed-row-title">
+                  <span>no character</span>
+                </div>
+                <span class="guide-mono">k-no-char · bare root inside 1:1 well</span>
+              </div>
+            </div>
+            <div class="guide-mixed-row-meta">
+              <span class="entity-stamp" data-size="sm" role="img" aria-label="Radical">
+                <svg class="icon entity-stamp-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                  <g id="row-rad-body"><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)"/></g>
+                  <g id="row-rad-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+                    <path d="M12 19.8V9.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/>
+                    <path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                    <path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-on-seal, var(--color-bg))"/>
+                    <path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/>
+                  </g>
+                </svg>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Section 4: Allowed vs. Disallowed (Do & Don't Visual Pairs) -->
@@ -1607,7 +1996,7 @@
           <div class="guide-pair-col">
             <span class="guide-pair-label guide-pair-label-do">Do · Generous &lt;ruby&gt; Clearance over 鬱</span>
             <div class="guide-pair-stage">
-              <p class="ruby-dense" style="font-size: 1.5rem; font-weight: 700;" lang="ja">
+              <p class="ruby-dense guide-ruby-do-sample" lang="ja">
                 <ruby>鬱<rt>うつ</rt></ruby><ruby>蒼<rt>そう</rt></ruby>と<ruby>響<rt>ひび</rt></ruby>く
               </p>
               <p class="guide-pair-note"><code>BIZ UDPGothic</code>, <code>rt &gt;= 12px</code>, <code>0.22em</code> bottom padding, and <code>line-height: 2.75</code> preserve air above 29-stroke 鬱.</p>
@@ -1641,7 +2030,7 @@
                   <span>Consistent SVG</span>
                 </button>
               </div>
-              <p class="guide-pair-note">Alpha-matted artwork floats directly on paper alongside uniform <code>web/src/icons/*.svg</code> strokes.</p>
+              <p class="guide-pair-note">Alpha-matted artwork floats directly on paper alongside uniform <code>packages/icons/src/*.svg</code> strokes.</p>
             </div>
           </div>
 
@@ -1650,7 +2039,7 @@
             <div class="guide-pair-stage">
               <div class="guide-dont-sticker">
                 <img class="guide-dont-sticker-img" src="./illustrations/tatsutagawa-example.png" width="120" height="126" alt="Opaque cream sticker background example">
-                <span class="guide-pair-note" style="color: #5A5349;">Opaque cream card + emoji UI icons (never ship)</span>
+                <span class="guide-pair-note guide-sticker-caption">Opaque cream card + emoji UI icons (never ship)</span>
               </div>
               <p class="guide-pair-note">Hard cream rectangles jar against Charcoal Dark, and platform emojis break stroke consistency.</p>
             </div>
@@ -1676,7 +2065,7 @@
             <li>Warm Washi / Charcoal Dark <code>light-dark()</code> tokens (including <code>--color-surface-recessed</code>), contrast floors (<code>&gt;= 4.5:1</code> / <code>&gt;= 3.0:1</code>), <code>opacity: 1</code> on <code>:disabled</code>, and <code>forced-colors: active</code>.</li>
             <li>Six self-hosted <code>@fontsource</code> packages in <code>fonts.css</code> and <code>&lt;ruby&gt;</code> vertical clearance in <code>base.css</code>.</li>
             <li>Squircle radii, <code>--border-*</code> tokens, Option B2 flat-carved form fields vs. tactile button/tile detents, unified floating overlays, <code>--divider-fade</code> tapered dividers, calm FSRS <code>1&ndash;4</code> strip, flat <code>0px</code> chips &amp; semantic <code>.badge-*</code> variants, and hollow dashed Oxblood danger + <code>422</code> states.</li>
-            <li>Shared primitives (<code>Button</code>/<code>ButtonLink</code>/<code>IconButton</code>, <code>Surface</code>, <code>Divider</code>, <code>AlertBanner</code>, <code>EmptyState</code>, <code>PageHeader</code>, <code>ListPagination</code>, <code>CopyField</code>, <code>UserIdentity</code>, <code>Popover.MenuItem</code>/<code>Divider</code>, <code>FormField.Group</code>), <code>&gt;= 44&times;44px</code> hitboxes, and standalone <code>web/src/icons/*.svg</code> pipeline.</li>
+            <li>Shared primitives (<code>Button</code>/<code>ButtonLink</code>/<code>IconButton</code>, <code>Surface</code>, <code>Divider</code>, <code>AlertBanner</code>, <code>EmptyState</code>, <code>PageHeader</code>, <code>ListPagination</code>, <code>CopyField</code>, <code>UserIdentity</code>, <code>EntitySpecimen</code>, <code>EntityStamp</code>, <code>EntryRow</code> <code>entity</code>/<code>entitySeal</code>, <code>ScholarTile</code> <code>entity</code>, <code>Popover.MenuItem</code>/<code>Divider</code>, <code>FormField.Group</code>), <code>&gt;= 44&times;44px</code> hitboxes, and standalone <code>packages/icons/src/*.svg</code> pipeline.</li>
           </ul>
         </div>
 
