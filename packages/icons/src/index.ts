@@ -21,6 +21,7 @@ export const ICON_NAMES = [
   "entity-radical-mark",
   "entity-radical-seal-sm",
   "entity-vocab-hanko",
+  "entity-vocab-mark",
   "entity-vocab-seal-sm",
   "external-link",
   "eye",
@@ -154,6 +155,11 @@ export const CUSTOM_GLYPH_REGISTRY: Record<IconName, CustomGlyphMetadata> = {
   "entity-vocab-hanko": {
     asset: "entity-vocab-hanko.svg",
     tone: "duotone",
+    category: "entity",
+  },
+  "entity-vocab-mark": {
+    asset: "entity-vocab-mark.svg",
+    tone: "mono",
     category: "entity",
   },
   "entity-vocab-seal-sm": {

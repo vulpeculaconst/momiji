@@ -95,6 +95,96 @@
         block-size: 3.5rem;
       }
     }
+
+    &[data-entity="vocab"] {
+      aspect-ratio: auto;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+
+      & .entity-specimen-glyph {
+        font-family: var(--font-ja);
+        font-weight: 700;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+
+      &[data-size="xs"] {
+        min-inline-size: 2rem;
+        block-size: 2rem;
+        padding-inline: var(--space-2);
+
+        & .entity-specimen-glyph {
+          font-size: 0.95rem;
+        }
+      }
+
+      &[data-size="sm"] {
+        min-inline-size: 3.25rem;
+        block-size: auto;
+        min-block-size: 2.9rem;
+        padding-block: 0.35rem;
+        padding-inline: 0.75rem;
+
+        & .entity-specimen-glyph {
+          font-size: 1.35rem;
+        }
+
+        &[data-compact="true"] {
+          min-inline-size: 2.75rem;
+          min-block-size: 2.5rem;
+          padding-inline: 0.65rem;
+
+          & .entity-specimen-glyph {
+            font-size: 1.15rem;
+          }
+        }
+      }
+
+      &[data-size="md"] {
+        min-inline-size: 3.5rem;
+        block-size: auto;
+        min-block-size: 3.1rem;
+        padding-block: 0.45rem;
+        padding-inline: 0.85rem;
+
+        & .entity-specimen-glyph {
+          font-size: 1.45rem;
+        }
+      }
+
+      &[data-size="hero"] {
+        min-inline-size: 11.5rem;
+        block-size: auto;
+        min-block-size: 9rem;
+        padding-block: 1.65rem;
+        padding-inline: 2.25rem;
+
+        & .entity-specimen-glyph {
+          font-family: var(--font-ja-display);
+          font-weight: 600;
+          font-size: clamp(2.1rem, 4.4vw, 3.1rem);
+          line-height: 1.15;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+      }
+    }
+  }
+
+  .entity-specimen-vocab-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  .entity-specimen-reading {
+    font-family: var(--font-ja);
+    font-size: 0.92rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--color-text-secondary);
+    text-align: center;
   }
 
   .entity-specimen-glyph {

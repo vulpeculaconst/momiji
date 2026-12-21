@@ -24,6 +24,7 @@ import EntityRadicalHankoIcon from "@momiji/icons/entity-radical-hanko.svg?react
 import EntityRadicalMarkIcon from "@momiji/icons/entity-radical-mark.svg?react";
 import EntityRadicalSealSmIcon from "@momiji/icons/entity-radical-seal-sm.svg?react";
 import EntityVocabHankoIcon from "@momiji/icons/entity-vocab-hanko.svg?react";
+import EntityVocabMarkIcon from "@momiji/icons/entity-vocab-mark.svg?react";
 import EntityVocabSealSmIcon from "@momiji/icons/entity-vocab-seal-sm.svg?react";
 import ExternalLinkIcon from "@momiji/icons/external-link.svg?react";
 import EyeIcon from "@momiji/icons/eye.svg?react";
@@ -96,6 +97,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "entity-radical-mark": EntityRadicalMarkIcon,
   "entity-radical-seal-sm": EntityRadicalSealSmIcon,
   "entity-vocab-hanko": EntityVocabHankoIcon,
+  "entity-vocab-mark": EntityVocabMarkIcon,
   "entity-vocab-seal-sm": EntityVocabSealSmIcon,
   "external-link": ExternalLinkIcon,
   eye: EyeIcon,
