@@ -1682,11 +1682,12 @@ func validateListFilter(filter ListFilter) (normalizedListFilter, []ValidationIs
 	}
 	out.locale = loc
 
-	if !utf8.ValidString(filter.Query) {
+	switch {
+	case !utf8.ValidString(filter.Query):
 		issues = append(issues, ValidationIssue{Field: "q", Code: "vocab.query.invalid_utf8"})
-	} else if hasControlRunes(filter.Query) {
+	case hasControlRunes(filter.Query):
 		issues = append(issues, ValidationIssue{Field: "q", Code: "vocab.query.invalid_characters"})
-	} else {
+	default:
 		q := norm.NFC.String(strings.TrimSpace(filter.Query))
 		if utf8.RuneCountInString(q) > MaxQueryRunes {
 			issues = append(issues, ValidationIssue{Field: "q", Code: "vocab.query.too_long", Params: map[string]any{"max": MaxQueryRunes}})
