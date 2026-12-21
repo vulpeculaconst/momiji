@@ -40,7 +40,14 @@
 
   .lexicon-scope-control {
     inline-size: 100%;
-    grid-auto-columns: minmax(0, 1fr);
+    max-inline-size: 100%;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .lexicon-scope-control::-webkit-scrollbar {
+    display: none;
   }
 
   .lexicon-search-header-scope .lexicon-scope-label {

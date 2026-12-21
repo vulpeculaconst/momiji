@@ -99,6 +99,7 @@ export function LexiconAllView({
   const total = entriesQuery.data?.pages[0]?.total ?? 0;
   const kanjiTotal = entriesQuery.data?.pages[0]?.kanjiTotal ?? 0;
   const radicalTotal = entriesQuery.data?.pages[0]?.radicalTotal ?? 0;
+  const vocabTotal = entriesQuery.data?.pages[0]?.vocabTotal ?? 0;
 
   const itemIds = useMemo(() => items.map((item) => item.id), [items]);
   const { badgeMap } = useOverlayBadgesLookup(itemIds, isAuthenticated);
@@ -227,10 +228,16 @@ export function LexiconAllView({
           )}
           {!entriesQuery.isPending && total > 0 && (
             <p className="lexicon-all-breakdown">
-              {t("all.breakdown", {
-                kanji: t("counts.kanji", { count: kanjiTotal }),
-                radicals: t("counts.radicals", { count: radicalTotal }),
-              })}
+              {vocabTotal > 0
+                ? t("all.breakdown_with_vocab", {
+                    kanji: t("counts.kanji", { count: kanjiTotal }),
+                    radicals: t("counts.radicals", { count: radicalTotal }),
+                    vocab: t("vocab.count", { count: vocabTotal }),
+                  })
+                : t("all.breakdown", {
+                    kanji: t("counts.kanji", { count: kanjiTotal }),
+                    radicals: t("counts.radicals", { count: radicalTotal }),
+                  })}
             </p>
           )}
         </div>

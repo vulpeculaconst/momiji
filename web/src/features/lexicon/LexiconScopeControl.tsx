@@ -22,6 +22,7 @@ export function LexiconScopeControl({ value, onScopeChange }: LexiconScopeContro
       { value: "all", label: t("scopes.all") },
       { value: "kanji", label: t("scopes.kanji") },
       { value: "radicals", label: t("scopes.radicals") },
+      { value: "vocab", label: t("scopes.vocab") },
     ],
     [t],
   );

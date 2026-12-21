@@ -1,0 +1,119 @@
+@layer components {
+  .vocab-detail-wrap {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .vocab-top-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  @container monograph (min-width: 40rem) {
+    .vocab-top-grid {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+  }
+
+  .vocab-hero-box {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+
+  .vocab-meanings-block {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .vocab-usually-kana-note {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .vocab-senses-list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .vocab-sense-item {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+
+  .vocab-sense-index {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .vocab-sense-body {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .vocab-sense-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .vocab-sense-glosses {
+    margin: 0;
+    font-size: var(--text-base);
+    line-height: 1.5;
+    color: var(--color-text);
+  }
+
+  .vocab-sense-restriction {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .vocab-forms-block {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .vocab-forms-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .vocab-form-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .vocab-form-text {
+    font-family: var(--font-ja);
+    font-size: var(--text-base);
+    color: var(--color-text);
+  }
+
+  .vocab-kanji-card-meta {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+}

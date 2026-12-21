@@ -13,6 +13,7 @@ import {
   getQuickAddEntryDisplayLabel,
   type QuickAddScope,
 } from "@momiji/core/collections";
+import { buildVocabPreviewCopy } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useDebouncedSearch, useLocale } from "@momiji/react";
 import { quickAddDecksQueryOptions, quickAddEntriesQueryOptions } from "@momiji/react/collections";
@@ -421,20 +422,40 @@ export function QuickAddBar({
                       const displayLabel = getQuickAddEntryDisplayLabel(entry);
 
                       const previewCopy =
-                        entry.kind === "kanji" && entry.kanji
+                        entry.kind === "kanji"
                           ? buildKanjiPreviewCopy(
                               entry.kanji.meanings,
                               entry.kanji.readings,
                               entry.character ?? entry.id,
                             )
-                          : {
-                              meaningText: entry.radical?.name || entry.radical?.slug || entry.id,
-                              readingsText: entry.radical?.japaneseName ?? "",
-                            };
+                          : entry.kind === "vocab"
+                            ? (() => {
+                                const vp = buildVocabPreviewCopy(entry.vocab);
+                                return {
+                                  meaningText: vp.glossText,
+                                  readingsText: [
+                                    vp.readingText,
+                                    vp.altKanjiText
+                                      ? t("lexicon:vocab.kanji_form_inline", {
+                                          forms: vp.altKanjiText,
+                                        })
+                                      : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · "),
+                                };
+                              })()
+                            : {
+                                meaningText: entry.radical.name || entry.radical.slug || entry.id,
+                                readingsText: entry.radical.japaneseName ?? "",
+                              };
+
+                      const specimenChar =
+                        entry.kind === "vocab" ? entry.vocab.displayForm : entry.character;
 
                       const radicalSlug =
                         entry.kind === "radical" && !entry.character?.trim()
-                          ? (entry.radical?.slug ?? entry.id)
+                          ? (entry.radical.slug ?? entry.id)
                           : "";
 
                       return (
@@ -465,7 +486,7 @@ export function QuickAddBar({
                             emblem={
                               <EntitySpecimen
                                 kind={entry.kind}
-                                character={entry.character}
+                                character={specimenChar}
                                 size="sm"
                                 compact
                               />

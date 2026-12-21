@@ -15,6 +15,7 @@ import {
   LexiconListRedirect,
   LexiconPage,
   RadicalDetailPage,
+  VocabDetailPage,
 } from "./index";
 
 function LocationDisplay() {
@@ -114,6 +115,8 @@ export async function renderLexicon(initialEntry: string, locale: "en" | "de" = 
                   <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
                   <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
                   <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+                  <Route path="vocab" element={<LexiconListRedirect scope="vocab" />} />
+                  <Route path="vocab/:vocabId" element={<VocabDetailPage />} />
                 </Route>
               </Routes>
               <LocationDisplay />
@@ -149,6 +152,7 @@ export async function renderLexiconWithAuth(initialEntry: string, locale: "en" |
                   <Routes>
                     <Route path="/lexicon/kanji/:kanjiId" element={<KanjiDetailPage />} />
                     <Route path="/lexicon/radicals/:radicalId" element={<RadicalDetailPage />} />
+                    <Route path="/lexicon/vocab/:vocabId" element={<VocabDetailPage />} />
                   </Routes>
                 </AuthProvider>
               </ApiClientProvider>
@@ -241,6 +245,7 @@ export const SAMPLE_KANJI_HIBIKI: KanjiDetail = {
   readingMnemonic: "Resounds across KYO.",
   etymologyNote: "Phono-semantic compound of 郷 (phonetic) and 音 (semantic).",
   usedInKanjiCount: 2,
+  usedInVocabCount: 0,
   createdAt: "2026-12-13T00:00:00Z",
   updatedAt: "2026-12-13T00:00:00Z",
   meanings: [

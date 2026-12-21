@@ -232,7 +232,9 @@ describe("QuickAddBar Combobox integration", () => {
       coveredByEarlier: { k_taberu: { title: "Earlier Deck", depth: 0 } },
     });
     const { container } = await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     const panel = container.querySelector(".collection-quick-popover") as HTMLElement;
     expect(container.querySelector(".collection-quick-results")).toBeNull();
     expect(panel).toHaveAttribute("hidden");
@@ -319,7 +321,9 @@ describe("QuickAddBar Combobox integration", () => {
       addDelay: () => addGate,
     });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "水木" } });
 
@@ -418,7 +422,9 @@ describe("QuickAddBar Combobox integration", () => {
       ],
     });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "水" } });
     await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
@@ -512,7 +518,9 @@ describe("QuickAddBar Combobox integration", () => {
       entriesDelay: () => entriesGate,
     });
     const { container } = await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     fireEvent.change(input, { target: { value: "火" } });
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
@@ -532,7 +540,7 @@ describe("QuickAddBar Combobox integration", () => {
     expect(container.querySelector(".collection-quick-loading")).not.toBeNull();
     expect(container.querySelector(".momiji-combobox-empty")).toBeNull();
     expect(
-      within(listbox).queryByText("No matching kanji, radicals, or decks found."),
+      within(listbox).queryByText("No matching kanji, radicals, vocabulary, or decks found."),
     ).not.toBeInTheDocument();
 
     await act(async () => {
@@ -541,12 +549,14 @@ describe("QuickAddBar Combobox integration", () => {
     await waitFor(
       () =>
         expect(screen.getByRole("status")).toHaveTextContent(
-          "No matching kanji, radicals, or decks found.",
+          "No matching kanji, radicals, vocabulary, or decks found.",
         ),
       { timeout: 3000 },
     );
     expect(container.querySelector(".collection-quick-loading")).toBeNull();
-    const emptyState = within(popover).getByText("No matching kanji, radicals, or decks found.");
+    const emptyState = within(popover).getByText(
+      "No matching kanji, radicals, vocabulary, or decks found.",
+    );
     expect(emptyState).toHaveClass("momiji-combobox-empty");
     expect(listbox.contains(emptyState)).toBe(false);
     expect(popover.contains(emptyState)).toBe(true);
@@ -561,7 +571,9 @@ describe("QuickAddBar Combobox integration", () => {
     const { rerenderQuickAdd } = await renderQuickAddBar({
       collectionOverrides: { depth: 1 },
     });
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     fireEvent.change(input, { target: { value: "水" } });
     await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
 
@@ -577,7 +589,7 @@ describe("QuickAddBar Combobox integration", () => {
       await screen.findByRole("option", { name: /water/ }, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("No matching kanji, radicals, or decks found."),
+      screen.queryByText("No matching kanji, radicals, vocabulary, or decks found."),
     ).not.toBeInTheDocument();
   });
 
@@ -598,7 +610,9 @@ describe("QuickAddBar Combobox integration", () => {
       ],
     });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "水" } });
     await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
@@ -629,14 +643,16 @@ describe("QuickAddBar Combobox integration", () => {
   it("reports entry and deck search errors instead of no-match or result-count messaging", async () => {
     stubQuickAddFetch({ entriesError: true, decksError: true });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     fireEvent.change(input, { target: { value: "火" } });
     await waitFor(
       () => expect(document.querySelector(".momiji-alert-banner")).toHaveAttribute("role", "alert"),
       { timeout: 3000 },
     );
     expect(
-      screen.queryByText("No matching kanji, radicals, or decks found."),
+      screen.queryByText("No matching kanji, radicals, vocabulary, or decks found."),
     ).not.toBeInTheDocument();
     expect(document.querySelector(".momiji-combobox-empty")).toBeNull();
     expect(document.querySelector(".collection-quick-loading")).toBeNull();
@@ -648,7 +664,9 @@ describe("QuickAddBar Combobox integration", () => {
       decksError: true,
     });
     await renderQuickAddBar();
-    const secondInput = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const secondInput = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     fireEvent.change(secondInput, { target: { value: "水" } });
     expect(
       await screen.findByRole("option", { name: /water/ }, { timeout: 3000 }),
@@ -672,7 +690,9 @@ describe("QuickAddBar Combobox integration", () => {
     });
     await renderQuickAddBar();
     // Loading is visible and Empty is absent during the stale debounce window.
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "水" } });
     const waterOption = await screen.findByRole("option", { name: /water/ }, { timeout: 3000 });
@@ -709,7 +729,7 @@ describe("QuickAddBar Combobox integration", () => {
     });
     await renderQuickAddBar();
     const input = screen.getByRole("combobox", {
-      name: "Add kanji, radicals, or decks",
+      name: "Add kanji, radicals, vocabulary, or decks",
     }) as HTMLInputElement;
     input.focus();
     const selectSpy = vi.spyOn(input, "select");
@@ -761,7 +781,9 @@ describe("QuickAddBar Combobox integration", () => {
       attachDelay: () => attachGate,
     });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "Grammar" } });
     const moveOption = await screen.findByRole(
@@ -822,7 +844,9 @@ describe("QuickAddBar Combobox integration", () => {
       createDelay: () => createGate,
     });
     await renderQuickAddBar();
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "New Deck" } });
     const createOption = await screen.findByRole(
@@ -864,7 +888,9 @@ describe("QuickAddBar Combobox integration", () => {
     });
 
     await renderQuickAddBar({ onQuickEditEntry });
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
 
     fireEvent.change(input, { target: { value: "火" } });
@@ -901,7 +927,9 @@ describe("QuickAddBar Combobox integration", () => {
     });
 
     await renderQuickAddBar({ onQuickEditEntry });
-    const input = screen.getByRole("combobox", { name: "Add kanji, radicals, or decks" });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
     input.focus();
     fireEvent.change(input, { target: { value: "火" } });
     const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });

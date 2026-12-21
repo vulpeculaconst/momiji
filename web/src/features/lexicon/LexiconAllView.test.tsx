@@ -63,6 +63,7 @@ describe("LexiconAllView", () => {
       total: 3,
       kanjiTotal: 2,
       radicalTotal: 1,
+      vocabTotal: 0,
       nextCursor: "cur_all_2",
     };
     const page2Response: LexiconEntryList = {
@@ -91,12 +92,14 @@ describe("LexiconAllView", () => {
       total: 3,
       kanjiTotal: 2,
       radicalTotal: 1,
+      vocabTotal: 0,
     };
     const singularResponse: LexiconEntryList = {
       items: page1Response.items,
       total: 2,
       kanjiTotal: 1,
       radicalTotal: 1,
+      vocabTotal: 0,
     };
 
     vi.stubGlobal(
@@ -116,6 +119,7 @@ describe("LexiconAllView", () => {
               total: 1,
               kanjiTotal: 1,
               radicalTotal: 0,
+              vocabTotal: 0,
             });
           }
           if (url.includes("minStrokes=4") || url.includes("order=desc")) {

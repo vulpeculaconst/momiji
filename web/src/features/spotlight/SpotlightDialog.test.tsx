@@ -145,12 +145,14 @@ function makeEntriesPage(
   kanjiTotal: number,
   radicalTotal: number,
   nextCursor?: string,
+  vocabTotal = 0,
 ): LexiconEntryList {
   return {
     items,
-    total: kanjiTotal + radicalTotal,
+    total: kanjiTotal + radicalTotal + vocabTotal,
     kanjiTotal,
     radicalTotal,
+    vocabTotal,
     nextCursor,
   };
 }
@@ -223,7 +225,9 @@ describe("SpotlightDialog", () => {
     ).toBe(true);
 
     // Search switches to limit=8 and relevance sort, preserving mixed kanji+radical order.
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "water" } });
     act(() => {
@@ -349,7 +353,9 @@ describe("SpotlightDialog", () => {
 
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
     expect(combobox).toHaveClass("field-control", "field-has-start-icon");
     expect(
       combobox.closest(".field-clear-wrap")?.querySelector("svg.field-affix-icon--start"),
@@ -363,7 +369,7 @@ describe("SpotlightDialog", () => {
     vi.useRealTimers();
 
     expect(
-      await within(dialog).findByText('No kanji or radicals matched "zzzzzz".'),
+      await within(dialog).findByText('No kanji, radicals, or vocabulary matched "zzzzzz".'),
     ).toBeInTheDocument();
     expect(dialog.querySelector(".momiji-fallen-leaves")).toBeInTheDocument();
 
@@ -441,7 +447,7 @@ describe("SpotlightDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
     const kanjiDialog = await screen.findByRole("dialog");
     const kanjiCombobox = within(kanjiDialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     vi.useFakeTimers();
     fireEvent.change(kanjiCombobox, { target: { value: "water" } });
@@ -462,7 +468,7 @@ describe("SpotlightDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
     const radicalsDialog = await screen.findByRole("dialog");
     const radicalsCombobox = within(radicalsDialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     vi.useFakeTimers();
     fireEvent.change(radicalsCombobox, { target: { value: "water" } });
@@ -502,7 +508,9 @@ describe("SpotlightDialog", () => {
 
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "water" } });
     act(() => {
@@ -582,7 +590,9 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/Type a kanji/);
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
 
     vi.useFakeTimers();
     fireEvent.compositionStart(combobox);
@@ -632,7 +642,9 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/Type a kanji/);
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
 
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "water" } });
@@ -687,7 +699,9 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("meaning-k_old");
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
     expect(within(dialog).getByRole("option", { name: "Open all 8 in Kanji" })).toBeInTheDocument();
 
     vi.useFakeTimers();
@@ -739,7 +753,9 @@ describe("SpotlightDialog", () => {
     await renderSpotlight();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/Type a kanji/);
-    const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+    const combobox = within(dialog).getByRole("combobox", {
+      name: "Search kanji, radicals, and vocabulary",
+    });
 
     vi.useFakeTimers();
     fireEvent.change(combobox, { target: { value: "water" } });
@@ -760,7 +776,7 @@ describe("SpotlightDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Spotlight" }));
     const reopenedDialog = await screen.findByRole("dialog");
     const reopenedCombobox = within(reopenedDialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     expect(reopenedCombobox).toHaveValue("");
     await waitFor(() => {
@@ -839,10 +855,12 @@ describe("SpotlightDialog", () => {
 
       const { container } = await renderSpotlight({ initialOpen: true });
       const dialog = await screen.findByRole("dialog");
-      const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+      const combobox = within(dialog).getByRole("combobox", {
+        name: "Search kanji, radicals, and vocabulary",
+      });
       await user.type(combobox, "zzzz");
       expect(
-        await within(dialog).findByText('No kanji or radicals matched "zzzz".'),
+        await within(dialog).findByText('No kanji, radicals, or vocabulary matched "zzzz".'),
       ).toBeInTheDocument();
       expect(await axe(container)).toHaveNoViolations();
     });
@@ -879,7 +897,7 @@ describe("SpotlightDialog", () => {
           }
           const kanji = makeKanjiEntry("k_xss", 0);
           const radical = makeRadicalEntry("r_xss", 0);
-          if (!kanji.kanji || !radical.radical) {
+          if (kanji.kind !== "kanji" || radical.kind !== "radical") {
             throw new Error("Expected kanji and radical payloads");
           }
           return HttpResponse.json(
@@ -913,7 +931,9 @@ describe("SpotlightDialog", () => {
       expect(within(dialog).getByText(XSS_STYLE_PAYLOAD)).toBeInTheDocument();
       expectNoInjectedMarkup(container);
 
-      const combobox = within(dialog).getByRole("combobox", { name: "Search kanji and radicals" });
+      const combobox = within(dialog).getByRole("combobox", {
+        name: "Search kanji, radicals, and vocabulary",
+      });
       await user.type(combobox, XSS_SCRIPT_PAYLOAD);
       await waitFor(() => {
         expect(requestedQueries).toContain(XSS_SCRIPT_PAYLOAD);

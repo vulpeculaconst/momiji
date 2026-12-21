@@ -461,7 +461,7 @@ describe("Momiji React App", () => {
     expect(dialog).toHaveAttribute("open");
 
     const combobox = within(dialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     expect(document.activeElement).toBe(combobox);
     expect(combobox).toHaveAttribute("inputmode", "search");
@@ -519,7 +519,7 @@ describe("Momiji React App", () => {
     fireEvent.click(headerTrigger);
     const headerDialog = await screen.findByRole("dialog");
     const headerCombobox = within(headerDialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     expect(document.activeElement).toBe(headerCombobox);
     expect(headerCombobox).toHaveAttribute("inputmode", "search");
@@ -537,7 +537,7 @@ describe("Momiji React App", () => {
     fireEvent.click(mobileSearch);
     const mobileDialog = await screen.findByRole("dialog");
     const mobileCombobox = within(mobileDialog).getByRole("combobox", {
-      name: "Search kanji and radicals",
+      name: "Search kanji, radicals, and vocabulary",
     });
     expect(document.activeElement).toBe(mobileCombobox);
 
@@ -750,5 +750,13 @@ describe("Momiji React App", () => {
     fireEvent.click(screen.getByRole("link", { name: "Edit" }));
     expect(await screen.findByRole("tab", { name: "Content" })).toBeInTheDocument();
     expect(screen.getByTestId("app-location")).toHaveTextContent("/decks/col_1/edit");
+  });
+
+  it("redirects /lexicon/vocab to /lexicon?kind=vocab", async () => {
+    vi.stubGlobal("fetch", mockLexiconFetch());
+    await renderApp(["/lexicon/vocab"], true);
+    await waitFor(() => {
+      expect(screen.getByTestId("app-location")).toHaveTextContent("/lexicon?kind=vocab");
+    });
   });
 });

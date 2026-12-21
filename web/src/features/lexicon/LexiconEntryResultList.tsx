@@ -1,9 +1,11 @@
 import "./LexiconEntryResultList.css";
 import "./LexiconResults.css";
+import "./VocabResultList.css";
 import type { LexiconEntryListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import {
   buildKanjiPreviewCopy,
+  buildVocabPreviewCopy,
   getPositionIconName,
   isLocaleFallback,
   type LexiconViewMode,
@@ -165,6 +167,111 @@ export function LexiconEntryResultList({
                 ) : undefined
               }
               footerEnd={<EntityStamp kind="kanji" size="sm" />}
+            />
+          );
+        }
+
+        if (item.kind === "vocab") {
+          const preview = buildVocabPreviewCopy(item.vocab);
+          const vocabPath = `/lexicon/vocab/${encodeURIComponent(item.id)}`;
+          const hasSubtitle = Boolean(preview.readingText || preview.altKanjiText);
+
+          if (viewMode === "rows") {
+            return (
+              <li key={item.id}>
+                <EntryRow
+                  to={vocabPath}
+                  entity="vocab"
+                  entitySeal
+                  emblem={<EntitySpecimen kind="vocab" character={preview.displayForm} size="sm" />}
+                  title={preview.glossText}
+                  subtitle={
+                    hasSubtitle ? (
+                      <span className="vocab-row-subtitle">
+                        {preview.readingText && (
+                          <span className="vocab-row-reading" lang="ja">
+                            {preview.readingText}
+                          </span>
+                        )}
+                        {preview.altKanjiText && (
+                          <span className="vocab-row-alt-kanji" lang="ja">
+                            {t("vocab.kanji_form_inline", { forms: preview.altKanjiText })}
+                          </span>
+                        )}
+                      </span>
+                    ) : undefined
+                  }
+                  footerSlot={
+                    fallback ? (
+                      <span className="badge">
+                        {locale}→{item.resolvedLocale}
+                      </span>
+                    ) : undefined
+                  }
+                  meta={
+                    <>
+                      {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                      {preview.posCategories.map((cat) => (
+                        <span key={cat} className="badge">
+                          {t(`vocab.pos_category.${cat}`)}
+                        </span>
+                      ))}
+                      {item.vocab.jlptLevel !== null && item.vocab.jlptLevel !== undefined && (
+                        <span className="badge lexicon-tabular-badge">
+                          {t("jlpt.short", { level: item.vocab.jlptLevel })}
+                        </span>
+                      )}
+                    </>
+                  }
+                />
+              </li>
+            );
+          }
+
+          return (
+            <ScholarTile
+              key={item.id}
+              to={vocabPath}
+              entity="vocab"
+              className="lexicon-entry-tile-link"
+              emblem={
+                <EntitySpecimen
+                  kind="vocab"
+                  character={preview.displayForm}
+                  size="sm"
+                  surface="elevated"
+                />
+              }
+              meta={
+                <>
+                  {isBookmarked && <BookmarkShubunBadge size="sm" />}
+                  {item.vocab.jlptLevel !== null && item.vocab.jlptLevel !== undefined && (
+                    <span className="badge lexicon-tabular-badge">
+                      {t("jlpt.short", { level: item.vocab.jlptLevel })}
+                    </span>
+                  )}
+                </>
+              }
+              title={preview.glossText}
+              subtitle={preview.readingText || preview.altKanjiText || undefined}
+              subtitleLang={preview.readingText || preview.altKanjiText ? "ja" : undefined}
+              footerStart={
+                fallback || preview.posCategories.length > 0 ? (
+                  <>
+                    {preview.posCategories.slice(0, 1).map((cat) => (
+                      <span key={cat} className="badge">
+                        {t(`vocab.pos_category.${cat}`)}
+                      </span>
+                    ))}
+                    {fallback && (
+                      <span className="badge">
+                        {locale}→{item.resolvedLocale}
+                      </span>
+                    )}
+                  </>
+                ) : undefined
+              }
+              footerEnd={<EntityStamp kind="vocab" size="sm" />}
             />
           );
         }

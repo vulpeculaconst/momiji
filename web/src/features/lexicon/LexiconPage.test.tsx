@@ -105,6 +105,7 @@ const ENTRY_LIST: LexiconEntryList = {
   total: 2,
   kanjiTotal: 1,
   radicalTotal: 1,
+  vocabTotal: 0,
 };
 
 function useLexiconListHandlers({
@@ -484,7 +485,7 @@ describe("LexiconPage", () => {
         entries: {
           ...ENTRY_LIST,
           items: ENTRY_LIST.items.map((item) =>
-            item.kanji
+            item.kind === "kanji"
               ? {
                   ...item,
                   kanji: {
@@ -492,7 +493,7 @@ describe("LexiconPage", () => {
                     meanings: [{ text: XSS_IMG_PAYLOAD, isPrimary: true, sortOrder: 0 }],
                   },
                 }
-              : item.radical
+              : item.kind === "radical"
                 ? { ...item, radical: { ...item.radical, name: XSS_SCRIPT_PAYLOAD } }
                 : item,
           ),

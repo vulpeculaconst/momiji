@@ -1,7 +1,12 @@
 import "./SpotlightDialog.css";
 import type { LexiconEntryListItem } from "@momiji/core/api";
 import { resolveApiErrorTranslation } from "@momiji/core/i18n";
-import { appendSearchSnippet, buildKanjiPreviewCopy, buildLexiconPath } from "@momiji/core/lexicon";
+import {
+  appendSearchSnippet,
+  buildKanjiPreviewCopy,
+  buildLexiconPath,
+  buildVocabPreviewCopy,
+} from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useDebouncedSearch, useLocale, useSpotlightEntriesQuery } from "@momiji/react";
 import {
@@ -133,6 +138,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
   const total = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.total ?? entryItems.length);
   const kanjiTotal = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.kanjiTotal ?? 0);
   const radicalTotal = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.radicalTotal ?? 0);
+  const vocabTotal = isStaleQuery ? 0 : (entriesQuery.data?.pages[0]?.vocabTotal ?? 0);
 
   const options = useMemo<SpotlightOption[]>(() => {
     if (isStaleQuery) {
@@ -141,6 +147,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     const list: SpotlightOption[] = [];
     let shownKanji = 0;
     let shownRadicals = 0;
+    let shownVocab = 0;
 
     for (const item of entryItems) {
       if (item.kind === "kanji") {
@@ -149,6 +156,14 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
           id: `spotlight-kanji-${item.id}`,
           kind: "entry",
           to: `/lexicon/kanji/${encodeURIComponent(item.id)}`,
+          item,
+        });
+      } else if (item.kind === "vocab") {
+        shownVocab += 1;
+        list.push({
+          id: `spotlight-vocab-${item.id}`,
+          kind: "entry",
+          to: `/lexicon/vocab/${encodeURIComponent(item.id)}`,
           item,
         });
       } else {
@@ -166,6 +181,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
       trimmedQuery.length > 0 ? [["q", trimmedQuery]] : [];
     const kanjiTarget = buildLexiconPath("kanji", queryEntries);
     const radicalsTarget = buildLexiconPath("radicals", queryEntries);
+    const vocabTarget = buildLexiconPath("vocab", queryEntries);
 
     if (kanjiTotal > shownKanji) {
       list.push({
@@ -182,6 +198,15 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
         kind: "action",
         to: radicalsTarget,
         label: t("spotlight.open_all_radicals", { count: radicalTotal }),
+      });
+    }
+
+    if (vocabTotal > shownVocab) {
+      list.push({
+        id: "spotlight-open-all-vocab",
+        kind: "action",
+        to: vocabTarget,
+        label: t("spotlight.open_all_vocab", { count: vocabTotal }),
       });
     }
 
@@ -204,6 +229,12 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
         kind: "action",
         to: buildLexiconPath("radicals"),
         label: t("home.jumps.browse_radicals"),
+      });
+      list.push({
+        id: "spotlight-browse-vocab",
+        kind: "action",
+        to: buildLexiconPath("vocab"),
+        label: t("home.jumps.browse_vocab"),
       });
     }
 
@@ -237,6 +268,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     isStaleQuery,
     kanjiTotal,
     radicalTotal,
+    vocabTotal,
     t,
     trimmedQuery,
   ]);
@@ -328,10 +360,17 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
     (opt): opt is Extract<SpotlightOption, { kind: "action" }> => opt.kind === "action",
   );
 
-  const groupSummary = t("lexicon:all.breakdown", {
-    kanji: t("lexicon:counts.kanji", { count: kanjiTotal }),
-    radicals: t("lexicon:counts.radicals", { count: radicalTotal }),
-  });
+  const groupSummary =
+    vocabTotal > 0
+      ? t("lexicon:all.breakdown_with_vocab", {
+          kanji: t("lexicon:counts.kanji", { count: kanjiTotal }),
+          radicals: t("lexicon:counts.radicals", { count: radicalTotal }),
+          vocab: t("lexicon:vocab.count", { count: vocabTotal }),
+        })
+      : t("lexicon:all.breakdown", {
+          kanji: t("lexicon:counts.kanji", { count: kanjiTotal }),
+          radicals: t("lexicon:counts.radicals", { count: radicalTotal }),
+        });
 
   return (
     <ModalDialog
@@ -492,6 +531,69 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                                 <span className="badge lexicon-tabular-badge">
                                   {t("lexicon:counts.strokes", { count: item.strokeCount })}
                                 </span>
+                              </>
+                            }
+                          />
+                        </Option>
+                      </li>
+                    );
+                  }
+
+                  if (item.kind === "vocab") {
+                    const preview = buildVocabPreviewCopy(item.vocab);
+                    const subtitleText = [
+                      preview.readingText,
+                      preview.altKanjiText
+                        ? t("lexicon:vocab.kanji_form_inline", { forms: preview.altKanjiText })
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+
+                    return (
+                      <li key={opt.id} role="presentation">
+                        <Option
+                          ref={setOptionRef}
+                          id={opt.id}
+                          tabIndex={-1}
+                          selected={isActive}
+                          active={isActive}
+                          onMouseEnter={() => {
+                            if (idx >= 0) {
+                              setActiveIndex(idx);
+                            }
+                          }}
+                          onClick={() => handleSelectOption(opt)}
+                        >
+                          <EntryRow
+                            density="compact"
+                            align="center"
+                            entity="vocab"
+                            entitySeal
+                            emblem={
+                              <EntitySpecimen
+                                kind="vocab"
+                                character={preview.displayForm}
+                                size="sm"
+                                compact
+                              />
+                            }
+                            title={preview.glossText}
+                            subtitle={subtitleText || undefined}
+                            subtitleLang={subtitleText ? "ja" : undefined}
+                            meta={
+                              <>
+                                {preview.posCategories.map((cat) => (
+                                  <span key={cat} className="badge">
+                                    {t(`lexicon:vocab.pos_category.${cat}`)}
+                                  </span>
+                                ))}
+                                {item.vocab.jlptLevel !== null &&
+                                  item.vocab.jlptLevel !== undefined && (
+                                    <span className="badge lexicon-tabular-badge">
+                                      {t("lexicon:jlpt.short", { level: item.vocab.jlptLevel })}
+                                    </span>
+                                  )}
                               </>
                             }
                           />

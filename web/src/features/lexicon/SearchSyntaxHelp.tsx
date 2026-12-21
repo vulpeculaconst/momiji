@@ -142,6 +142,46 @@ const RADICAL_FILTERS: readonly FilterReferenceItem[] = [
   },
 ];
 
+const VOCAB_FILTERS: readonly FilterReferenceItem[] = [
+  {
+    id: "vocab-reading",
+    prefix: "reading:",
+    aliases: ["r:"],
+    descriptionKey: "search_help.filters.reading",
+  },
+  {
+    id: "vocab-meaning",
+    prefix: "meaning:",
+    aliases: ["m:"],
+    descriptionKey: "search_help.filters.meaning",
+  },
+  {
+    id: "vocab-pos",
+    prefix: "pos:",
+    descriptionKey: "search_help.filters.vocab_pos",
+    values: {
+      kind: "tokens",
+      tokens: ["noun", "verb", "i_adjective", "na_adjective", "adverb", "expression"],
+    },
+  },
+  {
+    id: "vocab-jlpt",
+    prefix: "jlpt:",
+    descriptionKey: "search_help.filters.jlpt",
+    values: { kind: "jlpt" },
+  },
+  {
+    id: "vocab-tag",
+    prefix: "tag:",
+    descriptionKey: "search_help.filters.tag",
+  },
+  {
+    id: "vocab-mnemonic",
+    prefix: "mnemonic:",
+    descriptionKey: "search_help.filters.mnemonic",
+  },
+];
+
 function buildGroupsForScope(scope: LexiconScope): readonly FilterReferenceGroup[] {
   if (scope === "kanji") {
     return [
@@ -158,6 +198,15 @@ function buildGroupsForScope(scope: LexiconScope): readonly FilterReferenceGroup
         id: "radicals",
         headingKey: "search_help.groups.radicals",
         items: [...RADICAL_FILTERS, ...SHARED_FILTERS],
+      },
+    ];
+  }
+  if (scope === "vocab") {
+    return [
+      {
+        id: "vocab",
+        headingKey: "search_help.groups.vocab",
+        items: VOCAB_FILTERS,
       },
     ];
   }

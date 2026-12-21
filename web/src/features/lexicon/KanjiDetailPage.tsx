@@ -5,6 +5,7 @@ import {
   type CollectionItemDTO,
   type KanjiListItem,
   type KanjiReading,
+  type VocabListItem,
 } from "@momiji/core/api";
 import { getEntryLexiconPath } from "@momiji/core/collections";
 import {
@@ -24,6 +25,7 @@ import {
   useEntryOverlay,
   useKanjiDetailQuery,
   useKanjiUsedInPreviewQuery,
+  useKanjiVocabPreviewQuery,
   useLexiconErrorMessage,
   useLocale,
   useOverlayBadgesLookup,
@@ -48,8 +50,10 @@ import { KanjiReadingsSection } from "./KanjiReadingsSection";
 import { KanjiStructureSection } from "./KanjiStructureSection";
 import { KanjiWriteSection } from "./KanjiWriteSection";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
+import { VocabResultList } from "./VocabResultList";
 
 const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
+const EMPTY_VOCAB_ITEMS: readonly VocabListItem[] = [];
 
 export function KanjiDetailPage() {
   const { kanjiId } = useParams<{ kanjiId: string }>();
@@ -113,6 +117,17 @@ export function KanjiDetailPage() {
     [usedInQuery.data],
   );
   const { badgeMap: usedInBadges } = useOverlayBadgesLookup(usedInIds, isAuthenticated);
+
+  const usedInVocabQuery = useKanjiVocabPreviewQuery(
+    kanji?.id,
+    locale,
+    Boolean(kanji && kanji.usedInVocabCount > 0),
+  );
+  const usedInVocabIds = useMemo(
+    () => (usedInVocabQuery.data?.items ?? EMPTY_VOCAB_ITEMS).map((item) => item.id),
+    [usedInVocabQuery.data],
+  );
+  const { badgeMap: usedInVocabBadges } = useOverlayBadgesLookup(usedInVocabIds, isAuthenticated);
 
   useDocumentTitle(
     kanji ? t("meta.title_kanji_detail", { character: kanji.character }) : t("meta.title_kanji"),
@@ -415,6 +430,37 @@ export function KanjiDetailPage() {
             items={usedInQuery.data?.items}
             badgeMap={usedInBadges}
           />
+        )}
+
+        {kanji.usedInVocabCount > 0 && (
+          <section className="monograph-section" aria-labelledby="kanji-used-in-vocab-heading">
+            <div className="monograph-section-head">
+              <h2 id="kanji-used-in-vocab-heading">
+                {t("vocab.used_in_vocab_heading", { character: kanji.character })}
+              </h2>
+              <Link
+                className="monograph-view-all-link"
+                to={buildLexiconPath("vocab", [["kanjiId", kanji.id]])}
+              >
+                <span>{t("vocab.view_all_vocab", { count: kanji.usedInVocabCount })}</span>
+                <Icon name="arrow-right" className="icon-sm" />
+              </Link>
+            </div>
+            {usedInVocabQuery.isPending ? (
+              <p className="loading-indicator">{t("vocab.loading")}</p>
+            ) : (
+              usedInVocabQuery.data &&
+              usedInVocabQuery.data.items.length > 0 && (
+                <VocabResultList
+                  items={usedInVocabQuery.data.items}
+                  locale={locale}
+                  badgeMap={usedInVocabBadges}
+                  showCommonBadge={false}
+                  compact
+                />
+              )
+            )}
+          </section>
         )}
 
         <footer className="monograph-colophon">

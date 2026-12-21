@@ -243,7 +243,7 @@ describe("LexiconEntryResultList", () => {
   });
 
   it("keeps incomplete kanji entries in the kanji branch instead of falling through to radicals", async () => {
-    const partialKanji: LexiconEntryListItem = {
+    const partialKanji = {
       id: "k_partial",
       kind: "kanji",
       character: "龍",
@@ -252,7 +252,7 @@ describe("LexiconEntryResultList", () => {
       tags: [],
       createdAt: "2026-12-13T00:00:00Z",
       updatedAt: "2026-12-13T00:00:00Z",
-    };
+    } as unknown as LexiconEntryListItem;
 
     await renderEntryList({
       items: [partialKanji],

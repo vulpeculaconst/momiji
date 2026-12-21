@@ -134,6 +134,7 @@ export const SAMPLE_KANJI_SAKURA: KanjiDetail = {
   readingMnemonic: "Canonical reading mnemonic.",
   etymologyNote: "",
   usedInKanjiCount: 0,
+  usedInVocabCount: 0,
   createdAt: "2026-12-13T00:00:00Z",
   updatedAt: "2026-12-13T00:00:00Z",
   meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],

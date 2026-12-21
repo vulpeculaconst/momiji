@@ -28,6 +28,7 @@ import {
   LexiconListRedirect,
   LexiconPage,
   RadicalDetailPage,
+  VocabDetailPage,
 } from "./features/lexicon";
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
@@ -102,6 +103,8 @@ function AppContent() {
                 <Route path="kanji/:kanjiId" element={<KanjiDetailPage />} />
                 <Route path="radicals" element={<LexiconListRedirect scope="radicals" />} />
                 <Route path="radicals/:radicalId" element={<RadicalDetailPage />} />
+                <Route path="vocab" element={<LexiconListRedirect scope="vocab" />} />
+                <Route path="vocab/:vocabId" element={<VocabDetailPage />} />
               </Route>
             </Route>
 

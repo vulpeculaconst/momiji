@@ -379,7 +379,7 @@ describe("CollectionEditPage", () => {
 
     // Quick-Add: paste multiple kanji triggers "Add 2 matches" option + Enter selects query text
     const quickInput = screen.getByRole("combobox", {
-      name: "Add kanji, radicals, or decks",
+      name: "Add kanji, radicals, vocabulary, or decks",
     }) as HTMLInputElement;
     quickInput.focus();
     const selectSpy = vi.spyOn(quickInput, "select");
@@ -803,7 +803,7 @@ describe("CollectionEditPage", () => {
 
     // 3. Single kanji "食" prioritizes kind="kanji" over kind="radical" on Enter, and sends toggled popover settings.
     const quickInput = screen.getByRole("combobox", {
-      name: "Add kanji, radicals, or decks",
+      name: "Add kanji, radicals, vocabulary, or decks",
     });
     fireEvent.change(quickInput, { target: { value: "食" } });
     expect(await screen.findByText("eat", {}, { timeout: 3000 })).toBeInTheDocument();
@@ -1124,7 +1124,7 @@ describe("CollectionEditPage accessibility & security", () => {
 
     await renderDecksRoutes("/decks/col_toast_edit/edit");
     const quickInput = await screen.findByRole("combobox", {
-      name: "Add kanji, radicals, or decks",
+      name: "Add kanji, radicals, vocabulary, or decks",
     });
     fireEvent.change(quickInput, { target: { value: "火" } });
     const fireOption = await screen.findByRole("option", { name: /fire/ }, { timeout: 3000 });

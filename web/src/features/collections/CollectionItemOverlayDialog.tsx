@@ -166,15 +166,25 @@ export function CollectionItemOverlayDialog({
 
   const canonicalReadings = useMemo<readonly KanjiReading[]>(
     () =>
-      (item?.entry.readings ?? []).map((r) => ({
-        type: r.type,
-        reading: r.reading,
-        okurigana: r.okurigana,
-        isPrimary: r.isPrimary,
-        isJoyo: r.isJoyo,
-        sortOrder: r.sortOrder,
-      })),
-    [item?.entry.readings],
+      (item?.entry.readings ?? [])
+        .filter(
+          (
+            r,
+          ): r is (typeof item extends null
+            ? never
+            : NonNullable<typeof item>["entry"]["readings"][number]) & {
+            type: KanjiReading["type"];
+          } => r.type === "on" || r.type === "kun" || r.type === "nanori",
+        )
+        .map((r) => ({
+          type: r.type,
+          reading: r.reading,
+          okurigana: r.okurigana,
+          isPrimary: r.isPrimary,
+          isJoyo: r.isJoyo,
+          sortOrder: r.sortOrder,
+        })),
+    [item],
   );
 
   const canonicalMeanings = useMemo<readonly KanjiMeaning[]>(() => {

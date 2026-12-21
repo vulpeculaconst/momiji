@@ -20,6 +20,7 @@ import { KanjiLexiconView } from "./KanjiLexiconView";
 import { LexiconAllView } from "./LexiconAllView";
 import { LexiconSearchHeader } from "./LexiconSearchHeader";
 import { RadicalsLexiconView } from "./RadicalsLexiconView";
+import { VocabLexiconView } from "./VocabLexiconView";
 
 const webLexiconViewModeStorage: KeyValueStorage = {
   getItem: async (key) => {
@@ -97,6 +98,14 @@ export function LexiconPage() {
           heading: t("meta.title_radicals"),
           searchLabel: t("filters.search_radicals_label"),
           searchPlaceholder: t("filters.search_radicals_placeholder"),
+        };
+      case "vocab":
+        return {
+          title: t("meta.title_vocab"),
+          ariaLabel: t("tabs.vocab"),
+          heading: t("meta.title_vocab"),
+          searchLabel: t("vocab.search_label"),
+          searchPlaceholder: t("vocab.search_placeholder"),
         };
       default:
         return {
@@ -210,6 +219,8 @@ export function LexiconPage() {
           onViewModeChange={setViewMode}
           onResetSearch={resetInput}
         />
+      ) : scope === "vocab" ? (
+        <VocabLexiconView q={urlQuery} onResetSearch={resetInput} />
       ) : (
         <LexiconAllView
           q={urlQuery}
