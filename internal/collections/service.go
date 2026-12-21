@@ -18,21 +18,56 @@ import (
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
+// LearnedKanjiProvider reports canonical kanji IDs already learned by a user.
+// Pre-SRS deployments default to noopLearnedKanjiProvider (Available() == false).
+type LearnedKanjiProvider interface {
+	Available() bool
+	ListLearnedKanjiIDs(ctx context.Context, userID db.UserID) ([]int64, error)
+}
+
+type noopLearnedKanjiProvider struct{}
+
+func (noopLearnedKanjiProvider) Available() bool { return false }
+
+func (noopLearnedKanjiProvider) ListLearnedKanjiIDs(context.Context, db.UserID) ([]int64, error) {
+	return nil, nil
+}
+
+// Option configures optional dependencies on Service.
+type Option func(*Service)
+
+// WithLearnedKanjiProvider plugs a user learned-kanji lookup into smart vocab discovery.
+func WithLearnedKanjiProvider(p LearnedKanjiProvider) Option {
+	return func(s *Service) {
+		if p != nil {
+			s.learnedProvider = p
+		}
+	}
+}
+
 // Service implements domain logic, effective-root ReBAC enforcement, recursive tree
 // management, inherited settings, deck-only multi-language overlays, cloning, and sharing.
 type Service struct {
-	db     *db.DB
-	logger *slog.Logger
-	nowFn  func() time.Time
+	db              *db.DB
+	logger          *slog.Logger
+	nowFn           func() time.Time
+	learnedProvider LearnedKanjiProvider
 }
 
 // NewService constructs a collections Service backed by database.
-func NewService(database *db.DB, logger *slog.Logger) *Service {
-	return &Service{
-		db:     database,
-		logger: server.EnsureContextLogger(logger),
-		nowFn:  time.Now,
+func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
+	s := &Service{
+		db:              database,
+		logger:          server.EnsureContextLogger(logger),
+		nowFn:           time.Now,
+		learnedProvider: noopLearnedKanjiProvider{},
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
 }
 
 type collectionRecord struct {

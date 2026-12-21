@@ -408,6 +408,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{collectionId}/external-kanji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report external kanji dependencies
+         * @description Reports primary-form kanji required by non-usually-kana vocabulary inside a collection or subtree that are absent from the tree.
+         */
+        get: operations["getCollectionExternalKanji"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{collectionId}/items": {
         parameters: {
             query?: never;
@@ -549,6 +569,30 @@ export interface paths {
          * @description Validates and replaces the deck-item overlay for an entry in a collection.
          */
         put: operations["putCollectionItemOverlay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Partially update deck-item overlay
+         * @description Updates only supplied reading overlay fields or note on a collection item, preserving omitted fields and all translations untouched.
+         */
+        patch: operations["patchCollectionItemOverlay"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collectionId}/kanji/{kanjiId}/vocab-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List smart vocab suggestions for a kanji
+         * @description Returns frequency-ranked vocabulary suggestions containing the target kanji filtered by deck/learned/all kanji scope, reading facets, and optional search.
+         */
+        get: operations["listVocabSuggestions"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1214,8 +1258,19 @@ export interface components {
              * @enum {string}
              */
             includeComponents?: "none" | "direct" | "recursive";
+            /** @description Optional existing item public ID before which to insert this top-level entry */
+            insertBeforeEntryId?: string;
             /** @description Optional shared note (0-8000 characters) */
             note?: string;
+            /** @description Optional parent kanji public ID to attach this vocab item under */
+            parentEntryId?: string;
+            /** @description Optional initial reading rules (kanji and vocab only, max 50) */
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][] | null;
+            /**
+             * @description Optional override for initial reading selection mode
+             * @enum {string}
+             */
+            readingSelectionMode?: "all_except_hidden" | "selected_only";
         };
         AddCollectionItemsBody: {
             /** @description Target entries to add */
@@ -1266,6 +1321,8 @@ export interface components {
              * @enum {string}
              */
             kind: "radical" | "kanji" | "vocab";
+            /** @description Parent kanji entry public ID when attached */
+            parentEntryId?: string | null;
             /**
              * Format: int64
              * @description Assigned zero-based position
@@ -1786,6 +1843,8 @@ export interface components {
             note: string;
             /** @description Compact deck-item overlay summary */
             overlaySummary: components["schemas"]["CollectionItemOverlaySummaryDTO"];
+            /** @description Opaque parent kanji entry public ID when this vocab is attached under a kanji */
+            parentEntryId: string | null;
             /**
              * Format: int64
              * @description Zero-based position in the collection
@@ -1824,6 +1883,11 @@ export interface components {
             hasNote: boolean;
             /** @description Whether the item carries any non-default deck overlay customizations */
             hasOverlay: boolean;
+            /**
+             * @description How canonical readings are selected
+             * @enum {string}
+             */
+            readingSelectionMode: "all_except_hidden" | "selected_only";
             /**
              * Format: int64
              * @description Total non-nanori canonical readings plus active nanori and custom readings
@@ -2110,6 +2174,8 @@ export interface components {
              * @description JLPT level (1-5)
              */
             jlptLevel?: number | null;
+            /** @description Public IDs of kanji appearing in this word */
+            kanjiIds: string[];
             /** @description Canonical part-of-speech codes */
             pos: string[];
             /** @description Locale-resolved primary sense glosses */
@@ -2397,6 +2463,8 @@ export interface components {
             meaningMnemonicSource: "base" | "collection";
             /** @description Resolved visible meanings and deck synonyms */
             meanings: components["schemas"]["EffectiveMeaningDTO"][];
+            /** @description Opaque parent kanji entry public ID when this vocab is attached under a kanji */
+            parentEntryId: string | null;
             /** @description Primary content locale inherited from the root deck */
             primaryLocale: string;
             /** @description Resolved reading mnemonic */
@@ -2470,6 +2538,46 @@ export interface components {
              * @enum {string}
              */
             source: "base" | "collection";
+        };
+        ExternalKanjiItemDTO: {
+            /** @description Kanji character */
+            character: string;
+            /** @description Opaque kanji entry public ID */
+            entryId: string;
+            /** @description Locale-resolved primary meaning */
+            primaryMeaning: string;
+            /** @description Vocab entries requiring this kanji */
+            referencedByVocab: components["schemas"]["ExternalKanjiVocabRefDTO"][];
+        };
+        ExternalKanjiReportDTO: {
+            /**
+             * Format: int64
+             * @description Number of distinct vocab items relying on external kanji
+             */
+            affectedVocabCount: number;
+            /**
+             * Format: int64
+             * @description Number of distinct external kanji dependencies
+             */
+            externalKanjiCount: number;
+            /** @description External kanji dependencies sorted by character */
+            items: components["schemas"]["ExternalKanjiItemDTO"][];
+        };
+        ExternalKanjiVocabRefDTO: {
+            /** @description Opaque collection public ID containing this vocab */
+            collectionId: string;
+            /** @description Title of the collection containing this vocab */
+            collectionTitle: string;
+            /** @description Vocab display headword */
+            displayForm: string;
+            /** @description Opaque vocab entry public ID */
+            entryId: string;
+        };
+        FuriganaSegmentDTO: {
+            /** @description Optional kana ruby reading */
+            ruby?: string;
+            /** @description Surface text segment */
+            text: string;
         };
         GeneratedTokenLinkDTO: {
             /**
@@ -3645,11 +3753,26 @@ export interface components {
         PatchCollectionItemBody: {
             /** @description Updated shared note */
             note?: string;
+            /** @description Attach to a kanji public ID, re-parent, or set null to detach */
+            parentEntryId?: string | null;
             /**
              * Format: int64
              * @description Updated zero-based position
              */
             position?: number;
+        };
+        PatchCollectionItemOverlayBody: {
+            /** @description Replacement custom readings (kanji and vocab only, max 20) */
+            customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Updated deck-item study note (max 8000 characters) */
+            note?: string;
+            /** @description Replacement canonical reading rules (kanji and vocab only, max 50) */
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
+            /**
+             * @description Updated reading selection mode
+             * @enum {string}
+             */
+            readingSelectionMode?: "all_except_hidden" | "selected_only";
         };
         PatchCollectionMemberBody: {
             /**
@@ -4721,6 +4844,123 @@ export interface components {
             misc?: string[] | null;
             /** @description Canonical part-of-speech codes */
             pos?: string[] | null;
+        };
+        VocabSuggestionDTO: {
+            /** @description Whether this word is already in the target collection */
+            alreadyInDeck: boolean;
+            /** @description Parent kanji public ID if already attached in this collection */
+            attachedUnderKanjiId: string | null;
+            /** @description Earliest covering collection if already present earlier in the tree */
+            coveredByEarlier?: components["schemas"]["CollectionNavRefDTO"];
+            /** @description Primary display headword */
+            displayForm: string;
+            /** @description Opaque vocab entry public ID */
+            entryId: string;
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /**
+             * Format: int64
+             * @description Numeric sort key used for frequency ordering
+             */
+            frequencySortKey: number;
+            /** @description Furigana ruby segments for the headword */
+            furiganaSegments: components["schemas"]["FuriganaSegmentDTO"][];
+            /** @description Locale-resolved primary sense glosses */
+            glosses: string[];
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /** @description How the target kanji is read inside this word */
+            matchedKanjiReadings: components["schemas"]["VocabSuggestionMatchedReadingDTO"][];
+            /** @description Primary-form kanji missing from the deck tree */
+            missingKanji: components["schemas"]["VocabSuggestionMissingKanjiDTO"][];
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
+        };
+        VocabSuggestionMatchedReadingDTO: {
+            /** @description True when the reading is irregular or jukujikun */
+            isIrregular: boolean;
+            /** @description Surface kana matched to the target kanji */
+            reading: string;
+        };
+        VocabSuggestionMissingKanjiDTO: {
+            /** @description Opaque kanji entry public ID */
+            entryId: string;
+            /** @description Whether this kanji is in the learner's known/learned set */
+            inLearnedSet: boolean;
+            /** @description Kanji character */
+            literal: string;
+            /** @description Locale-resolved primary meaning */
+            primaryMeaning: string;
+        };
+        VocabSuggestionReadingFacetDTO: {
+            /** @description Value to pass as the reading query parameter */
+            filterValue: string;
+            /** @description Whether this reading is currently active on the kanji in this deck */
+            isActiveInDeck: boolean;
+            /** @description Display label for the reading chip */
+            label: string;
+            /**
+             * Format: int64
+             * @description Matching vocab count in the effective scope before reading filtering
+             */
+            matchCount: number;
+            /** @description Okurigana suffix if any */
+            okurigana: string;
+            /** @description Kana reading stem */
+            reading: string;
+            /** @description Reading classification (on, kun, other, irregular) */
+            readingType: string;
+        };
+        VocabSuggestionScopeMetaDTO: {
+            /**
+             * Format: int64
+             * @description Distinct kanji covered by this collection and earlier tree collections
+             */
+            deckKanjiCount: number;
+            /**
+             * Format: int64
+             * @description Number of earlier collections in pre-order tree traversal
+             */
+            earlierCollectionCount: number;
+            /**
+             * @description Applied kanji scope after fallback checks
+             * @enum {string}
+             */
+            effectiveScope: "deck" | "learned" | "all";
+            /**
+             * Format: int64
+             * @description Number of learned kanji outside the deck tree
+             */
+            externalLearnedKanjiCount: number;
+            /** @description Whether learned-kanji filtering is available for this instance */
+            learnedScopeAvailable: boolean;
+            /**
+             * @description Caller-requested kanji scope
+             * @enum {string}
+             */
+            requestedScope: "deck" | "learned" | "all";
+        };
+        VocabSuggestionsDTO: {
+            /** @description Ranked vocabulary suggestions */
+            items: components["schemas"]["VocabSuggestionDTO"][];
+            /** @description Opaque cursor for fetching the next page */
+            nextCursor?: string;
+            /** @description Reading filter chips computed before applying the reading filter */
+            readingFacets: components["schemas"]["VocabSuggestionReadingFacetDTO"][];
+            /** @description Effective scope resolution metadata */
+            scopeMeta: components["schemas"]["VocabSuggestionScopeMetaDTO"];
+            /**
+             * Format: int64
+             * @description Total matching suggestions across all pages
+             */
+            total: number;
         };
         VocabTagDTO: {
             /** @description Tag key */
@@ -7009,6 +7249,88 @@ export interface operations {
             };
         };
     };
+    getCollectionExternalKanji: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: string;
+                /** @description Inspect descendant collections in addition to the target collection */
+                includeSubcollections?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalKanjiReportDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listCollectionItems: {
         parameters: {
             query?: {
@@ -7973,6 +8295,219 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchCollectionItemOverlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+                /** @description Opaque lexicon entry public ID */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCollectionItemOverlayBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionContentOverlayDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listVocabSuggestions: {
+        parameters: {
+            query?: {
+                /** @description Known-kanji restriction scope */
+                scope?: "deck" | "learned" | "all";
+                /** @description Filter by kanji reading (exact reading, reading.okurigana, all, or irregular) */
+                reading?: string;
+                /** @description Include words usually written in kana */
+                includeUsuallyKana?: boolean;
+                /** @description Optional vocab search query */
+                q?: string;
+                /** @description Display locale */
+                locale?: string;
+                /** @description Opaque keyset pagination cursor */
+                cursor?: string;
+                /** @description Page size (1-100) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+                /** @description Opaque target kanji entry public ID */
+                kanjiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabSuggestionsDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

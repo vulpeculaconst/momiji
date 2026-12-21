@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -108,7 +109,8 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 }
 
 // AddItems batch-adds entries with effectiveSettings defaults, optional request/per-entry
-// component expansion overrides, and pre-order earlier-tree coverage skipping.
+// component expansion overrides, 1-anchor-reading defaults for newly added kanji,
+// atomic parent attachment / insertBefore placement, and pre-order earlier-tree coverage skipping.
 func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectionID string, input AddItemsInput) (AddItemsResult, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return AddItemsResult{}, err
@@ -119,8 +121,13 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 
 	var result AddItemsResult
 	var suppressedEquivalentCount int
+	var attachedCount int
+	var anchorDefaultedCount int
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		suppressedEquivalentCount = 0
+		attachedCount = 0
+		anchorDefaultedCount = 0
+
 		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
@@ -152,9 +159,12 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			return fmt.Errorf("collections: list existing item ids: %w", err)
 		}
 		existingSet := make(map[int64]bool, len(existingRows))
+		existingByPubID := make(map[string]int64, len(existingRows))
+		existingKindByID := make(map[int64]EntryKind, len(existingRows))
 		maxSort := int64(-1)
 		for _, er := range existingRows {
 			existingSet[er.EntryID] = true
+			existingByPubID[er.EntryPublicID] = er.EntryID
 			if er.SortOrder > maxSort {
 				maxSort = er.SortOrder
 			}
@@ -194,39 +204,384 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			return ErrItemsLimitReached
 		}
 
+		// Map submitted entry metadata by internal entry ID so explicit attachment,
+		// placement, and reading-overlay overrides apply strictly to submitted entries.
+		submittedMetaByID, metaIssues, err := resolveAddItemMeta(ctx, q, normIn.entries, existingByPubID, existingSet, toInsert, existingKindByID)
+		if err != nil {
+			return err
+		}
+		if len(metaIssues) > 0 {
+			return &ValidationError{Issues: metaIssues}
+		}
+
+		// Preload canonical entry metadata needed for reading defaults/overrides and parent checks.
+		toInsertIDs := make([]int64, 0, len(toInsert))
+		for _, item := range toInsert {
+			toInsertIDs = append(toInsertIDs, item.EntryID)
+		}
+		entryRowsByID := make(map[int64]sqlcgen.LexiconEntry, len(toInsertIDs))
+		for chunk := range slices.Chunk(toInsertIDs, sqlChunkSize) {
+			eRows, err := q.ListLexiconEntrySummariesByIDs(ctx, chunk)
+			if err != nil {
+				return fmt.Errorf("collections: list entries to insert: %w", err)
+			}
+			for _, er := range eRows {
+				entryRowsByID[er.ID] = sqlcgen.LexiconEntry{
+					ID:       er.ID,
+					PublicID: er.PublicID,
+					Kind:     er.Kind,
+				}
+			}
+		}
+
+		// Validate parent attachments (vocab -> kanji, in collection/batch, vocab_kanji membership).
+		parentByEntryID := make(map[int64]int64)
+		parentPubByEntryID := make(map[int64]string)
+		insertBeforeByEntryID := make(map[int64]int64)
+		toInsertKanjiIDs := make(map[int64]bool)
+		var attachedVocabIDs []int64
+		for _, item := range toInsert {
+			er := entryRowsByID[item.EntryID]
+			if EntryKind(er.Kind) == EntryKindKanji {
+				toInsertKanjiIDs[item.EntryID] = true
+			}
+		}
+		// Collect internal IDs of all potential parents (existing or batch) to verify kind == kanji.
+		var parentCheckIDs []int64
+		for _, item := range toInsert {
+			meta, ok := submittedMetaByID[item.EntryID]
+			if !ok || item.AddedAsComponent {
+				continue
+			}
+			if meta.parentInternalID != 0 {
+				parentCheckIDs = append(parentCheckIDs, meta.parentInternalID)
+			}
+		}
+		parentEntryRows := make(map[int64]sqlcgen.LexiconEntry, len(parentCheckIDs))
+		if len(parentCheckIDs) > 0 {
+			for chunk := range slices.Chunk(parentCheckIDs, sqlChunkSize) {
+				pRows, err := q.ListLexiconEntrySummariesByIDs(ctx, chunk)
+				if err != nil {
+					return fmt.Errorf("collections: list parent entries: %w", err)
+				}
+				for _, pr := range pRows {
+					parentEntryRows[pr.ID] = sqlcgen.LexiconEntry{
+						ID:       pr.ID,
+						PublicID: pr.PublicID,
+						Kind:     pr.Kind,
+					}
+				}
+			}
+		}
+
+		var attachIssues []ValidationIssue
+		for _, item := range toInsert {
+			meta, ok := submittedMetaByID[item.EntryID]
+			if !ok || item.AddedAsComponent {
+				continue
+			}
+			if meta.insertBeforeInternalID != 0 {
+				insertBeforeByEntryID[item.EntryID] = meta.insertBeforeInternalID
+			}
+			if meta.parentEntryID == "" {
+				continue
+			}
+			fieldPrefix := fmt.Sprintf("entries[%d].parentEntryId", meta.origIndex)
+			if meta.parentInternalID == 0 || (!existingSet[meta.parentInternalID] && !toInsertKanjiIDs[meta.parentInternalID]) {
+				attachIssues = append(attachIssues, ValidationIssue{
+					Field: fieldPrefix,
+					Code:  "collection.item.parent_not_in_collection",
+				})
+				continue
+			}
+			if meta.parentInternalID == item.EntryID {
+				attachIssues = append(attachIssues, ValidationIssue{
+					Field: fieldPrefix,
+					Code:  "collection.item.parent_not_in_collection",
+				})
+				continue
+			}
+			childKind := EntryKind(entryRowsByID[item.EntryID].Kind)
+			if childKind != EntryKindVocab {
+				attachIssues = append(attachIssues, ValidationIssue{
+					Field: fieldPrefix,
+					Code:  "collection.item.parent_vocab_only",
+				})
+				continue
+			}
+			parentRow, pOK := parentEntryRows[meta.parentInternalID]
+			if !pOK || EntryKind(parentRow.Kind) != EntryKindKanji {
+				attachIssues = append(attachIssues, ValidationIssue{
+					Field: fieldPrefix,
+					Code:  "collection.item.parent_must_be_kanji",
+				})
+				continue
+			}
+			parentByEntryID[item.EntryID] = meta.parentInternalID
+			parentPubByEntryID[item.EntryID] = parentRow.PublicID
+			attachedVocabIDs = append(attachedVocabIDs, item.EntryID)
+		}
+		if len(attachedVocabIDs) > 0 {
+			vkSetByVocab, err := loadVocabKanjiIDSet(ctx, q, attachedVocabIDs)
+			if err != nil {
+				return err
+			}
+			for _, item := range toInsert {
+				pid, ok := parentByEntryID[item.EntryID]
+				if !ok {
+					continue
+				}
+				if !vkSetByVocab[item.EntryID][pid] {
+					meta := submittedMetaByID[item.EntryID]
+					attachIssues = append(attachIssues, ValidationIssue{
+						Field: fmt.Sprintf("entries[%d].parentEntryId", meta.origIndex),
+						Code:  "collection.item.parent_kanji_not_in_vocab",
+					})
+				}
+			}
+		}
+		if len(attachIssues) > 0 {
+			return &ValidationError{Issues: attachIssues}
+		}
+
+		// Resolve reading_selection_mode and initial reading_rules for every inserted item.
+		// Newly inserted kanji without explicit overrides default to selected_only with 1 anchor reading.
+		type initialReadingConfig struct {
+			mode            entryoverlay.SelectionMode
+			rules           []entryoverlay.ReadingKey
+			anchorDefaulted bool
+		}
+		readingCfgByID := make(map[int64]initialReadingConfig, len(toInsert))
+		var anchorKanjiIDs []int64
+		for _, item := range toInsert {
+			er := entryRowsByID[item.EntryID]
+			kind := EntryKind(er.Kind)
+			meta, hasMeta := submittedMetaByID[item.EntryID]
+			hasExplicit := hasMeta && !item.AddedAsComponent && (meta.hasReadingMode || meta.hasReadingRules)
+			if hasExplicit {
+				canonical, err := loadCanonicalEntryForOverlay(ctx, q, er)
+				if err != nil {
+					return err
+				}
+				mode := meta.readingSelectionMode
+				if mode == "" {
+					if kind == EntryKindKanji {
+						mode = entryoverlay.SelectionSelectedOnly
+					} else {
+						mode = entryoverlay.SelectionAllExceptHidden
+					}
+				}
+				validatedOv, valErr := entryoverlay.NormalizeAndValidateDeck(
+					entryoverlay.DeckOverlay{
+						ReadingSelectionMode: mode,
+						ReadingRules:         meta.readingRules,
+					},
+					canonical,
+					res.effective.EnabledLocales,
+				)
+				if valErr != nil {
+					if ve, ok := errors.AsType[*entryoverlay.ValidationError](valErr); ok {
+						prefix := fmt.Sprintf("entries[%d].", meta.origIndex)
+						valIssues := make([]ValidationIssue, 0, len(ve.Issues))
+						for _, iss := range ve.Issues {
+							valIssues = append(valIssues, ValidationIssue{
+								Field:  prefix + iss.Field,
+								Code:   iss.Code,
+								Params: iss.Params,
+							})
+						}
+						return &ValidationError{Issues: valIssues}
+					}
+					return valErr
+				}
+				readingCfgByID[item.EntryID] = initialReadingConfig{
+					mode:  validatedOv.ReadingSelectionMode,
+					rules: validatedOv.ReadingRules,
+				}
+				continue
+			}
+			if kind == EntryKindKanji {
+				anchorKanjiIDs = append(anchorKanjiIDs, item.EntryID)
+			} else {
+				readingCfgByID[item.EntryID] = initialReadingConfig{
+					mode: entryoverlay.SelectionAllExceptHidden,
+				}
+			}
+		}
+
+		if len(anchorKanjiIDs) > 0 {
+			kanjiReadingsByID := make(map[int64][]entryoverlay.CanonicalReading, len(anchorKanjiIDs))
+			for chunk := range slices.Chunk(anchorKanjiIDs, sqlChunkSize) {
+				rRows, err := q.ListKanjiReadingsByKanjiIDs(ctx, chunk)
+				if err != nil {
+					return fmt.Errorf("collections: list kanji readings for anchor default: %w", err)
+				}
+				for _, rr := range rRows {
+					kanjiReadingsByID[rr.KanjiID] = append(kanjiReadingsByID[rr.KanjiID], entryoverlay.CanonicalReading{
+						ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+						Reading:     rr.Reading,
+						Okurigana:   rr.Okurigana,
+						IsPrimary:   rr.IsPrimary != 0,
+						IsJoyo:      rr.IsJoyo != 0,
+						SortOrder:   int(rr.SortOrder),
+					})
+				}
+			}
+			for _, kID := range anchorKanjiIDs {
+				cfg := initialReadingConfig{
+					mode:            entryoverlay.SelectionSelectedOnly,
+					anchorDefaulted: true,
+				}
+				if anchor, ok := entryoverlay.SelectAnchorReading(kanjiReadingsByID[kID]); ok {
+					cfg.rules = []entryoverlay.ReadingKey{anchor}
+				}
+				readingCfgByID[kID] = cfg
+			}
+		}
+
 		nowUnix := s.nowFn().UTC().Unix()
 		var addedBy sql.NullInt64
 		if actor.UserID.Valid() {
 			addedBy = sql.NullInt64{Int64: actor.UserID.Int64(), Valid: true}
 		}
 
+		// Insert top-level items before attached children so the composite self-FK
+		// (collection_id, parent_entry_id) is always satisfied. Use temporary sort_order
+		// slots above maxSort when any item uses insertBeforeEntryId or parentEntryId.
+		needsReposition := len(insertBeforeByEntryID) > 0 || len(parentByEntryID) > 0
+		nextTempSort := maxSort + 1
+		posByEntryID := make(map[int64]int, len(toInsert))
+
+		for _, attachPass := range []bool{false, true} {
+			for _, item := range toInsert {
+				parentInternalID, isAttached := parentByEntryID[item.EntryID]
+				if isAttached != attachPass {
+					continue
+				}
+				var parentNull sql.NullInt64
+				if isAttached {
+					parentNull = sql.NullInt64{Int64: parentInternalID, Valid: true}
+					attachedCount++
+				}
+				rcfg := readingCfgByID[item.EntryID]
+				if rcfg.anchorDefaulted {
+					anchorDefaultedCount++
+				}
+				row, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+					CollectionID:         res.target.ID,
+					EntryID:              item.EntryID,
+					ParentEntryID:        parentNull,
+					SortOrder:            nextTempSort,
+					Note:                 item.Note,
+					ReadingSelectionMode: string(rcfg.mode),
+					AddedByUserID:        addedBy,
+					CreatedAt:            nowUnix,
+					UpdatedAt:            nowUnix,
+				})
+				if err != nil {
+					return fmt.Errorf("collections: insert collection item: %w", err)
+				}
+				for _, rule := range rcfg.rules {
+					if err := q.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+						CollectionID: res.target.ID,
+						EntryID:      item.EntryID,
+						ReadingType:  string(rule.ReadingType),
+						Reading:      rule.Reading,
+						Okurigana:    rule.Okurigana,
+						CreatedAt:    nowUnix,
+					}); err != nil {
+						return fmt.Errorf("collections: insert initial reading rule: %w", err)
+					}
+				}
+				posByEntryID[item.EntryID] = int(row.SortOrder)
+				nextTempSort++
+			}
+		}
+
+		if needsReposition && len(toInsert) > 0 {
+			live := make([]liveDeckItem, 0, len(existingRows)+len(toInsert))
+			for _, er := range existingRows {
+				live = append(live, liveDeckItem{
+					entryID:   er.EntryID,
+					parentID:  er.ParentEntryID,
+					sortOrder: er.SortOrder,
+				})
+			}
+
+			// Propagate insertBeforeEntryId from a submitted entry to its directly
+			// preceding auto-added components so prerequisites land together before the target.
+			inheritedInsertBefore := make(map[int64]int64, len(toInsert))
+			var pendingBefore int64
+			for i, cand := range slices.Backward(toInsert) {
+				if !cand.AddedAsComponent {
+					pendingBefore = insertBeforeByEntryID[cand.EntryID]
+					if pendingBefore != 0 {
+						inheritedInsertBefore[cand.EntryID] = pendingBefore
+					}
+				} else if pendingBefore != 0 {
+					inheritedInsertBefore[cand.EntryID] = pendingBefore
+				}
+				_ = i
+			}
+
+			// Place top-level new items first.
+			for _, item := range toInsert {
+				if _, isAttached := parentByEntryID[item.EntryID]; isAttached {
+					continue
+				}
+				node := liveDeckItem{entryID: item.EntryID, sortOrder: -1}
+				if beforeID, ok := inheritedInsertBefore[item.EntryID]; ok && beforeID != 0 {
+					idx := findLiveItemIndex(live, beforeID)
+					if idx < 0 {
+						live = append(live, node)
+					} else {
+						live = slices.Insert(live, idx, node)
+					}
+				} else {
+					live = append(live, node)
+				}
+			}
+			// Place attached items at the end of their parent kanji's contiguous child block.
+			for _, item := range toInsert {
+				parentID, isAttached := parentByEntryID[item.EntryID]
+				if !isAttached {
+					continue
+				}
+				insertIdx := findParentBlockEnd(live, parentID)
+				live = slices.Insert(live, insertIdx, liveDeckItem{
+					entryID:   item.EntryID,
+					parentID:  sql.NullInt64{Int64: parentID, Valid: true},
+					sortOrder: -1,
+				})
+			}
+
+			if err := applyLiveDeckOrder(ctx, q, res.target.ID, live, nextTempSort, nowUnix); err != nil {
+				return err
+			}
+			for i, li := range live {
+				posByEntryID[li.entryID] = i
+			}
+		}
+
 		type insertedRecord struct {
 			entryID          int64
+			parentEntryID    *string
 			position         int
 			addedAsComponent bool
 		}
 		inserted := make([]insertedRecord, 0, len(toInsert))
-		nextSort := maxSort + 1
 		for _, item := range toInsert {
-			row, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-				CollectionID:         res.target.ID,
-				EntryID:              item.EntryID,
-				SortOrder:            nextSort,
-				Note:                 item.Note,
-				ReadingSelectionMode: string(entryoverlay.SelectionAllExceptHidden),
-				AddedByUserID:        addedBy,
-				CreatedAt:            nowUnix,
-				UpdatedAt:            nowUnix,
-			})
-			if err != nil {
-				return fmt.Errorf("collections: insert collection item: %w", err)
+			var pPtr *string
+			if pPub, ok := parentPubByEntryID[item.EntryID]; ok {
+				p := pPub
+				pPtr = &p
 			}
 			inserted = append(inserted, insertedRecord{
 				entryID:          item.EntryID,
-				position:         int(row.SortOrder),
+				parentEntryID:    pPtr,
+				position:         posByEntryID[item.EntryID],
 				addedAsComponent: item.AddedAsComponent,
 			})
-			nextSort++
 		}
 
 		if len(inserted) > 0 {
@@ -262,6 +617,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				Slug:             sm.Slug,
 				DisplayForm:      displayForm,
 				DisplayName:      sm.DisplayName,
+				ParentEntryID:    ins.parentEntryID,
 				Position:         ins.position,
 				AddedAsComponent: ins.addedAsComponent,
 			})
@@ -317,6 +673,8 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 	s.logger.InfoContext(ctx, "collection items added",
 		slog.String("collection_id", collectionID),
 		slog.Int("added_count", len(result.Added)),
+		slog.Int("attached_count", attachedCount),
+		slog.Int("kanji_anchor_defaulted_count", anchorDefaultedCount),
 		slog.Int("skipped_present_count", len(result.SkippedAlreadyPresent)),
 		slog.Int("skipped_earlier_items_count", len(result.SkippedCoveredByEarlierItems)),
 		slog.Int("suppressed_equivalent_radicals_count", suppressedEquivalentCount),
@@ -547,9 +905,17 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
+		if _, err := q.DetachCollectionItemChildren(ctx, sqlcgen.DetachCollectionItemChildrenParams{
+			UpdatedAt:     nowUnix,
+			CollectionID:  sourceRes.target.ID,
+			ParentEntryID: sql.NullInt64{Int64: entryRow.ID, Valid: true},
+		}); err != nil {
+			return fmt.Errorf("collections: detach children on move: %w", err)
+		}
 		if _, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
 			CollectionID:         targetRes.target.ID,
 			EntryID:              entryRow.ID,
+			ParentEntryID:        sql.NullInt64{},
 			SortOrder:            targetMaxSort + 1,
 			Note:                 srcItem.Note,
 			ReadingSelectionMode: srcItem.ReadingSelectionMode,
@@ -672,7 +1038,7 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 	return moved, nil
 }
 
-// PatchItem updates a collection item's note and/or position inside its collection.
+// PatchItem updates a collection item's note, parent attachment, and/or position inside its collection.
 func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collectionID, entryID string, input PatchItemInput) (CollectionItem, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return CollectionItem{}, err
@@ -686,7 +1052,9 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 	}
 
 	var out CollectionItem
+	var parentChanged bool
 	err = s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		parentChanged = false
 		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
@@ -726,20 +1094,109 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 		if input.HasPosition && input.PositionNull {
 			issues = append(issues, ValidationIssue{Field: "position", Code: "collection.item.position_invalid"})
 		}
+
+		nextParent := itemRow.ParentEntryID
+		if input.HasParentEntryID {
+			if input.ParentEntryIDNull {
+				nextParent = sql.NullInt64{}
+			} else {
+				parentPub := strings.TrimSpace(input.ParentEntryID)
+				if !publicid.IsValid(parentPub) {
+					issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.invalid_parent_entry_id"})
+				} else {
+					pRow, pErr := q.GetLexiconEntryByPublicID(ctx, parentPub)
+					if pErr != nil {
+						if errors.Is(pErr, sql.ErrNoRows) {
+							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
+						} else {
+							return fmt.Errorf("collections: lookup parent entry: %w", pErr)
+						}
+					} else {
+						switch {
+						case pRow.ID == entryRow.ID:
+							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
+						case EntryKind(entryRow.Kind) != EntryKindVocab:
+							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_vocab_only"})
+						case EntryKind(pRow.Kind) != EntryKindKanji:
+							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_must_be_kanji"})
+						default:
+							if _, ciErr := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+								CollectionID: res.target.ID, EntryID: pRow.ID,
+							}); ciErr != nil {
+								if errors.Is(ciErr, sql.ErrNoRows) {
+									issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
+								} else {
+									return fmt.Errorf("collections: check parent in collection: %w", ciErr)
+								}
+							} else {
+								vkSets, vkErr := loadVocabKanjiIDSet(ctx, q, []int64{entryRow.ID})
+								if vkErr != nil {
+									return vkErr
+								}
+								if !vkSets[entryRow.ID][pRow.ID] {
+									issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_kanji_not_in_vocab"})
+								} else {
+									nextParent = sql.NullInt64{Int64: pRow.ID, Valid: true}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
 		if len(issues) > 0 {
 			return &ValidationError{Issues: issues}
 		}
 
+		parentChanged = itemRow.ParentEntryID != nextParent
 		nowUnix := s.nowFn().UTC().Unix()
 
-		if input.HasPosition {
-			if err := moveSortOrderPosition(
-				itemSortOrderOps(ctx, q, res.target.ID, nowUnix),
-				entryRow.ID,
-				input.Position,
-				ErrItemNotFound,
-				"collection.item.position_invalid",
-			); err != nil {
+		if parentChanged || input.HasPosition {
+			existingRows, err := q.ListCollectionItemEntryIDs(ctx, res.target.ID)
+			if err != nil {
+				return fmt.Errorf("collections: list items for patch: %w", err)
+			}
+			live := make([]liveDeckItem, 0, len(existingRows))
+			maxSort := int64(-1)
+			for _, er := range existingRows {
+				live = append(live, liveDeckItem{
+					entryID:   er.EntryID,
+					parentID:  er.ParentEntryID,
+					sortOrder: er.SortOrder,
+				})
+				if er.SortOrder > maxSort {
+					maxSort = er.SortOrder
+				}
+			}
+
+			if input.HasPosition && (input.Position < 0 || input.Position >= len(live)) {
+				return &ValidationError{
+					Issues: []ValidationIssue{{
+						Field:  "position",
+						Code:   "collection.item.position_invalid",
+						Params: map[string]any{"min": 0, "max": max(0, len(live)-1)},
+					}},
+				}
+			}
+
+			nextLive, posErr := computePatchedLiveOrder(live, entryRow.ID, itemRow.ParentEntryID, nextParent, input.HasPosition, input.Position)
+			if posErr != nil {
+				return posErr
+			}
+
+			if parentChanged {
+				if _, err := q.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
+					ParentEntryID: nextParent,
+					UpdatedAt:     nowUnix,
+					CollectionID:  res.target.ID,
+					EntryID:       entryRow.ID,
+				}); err != nil {
+					return fmt.Errorf("collections: update item parent: %w", err)
+				}
+			}
+
+			if err := applyLiveDeckOrder(ctx, q, res.target.ID, nextLive, maxSort+1, nowUnix); err != nil {
 				return err
 			}
 		}
@@ -752,7 +1209,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 			}
 		}
 
-		if input.HasNote || input.HasPosition {
+		if input.HasNote || input.HasPosition || parentChanged {
 			if err := touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix); err != nil {
 				return err
 			}
@@ -766,10 +1223,11 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 		return CollectionItem{}, err
 	}
 
-	if input.HasNote || input.HasPosition {
+	if input.HasNote || input.HasPosition || parentChanged {
 		s.logger.InfoContext(ctx, "collection item updated",
 			slog.String("collection_id", collectionID),
 			slog.String("entry_id", entryID),
+			slog.Bool("parent_changed", parentChanged),
 		)
 	}
 	return out, nil
@@ -976,6 +1434,188 @@ func (s *Service) PutItemOverlay(
 	return validated, nil
 }
 
+// PatchItemOverlay partially updates a deck item's reading overlay and/or note inside WriteTx.
+// Omitted fields are preserved untouched — including enabled and dormant translations, synonyms,
+// meaning rules, customReadings, and nanori reading rules when not supplied.
+func (s *Service) PatchItemOverlay(
+	ctx context.Context,
+	actor authz.Principal,
+	collectionID string,
+	entryID string,
+	input PatchItemOverlayInput,
+) (entryoverlay.DeckOverlay, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return entryoverlay.DeckOverlay{}, err
+	}
+	if !publicid.IsValid(collectionID) || !publicid.IsValid(entryID) {
+		return entryoverlay.DeckOverlay{}, ErrInvalidID
+	}
+
+	var (
+		validated          entryoverlay.DeckOverlay
+		readingModeChanged bool
+		mutated            bool
+	)
+	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		readingModeChanged = false
+		mutated = false
+		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
+		if err != nil {
+			return err
+		}
+		if err := authz.CanEditCollection(actor, res.access); err != nil {
+			return err
+		}
+
+		var nullIssues []ValidationIssue
+		if input.HasReadingSelectionMode && input.ReadingSelectionModeNull {
+			nullIssues = append(nullIssues, ValidationIssue{Field: "readingSelectionMode", Code: "validation.not_null"})
+		}
+		if input.HasReadingRules && input.ReadingRulesNull {
+			nullIssues = append(nullIssues, ValidationIssue{Field: "readingRules", Code: "validation.not_null"})
+		}
+		if input.HasCustomReadings && input.CustomReadingsNull {
+			nullIssues = append(nullIssues, ValidationIssue{Field: "customReadings", Code: "validation.not_null"})
+		}
+		if input.HasNote && input.NoteNull {
+			nullIssues = append(nullIssues, ValidationIssue{Field: "note", Code: "validation.not_null"})
+		}
+		if len(nullIssues) > 0 {
+			return &ValidationError{Issues: nullIssues}
+		}
+
+		entryRow, err := q.GetLexiconEntryByPublicID(ctx, entryID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get entry by public id: %w", err)
+		}
+		itemRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+			CollectionID: res.target.ID, EntryID: entryRow.ID,
+		})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrItemNotFound
+			}
+			return fmt.Errorf("collections: get collection item: %w", err)
+		}
+
+		current, err := loadDeckOverlay(ctx, q, res.target.ID, itemRow, res.effective.EnabledLocales)
+		if err != nil {
+			return err
+		}
+
+		merged := current
+		if input.HasReadingSelectionMode {
+			readingModeChanged = current.ReadingSelectionMode != input.ReadingSelectionMode
+			merged.ReadingSelectionMode = input.ReadingSelectionMode
+		}
+		if input.HasReadingRules {
+			merged.ReadingRules = input.ReadingRules
+		}
+		if input.HasCustomReadings {
+			merged.CustomReadings = input.CustomReadings
+		}
+		if input.HasNote {
+			merged.Note = input.Note
+		}
+
+		mutated = input.HasReadingSelectionMode || input.HasReadingRules || input.HasCustomReadings || input.HasNote
+		if !mutated {
+			validated = current
+			return nil
+		}
+
+		canonical, err := loadCanonicalEntryForOverlay(ctx, q, entryRow)
+		if err != nil {
+			return err
+		}
+
+		var valErr error
+		validated, valErr = entryoverlay.NormalizeAndValidateDeck(merged, canonical, res.effective.EnabledLocales)
+		if valErr != nil {
+			if ve, ok := errors.AsType[*entryoverlay.ValidationError](valErr); ok {
+				issues := make([]ValidationIssue, 0, len(ve.Issues))
+				for _, iss := range ve.Issues {
+					issues = append(issues, ValidationIssue(iss))
+				}
+				return &ValidationError{Issues: issues}
+			}
+			return valErr
+		}
+
+		nowUnix := s.nowFn().UTC().Unix()
+		if input.HasNote || input.HasReadingSelectionMode {
+			if _, err := q.UpdateCollectionItemOverlay(ctx, sqlcgen.UpdateCollectionItemOverlayParams{
+				Note:                 validated.Note,
+				ReadingSelectionMode: string(validated.ReadingSelectionMode),
+				UpdatedAt:            nowUnix,
+				CollectionID:         res.target.ID,
+				EntryID:              entryRow.ID,
+			}); err != nil {
+				return fmt.Errorf("collections: patch collection item overlay: %w", err)
+			}
+		}
+		if input.HasReadingRules {
+			if _, err := q.DeleteCollectionItemOverlayReadingRules(ctx, sqlcgen.DeleteCollectionItemOverlayReadingRulesParams{
+				CollectionID: res.target.ID, EntryID: entryRow.ID,
+			}); err != nil {
+				return fmt.Errorf("collections: delete item overlay reading rules: %w", err)
+			}
+			for _, rr := range validated.ReadingRules {
+				if err := q.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+					CollectionID: res.target.ID,
+					EntryID:      entryRow.ID,
+					ReadingType:  string(rr.ReadingType),
+					Reading:      rr.Reading,
+					Okurigana:    rr.Okurigana,
+					CreatedAt:    nowUnix,
+				}); err != nil {
+					return fmt.Errorf("collections: insert item overlay reading rule: %w", err)
+				}
+			}
+		}
+		if input.HasCustomReadings {
+			if _, err := q.DeleteCollectionItemOverlayCustomReadings(ctx, sqlcgen.DeleteCollectionItemOverlayCustomReadingsParams{
+				CollectionID: res.target.ID, EntryID: entryRow.ID,
+			}); err != nil {
+				return fmt.Errorf("collections: delete item overlay custom readings: %w", err)
+			}
+			for _, cr := range validated.CustomReadings {
+				if err := q.InsertCollectionItemOverlayCustomReading(ctx, sqlcgen.InsertCollectionItemOverlayCustomReadingParams{
+					CollectionID: res.target.ID,
+					EntryID:      entryRow.ID,
+					ReadingType:  string(cr.ReadingType),
+					Reading:      cr.Reading,
+					Okurigana:    cr.Okurigana,
+					IsPrimary:    boolToInt64(cr.IsPrimary),
+					SortOrder:    int64(cr.SortOrder),
+					CreatedAt:    nowUnix,
+				}); err != nil {
+					return fmt.Errorf("collections: insert item overlay custom reading: %w", err)
+				}
+			}
+		}
+		return touchAncestorsUpdatedAt(ctx, q, res.chain, nowUnix)
+	})
+	if err != nil {
+		return entryoverlay.DeckOverlay{}, err
+	}
+
+	if mutated {
+		s.logger.InfoContext(ctx, "collection item overlay patched",
+			slog.String("collection_id", collectionID),
+			slog.String("entry_id", entryID),
+			slog.Bool("reading_mode_changed", readingModeChanged),
+			slog.Bool("reading_rules_set", input.HasReadingRules),
+			slog.Bool("custom_readings_set", input.HasCustomReadings),
+			slog.Bool("note_set", input.HasNote),
+		)
+	}
+	return validated, nil
+}
+
 // GetItemEffective returns the Base -> Deck resolved view for a collection item in the deck's
 // resolved locale (requestedLocale if enabled on the deck, otherwise primaryLocale).
 func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, collectionID, entryID, locale string) (EffectiveCollectionItem, error) {
@@ -1051,8 +1691,14 @@ func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, c
 		}
 	}
 
+	parentEntryID, err := lookupParentEntryPublicID(ctx, rq, itemRow.ParentEntryID)
+	if err != nil {
+		return EffectiveCollectionItem{}, err
+	}
+
 	return EffectiveCollectionItem{
 		Entry:          summaries[entryRow.ID],
+		ParentEntryID:  parentEntryID,
 		EnabledLocales: res.effective.EnabledLocales,
 		PrimaryLocale:  res.effective.PrimaryLocale,
 		Resolved:       resolved,
@@ -1061,7 +1707,8 @@ func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, c
 	}, nil
 }
 
-// RemoveItem removes an entry from a collection and compacts remaining sort orders.
+// RemoveItem removes an entry from a collection, non-destructively detaching any attached
+// child vocab rows to top-level first, and compacts remaining sort orders.
 func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collectionID, entryID string) error {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return err
@@ -1070,7 +1717,9 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 		return ErrInvalidID
 	}
 
+	var detachedCount int64
 	err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		detachedCount = 0
 		res, err := resolveCollectionAccess(ctx, q, actor, collectionID)
 		if err != nil {
 			return err
@@ -1087,6 +1736,17 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 			return fmt.Errorf("collections: get entry by public id: %w", err)
 		}
 
+		nowUnix := s.nowFn().UTC().Unix()
+		detached, err := q.DetachCollectionItemChildren(ctx, sqlcgen.DetachCollectionItemChildrenParams{
+			UpdatedAt:     nowUnix,
+			CollectionID:  res.target.ID,
+			ParentEntryID: sql.NullInt64{Int64: entryRow.ID, Valid: true},
+		})
+		if err != nil {
+			return fmt.Errorf("collections: detach child items: %w", err)
+		}
+		detachedCount = detached
+
 		affected, err := q.DeleteCollectionItem(ctx, sqlcgen.DeleteCollectionItemParams{
 			CollectionID: res.target.ID, EntryID: entryRow.ID,
 		})
@@ -1097,7 +1757,6 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 			return ErrItemNotFound
 		}
 
-		nowUnix := s.nowFn().UTC().Unix()
 		if _, err := compactSortOrdersIfNeeded(itemSortOrderOps(ctx, q, res.target.ID, nowUnix)); err != nil {
 			return err
 		}
@@ -1110,11 +1769,13 @@ func (s *Service) RemoveItem(ctx context.Context, actor authz.Principal, collect
 	s.logger.InfoContext(ctx, "collection item removed",
 		slog.String("collection_id", collectionID),
 		slog.String("entry_id", entryID),
+		slog.Int64("detached_children_count", detachedCount),
 	)
 	return nil
 }
 
-// ReorderItems atomically reorders all items in a collection to match entryIDs.
+// ReorderItems atomically reorders all items in a collection to match entryIDs,
+// enforcing that attached vocab items stay contiguous immediately beneath their parent kanji.
 func (s *Service) ReorderItems(ctx context.Context, actor authz.Principal, collectionID string, entryIDs []string) (int, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return 0, err
@@ -1134,6 +1795,14 @@ func (s *Service) ReorderItems(ctx context.Context, actor authz.Principal, colle
 		}
 		if len(entryIDs) > MaxCollectionItems {
 			return ErrReorderMismatch
+		}
+
+		existingRows, err := q.ListCollectionItemEntryIDs(ctx, res.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: list items for reorder: %w", err)
+		}
+		if err := validateContiguousGroupOrder(existingRows, entryIDs); err != nil {
+			return err
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
@@ -1359,7 +2028,7 @@ func hydrateCollectionItemRows(
 	if err != nil {
 		return nil, err
 	}
-	vocabMetaByID, vocabReadingsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
+	vocabMetaByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -1492,6 +2161,10 @@ func hydrateCollectionItemRows(
 			if r.VocabPrimaryGloss != "" {
 				displayName = r.VocabPrimaryGloss
 			}
+			kanjiIDs := vocabKanjiIDsByID[r.EntryID]
+			if kanjiIDs == nil {
+				kanjiIDs = make([]string, 0)
+			}
 			entry = LexiconEntrySummary{
 				ID:          r.EntryPublicID,
 				Kind:        EntryKindVocab,
@@ -1509,6 +2182,7 @@ func hydrateCollectionItemRows(
 					JLPTLevel:      nullIntPtr(r.VocabJlptLevel),
 					PrimaryGlosses: glosses,
 					POS:            pos,
+					KanjiIDs:       kanjiIDs,
 				},
 			}
 			deckOverlay := entryoverlay.DeckOverlay{
@@ -1569,17 +2243,19 @@ func hydrateCollectionItemRows(
 			hasMnemonic
 
 		items = append(items, CollectionItem{
-			Entry:    entry,
-			Note:     r.Note,
-			Position: int(r.SortOrder),
+			Entry:         entry,
+			ParentEntryID: nullStringPtr(r.ParentEntryPublicID),
+			Note:          r.Note,
+			Position:      int(r.SortOrder),
 			OverlaySummary: ItemOverlaySummary{
-				HasOverlay:         hasOverlay,
-				ActiveReadingCount: activeReadingCount,
-				TotalReadingCount:  totalReadingCount,
-				ActiveReadings:     activeReadings,
-				CustomReadings:     customReadings,
-				HasNote:            hasNote,
-				HasMnemonic:        hasMnemonic,
+				HasOverlay:           hasOverlay,
+				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
+				ActiveReadingCount:   activeReadingCount,
+				TotalReadingCount:    totalReadingCount,
+				ActiveReadings:       activeReadings,
+				CustomReadings:       customReadings,
+				HasNote:              hasNote,
+				HasMnemonic:          hasMnemonic,
 			},
 			CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
 			UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC(),
@@ -1620,18 +2296,25 @@ func loadCollectionItemByEntry(
 		activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(entryoverlay.EntryKind(summary.Kind), summary.Readings, &deckOverlay)
 	}
 
+	parentEntryID, err := lookupParentEntryPublicID(ctx, q, itemRow.ParentEntryID)
+	if err != nil {
+		return CollectionItem{}, err
+	}
+
 	return CollectionItem{
-		Entry:    summary,
-		Note:     itemRow.Note,
-		Position: int(itemRow.SortOrder),
+		Entry:         summary,
+		ParentEntryID: parentEntryID,
+		Note:          itemRow.Note,
+		Position:      int(itemRow.SortOrder),
 		OverlaySummary: ItemOverlaySummary{
-			HasOverlay:         !deckOverlay.IsEmpty(enabledLocales...),
-			ActiveReadingCount: activeReadingCount,
-			TotalReadingCount:  totalReadingCount,
-			ActiveReadings:     activeReadings,
-			CustomReadings:     deckOverlay.CustomReadings,
-			HasNote:            itemRow.Note != "",
-			HasMnemonic:        deckOverlay.HasMnemonic(enabledLocales),
+			HasOverlay:           !deckOverlay.IsEmpty(enabledLocales...),
+			ReadingSelectionMode: entryoverlay.SelectionMode(itemRow.ReadingSelectionMode),
+			ActiveReadingCount:   activeReadingCount,
+			TotalReadingCount:    totalReadingCount,
+			ActiveReadings:       activeReadings,
+			CustomReadings:       deckOverlay.CustomReadings,
+			HasNote:              itemRow.Note != "",
+			HasMnemonic:          deckOverlay.HasMnemonic(enabledLocales),
 		},
 		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(itemRow.UpdatedAt, 0).UTC(),
@@ -1990,7 +2673,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 	if err != nil {
 		return nil, err
 	}
-	vocabMetaByID, vocabReadingsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
+	vocabMetaByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -2060,6 +2743,10 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			if pos == nil {
 				pos = make([]string, 0)
 			}
+			kanjiIDs := vocabKanjiIDsByID[r.ID]
+			if kanjiIDs == nil {
+				kanjiIDs = make([]string, 0)
+			}
 			out[r.ID] = LexiconEntrySummary{
 				ID:          r.PublicID,
 				Kind:        EntryKindVocab,
@@ -2077,6 +2764,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 					JLPTLevel:      nullIntPtr(r.VocabJlptLevel),
 					PrimaryGlosses: glosses,
 					POS:            pos,
+					KanjiIDs:       kanjiIDs,
 				},
 			}
 
@@ -2124,11 +2812,12 @@ func loadVocabOverlayDataByID(
 	q *sqlcgen.Queries,
 	vocabIDs []int64,
 	locale string,
-) (map[int64]vocabOverlayMeta, map[int64][]KanjiReading, error) {
+) (map[int64]vocabOverlayMeta, map[int64][]KanjiReading, map[int64][]string, error) {
 	metaByID := make(map[int64]vocabOverlayMeta, len(vocabIDs))
 	readingsByID := make(map[int64][]KanjiReading, len(vocabIDs))
+	kanjiIDsByID := make(map[int64][]string, len(vocabIDs))
 	if len(vocabIDs) == 0 {
-		return metaByID, readingsByID, nil
+		return metaByID, readingsByID, kanjiIDsByID, nil
 	}
 
 	usuallyKanaByID := make(map[int64]bool, len(vocabIDs))
@@ -2138,14 +2827,14 @@ func loadVocabOverlayDataByID(
 	for chunk := range slices.Chunk(vocabIDs, sqlChunkSize) {
 		vRows, err := q.ListVocabByIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list vocab rows: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list vocab rows: %w", err)
 		}
 		for _, vr := range vRows {
 			usuallyKanaByID[vr.ID] = vr.UsuallyKana != 0
 		}
 		rRows, err := q.ListVocabReadingsByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list vocab readings: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list vocab readings: %w", err)
 		}
 		for _, rr := range rRows {
 			if rr.IsSearchOnly != 0 {
@@ -2164,18 +2853,30 @@ func loadVocabOverlayDataByID(
 		}
 		gRows, err := q.ListVocabSenseGlossesByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list vocab glosses: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list vocab glosses: %w", err)
 		}
 		for _, gr := range gRows {
 			glossByID[gr.VocabID] = append(glossByID[gr.VocabID], gr)
 		}
 		tRows, err := q.ListVocabSenseTagsByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list vocab sense tags: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list vocab sense tags: %w", err)
 		}
 		for _, tr := range tRows {
 			if tr.TagKind == "pos" && len(posByID[tr.VocabID]) < 4 && !slices.Contains(posByID[tr.VocabID], tr.Code) {
 				posByID[tr.VocabID] = append(posByID[tr.VocabID], tr.Code)
+			}
+		}
+		vkRows, err := q.ListVocabKanjiResolvedByVocabIDs(ctx, sqlcgen.ListVocabKanjiResolvedByVocabIDsParams{
+			Locale:   locale,
+			VocabIds: chunk,
+		})
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("collections: batch list vocab kanji: %w", err)
+		}
+		for _, vk := range vkRows {
+			if !slices.Contains(kanjiIDsByID[vk.VocabID], vk.KanjiPublicID) {
+				kanjiIDsByID[vk.VocabID] = append(kanjiIDsByID[vk.VocabID], vk.KanjiPublicID)
 			}
 		}
 	}
@@ -2227,7 +2928,7 @@ func loadVocabOverlayDataByID(
 		}
 	}
 
-	return metaByID, readingsByID, nil
+	return metaByID, readingsByID, kanjiIDsByID, nil
 }
 
 func loadVocabSenseSummaries(
@@ -2365,4 +3066,342 @@ func localeFallbackChain(locale string) []string {
 		return []string{locale, "en"}
 	}
 	return []string{"en"}
+}
+
+type addItemMeta struct {
+	origIndex              int
+	parentEntryID          string
+	parentInternalID       int64
+	insertBeforeInternalID int64
+	hasReadingMode         bool
+	readingSelectionMode   entryoverlay.SelectionMode
+	hasReadingRules        bool
+	readingRules           []entryoverlay.ReadingKey
+}
+
+func resolveAddItemMeta(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	entries []normalizedAddItemEntry,
+	existingByPubID map[string]int64,
+	existingSet map[int64]bool,
+	toInsert []expandedCandidate,
+	_ map[int64]EntryKind,
+) (map[int64]addItemMeta, []ValidationIssue, error) {
+	pubSet := make(map[string]struct{}, len(entries)*3)
+	pubIDs := make([]string, 0, len(entries)*3)
+	addPub := func(id string) {
+		if id == "" {
+			return
+		}
+		if _, ok := pubSet[id]; ok {
+			return
+		}
+		pubSet[id] = struct{}{}
+		pubIDs = append(pubIDs, id)
+	}
+	for _, e := range entries {
+		addPub(e.entryID)
+		addPub(e.parentEntryID)
+		addPub(e.insertBeforeEntryID)
+	}
+
+	internalByPub := make(map[string]int64, len(pubIDs))
+	maps.Copy(internalByPub, existingByPubID)
+	var missing []string
+	for _, pub := range pubIDs {
+		if _, ok := internalByPub[pub]; !ok {
+			missing = append(missing, pub)
+		}
+	}
+	if len(missing) > 0 {
+		for chunk := range slices.Chunk(missing, sqlChunkSize) {
+			rows, err := q.ListLexiconEntriesByPublicIDs(ctx, chunk)
+			if err != nil {
+				return nil, nil, fmt.Errorf("collections: resolve add-item metadata entries: %w", err)
+			}
+			for _, r := range rows {
+				internalByPub[r.PublicID] = r.ID
+			}
+		}
+	}
+
+	toInsertSet := make(map[int64]bool, len(toInsert))
+	for _, item := range toInsert {
+		toInsertSet[item.EntryID] = true
+	}
+
+	var issues []ValidationIssue
+	out := make(map[int64]addItemMeta, len(entries))
+	for _, e := range entries {
+		entryID := internalByPub[e.entryID]
+		if entryID == 0 {
+			continue
+		}
+		var insertBeforeID int64
+		if e.insertBeforeEntryID != "" && toInsertSet[entryID] {
+			beforeID := internalByPub[e.insertBeforeEntryID]
+			if beforeID == 0 || !existingSet[beforeID] {
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("entries[%d].insertBeforeEntryId", e.origIndex),
+					Code:  "collection.item.insert_before_not_in_collection",
+				})
+				continue
+			}
+			insertBeforeID = beforeID
+		}
+		if _, exists := out[entryID]; exists {
+			continue
+		}
+		out[entryID] = addItemMeta{
+			origIndex:              e.origIndex,
+			parentEntryID:          e.parentEntryID,
+			parentInternalID:       internalByPub[e.parentEntryID],
+			insertBeforeInternalID: insertBeforeID,
+			hasReadingMode:         e.hasReadingMode,
+			readingSelectionMode:   e.readingSelectionMode,
+			hasReadingRules:        e.hasReadingRules,
+			readingRules:           e.readingRules,
+		}
+	}
+	return out, issues, nil
+}
+
+func loadVocabKanjiIDSet(ctx context.Context, q *sqlcgen.Queries, vocabIDs []int64) (map[int64]map[int64]bool, error) {
+	out := make(map[int64]map[int64]bool, len(vocabIDs))
+	if len(vocabIDs) == 0 {
+		return out, nil
+	}
+	for chunk := range slices.Chunk(vocabIDs, sqlChunkSize) {
+		rows, err := q.ListVocabKanjiResolvedByVocabIDs(ctx, sqlcgen.ListVocabKanjiResolvedByVocabIDsParams{
+			Locale:   DefaultLocale,
+			VocabIds: chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("collections: list vocab kanji for attach validation: %w", err)
+		}
+		for _, r := range rows {
+			set := out[r.VocabID]
+			if set == nil {
+				set = make(map[int64]bool, 4)
+				out[r.VocabID] = set
+			}
+			set[r.KanjiID] = true
+		}
+	}
+	return out, nil
+}
+
+func lookupParentEntryPublicID(ctx context.Context, q *sqlcgen.Queries, parentID sql.NullInt64) (*string, error) {
+	if !parentID.Valid {
+		return nil, nil
+	}
+	rows, err := q.ListLexiconEntrySummariesByIDs(ctx, []int64{parentID.Int64})
+	if err != nil {
+		return nil, fmt.Errorf("collections: lookup parent entry public id: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	pub := rows[0].PublicID
+	return &pub, nil
+}
+
+type liveDeckItem struct {
+	entryID   int64
+	parentID  sql.NullInt64
+	sortOrder int64
+}
+
+func findLiveItemIndex(live []liveDeckItem, entryID int64) int {
+	for i, item := range live {
+		if item.entryID == entryID {
+			return i
+		}
+	}
+	return -1
+}
+
+// findParentBlockEnd returns the insertion index immediately after parentID and its
+// contiguous attached children. Falls back to len(live) if parentID is not found.
+func findParentBlockEnd(live []liveDeckItem, parentID int64) int {
+	pIdx := findLiveItemIndex(live, parentID)
+	if pIdx < 0 {
+		return len(live)
+	}
+	end := pIdx + 1
+	for end < len(live) && live[end].parentID.Valid && live[end].parentID.Int64 == parentID {
+		end++
+	}
+	return end
+}
+
+// applyLiveDeckOrder writes dense 0..N-1 sort_order values using a 2-phase shift so
+// UNIQUE(collection_id, sort_order) never collides.
+func applyLiveDeckOrder(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	collectionID int64,
+	live []liveDeckItem,
+	tempBase int64,
+	nowUnix int64,
+) error {
+	if len(live) == 0 {
+		return nil
+	}
+	needsWrite := false
+	maxCurrent := tempBase - 1
+	for i, it := range live {
+		if it.sortOrder != int64(i) {
+			needsWrite = true
+		}
+		if it.sortOrder > maxCurrent {
+			maxCurrent = it.sortOrder
+		}
+	}
+	if !needsWrite {
+		return nil
+	}
+	if _, err := q.ShiftAllCollectionItemSortOrders(ctx, sqlcgen.ShiftAllCollectionItemSortOrdersParams{
+		Delta:        maxCurrent + 1,
+		CollectionID: collectionID,
+	}); err != nil {
+		return fmt.Errorf("collections: shift collection item sort_orders: %w", err)
+	}
+	for i, it := range live {
+		if _, err := q.UpdateCollectionItemSortOrder(ctx, sqlcgen.UpdateCollectionItemSortOrderParams{
+			SortOrder:    int64(i),
+			UpdatedAt:    nowUnix,
+			CollectionID: collectionID,
+			EntryID:      it.entryID,
+		}); err != nil {
+			return fmt.Errorf("collections: write collection item sort_order: %w", err)
+		}
+	}
+	return nil
+}
+
+func checkLiveGroupOrder(live []liveDeckItem) error {
+	seenIdx := make(map[int64]int, len(live))
+	for i, it := range live {
+		seenIdx[it.entryID] = i
+	}
+	for i, it := range live {
+		if !it.parentID.Valid {
+			continue
+		}
+		pIdx, ok := seenIdx[it.parentID.Int64]
+		if !ok || pIdx >= i {
+			return ErrInvalidGroupOrder
+		}
+		for j := pIdx + 1; j < i; j++ {
+			if !live[j].parentID.Valid || live[j].parentID.Int64 != it.parentID.Int64 {
+				return ErrInvalidGroupOrder
+			}
+		}
+	}
+	return nil
+}
+
+func computePatchedLiveOrder(
+	live []liveDeckItem,
+	targetID int64,
+	prevParent sql.NullInt64,
+	nextParent sql.NullInt64,
+	hasPos bool,
+	newPos int,
+) ([]liveDeckItem, error) {
+	idx := findLiveItemIndex(live, targetID)
+	if idx < 0 {
+		return nil, ErrItemNotFound
+	}
+
+	parentChanged := prevParent != nextParent
+
+	// If this item is a top-level item moving with children, move its contiguous block atomically.
+	if !parentChanged && !nextParent.Valid {
+		if !hasPos {
+			return live, nil
+		}
+		blockEnd := findParentBlockEnd(live, targetID)
+		block := slices.Clone(live[idx:blockEnd])
+		rem := make([]liveDeckItem, 0, len(live)-len(block))
+		rem = append(rem, live[:idx]...)
+		rem = append(rem, live[blockEnd:]...)
+
+		insertAt := min(max(newPos, 0), len(rem))
+		// Reject splitting another kanji's contiguous parent+child block.
+		if insertAt > 0 && insertAt < len(rem) && rem[insertAt].parentID.Valid {
+			return nil, ErrInvalidGroupOrder
+		}
+
+		out := make([]liveDeckItem, 0, len(live))
+		out = append(out, rem[:insertAt]...)
+		out = append(out, block...)
+		out = append(out, rem[insertAt:]...)
+		if err := checkLiveGroupOrder(out); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
+
+	// Single item (detach, attach, re-parent, or reposition within same parent block).
+	moved := live[idx]
+	moved.parentID = nextParent
+	rem := make([]liveDeckItem, 0, len(live)-1)
+	rem = append(rem, live[:idx]...)
+	rem = append(rem, live[idx+1:]...)
+
+	var insertAt int
+	switch {
+	case hasPos:
+		insertAt = min(max(newPos, 0), len(rem))
+	case nextParent.Valid:
+		insertAt = findParentBlockEnd(rem, nextParent.Int64)
+	case prevParent.Valid:
+		// Non-destructive detach lands directly below the former parent kanji's remaining children.
+		insertAt = findParentBlockEnd(rem, prevParent.Int64)
+	default:
+		insertAt = idx
+	}
+
+	out := make([]liveDeckItem, 0, len(live))
+	out = append(out, rem[:insertAt]...)
+	out = append(out, moved)
+	out = append(out, rem[insertAt:]...)
+	if err := checkLiveGroupOrder(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func validateContiguousGroupOrder(existing []sqlcgen.ListCollectionItemEntryIDsRow, requestedPubIDs []string) error {
+	if len(requestedPubIDs) != len(existing) {
+		return ErrReorderMismatch
+	}
+	byPub := make(map[string]sqlcgen.ListCollectionItemEntryIDsRow, len(existing))
+	for _, r := range existing {
+		byPub[r.EntryPublicID] = r
+	}
+	seen := make(map[string]struct{}, len(requestedPubIDs))
+	live := make([]liveDeckItem, 0, len(requestedPubIDs))
+	for _, pubID := range requestedPubIDs {
+		if !publicid.IsValid(pubID) {
+			return ErrReorderMismatch
+		}
+		if _, dup := seen[pubID]; dup {
+			return ErrReorderMismatch
+		}
+		row, ok := byPub[pubID]
+		if !ok {
+			return ErrReorderMismatch
+		}
+		seen[pubID] = struct{}{}
+		live = append(live, liveDeckItem{
+			entryID:   row.EntryID,
+			parentID:  row.ParentEntryID,
+			sortOrder: row.SortOrder,
+		})
+	}
+	return checkLiveGroupOrder(live)
 }

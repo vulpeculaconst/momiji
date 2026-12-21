@@ -299,6 +299,7 @@ describe("CollectionViewPage", () => {
       },
       overlaySummary: {
         hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
         activeReadingCount: 1,
         totalReadingCount: 1,
         activeReadings: [
@@ -486,6 +487,7 @@ describe("CollectionViewPage accessibility & security", () => {
             makeItem({
               overlaySummary: {
                 hasOverlay: false,
+                readingSelectionMode: "all_except_hidden",
                 activeReadingCount: 1,
                 totalReadingCount: 1,
                 activeReadings: [
@@ -531,6 +533,7 @@ describe("CollectionViewPage accessibility & security", () => {
                   frequencyRank: 450,
                   pos: ["adj-i"],
                   primaryGlosses: ["delicious"],
+                  kanjiIds: [],
                 },
               },
             }),

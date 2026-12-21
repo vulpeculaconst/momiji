@@ -34,9 +34,29 @@ components:
             - direct
             - recursive
           type: string
+        insertBeforeEntryId:
+          description: Optional existing item public ID before which to insert this top-level entry
+          type: string
         note:
           description: Optional shared note (0-8000 characters)
           maxLength: 8000
+          type: string
+        parentEntryId:
+          description: Optional parent kanji public ID to attach this vocab item under
+          type: string
+        readingRules:
+          description: Optional initial reading rules (kanji and vocab only, max 50)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          maxItems: 50
+          type:
+            - array
+            - "null"
+        readingSelectionMode:
+          description: Optional override for initial reading selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
           type: string
       required:
         - entryId
@@ -137,6 +157,11 @@ components:
             - kanji
             - vocab
           type: string
+        parentEntryId:
+          description: Parent kanji entry public ID when attached
+          type:
+            - string
+            - "null"
         position:
           description: Assigned zero-based position
           format: int64
@@ -998,6 +1023,11 @@ components:
         overlaySummary:
           $ref: "#/components/schemas/CollectionItemOverlaySummaryDTO"
           description: Compact deck-item overlay summary
+        parentEntryId:
+          description: Opaque parent kanji entry public ID when this vocab is attached under a kanji
+          type:
+            - string
+            - "null"
         position:
           description: Zero-based position in the collection
           format: int64
@@ -1008,6 +1038,7 @@ components:
           type: string
       required:
         - entry
+        - parentEntryId
         - note
         - position
         - overlaySummary
@@ -1059,12 +1090,19 @@ components:
         hasOverlay:
           description: Whether the item carries any non-default deck overlay customizations
           type: boolean
+        readingSelectionMode:
+          description: How canonical readings are selected
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
         totalReadingCount:
           description: Total non-nanori canonical readings plus active nanori and custom readings
           format: int64
           type: integer
       required:
         - hasOverlay
+        - readingSelectionMode
         - activeReadingCount
         - totalReadingCount
         - activeReadings
@@ -1562,6 +1600,11 @@ components:
           type:
             - integer
             - "null"
+        kanjiIds:
+          description: Public IDs of kanji appearing in this word
+          items:
+            type: string
+          type: array
         pos:
           description: Canonical part-of-speech codes
           items:
@@ -1585,6 +1628,7 @@ components:
         - usuallyKana
         - primaryGlosses
         - pos
+        - kanjiIds
       type: object
     ConfirmPasswordResetInputDTOBody:
       additionalProperties: false
@@ -2115,6 +2159,11 @@ components:
           items:
             $ref: "#/components/schemas/EffectiveMeaningDTO"
           type: array
+        parentEntryId:
+          description: Opaque parent kanji entry public ID when this vocab is attached under a kanji
+          type:
+            - string
+            - "null"
         primaryLocale:
           description: Primary content locale inherited from the root deck
           type: string
@@ -2145,6 +2194,7 @@ components:
           type: array
       required:
         - entry
+        - parentEntryId
         - enabledLocales
         - primaryLocale
         - activeLocale
@@ -2261,6 +2311,83 @@ components:
         - isJoyo
         - sortOrder
         - source
+      type: object
+    ExternalKanjiItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Kanji character
+          type: string
+        entryId:
+          description: Opaque kanji entry public ID
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning
+          type: string
+        referencedByVocab:
+          description: Vocab entries requiring this kanji
+          items:
+            $ref: "#/components/schemas/ExternalKanjiVocabRefDTO"
+          type: array
+      required:
+        - entryId
+        - character
+        - primaryMeaning
+        - referencedByVocab
+      type: object
+    ExternalKanjiReportDTO:
+      additionalProperties: false
+      properties:
+        affectedVocabCount:
+          description: Number of distinct vocab items relying on external kanji
+          format: int64
+          type: integer
+        externalKanjiCount:
+          description: Number of distinct external kanji dependencies
+          format: int64
+          type: integer
+        items:
+          description: External kanji dependencies sorted by character
+          items:
+            $ref: "#/components/schemas/ExternalKanjiItemDTO"
+          type: array
+      required:
+        - externalKanjiCount
+        - affectedVocabCount
+        - items
+      type: object
+    ExternalKanjiVocabRefDTO:
+      additionalProperties: false
+      properties:
+        collectionId:
+          description: Opaque collection public ID containing this vocab
+          type: string
+        collectionTitle:
+          description: Title of the collection containing this vocab
+          type: string
+        displayForm:
+          description: Vocab display headword
+          type: string
+        entryId:
+          description: Opaque vocab entry public ID
+          type: string
+      required:
+        - entryId
+        - displayForm
+        - collectionId
+        - collectionTitle
+      type: object
+    FuriganaSegmentDTO:
+      additionalProperties: false
+      properties:
+        ruby:
+          description: Optional kana ruby reading
+          type: string
+        text:
+          description: Surface text segment
+          type: string
+      required:
+        - text
       type: object
     GeneratedTokenLinkDTO:
       additionalProperties: false
@@ -4248,11 +4375,42 @@ components:
           description: Updated shared note
           maxLength: 8000
           type: string
+        parentEntryId:
+          description: Attach to a kanji public ID, re-parent, or set null to detach
+          type:
+            - string
+            - "null"
         position:
           description: Updated zero-based position
           format: int64
           minimum: 0
           type: integer
+      type: object
+    PatchCollectionItemOverlayBody:
+      additionalProperties: false
+      properties:
+        customReadings:
+          description: Replacement custom readings (kanji and vocab only, max 20)
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          maxItems: 20
+          type: array
+        note:
+          description: Updated deck-item study note (max 8000 characters)
+          maxLength: 8000
+          type: string
+        readingRules:
+          description: Replacement canonical reading rules (kanji and vocab only, max 50)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          maxItems: 50
+          type: array
+        readingSelectionMode:
+          description: Updated reading selection mode
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
       type: object
     PatchCollectionMemberBody:
       additionalProperties: false
@@ -6244,6 +6402,222 @@ components:
       required:
         - glosses
       type: object
+    VocabSuggestionDTO:
+      additionalProperties: false
+      properties:
+        alreadyInDeck:
+          description: Whether this word is already in the target collection
+          type: boolean
+        attachedUnderKanjiId:
+          description: Parent kanji public ID if already attached in this collection
+          type:
+            - string
+            - "null"
+        coveredByEarlier:
+          $ref: "#/components/schemas/CollectionNavRefDTO"
+          description: Earliest covering collection if already present earlier in the tree
+        displayForm:
+          description: Primary display headword
+          type: string
+        entryId:
+          description: Opaque vocab entry public ID
+          type: string
+        frequencyRank:
+          description: Optional frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        frequencySortKey:
+          description: Numeric sort key used for frequency ordering
+          format: int64
+          type: integer
+        furiganaSegments:
+          description: Furigana ruby segments for the headword
+          items:
+            $ref: "#/components/schemas/FuriganaSegmentDTO"
+          type: array
+        glosses:
+          description: Locale-resolved primary sense glosses
+          items:
+            type: string
+          type: array
+        isCommon:
+          description: Whether this is a common word
+          type: boolean
+        matchedKanjiReadings:
+          description: How the target kanji is read inside this word
+          items:
+            $ref: "#/components/schemas/VocabSuggestionMatchedReadingDTO"
+          type: array
+        missingKanji:
+          description: Primary-form kanji missing from the deck tree
+          items:
+            $ref: "#/components/schemas/VocabSuggestionMissingKanjiDTO"
+          type: array
+        pos:
+          description: Canonical part-of-speech codes
+          items:
+            type: string
+          type: array
+        primaryReading:
+          description: Primary kana reading
+          type: string
+        usuallyKana:
+          description: Whether this word is usually written in kana
+          type: boolean
+      required:
+        - entryId
+        - displayForm
+        - primaryReading
+        - furiganaSegments
+        - matchedKanjiReadings
+        - glosses
+        - pos
+        - isCommon
+        - usuallyKana
+        - frequencySortKey
+        - alreadyInDeck
+        - attachedUnderKanjiId
+        - missingKanji
+      type: object
+    VocabSuggestionMatchedReadingDTO:
+      additionalProperties: false
+      properties:
+        isIrregular:
+          description: True when the reading is irregular or jukujikun
+          type: boolean
+        reading:
+          description: Surface kana matched to the target kanji
+          type: string
+      required:
+        - reading
+        - isIrregular
+      type: object
+    VocabSuggestionMissingKanjiDTO:
+      additionalProperties: false
+      properties:
+        entryId:
+          description: Opaque kanji entry public ID
+          type: string
+        inLearnedSet:
+          description: Whether this kanji is in the learner's known/learned set
+          type: boolean
+        literal:
+          description: Kanji character
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning
+          type: string
+      required:
+        - entryId
+        - literal
+        - primaryMeaning
+        - inLearnedSet
+      type: object
+    VocabSuggestionReadingFacetDTO:
+      additionalProperties: false
+      properties:
+        filterValue:
+          description: Value to pass as the reading query parameter
+          type: string
+        isActiveInDeck:
+          description: Whether this reading is currently active on the kanji in this deck
+          type: boolean
+        label:
+          description: Display label for the reading chip
+          type: string
+        matchCount:
+          description: Matching vocab count in the effective scope before reading filtering
+          format: int64
+          type: integer
+        okurigana:
+          description: Okurigana suffix if any
+          type: string
+        reading:
+          description: Kana reading stem
+          type: string
+        readingType:
+          description: Reading classification (on, kun, other, irregular)
+          type: string
+      required:
+        - filterValue
+        - label
+        - readingType
+        - reading
+        - okurigana
+        - isActiveInDeck
+        - matchCount
+      type: object
+    VocabSuggestionScopeMetaDTO:
+      additionalProperties: false
+      properties:
+        deckKanjiCount:
+          description: Distinct kanji covered by this collection and earlier tree collections
+          format: int64
+          type: integer
+        earlierCollectionCount:
+          description: Number of earlier collections in pre-order tree traversal
+          format: int64
+          type: integer
+        effectiveScope:
+          description: Applied kanji scope after fallback checks
+          enum:
+            - deck
+            - learned
+            - all
+          type: string
+        externalLearnedKanjiCount:
+          description: Number of learned kanji outside the deck tree
+          format: int64
+          type: integer
+        learnedScopeAvailable:
+          description: Whether learned-kanji filtering is available for this instance
+          type: boolean
+        requestedScope:
+          description: Caller-requested kanji scope
+          enum:
+            - deck
+            - learned
+            - all
+          type: string
+      required:
+        - requestedScope
+        - effectiveScope
+        - deckKanjiCount
+        - earlierCollectionCount
+        - externalLearnedKanjiCount
+        - learnedScopeAvailable
+      type: object
+    VocabSuggestionsDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Ranked vocabulary suggestions
+          items:
+            $ref: "#/components/schemas/VocabSuggestionDTO"
+          type: array
+        nextCursor:
+          description: Opaque cursor for fetching the next page
+          type: string
+        readingFacets:
+          description: Reading filter chips computed before applying the reading filter
+          items:
+            $ref: "#/components/schemas/VocabSuggestionReadingFacetDTO"
+          type: array
+        scopeMeta:
+          $ref: "#/components/schemas/VocabSuggestionScopeMetaDTO"
+          description: Effective scope resolution metadata
+        total:
+          description: Total matching suggestions across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - readingFacets
+        - scopeMeta
+      type: object
     VocabTagDTO:
       additionalProperties: false
       properties:
@@ -8146,6 +8520,84 @@ paths:
       summary: Clone collection subtree
       tags:
         - collections
+  /api/v1/collections/{collectionId}/external-kanji:
+    get:
+      description: Reports primary-form kanji required by non-usually-kana vocabulary inside a collection or subtree that are absent from the tree.
+      operationId: getCollectionExternalKanji
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            maxLength: 16
+            type: string
+        - description: Inspect descendant collections in addition to the target collection
+          explode: false
+          in: query
+          name: includeSubcollections
+          schema:
+            default: true
+            description: Inspect descendant collections in addition to the target collection
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalKanjiReportDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Report external kanji dependencies
+      tags:
+        - collections
   /api/v1/collections/{collectionId}/items:
     get:
       description: Returns a filtered, cursor-paginated page of enriched items inside a collection.
@@ -8902,6 +9354,103 @@ paths:
       tags:
         - collections
   /api/v1/collections/{collectionId}/items/{entryId}/overlay:
+    patch:
+      description: Updates only supplied reading overlay fields or note on a collection item, preserving omitted fields and all translations untouched.
+      operationId: patchCollectionItemOverlay
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Opaque lexicon entry public ID
+          in: path
+          name: entryId
+          required: true
+          schema:
+            description: Opaque lexicon entry public ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCollectionItemOverlayBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionContentOverlayDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Partially update deck-item overlay
+      tags:
+        - collections
     put:
       description: Validates and replaces the deck-item overlay for an entry in a collection.
       operationId: putCollectionItemOverlay
@@ -8997,6 +9546,138 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Replace deck-item overlay
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/kanji/{kanjiId}/vocab-suggestions:
+    get:
+      description: Returns frequency-ranked vocabulary suggestions containing the target kanji filtered by deck/learned/all kanji scope, reading facets, and optional search.
+      operationId: listVocabSuggestions
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Opaque target kanji entry public ID
+          in: path
+          name: kanjiId
+          required: true
+          schema:
+            description: Opaque target kanji entry public ID
+            type: string
+        - description: Known-kanji restriction scope
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: deck
+            description: Known-kanji restriction scope
+            enum:
+              - deck
+              - learned
+              - all
+            type: string
+        - description: Filter by kanji reading (exact reading, reading.okurigana, all, or irregular)
+          explode: false
+          in: query
+          name: reading
+          schema:
+            description: Filter by kanji reading (exact reading, reading.okurigana, all, or irregular)
+            maxLength: 64
+            type: string
+        - description: Include words usually written in kana
+          explode: false
+          in: query
+          name: includeUsuallyKana
+          schema:
+            default: false
+            description: Include words usually written in kana
+            type: boolean
+        - description: Optional vocab search query
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Optional vocab search query
+            maxLength: 128
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            maxLength: 16
+            type: string
+        - description: Opaque keyset pagination cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor
+            maxLength: 128
+            type: string
+        - description: Page size (1-100)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 25
+            description: Page size (1-100)
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VocabSuggestionsDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List smart vocab suggestions for a kanji
       tags:
         - collections
   /api/v1/collections/{collectionId}/members:

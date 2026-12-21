@@ -636,9 +636,11 @@ describe("createApiClient", () => {
         positions: [],
         readings: [],
       },
+      parentEntryId: null,
       note: "wave",
       overlaySummary: {
         hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
         activeReadingCount: 0,
         totalReadingCount: 0,
         activeReadings: [],
@@ -669,6 +671,7 @@ describe("createApiClient", () => {
     };
     const sampleEffective: EffectiveCollectionItemDTO = {
       entry: sampleItem.entry,
+      parentEntryId: null,
       enabledLocales: ["en"],
       primaryLocale: "en",
       activeLocale: "en",

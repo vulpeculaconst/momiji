@@ -254,8 +254,10 @@ export function makeItem(overrides: Partial<CollectionItemDTO> = {}): Collection
         },
       ],
     },
+    parentEntryId: null,
     overlaySummary: {
       hasOverlay: true,
+      readingSelectionMode: "all_except_hidden",
       activeReadingCount: 1,
       totalReadingCount: 2,
       activeReadings: [

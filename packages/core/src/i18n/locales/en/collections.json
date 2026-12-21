@@ -334,12 +334,24 @@
         "too_many": "Cannot check more than {{max}} entries at once."
       },
       "reorder": {
-        "mismatch": "Entry order list does not match the current entries."
+        "mismatch": "Entry order list does not match the current entries.",
+        "invalid_group_order": "Attached vocabulary items must remain grouped directly beneath their parent kanji."
+      },
+      "vocab_suggestions": {
+        "scope_invalid": "Suggestion scope must be deck, learned, or all.",
+        "reading_invalid": "Invalid kanji reading filter."
       },
       "item": {
         "not_found": "Entry was not found in this deck.",
         "already_present": "This entry is already in the destination deck.",
         "invalid_entry_id": "Invalid lexicon entry identifier.",
+        "invalid_parent_entry_id": "Invalid parent kanji identifier.",
+        "parent_not_in_collection": "Parent kanji must be present in this deck or added in the same request.",
+        "parent_must_be_kanji": "Vocabulary items can only be attached under a kanji entry.",
+        "parent_vocab_only": "Only vocabulary items can be attached under a kanji.",
+        "parent_kanji_not_in_vocab": "The selected parent kanji does not appear in this vocabulary word.",
+        "insert_before_not_in_collection": "The target entry for placement was not found in this deck.",
+        "insert_before_conflict": "Cannot combine parent attachment with insert-before placement on the same entry.",
         "entry_not_found": "Lexicon entry was not found.",
         "note_invalid": "Entry note contains invalid text.",
         "note_too_long": "Entry note must be {{max}} characters or fewer.",

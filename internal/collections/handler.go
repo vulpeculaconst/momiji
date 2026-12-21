@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
@@ -296,6 +297,42 @@ func (h *Handler) Register(api huma.API) {
 		Security:      sec,
 		Errors:        writeErrors,
 	}, h.putCollectionItemOverlay)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "patchCollectionItemOverlay",
+		Method:        http.MethodPatch,
+		Path:          "/{collectionId}/items/{entryId}/overlay",
+		Summary:       "Partially update deck-item overlay",
+		Description:   "Updates only supplied reading overlay fields or note on a collection item, preserving omitted fields and all translations untouched.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.patchCollectionItemOverlay)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "listVocabSuggestions",
+		Method:        http.MethodGet,
+		Path:          "/{collectionId}/kanji/{kanjiId}/vocab-suggestions",
+		Summary:       "List smart vocab suggestions for a kanji",
+		Description:   "Returns frequency-ranked vocabulary suggestions containing the target kanji filtered by deck/learned/all kanji scope, reading facets, and optional search.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        readErrors,
+	}, h.listVocabSuggestions)
+
+	huma.Register(grp, huma.Operation{
+		OperationID:   "getCollectionExternalKanji",
+		Method:        http.MethodGet,
+		Path:          "/{collectionId}/external-kanji",
+		Summary:       "Report external kanji dependencies",
+		Description:   "Reports primary-form kanji required by non-usually-kana vocabulary inside a collection or subtree that are absent from the tree.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        readErrors,
+	}, h.getCollectionExternalKanji)
 
 	huma.Register(grp, huma.Operation{
 		OperationID:   "getCollectionItemEffective",
@@ -593,10 +630,30 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 			m := IncludeComponentsMode(*e.IncludeComponents)
 			entryInc = &m
 		}
+		var readingMode *entryoverlay.SelectionMode
+		if e.ReadingSelectionMode != nil {
+			m := entryoverlay.SelectionMode(*e.ReadingSelectionMode)
+			readingMode = &m
+		}
+		var readingRules []entryoverlay.ReadingKey
+		if e.ReadingRules != nil {
+			readingRules = make([]entryoverlay.ReadingKey, 0, len(e.ReadingRules))
+			for _, rr := range e.ReadingRules {
+				readingRules = append(readingRules, entryoverlay.ReadingKey{
+					ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+					Reading:     rr.Reading,
+					Okurigana:   rr.Okurigana,
+				})
+			}
+		}
 		entries = append(entries, AddItemEntryInput{
-			EntryID:           e.EntryID,
-			Note:              e.Note,
-			IncludeComponents: entryInc,
+			EntryID:              e.EntryID,
+			Note:                 e.Note,
+			IncludeComponents:    entryInc,
+			ParentEntryID:        e.ParentEntryID,
+			InsertBeforeEntryID:  e.InsertBeforeEntryID,
+			ReadingSelectionMode: readingMode,
+			ReadingRules:         readingRules,
 		})
 	}
 	res, err := h.service.AddItems(ctx, actor, input.CollectionID, AddItemsInput{
@@ -652,13 +709,16 @@ func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectio
 		return nil, err
 	}
 	updated, err := h.service.PatchItem(ctx, actor, input.CollectionID, input.EntryID, PatchItemInput{
-		Locale:       input.Locale,
-		HasNote:      input.Body.Note.Set,
-		NoteNull:     input.Body.Note.Null,
-		Note:         input.Body.Note.Value,
-		HasPosition:  input.Body.Position.Set,
-		PositionNull: input.Body.Position.Null,
-		Position:     input.Body.Position.Value,
+		Locale:            input.Locale,
+		HasNote:           input.Body.Note.Set,
+		NoteNull:          input.Body.Note.Null,
+		Note:              input.Body.Note.Value,
+		HasPosition:       input.Body.Position.Set,
+		PositionNull:      input.Body.Position.Null,
+		Position:          input.Body.Position.Value,
+		HasParentEntryID:  input.Body.ParentEntryID.Set,
+		ParentEntryIDNull: input.Body.ParentEntryID.Null,
+		ParentEntryID:     input.Body.ParentEntryID.Value,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "patchCollectionItem", err)
@@ -679,6 +739,84 @@ func (h *Handler) putCollectionItemOverlay(ctx context.Context, input *PutCollec
 	}
 	return &PutCollectionItemOverlayOutput{
 		Body: toContentOverlayDTO(updated),
+	}, nil
+}
+
+func (h *Handler) patchCollectionItemOverlay(ctx context.Context, input *PatchCollectionItemOverlayInput) (*PatchCollectionItemOverlayOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionItemOverlay", actor); err != nil {
+		return nil, err
+	}
+	patch := PatchItemOverlayInput{
+		HasReadingSelectionMode:  input.Body.ReadingSelectionMode.Set,
+		ReadingSelectionModeNull: input.Body.ReadingSelectionMode.Null,
+		ReadingSelectionMode:     entryoverlay.SelectionMode(input.Body.ReadingSelectionMode.Value),
+		HasReadingRules:          input.Body.ReadingRules.Set,
+		ReadingRulesNull:         input.Body.ReadingRules.Null,
+		HasCustomReadings:        input.Body.CustomReadings.Set,
+		CustomReadingsNull:       input.Body.CustomReadings.Null,
+		HasNote:                  input.Body.Note.Set,
+		NoteNull:                 input.Body.Note.Null,
+		Note:                     input.Body.Note.Value,
+	}
+	if input.Body.ReadingRules.Set && !input.Body.ReadingRules.Null {
+		rules := make([]entryoverlay.ReadingKey, 0, len(input.Body.ReadingRules.Value))
+		for _, rr := range input.Body.ReadingRules.Value {
+			rules = append(rules, entryoverlay.ReadingKey{
+				ReadingType: entryoverlay.ReadingType(rr.ReadingType),
+				Reading:     rr.Reading,
+				Okurigana:   rr.Okurigana,
+			})
+		}
+		patch.ReadingRules = rules
+	}
+	if input.Body.CustomReadings.Set && !input.Body.CustomReadings.Null {
+		crs := make([]entryoverlay.CustomReading, 0, len(input.Body.CustomReadings.Value))
+		for _, cr := range input.Body.CustomReadings.Value {
+			crs = append(crs, entryoverlay.CustomReading{
+				ReadingType: entryoverlay.ReadingType(cr.ReadingType),
+				Reading:     cr.Reading,
+				Okurigana:   cr.Okurigana,
+				IsPrimary:   cr.IsPrimary,
+				SortOrder:   cr.SortOrder,
+			})
+		}
+		patch.CustomReadings = crs
+	}
+	updated, err := h.service.PatchItemOverlay(ctx, actor, input.CollectionID, input.EntryID, patch)
+	if err != nil {
+		return nil, h.mapError(ctx, "patchCollectionItemOverlay", err)
+	}
+	return &PatchCollectionItemOverlayOutput{
+		Body: toContentOverlayDTO(updated),
+	}, nil
+}
+
+func (h *Handler) listVocabSuggestions(ctx context.Context, input *ListVocabSuggestionsInput) (*ListVocabSuggestionsOutput, error) {
+	res, err := h.service.ListVocabSuggestions(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, input.KanjiID, VocabSuggestionsFilter{
+		Scope:              VocabSuggestionScope(input.Scope),
+		Reading:            input.Reading,
+		IncludeUsuallyKana: input.IncludeUsuallyKana,
+		Query:              input.Query,
+		Locale:             input.Locale,
+		Cursor:             input.Cursor,
+		Limit:              input.Limit,
+	})
+	if err != nil {
+		return nil, h.mapError(ctx, "listVocabSuggestions", err)
+	}
+	return &ListVocabSuggestionsOutput{
+		Body: toVocabSuggestionsDTO(res),
+	}, nil
+}
+
+func (h *Handler) getCollectionExternalKanji(ctx context.Context, input *GetExternalKanjiInput) (*GetExternalKanjiOutput, error) {
+	report, err := h.service.GetExternalKanji(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, input.Locale, input.IncludeSubcollections)
+	if err != nil {
+		return nil, h.mapError(ctx, "getCollectionExternalKanji", err)
+	}
+	return &GetExternalKanjiOutput{
+		Body: toExternalKanjiReportDTO(report),
 	}, nil
 }
 
@@ -917,6 +1055,8 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.New(http.StatusBadRequest, "pagination.invalid_cursor", "Invalid pagination cursor.")
 	case errors.Is(err, ErrItemNotFound):
 		apiErr = apierr.New(http.StatusNotFound, "collection.item.not_found", "Collection item not found.")
+	case errors.Is(err, ErrKanjiNotFound):
+		apiErr = apierr.New(http.StatusNotFound, "kanji.not_found", "Kanji not found.")
 	case errors.Is(err, ErrItemAlreadyPresent):
 		apiErr = apierr.New(http.StatusConflict, "collection.item.already_present", "Item is already present in the target collection.")
 	case errors.Is(err, ErrMemberNotFound):
@@ -957,6 +1097,11 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.Validation(apierr.ValidationIssue{
 			Field: "entryIds",
 			Code:  "collection.reorder.mismatch",
+		})
+	case errors.Is(err, ErrInvalidGroupOrder):
+		apiErr = apierr.Validation(apierr.ValidationIssue{
+			Field: "entryIds",
+			Code:  "collection.reorder.invalid_group_order",
 		})
 	case errors.Is(err, ErrItemPositionInvalid):
 		apiErr = apierr.Validation(apierr.ValidationIssue{

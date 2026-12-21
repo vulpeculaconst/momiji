@@ -1031,6 +1031,7 @@ describe("CollectionEditPage accessibility & security", () => {
       },
       overlaySummary: {
         hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
         activeReadingCount: 0,
         totalReadingCount: 0,
         activeReadings: [],

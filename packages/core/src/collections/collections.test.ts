@@ -295,6 +295,7 @@ describe("@momiji/core/collections", () => {
     const t = i18n.getFixedT("en", ["collections", "lexicon", "overlays", "common"]);
 
     const kanjiItem: CollectionItemDTO = {
+      parentEntryId: null,
       position: 0,
       note: "Spring tree",
       createdAt: "2026-12-13T08:00:00Z",
@@ -338,6 +339,7 @@ describe("@momiji/core/collections", () => {
       },
       overlaySummary: {
         hasOverlay: true,
+        readingSelectionMode: "all_except_hidden",
         activeReadingCount: 1,
         totalReadingCount: 2,
         activeReadings: [
@@ -392,6 +394,7 @@ describe("@momiji/core/collections", () => {
       },
       overlaySummary: {
         hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
         activeReadingCount: 0,
         totalReadingCount: 0,
         activeReadings: [],

@@ -334,12 +334,24 @@
         "too_many": "Es können höchstens {{max}} Einträge gleichzeitig geprüft werden."
       },
       "reorder": {
-        "mismatch": "Die Eintragsliste stimmt nicht mit den aktuellen Einträgen überein."
+        "mismatch": "Die Eintragsliste stimmt nicht mit den aktuellen Einträgen überein.",
+        "invalid_group_order": "Zugeordnete Vokabeln müssen direkt unter ihrem übergeordneten Kanji gruppiert bleiben."
+      },
+      "vocab_suggestions": {
+        "scope_invalid": "Der Vorschlagsbereich muss deck, learned oder all sein.",
+        "reading_invalid": "Ungültiger Kanji-Lesungsfilter."
       },
       "item": {
         "not_found": "Eintrag wurde in diesem Stapel nicht gefunden.",
         "already_present": "Dieser Eintrag ist bereits im Zielstapel vorhanden.",
         "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+        "invalid_parent_entry_id": "Ungültige Kennung für das übergeordnete Kanji.",
+        "parent_not_in_collection": "Das übergeordnete Kanji muss in diesem Stapel vorhanden sein oder in derselben Anfrage hinzugefügt werden.",
+        "parent_must_be_kanji": "Vokabeln können nur einem Kanji-Eintrag zugeordnet werden.",
+        "parent_vocab_only": "Nur Vokabeln können einem Kanji zugeordnet werden.",
+        "parent_kanji_not_in_vocab": "Das gewählte übergeordnete Kanji kommt in dieser Vokabel nicht vor.",
+        "insert_before_not_in_collection": "Der Zieleintrag für die Platzierung wurde in diesem Stapel nicht gefunden.",
+        "insert_before_conflict": "Übergeordnetes Kanji und Positionierung vor einem Eintrag können nicht gleichzeitig angegeben werden.",
         "entry_not_found": "Lexikon-Eintrag wurde nicht gefunden.",
         "note_invalid": "Die Eintragsnotiz enthält ungültigen Text.",
         "note_too_long": "Die Eintragsnotiz darf höchstens {{max}} Zeichen lang sein.",

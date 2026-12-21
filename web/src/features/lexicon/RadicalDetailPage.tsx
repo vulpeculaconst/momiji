@@ -71,10 +71,12 @@ export function RadicalDetailPage() {
     }
     return {
       entry: effective.entry,
+      parentEntryId: null,
       note: effective.deckNote,
       position: 0,
       overlaySummary: {
         hasOverlay: true,
+        readingSelectionMode: effective.deckOverlay.readingSelectionMode,
         activeReadingCount: 0,
         totalReadingCount: 0,
         activeReadings: [],

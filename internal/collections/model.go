@@ -29,11 +29,14 @@ const (
 	MaxItemNoteRunes    = 8000
 	MaxQueryRunes       = 128
 
-	DefaultCollectionsLimit = 24
-	MinLimit                = 1
-	MaxCollectionsLimit     = 100
-	DefaultItemsLimit       = 50
-	MaxItemsLimit           = 200
+	DefaultCollectionsLimit       = 24
+	MinLimit                      = 1
+	MaxCollectionsLimit           = 100
+	DefaultItemsLimit             = 50
+	MaxItemsLimit                 = 200
+	DefaultVocabSuggestionsLimit  = 25
+	MaxVocabSuggestionsLimit      = 100
+	MaxVocabSuggestionReadingRune = 64
 )
 
 // ListScope selects which collections to list.
@@ -308,6 +311,31 @@ type KanjiMeaning struct {
 	SortOrder int
 }
 
+// VocabSuggestionScope selects which known-kanji set restricts smart vocab discovery.
+type VocabSuggestionScope string
+
+const (
+	VocabScopeDeck    VocabSuggestionScope = "deck"
+	VocabScopeLearned VocabSuggestionScope = "learned"
+	VocabScopeAll     VocabSuggestionScope = "all"
+)
+
+// Valid reports whether s is a supported smart vocab discovery scope.
+func (s VocabSuggestionScope) Valid() bool {
+	switch s {
+	case VocabScopeDeck, VocabScopeLearned, VocabScopeAll:
+		return true
+	default:
+		return false
+	}
+}
+
+// FuriganaSegment represents a surface text run and optional ruby reading.
+type FuriganaSegment struct {
+	Text string
+	Ruby string
+}
+
 // VocabSummary holds vocabulary-specific summary fields inside collection items.
 type VocabSummary struct {
 	DisplayForm    string
@@ -318,6 +346,7 @@ type VocabSummary struct {
 	JLPTLevel      *int
 	PrimaryGlosses []string
 	POS            []string
+	KanjiIDs       []string
 }
 
 // VocabSenseSummary is a compact ordered sense preview attached to effective vocab deck items.
@@ -347,18 +376,20 @@ type LexiconEntrySummary struct {
 
 // ItemOverlaySummary summarizes deck-item overlay state for compact list/grid display.
 type ItemOverlaySummary struct {
-	HasOverlay         bool
-	ActiveReadingCount int
-	TotalReadingCount  int
-	ActiveReadings     []entryoverlay.EffectiveReading
-	CustomReadings     []entryoverlay.CustomReading
-	HasNote            bool
-	HasMnemonic        bool
+	HasOverlay           bool
+	ReadingSelectionMode entryoverlay.SelectionMode
+	ActiveReadingCount   int
+	TotalReadingCount    int
+	ActiveReadings       []entryoverlay.EffectiveReading
+	CustomReadings       []entryoverlay.CustomReading
+	HasNote              bool
+	HasMnemonic          bool
 }
 
 // CollectionItem represents a single entry inside a collection.
 type CollectionItem struct {
 	Entry          LexiconEntrySummary
+	ParentEntryID  *string
 	Note           string
 	Position       int
 	OverlaySummary ItemOverlaySummary
@@ -382,11 +413,15 @@ type ListItemsResult struct {
 	NextCursor string
 }
 
-// AddItemEntryInput specifies a single entry, optional note, and optional per-entry expansion override.
+// AddItemEntryInput specifies a single entry, optional note, placement, expansion, and reading overlay override.
 type AddItemEntryInput struct {
-	EntryID           string
-	Note              string
-	IncludeComponents *IncludeComponentsMode
+	EntryID              string
+	Note                 string
+	IncludeComponents    *IncludeComponentsMode
+	ParentEntryID        *string
+	InsertBeforeEntryID  *string
+	ReadingSelectionMode *entryoverlay.SelectionMode
+	ReadingRules         []entryoverlay.ReadingKey
 }
 
 // AddItemsInput specifies batch item addition options.
@@ -405,6 +440,7 @@ type AddedCollectionItem struct {
 	Slug             *string
 	DisplayForm      string
 	DisplayName      string
+	ParentEntryID    *string
 	Position         int
 	AddedAsComponent bool
 }
@@ -446,23 +482,143 @@ type ItemPresenceResult struct {
 
 // PatchItemInput holds partial updates for a collection item.
 type PatchItemInput struct {
-	Locale       string
-	HasNote      bool
-	NoteNull     bool
-	Note         string
-	HasPosition  bool
-	PositionNull bool
-	Position     int
+	Locale            string
+	HasNote           bool
+	NoteNull          bool
+	Note              string
+	HasPosition       bool
+	PositionNull      bool
+	Position          int
+	HasParentEntryID  bool
+	ParentEntryIDNull bool
+	ParentEntryID     string
+}
+
+// PatchItemOverlayInput holds partial updates for a collection item's deck overlay.
+type PatchItemOverlayInput struct {
+	HasReadingSelectionMode  bool
+	ReadingSelectionModeNull bool
+	ReadingSelectionMode     entryoverlay.SelectionMode
+
+	HasReadingRules  bool
+	ReadingRulesNull bool
+	ReadingRules     []entryoverlay.ReadingKey
+
+	HasCustomReadings  bool
+	CustomReadingsNull bool
+	CustomReadings     []entryoverlay.CustomReading
+
+	HasNote  bool
+	NoteNull bool
+	Note     string
 }
 
 // EffectiveCollectionItem carries the Base -> Deck resolved view for a collection item.
 type EffectiveCollectionItem struct {
 	Entry          LexiconEntrySummary
+	ParentEntryID  *string
 	EnabledLocales []string
 	PrimaryLocale  string
 	Resolved       entryoverlay.EffectiveDeckResult
 	DeckOverlay    entryoverlay.DeckOverlay
 	VocabSenses    []VocabSenseSummary
+}
+
+// VocabSuggestionsFilter configures smart vocabulary discovery for a kanji inside a collection.
+type VocabSuggestionsFilter struct {
+	Scope              VocabSuggestionScope
+	Reading            string
+	IncludeUsuallyKana bool
+	Query              string
+	Locale             string
+	Cursor             string
+	Limit              int
+}
+
+// VocabSuggestionMatchedReading records how the target kanji is read inside a suggested word.
+type VocabSuggestionMatchedReading struct {
+	Reading     string
+	IsIrregular bool
+}
+
+// VocabSuggestionMissingKanji describes a primary-form kanji absent from the current deck tree.
+type VocabSuggestionMissingKanji struct {
+	EntryID        string
+	Literal        string
+	PrimaryMeaning string
+	InLearnedSet   bool
+}
+
+// VocabSuggestion describes a single word returned by smart vocab discovery.
+type VocabSuggestion struct {
+	EntryID              string
+	DisplayForm          string
+	PrimaryReading       string
+	FuriganaSegments     []FuriganaSegment
+	MatchedKanjiReadings []VocabSuggestionMatchedReading
+	Glosses              []string
+	POS                  []string
+	IsCommon             bool
+	UsuallyKana          bool
+	FrequencyRank        *int
+	FrequencySortKey     int
+	AlreadyInDeck        bool
+	AttachedUnderKanjiID *string
+	CoveredByEarlier     *CollectionNavRef
+	MissingKanji         []VocabSuggestionMissingKanji
+}
+
+// VocabSuggestionReadingFacet summarizes a selectable reading filter chip for the target kanji.
+type VocabSuggestionReadingFacet struct {
+	FilterValue    string
+	Label          string
+	ReadingType    string
+	Reading        string
+	Okurigana      string
+	IsActiveInDeck bool
+	MatchCount     int
+}
+
+// VocabSuggestionScopeMeta reports effective scope resolution for smart vocab discovery.
+type VocabSuggestionScopeMeta struct {
+	RequestedScope            VocabSuggestionScope
+	EffectiveScope            VocabSuggestionScope
+	DeckKanjiCount            int
+	EarlierCollectionCount    int
+	ExternalLearnedKanjiCount int
+	LearnedScopeAvailable     bool
+}
+
+// VocabSuggestionsResult holds a paginated page of smart vocab suggestions plus facet metadata.
+type VocabSuggestionsResult struct {
+	Items         []VocabSuggestion
+	Total         int
+	NextCursor    string
+	ReadingFacets []VocabSuggestionReadingFacet
+	ScopeMeta     VocabSuggestionScopeMeta
+}
+
+// ExternalKanjiVocabRef identifies a vocab entry referencing an external kanji.
+type ExternalKanjiVocabRef struct {
+	EntryID         string
+	DisplayForm     string
+	CollectionID    string
+	CollectionTitle string
+}
+
+// ExternalKanjiItem describes a kanji required by vocab in a deck tree but absent from the tree itself.
+type ExternalKanjiItem struct {
+	EntryID           string
+	Character         string
+	PrimaryMeaning    string
+	ReferencedByVocab []ExternalKanjiVocabRef
+}
+
+// ExternalKanjiReport summarizes external kanji dependencies for share/publish warnings.
+type ExternalKanjiReport struct {
+	ExternalKanjiCount int
+	AffectedVocabCount int
+	Items              []ExternalKanjiItem
 }
 
 // CloneInput holds options for cloning a collection subtree into a new private root collection.

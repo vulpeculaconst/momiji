@@ -47,6 +47,10 @@ var (
 	ErrReorderMismatch = errors.New("collections: item reorder list mismatch")
 	// ErrItemPositionInvalid indicates the requested item position is out of range.
 	ErrItemPositionInvalid = errors.New("collections: item position out of range")
+	// ErrKanjiNotFound indicates the requested kanji entry does not exist or is not a kanji.
+	ErrKanjiNotFound = errors.New("collections: kanji not found")
+	// ErrInvalidGroupOrder indicates a reorder permutation split attached vocab away from their parent kanji.
+	ErrInvalidGroupOrder = errors.New("collections: attached items must remain contiguous beneath parent kanji")
 	// ErrMembersLimitReached indicates the collection has reached the maximum number of members.
 	ErrMembersLimitReached = errors.New("collections: member limit reached")
 	// ErrCannotAddOwnerAsMember indicates the collection owner cannot be added as a member.

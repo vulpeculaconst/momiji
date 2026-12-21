@@ -491,11 +491,11 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	_ = json.Unmarshal(listItems.Body.Bytes(), &itemsOut)
 	if len(itemsOut.Items) != 2 ||
 		!itemsOut.Items[0].OverlaySummary.HasNote ||
-		itemsOut.Items[0].OverlaySummary.ActiveReadingCount != 2 ||
+		itemsOut.Items[0].OverlaySummary.ReadingSelectionMode != "selected_only" ||
+		itemsOut.Items[0].OverlaySummary.ActiveReadingCount != 1 ||
 		itemsOut.Items[0].OverlaySummary.TotalReadingCount != 2 ||
-		len(itemsOut.Items[0].OverlaySummary.ActiveReadings) != 2 ||
-		itemsOut.Items[0].OverlaySummary.ActiveReadings[0].Reading != "いずみ" ||
-		itemsOut.Items[0].OverlaySummary.ActiveReadings[1].Reading != "セン" ||
+		len(itemsOut.Items[0].OverlaySummary.ActiveReadings) != 1 ||
+		itemsOut.Items[0].OverlaySummary.ActiveReadings[0].Reading != "セン" ||
 		itemsOut.Items[1].Entry.JapaneseName == nil ||
 		itemsOut.Items[1].OverlaySummary.ActiveReadings == nil ||
 		len(itemsOut.Items[1].OverlaySummary.ActiveReadings) != 0 {

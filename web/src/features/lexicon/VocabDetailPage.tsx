@@ -135,10 +135,12 @@ export function VocabDetailPage() {
     }
     return {
       entry: effective.entry,
+      parentEntryId: null,
       note: effective.deckNote,
       position: 0,
       overlaySummary: {
         hasOverlay: true,
+        readingSelectionMode: effective.deckOverlay.readingSelectionMode,
         activeReadingCount: effective.readings.length,
         totalReadingCount: effective.readings.length + effective.hiddenCanonicalReadings.length,
         activeReadings: effective.readings,

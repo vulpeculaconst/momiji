@@ -1489,14 +1489,15 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		len(k1Item.Entry.Readings) != 3 {
 		t.Fatalf("unexpected enriched kanji item / overlaySummary: %+v", k1Item)
 	}
-	// Untouched kanji2 (1 on + 1 excluded nanori) reports 1/1 readings, not 1/2.
+	// Kanji2 (1 on + 1 excluded nanori) defaults to selected_only with anchor reading ヨク (1/1 readings).
 	k2Item := ch2Items.Items[1]
-	if k2Item.OverlaySummary.HasOverlay ||
+	if !k2Item.OverlaySummary.HasOverlay ||
+		k2Item.OverlaySummary.ReadingSelectionMode != entryoverlay.SelectionSelectedOnly ||
 		k2Item.OverlaySummary.ActiveReadingCount != 1 ||
 		k2Item.OverlaySummary.TotalReadingCount != 1 ||
 		len(k2Item.OverlaySummary.ActiveReadings) != 1 ||
 		k2Item.OverlaySummary.ActiveReadings[0].Reading != "ヨク" {
-		t.Fatalf("unexpected untouched kanji2 overlaySummary (nanori should not inflate total): %+v", k2Item.OverlaySummary)
+		t.Fatalf("unexpected kanji2 anchor-defaulted overlaySummary (nanori should not inflate total): %+v", k2Item.OverlaySummary)
 	}
 
 	// Seed personal overlay for owner on kanji1, then verify GetItemEffective is strictly Deck-only

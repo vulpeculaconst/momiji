@@ -500,22 +500,30 @@ func cloneCollectionItemsAndOverlays(
 		return fmt.Errorf("collections: list item overlay meaning rules for clone: %w", err)
 	}
 
-	for i, it := range items {
-		note := ""
-		if includeNotes {
-			note = it.Note
-		}
-		if _, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-			CollectionID:         dstCollectionID,
-			EntryID:              it.EntryID,
-			SortOrder:            int64(i),
-			Note:                 note,
-			ReadingSelectionMode: it.ReadingSelectionMode,
-			AddedByUserID:        addedBy,
-			CreatedAt:            nowUnix,
-			UpdatedAt:            nowUnix,
-		}); err != nil {
-			return fmt.Errorf("collections: insert cloned item: %w", err)
+	// Insert top-level items before attached children so the composite self-FK
+	// (collection_id, parent_entry_id) is satisfied on every row while keeping dense sort_order.
+	for _, attachPass := range []bool{false, true} {
+		for i, it := range items {
+			if it.ParentEntryID.Valid != attachPass {
+				continue
+			}
+			note := ""
+			if includeNotes {
+				note = it.Note
+			}
+			if _, err := q.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+				CollectionID:         dstCollectionID,
+				EntryID:              it.EntryID,
+				ParentEntryID:        it.ParentEntryID,
+				SortOrder:            int64(i),
+				Note:                 note,
+				ReadingSelectionMode: it.ReadingSelectionMode,
+				AddedByUserID:        addedBy,
+				CreatedAt:            nowUnix,
+				UpdatedAt:            nowUnix,
+			}); err != nil {
+				return fmt.Errorf("collections: insert cloned item: %w", err)
+			}
 		}
 	}
 

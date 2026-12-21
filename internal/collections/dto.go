@@ -307,6 +307,7 @@ type CollectionVocabSummaryDTO struct {
 	JLPTLevel      *int     `json:"jlptLevel,omitempty" nullable:"true" doc:"JLPT level (1-5)"`
 	PrimaryGlosses []string `json:"primaryGlosses" nullable:"false" doc:"Locale-resolved primary sense glosses"`
 	POS            []string `json:"pos" nullable:"false" doc:"Canonical part-of-speech codes"`
+	KanjiIDs       []string `json:"kanjiIds" nullable:"false" doc:"Public IDs of kanji appearing in this word"`
 }
 
 // CollectionVocabSenseDTO is a compact ordered sense summary attached to effective vocab deck items.
@@ -379,18 +380,20 @@ type CollectionContentOverlayDTO struct {
 
 // CollectionItemOverlaySummaryDTO summarizes a collection item's deck overlay state.
 type CollectionItemOverlaySummaryDTO struct {
-	HasOverlay         bool                         `json:"hasOverlay" doc:"Whether the item carries any non-default deck overlay customizations"`
-	ActiveReadingCount int                          `json:"activeReadingCount" doc:"Number of active readings after applying the deck overlay"`
-	TotalReadingCount  int                          `json:"totalReadingCount" doc:"Total non-nanori canonical readings plus active nanori and custom readings"`
-	ActiveReadings     []EffectiveReadingDTO        `json:"activeReadings" nullable:"false" doc:"Active readings after applying the deck overlay"`
-	CustomReadings     []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings"`
-	HasNote            bool                         `json:"hasNote" doc:"Whether the item has a deck note"`
-	HasMnemonic        bool                         `json:"hasMnemonic" doc:"Whether the item has a deck meaning or reading mnemonic"`
+	HasOverlay           bool                         `json:"hasOverlay" doc:"Whether the item carries any non-default deck overlay customizations"`
+	ReadingSelectionMode string                       `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ActiveReadingCount   int                          `json:"activeReadingCount" doc:"Number of active readings after applying the deck overlay"`
+	TotalReadingCount    int                          `json:"totalReadingCount" doc:"Total non-nanori canonical readings plus active nanori and custom readings"`
+	ActiveReadings       []EffectiveReadingDTO        `json:"activeReadings" nullable:"false" doc:"Active readings after applying the deck overlay"`
+	CustomReadings       []CollectionCustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings"`
+	HasNote              bool                         `json:"hasNote" doc:"Whether the item has a deck note"`
+	HasMnemonic          bool                         `json:"hasMnemonic" doc:"Whether the item has a deck meaning or reading mnemonic"`
 }
 
 // CollectionItemDTO represents a single ordered entry inside a collection.
 type CollectionItemDTO struct {
 	Entry          CollectionEntrySummaryDTO       `json:"entry" doc:"Resolved canonical lexicon entry summary"`
+	ParentEntryID  *string                         `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this vocab is attached under a kanji"`
 	Note           string                          `json:"note" doc:"Shared collection-specific study note"`
 	Position       int                             `json:"position" doc:"Zero-based position in the collection"`
 	OverlaySummary CollectionItemOverlaySummaryDTO `json:"overlaySummary" doc:"Compact deck-item overlay summary"`
@@ -420,11 +423,15 @@ type ListCollectionItemsOutput struct {
 	Body CollectionItemListDTO
 }
 
-// AddCollectionItemEntryDTO specifies a single entry, optional note, and optional expansion override.
+// AddCollectionItemEntryDTO specifies a single entry, optional note, placement, expansion, and reading overlay override.
 type AddCollectionItemEntryDTO struct {
-	EntryID           string  `json:"entryId" doc:"Opaque lexicon entry public ID"`
-	Note              string  `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
-	IncludeComponents *string `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
+	EntryID              string                     `json:"entryId" doc:"Opaque lexicon entry public ID"`
+	Note                 string                     `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
+	IncludeComponents    *string                    `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
+	ParentEntryID        *string                    `json:"parentEntryId,omitempty" doc:"Optional parent kanji public ID to attach this vocab item under"`
+	InsertBeforeEntryID  *string                    `json:"insertBeforeEntryId,omitempty" doc:"Optional existing item public ID before which to insert this top-level entry"`
+	ReadingSelectionMode *string                    `json:"readingSelectionMode,omitempty" enum:"all_except_hidden,selected_only" doc:"Optional override for initial reading selection mode"`
+	ReadingRules         []CollectionReadingRuleDTO `json:"readingRules,omitempty" maxItems:"50" doc:"Optional initial reading rules (kanji and vocab only, max 50)"`
 }
 
 // AddCollectionItemsBody is the JSON request body for POST /api/v1/collections/{collectionId}/items.
@@ -449,6 +456,7 @@ type AddedCollectionItemDTO struct {
 	Slug             *string `json:"slug,omitempty" nullable:"true" doc:"Radical slug if radical"`
 	DisplayForm      string  `json:"displayForm,omitempty" doc:"Vocab display headword (vocab only)"`
 	DisplayName      string  `json:"displayName" doc:"Locale-resolved display name, primary meaning, or headword"`
+	ParentEntryID    *string `json:"parentEntryId,omitempty" nullable:"true" doc:"Parent kanji entry public ID when attached"`
 	Position         int     `json:"position" doc:"Assigned zero-based position"`
 	AddedAsComponent bool    `json:"addedAsComponent" doc:"True when auto-added as a component dependency"`
 }
@@ -529,8 +537,9 @@ type MoveCollectionItemOutput struct {
 
 // PatchCollectionItemBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
 type PatchCollectionItemBody struct {
-	Note     server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
-	Position server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
+	Note          server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
+	Position      server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
+	ParentEntryID server.Optional[string]   `json:"parentEntryId,omitzero" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
 }
 
 // PatchCollectionItemInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
@@ -565,6 +574,148 @@ type PutCollectionItemOverlayInput struct {
 // PutCollectionItemOverlayOutput is the Huma response for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
 type PutCollectionItemOverlayOutput struct {
 	Body CollectionContentOverlayDTO
+}
+
+// PatchCollectionItemOverlayBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PatchCollectionItemOverlayBody struct {
+	ReadingSelectionMode server.PatchValue[string]                       `json:"readingSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Updated reading selection mode"`
+	ReadingRules         server.PatchValue[[]CollectionReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Replacement canonical reading rules (kanji and vocab only, max 50)"`
+	CustomReadings       server.PatchValue[[]CollectionCustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Replacement custom readings (kanji and vocab only, max 20)"`
+	Note                 server.PatchValue[string]                       `json:"note,omitzero" maxLength:"8000" doc:"Updated deck-item study note (max 8000 characters)"`
+}
+
+// PatchCollectionItemOverlayInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PatchCollectionItemOverlayInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	EntryID      string `path:"entryId" doc:"Opaque lexicon entry public ID"`
+	Body         PatchCollectionItemOverlayBody
+}
+
+// PatchCollectionItemOverlayOutput is the Huma response for PATCH /api/v1/collections/{collectionId}/items/{entryId}/overlay.
+type PatchCollectionItemOverlayOutput struct {
+	Body CollectionContentOverlayDTO
+}
+
+// FuriganaSegmentDTO represents a surface text run and optional ruby reading.
+type FuriganaSegmentDTO struct {
+	Text string `json:"text" doc:"Surface text segment"`
+	Ruby string `json:"ruby,omitempty" doc:"Optional kana ruby reading"`
+}
+
+// VocabSuggestionMatchedReadingDTO records how the target kanji is read in a suggested word.
+type VocabSuggestionMatchedReadingDTO struct {
+	Reading     string `json:"reading" doc:"Surface kana matched to the target kanji"`
+	IsIrregular bool   `json:"isIrregular" doc:"True when the reading is irregular or jukujikun"`
+}
+
+// VocabSuggestionMissingKanjiDTO describes a primary-form kanji absent from the current deck tree.
+type VocabSuggestionMissingKanjiDTO struct {
+	EntryID        string `json:"entryId" doc:"Opaque kanji entry public ID"`
+	Literal        string `json:"literal" doc:"Kanji character"`
+	PrimaryMeaning string `json:"primaryMeaning" doc:"Locale-resolved primary meaning"`
+	InLearnedSet   bool   `json:"inLearnedSet" doc:"Whether this kanji is in the learner's known/learned set"`
+}
+
+// VocabSuggestionDTO represents one suggested vocabulary word for a kanji inside a collection.
+type VocabSuggestionDTO struct {
+	EntryID              string                             `json:"entryId" doc:"Opaque vocab entry public ID"`
+	DisplayForm          string                             `json:"displayForm" doc:"Primary display headword"`
+	PrimaryReading       string                             `json:"primaryReading" doc:"Primary kana reading"`
+	FuriganaSegments     []FuriganaSegmentDTO               `json:"furiganaSegments" nullable:"false" doc:"Furigana ruby segments for the headword"`
+	MatchedKanjiReadings []VocabSuggestionMatchedReadingDTO `json:"matchedKanjiReadings" nullable:"false" doc:"How the target kanji is read inside this word"`
+	Glosses              []string                           `json:"glosses" nullable:"false" doc:"Locale-resolved primary sense glosses"`
+	POS                  []string                           `json:"pos" nullable:"false" doc:"Canonical part-of-speech codes"`
+	IsCommon             bool                               `json:"isCommon" doc:"Whether this is a common word"`
+	UsuallyKana          bool                               `json:"usuallyKana" doc:"Whether this word is usually written in kana"`
+	FrequencyRank        *int                               `json:"frequencyRank,omitempty" nullable:"true" doc:"Optional frequency rank"`
+	FrequencySortKey     int                                `json:"frequencySortKey" doc:"Numeric sort key used for frequency ordering"`
+	AlreadyInDeck        bool                               `json:"alreadyInDeck" doc:"Whether this word is already in the target collection"`
+	AttachedUnderKanjiID *string                            `json:"attachedUnderKanjiId" nullable:"true" doc:"Parent kanji public ID if already attached in this collection"`
+	CoveredByEarlier     *CollectionNavRefDTO               `json:"coveredByEarlier,omitempty" doc:"Earliest covering collection if already present earlier in the tree"`
+	MissingKanji         []VocabSuggestionMissingKanjiDTO   `json:"missingKanji" nullable:"false" doc:"Primary-form kanji missing from the deck tree"`
+}
+
+// VocabSuggestionReadingFacetDTO summarizes a reading filter chip for the target kanji.
+type VocabSuggestionReadingFacetDTO struct {
+	FilterValue    string `json:"filterValue" doc:"Value to pass as the reading query parameter"`
+	Label          string `json:"label" doc:"Display label for the reading chip"`
+	ReadingType    string `json:"readingType" doc:"Reading classification (on, kun, other, irregular)"`
+	Reading        string `json:"reading" doc:"Kana reading stem"`
+	Okurigana      string `json:"okurigana" doc:"Okurigana suffix if any"`
+	IsActiveInDeck bool   `json:"isActiveInDeck" doc:"Whether this reading is currently active on the kanji in this deck"`
+	MatchCount     int    `json:"matchCount" doc:"Matching vocab count in the effective scope before reading filtering"`
+}
+
+// VocabSuggestionScopeMetaDTO reports how the suggestion scope resolved.
+type VocabSuggestionScopeMetaDTO struct {
+	RequestedScope            string `json:"requestedScope" enum:"deck,learned,all" doc:"Caller-requested kanji scope"`
+	EffectiveScope            string `json:"effectiveScope" enum:"deck,learned,all" doc:"Applied kanji scope after fallback checks"`
+	DeckKanjiCount            int    `json:"deckKanjiCount" doc:"Distinct kanji covered by this collection and earlier tree collections"`
+	EarlierCollectionCount    int    `json:"earlierCollectionCount" doc:"Number of earlier collections in pre-order tree traversal"`
+	ExternalLearnedKanjiCount int    `json:"externalLearnedKanjiCount" doc:"Number of learned kanji outside the deck tree"`
+	LearnedScopeAvailable     bool   `json:"learnedScopeAvailable" doc:"Whether learned-kanji filtering is available for this instance"`
+}
+
+// VocabSuggestionsDTO is the paginated smart vocab discovery response.
+type VocabSuggestionsDTO struct {
+	Items         []VocabSuggestionDTO             `json:"items" nullable:"false" doc:"Ranked vocabulary suggestions"`
+	Total         int                              `json:"total" doc:"Total matching suggestions across all pages"`
+	NextCursor    string                           `json:"nextCursor,omitempty" doc:"Opaque cursor for fetching the next page"`
+	ReadingFacets []VocabSuggestionReadingFacetDTO `json:"readingFacets" nullable:"false" doc:"Reading filter chips computed before applying the reading filter"`
+	ScopeMeta     VocabSuggestionScopeMetaDTO      `json:"scopeMeta" doc:"Effective scope resolution metadata"`
+}
+
+// ListVocabSuggestionsInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/kanji/{kanjiId}/vocab-suggestions.
+type ListVocabSuggestionsInput struct {
+	CollectionID       string `path:"collectionId" doc:"Opaque collection public ID"`
+	KanjiID            string `path:"kanjiId" doc:"Opaque target kanji entry public ID"`
+	Scope              string `query:"scope" default:"deck" enum:"deck,learned,all" doc:"Known-kanji restriction scope"`
+	Reading            string `query:"reading" maxLength:"64" doc:"Filter by kanji reading (exact reading, reading.okurigana, all, or irregular)"`
+	IncludeUsuallyKana bool   `query:"includeUsuallyKana" default:"false" doc:"Include words usually written in kana"`
+	Query              string `query:"q" maxLength:"128" doc:"Optional vocab search query"`
+	Locale             string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
+	Cursor             string `query:"cursor" maxLength:"128" doc:"Opaque keyset pagination cursor"`
+	Limit              int    `query:"limit" default:"25" minimum:"1" maximum:"100" doc:"Page size (1-100)"`
+}
+
+// ListVocabSuggestionsOutput is the Huma response for smart vocab discovery.
+type ListVocabSuggestionsOutput struct {
+	Body VocabSuggestionsDTO
+}
+
+// ExternalKanjiVocabRefDTO identifies a vocab item referencing an external kanji.
+type ExternalKanjiVocabRefDTO struct {
+	EntryID         string `json:"entryId" doc:"Opaque vocab entry public ID"`
+	DisplayForm     string `json:"displayForm" doc:"Vocab display headword"`
+	CollectionID    string `json:"collectionId" doc:"Opaque collection public ID containing this vocab"`
+	CollectionTitle string `json:"collectionTitle" doc:"Title of the collection containing this vocab"`
+}
+
+// ExternalKanjiItemDTO describes an external kanji dependency inside a deck or subtree.
+type ExternalKanjiItemDTO struct {
+	EntryID           string                     `json:"entryId" doc:"Opaque kanji entry public ID"`
+	Character         string                     `json:"character" doc:"Kanji character"`
+	PrimaryMeaning    string                     `json:"primaryMeaning" doc:"Locale-resolved primary meaning"`
+	ReferencedByVocab []ExternalKanjiVocabRefDTO `json:"referencedByVocab" nullable:"false" doc:"Vocab entries requiring this kanji"`
+}
+
+// ExternalKanjiReportDTO summarizes external kanji dependencies for share/publish warnings.
+type ExternalKanjiReportDTO struct {
+	ExternalKanjiCount int                    `json:"externalKanjiCount" doc:"Number of distinct external kanji dependencies"`
+	AffectedVocabCount int                    `json:"affectedVocabCount" doc:"Number of distinct vocab items relying on external kanji"`
+	Items              []ExternalKanjiItemDTO `json:"items" nullable:"false" doc:"External kanji dependencies sorted by character"`
+}
+
+// GetExternalKanjiInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/external-kanji.
+type GetExternalKanjiInput struct {
+	CollectionID          string `path:"collectionId" doc:"Opaque collection public ID"`
+	Locale                string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
+	IncludeSubcollections bool   `query:"includeSubcollections" default:"true" doc:"Inspect descendant collections in addition to the target collection"`
+}
+
+// GetExternalKanjiOutput is the Huma response for GET /api/v1/collections/{collectionId}/external-kanji.
+type GetExternalKanjiOutput struct {
+	Body ExternalKanjiReportDTO
 }
 
 // GetCollectionItemEffectiveInput is the Huma request wrapper for GET /api/v1/collections/{collectionId}/items/{entryId}/effective.
@@ -615,6 +766,7 @@ type CanonicalMeaningDTO struct {
 // EffectiveCollectionItemDTO holds the Base -> Deck resolved view plus deck language and raw deck overlay metadata.
 type EffectiveCollectionItemDTO struct {
 	Entry                    CollectionEntrySummaryDTO   `json:"entry" doc:"Canonical lexicon entry summary"`
+	ParentEntryID            *string                     `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this vocab is attached under a kanji"`
 	EnabledLocales           []string                    `json:"enabledLocales" nullable:"false" doc:"Enabled content locales inherited from the root deck"`
 	PrimaryLocale            string                      `json:"primaryLocale" doc:"Primary content locale inherited from the root deck"`
 	ActiveLocale             string                      `json:"activeLocale" doc:"Resolved deck locale used for this request"`
@@ -924,6 +1076,8 @@ func toCollectionEntrySummaryDTO(e LexiconEntrySummary) CollectionEntrySummaryDT
 		copy(glosses, e.Vocab.PrimaryGlosses)
 		pos := make([]string, len(e.Vocab.POS))
 		copy(pos, e.Vocab.POS)
+		kanjiIDs := make([]string, len(e.Vocab.KanjiIDs))
+		copy(kanjiIDs, e.Vocab.KanjiIDs)
 		vocabDTO = &CollectionVocabSummaryDTO{
 			DisplayForm:    e.Vocab.DisplayForm,
 			PrimaryReading: e.Vocab.PrimaryReading,
@@ -933,6 +1087,7 @@ func toCollectionEntrySummaryDTO(e LexiconEntrySummary) CollectionEntrySummaryDT
 			JLPTLevel:      e.Vocab.JLPTLevel,
 			PrimaryGlosses: glosses,
 			POS:            pos,
+			KanjiIDs:       kanjiIDs,
 		}
 	}
 	return CollectionEntrySummaryDTO{
@@ -1062,18 +1217,24 @@ func toEffectiveReadingDTOs(in []entryoverlay.EffectiveReading) []EffectiveReadi
 }
 
 func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
+	rMode := it.OverlaySummary.ReadingSelectionMode
+	if rMode == "" {
+		rMode = entryoverlay.SelectionAllExceptHidden
+	}
 	return CollectionItemDTO{
-		Entry:    toCollectionEntrySummaryDTO(it.Entry),
-		Note:     it.Note,
-		Position: it.Position,
+		Entry:         toCollectionEntrySummaryDTO(it.Entry),
+		ParentEntryID: it.ParentEntryID,
+		Note:          it.Note,
+		Position:      it.Position,
 		OverlaySummary: CollectionItemOverlaySummaryDTO{
-			HasOverlay:         it.OverlaySummary.HasOverlay,
-			ActiveReadingCount: it.OverlaySummary.ActiveReadingCount,
-			TotalReadingCount:  it.OverlaySummary.TotalReadingCount,
-			ActiveReadings:     toEffectiveReadingDTOs(it.OverlaySummary.ActiveReadings),
-			CustomReadings:     toCustomReadingDTOs(it.OverlaySummary.CustomReadings),
-			HasNote:            it.OverlaySummary.HasNote,
-			HasMnemonic:        it.OverlaySummary.HasMnemonic,
+			HasOverlay:           it.OverlaySummary.HasOverlay,
+			ReadingSelectionMode: string(rMode),
+			ActiveReadingCount:   it.OverlaySummary.ActiveReadingCount,
+			TotalReadingCount:    it.OverlaySummary.TotalReadingCount,
+			ActiveReadings:       toEffectiveReadingDTOs(it.OverlaySummary.ActiveReadings),
+			CustomReadings:       toCustomReadingDTOs(it.OverlaySummary.CustomReadings),
+			HasNote:              it.OverlaySummary.HasNote,
+			HasMnemonic:          it.OverlaySummary.HasMnemonic,
 		},
 		CreatedAt: it.CreatedAt.UTC(),
 		UpdatedAt: it.UpdatedAt.UTC(),
@@ -1090,6 +1251,7 @@ func toAddCollectionItemsResultDTO(r AddItemsResult) AddCollectionItemsResultDTO
 			Slug:             a.Slug,
 			DisplayForm:      a.DisplayForm,
 			DisplayName:      a.DisplayName,
+			ParentEntryID:    a.ParentEntryID,
 			Position:         a.Position,
 			AddedAsComponent: a.AddedAsComponent,
 		})
@@ -1176,6 +1338,7 @@ func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollection
 	enabledLocales = append(enabledLocales, e.EnabledLocales...)
 	return EffectiveCollectionItemDTO{
 		Entry:                    toCollectionEntrySummaryDTO(e.Entry),
+		ParentEntryID:            e.ParentEntryID,
 		EnabledLocales:           enabledLocales,
 		PrimaryLocale:            e.PrimaryLocale,
 		ActiveLocale:             e.Resolved.ActiveLocale,
@@ -1206,5 +1369,88 @@ func toCollectionMemberDTO(m CollectionMember) CollectionMemberDTO {
 		Role:        string(m.Role),
 		CreatedAt:   m.CreatedAt.UTC(),
 		UpdatedAt:   m.UpdatedAt.UTC(),
+	}
+}
+
+func toVocabSuggestionsDTO(r VocabSuggestionsResult) VocabSuggestionsDTO {
+	items := make([]VocabSuggestionDTO, 0, len(r.Items))
+	for _, it := range r.Items {
+		segs := make([]FuriganaSegmentDTO, 0, len(it.FuriganaSegments))
+		for _, s := range it.FuriganaSegments {
+			segs = append(segs, FuriganaSegmentDTO(s))
+		}
+		matched := make([]VocabSuggestionMatchedReadingDTO, 0, len(it.MatchedKanjiReadings))
+		for _, m := range it.MatchedKanjiReadings {
+			matched = append(matched, VocabSuggestionMatchedReadingDTO(m))
+		}
+		glosses := make([]string, len(it.Glosses))
+		copy(glosses, it.Glosses)
+		pos := make([]string, len(it.POS))
+		copy(pos, it.POS)
+		missing := make([]VocabSuggestionMissingKanjiDTO, 0, len(it.MissingKanji))
+		for _, mk := range it.MissingKanji {
+			missing = append(missing, VocabSuggestionMissingKanjiDTO(mk))
+		}
+		var covDTO *CollectionNavRefDTO
+		if it.CoveredByEarlier != nil {
+			c := toCollectionNavRefDTO(*it.CoveredByEarlier)
+			covDTO = &c
+		}
+		items = append(items, VocabSuggestionDTO{
+			EntryID:              it.EntryID,
+			DisplayForm:          it.DisplayForm,
+			PrimaryReading:       it.PrimaryReading,
+			FuriganaSegments:     segs,
+			MatchedKanjiReadings: matched,
+			Glosses:              glosses,
+			POS:                  pos,
+			IsCommon:             it.IsCommon,
+			UsuallyKana:          it.UsuallyKana,
+			FrequencyRank:        it.FrequencyRank,
+			FrequencySortKey:     it.FrequencySortKey,
+			AlreadyInDeck:        it.AlreadyInDeck,
+			AttachedUnderKanjiID: it.AttachedUnderKanjiID,
+			CoveredByEarlier:     covDTO,
+			MissingKanji:         missing,
+		})
+	}
+	facets := make([]VocabSuggestionReadingFacetDTO, 0, len(r.ReadingFacets))
+	for _, f := range r.ReadingFacets {
+		facets = append(facets, VocabSuggestionReadingFacetDTO(f))
+	}
+	return VocabSuggestionsDTO{
+		Items:         items,
+		Total:         r.Total,
+		NextCursor:    r.NextCursor,
+		ReadingFacets: facets,
+		ScopeMeta: VocabSuggestionScopeMetaDTO{
+			RequestedScope:            string(r.ScopeMeta.RequestedScope),
+			EffectiveScope:            string(r.ScopeMeta.EffectiveScope),
+			DeckKanjiCount:            r.ScopeMeta.DeckKanjiCount,
+			EarlierCollectionCount:    r.ScopeMeta.EarlierCollectionCount,
+			ExternalLearnedKanjiCount: r.ScopeMeta.ExternalLearnedKanjiCount,
+			LearnedScopeAvailable:     r.ScopeMeta.LearnedScopeAvailable,
+		},
+	}
+}
+
+func toExternalKanjiReportDTO(r ExternalKanjiReport) ExternalKanjiReportDTO {
+	items := make([]ExternalKanjiItemDTO, 0, len(r.Items))
+	for _, it := range r.Items {
+		refs := make([]ExternalKanjiVocabRefDTO, 0, len(it.ReferencedByVocab))
+		for _, vr := range it.ReferencedByVocab {
+			refs = append(refs, ExternalKanjiVocabRefDTO(vr))
+		}
+		items = append(items, ExternalKanjiItemDTO{
+			EntryID:           it.EntryID,
+			Character:         it.Character,
+			PrimaryMeaning:    it.PrimaryMeaning,
+			ReferencedByVocab: refs,
+		})
+	}
+	return ExternalKanjiReportDTO{
+		ExternalKanjiCount: r.ExternalKanjiCount,
+		AffectedVocabCount: r.AffectedVocabCount,
+		Items:              items,
 	}
 }

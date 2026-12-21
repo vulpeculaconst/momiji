@@ -1,8 +1,10 @@
 package collections
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -138,10 +140,16 @@ func validateListItemsFilter(f ListItemsFilter) (normalizedListItemsFilter, []Va
 }
 
 type normalizedAddItemEntry struct {
-	origIndex         int
-	entryID           string
-	note              string
-	includeComponents IncludeComponentsMode
+	origIndex            int
+	entryID              string
+	note                 string
+	includeComponents    IncludeComponentsMode
+	parentEntryID        string
+	insertBeforeEntryID  string
+	hasReadingMode       bool
+	readingSelectionMode entryoverlay.SelectionMode
+	hasReadingRules      bool
+	readingRules         []entryoverlay.ReadingKey
 }
 
 type normalizedAddItemsInput struct {
@@ -215,11 +223,75 @@ func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (n
 			}
 		}
 
+		parentID := ""
+		if e.ParentEntryID != nil {
+			p := strings.TrimSpace(*e.ParentEntryID)
+			if p != "" {
+				if !publicid.IsValid(p) {
+					issues = append(issues, ValidationIssue{
+						Field: fmt.Sprintf("entries[%d].parentEntryId", i),
+						Code:  "collection.item.invalid_parent_entry_id",
+					})
+				} else {
+					parentID = p
+				}
+			}
+		}
+
+		insertBeforeID := ""
+		if e.InsertBeforeEntryID != nil {
+			b := strings.TrimSpace(*e.InsertBeforeEntryID)
+			if b != "" {
+				if !publicid.IsValid(b) {
+					issues = append(issues, ValidationIssue{
+						Field: fmt.Sprintf("entries[%d].insertBeforeEntryId", i),
+						Code:  "collection.item.insert_before_not_in_collection",
+					})
+				} else {
+					insertBeforeID = b
+				}
+			}
+		}
+
+		if parentID != "" && insertBeforeID != "" {
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("entries[%d].insertBeforeEntryId", i),
+				Code:  "collection.item.insert_before_conflict",
+			})
+		}
+
+		hasReadingMode := false
+		var readingMode entryoverlay.SelectionMode
+		if e.ReadingSelectionMode != nil && *e.ReadingSelectionMode != "" {
+			hasReadingMode = true
+			if !e.ReadingSelectionMode.Valid() {
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("entries[%d].readingSelectionMode", i),
+					Code:  "overlay.reading_selection_mode.invalid",
+				})
+			} else {
+				readingMode = *e.ReadingSelectionMode
+			}
+		}
+
+		hasReadingRules := e.ReadingRules != nil
+		var readingRules []entryoverlay.ReadingKey
+		if hasReadingRules {
+			readingRules = make([]entryoverlay.ReadingKey, len(e.ReadingRules))
+			copy(readingRules, e.ReadingRules)
+		}
+
 		out.entries = append(out.entries, normalizedAddItemEntry{
-			origIndex:         i,
-			entryID:           eid,
-			note:              note,
-			includeComponents: entryMode,
+			origIndex:            i,
+			entryID:              eid,
+			note:                 note,
+			includeComponents:    entryMode,
+			parentEntryID:        parentID,
+			insertBeforeEntryID:  insertBeforeID,
+			hasReadingMode:       hasReadingMode,
+			readingSelectionMode: readingMode,
+			hasReadingRules:      hasReadingRules,
+			readingRules:         readingRules,
 		})
 	}
 
@@ -354,6 +426,149 @@ func decodeItemsCursor(raw string) (string, int64, error) {
 		return "", 0, ErrInvalidCursor
 	}
 	return pubID, pos, nil
+}
+
+type normalizedVocabSuggestionsFilter struct {
+	scope              VocabSuggestionScope
+	readingRaw         string
+	includeUsuallyKana bool
+	query              string
+	locale             string
+	cursor             string
+	limit              int
+}
+
+func validateVocabSuggestionsFilter(f VocabSuggestionsFilter) (normalizedVocabSuggestionsFilter, []ValidationIssue) {
+	var out normalizedVocabSuggestionsFilter
+	var issues []ValidationIssue
+
+	scope := f.Scope
+	if scope == "" {
+		scope = VocabScopeDeck
+	}
+	if !scope.Valid() {
+		issues = append(issues, ValidationIssue{Field: "scope", Code: "collection.vocab_suggestions.scope_invalid"})
+	}
+	out.scope = scope
+
+	loc, locErr := normalizeLocale(f.Locale)
+	if locErr != nil {
+		issues = append(issues, ValidationIssue{Field: "locale", Code: "collection.locale.invalid"})
+	}
+	out.locale = loc
+
+	reading := strings.TrimSpace(norm.NFC.String(f.Reading))
+	if reading != "" {
+		switch {
+		case !utf8.ValidString(reading) || hasUnsafeTextRunes(reading, false) || utf8.RuneCountInString(reading) > MaxVocabSuggestionReadingRune:
+			issues = append(issues, ValidationIssue{Field: "reading", Code: "collection.vocab_suggestions.reading_invalid"})
+		case strings.Count(reading, ".") > 1 || strings.HasPrefix(reading, ".") || strings.HasSuffix(reading, "."):
+			issues = append(issues, ValidationIssue{Field: "reading", Code: "collection.vocab_suggestions.reading_invalid"})
+		default:
+			out.readingRaw = reading
+		}
+	}
+
+	if f.Query != "" {
+		q, qIssues := validateQueryString(f.Query)
+		issues = append(issues, qIssues...)
+		out.query = q
+	}
+
+	out.includeUsuallyKana = f.IncludeUsuallyKana
+	out.cursor = strings.TrimSpace(f.Cursor)
+
+	limit := f.Limit
+	if limit == 0 {
+		limit = DefaultVocabSuggestionsLimit
+	}
+	if limit < MinLimit || limit > MaxVocabSuggestionsLimit {
+		issues = append(issues, ValidationIssue{
+			Field:  "limit",
+			Code:   "pagination.limit_out_of_range",
+			Params: map[string]any{"min": MinLimit, "max": MaxVocabSuggestionsLimit},
+		})
+	} else {
+		out.limit = limit
+	}
+
+	return out, issues
+}
+
+func shortQueryHash(q string) string {
+	if q == "" {
+		return "0"
+	}
+	sum := sha256.Sum256([]byte(q))
+	return hex.EncodeToString(sum[:4])
+}
+
+func encodeVocabSuggestionsCursor(
+	scope VocabSuggestionScope,
+	readingKey string,
+	includeKana bool,
+	query string,
+	isCommon int64,
+	freqSortKey int64,
+	vocabID int64,
+) string {
+	kanaFlag := "0"
+	if includeKana {
+		kanaFlag = "1"
+	}
+	payload := fmt.Sprintf("%s|vsug|%s|%s|%s|%s|%d|%d|%d",
+		cursorVersion, scope, shortQueryHash(readingKey), kanaFlag, shortQueryHash(query), isCommon, freqSortKey, vocabID)
+	return base64.RawURLEncoding.EncodeToString([]byte(payload))
+}
+
+type vocabSuggestionCursor struct {
+	isCommon    int64
+	freqSortKey int64
+	vocabID     int64
+}
+
+func decodeVocabSuggestionsCursor(
+	raw string,
+	expectedScope VocabSuggestionScope,
+	expectedReadingKey string,
+	expectedIncludeKana bool,
+	expectedQuery string,
+) (vocabSuggestionCursor, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	parts := strings.Split(string(decoded), "|")
+	if len(parts) != 9 || parts[0] != cursorVersion || parts[1] != "vsug" {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	kanaFlag := "0"
+	if expectedIncludeKana {
+		kanaFlag = "1"
+	}
+	if parts[2] != string(expectedScope) ||
+		parts[3] != shortQueryHash(expectedReadingKey) ||
+		parts[4] != kanaFlag ||
+		parts[5] != shortQueryHash(expectedQuery) {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	isCommon, err := strconv.ParseInt(parts[6], 10, 64)
+	if err != nil || (isCommon != 0 && isCommon != 1) {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	freqKey, err := strconv.ParseInt(parts[7], 10, 64)
+	if err != nil || freqKey < 1 {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	vocabID, err := strconv.ParseInt(parts[8], 10, 64)
+	if err != nil || vocabID < 1 {
+		return vocabSuggestionCursor{}, ErrInvalidCursor
+	}
+	return vocabSuggestionCursor{
+		isCommon:    isCommon,
+		freqSortKey: freqKey,
+		vocabID:     vocabID,
+	}, nil
 }
 
 func normalizeLocale(locale string) (string, error) {
