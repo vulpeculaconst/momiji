@@ -737,6 +737,7 @@ export function VocabDetailPage() {
             entryKind="vocab"
             entryLabel={vocab.displayForm}
             overlay={overlayQuery.data}
+            canonicalReadings={canonicalReadings}
             canonicalMeanings={canonicalMeanings}
             hideCustomizeAction={isDeckContext}
           />

@@ -1,4 +1,4 @@
-import type { KanjiReading, OverlayReadingType } from "@momiji/core/api";
+import type { OverlayEntryKind, OverlayReadingType } from "@momiji/core/api";
 import { finalizeKanaInput } from "@momiji/core/kana";
 import { formatReadingDisplay, groupKanjiReadings } from "@momiji/core/lexicon";
 import {
@@ -11,7 +11,9 @@ import {
   isReadingSelected,
   MAX_CUSTOM_READINGS,
   OVERLAY_LIMITS,
+  type OverlayCanonicalReading,
   parseDotReading,
+  parseVocabReading,
   readingNaturalKey,
   setFrozenReadingGroupSelected,
   toggleFrozenCanonicalReading,
@@ -30,7 +32,8 @@ import { Button, FormField, Icon, KanaInput, SegmentedControl, Surface } from ".
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
 
 interface OverlayReadingsSectionProps {
-  canonicalReadings: readonly KanjiReading[];
+  entryKind: OverlayEntryKind;
+  canonicalReadings: readonly OverlayCanonicalReading[];
   selectionMode: EntryOverlaySelectionMode;
   readingRules: readonly EntryOverlayReadingRule[];
   customReadings: readonly EntryOverlayCustomReading[];
@@ -45,6 +48,7 @@ interface OverlayReadingsSectionProps {
 }
 
 export function OverlayReadingsSection({
+  entryKind,
   canonicalReadings,
   selectionMode,
   readingRules,
@@ -61,7 +65,35 @@ export function OverlayReadingsSection({
   const { t } = useTranslation("overlays");
   const headingId = useId();
 
-  const groupedReadings = useMemo(() => groupKanjiReadings(canonicalReadings), [canonicalReadings]);
+  const isVocab = entryKind === "vocab";
+  const kanjiCanonicalReadings = useMemo(
+    () =>
+      canonicalReadings.filter(
+        (
+          r,
+        ): r is OverlayCanonicalReading & {
+          type: "on" | "kun" | "nanori";
+          isPrimary: boolean;
+          isJoyo: boolean;
+          sortOrder: number;
+        } => r.type === "on" || r.type === "kun" || r.type === "nanori",
+      ),
+    [canonicalReadings],
+  );
+  const groupedReadings = useMemo(
+    () =>
+      groupKanjiReadings(
+        kanjiCanonicalReadings.map((r, idx) => ({
+          type: r.type,
+          reading: r.reading,
+          okurigana: r.okurigana,
+          isPrimary: r.isPrimary ?? false,
+          isJoyo: r.isJoyo ?? true,
+          sortOrder: r.sortOrder ?? idx,
+        })),
+      ),
+    [kanjiCanonicalReadings],
+  );
   const readingRuleKeys = useMemo(
     () => new Set(readingRules.map((rule) => readingNaturalKey(rule))),
     [readingRules],
@@ -88,7 +120,9 @@ export function OverlayReadingsSection({
 
   const [nanoriOpen, setNanoriOpen] = useState(() => selectedNanoriCount > 0);
   const [composerOpen, setComposerOpen] = useState(false);
-  const [customType, setCustomType] = useState<OverlayReadingType>("kun");
+  const [customType, setCustomType] = useState<OverlayReadingType>(() =>
+    isVocab ? "vocab" : "kun",
+  );
   const [customDotInput, setCustomDotInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
   const [prevResetCount, setPrevResetCount] = useState(resetCount);
@@ -99,7 +133,7 @@ export function OverlayReadingsSection({
   if (prevResetCount !== resetCount) {
     setPrevResetCount(resetCount);
     setComposerOpen(false);
-    setCustomType("kun");
+    setCustomType(isVocab ? "vocab" : "kun");
     setCustomDotInput("");
     setCustomError(null);
   }
@@ -124,25 +158,27 @@ export function OverlayReadingsSection({
       return null;
     }
     const finalized = finalizeKanaInput(trimmed, { mode: readingKanaMode });
-    const parsed = parseDotReading(finalized);
+    const parsed = isVocab ? parseVocabReading(finalized) : parseDotReading(finalized);
     return parsed.ok
       ? formatReadingDisplay({ reading: parsed.reading, okurigana: parsed.okurigana })
       : null;
-  }, [customDotInput, readingKanaMode]);
+  }, [customDotInput, isVocab, readingKanaMode]);
 
   const mainReadingGroups: Array<{
     type: OverlayReadingType;
     label: string;
-    items: KanjiReading[];
-  }> = [
-    { type: "on", label: t("overlays:editor.group_on"), items: groupedReadings.on },
-    { type: "kun", label: t("overlays:editor.group_kun"), items: groupedReadings.kun },
-  ];
-  const hasOnKun = groupedReadings.on.length > 0 || groupedReadings.kun.length > 0;
-  const hasNanori = groupedReadings.nanori.length > 0;
+    items: OverlayCanonicalReading[];
+  }> = isVocab
+    ? [{ type: "vocab", label: t("overlays:editor.group_vocab"), items: [...canonicalReadings] }]
+    : [
+        { type: "on", label: t("overlays:editor.group_on"), items: groupedReadings.on },
+        { type: "kun", label: t("overlays:editor.group_kun"), items: groupedReadings.kun },
+      ];
+  const hasOnKun = !isVocab && (groupedReadings.on.length > 0 || groupedReadings.kun.length > 0);
+  const hasNanori = !isVocab && groupedReadings.nanori.length > 0;
   const showOnKunPreset = hasNanori && hasOnKun;
 
-  const renderTogglePill = (reading: KanjiReading) => {
+  const renderTogglePill = (reading: OverlayCanonicalReading) => {
     const key = readingNaturalKey(reading);
     const active = isReadingSelected(reading, selectionMode, readingRuleKeys);
     return (
@@ -168,7 +204,7 @@ export function OverlayReadingsSection({
     shouldRestoreFocusRef.current = true;
     setCustomError(null);
     setCustomDotInput("");
-    setCustomType("kun");
+    setCustomType(isVocab ? "vocab" : "kun");
     setComposerOpen(false);
   };
 
@@ -177,14 +213,20 @@ export function OverlayReadingsSection({
       return;
     }
     const finalizedInput = finalizeKanaInput(customDotInput, { mode: readingKanaMode });
-    const parsed = parseDotReading(finalizedInput);
+    const parsed = isVocab ? parseVocabReading(finalizedInput) : parseDotReading(finalizedInput);
     if (!parsed.ok) {
       switch (parsed.reason) {
         case "empty":
           setCustomError(t("overlays:editor.reading_err_empty"));
           return;
         case "invalid":
-          setCustomError(t("overlays:editor.reading_err_invalid"));
+          setCustomError(
+            t(
+              isVocab
+                ? "overlays:editor.vocab_reading_err_invalid"
+                : "overlays:editor.reading_err_invalid",
+            ),
+          );
           return;
         case "too_long":
           setCustomError(t("overlays:editor.reading_err_too_long"));
@@ -193,9 +235,9 @@ export function OverlayReadingsSection({
     }
 
     const candidate: EntryOverlayCustomReading = {
-      type: customType,
+      type: isVocab ? "vocab" : customType,
       reading: parsed.reading,
-      okurigana: parsed.okurigana,
+      okurigana: isVocab ? "" : parsed.okurigana,
       isPrimary: true,
       sortOrder: customReadings.length,
     };
@@ -212,7 +254,7 @@ export function OverlayReadingsSection({
     shouldRestoreFocusRef.current = true;
     setCustomError(null);
     setCustomDotInput("");
-    setCustomType("kun");
+    setCustomType(isVocab ? "vocab" : "kun");
     setComposerOpen(false);
     onUpdateDraft((prev) => ({
       ...prev,
@@ -392,34 +434,48 @@ export function OverlayReadingsSection({
                 radius="squircle-sm"
                 className="entry-overlay-composer"
               >
-                <SegmentedControl
-                  size="sm"
-                  mode="radio"
-                  ariaLabel={t("overlays:editor.reading_type_label")}
-                  value={customType}
-                  options={[
-                    { value: "kun", label: t("overlays:editor.group_kun") },
-                    { value: "on", label: t("overlays:editor.group_on") },
-                    { value: "nanori", label: t("overlays:editor.group_nanori") },
-                  ]}
-                  disabled={isSaving}
-                  onChange={setCustomType}
-                />
+                {!isVocab && (
+                  <SegmentedControl
+                    size="sm"
+                    mode="radio"
+                    ariaLabel={t("overlays:editor.reading_type_label")}
+                    value={customType}
+                    options={[
+                      { value: "kun", label: t("overlays:editor.group_kun") },
+                      { value: "on", label: t("overlays:editor.group_on") },
+                      { value: "nanori", label: t("overlays:editor.group_nanori") },
+                    ]}
+                    disabled={isSaving}
+                    onChange={setCustomType}
+                  />
+                )}
                 <div className="entry-overlay-composer-row">
                   <FormField
                     className="entry-overlay-composer-field"
                     error={customError}
                     disabled={isSaving}
                   >
-                    <FormField.Label>{t("overlays:editor.reading_input_label")}</FormField.Label>
+                    <FormField.Label>
+                      {t(
+                        isVocab
+                          ? "overlays:editor.vocab_reading_input_label"
+                          : "overlays:editor.reading_input_label",
+                      )}
+                    </FormField.Label>
                     <KanaInput
                       type="text"
                       mode={readingKanaMode}
                       value={customDotInput}
                       maxLength={
-                        OVERLAY_LIMITS.maxReadingLength + 1 + OVERLAY_LIMITS.maxOkuriganaLength
+                        isVocab
+                          ? OVERLAY_LIMITS.maxReadingLength
+                          : OVERLAY_LIMITS.maxReadingLength + 1 + OVERLAY_LIMITS.maxOkuriganaLength
                       }
-                      placeholder={t("overlays:editor.reading_input_placeholder")}
+                      placeholder={t(
+                        isVocab
+                          ? "overlays:editor.vocab_reading_input_placeholder"
+                          : "overlays:editor.reading_input_placeholder",
+                      )}
                       onValueChange={(next) => {
                         setCustomError(null);
                         setCustomDotInput(next);

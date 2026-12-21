@@ -1,5 +1,5 @@
 import "./EntryOverlayEditor.css";
-import type { KanjiMeaning, KanjiReading, OverlayEntryKind } from "@momiji/core/api";
+import type { KanjiMeaning, OverlayEntryKind } from "@momiji/core/api";
 import {
   cloneOverlayValue,
   createEmptyOverlayValue,
@@ -7,6 +7,8 @@ import {
   type EntryOverlayEditorMode,
   type EntryOverlayLockedCategory,
   type EntryOverlayValue,
+  entryKindSupportsReadings,
+  type OverlayCanonicalReading,
   resetPersonalOverlayValue,
 } from "@momiji/core/overlays";
 import {
@@ -34,7 +36,7 @@ export interface EntryOverlayEditorProps {
   ref?: Ref<EntryOverlayEditorHandle>;
   mode: EntryOverlayEditorMode;
   entryKind: OverlayEntryKind;
-  canonicalReadings?: readonly KanjiReading[];
+  canonicalReadings?: readonly OverlayCanonicalReading[];
   canonicalMeanings?: readonly KanjiMeaning[];
   locale?: string;
   value: EntryOverlayValue;
@@ -50,7 +52,7 @@ export interface EntryOverlayEditorProps {
   className?: string;
 }
 
-const EMPTY_READINGS: readonly KanjiReading[] = [];
+const EMPTY_READINGS: readonly OverlayCanonicalReading[] = [];
 const EMPTY_MEANINGS: readonly KanjiMeaning[] = [];
 
 /**
@@ -177,9 +179,10 @@ export function EntryOverlayEditor({
 
   const editorBody = (
     <>
-      {entryKind === "kanji" && (
+      {entryKindSupportsReadings(entryKind) && (
         <>
           <OverlayReadingsSection
+            entryKind={entryKind}
             canonicalReadings={canonicalReadings}
             selectionMode={draft.readingSelectionMode}
             readingRules={draft.readingRules}

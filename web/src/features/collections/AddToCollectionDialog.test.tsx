@@ -237,4 +237,74 @@ describe("AddToCollectionDialog accessibility & security", () => {
     expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("enables IncludeComponentsPicker for vocabulary entries and sends includeComponents", async () => {
+    const user = userEvent.setup();
+    const addBodies: Array<Record<string, unknown>> = [];
+    server.use(
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: [
+            makeSummary({
+              id: "col_v",
+              title: "Vocab Deck",
+              effectiveSettings: {
+                defaultIncludeComponents: "direct",
+                defaultSkipEarlierItems: true,
+                enabledLocales: ["en"],
+                primaryLocale: "en",
+              },
+            }),
+          ],
+          total: 1,
+        }),
+      ),
+      http.get("*/api/v1/collections/col_v", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_v",
+            title: "Vocab Deck",
+            effectiveSettings: {
+              defaultIncludeComponents: "direct",
+              defaultSkipEarlierItems: true,
+              enabledLocales: ["en"],
+              primaryLocale: "en",
+            },
+          }),
+        ),
+      ),
+      http.post("*/api/v1/collections/col_v/items", async ({ request }) => {
+        addBodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          added: [{ entryId: "voc_taberu", kind: "vocab", addedAsComponent: false }],
+          skippedAlreadyPresent: [],
+          skippedCoveredByEarlierItems: [],
+          totalItems: 1,
+        });
+      }),
+    );
+
+    await renderCollectionsHarness(
+      <AddToCollectionDialog
+        open={true}
+        onClose={vi.fn()}
+        entryId="voc_taberu"
+        entryKind="vocab"
+        entryLabel="食べる"
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Add to deck" });
+    expect(await within(dialog).findByText("Vocab Deck")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Components:/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => {
+      expect(addBodies).toHaveLength(1);
+    });
+    expect(addBodies[0]).toMatchObject({
+      entries: [{ entryId: "voc_taberu" }],
+      includeComponents: "direct",
+    });
+  });
 });

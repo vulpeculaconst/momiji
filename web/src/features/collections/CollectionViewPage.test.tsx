@@ -473,4 +473,82 @@ describe("CollectionViewPage accessibility & security", () => {
     });
     expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
   });
+
+  it("renders vocab deck items with POS badges, nullable strokeCount omitted, and kana-first reading suppressed", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_vocab", () =>
+        HttpResponse.json(makeDetail({ id: "col_vocab", title: "Vocab Deck", itemCount: 1 })),
+      ),
+      http.get("*/api/v1/collections/col_vocab/items", () =>
+        HttpResponse.json({
+          items: [
+            makeItem({
+              overlaySummary: {
+                hasOverlay: false,
+                activeReadingCount: 1,
+                totalReadingCount: 1,
+                activeReadings: [
+                  {
+                    readingType: "vocab",
+                    reading: "おいしい",
+                    okurigana: "",
+                    isPrimary: true,
+                    isJoyo: true,
+                    sortOrder: 0,
+                  },
+                ],
+                customReadings: [],
+                hasMnemonic: false,
+                hasNote: false,
+              },
+              entry: {
+                id: "voc_oishii",
+                kind: "vocab",
+                character: null,
+                displayName: "delicious",
+                strokeCount: null,
+                jlptLevel: 5,
+                positions: [],
+                meanings: [{ text: "delicious", isPrimary: true, sortOrder: 0 }],
+                readings: [
+                  {
+                    type: "vocab",
+                    reading: "おいしい",
+                    okurigana: "",
+                    isPrimary: true,
+                    isJoyo: true,
+                    sortOrder: 0,
+                  },
+                ],
+                vocab: {
+                  displayForm: "おいしい",
+                  primaryReading: "おいしい",
+                  isCommon: true,
+                  usuallyKana: true,
+                  jlptLevel: 5,
+                  frequencyRank: 450,
+                  pos: ["adj-i"],
+                  primaryGlosses: ["delicious"],
+                },
+              },
+            }),
+          ],
+          total: 1,
+        }),
+      ),
+      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_vocab");
+    expect(await screen.findByRole("button", { name: "Vocabulary" })).toBeInTheDocument();
+    const link = await screen.findByRole("link", { name: /delicious/ });
+    expect(link).toHaveAttribute("href", "/lexicon/vocab/voc_oishii?deck=col_vocab");
+    expect(within(link).getByText("i-adjective")).toBeInTheDocument();
+    expect(within(link).getByText("N5")).toBeInTheDocument();
+    expect(within(link).queryByText(/strokes/)).not.toBeInTheDocument();
+    // Kana-first reading omitted from subtitle.
+    expect(link.querySelector(".entry-row-subtitle")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

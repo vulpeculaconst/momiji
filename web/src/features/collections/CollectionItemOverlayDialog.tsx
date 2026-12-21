@@ -1,4 +1,4 @@
-import type { CollectionItemDTO, KanjiMeaning, KanjiReading } from "@momiji/core/api";
+import type { CollectionItemDTO, KanjiMeaning } from "@momiji/core/api";
 import { collectionKeys, getEntryLexiconPath } from "@momiji/core/collections";
 import {
   DEFAULT_LOCALE,
@@ -16,10 +16,15 @@ import {
   type EntryOverlayValue,
   getSuggestedPersonalSynonyms,
   hasDeckLocaleContent,
+  type OverlayCanonicalReading,
 } from "@momiji/core/overlays";
 import { useEntryOverlay } from "@momiji/react";
 import { collectionEffectiveItemQueryOptions } from "@momiji/react/collections";
-import { kanjiDetailQueryOptions, radicalDetailQueryOptions } from "@momiji/react/lexicon";
+import {
+  kanjiDetailQueryOptions,
+  radicalDetailQueryOptions,
+  vocabDetailQueryOptions,
+} from "@momiji/react/lexicon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -112,6 +117,7 @@ export function CollectionItemOverlayDialog({
     Boolean(item) && Boolean(effectiveQuery.data) && activeTabLocale !== defaultTabLocale;
   const needsAlternateKanjiMeanings = needsAlternateLocale && item?.entry.kind === "kanji";
   const needsAlternateRadicalMeanings = needsAlternateLocale && item?.entry.kind === "radical";
+  const needsAlternateVocabMeanings = needsAlternateLocale && item?.entry.kind === "vocab";
 
   const altKanjiQuery = useQuery({
     ...kanjiDetailQueryOptions(apiClient, entryId, tabLocaleCode),
@@ -121,13 +127,19 @@ export function CollectionItemOverlayDialog({
     ...radicalDetailQueryOptions(apiClient, entryId, tabLocaleCode),
     enabled: needsAlternateRadicalMeanings,
   });
+  const altVocabQuery = useQuery({
+    ...vocabDetailQueryOptions(apiClient, entryId, tabLocaleCode),
+    enabled: needsAlternateVocabMeanings,
+  });
 
   const altLocalePending =
     (needsAlternateKanjiMeanings && altKanjiQuery.isPending) ||
-    (needsAlternateRadicalMeanings && altRadicalQuery.isPending);
+    (needsAlternateRadicalMeanings && altRadicalQuery.isPending) ||
+    (needsAlternateVocabMeanings && altVocabQuery.isPending);
   const altLocaleError =
     (needsAlternateKanjiMeanings && altKanjiQuery.error) ||
     (needsAlternateRadicalMeanings && altRadicalQuery.error) ||
+    (needsAlternateVocabMeanings && altVocabQuery.error) ||
     null;
 
   const saveOverlayMutation = useMutation({
@@ -164,26 +176,16 @@ export function CollectionItemOverlayDialog({
     }
   }, [item, resetSaveMutation]);
 
-  const canonicalReadings = useMemo<readonly KanjiReading[]>(
+  const canonicalReadings = useMemo<readonly OverlayCanonicalReading[]>(
     () =>
-      (item?.entry.readings ?? [])
-        .filter(
-          (
-            r,
-          ): r is (typeof item extends null
-            ? never
-            : NonNullable<typeof item>["entry"]["readings"][number]) & {
-            type: KanjiReading["type"];
-          } => r.type === "on" || r.type === "kun" || r.type === "nanori",
-        )
-        .map((r) => ({
-          type: r.type,
-          reading: r.reading,
-          okurigana: r.okurigana,
-          isPrimary: r.isPrimary,
-          isJoyo: r.isJoyo,
-          sortOrder: r.sortOrder,
-        })),
+      (item?.entry.readings ?? []).map((r) => ({
+        type: r.type,
+        reading: r.reading,
+        okurigana: r.okurigana,
+        isPrimary: r.isPrimary,
+        isJoyo: r.isJoyo,
+        sortOrder: r.sortOrder,
+      })),
     [item],
   );
 
@@ -204,6 +206,22 @@ export function CollectionItemOverlayDialog({
         },
       ];
     }
+    if (needsAlternateVocabMeanings) {
+      const seen = new Set<string>();
+      const out: KanjiMeaning[] = [];
+      for (const [sIdx, sense] of (altVocabQuery.data?.senses ?? []).entries()) {
+        for (const gloss of sense.glosses) {
+          const text = gloss.text.trim();
+          const norm = text.toLowerCase();
+          if (!text || seen.has(norm)) {
+            continue;
+          }
+          seen.add(norm);
+          out.push({ text, isPrimary: sIdx === 0, sortOrder: out.length });
+        }
+      }
+      return out;
+    }
     const source = effectiveQuery.data?.entry.meanings ?? item?.entry.meanings ?? [];
     return source.map((m) => ({
       text: m.text,
@@ -213,10 +231,12 @@ export function CollectionItemOverlayDialog({
   }, [
     altKanjiQuery.data,
     altRadicalQuery.data,
+    altVocabQuery.data,
     effectiveQuery.data?.entry.meanings,
     item?.entry.meanings,
     needsAlternateKanjiMeanings,
     needsAlternateRadicalMeanings,
+    needsAlternateVocabMeanings,
   ]);
 
   const activeLocaleValue = useMemo<EntryOverlayValue>(
@@ -275,7 +295,11 @@ export function CollectionItemOverlayDialog({
             <div className="collection-overlay-identity">
               <EntitySpecimen
                 kind={item.entry.kind}
-                character={item.entry.character}
+                character={
+                  item.entry.kind === "vocab"
+                    ? (item.entry.vocab?.displayForm ?? item.entry.character)
+                    : item.entry.character
+                }
                 size="sm"
                 compact
               />

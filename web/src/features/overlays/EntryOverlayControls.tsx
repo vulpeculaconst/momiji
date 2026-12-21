@@ -2,7 +2,6 @@ import "./EntryOverlayControls.css";
 import type {
   CustomReadingDTO,
   KanjiMeaning,
-  KanjiReading,
   OverlayDTO,
   OverlayEntryKind,
 } from "@momiji/core/api";
@@ -13,7 +12,9 @@ import {
   type EntryOverlayLockedCategory,
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
+  entryKindSupportsReadings,
   OVERLAY_LIMITS,
+  type OverlayCanonicalReading,
   overlayDtoToEditorValue,
   validateOverlayToken,
 } from "@momiji/core/overlays";
@@ -364,7 +365,7 @@ export function PersonalStudyNotesSection({
   entryKind: OverlayEntryKind;
   entryLabel?: string;
   overlay: OverlayDTO | undefined;
-  canonicalReadings?: readonly KanjiReading[];
+  canonicalReadings?: readonly OverlayCanonicalReading[];
   canonicalMeanings?: readonly KanjiMeaning[];
   deckReference?: EntryOverlayDeckReference;
   hideCustomizeAction?: boolean;
@@ -433,9 +434,10 @@ export function PersonalStudyNotesSection({
     lockedCategories.includes("meanings") &&
     mnemonicsLocked;
 
+  const supportsReadings = entryKindSupportsReadings(entryKind);
   const savedMeaning = hideCustomizeAction ? "" : (overlay?.meaningMnemonic?.trim() ?? "");
   const savedReading =
-    hideCustomizeAction || entryKind !== "kanji" ? "" : (overlay?.readingMnemonic?.trim() ?? "");
+    hideCustomizeAction || !supportsReadings ? "" : (overlay?.readingMnemonic?.trim() ?? "");
   const savedNote = overlay?.note?.trim() ?? "";
   const savedTags = overlay?.tags ?? EMPTY_TAGS;
   const savedCustomReadings = hideCustomizeAction
@@ -471,7 +473,7 @@ export function PersonalStudyNotesSection({
               meaningMnemonic,
               note,
               tags,
-              ...(entryKind === "kanji" ? { readingMnemonic } : {}),
+              ...(supportsReadings ? { readingMnemonic } : {}),
             },
       );
       shouldFocusEditTriggerRef.current = true;
@@ -491,7 +493,7 @@ export function PersonalStudyNotesSection({
               meaningMnemonic: "",
               note: "",
               tags: [],
-              ...(entryKind === "kanji" ? { readingMnemonic: "" } : {}),
+              ...(supportsReadings ? { readingMnemonic: "" } : {}),
             },
       );
       setConfirmClearOpen(false);
@@ -579,7 +581,7 @@ export function PersonalStudyNotesSection({
             </FormField>
           )}
 
-          {!hideCustomizeAction && entryKind === "kanji" && (
+          {!hideCustomizeAction && supportsReadings && (
             <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
               <FormField.Label>{t("overlays:notes.reading_mnemonic")}</FormField.Label>
               <FormField.Textarea

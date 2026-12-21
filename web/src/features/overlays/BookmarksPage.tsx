@@ -141,6 +141,7 @@ export function BookmarksPage() {
       { value: "", label: t("bookmarks_page.kind_all") },
       { value: "kanji", label: t("bookmarks_page.kind_kanji") },
       { value: "radical", label: t("bookmarks_page.kind_radical") },
+      { value: "vocab", label: t("bookmarks_page.kind_vocab") },
     ],
     [t],
   );
@@ -314,7 +315,19 @@ export function BookmarksPage() {
               const entryPath =
                 item.entry.kind === "kanji"
                   ? `/lexicon/kanji/${encodeURIComponent(item.entry.entryId)}`
-                  : `/lexicon/radicals/${encodeURIComponent(item.entry.entryId)}`;
+                  : item.entry.kind === "vocab"
+                    ? `/lexicon/vocab/${encodeURIComponent(item.entry.entryId)}`
+                    : `/lexicon/radicals/${encodeURIComponent(item.entry.entryId)}`;
+              const specimenChar =
+                item.entry.kind === "vocab"
+                  ? (item.entry.vocab?.displayForm ?? item.entry.character)
+                  : item.entry.character;
+              const vocabReading =
+                item.entry.kind === "vocab" &&
+                item.entry.vocab &&
+                item.entry.vocab.primaryReading !== item.entry.vocab.displayForm
+                  ? item.entry.vocab.primaryReading
+                  : "";
               const excerpt =
                 item.meaningMnemonic.trim() || item.note.trim() || item.readingMnemonic.trim();
               const radicalSlug =
@@ -333,13 +346,11 @@ export function BookmarksPage() {
                     entity={item.entry.kind}
                     entitySeal
                     emblem={
-                      <EntitySpecimen
-                        kind={item.entry.kind}
-                        character={item.entry.character}
-                        size="sm"
-                      />
+                      <EntitySpecimen kind={item.entry.kind} character={specimenChar} size="sm" />
                     }
                     title={item.entry.displayName}
+                    subtitle={vocabReading || undefined}
+                    subtitleLang={vocabReading ? "ja" : undefined}
                     titleBadges={
                       item.synonyms.length > 0 ? (
                         <span className="bookmark-row-synonyms">{item.synonyms.join(" · ")}</span>

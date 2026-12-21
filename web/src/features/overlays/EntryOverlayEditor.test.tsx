@@ -581,4 +581,55 @@ describe("EntryOverlayEditor accessibility & security", () => {
     expectNoInjectedMarkup(container);
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("edits vocabulary readings in flat kana mode without on/kun/nanori selector and enables readingMnemonic", async () => {
+    const { onSave } = await renderEditor({
+      entryKind: "vocab",
+      canonicalReadings: [
+        { type: "vocab", reading: "たべる", okurigana: "", isPrimary: true, sortOrder: 0 },
+      ],
+      canonicalMeanings: [{ text: "to eat", isPrimary: true, sortOrder: 0 }],
+    });
+
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+    expect(within(readingsRegion).queryByText("On'yomi")).toBeNull();
+    expect(within(readingsRegion).queryByText("Kun'yomi")).toBeNull();
+    expect(within(readingsRegion).getByRole("button", { name: "たべる" })).toBeInTheDocument();
+
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    // No reading type selector for vocab.
+    expect(within(readingsRegion).queryByRole("radiogroup", { name: "Reading type" })).toBeNull();
+    const kanaInput = within(readingsRegion).getByLabelText("Reading (kana)");
+
+    // Reject dot notation.
+    fireEvent.change(kanaInput, { target: { value: "た.べる" } });
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
+    expect(
+      within(readingsRegion).getByText(
+        "Enter a reading in hiragana or katakana (no dot notation).",
+      ),
+    ).toBeInTheDocument();
+
+    // Accept middle-dot kana reading.
+    fireEvent.change(kanaInput, { target: { value: "パー・ティ" } });
+    fireEvent.click(within(readingsRegion).getByRole("button", { name: "Add reading" }));
+    expect(within(readingsRegion).getByText("パー・ティ")).toBeInTheDocument();
+
+    // Reading mnemonic field is present for vocab.
+    const mnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & study note" });
+    fireEvent.click(within(mnemonicsRegion).getByText("Mnemonics & study note"));
+    fireEvent.change(screen.getByLabelText("Reading mnemonic"), {
+      target: { value: "Taberu mnemonic" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customReadings: [
+          { type: "vocab", reading: "パー・ティ", okurigana: "", isPrimary: true, sortOrder: 0 },
+        ],
+        readingMnemonic: "Taberu mnemonic",
+      }),
+    );
+  });
 });

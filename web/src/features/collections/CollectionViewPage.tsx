@@ -7,6 +7,7 @@ import {
   formatCollectionOverlayMicroSummary,
   getEntryLexiconPath,
 } from "@momiji/core/collections";
+import { formatVocabListPOS } from "@momiji/core/lexicon";
 import { useDebouncedSearch, useLocale, useOverlayBadgesLookup } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
@@ -103,6 +104,7 @@ export function CollectionViewPage() {
       { value: "", label: t("collections:quick_add.scope_all") },
       { value: "kanji", label: t("collections:quick_add.scope_kanji") },
       { value: "radical", label: t("collections:quick_add.scope_radical") },
+      { value: "vocab", label: t("collections:quick_add.scope_vocab") },
     ],
     [t],
   );
@@ -381,7 +383,19 @@ export function CollectionViewPage() {
               {items.map((item) => {
                 const entryPath = getEntryLexiconPath(item.entry, collection.id);
                 const isBookmarked = badgeMap.get(item.entry.id)?.bookmarked === true;
-                const readingsText = formatCollectionEntryReadings(item);
+                const rawReadingsText = formatCollectionEntryReadings(item);
+                const readingsText =
+                  item.entry.kind === "vocab" && rawReadingsText === item.entry.vocab?.displayForm
+                    ? ""
+                    : rawReadingsText;
+                const vocabPosCategories =
+                  item.entry.kind === "vocab"
+                    ? formatVocabListPOS(item.entry.vocab?.pos ?? [], 2)
+                    : [];
+                const specimenChar =
+                  item.entry.kind === "vocab"
+                    ? (item.entry.vocab?.displayForm ?? item.entry.character)
+                    : item.entry.character;
                 const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
                 const radicalSlug =
                   item.entry.kind === "radical" && !item.entry.character?.trim()
@@ -398,7 +412,8 @@ export function CollectionViewPage() {
                       {summaryTailParts.join(" · ")}
                     </>
                   ) : undefined;
-                const entryLabel = item.entry.character ?? item.entry.displayName;
+                const entryLabel =
+                  item.entry.vocab?.displayForm ?? item.entry.character ?? item.entry.displayName;
                 const entryRow = (
                   <EntryRow
                     className="collection-item-row"
@@ -406,11 +421,7 @@ export function CollectionViewPage() {
                     entity={item.entry.kind}
                     entitySeal
                     emblem={
-                      <EntitySpecimen
-                        kind={item.entry.kind}
-                        character={item.entry.character}
-                        size="sm"
-                      />
+                      <EntitySpecimen kind={item.entry.kind} character={specimenChar} size="sm" />
                     }
                     title={item.entry.displayName}
                     titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
@@ -419,14 +430,22 @@ export function CollectionViewPage() {
                     summary={summaryContent}
                     meta={
                       <>
+                        {vocabPosCategories.map((cat) => (
+                          <span key={cat} className="badge">
+                            {t(`lexicon:vocab.pos_category.${cat}`)}
+                          </span>
+                        ))}
                         {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
                           <span className="badge">
                             {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
                           </span>
                         )}
-                        <span className="badge collection-tabular-meta">
-                          {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
-                        </span>
+                        {item.entry.strokeCount !== null &&
+                          item.entry.strokeCount !== undefined && (
+                            <span className="badge collection-tabular-meta">
+                              {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
+                            </span>
+                          )}
                       </>
                     }
                   />

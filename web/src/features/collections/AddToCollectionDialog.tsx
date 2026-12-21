@@ -82,7 +82,8 @@ export function AddToCollectionDialog({
         selectedTargetId,
         {
           entries: [{ entryId, ...(note.trim() ? { note: note.trim() } : {}) }],
-          includeComponents: entryKind === "kanji" ? includeComponents : "none",
+          includeComponents:
+            entryKind === "kanji" || entryKind === "vocab" ? includeComponents : "none",
           ...(selectedDeck && selectedDeck.depth > 0 ? { skipEarlierItems } : {}),
         },
         { locale },
@@ -264,7 +265,7 @@ export function AddToCollectionDialog({
             />
           )}
 
-          {entryKind === "kanji" && (
+          {(entryKind === "kanji" || entryKind === "vocab") && (
             <div className="collection-inline-actions">
               <IncludeComponentsPicker
                 align="start"

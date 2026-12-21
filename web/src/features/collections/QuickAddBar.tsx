@@ -303,6 +303,7 @@ export function QuickAddBar({
       { value: "all", label: t("collections:quick_add.scope_all") },
       { value: "kanji", label: t("collections:quick_add.scope_kanji") },
       { value: "radical", label: t("collections:quick_add.scope_radical") },
+      { value: "vocab", label: t("collections:quick_add.scope_vocab") },
     ];
     if (canNestChild) {
       options.push({ value: "decks", label: t("collections:quick_add.scope_decks") });

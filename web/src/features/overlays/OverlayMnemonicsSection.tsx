@@ -2,6 +2,7 @@ import type { OverlayEntryKind } from "@momiji/core/api";
 import {
   type EntryOverlayDeckReference,
   type EntryOverlayEditorMode,
+  entryKindSupportsReadings,
   OVERLAY_LIMITS,
 } from "@momiji/core/overlays";
 import { useId, useState } from "react";
@@ -41,17 +42,19 @@ export function OverlayMnemonicsSection({
   const { t } = useTranslation("overlays");
   const headingId = useId();
 
+  const supportsReadings = entryKindSupportsReadings(entryKind);
+
   const hasDeckReferenceText =
     mode === "personal" &&
     Boolean(
       deckReference?.meaningMnemonic?.trim() ||
-        (entryKind === "kanji" && deckReference?.readingMnemonic?.trim()) ||
+        (supportsReadings && deckReference?.readingMnemonic?.trim()) ||
         deckReference?.note?.trim(),
     );
 
   const filledCount =
     (meaningMnemonic.trim() ? 1 : 0) +
-    (entryKind === "kanji" && readingMnemonic.trim() ? 1 : 0) +
+    (supportsReadings && readingMnemonic.trim() ? 1 : 0) +
     (note.trim() ? 1 : 0);
 
   const shouldDefaultOpen = filledCount > 0 || hasDeckReferenceText;
@@ -118,7 +121,7 @@ export function OverlayMnemonicsSection({
                     <dd className="prose">{deckReference.meaningMnemonic}</dd>
                   </div>
                 )}
-                {entryKind === "kanji" && deckReference?.readingMnemonic?.trim() && (
+                {supportsReadings && deckReference?.readingMnemonic?.trim() && (
                   <div className="entry-overlay-reference-item">
                     <dt>{t("overlays:editor.reading_mnemonic")}</dt>
                     <dd className="prose">{deckReference.readingMnemonic}</dd>
@@ -152,7 +155,7 @@ export function OverlayMnemonicsSection({
                 />
               </FormField>
 
-              {entryKind === "kanji" && (
+              {supportsReadings && (
                 <FormField disabled={isSaving}>
                   <FormField.Label>{t("overlays:editor.reading_mnemonic")}</FormField.Label>
                   <FormField.Textarea

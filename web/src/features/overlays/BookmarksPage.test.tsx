@@ -493,4 +493,58 @@ describe("BookmarksPage accessibility & security", () => {
       expect(screen.queryByText("cherry blossom")).not.toBeInTheDocument();
     });
   });
+
+  it("renders bookmarked vocabulary entries linking to /lexicon/vocab/:id with reading subtitle", async () => {
+    server.use(
+      ...mswOverlayAuthHandlers(),
+      http.get("*/api/v1/me/overlay-tags", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/me/overlays", () =>
+        HttpResponse.json({
+          items: [
+            {
+              entry: {
+                entryId: "voc_taberu",
+                kind: "vocab",
+                character: null,
+                slug: "",
+                displayName: "to eat",
+                strokeCount: null,
+                jlptLevel: 5,
+                vocab: {
+                  displayForm: "食べる",
+                  primaryReading: "たべる",
+                  isCommon: true,
+                  usuallyKana: false,
+                  jlptLevel: 5,
+                  frequencyRank: 120,
+                },
+              },
+              bookmarked: true,
+              meaningMnemonic: "",
+              readingMnemonic: "",
+              note: "Core verb",
+              synonyms: [],
+              tags: ["food"],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-21T08:00:00Z",
+              updatedAt: "2026-12-21T09:00:00Z",
+            },
+          ],
+          total: 1,
+        }),
+      ),
+    );
+
+    const { container } = await renderOverlayRoutes("/bookmarks");
+    const link = await screen.findByRole("link", { name: /to eat/ });
+    expect(link).toHaveAttribute("href", "/lexicon/vocab/voc_taberu");
+    expect(link).toHaveAttribute("data-entity", "vocab");
+    expect(within(link).getByText("食べる")).toBeInTheDocument();
+    expect(within(link).getByText("たべる")).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

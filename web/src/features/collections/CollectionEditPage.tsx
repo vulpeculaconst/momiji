@@ -346,9 +346,8 @@ function CollectionEditWorkbench({
       if (!match) {
         return String(id);
       }
-      return match.entry.character
-        ? `${match.entry.character} (${match.entry.displayName})`
-        : match.entry.displayName;
+      const matchLabel = match.entry.vocab?.displayForm ?? match.entry.character;
+      return matchLabel ? `${matchLabel} (${match.entry.displayName})` : match.entry.displayName;
     };
     return {
       onDragStart({ active }) {
@@ -601,7 +600,16 @@ function CollectionEditWorkbench({
                   }}
                   renderItem={(item, ctx) => {
                     const entryIds = itemsDraft.map((entryItem) => entryItem.entry.id);
-                    const readingsText = formatCollectionEntryReadings(item);
+                    const rawReadingsText = formatCollectionEntryReadings(item);
+                    const readingsText =
+                      item.entry.kind === "vocab" &&
+                      rawReadingsText === item.entry.vocab?.displayForm
+                        ? ""
+                        : rawReadingsText;
+                    const specimenChar =
+                      item.entry.kind === "vocab"
+                        ? (item.entry.vocab?.displayForm ?? item.entry.character)
+                        : item.entry.character;
                     const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
                     const radicalSlug =
                       item.entry.kind === "radical" && !item.entry.character?.trim()
@@ -618,7 +626,10 @@ function CollectionEditWorkbench({
                           {summaryTailParts.join(" · ")}
                         </>
                       ) : undefined;
-                    const entryLabel = item.entry.character ?? item.entry.displayName;
+                    const entryLabel =
+                      item.entry.vocab?.displayForm ??
+                      item.entry.character ??
+                      item.entry.displayName;
 
                     return (
                       <div className="collection-sortable-row">
@@ -647,7 +658,7 @@ function CollectionEditWorkbench({
                           emblem={
                             <EntitySpecimen
                               kind={item.entry.kind}
-                              character={item.entry.character}
+                              character={specimenChar}
                               size="sm"
                             />
                           }
