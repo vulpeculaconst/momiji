@@ -226,6 +226,14 @@ describe("@momiji/core/overlays", () => {
       limit: 24,
     });
 
+    const parsedVocab = parseOverlayFilters([["kind", "vocab"]]);
+    expect(parsedVocab).toEqual({ kind: "vocab" });
+    expect(serializeOverlayFilters(parsedVocab)).toEqual([["kind", "vocab"]]);
+    expect(toOverlayListParams(parsedVocab, "en")).toEqual({
+      locale: "en",
+      kind: "vocab",
+    });
+
     expect(overlayKeys.detail("kanji_sakura")).toEqual(["overlays", "detail", "kanji_sakura"]);
     expect(overlayKeys.badgeBatch(["b", "a"])).toEqual(["overlays", "badges", ["a", "b"]]);
     expect(MAX_CUSTOM_READINGS).toBe(OVERLAY_LIMITS.maxCustomReadings);

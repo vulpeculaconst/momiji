@@ -494,13 +494,49 @@ describe("BookmarksPage accessibility & security", () => {
     });
   });
 
-  it("renders bookmarked vocabulary entries linking to /lexicon/vocab/:id with reading subtitle", async () => {
+  it("renders bookmarked vocabulary entries linking to /lexicon/vocab/:id with primaryMeaning title, reading subtitle, and ?kind=vocab round-trip", async () => {
+    const requestedUrls: string[] = [];
+
     server.use(
       ...mswOverlayAuthHandlers(),
       http.get("*/api/v1/me/overlay-tags", () => HttpResponse.json({ items: [] })),
-      http.get("*/api/v1/me/overlays", () =>
-        HttpResponse.json({
+      http.get("*/api/v1/me/overlays", ({ request }) => {
+        requestedUrls.push(request.url);
+        return HttpResponse.json({
           items: [
+            {
+              entry: {
+                entryId: "voc_oishii",
+                kind: "vocab",
+                character: null,
+                slug: "",
+                displayName: "おいしい",
+                primaryMeaning: "delicious",
+                strokeCount: null,
+                jlptLevel: 5,
+                vocab: {
+                  displayForm: "おいしい",
+                  primaryReading: "おいしい",
+                  isCommon: true,
+                  usuallyKana: true,
+                  jlptLevel: 5,
+                  frequencyRank: 450,
+                },
+              },
+              bookmarked: true,
+              meaningMnemonic: "",
+              readingMnemonic: "",
+              note: "Core adjective",
+              synonyms: [],
+              tags: ["food"],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-21T08:00:00Z",
+              updatedAt: "2026-12-21T09:00:00Z",
+            },
             {
               entry: {
                 entryId: "voc_taberu",
@@ -508,6 +544,7 @@ describe("BookmarksPage accessibility & security", () => {
                 character: null,
                 slug: "",
                 displayName: "to eat",
+                primaryMeaning: "to eat",
                 strokeCount: null,
                 jlptLevel: 5,
                 vocab: {
@@ -531,20 +568,28 @@ describe("BookmarksPage accessibility & security", () => {
               meaningSelectionMode: "all_except_hidden",
               meaningRules: [],
               createdAt: "2026-12-21T08:00:00Z",
-              updatedAt: "2026-12-21T09:00:00Z",
+              updatedAt: "2026-12-21T08:30:00Z",
             },
           ],
-          total: 1,
-        }),
-      ),
+          total: 2,
+        });
+      }),
     );
 
-    const { container } = await renderOverlayRoutes("/bookmarks");
-    const link = await screen.findByRole("link", { name: /to eat/ });
-    expect(link).toHaveAttribute("href", "/lexicon/vocab/voc_taberu");
-    expect(link).toHaveAttribute("data-entity", "vocab");
-    expect(within(link).getByText("食べる")).toBeInTheDocument();
-    expect(within(link).getByText("たべる")).toBeInTheDocument();
+    const { container } = await renderOverlayRoutes("/bookmarks?kind=vocab");
+
+    const oishiiLink = await screen.findByRole("link", { name: /delicious/ });
+    expect(oishiiLink).toHaveAttribute("href", "/lexicon/vocab/voc_oishii");
+    expect(oishiiLink.querySelector(".entry-row-title")).toHaveTextContent("delicious");
+    expect(oishiiLink.querySelector(".entity-specimen-glyph")).toHaveTextContent("おいしい");
+
+    const taberuLink = screen.getByRole("link", { name: /to eat/ });
+    expect(taberuLink).toHaveAttribute("href", "/lexicon/vocab/voc_taberu");
+    expect(taberuLink).toHaveAttribute("data-entity", "vocab");
+    expect(within(taberuLink).getByText("食べる")).toBeInTheDocument();
+    expect(within(taberuLink).getByText("たべる")).toBeInTheDocument();
+
+    expect(requestedUrls.some((u) => u.includes("kind=vocab"))).toBe(true);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

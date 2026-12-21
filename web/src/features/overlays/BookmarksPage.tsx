@@ -348,7 +348,11 @@ export function BookmarksPage() {
                     emblem={
                       <EntitySpecimen kind={item.entry.kind} character={specimenChar} size="sm" />
                     }
-                    title={item.entry.displayName}
+                    title={
+                      item.entry.kind === "vocab"
+                        ? item.entry.primaryMeaning || item.entry.displayName
+                        : item.entry.displayName
+                    }
                     subtitle={vocabReading || undefined}
                     subtitleLang={vocabReading ? "ja" : undefined}
                     titleBadges={

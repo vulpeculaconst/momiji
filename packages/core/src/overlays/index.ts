@@ -352,6 +352,10 @@ function trimNonEmpty(raw: string | undefined): string | undefined {
 }
 
 /** Parses bookmark/overlay list filters from URL query entries. */
+function isOverlayEntryKind(value: string | undefined): value is OverlayEntryKind {
+  return value === "kanji" || value === "radical" || value === "vocab";
+}
+
 export function parseOverlayFilters(
   entries: Iterable<readonly [string, string]>,
 ): OverlayFilterState {
@@ -361,7 +365,7 @@ export function parseOverlayFilters(
     switch (key) {
       case "kind": {
         const value = trimNonEmpty(rawValue);
-        if (value === "kanji" || value === "radical") {
+        if (isOverlayEntryKind(value)) {
           state.kind = value;
         }
         break;
@@ -408,7 +412,7 @@ export function parseOverlayFilters(
 export function serializeOverlayFilters(state: OverlayFilterState): Array<[string, string]> {
   const entries: Array<[string, string]> = [];
 
-  if (state.kind === "kanji" || state.kind === "radical") {
+  if (isOverlayEntryKind(state.kind)) {
     entries.push(["kind", state.kind]);
   }
   if (state.bookmarked !== undefined) {
@@ -438,7 +442,7 @@ export function toOverlayListParams(
 ): OverlayListParams {
   const params: OverlayListParams = { locale };
 
-  if (state.kind === "kanji" || state.kind === "radical") {
+  if (isOverlayEntryKind(state.kind)) {
     params.kind = state.kind;
   }
   if (state.bookmarked !== undefined) {
