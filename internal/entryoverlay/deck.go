@@ -647,14 +647,14 @@ func validateScopedMeaningRules(
 		if normVal == "" {
 			issues = append(issues, ValidationIssue{
 				Field: field,
-				Code:  "overlay.meaning_rule.empty",
+				Code:  "overlay.meaning_rule.meaning_required",
 			})
 			continue
 		}
 		if utf8.RuneCountInString(normVal) > MaxMeaningNormRunes {
 			issues = append(issues, ValidationIssue{
 				Field:  field,
-				Code:   "overlay.meaning_rule.too_long",
+				Code:   "overlay.meaning_rule.meaning_too_long",
 				Params: map[string]any{"max": MaxMeaningNormRunes},
 			})
 			continue

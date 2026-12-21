@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 )
 
 const (
-	cursorVersion       = "v2"
+	cursorVersion       = "v3"
 	maxLexiconMatchTier = 5
 )
 
@@ -50,8 +51,8 @@ func NewService(database *db.DB, publicLexiconRead bool) *Service {
 	}
 }
 
-// List returns a filtered, sorted, cursor-paginated unified list of kanji and radicals
-// using the read pool and batched child loaders (zero N+1 queries).
+// List returns a filtered, sorted, cursor-paginated unified list of kanji, radicals,
+// and vocabulary using the read pool and batched child loaders (zero N+1 queries).
 func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFilter) (ListResult, error) {
 	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
 		return ListResult{}, err
@@ -114,7 +115,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		cursorRow      *entryRow
 	)
 	if normFilter.cursor != "" {
-		decodedRow, err := decodeCursor(normFilter.cursor, resolvedSort, resolvedOrder)
+		decodedRow, err := decodeCursor(normFilter.cursor, resolvedSort, resolvedOrder, includeVocab)
 		if err != nil {
 			return ListResult{}, err
 		}
@@ -137,14 +138,42 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 	var result ListResult
 	err := s.db.ReadTx(ctx, func(rq *sqlcgen.Queries) error {
+		skipKR := false
+		krCursorPubID := cursorPublicID
 		if cursorRow != nil && cursorRow.Kind == EntryKindVocab {
 			vRow, vErr := rq.GetVocabByPublicID(ctx, cursorRow.PublicID)
 			if vErr != nil {
-				return ErrInvalidCursor
+				if errors.Is(vErr, sql.ErrNoRows) {
+					return ErrInvalidCursor
+				}
+				return fmt.Errorf("resolve unified lexicon vocab cursor: %w", vErr)
 			}
 			cursorRow.ID = vRow.ID
 			cursorRow.IsCommon = vRow.IsCommon
 			cursorRow.SortRank = sql.NullInt64{Int64: vRow.FrequencySortKey, Valid: true}
+			switch resolvedSort {
+			case SortByID:
+				krCursorPubID = sql.NullString{String: cursorRow.PublicID, Valid: true}
+			case SortByStrokes:
+				skipKR = true
+			case SortByRelevance:
+				unifiedTier := computeUnifiedVocabMatchTier(vRow.DisplayForm, vRow.PrimaryReading, vCompiled)
+				cursorRow.MatchTier = sql.NullInt64{Int64: unifiedTier, Valid: true}
+				switch unifiedTier {
+				case 1:
+					krCursorPubID = sql.NullString{String: "0", Valid: true}
+					cursorTier = sql.NullInt64{Int64: 0, Valid: true}
+					cursorStrokes = sql.NullInt64{Int64: vocabStrokeSentinel, Valid: true}
+					cursorRank = sql.NullInt64{}
+				case 4:
+					krCursorPubID = sql.NullString{String: "0", Valid: true}
+					cursorTier = sql.NullInt64{Int64: 3, Valid: true}
+					cursorStrokes = sql.NullInt64{Int64: vocabStrokeSentinel, Valid: true}
+					cursorRank = sql.NullInt64{}
+				default:
+					skipKR = true
+				}
+			}
 		}
 
 		var kanjiTotal int64
@@ -220,13 +249,8 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			err    error
 		)
 
-		krCursorPubID := cursorPublicID
-		if cursorRow != nil && cursorRow.Kind == EntryKindVocab && resolvedSort != SortByID {
-			krCursorPubID = sql.NullString{}
-		}
-
 		switch {
-		case !includeKanji && !includeRadicals:
+		case skipKR || (!includeKanji && !includeRadicals):
 			krRows = nil
 		case useKanjiFTS && useRadicalFTS:
 			searchRows, searchErr := rq.SearchLexiconEntries(ctx, sqlcgen.SearchLexiconEntriesParams{
@@ -351,26 +375,24 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 			for i := range krRows {
 				remapKRMatchTier(&krRows[i])
 			}
+			merged := make([]entryRow, 0, len(krRows)+len(vocabRows))
+			merged = append(merged, krRows...)
+			merged = append(merged, vocabRows...)
 			if len(vocabRows) > 0 {
-				merged := make([]entryRow, 0, len(krRows)+len(vocabRows))
-				merged = append(merged, krRows...)
-				merged = append(merged, vocabRows...)
 				slices.SortFunc(merged, func(a, b entryRow) int {
 					return compareEntryRows(a, b, resolvedSort, resolvedOrder)
 				})
-				if cursorRow != nil {
-					filtered := merged[:0]
-					for _, r := range merged {
-						if compareEntryRows(r, *cursorRow, resolvedSort, resolvedOrder) > 0 {
-							filtered = append(filtered, r)
-						}
-					}
-					merged = filtered
-				}
-				rows = merged
-			} else {
-				rows = krRows
 			}
+			if cursorRow != nil {
+				filtered := merged[:0]
+				for _, r := range merged {
+					if compareEntryRows(r, *cursorRow, resolvedSort, resolvedOrder) > 0 {
+						filtered = append(filtered, r)
+					}
+				}
+				merged = filtered
+			}
+			rows = merged
 		} else {
 			rows = krRows
 		}
@@ -398,7 +420,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 
 		var nextCursor string
 		if hasMore {
-			nextCursor = encodeCursor(resolvedSort, resolvedOrder, rows[len(rows)-1])
+			nextCursor = encodeCursor(resolvedSort, resolvedOrder, includeVocab, rows[len(rows)-1])
 		}
 
 		result = ListResult{
@@ -873,7 +895,14 @@ func resolveLexiconOrder(sortBy SortBy, requested SortOrder) SortOrder {
 	return sortBy.DefaultOrder()
 }
 
-func encodeCursor(sortBy SortBy, order SortOrder, row entryRow) string {
+func cursorMode(includeVocab bool) string {
+	if includeVocab {
+		return "u"
+	}
+	return "k"
+}
+
+func encodeCursor(sortBy SortBy, order SortOrder, includeVocab bool, row entryRow) string {
 	var tierPart, strokesPart, rankPart string
 	if sortBy == SortByRelevance && row.MatchTier.Valid {
 		tierPart = strconv.FormatInt(row.MatchTier.Int64, 10)
@@ -884,8 +913,9 @@ func encodeCursor(sortBy SortBy, order SortOrder, row entryRow) string {
 			rankPart = strconv.FormatInt(row.SortRank.Int64, 10)
 		}
 	}
-	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s",
+	payload := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%s",
 		cursorVersion,
+		cursorMode(includeVocab),
 		sortBy,
 		order,
 		row.Kind,
@@ -901,6 +931,7 @@ func decodeCursor(
 	raw string,
 	expectedSort SortBy,
 	expectedOrder SortOrder,
+	expectedIncludeVocab bool,
 ) (entryRow, error) {
 	if len(raw) > MaxCursorLength {
 		return entryRow{}, ErrInvalidCursor
@@ -911,18 +942,18 @@ func decodeCursor(
 	}
 
 	parts := strings.Split(string(decoded), "|")
-	if len(parts) != 8 || parts[0] != cursorVersion || parts[1] != string(expectedSort) || parts[2] != string(expectedOrder) {
+	if len(parts) != 9 || parts[0] != cursorVersion || parts[1] != cursorMode(expectedIncludeVocab) || parts[2] != string(expectedSort) || parts[3] != string(expectedOrder) {
 		return entryRow{}, ErrInvalidCursor
 	}
 
-	kind := EntryKind(parts[3])
+	kind := EntryKind(parts[4])
 	if !kind.IsValid() {
 		return entryRow{}, ErrInvalidCursor
 	}
-	tierStr := parts[4]
-	strokesStr := parts[5]
-	rankStr := parts[6]
-	pubID := parts[7]
+	tierStr := parts[5]
+	strokesStr := parts[6]
+	rankStr := parts[7]
+	pubID := parts[8]
 
 	if !publicid.IsValid(pubID) {
 		return entryRow{}, ErrInvalidCursor
@@ -947,7 +978,9 @@ func decodeCursor(
 	}
 
 	strokes, parseErr := strconv.ParseInt(strokesStr, 10, 64)
-	if parseErr != nil || (kind != EntryKindVocab && (strokes < MinStrokeCount || strokes > MaxStrokeCount)) {
+	if parseErr != nil ||
+		(kind == EntryKindVocab && strokes != vocabStrokeSentinel) ||
+		(kind != EntryKindVocab && (strokes < MinStrokeCount || strokes > MaxStrokeCount)) {
 		return entryRow{}, ErrInvalidCursor
 	}
 	row.StrokeCount = strokes

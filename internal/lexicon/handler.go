@@ -36,7 +36,7 @@ func (h *Handler) Register(api huma.API) {
 		Method:        http.MethodGet,
 		Path:          "/entries",
 		Summary:       "List unified lexicon entries",
-		Description:   "Returns a unified, filtered, sorted, cursor-paginated list of kanji and radicals.",
+		Description:   "Returns a unified, filtered, sorted, cursor-paginated list of kanji, radicals, and vocabulary.",
 		Tags:          []string{"lexicon"},
 		DefaultStatus: http.StatusOK,
 		Errors: []int{

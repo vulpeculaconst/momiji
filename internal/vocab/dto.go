@@ -8,8 +8,8 @@ import (
 
 // VocabTagDTO is the public HTTP JSON representation of a key-value lexicon tag.
 type VocabTagDTO struct {
-	Key   string `json:"key" doc:"Tag key"`
-	Value string `json:"value" doc:"Tag value (empty string for flag-style tags)"`
+	Key   string `json:"key" minLength:"1" maxLength:"64" doc:"Tag key"`
+	Value string `json:"value" maxLength:"128" doc:"Tag value (empty string for flag-style tags)"`
 }
 
 // VocabFormDTO is the public HTTP JSON representation of a written word form.
@@ -29,8 +29,8 @@ type VocabFormInputDTO struct {
 	IsPrimary    bool     `json:"isPrimary,omitempty" doc:"Whether this is the primary written form"`
 	IsCommon     bool     `json:"isCommon,omitempty" doc:"Whether this form is common"`
 	IsSearchOnly bool     `json:"isSearchOnly,omitempty" doc:"Whether this form is search-only"`
-	InfoTags     []string `json:"infoTags,omitempty" maxItems:"16" doc:"Optional form annotation codes"`
-	PriorityTags []string `json:"priorityTags,omitempty" maxItems:"16" doc:"Optional priority source tags"`
+	InfoTags     []string `json:"infoTags,omitempty" maxItems:"16" maxLength:"32" doc:"Optional form annotation codes"`
+	PriorityTags []string `json:"priorityTags,omitempty" maxItems:"16" maxLength:"32" doc:"Optional priority source tags"`
 }
 
 // VocabReadingDTO is the public HTTP JSON representation of a kana reading.
@@ -53,9 +53,9 @@ type VocabReadingInputDTO struct {
 	IsCommon       bool     `json:"isCommon,omitempty" doc:"Whether this reading is common"`
 	IsSearchOnly   bool     `json:"isSearchOnly,omitempty" doc:"Whether this reading is search-only"`
 	NoKanji        bool     `json:"noKanji,omitempty" doc:"Whether this reading does not apply to kanji forms"`
-	InfoTags       []string `json:"infoTags,omitempty" maxItems:"16" doc:"Optional reading annotation codes"`
-	PriorityTags   []string `json:"priorityTags,omitempty" maxItems:"16" doc:"Optional priority source tags"`
-	AppliesToForms []string `json:"appliesToForms,omitempty" maxItems:"20" doc:"Optional written form restrictions"`
+	InfoTags       []string `json:"infoTags,omitempty" maxItems:"16" maxLength:"32" doc:"Optional reading annotation codes"`
+	PriorityTags   []string `json:"priorityTags,omitempty" maxItems:"16" maxLength:"32" doc:"Optional priority source tags"`
+	AppliesToForms []string `json:"appliesToForms,omitempty" maxItems:"20" maxLength:"128" doc:"Optional written form restrictions"`
 }
 
 // VocabGlossDTO is the public HTTP JSON representation of a localized gloss.
@@ -87,13 +87,13 @@ type VocabSenseDTO struct {
 
 // VocabSenseInputDTO is the write payload for a vocabulary sense.
 type VocabSenseInputDTO struct {
-	POS               []string                        `json:"pos,omitempty" maxItems:"20" doc:"Canonical part-of-speech codes"`
-	Misc              []string                        `json:"misc,omitempty" maxItems:"20" doc:"Miscellaneous usage codes"`
-	Field             []string                        `json:"field,omitempty" maxItems:"20" doc:"Domain/field codes"`
-	Dialect           []string                        `json:"dialect,omitempty" maxItems:"10" doc:"Dialect codes"`
-	AppliesToForms    []string                        `json:"appliesToForms,omitempty" maxItems:"20" doc:"Optional form restrictions"`
-	AppliesToReadings []string                        `json:"appliesToReadings,omitempty" maxItems:"20" doc:"Optional reading restrictions"`
-	Glosses           map[string][]VocabGlossInputDTO `json:"glosses" doc:"Glosses keyed by locale (must include at least one 'en' gloss)"`
+	POS               []string                        `json:"pos,omitempty" maxItems:"20" maxLength:"32" doc:"Canonical part-of-speech codes"`
+	Misc              []string                        `json:"misc,omitempty" maxItems:"20" maxLength:"32" doc:"Miscellaneous usage codes"`
+	Field             []string                        `json:"field,omitempty" maxItems:"20" maxLength:"32" doc:"Domain/field codes"`
+	Dialect           []string                        `json:"dialect,omitempty" maxItems:"10" maxLength:"32" doc:"Dialect codes"`
+	AppliesToForms    []string                        `json:"appliesToForms,omitempty" maxItems:"20" maxLength:"128" doc:"Optional form restrictions"`
+	AppliesToReadings []string                        `json:"appliesToReadings,omitempty" maxItems:"20" maxLength:"128" doc:"Optional reading restrictions"`
+	Glosses           map[string][]VocabGlossInputDTO `json:"glosses" nullable:"false" maxProperties:"16" doc:"Glosses keyed by locale (must include at least one 'en' gloss)"`
 }
 
 // VocabTranslationDTO holds localized mnemonics and usage notes.
@@ -176,8 +176,8 @@ type ListVocabInput struct {
 	Locale     string                       `query:"locale" default:"en" enum:"en,de" doc:"Display locale (de falls back to en)"`
 	Query      string                       `query:"q" maxLength:"128" doc:"Search across written forms, kana readings, romaji, and glosses"`
 	CommonOnly bool                         `query:"commonOnly" doc:"Return only common vocabulary entries"`
-	POS        []string                     `query:"pos,explode" nullable:"false" enum:"noun,verb,i_adjective,na_adjective,adverb,particle,conjunction,interjection,expression,counter,pronoun,prefix,suffix,auxiliary" doc:"Filter by coarse part-of-speech category"`
-	JLPT       []int                        `query:"jlpt,explode" nullable:"false" minimum:"1" maximum:"5" doc:"Filter by JLPT levels (1-5)"`
+	POS        []string                     `query:"pos,explode" nullable:"false" maxItems:"20" enum:"noun,verb,i_adjective,na_adjective,adverb,particle,conjunction,interjection,expression,counter,pronoun,prefix,suffix,auxiliary" doc:"Filter by coarse part-of-speech category"`
+	JLPT       []int                        `query:"jlpt,explode" nullable:"false" maxItems:"5" minimum:"1" maximum:"5" doc:"Filter by JLPT levels (1-5)"`
 	KanjiID    string                       `query:"kanjiId" maxLength:"32" doc:"Filter to vocabulary containing this canonical kanji public ID"`
 	TagKey     server.OptionalParam[string] `query:"tagKey" maxLength:"64" doc:"Filter by tag key"`
 	TagValue   server.OptionalParam[string] `query:"tagValue" maxLength:"128" doc:"Filter by tag value (requires tagKey)"`
@@ -205,11 +205,11 @@ type GetVocabOutput struct {
 
 // CreateVocabBody is the JSON payload for POST /api/v1/vocab.
 type CreateVocabBody struct {
-	Forms         []VocabFormInputDTO                 `json:"forms,omitempty" maxItems:"20" doc:"Optional written forms (omit or empty for kana-only words)"`
-	Readings      []VocabReadingInputDTO              `json:"readings" minItems:"1" maxItems:"20" doc:"Kana readings (at least one required)"`
-	Senses        []VocabSenseInputDTO                `json:"senses" minItems:"1" maxItems:"40" doc:"Ordered senses (at least one required)"`
-	Translations  map[string]VocabTranslationInputDTO `json:"translations,omitempty" doc:"Optional locale-keyed mnemonics and usage notes"`
-	Tags          []VocabTagDTO                       `json:"tags,omitempty" maxItems:"50" doc:"Optional key-value tags"`
+	Forms         []VocabFormInputDTO                 `json:"forms,omitempty" nullable:"false" maxItems:"20" doc:"Optional written forms (omit or empty for kana-only words)"`
+	Readings      []VocabReadingInputDTO              `json:"readings" nullable:"false" minItems:"1" maxItems:"20" doc:"Kana readings (at least one required)"`
+	Senses        []VocabSenseInputDTO                `json:"senses" nullable:"false" minItems:"1" maxItems:"40" doc:"Ordered senses (at least one required)"`
+	Translations  map[string]VocabTranslationInputDTO `json:"translations,omitempty" maxProperties:"16" doc:"Optional locale-keyed mnemonics and usage notes"`
+	Tags          []VocabTagDTO                       `json:"tags,omitempty" nullable:"false" maxItems:"50" doc:"Optional key-value tags"`
 	IsCommon      bool                                `json:"isCommon,omitempty" doc:"Whether this is a common word"`
 	UsuallyKana   *bool                               `json:"usuallyKana,omitempty" doc:"Whether this word is usually written in kana"`
 	FrequencyRank *int                                `json:"frequencyRank,omitempty" nullable:"true" minimum:"1" doc:"Optional frequency rank"`

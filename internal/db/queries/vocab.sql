@@ -868,12 +868,12 @@ WITH scored AS (
                 THEN 0
             WHEN CAST(sqlc.arg('exact_text') AS TEXT) != ''
                  AND (
-                     (v.display_form LIKE (replace(replace(replace(CAST(sqlc.arg('exact_text') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                     OR (v.primary_reading LIKE (replace(replace(replace(CAST(sqlc.arg('exact_text') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                     substr(v.display_form, 1, length(CAST(sqlc.arg('exact_text') AS TEXT))) = CAST(sqlc.arg('exact_text') AS TEXT)
+                     OR substr(v.primary_reading, 1, length(CAST(sqlc.arg('exact_text') AS TEXT))) = CAST(sqlc.arg('exact_text') AS TEXT)
                  )
                 THEN 1
             WHEN CAST(sqlc.arg('exact_kana') AS TEXT) != ''
-                 AND (v.primary_reading LIKE (replace(replace(replace(CAST(sqlc.arg('exact_kana') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                 AND substr(v.primary_reading, 1, length(CAST(sqlc.arg('exact_kana') AS TEXT))) = CAST(sqlc.arg('exact_kana') AS TEXT)
                 THEN 1
             ELSE 2
         END AS INTEGER) AS match_tier,
@@ -1013,6 +1013,347 @@ WHERE
         )
     )
 ORDER BY v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: SearchVocabByFrequencyDesc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('common_only') AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(sqlc.narg('pos_mask') AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(sqlc.narg('pos_mask') AS INTEGER)) != 0
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(sqlc.narg('kanji_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(sqlc.narg('kanji_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('tag_key') AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(sqlc.narg('tag_key') AS TEXT)
+              AND (
+                  CAST(sqlc.narg('tag_value') AS TEXT) IS NULL
+                  OR t.value = CAST(sqlc.narg('tag_value') AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+        OR v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+        OR (
+            v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+            AND (
+                (v.frequency_rank IS NOT NULL) < CAST(sqlc.narg('cursor_has_freq') AS INTEGER)
+                OR (
+                    (v.frequency_rank IS NOT NULL) = CAST(sqlc.narg('cursor_has_freq') AS INTEGER)
+                    AND (
+                        (
+                            v.frequency_rank IS NOT NULL
+                            AND (
+                                v.frequency_rank < CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                OR (
+                                    v.frequency_rank = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                    AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+                                )
+                            )
+                        )
+                        OR (
+                            v.frequency_rank IS NULL
+                            AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY v.is_common DESC, (v.frequency_rank IS NULL) ASC, v.frequency_rank DESC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: SearchVocabByJLPTAsc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('common_only') AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(sqlc.narg('pos_mask') AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(sqlc.narg('pos_mask') AS INTEGER)) != 0
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(sqlc.narg('kanji_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(sqlc.narg('kanji_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('tag_key') AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(sqlc.narg('tag_key') AS TEXT)
+              AND (
+                  CAST(sqlc.narg('tag_value') AS TEXT) IS NULL
+                  OR t.value = CAST(sqlc.narg('tag_value') AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+        OR (v.jlpt_level IS NOT NULL) < CAST(sqlc.narg('cursor_has_jlpt') AS INTEGER)
+        OR (
+            (v.jlpt_level IS NOT NULL) = CAST(sqlc.narg('cursor_has_jlpt') AS INTEGER)
+            AND (
+                COALESCE(v.jlpt_level, 99) > CAST(sqlc.narg('cursor_jlpt') AS INTEGER)
+                OR (
+                    COALESCE(v.jlpt_level, 99) = CAST(sqlc.narg('cursor_jlpt') AS INTEGER)
+                    AND (
+                        v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+                        OR (
+                            v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+                            AND (
+                                v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                OR (
+                                    v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                    AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY (v.jlpt_level IS NULL) ASC, v.jlpt_level ASC, v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: SearchVocabByJLPTDesc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('common_only') AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(sqlc.narg('pos_mask') AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(sqlc.narg('pos_mask') AS INTEGER)) != 0
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(sqlc.narg('kanji_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(sqlc.narg('kanji_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('tag_key') AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(sqlc.narg('tag_key') AS TEXT)
+              AND (
+                  CAST(sqlc.narg('tag_value') AS TEXT) IS NULL
+                  OR t.value = CAST(sqlc.narg('tag_value') AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('cursor_id') AS INTEGER) IS NULL
+        OR (v.jlpt_level IS NOT NULL) < CAST(sqlc.narg('cursor_has_jlpt') AS INTEGER)
+        OR (
+            (v.jlpt_level IS NOT NULL) = CAST(sqlc.narg('cursor_has_jlpt') AS INTEGER)
+            AND (
+                COALESCE(v.jlpt_level, 0) < CAST(sqlc.narg('cursor_jlpt') AS INTEGER)
+                OR (
+                    COALESCE(v.jlpt_level, 0) = CAST(sqlc.narg('cursor_jlpt') AS INTEGER)
+                    AND (
+                        v.is_common < CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+                        OR (
+                            v.is_common = CAST(sqlc.narg('cursor_is_common') AS INTEGER)
+                            AND (
+                                v.frequency_sort_key > CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                OR (
+                                    v.frequency_sort_key = CAST(sqlc.narg('cursor_freq_key') AS INTEGER)
+                                    AND v.id > CAST(sqlc.narg('cursor_id') AS INTEGER)
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY (v.jlpt_level IS NULL) ASC, v.jlpt_level DESC, v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: SearchVocabByIDAsc :many
+SELECT
+    v.id,
+    le.public_id,
+    v.is_common,
+    v.frequency_sort_key
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN lexicon_entries le ON le.id = v.id
+WHERE
+    vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('common_only') AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(sqlc.narg('pos_mask') AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(sqlc.narg('pos_mask') AS INTEGER)) != 0
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(sqlc.narg('kanji_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(sqlc.narg('kanji_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('tag_key') AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(sqlc.narg('tag_key') AS TEXT)
+              AND (
+                  CAST(sqlc.narg('tag_value') AS TEXT) IS NULL
+                  OR t.value = CAST(sqlc.narg('tag_value') AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
+        OR le.public_id > CAST(sqlc.narg('cursor_public_id') AS TEXT)
+    )
+ORDER BY le.public_id ASC
+LIMIT CAST(sqlc.arg('limit') AS INTEGER);
+
+-- name: SearchVocabByIDDesc :many
+SELECT
+    v.id,
+    le.public_id,
+    v.is_common,
+    v.frequency_sort_key
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN lexicon_entries le ON le.id = v.id
+WHERE
+    vocab_fts MATCH CAST(sqlc.arg('fts_query') AS TEXT)
+    AND (
+        CAST(sqlc.narg('common_only') AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(sqlc.narg('pos_mask') AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(sqlc.narg('pos_mask') AS INTEGER)) != 0
+    )
+    AND (
+        CAST(sqlc.narg('jlpt_mask') AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(sqlc.narg('jlpt_mask') AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(sqlc.narg('kanji_id') AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(sqlc.narg('kanji_id') AS INTEGER)
+        )
+    )
+    AND (
+        CAST(sqlc.narg('tag_key') AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(sqlc.narg('tag_key') AS TEXT)
+              AND (
+                  CAST(sqlc.narg('tag_value') AS TEXT) IS NULL
+                  OR t.value = CAST(sqlc.narg('tag_value') AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
+        OR le.public_id < CAST(sqlc.narg('cursor_public_id') AS TEXT)
+    )
+ORDER BY le.public_id DESC
 LIMIT CAST(sqlc.arg('limit') AS INTEGER);
 
 -- name: FindExactVocabIDsByForm :many

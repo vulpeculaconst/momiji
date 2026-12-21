@@ -707,7 +707,7 @@ components:
       additionalProperties: false
       properties:
         customReadings:
-          description: Overlay-added custom readings (kanji only)
+          description: Overlay-added custom readings (kanji and vocab only)
           items:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           type: array
@@ -715,7 +715,7 @@ components:
           description: Study note
           type: string
         readingRules:
-          description: Canonical reading rules (kanji only)
+          description: Canonical reading rules (kanji and vocab only)
           items:
             $ref: "#/components/schemas/CollectionReadingRuleDTO"
           type: array
@@ -1956,9 +1956,7 @@ components:
           items:
             $ref: "#/components/schemas/VocabFormInputDTO"
           maxItems: 20
-          type:
-            - array
-            - "null"
+          type: array
         frequencyRank:
           description: Optional frequency rank
           format: int64
@@ -1983,30 +1981,25 @@ components:
             $ref: "#/components/schemas/VocabReadingInputDTO"
           maxItems: 20
           minItems: 1
-          type:
-            - array
-            - "null"
+          type: array
         senses:
           description: Ordered senses (at least one required)
           items:
             $ref: "#/components/schemas/VocabSenseInputDTO"
           maxItems: 40
           minItems: 1
-          type:
-            - array
-            - "null"
+          type: array
         tags:
           description: Optional key-value tags
           items:
             $ref: "#/components/schemas/VocabTagDTO"
           maxItems: 50
-          type:
-            - array
-            - "null"
+          type: array
         translations:
           additionalProperties:
             $ref: "#/components/schemas/VocabTranslationInputDTO"
           description: Optional locale-keyed mnemonics and usage notes
+          maxProperties: 16
           type: object
         usuallyKana:
           description: Whether this word is usually written in kana
@@ -3912,7 +3905,7 @@ components:
             - string
             - "null"
         customReadings:
-          description: Overlay-added custom readings (kanji only)
+          description: Overlay-added custom readings (kanji and vocab only)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
           type: array
@@ -3947,10 +3940,10 @@ components:
           description: Study note
           type: string
         readingMnemonic:
-          description: Reading mnemonic (kanji only)
+          description: Reading mnemonic (kanji and vocab only)
           type: string
         readingRules:
-          description: Canonical reading rules (kanji only)
+          description: Canonical reading rules (kanji and vocab only)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
           type: array
@@ -4091,7 +4084,7 @@ components:
           format: date-time
           type: string
         customReadings:
-          description: Overlay-added custom readings (kanji only)
+          description: Overlay-added custom readings (kanji and vocab only)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
           type: array
@@ -4116,10 +4109,10 @@ components:
           description: Study note
           type: string
         readingMnemonic:
-          description: Reading mnemonic (kanji only)
+          description: Reading mnemonic (kanji and vocab only)
           type: string
         readingRules:
-          description: Canonical reading rules (kanji only)
+          description: Canonical reading rules (kanji and vocab only)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
           type: array
@@ -4399,7 +4392,7 @@ components:
           description: Whether the entry is bookmarked
           type: boolean
         customReadings:
-          description: Atomic replacement list of custom readings (kanji only, max 20)
+          description: Atomic replacement list of custom readings (kanji and vocab only, max 20)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
           maxItems: 20
@@ -4425,11 +4418,11 @@ components:
           maxLength: 8000
           type: string
         readingMnemonic:
-          description: Personal reading mnemonic (kanji only, max 4000 characters)
+          description: Personal reading mnemonic (kanji and vocab only, max 4000 characters)
           maxLength: 4000
           type: string
         readingRules:
-          description: Atomic replacement list of canonical reading rules (kanji only, max 50)
+          description: Atomic replacement list of canonical reading rules (kanji and vocab only, max 50)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
           maxItems: 50
@@ -4583,7 +4576,7 @@ components:
       additionalProperties: false
       properties:
         customReadings:
-          description: Custom readings (kanji only, max 20)
+          description: Custom readings (kanji and vocab only, max 20)
           items:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           maxItems: 20
@@ -4593,7 +4586,7 @@ components:
           maxLength: 8000
           type: string
         readingRules:
-          description: Canonical reading rules (kanji only, max 50)
+          description: Canonical reading rules (kanji and vocab only, max 50)
           items:
             $ref: "#/components/schemas/CollectionReadingRuleDTO"
           maxItems: 50
@@ -4650,7 +4643,7 @@ components:
           description: Whether the entry is bookmarked
           type: boolean
         customReadings:
-          description: Custom readings (kanji only, max 20)
+          description: Custom readings (kanji and vocab only, max 20)
           items:
             $ref: "#/components/schemas/CustomReadingDTO"
           maxItems: 20
@@ -4677,11 +4670,11 @@ components:
           maxLength: 8000
           type: string
         readingMnemonic:
-          description: Personal reading mnemonic (kanji only, max 4000 characters)
+          description: Personal reading mnemonic (kanji and vocab only, max 4000 characters)
           maxLength: 4000
           type: string
         readingRules:
-          description: Canonical reading rules (kanji only, max 50)
+          description: Canonical reading rules (kanji and vocab only, max 50)
           items:
             $ref: "#/components/schemas/ReadingRuleDTO"
           maxItems: 50
@@ -5816,6 +5809,7 @@ components:
         infoTags:
           description: Optional form annotation codes
           items:
+            maxLength: 32
             type: string
           maxItems: 16
           type:
@@ -5833,6 +5827,7 @@ components:
         priorityTags:
           description: Optional priority source tags
           items:
+            maxLength: 32
             type: string
           maxItems: 16
           type:
@@ -6069,6 +6064,7 @@ components:
         appliesToForms:
           description: Optional written form restrictions
           items:
+            maxLength: 128
             type: string
           maxItems: 20
           type:
@@ -6077,6 +6073,7 @@ components:
         infoTags:
           description: Optional reading annotation codes
           items:
+            maxLength: 32
             type: string
           maxItems: 16
           type:
@@ -6097,6 +6094,7 @@ components:
         priorityTags:
           description: Optional priority source tags
           items:
+            maxLength: 32
             type: string
           maxItems: 16
           type:
@@ -6182,6 +6180,7 @@ components:
         appliesToForms:
           description: Optional form restrictions
           items:
+            maxLength: 128
             type: string
           maxItems: 20
           type:
@@ -6190,6 +6189,7 @@ components:
         appliesToReadings:
           description: Optional reading restrictions
           items:
+            maxLength: 128
             type: string
           maxItems: 20
           type:
@@ -6198,6 +6198,7 @@ components:
         dialect:
           description: Dialect codes
           items:
+            maxLength: 32
             type: string
           maxItems: 10
           type:
@@ -6206,6 +6207,7 @@ components:
         field:
           description: Domain/field codes
           items:
+            maxLength: 32
             type: string
           maxItems: 20
           type:
@@ -6219,10 +6221,12 @@ components:
               - array
               - "null"
           description: Glosses keyed by locale (must include at least one 'en' gloss)
+          maxProperties: 16
           type: object
         misc:
           description: Miscellaneous usage codes
           items:
+            maxLength: 32
             type: string
           maxItems: 20
           type:
@@ -6231,6 +6235,7 @@ components:
         pos:
           description: Canonical part-of-speech codes
           items:
+            maxLength: 32
             type: string
           maxItems: 20
           type:
@@ -6244,9 +6249,12 @@ components:
       properties:
         key:
           description: Tag key
+          maxLength: 64
+          minLength: 1
           type: string
         value:
           description: Tag value (empty string for flag-style tags)
+          maxLength: 128
           type: string
       required:
         - key
@@ -10217,7 +10225,7 @@ paths:
         - lexicon-sync
   /api/v1/lexicon/entries:
     get:
-      description: Returns a unified, filtered, sorted, cursor-paginated list of kanji and radicals.
+      description: Returns a unified, filtered, sorted, cursor-paginated list of kanji, radicals, and vocabulary.
       operationId: listLexiconEntries
       parameters:
         - description: Display locale (de falls back to en)
@@ -12321,6 +12329,7 @@ paths:
                 - suffix
                 - auxiliary
               type: string
+            maxItems: 20
             type: array
         - description: Filter by JLPT levels (1-5)
           explode: true
@@ -12333,6 +12342,7 @@ paths:
               maximum: 5
               minimum: 1
               type: integer
+            maxItems: 5
             type: array
         - description: Filter to vocabulary containing this canonical kanji public ID
           explode: false

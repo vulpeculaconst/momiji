@@ -28,6 +28,9 @@ const (
 	MaxReadings     = 20
 	MaxSenses       = 40
 	MaxGlosses      = 30
+	MaxTags         = 50
+	MaxLocales      = 16
+	MaxTagCodes     = 20
 	MaxFormRunes    = 128
 	MaxReadingRunes = 128
 	MaxGlossRunes   = 512

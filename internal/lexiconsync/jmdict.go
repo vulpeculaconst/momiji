@@ -17,7 +17,17 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/search"
 )
 
-const maxJMdictMeaningsPerKanji = 8
+const (
+	maxJMdictMeaningsPerKanji  = 8
+	maxJMdictDTDDirectiveBytes = 128 << 10
+	maxJMdictDTDEntities       = 1024
+	maxJMdictEntityValueBytes  = 512
+	maxJMdictTotalEntityBytes  = 64 << 10
+	maxJMdictFormsPerEntry     = 128
+	maxJMdictReadingsPerEntry  = 128
+	maxJMdictSensesPerEntry    = 256
+	maxJMdictGlossesPerSense   = 256
+)
 
 var (
 	reEntityDecl = regexp.MustCompile(`<!ENTITY\s+([^\s]+)\s+(?:"([^"]*)"|'([^']*)')\s*>`)
@@ -171,6 +181,7 @@ func ParseJMdictStream(
 	dec := xml.NewDecoder(rc)
 	dec.Entity = make(map[string]string, 300)
 	codeByValue := make(map[string]string, 300)
+	totalEntityBytes := 0
 
 	candidates := make(map[string][]jmdictKanjiCandidate)
 	sawRoot := false
@@ -186,7 +197,11 @@ func ParseJMdictStream(
 
 		switch t := tok.(type) {
 		case xml.Directive:
-			registerDTDEntities(t, dec.Entity, codeByValue)
+			var dtdErr error
+			totalEntityBytes, dtdErr = registerDTDEntities(t, dec.Entity, codeByValue, totalEntityBytes)
+			if dtdErr != nil {
+				return nil, fmt.Errorf("jmdict: %w", dtdErr)
+			}
 		case xml.StartElement:
 			if t.Name.Local == "JMdict" {
 				sawRoot = true
@@ -199,6 +214,16 @@ func ParseJMdictStream(
 			var raw xmlJMdictEntry
 			if err := dec.DecodeElement(&raw, &t); err != nil {
 				return nil, fmt.Errorf("jmdict: decode entry: %w", err)
+			}
+			if len(raw.KEles) > maxJMdictFormsPerEntry ||
+				len(raw.REles) > maxJMdictReadingsPerEntry ||
+				len(raw.Senses) > maxJMdictSensesPerEntry {
+				return nil, errors.New("jmdict: entry exceeds structural element limits")
+			}
+			for _, s := range raw.Senses {
+				if len(s.Gloss) > maxJMdictGlossesPerSense {
+					return nil, errors.New("jmdict: sense exceeds gloss limit")
+				}
 			}
 			if len(targets) > 0 {
 				collectJMdictEntryCandidates(raw, targets, codeByValue, candidates)
@@ -230,7 +255,10 @@ func ParseJMdictStream(
 	return finalizeJMdictMeanings(candidates), nil
 }
 
-func registerDTDEntities(directive xml.Directive, entities map[string]string, codeByValue map[string]string) {
+func registerDTDEntities(directive xml.Directive, entities map[string]string, codeByValue map[string]string, totalBytes int) (int, error) {
+	if len(directive) > maxJMdictDTDDirectiveBytes {
+		return totalBytes, errors.New("dtd directive exceeds size limit")
+	}
 	matches := reEntityDecl.FindAllSubmatch(directive, -1)
 	for _, m := range matches {
 		if len(m) < 4 {
@@ -244,11 +272,30 @@ func registerDTDEntities(directive xml.Directive, entities map[string]string, co
 		if val == "" && len(m[3]) > 0 {
 			val = string(m[3])
 		}
+		if len(val) > maxJMdictEntityValueBytes {
+			return totalBytes, errors.New("dtd entity value exceeds size limit")
+		}
+		if _, exists := entities[name]; !exists && len(entities) >= maxJMdictDTDEntities {
+			return totalBytes, errors.New("dtd entity count exceeds limit")
+		}
+		delta := len(val)
+		if prev, exists := entities[name]; exists {
+			delta -= len(prev)
+		} else {
+			delta += len(name)
+		}
+		if totalBytes+delta > maxJMdictTotalEntityBytes {
+			return totalBytes, errors.New("dtd entity table exceeds size limit")
+		}
+		totalBytes += delta
 		entities[name] = val
 		if val != "" {
-			codeByValue[val] = name
+			if _, exists := codeByValue[val]; !exists {
+				codeByValue[val] = name
+			}
 		}
 	}
+	return totalBytes, nil
 }
 
 func collectJMdictEntryCandidates(

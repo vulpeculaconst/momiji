@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -23,13 +22,12 @@ import (
 )
 
 const (
-	vocabKind        = "vocab"
-	maxFreqSortKey   = int64(2147483647)
-	sqlBatchSize     = 400
-	cursorVersion    = "v1"
-	maxPrimaryGloss  = 6
-	maxSummaryPOS    = 6
-	maxExactBoostIDs = 25
+	vocabKind       = "vocab"
+	maxFreqSortKey  = int64(2147483647)
+	sqlBatchSize    = 400
+	cursorVersion   = "v1"
+	maxPrimaryGloss = 6
+	maxSummaryPOS   = 6
 )
 
 // Service implements domain logic for canonical vocabulary entries.
@@ -49,6 +47,10 @@ func NewService(database *db.DB, publicLexiconRead bool) *Service {
 func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFilter) (ListResult, error) {
 	if err := authz.CanReadCanonicalLexicon(actor, s.publicLexiconRead); err != nil {
 		return ListResult{}, err
+	}
+
+	if len(strings.TrimSpace(filter.Cursor)) > MaxCursorLength {
+		return ListResult{}, ErrInvalidCursor
 	}
 
 	normFilter, issues := validateListFilter(filter)
@@ -184,8 +186,8 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		var orderedIDs []int64
 
 		if useFTS {
-			switch resolvedSort {
-			case SortByRelevance:
+			switch {
+			case resolvedSort == SortByRelevance:
 				rows, err := rq.SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
 					FtsQuery:       compiled.FTSQuery,
 					ExactText:      compiled.ExactText,
@@ -204,6 +206,107 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 				})
 				if err != nil {
 					return fmt.Errorf("search vocab relevance: %w", err)
+				}
+				for _, r := range rows {
+					orderedIDs = append(orderedIDs, r.ID)
+				}
+			case resolvedSort == SortByFrequency && resolvedOrder == SortOrderDesc:
+				rows, err := rq.SearchVocabByFrequencyDesc(ctx, sqlcgen.SearchVocabByFrequencyDescParams{
+					FtsQuery:       compiled.FTSQuery,
+					CommonOnly:     normFilter.commonOnly,
+					PosMask:        normFilter.posMask,
+					JlptMask:       normFilter.jlptMask,
+					KanjiID:        kanjiInternalID,
+					TagKey:         normFilter.tagKey,
+					TagValue:       normFilter.tagValue,
+					CursorID:       cursorID,
+					CursorIsCommon: cursorIsCommon,
+					CursorHasFreq:  cursorHasFreq,
+					CursorFreqKey:  cursorFreqKey,
+					Limit:          fetchLimit,
+				})
+				if err != nil {
+					return fmt.Errorf("search vocab frequency desc: %w", err)
+				}
+				for _, r := range rows {
+					orderedIDs = append(orderedIDs, r.ID)
+				}
+			case resolvedSort == SortByJLPT && resolvedOrder == SortOrderAsc:
+				rows, err := rq.SearchVocabByJLPTAsc(ctx, sqlcgen.SearchVocabByJLPTAscParams{
+					FtsQuery:       compiled.FTSQuery,
+					CommonOnly:     normFilter.commonOnly,
+					PosMask:        normFilter.posMask,
+					JlptMask:       normFilter.jlptMask,
+					KanjiID:        kanjiInternalID,
+					TagKey:         normFilter.tagKey,
+					TagValue:       normFilter.tagValue,
+					CursorID:       cursorID,
+					CursorHasJlpt:  cursorHasJLPT,
+					CursorJlpt:     cursorJLPT,
+					CursorIsCommon: cursorIsCommon,
+					CursorFreqKey:  cursorFreqKey,
+					Limit:          fetchLimit,
+				})
+				if err != nil {
+					return fmt.Errorf("search vocab jlpt asc: %w", err)
+				}
+				for _, r := range rows {
+					orderedIDs = append(orderedIDs, r.ID)
+				}
+			case resolvedSort == SortByJLPT && resolvedOrder == SortOrderDesc:
+				rows, err := rq.SearchVocabByJLPTDesc(ctx, sqlcgen.SearchVocabByJLPTDescParams{
+					FtsQuery:       compiled.FTSQuery,
+					CommonOnly:     normFilter.commonOnly,
+					PosMask:        normFilter.posMask,
+					JlptMask:       normFilter.jlptMask,
+					KanjiID:        kanjiInternalID,
+					TagKey:         normFilter.tagKey,
+					TagValue:       normFilter.tagValue,
+					CursorID:       cursorID,
+					CursorHasJlpt:  cursorHasJLPT,
+					CursorJlpt:     cursorJLPT,
+					CursorIsCommon: cursorIsCommon,
+					CursorFreqKey:  cursorFreqKey,
+					Limit:          fetchLimit,
+				})
+				if err != nil {
+					return fmt.Errorf("search vocab jlpt desc: %w", err)
+				}
+				for _, r := range rows {
+					orderedIDs = append(orderedIDs, r.ID)
+				}
+			case resolvedSort == SortByID && resolvedOrder == SortOrderAsc:
+				rows, err := rq.SearchVocabByIDAsc(ctx, sqlcgen.SearchVocabByIDAscParams{
+					FtsQuery:       compiled.FTSQuery,
+					CommonOnly:     normFilter.commonOnly,
+					PosMask:        normFilter.posMask,
+					JlptMask:       normFilter.jlptMask,
+					KanjiID:        kanjiInternalID,
+					TagKey:         normFilter.tagKey,
+					TagValue:       normFilter.tagValue,
+					CursorPublicID: cursorPublicID,
+					Limit:          fetchLimit,
+				})
+				if err != nil {
+					return fmt.Errorf("search vocab id asc: %w", err)
+				}
+				for _, r := range rows {
+					orderedIDs = append(orderedIDs, r.ID)
+				}
+			case resolvedSort == SortByID && resolvedOrder == SortOrderDesc:
+				rows, err := rq.SearchVocabByIDDesc(ctx, sqlcgen.SearchVocabByIDDescParams{
+					FtsQuery:       compiled.FTSQuery,
+					CommonOnly:     normFilter.commonOnly,
+					PosMask:        normFilter.posMask,
+					JlptMask:       normFilter.jlptMask,
+					KanjiID:        kanjiInternalID,
+					TagKey:         normFilter.tagKey,
+					TagValue:       normFilter.tagValue,
+					CursorPublicID: cursorPublicID,
+					Limit:          fetchLimit,
+				})
+				if err != nil {
+					return fmt.Errorf("search vocab id desc: %w", err)
 				}
 				for _, r := range rows {
 					orderedIDs = append(orderedIDs, r.ID)
@@ -724,6 +827,12 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 	} else if len(input.Senses) > MaxSenses {
 		issues = append(issues, ValidationIssue{Field: "senses", Code: "vocab.senses.too_many", Params: map[string]any{"max": MaxSenses}})
 	}
+	if len(input.Tags) > MaxTags {
+		issues = append(issues, ValidationIssue{Field: "tags", Code: "vocab.tags.too_many", Params: map[string]any{"max": MaxTags}})
+	}
+	if len(input.Translations) > MaxLocales {
+		issues = append(issues, ValidationIssue{Field: "translations", Code: "vocab.translations.too_many", Params: map[string]any{"max": MaxLocales}})
+	}
 
 	forms := make([]Form, 0, len(input.Forms))
 	formSet := make(map[string]struct{}, len(input.Forms))
@@ -743,13 +852,17 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 			issues = append(issues, ValidationIssue{Field: field, Code: "vocab.form.duplicate"})
 			continue
 		}
+		infoTags, tagIssues := validateTagCodeSlice(f.InfoTags, fmt.Sprintf("forms[%d].infoTags", i))
+		issues = append(issues, tagIssues...)
+		priorityTags, priIssues := validateTagCodeSlice(f.PriorityTags, fmt.Sprintf("forms[%d].priorityTags", i))
+		issues = append(issues, priIssues...)
 		formSet[text] = struct{}{}
 		if f.IsPrimary && primaryFormIdx < 0 {
 			primaryFormIdx = len(forms)
 		}
 		forms = append(forms, Form{
 			Text: text, IsCommon: f.IsCommon, IsSearchOnly: f.IsSearchOnly,
-			InfoTags: search.DedupeStrings(f.InfoTags), PriorityTags: search.DedupeStrings(f.PriorityTags), SortOrder: len(forms),
+			InfoTags: infoTags, PriorityTags: priorityTags, SortOrder: len(forms),
 		})
 	}
 	if primaryFormIdx < 0 && len(forms) > 0 {
@@ -797,13 +910,17 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 			}
 			applies = append(applies, normAF)
 		}
+		infoTags, tagIssues := validateTagCodeSlice(r.InfoTags, fmt.Sprintf("readings[%d].infoTags", i))
+		issues = append(issues, tagIssues...)
+		priorityTags, priIssues := validateTagCodeSlice(r.PriorityTags, fmt.Sprintf("readings[%d].priorityTags", i))
+		issues = append(issues, priIssues...)
 		readingSet[text] = struct{}{}
 		if r.IsPrimary && primaryReadingIdx < 0 {
 			primaryReadingIdx = len(readings)
 		}
 		readings = append(readings, Reading{
 			Text: text, IsCommon: r.IsCommon, IsSearchOnly: r.IsSearchOnly, NoKanji: r.NoKanji,
-			InfoTags: search.DedupeStrings(r.InfoTags), PriorityTags: search.DedupeStrings(r.PriorityTags),
+			InfoTags: infoTags, PriorityTags: priorityTags,
 			AppliesToForms: search.DedupeStrings(applies), SortOrder: len(readings),
 		})
 	}
@@ -825,10 +942,14 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 	var allPOSCodes []string
 	senses := make([]normSense, 0, len(input.Senses))
 	for i, s := range input.Senses {
-		pos := search.DedupeStrings(trimSlice(s.POS))
-		misc := search.DedupeStrings(trimSlice(s.Misc))
-		field := search.DedupeStrings(trimSlice(s.Field))
-		dialect := search.DedupeStrings(trimSlice(s.Dialect))
+		pos, posIssues := validateTagCodeSlice(s.POS, fmt.Sprintf("senses[%d].pos", i))
+		issues = append(issues, posIssues...)
+		misc, miscIssues := validateTagCodeSlice(s.Misc, fmt.Sprintf("senses[%d].misc", i))
+		issues = append(issues, miscIssues...)
+		field, fieldIssues := validateTagCodeSlice(s.Field, fmt.Sprintf("senses[%d].field", i))
+		issues = append(issues, fieldIssues...)
+		dialect, dialIssues := validateTagCodeSlice(s.Dialect, fmt.Sprintf("senses[%d].dialect", i))
+		issues = append(issues, dialIssues...)
 		allPOSCodes = append(allPOSCodes, pos...)
 
 		var af []string
@@ -850,15 +971,30 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 			ar = append(ar, normR)
 		}
 
+		if len(s.Glosses) > MaxLocales {
+			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("senses[%d].glosses", i), Code: "vocab.sense.too_many_locales", Params: map[string]any{"max": MaxLocales}})
+		}
+		glossLocales := make([]string, 0, len(s.Glosses))
+		for rawLoc := range s.Glosses {
+			glossLocales = append(glossLocales, rawLoc)
+		}
+		slices.Sort(glossLocales)
+
 		var glosses []normGloss
 		hasEN := false
 		seenGloss := make(map[string]struct{})
-		for rawLoc, list := range s.Glosses {
+		for _, rawLoc := range glossLocales {
+			list := s.Glosses[rawLoc]
 			loc := strings.ToLower(strings.TrimSpace(rawLoc))
 			if len(loc) < 2 || len(loc) > 16 {
 				issues = append(issues, ValidationIssue{Field: fmt.Sprintf("senses[%d].glosses.%s", i, rawLoc), Code: "vocab.locale.invalid"})
 				continue
 			}
+			if len(list) > MaxGlosses {
+				issues = append(issues, ValidationIssue{Field: fmt.Sprintf("senses[%d].glosses.%s", i, loc), Code: "vocab.sense.too_many_glosses", Params: map[string]any{"max": MaxGlosses}})
+				continue
+			}
+			locSortOrder := 0
 			for j, g := range list {
 				gText := norm.NFC.String(strings.TrimSpace(g.Text))
 				gField := fmt.Sprintf("senses[%d].glosses.%s[%d].text", i, loc, j)
@@ -880,8 +1016,9 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 					hasEN = true
 				}
 				glosses = append(glosses, normGloss{
-					locale: loc, text: gText, glossNorm: gNorm, isExpl: g.IsExpl, sortOrder: len(glosses),
+					locale: loc, text: gText, glossNorm: gNorm, isExpl: g.IsExpl, sortOrder: locSortOrder,
 				})
+				locSortOrder++
 			}
 		}
 		if len(glosses) == 0 {
@@ -896,7 +1033,13 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 	}
 
 	translations := make(map[string]Translation, len(input.Translations))
-	for rawLoc, tr := range input.Translations {
+	translationLocales := make([]string, 0, len(input.Translations))
+	for rawLoc := range input.Translations {
+		translationLocales = append(translationLocales, rawLoc)
+	}
+	slices.Sort(translationLocales)
+	for _, rawLoc := range translationLocales {
+		tr := input.Translations[rawLoc]
 		loc := strings.ToLower(strings.TrimSpace(rawLoc))
 		if len(loc) < 2 || len(loc) > 16 {
 			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("translations.%s", rawLoc), Code: "vocab.translation.invalid_locale"})
@@ -997,16 +1140,22 @@ func replaceVocabChildren(ctx context.Context, q *sqlcgen.Queries, vocabID int64
 
 	formIDByText := make(map[string]int64, len(data.forms))
 	for _, f := range data.forms {
-		infoJSON, _ := json.Marshal(nonNilStrings(f.InfoTags))
-		priJSON, _ := json.Marshal(nonNilStrings(f.PriorityTags))
+		infoJSON, err := search.EncodeJSONStringArray(f.InfoTags)
+		if err != nil {
+			return fmt.Errorf("encode vocab form info tags: %w", err)
+		}
+		priJSON, err := search.EncodeJSONStringArray(f.PriorityTags)
+		if err != nil {
+			return fmt.Errorf("encode vocab form priority tags: %w", err)
+		}
 		row, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
 			VocabID:      vocabID,
 			Form:         f.Text,
 			IsPrimary:    boolToInt64(f.IsPrimary),
 			IsCommon:     boolToInt64(f.IsCommon),
 			IsSearchOnly: boolToInt64(f.IsSearchOnly),
-			InfoTags:     string(infoJSON),
-			PriorityTags: string(priJSON),
+			InfoTags:     infoJSON,
+			PriorityTags: priJSON,
 			SortOrder:    int64(f.SortOrder),
 		})
 		if err != nil {
@@ -1017,8 +1166,14 @@ func replaceVocabChildren(ctx context.Context, q *sqlcgen.Queries, vocabID int64
 
 	readingIDByText := make(map[string]int64, len(data.readings))
 	for _, r := range data.readings {
-		infoJSON, _ := json.Marshal(nonNilStrings(r.InfoTags))
-		priJSON, _ := json.Marshal(nonNilStrings(r.PriorityTags))
+		infoJSON, err := search.EncodeJSONStringArray(r.InfoTags)
+		if err != nil {
+			return fmt.Errorf("encode vocab reading info tags: %w", err)
+		}
+		priJSON, err := search.EncodeJSONStringArray(r.PriorityTags)
+		if err != nil {
+			return fmt.Errorf("encode vocab reading priority tags: %w", err)
+		}
 		row, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
 			VocabID:      vocabID,
 			Reading:      r.Text,
@@ -1026,8 +1181,8 @@ func replaceVocabChildren(ctx context.Context, q *sqlcgen.Queries, vocabID int64
 			IsCommon:     boolToInt64(r.IsCommon),
 			IsSearchOnly: boolToInt64(r.IsSearchOnly),
 			NoKanji:      boolToInt64(r.NoKanji),
-			InfoTags:     string(infoJSON),
-			PriorityTags: string(priJSON),
+			InfoTags:     infoJSON,
+			PriorityTags: priJSON,
 			SortOrder:    int64(r.SortOrder),
 		})
 		if err != nil {
@@ -1529,6 +1684,8 @@ func validateListFilter(filter ListFilter) (normalizedListFilter, []ValidationIs
 
 	if !utf8.ValidString(filter.Query) {
 		issues = append(issues, ValidationIssue{Field: "q", Code: "vocab.query.invalid_utf8"})
+	} else if hasControlRunes(filter.Query) {
+		issues = append(issues, ValidationIssue{Field: "q", Code: "vocab.query.invalid_characters"})
 	} else {
 		q := norm.NFC.String(strings.TrimSpace(filter.Query))
 		if utf8.RuneCountInString(q) > MaxQueryRunes {
@@ -1619,9 +1776,6 @@ func validateListFilter(filter ListFilter) (normalizedListFilter, []ValidationIs
 		issues = append(issues, ValidationIssue{Field: "limit", Code: "vocab.limit.out_of_range", Params: map[string]any{"min": MinLimit, "max": MaxLimit}})
 	}
 	out.cursor = strings.TrimSpace(filter.Cursor)
-	if len(out.cursor) > MaxCursorLength {
-		issues = append(issues, ValidationIssue{Field: "cursor", Code: "pagination.invalid_cursor"})
-	}
 
 	return out, issues
 }
@@ -1648,7 +1802,7 @@ func encodeCursor(publicID string, sort SortBy, order SortOrder) string {
 }
 
 func decodeCursor(token string, sort SortBy, order SortOrder) (string, error) {
-	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(token)
 	if err != nil {
 		return "", ErrInvalidCursor
 	}
@@ -1668,6 +1822,34 @@ func normalizeLocale(locale string) (string, error) {
 		return "", &ValidationError{Issues: []ValidationIssue{{Field: "locale", Code: "vocab.locale.invalid"}}}
 	}
 	return loc, nil
+}
+
+func hasControlRunes(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateTagCodeSlice(raw []string, field string) ([]string, []ValidationIssue) {
+	var issues []ValidationIssue
+	if len(raw) > MaxTagCodes {
+		issues = append(issues, ValidationIssue{Field: field, Code: "vocab.tag_codes.too_many", Params: map[string]any{"max": MaxTagCodes}})
+		return nil, issues
+	}
+	trimmed := trimSlice(raw)
+	deduped := search.DedupeStrings(trimmed)
+	valid := make([]string, 0, len(deduped))
+	for i, code := range deduped {
+		if !utf8.ValidString(code) || utf8.RuneCountInString(code) > MaxTagCodeRunes {
+			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("%s[%d]", field, i), Code: "vocab.tag_code.too_long", Params: map[string]any{"max": MaxTagCodeRunes}})
+			continue
+		}
+		valid = append(valid, code)
+	}
+	return valid, issues
 }
 
 func trimSlice(in []string) []string {

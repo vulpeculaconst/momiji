@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,7 +32,7 @@ func (a staticAuth) Authenticate(_ context.Context, _ server.AuthCredentials) (a
 	return a.principal, nil
 }
 
-func newVocabTestServer(t *testing.T, publicRead bool, role authz.GlobalRole) (http.Handler, *db.DB) {
+func newVocabTestServerWithFlags(t *testing.T, publicRead bool, role authz.GlobalRole, mustChangePassword bool) (http.Handler, *db.DB) {
 	t.Helper()
 	ctx := t.Context()
 	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_api.db"))
@@ -43,7 +47,7 @@ func newVocabTestServer(t *testing.T, publicRead bool, role authz.GlobalRole) (h
 	var authAdapter server.Authenticator
 	if role != "" {
 		uid, _ := db.NewUserID(1)
-		p, pErr := authz.Authenticated(uid, "usrVocabTest0001", 1, "sesVocab01", "bearer", role, false)
+		p, pErr := authz.Authenticated(uid, "usrVocabTest0001", 1, "sesVocab01", "bearer", role, mustChangePassword)
 		if pErr != nil {
 			t.Fatalf("authz.Authenticated: %v", pErr)
 		}
@@ -64,6 +68,11 @@ func newVocabTestServer(t *testing.T, publicRead bool, role authz.GlobalRole) (h
 		t.Fatalf("server.NewServer: %v", err)
 	}
 	return srv, database
+}
+
+func newVocabTestServer(t *testing.T, publicRead bool, role authz.GlobalRole) (http.Handler, *db.DB) {
+	t.Helper()
+	return newVocabTestServerWithFlags(t, publicRead, role, false)
 }
 
 func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
@@ -215,5 +224,174 @@ func TestVocabCRUDFiltersAndKanjiCrossLinks(t *testing.T) {
 	}
 	if getRec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab/"+created.ID, ""); getRec.Code != http.StatusNotFound {
 		t.Fatalf("GET deleted vocab = %d, want 404", getRec.Code)
+	}
+}
+
+func TestVocabAuthzNegativeAndAdminWrite(t *testing.T) {
+	validBody := `{
+		"readings": [{"text": "テスト", "isPrimary": true}],
+		"senses": [{"pos": ["n"], "glosses": {"en": [{"text": "test"}]}}]
+	}`
+
+	// publicLexiconRead=false anonymous read -> 401
+	srvPrivAnon, _ := newVocabTestServer(t, false, "")
+	if rec := doJSON(t, srvPrivAnon, http.MethodGet, "/api/v1/vocab", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("private anon list = %d, want 401", rec.Code)
+	}
+	if rec := doJSON(t, srvPrivAnon, http.MethodGet, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("private anon get = %d, want 401", rec.Code)
+	}
+
+	// publicLexiconRead=true anonymous write -> 401
+	srvPubAnon, _ := newVocabTestServer(t, true, "")
+	if rec := doJSON(t, srvPubAnon, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon POST = %d, want 401", rec.Code)
+	}
+	if rec := doJSON(t, srvPubAnon, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon PATCH = %d, want 401", rec.Code)
+	}
+	if rec := doJSON(t, srvPubAnon, http.MethodDelete, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon DELETE = %d, want 401", rec.Code)
+	}
+
+	// RoleUser write -> 403
+	srvUser, _ := newVocabTestServer(t, true, authz.RoleUser)
+	if rec := doJSON(t, srvUser, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusForbidden {
+		t.Fatalf("user POST = %d, want 403", rec.Code)
+	}
+	if rec := doJSON(t, srvUser, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("user PATCH = %d, want 403", rec.Code)
+	}
+	if rec := doJSON(t, srvUser, http.MethodDelete, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("user DELETE = %d, want 403", rec.Code)
+	}
+
+	// MustChangePassword -> 403
+	srvPw, _ := newVocabTestServerWithFlags(t, false, authz.RoleAdmin, true)
+	if rec := doJSON(t, srvPw, http.MethodGet, "/api/v1/vocab", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("pw-change list = %d, want 403", rec.Code)
+	}
+	if rec := doJSON(t, srvPw, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusForbidden {
+		t.Fatalf("pw-change POST = %d, want 403", rec.Code)
+	}
+
+	// RoleAdmin write -> 201 / 200 / 204
+	srvAdmin, _ := newVocabTestServer(t, false, authz.RoleAdmin)
+	createRec := doJSON(t, srvAdmin, http.MethodPost, "/api/v1/vocab", validBody)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("admin POST = %d, want 201: %s", createRec.Code, createRec.Body.String())
+	}
+	var created vocab.VocabDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	patchRec := doJSON(t, srvAdmin, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{"isCommon":true}`)
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("admin PATCH = %d, want 200: %s", patchRec.Code, patchRec.Body.String())
+	}
+	delRec := doJSON(t, srvAdmin, http.MethodDelete, "/api/v1/vocab/"+created.ID, "")
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("admin DELETE = %d, want 204: %s", delRec.Code, delRec.Body.String())
+	}
+}
+
+func TestVocabSearchSortPaginationAndValidation(t *testing.T) {
+	srv, _ := newVocabTestServer(t, true, authz.RoleAdmin)
+
+	fixtures := []string{
+		`{"forms":[{"text":"水"}],"readings":[{"text":"みず"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"water"},{"text":"aqua"}],"de":[{"text":"Wasser"},{"text":"Nass"}]}}],"isCommon":true,"frequencyRank":50,"jlptLevel":5}`,
+		`{"forms":[{"text":"氷水"}],"readings":[{"text":"こおりみず"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"ice water"}]}}],"isCommon":true,"frequencyRank":200,"jlptLevel":4}`,
+		`{"forms":[{"text":"水道"}],"readings":[{"text":"すいどう"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"water supply"}]}}],"isCommon":true,"frequencyRank":100,"jlptLevel":3}`,
+		`{"forms":[{"text":"水量"}],"readings":[{"text":"すいりょう"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"water volume"}]}}],"isCommon":true}`,
+		`{"forms":[{"text":"雨水"}],"readings":[{"text":"あまみず"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"rain water"}]}}],"isCommon":false,"frequencyRank":500}`,
+		`{"forms":[{"text":"水圧"}],"readings":[{"text":"すいあつ"}],"senses":[{"pos":["n"],"glosses":{"en":[{"text":"water pressure"}]}}],"isCommon":false}`,
+	}
+	var createdIDs []string
+	var firstCreated vocab.VocabDetailDTO
+	for i, body := range fixtures {
+		rec := doJSON(t, srv, http.MethodPost, "/api/v1/vocab", body)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST fixture %d = %d: %s", i, rec.Code, rec.Body.String())
+		}
+		var d vocab.VocabDetailDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil {
+			t.Fatalf("unmarshal fixture %d: %v", i, err)
+		}
+		if i == 0 {
+			firstCreated = d
+		}
+		createdIDs = append(createdIDs, d.ID)
+	}
+
+	// Verify per-locale gloss sortOrder resets to 0 for each locale.
+	enGlosses := firstCreated.Senses[0].GlossesByLocale["en"]
+	deGlosses := firstCreated.Senses[0].GlossesByLocale["de"]
+	if len(enGlosses) != 2 || enGlosses[0].SortOrder != 0 || enGlosses[1].SortOrder != 1 {
+		t.Fatalf("unexpected en gloss sortOrder: %+v", enGlosses)
+	}
+	if len(deGlosses) != 2 || deGlosses[0].SortOrder != 0 || deGlosses[1].SortOrder != 1 {
+		t.Fatalf("unexpected de gloss sortOrder: %+v", deGlosses)
+	}
+
+	collect := func(query string, limit int) []string {
+		t.Helper()
+		var ids []string
+		cursor := ""
+		for range 20 {
+			u := fmt.Sprintf("/api/v1/vocab?limit=%d&%s", limit, query)
+			if cursor != "" {
+				u += "&cursor=" + url.QueryEscape(cursor)
+			}
+			rec := doJSON(t, srv, http.MethodGet, u, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s = %d: %s", u, rec.Code, rec.Body.String())
+			}
+			var dto vocab.VocabListDTO
+			if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			for _, it := range dto.Items {
+				if slices.Contains(ids, it.ID) {
+					t.Fatalf("duplicate ID %s across pages for %q", it.ID, query)
+				}
+				ids = append(ids, it.ID)
+			}
+			if dto.NextCursor == "" {
+				return ids
+			}
+			cursor = dto.NextCursor
+		}
+		t.Fatalf("pagination did not terminate for %q", query)
+		return ids
+	}
+
+	for _, sortQuery := range []string{
+		"q=water&sort=frequency&order=desc",
+		"q=water&sort=jlpt&order=asc",
+		"q=water&sort=jlpt&order=desc",
+		"q=water&sort=id&order=asc",
+		"q=water&sort=id&order=desc",
+	} {
+		t.Run(sortQuery, func(t *testing.T) {
+			want := collect(sortQuery, 50)
+			if len(want) != len(createdIDs) {
+				t.Fatalf("%s total=%d, want %d", sortQuery, len(want), len(createdIDs))
+			}
+			got := collect(sortQuery, 2)
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s paginated = %v, want %v", sortQuery, got, want)
+			}
+		})
+	}
+
+	// Control characters in q -> 422
+	if rec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab?q="+url.QueryEscape("water\x00drop"), ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("control char query status = %d, want 422: %s", rec.Code, rec.Body.String())
+	}
+
+	// Overlong cursor -> 400 on service layer (and 400 or 422 on HTTP depending on Huma schema tag)
+	svc := vocab.NewService(nil, true)
+	if _, err := svc.List(t.Context(), authz.Anonymous(), vocab.ListFilter{Cursor: strings.Repeat("A", vocab.MaxCursorLength+1)}); !errors.Is(err, vocab.ErrInvalidCursor) {
+		t.Fatalf("overlong service cursor err = %v, want ErrInvalidCursor", err)
 	}
 }

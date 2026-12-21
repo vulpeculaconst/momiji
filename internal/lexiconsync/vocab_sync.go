@@ -91,7 +91,7 @@ func (s *Service) syncJMdictVocabStream(
 		return fmt.Errorf("stream jmdict vocab: %w", err)
 	}
 
-	// Optimize FTS5 segments and update SQLite planner statistics immediately after bulk sync.
+	// Compact FTS5 index segments after bulk vocabulary sync.
 	if processed > 0 {
 		if err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 			return q.OptimizeVocabFTS(ctx)
@@ -197,7 +197,7 @@ func (s *Service) writeVocabBatch(
 				}
 				created++
 			} else {
-				if _, err := q.UpdateSyncedVocab(ctx, sqlcgen.UpdateSyncedVocabParams{
+				affected, err := q.UpdateSyncedVocab(ctx, sqlcgen.UpdateSyncedVocabParams{
 					ID:               vocabID,
 					DisplayForm:      pv.DisplayForm,
 					PrimaryReading:   pv.PrimaryReading,
@@ -206,8 +206,12 @@ func (s *Service) writeVocabBatch(
 					FrequencyRank:    nullIntPtr64(pv.FrequencyRank),
 					FrequencySortKey: freqSortKey,
 					PosMask:          pv.POSMask,
-				}); err != nil {
+				})
+				if err != nil {
 					return fmt.Errorf("update synced vocab (%s): %w", pv.ExternalID, err)
+				}
+				if affected == 0 {
+					return fmt.Errorf("update synced vocab (%s): entry %d not found", pv.ExternalID, vocabID)
 				}
 				// Replace JMdict-owned structural children cleanly inside this batch tx.
 				// Curator vocab_translations, jlpt_level, and non-sync tags remain untouched.
@@ -228,11 +232,11 @@ func (s *Service) writeVocabBatch(
 
 			formIDByText := make(map[string]int64, len(pv.Forms))
 			for _, f := range pv.Forms {
-				infoJSON, err := encodeJSONStringArray(f.InfoTags)
+				infoJSON, err := search.EncodeJSONStringArray(f.InfoTags)
 				if err != nil {
 					return err
 				}
-				priJSON, err := encodeJSONStringArray(f.PriorityTags)
+				priJSON, err := search.EncodeJSONStringArray(f.PriorityTags)
 				if err != nil {
 					return err
 				}
@@ -254,11 +258,11 @@ func (s *Service) writeVocabBatch(
 
 			readingIDByText := make(map[string]int64, len(pv.Readings))
 			for _, r := range pv.Readings {
-				infoJSON, err := encodeJSONStringArray(r.InfoTags)
+				infoJSON, err := search.EncodeJSONStringArray(r.InfoTags)
 				if err != nil {
 					return err
 				}
-				priJSON, err := encodeJSONStringArray(r.PriorityTags)
+				priJSON, err := search.EncodeJSONStringArray(r.PriorityTags)
 				if err != nil {
 					return err
 				}
@@ -508,15 +512,4 @@ func buildVocabFTSParamsFromParsed(
 		UsageNotes:       strings.Join(search.DedupeStrings(usageNotes), " "),
 		Tags:             strings.Join(search.DedupeStrings(tagTokens), " "),
 	}
-}
-
-func encodeJSONStringArray(items []string) (string, error) {
-	if len(items) == 0 {
-		return "[]", nil
-	}
-	raw, err := json.Marshal(items)
-	if err != nil {
-		return "", fmt.Errorf("encode json string array: %w", err)
-	}
-	return string(raw), nil
 }

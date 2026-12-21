@@ -25,44 +25,49 @@ func TestCompileVocabQuery(t *testing.T) {
 		{
 			name:      "kanji compound",
 			input:     "学校",
-			wantSub:   []string{`forms_chars:"学 校"`, `forms:"学校"*`, `search_forms:"学校"*`},
+			wantSub:   []string{`forms_chars : "学 校"`, `forms : "学校"*`, `search_forms : "学校"*`},
 			wantExact: "学校",
 		},
 		{
 			name:      "mixed kanji and kana",
 			input:     "食べる",
-			wantSub:   []string{`forms_chars:"食 べ る"`, `forms:"食べる"*`},
+			wantSub:   []string{`forms_chars : "食 べ る"`, `forms : "食べる"*`},
 			wantExact: "食べる",
 		},
 		{
 			name:      "hiragana reading",
 			input:     "たべる",
-			wantSub:   []string{`readings_kana:"たべる"*`, `readings_romaji:"taberu"*`},
+			wantSub:   []string{`readings_kana : "たべる"*`, `readings_romaji : "taberu"*`},
 			wantExact: "たべる",
 			wantKana:  "たべる",
 		},
 		{
 			name:      "katakana loanword",
 			input:     "コーヒー",
-			wantSub:   []string{`readings_kana:"こーひー"*`, `readings_kana:"コーヒー"*`},
+			wantSub:   []string{`readings_kana : "こーひー"*`, `readings_kana : "コーヒー"*`},
 			wantExact: "コーヒー",
 			wantKana:  "こーひー",
 		},
 		{
 			name:     "romaji single word",
 			input:    "taberu",
-			wantSub:  []string{`glosses_primary:("taberu"*)`, `readings_romaji:"taberu"*`, `readings_kana:"たべる"*`},
+			wantSub:  []string{`{glosses_primary glosses_secondary mnemonics usage_notes tags} : "taberu"*`, `readings_romaji : "taberu"*`, `readings_kana : "たべる"*`},
 			wantKana: "たべる",
 		},
 		{
 			name:    "english phrase",
 			input:   "to eat",
-			wantSub: []string{`glosses_primary:("to"* "eat"*)`, `glosses_secondary:("to"* "eat"*)`},
+			wantSub: []string{`{glosses_primary glosses_secondary mnemonics usage_notes tags} : ("to"* AND "eat"*)`},
 		},
 		{
 			name:    "german umlaut",
 			input:   "Bücher",
-			wantSub: []string{`glosses_primary:("bücher"*)`},
+			wantSub: []string{`{glosses_primary glosses_secondary mnemonics usage_notes tags} : "bücher"*`},
+		},
+		{
+			name:    "single char ASCII skips prefix wildcard",
+			input:   "a b",
+			wantSub: []string{`("a" AND "b")`},
 		},
 	}
 
@@ -87,6 +92,160 @@ func TestCompileVocabQuery(t *testing.T) {
 				t.Errorf("ExactKana = %q, want %q", got.ExactKana, tc.wantKana)
 			}
 		})
+	}
+}
+
+func TestHasNonVocabQualifier(t *testing.T) {
+	yes := []string{"on:ka", "kun:みず", "jlpt:5", "grade:1", "strokes:4", "kangxi:85", "pos:hen", "slug:water", "name:water"}
+	for _, q := range yes {
+		if !search.HasNonVocabQualifier(q) {
+			t.Errorf("HasNonVocabQualifier(%q) = false, want true", q)
+		}
+	}
+	no := []string{"", "water", "学校", "tag:jlpt", "tag:food water", "taberu"}
+	for _, q := range no {
+		if search.HasNonVocabQualifier(q) {
+			t.Errorf("HasNonVocabQualifier(%q) = true, want false", q)
+		}
+	}
+}
+
+func TestVocabFTSLiveExecutionAndEdgeCases(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_live.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	seed := func(pubID, form, searchOnlyForm, reading, enGloss, deGloss, tagKey, tagVal string) int64 {
+		t.Helper()
+		var id int64
+		if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			e, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pubID, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			id = e.ID
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID: e.ID, DisplayForm: form, PrimaryReading: reading, IsCommon: 1, FrequencySortKey: 100, PosMask: 1,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+				VocabID: e.ID, Form: form, IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			if searchOnlyForm != "" {
+				if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+					VocabID: e.ID, Form: searchOnlyForm, IsPrimary: 0, IsCommon: 0, IsSearchOnly: 1, InfoTags: `["sK"]`, PriorityTags: "[]", SortOrder: 1,
+				}); err != nil {
+					return err
+				}
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: e.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			if enGloss != "" {
+				if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+					SenseID: s.ID, Locale: "en", Gloss: enGloss, GlossNorm: strings.ToLower(enGloss), SortOrder: 0,
+				}); err != nil {
+					return err
+				}
+			}
+			if deGloss != "" {
+				if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+					SenseID: s.ID, Locale: "de", Gloss: deGloss, GlossNorm: strings.ToLower(deGloss), SortOrder: 1,
+				}); err != nil {
+					return err
+				}
+			}
+			if tagKey != "" {
+				if err := q.InsertEntryTag(ctx, sqlcgen.InsertEntryTagParams{EntryID: e.ID, Key: tagKey, Value: tagVal}); err != nil {
+					return err
+				}
+			}
+			return search.SyncVocabFTS(ctx, q, e.ID)
+		}); err != nil {
+			t.Fatalf("seed %s: %v", pubID, err)
+		}
+		return id
+	}
+
+	eatID := seed("vocLive000000001", "食べる", "喰べる", "たべる", "to eat food", "essen", "topic", "kitchen")
+	roadID := seed("vocLive000000002", "道路", "", "どうろ", "road", "Straße", "topic", "travel")
+	bookID := seed("vocLive000000003", "本", "", "ほん", "books", "Bücher", "topic", "study")
+
+	run := func(raw string) []int64 {
+		t.Helper()
+		c := search.CompileVocabQuery(raw)
+		if c.FTSQuery == "" {
+			return nil
+		}
+		rows, err := database.ReadQueries().SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
+			FtsQuery:  c.FTSQuery,
+			ExactText: c.ExactText,
+			ExactKana: c.ExactKana,
+			Limit:     20,
+		})
+		if err != nil {
+			t.Fatalf("SearchVocabRelevance(%q) [fts=%q] error: %v", raw, c.FTSQuery, err)
+		}
+		ids := make([]int64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+
+	// tag: qualifier without and with free terms
+	if got := run("tag:kitchen"); len(got) != 1 || got[0] != eatID {
+		t.Fatalf("tag:kitchen = %v, want [%d]", got, eatID)
+	}
+	if got := run("tag:kitchen eat"); len(got) != 1 || got[0] != eatID {
+		t.Fatalf("tag:kitchen eat = %v, want [%d]", got, eatID)
+	}
+	if got := run("tag:kitchen road"); len(got) != 0 {
+		t.Fatalf("tag:kitchen road = %v, want []", got)
+	}
+
+	// FTS5 operators & punctuation / control chars must never cause SQLite syntax errors
+	for _, tricky := range []string{
+		"AND", "OR", "NOT", "NEAR", "eat OR road", "eat AND NOT food", "NEAR/5",
+		"---", "!!!", `"`, "*", "()", ":", `foo"bar:baz*()`, "eat\x00food", "\x01\x02\x7f",
+	} {
+		_ = run(tricky)
+	}
+
+	// German umlauts & ß
+	if got := run("Bücher"); len(got) != 1 || got[0] != bookID {
+		t.Fatalf("Bücher = %v, want [%d]", got, bookID)
+	}
+	if got := run("Straße"); len(got) != 1 || got[0] != roadID {
+		t.Fatalf("Straße = %v, want [%d]", got, roadID)
+	}
+
+	// Romaji / kana cross-matching
+	if got := run("taberu"); len(got) != 1 || got[0] != eatID {
+		t.Fatalf("taberu = %v, want [%d]", got, eatID)
+	}
+	if got := run("タベル"); len(got) != 1 || got[0] != eatID {
+		t.Fatalf("タベル = %v, want [%d]", got, eatID)
+	}
+
+	// Search-only form matches via search_forms
+	if got := run("喰べる"); len(got) != 1 || got[0] != eatID {
+		t.Fatalf("喰べる = %v, want [%d]", got, eatID)
 	}
 }
 

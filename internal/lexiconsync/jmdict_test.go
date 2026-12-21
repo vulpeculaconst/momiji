@@ -377,3 +377,55 @@ func TestParseJMdictStream_VocabScopesAndLinguisticRules(t *testing.T) {
 		t.Fatalf("all count = %d, want 5", len(all))
 	}
 }
+
+func TestParseJMdictDTDLimits(t *testing.T) {
+	t.Run("entity value exceeds limit", func(t *testing.T) {
+		val := strings.Repeat("x", maxJMdictEntityValueBytes+1)
+		xmlData := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY big "` + val + `">
+]>
+<JMdict></JMdict>`
+		if _, err := ParseJMdictGermanKanji([]byte(xmlData), nil); err == nil || !strings.Contains(err.Error(), "entity value exceeds size limit") {
+			t.Fatalf("expected entity value limit error, got %v", err)
+		}
+	})
+
+	t.Run("entity count exceeds limit", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n<!DOCTYPE JMdict [\n")
+		for i := range maxJMdictDTDEntities + 1 {
+			b.WriteString(`<!ENTITY e` + strings.Repeat("a", 0) + formatTestInt(i) + ` "v">` + "\n")
+		}
+		b.WriteString("]>\n<JMdict></JMdict>")
+		if _, err := ParseJMdictGermanKanji([]byte(b.String()), nil); err == nil || !strings.Contains(err.Error(), "entity count exceeds limit") {
+			t.Fatalf("expected entity count limit error, got %v", err)
+		}
+	})
+
+	t.Run("directive exceeds size limit", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE JMdict [\n")
+		for b.Len() <= maxJMdictDTDDirectiveBytes+1024 {
+			b.WriteString("<!ELEMENT e (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p)>\n")
+		}
+		b.WriteString("]>\n<JMdict></JMdict>")
+		if _, err := ParseJMdictGermanKanji([]byte(b.String()), nil); err == nil || !strings.Contains(err.Error(), "directive exceeds size limit") {
+			t.Fatalf("expected directive size limit error, got %v", err)
+		}
+	})
+}
+
+func formatTestInt(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}

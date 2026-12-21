@@ -2462,6 +2462,659 @@ func (q *Queries) SearchVocabByFrequencyAsc(ctx context.Context, arg SearchVocab
 	return items, nil
 }
 
+const searchVocabByFrequencyDesc = `-- name: SearchVocabByFrequencyDesc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(?3 AS INTEGER)) != 0
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(?4 AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(?5 AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(?5 AS INTEGER)
+        )
+    )
+    AND (
+        CAST(?6 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(?6 AS TEXT)
+              AND (
+                  CAST(?7 AS TEXT) IS NULL
+                  OR t.value = CAST(?7 AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(?8 AS INTEGER) IS NULL
+        OR v.is_common < CAST(?9 AS INTEGER)
+        OR (
+            v.is_common = CAST(?9 AS INTEGER)
+            AND (
+                (v.frequency_rank IS NOT NULL) < CAST(?10 AS INTEGER)
+                OR (
+                    (v.frequency_rank IS NOT NULL) = CAST(?10 AS INTEGER)
+                    AND (
+                        (
+                            v.frequency_rank IS NOT NULL
+                            AND (
+                                v.frequency_rank < CAST(?11 AS INTEGER)
+                                OR (
+                                    v.frequency_rank = CAST(?11 AS INTEGER)
+                                    AND v.id > CAST(?8 AS INTEGER)
+                                )
+                            )
+                        )
+                        OR (
+                            v.frequency_rank IS NULL
+                            AND v.id > CAST(?8 AS INTEGER)
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY v.is_common DESC, (v.frequency_rank IS NULL) ASC, v.frequency_rank DESC, v.id ASC
+LIMIT CAST(?12 AS INTEGER)
+`
+
+type SearchVocabByFrequencyDescParams struct {
+	FtsQuery       string
+	CommonOnly     sql.NullInt64
+	PosMask        sql.NullInt64
+	JlptMask       sql.NullInt64
+	KanjiID        sql.NullInt64
+	TagKey         sql.NullString
+	TagValue       sql.NullString
+	CursorID       sql.NullInt64
+	CursorIsCommon sql.NullInt64
+	CursorHasFreq  sql.NullInt64
+	CursorFreqKey  sql.NullInt64
+	Limit          int64
+}
+
+type SearchVocabByFrequencyDescRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	JlptLevel        sql.NullInt64
+}
+
+func (q *Queries) SearchVocabByFrequencyDesc(ctx context.Context, arg SearchVocabByFrequencyDescParams) ([]SearchVocabByFrequencyDescRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchVocabByFrequencyDesc,
+		arg.FtsQuery,
+		arg.CommonOnly,
+		arg.PosMask,
+		arg.JlptMask,
+		arg.KanjiID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorID,
+		arg.CursorIsCommon,
+		arg.CursorHasFreq,
+		arg.CursorFreqKey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVocabByFrequencyDescRow{}
+	for rows.Next() {
+		var i SearchVocabByFrequencyDescRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.JlptLevel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchVocabByIDAsc = `-- name: SearchVocabByIDAsc :many
+SELECT
+    v.id,
+    le.public_id,
+    v.is_common,
+    v.frequency_sort_key
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN lexicon_entries le ON le.id = v.id
+WHERE
+    vocab_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(?3 AS INTEGER)) != 0
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(?4 AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(?5 AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(?5 AS INTEGER)
+        )
+    )
+    AND (
+        CAST(?6 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(?6 AS TEXT)
+              AND (
+                  CAST(?7 AS TEXT) IS NULL
+                  OR t.value = CAST(?7 AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(?8 AS TEXT) IS NULL
+        OR le.public_id > CAST(?8 AS TEXT)
+    )
+ORDER BY le.public_id ASC
+LIMIT CAST(?9 AS INTEGER)
+`
+
+type SearchVocabByIDAscParams struct {
+	FtsQuery       string
+	CommonOnly     sql.NullInt64
+	PosMask        sql.NullInt64
+	JlptMask       sql.NullInt64
+	KanjiID        sql.NullInt64
+	TagKey         sql.NullString
+	TagValue       sql.NullString
+	CursorPublicID sql.NullString
+	Limit          int64
+}
+
+type SearchVocabByIDAscRow struct {
+	ID               int64
+	PublicID         string
+	IsCommon         int64
+	FrequencySortKey int64
+}
+
+func (q *Queries) SearchVocabByIDAsc(ctx context.Context, arg SearchVocabByIDAscParams) ([]SearchVocabByIDAscRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchVocabByIDAsc,
+		arg.FtsQuery,
+		arg.CommonOnly,
+		arg.PosMask,
+		arg.JlptMask,
+		arg.KanjiID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorPublicID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVocabByIDAscRow{}
+	for rows.Next() {
+		var i SearchVocabByIDAscRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchVocabByIDDesc = `-- name: SearchVocabByIDDesc :many
+SELECT
+    v.id,
+    le.public_id,
+    v.is_common,
+    v.frequency_sort_key
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+JOIN lexicon_entries le ON le.id = v.id
+WHERE
+    vocab_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(?3 AS INTEGER)) != 0
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(?4 AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(?5 AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(?5 AS INTEGER)
+        )
+    )
+    AND (
+        CAST(?6 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(?6 AS TEXT)
+              AND (
+                  CAST(?7 AS TEXT) IS NULL
+                  OR t.value = CAST(?7 AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(?8 AS TEXT) IS NULL
+        OR le.public_id < CAST(?8 AS TEXT)
+    )
+ORDER BY le.public_id DESC
+LIMIT CAST(?9 AS INTEGER)
+`
+
+type SearchVocabByIDDescParams struct {
+	FtsQuery       string
+	CommonOnly     sql.NullInt64
+	PosMask        sql.NullInt64
+	JlptMask       sql.NullInt64
+	KanjiID        sql.NullInt64
+	TagKey         sql.NullString
+	TagValue       sql.NullString
+	CursorPublicID sql.NullString
+	Limit          int64
+}
+
+type SearchVocabByIDDescRow struct {
+	ID               int64
+	PublicID         string
+	IsCommon         int64
+	FrequencySortKey int64
+}
+
+func (q *Queries) SearchVocabByIDDesc(ctx context.Context, arg SearchVocabByIDDescParams) ([]SearchVocabByIDDescRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchVocabByIDDesc,
+		arg.FtsQuery,
+		arg.CommonOnly,
+		arg.PosMask,
+		arg.JlptMask,
+		arg.KanjiID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorPublicID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVocabByIDDescRow{}
+	for rows.Next() {
+		var i SearchVocabByIDDescRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchVocabByJLPTAsc = `-- name: SearchVocabByJLPTAsc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(?3 AS INTEGER)) != 0
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(?4 AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(?5 AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(?5 AS INTEGER)
+        )
+    )
+    AND (
+        CAST(?6 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(?6 AS TEXT)
+              AND (
+                  CAST(?7 AS TEXT) IS NULL
+                  OR t.value = CAST(?7 AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(?8 AS INTEGER) IS NULL
+        OR (v.jlpt_level IS NOT NULL) < CAST(?9 AS INTEGER)
+        OR (
+            (v.jlpt_level IS NOT NULL) = CAST(?9 AS INTEGER)
+            AND (
+                COALESCE(v.jlpt_level, 99) > CAST(?10 AS INTEGER)
+                OR (
+                    COALESCE(v.jlpt_level, 99) = CAST(?10 AS INTEGER)
+                    AND (
+                        v.is_common < CAST(?11 AS INTEGER)
+                        OR (
+                            v.is_common = CAST(?11 AS INTEGER)
+                            AND (
+                                v.frequency_sort_key > CAST(?12 AS INTEGER)
+                                OR (
+                                    v.frequency_sort_key = CAST(?12 AS INTEGER)
+                                    AND v.id > CAST(?8 AS INTEGER)
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY (v.jlpt_level IS NULL) ASC, v.jlpt_level ASC, v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?13 AS INTEGER)
+`
+
+type SearchVocabByJLPTAscParams struct {
+	FtsQuery       string
+	CommonOnly     sql.NullInt64
+	PosMask        sql.NullInt64
+	JlptMask       sql.NullInt64
+	KanjiID        sql.NullInt64
+	TagKey         sql.NullString
+	TagValue       sql.NullString
+	CursorID       sql.NullInt64
+	CursorHasJlpt  sql.NullInt64
+	CursorJlpt     sql.NullInt64
+	CursorIsCommon sql.NullInt64
+	CursorFreqKey  sql.NullInt64
+	Limit          int64
+}
+
+type SearchVocabByJLPTAscRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	JlptLevel        sql.NullInt64
+}
+
+func (q *Queries) SearchVocabByJLPTAsc(ctx context.Context, arg SearchVocabByJLPTAscParams) ([]SearchVocabByJLPTAscRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchVocabByJLPTAsc,
+		arg.FtsQuery,
+		arg.CommonOnly,
+		arg.PosMask,
+		arg.JlptMask,
+		arg.KanjiID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorID,
+		arg.CursorHasJlpt,
+		arg.CursorJlpt,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVocabByJLPTAscRow{}
+	for rows.Next() {
+		var i SearchVocabByJLPTAscRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.JlptLevel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchVocabByJLPTDesc = `-- name: SearchVocabByJLPTDesc :many
+SELECT
+    v.id,
+    v.is_common,
+    v.frequency_sort_key,
+    v.jlpt_level
+FROM vocab_fts
+JOIN vocab v ON v.id = vocab_fts.rowid
+WHERE
+    vocab_fts MATCH CAST(?1 AS TEXT)
+    AND (
+        CAST(?2 AS INTEGER) IS NULL
+        OR v.is_common = 1
+    )
+    AND (
+        CAST(?3 AS INTEGER) IS NULL
+        OR (v.pos_mask & CAST(?3 AS INTEGER)) != 0
+    )
+    AND (
+        CAST(?4 AS INTEGER) IS NULL
+        OR (
+            v.jlpt_level IS NOT NULL
+            AND (CAST(?4 AS INTEGER) & (1 << (v.jlpt_level - 1))) != 0
+        )
+    )
+    AND (
+        CAST(?5 AS INTEGER) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM vocab_kanji vk
+            WHERE vk.vocab_id = v.id
+              AND vk.kanji_id = CAST(?5 AS INTEGER)
+        )
+    )
+    AND (
+        CAST(?6 AS TEXT) IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM lexicon_entry_tags t
+            WHERE t.entry_id = v.id
+              AND t.key = CAST(?6 AS TEXT)
+              AND (
+                  CAST(?7 AS TEXT) IS NULL
+                  OR t.value = CAST(?7 AS TEXT)
+              )
+        )
+    )
+    AND (
+        CAST(?8 AS INTEGER) IS NULL
+        OR (v.jlpt_level IS NOT NULL) < CAST(?9 AS INTEGER)
+        OR (
+            (v.jlpt_level IS NOT NULL) = CAST(?9 AS INTEGER)
+            AND (
+                COALESCE(v.jlpt_level, 0) < CAST(?10 AS INTEGER)
+                OR (
+                    COALESCE(v.jlpt_level, 0) = CAST(?10 AS INTEGER)
+                    AND (
+                        v.is_common < CAST(?11 AS INTEGER)
+                        OR (
+                            v.is_common = CAST(?11 AS INTEGER)
+                            AND (
+                                v.frequency_sort_key > CAST(?12 AS INTEGER)
+                                OR (
+                                    v.frequency_sort_key = CAST(?12 AS INTEGER)
+                                    AND v.id > CAST(?8 AS INTEGER)
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+ORDER BY (v.jlpt_level IS NULL) ASC, v.jlpt_level DESC, v.is_common DESC, v.frequency_sort_key ASC, v.id ASC
+LIMIT CAST(?13 AS INTEGER)
+`
+
+type SearchVocabByJLPTDescParams struct {
+	FtsQuery       string
+	CommonOnly     sql.NullInt64
+	PosMask        sql.NullInt64
+	JlptMask       sql.NullInt64
+	KanjiID        sql.NullInt64
+	TagKey         sql.NullString
+	TagValue       sql.NullString
+	CursorID       sql.NullInt64
+	CursorHasJlpt  sql.NullInt64
+	CursorJlpt     sql.NullInt64
+	CursorIsCommon sql.NullInt64
+	CursorFreqKey  sql.NullInt64
+	Limit          int64
+}
+
+type SearchVocabByJLPTDescRow struct {
+	ID               int64
+	IsCommon         int64
+	FrequencySortKey int64
+	JlptLevel        sql.NullInt64
+}
+
+func (q *Queries) SearchVocabByJLPTDesc(ctx context.Context, arg SearchVocabByJLPTDescParams) ([]SearchVocabByJLPTDescRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchVocabByJLPTDesc,
+		arg.FtsQuery,
+		arg.CommonOnly,
+		arg.PosMask,
+		arg.JlptMask,
+		arg.KanjiID,
+		arg.TagKey,
+		arg.TagValue,
+		arg.CursorID,
+		arg.CursorHasJlpt,
+		arg.CursorJlpt,
+		arg.CursorIsCommon,
+		arg.CursorFreqKey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVocabByJLPTDescRow{}
+	for rows.Next() {
+		var i SearchVocabByJLPTDescRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsCommon,
+			&i.FrequencySortKey,
+			&i.JlptLevel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchVocabRelevance = `-- name: SearchVocabRelevance :many
 WITH scored AS (
     SELECT
@@ -2478,12 +3131,12 @@ WITH scored AS (
                 THEN 0
             WHEN CAST(?6 AS TEXT) != ''
                  AND (
-                     (v.display_form LIKE (replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                     OR (v.primary_reading LIKE (replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                     substr(v.display_form, 1, length(CAST(?6 AS TEXT))) = CAST(?6 AS TEXT)
+                     OR substr(v.primary_reading, 1, length(CAST(?6 AS TEXT))) = CAST(?6 AS TEXT)
                  )
                 THEN 1
             WHEN CAST(?7 AS TEXT) != ''
-                 AND (v.primary_reading LIKE (replace(replace(replace(CAST(?7 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                 AND substr(v.primary_reading, 1, length(CAST(?7 AS TEXT))) = CAST(?7 AS TEXT)
                 THEN 1
             ELSE 2
         END AS INTEGER) AS match_tier,

@@ -769,7 +769,7 @@ export interface paths {
         };
         /**
          * List unified lexicon entries
-         * @description Returns a unified, filtered, sorted, cursor-paginated list of kanji and radicals.
+         * @description Returns a unified, filtered, sorted, cursor-paginated list of kanji, radicals, and vocabulary.
          */
         get: operations["listLexiconEntries"];
         put?: never;
@@ -1602,11 +1602,11 @@ export interface components {
             title: string;
         };
         CollectionContentOverlayDTO: {
-            /** @description Overlay-added custom readings (kanji only) */
+            /** @description Overlay-added custom readings (kanji and vocab only) */
             customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
             /** @description Study note */
             note: string;
-            /** @description Canonical reading rules (kanji only) */
+            /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
              * @description How canonical readings are selected
@@ -2313,7 +2313,7 @@ export interface components {
         };
         CreateVocabBody: {
             /** @description Optional written forms (omit or empty for kana-only words) */
-            forms?: components["schemas"]["VocabFormInputDTO"][] | null;
+            forms?: components["schemas"]["VocabFormInputDTO"][];
             /**
              * Format: int64
              * @description Optional frequency rank
@@ -2327,11 +2327,11 @@ export interface components {
              */
             jlptLevel?: number | null;
             /** @description Kana readings (at least one required) */
-            readings: components["schemas"]["VocabReadingInputDTO"][] | null;
+            readings: components["schemas"]["VocabReadingInputDTO"][];
             /** @description Ordered senses (at least one required) */
-            senses: components["schemas"]["VocabSenseInputDTO"][] | null;
+            senses: components["schemas"]["VocabSenseInputDTO"][];
             /** @description Optional key-value tags */
-            tags?: components["schemas"]["VocabTagDTO"][] | null;
+            tags?: components["schemas"]["VocabTagDTO"][];
             /** @description Optional locale-keyed mnemonics and usage notes */
             translations?: {
                 [key: string]: components["schemas"]["VocabTranslationInputDTO"];
@@ -3451,7 +3451,7 @@ export interface components {
              * @description Creation timestamp in UTC ISO-8601 format (null when not saved)
              */
             createdAt: string | null;
-            /** @description Overlay-added custom readings (kanji only) */
+            /** @description Overlay-added custom readings (kanji and vocab only) */
             customReadings: components["schemas"]["CustomReadingDTO"][];
             /** @description Canonical lexicon entry public identifier */
             entryId: string;
@@ -3473,9 +3473,9 @@ export interface components {
             meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Study note */
             note: string;
-            /** @description Reading mnemonic (kanji only) */
+            /** @description Reading mnemonic (kanji and vocab only) */
             readingMnemonic: string;
-            /** @description Canonical reading rules (kanji only) */
+            /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["ReadingRuleDTO"][];
             /**
              * @description How canonical readings are selected
@@ -3552,7 +3552,7 @@ export interface components {
              * @description Creation timestamp in UTC ISO-8601 format
              */
             createdAt: string;
-            /** @description Overlay-added custom readings (kanji only) */
+            /** @description Overlay-added custom readings (kanji and vocab only) */
             customReadings: components["schemas"]["CustomReadingDTO"][];
             /** @description Canonical lexicon entry preview */
             entry: components["schemas"]["OverlayEntrySummaryDTO"];
@@ -3567,9 +3567,9 @@ export interface components {
             meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Study note */
             note: string;
-            /** @description Reading mnemonic (kanji only) */
+            /** @description Reading mnemonic (kanji and vocab only) */
             readingMnemonic: string;
-            /** @description Canonical reading rules (kanji only) */
+            /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["ReadingRuleDTO"][];
             /**
              * @description How canonical readings are selected
@@ -3721,7 +3721,7 @@ export interface components {
         PatchOverlayBody: {
             /** @description Whether the entry is bookmarked */
             bookmarked?: boolean;
-            /** @description Atomic replacement list of custom readings (kanji only, max 20) */
+            /** @description Atomic replacement list of custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
@@ -3734,9 +3734,9 @@ export interface components {
             meaningSelectionMode?: "all_except_hidden" | "selected_only";
             /** @description Personal study note (max 8000 characters) */
             note?: string;
-            /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
+            /** @description Personal reading mnemonic (kanji and vocab only, max 4000 characters) */
             readingMnemonic?: string;
-            /** @description Atomic replacement list of canonical reading rules (kanji only, max 50) */
+            /** @description Atomic replacement list of canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["ReadingRuleDTO"][];
             /**
              * @description Canonical reading selection mode
@@ -3829,11 +3829,11 @@ export interface components {
             usuallyKana?: boolean;
         };
         PutCollectionItemOverlayBody: {
-            /** @description Custom readings (kanji only, max 20) */
+            /** @description Custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
             /** @description Deck-item study note (max 8000 characters) */
             note?: string;
-            /** @description Canonical reading rules (kanji only, max 50) */
+            /** @description Canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
              * @description How canonical readings are selected
@@ -3865,7 +3865,7 @@ export interface components {
         PutOverlayBody: {
             /** @description Whether the entry is bookmarked */
             bookmarked?: boolean;
-            /** @description Custom readings (kanji only, max 20) */
+            /** @description Custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
@@ -3879,9 +3879,9 @@ export interface components {
             meaningSelectionMode: "all_except_hidden" | "selected_only";
             /** @description Personal study note (max 8000 characters) */
             note?: string;
-            /** @description Personal reading mnemonic (kanji only, max 4000 characters) */
+            /** @description Personal reading mnemonic (kanji and vocab only, max 4000 characters) */
             readingMnemonic?: string;
-            /** @description Canonical reading rules (kanji only, max 50) */
+            /** @description Canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["ReadingRuleDTO"][];
             /**
              * @description Canonical reading selection mode

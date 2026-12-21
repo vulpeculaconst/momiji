@@ -615,7 +615,7 @@ func TestListLexiconEntriesErrorsAndInvalidCursors(t *testing.T) {
 	}
 
 	// 400 on forged cursor with impossible query
-	badPayload := base64.RawURLEncoding.EncodeToString([]byte("v2|id|asc|radical||||rad00001"))
+	badPayload := base64.RawURLEncoding.EncodeToString([]byte("v3|k|id|asc|radical||||rad00001"))
 	rec = doGet(t, srv, "/api/v1/lexicon/entries?q="+url.QueryEscape("jlpt:5 pos:hen")+"&sort=strokes&cursor="+url.QueryEscape(badPayload), "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("mismatched cursor on impossible query status = %d, want 400: %s", rec.Code, rec.Body.String())
@@ -773,7 +773,7 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 	var idDesc lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &idDesc)
 	lastItem := idDesc.Items[len(idDesc.Items)-1]
-	endCursor := base64.RawURLEncoding.EncodeToString([]byte("v2|id|desc|" + lastItem.Kind + "||||" + itemID(lastItem)))
+	endCursor := base64.RawURLEncoding.EncodeToString([]byte("v3|u|id|desc|" + lastItem.Kind + "||||" + itemID(lastItem)))
 	rec = doGet(t, srv, "/api/v1/lexicon/entries?sort=id&order=desc&cursor="+url.QueryEscape(endCursor), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("cursor past end status = %d: %s", rec.Code, rec.Body.String())
@@ -943,5 +943,161 @@ func TestListLexiconEntriesVocabMergeAndTiering(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
 	if dto.Total != 1 || dto.VocabTotal != 1 || dto.KanjiTotal != 0 || dto.RadicalTotal != 0 || itemID(dto.Items[0]) != "voc00001" {
 		t.Fatalf("kind=vocab = %+v", dto)
+	}
+}
+
+func TestListLexiconEntriesUnifiedVocabPaginationAndModeCursor(t *testing.T) {
+	srv, database := newTestServer(t, true)
+	seedLexiconFixtures(t, database)
+
+	ctx := t.Context()
+	seedVocab := func(pubID, form, reading, gloss string, isCommon int64, freqKey int64) {
+		t.Helper()
+		if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			eV, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pubID, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID:               eV.ID,
+				DisplayForm:      form,
+				PrimaryReading:   reading,
+				IsCommon:         isCommon,
+				UsuallyKana:      0,
+				FrequencySortKey: freqKey,
+				FrequencyRank:    sql.NullInt64{Int64: freqKey, Valid: true},
+				JlptLevel:        sql.NullInt64{Int64: 5, Valid: true},
+				PosMask:          search.VocabPOSMaskFromCodes([]string{"n"}),
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+				VocabID: eV.ID, Form: form, IsPrimary: 1, IsCommon: isCommon, IsSearchOnly: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: eV.ID, Reading: reading, IsPrimary: 1, IsCommon: isCommon, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: eV.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseTag(ctx, sqlcgen.InsertVocabSenseTagParams{SenseID: s.ID, TagKind: "pos", Code: "n"}); err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "en", Gloss: gloss, GlossNorm: strings.ToLower(gloss), IsExpl: 0, SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			return search.SyncVocabFTS(ctx, q, eV.ID)
+		}); err != nil {
+			t.Fatalf("seed vocab %s: %v", pubID, err)
+		}
+	}
+
+	// Multiple vocab entries sharing equal frequency_sort_key (100) and matching "water" at different tiers.
+	seedVocab("voc00003", "水", "みず", "water", 1, 100)
+	seedVocab("voc00001", "氷水", "こおりみず", "ice water", 1, 100)
+	seedVocab("voc00002", "水色", "みずいろ", "light blue water color", 1, 100)
+	seedVocab("voc00004", "水道", "すいどう", "water supply", 1, 100)
+	seedVocab("voc00005", "ウォーター", "うぉーたー", "water drink", 0, 200)
+
+	collectPages := func(query string, limit int) []string {
+		t.Helper()
+		var ids []string
+		cursor := ""
+		for pageNum := range 30 {
+			target := fmt.Sprintf("/api/v1/lexicon/entries?limit=%d", limit)
+			if query != "" {
+				target += "&" + query
+			}
+			if cursor != "" {
+				target += "&cursor=" + url.QueryEscape(cursor)
+			}
+			rec := doGet(t, srv, target, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s (page %d) = %d: %s", target, pageNum, rec.Code, rec.Body.String())
+			}
+			var dto lexicon.LexiconEntryListDTO
+			if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			for _, it := range dto.Items {
+				id := itemID(it)
+				if slices.Contains(ids, id) {
+					t.Fatalf("duplicate ID %s across pages for %q (got %v)", id, query, ids)
+				}
+				ids = append(ids, id)
+			}
+			if dto.NextCursor == "" {
+				return ids
+			}
+			cursor = dto.NextCursor
+		}
+		t.Fatalf("pagination did not terminate for %q", query)
+		return ids
+	}
+
+	// Compare page-by-page limit=2 against single-page limit=50 across relevance, strokes, id.
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{name: "relevance water", query: "q=water&sort=relevance"},
+		{name: "relevance 水", query: "q=" + url.QueryEscape("水") + "&sort=relevance"},
+		{name: "strokes asc", query: "sort=strokes&order=asc"},
+		{name: "strokes desc", query: "sort=strokes&order=desc"},
+		{name: "id asc", query: "sort=id&order=asc"},
+		{name: "id desc", query: "sort=id&order=desc"},
+		{name: "fts id asc", query: "q=water&sort=id&order=asc"},
+		{name: "fts id desc", query: "q=water&sort=id&order=desc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := collectPages(tc.query, 50)
+			got := collectPages(tc.query, 2)
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s paginated = %v, want %v", tc.name, got, want)
+			}
+			// Also verify limit=1 crosses every single KR/vocab boundary cleanly.
+			gotOne := collectPages(tc.query, 1)
+			if !slices.Equal(gotOne, want) {
+				t.Fatalf("%s limit=1 paginated = %v, want %v", tc.name, gotOne, want)
+			}
+		})
+	}
+
+	// Mode-mismatched cursor rejection (400): cursor from unified mode (u) rejected on kind=kanji (k) and vice versa.
+	rec := doGet(t, srv, "/api/v1/lexicon/entries?limit=2&sort=id&order=asc", "")
+	var unifiedPage lexicon.LexiconEntryListDTO
+	_ = json.Unmarshal(rec.Body.Bytes(), &unifiedPage)
+	if unifiedPage.NextCursor == "" {
+		t.Fatal("expected nextCursor on unified page")
+	}
+	// minStrokes=1 disables vocab (mode=k), so unified cursor (mode=u) must fail with 400.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?minStrokes=1&sort=id&order=asc&cursor="+url.QueryEscape(unifiedPage.NextCursor), "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unified cursor on KR-only query status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=kanji&limit=1&sort=id&order=asc", "")
+	var krPage lexicon.LexiconEntryListDTO
+	_ = json.Unmarshal(rec.Body.Bytes(), &krPage)
+	if krPage.NextCursor == "" {
+		t.Fatal("expected nextCursor on KR-only page")
+	}
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?sort=id&order=asc&cursor="+url.QueryEscape(krPage.NextCursor), "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("KR-only cursor on unified query status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+
+	// Vocab cursor with invalid non-sentinel stroke count must be rejected with 400.
+	badVocabCursor := base64.RawURLEncoding.EncodeToString([]byte("v3|u|strokes|asc|vocab||4|100|voc00001"))
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?sort=strokes&order=asc&cursor="+url.QueryEscape(badVocabCursor), "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("vocab cursor with non-sentinel strokes status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }

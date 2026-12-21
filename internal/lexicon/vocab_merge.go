@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
@@ -51,20 +52,44 @@ func fetchVocabCountAndRows(
 		freqByID := make(map[int64]int64)
 		tierByID := make(map[int64]int64)
 
-		fetchCap := limit
-		if cursor != nil && cursor.Kind == EntryKindVocab {
-			fetchCap = limit
-		} else if cursor != nil {
-			// When paging across merged streams, fetch enough to skip prior items on the same page window.
-			fetchCap = limit + 100
-		}
-
-		if resolvedSort == SortByRelevance {
+		switch {
+		case resolvedSort == SortByRelevance:
+			var (
+				cID       sql.NullInt64
+				cTier     sql.NullInt64
+				cIsCommon sql.NullInt64
+				cFreqKey  sql.NullInt64
+			)
+			if cursor != nil {
+				switch {
+				case cursor.Kind == EntryKindVocab:
+					cID = sql.NullInt64{Int64: cursor.ID, Valid: true}
+					cTier = sql.NullInt64{Int64: unmapVocabMatchTier(cursor.MatchTier.Int64), Valid: true}
+					cIsCommon = sql.NullInt64{Int64: cursor.IsCommon, Valid: true}
+					cFreqKey = cursor.SortRank
+				case cursor.MatchTier.Int64 == 0:
+					// Leave cursor params NULL so all vocab tiers are considered.
+				case cursor.MatchTier.Int64 >= 2 && cursor.MatchTier.Int64 <= 4:
+					cID = sql.NullInt64{Int64: 0, Valid: true}
+					cTier = sql.NullInt64{Int64: 0, Valid: true}
+					cIsCommon = sql.NullInt64{Int64: -1, Valid: true}
+					cFreqKey = sql.NullInt64{Int64: 0, Valid: true}
+				case cursor.MatchTier.Int64 >= 5:
+					cID = sql.NullInt64{Int64: 0, Valid: true}
+					cTier = sql.NullInt64{Int64: 1, Valid: true}
+					cIsCommon = sql.NullInt64{Int64: -1, Valid: true}
+					cFreqKey = sql.NullInt64{Int64: 0, Valid: true}
+				}
+			}
 			sRows, err := rq.SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
-				FtsQuery:  compiled.FTSQuery,
-				ExactText: compiled.ExactText,
-				ExactKana: compiled.ExactKana,
-				Limit:     fetchCap,
+				FtsQuery:       compiled.FTSQuery,
+				ExactText:      compiled.ExactText,
+				ExactKana:      compiled.ExactKana,
+				CursorID:       cID,
+				CursorTier:     cTier,
+				CursorIsCommon: cIsCommon,
+				CursorFreqKey:  cFreqKey,
+				Limit:          limit,
 			})
 			if err != nil {
 				return 0, nil, fmt.Errorf("search unified lexicon vocab: %w", err)
@@ -86,10 +111,69 @@ func fetchVocabCountAndRows(
 					tierByID[r.ID] = 5
 				}
 			}
-		} else {
+		case resolvedSort == SortByID && resolvedOrder == SortOrderDesc:
+			var cursorPubID sql.NullString
+			if cursor != nil {
+				cursorPubID = sql.NullString{String: cursor.PublicID, Valid: true}
+			}
+			vRows, err := rq.SearchVocabByIDDesc(ctx, sqlcgen.SearchVocabByIDDescParams{
+				FtsQuery:       compiled.FTSQuery,
+				CursorPublicID: cursorPubID,
+				Limit:          limit,
+			})
+			if err != nil {
+				return 0, nil, fmt.Errorf("search unified lexicon vocab id desc: %w", err)
+			}
+			for _, r := range vRows {
+				rows = append(rows, entryRow{
+					ID:          r.ID,
+					PublicID:    r.PublicID,
+					Kind:        EntryKindVocab,
+					StrokeCount: vocabStrokeSentinel,
+					SortRank:    sql.NullInt64{Int64: r.FrequencySortKey, Valid: true},
+					IsCommon:    r.IsCommon,
+				})
+			}
+		case resolvedSort == SortByID:
+			var cursorPubID sql.NullString
+			if cursor != nil {
+				cursorPubID = sql.NullString{String: cursor.PublicID, Valid: true}
+			}
+			vRows, err := rq.SearchVocabByIDAsc(ctx, sqlcgen.SearchVocabByIDAscParams{
+				FtsQuery:       compiled.FTSQuery,
+				CursorPublicID: cursorPubID,
+				Limit:          limit,
+			})
+			if err != nil {
+				return 0, nil, fmt.Errorf("search unified lexicon vocab id asc: %w", err)
+			}
+			for _, r := range vRows {
+				rows = append(rows, entryRow{
+					ID:          r.ID,
+					PublicID:    r.PublicID,
+					Kind:        EntryKindVocab,
+					StrokeCount: vocabStrokeSentinel,
+					SortRank:    sql.NullInt64{Int64: r.FrequencySortKey, Valid: true},
+					IsCommon:    r.IsCommon,
+				})
+			}
+		default:
+			var (
+				cID       sql.NullInt64
+				cIsCommon sql.NullInt64
+				cFreqKey  sql.NullInt64
+			)
+			if cursor != nil && cursor.Kind == EntryKindVocab {
+				cID = sql.NullInt64{Int64: cursor.ID, Valid: true}
+				cIsCommon = sql.NullInt64{Int64: cursor.IsCommon, Valid: true}
+				cFreqKey = cursor.SortRank
+			}
 			sRows, err := rq.SearchVocabByFrequencyAsc(ctx, sqlcgen.SearchVocabByFrequencyAscParams{
-				FtsQuery: compiled.FTSQuery,
-				Limit:    fetchCap,
+				FtsQuery:       compiled.FTSQuery,
+				CursorID:       cID,
+				CursorIsCommon: cIsCommon,
+				CursorFreqKey:  cFreqKey,
+				Limit:          limit,
 			})
 			if err != nil {
 				return 0, nil, fmt.Errorf("search unified lexicon vocab freq: %w", err)
@@ -274,6 +358,33 @@ func unmapKRMatchTier(unified int64) int64 {
 	}
 }
 
+func unmapVocabMatchTier(unified int64) int64 {
+	switch unified {
+	case 1:
+		return 0
+	case 4:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func computeUnifiedVocabMatchTier(displayForm, primaryReading string, compiled search.CompiledVocabQuery) int64 {
+	if compiled.ExactText != "" && (displayForm == compiled.ExactText || primaryReading == compiled.ExactText) {
+		return 1
+	}
+	if compiled.ExactKana != "" && primaryReading == compiled.ExactKana {
+		return 1
+	}
+	if compiled.ExactText != "" && (strings.HasPrefix(displayForm, compiled.ExactText) || strings.HasPrefix(primaryReading, compiled.ExactText)) {
+		return 4
+	}
+	if compiled.ExactKana != "" && strings.HasPrefix(primaryReading, compiled.ExactKana) {
+		return 4
+	}
+	return 5
+}
+
 func compareEntryRows(a, b entryRow, sortBy SortBy, order SortOrder) int {
 	switch sortBy {
 	case SortByRelevance:
@@ -287,16 +398,13 @@ func compareEntryRows(a, b entryRow, sortBy SortBy, order SortOrder) int {
 			if c := cmp.Compare(a.SortRank.Int64, b.SortRank.Int64); c != 0 {
 				return c
 			}
-			return cmp.Compare(a.PublicID, b.PublicID)
+			return cmp.Compare(a.ID, b.ID)
 		}
 		if a.Kind == EntryKindVocab != (b.Kind == EntryKindVocab) {
 			if a.Kind == EntryKindVocab {
 				return 1
 			}
 			return -1
-		}
-		if c := cmp.Compare(a.StrokeCount, b.StrokeCount); c != 0 {
-			return c
 		}
 		if a.SortRank.Valid != b.SortRank.Valid {
 			if a.SortRank.Valid {
@@ -308,6 +416,9 @@ func compareEntryRows(a, b entryRow, sortBy SortBy, order SortOrder) int {
 			if c := cmp.Compare(a.SortRank.Int64, b.SortRank.Int64); c != 0 {
 				return c
 			}
+		}
+		if c := cmp.Compare(a.StrokeCount, b.StrokeCount); c != 0 {
+			return c
 		}
 		return cmp.Compare(a.PublicID, b.PublicID)
 	case SortByID:
@@ -330,7 +441,7 @@ func compareEntryRows(a, b entryRow, sortBy SortBy, order SortOrder) int {
 			if c := cmp.Compare(a.SortRank.Int64, b.SortRank.Int64); c != 0 {
 				return c
 			}
-			return cmp.Compare(a.PublicID, b.PublicID)
+			return cmp.Compare(a.ID, b.ID)
 		}
 		if order == SortOrderDesc {
 			if c := cmp.Compare(b.StrokeCount, a.StrokeCount); c != 0 {

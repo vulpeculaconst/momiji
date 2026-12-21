@@ -371,8 +371,8 @@ type PutCollectionLocaleOverlayDTO struct {
 // CollectionContentOverlayDTO is the deck-item content overlay payload.
 type CollectionContentOverlayDTO struct {
 	ReadingSelectionMode string                                `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []CollectionReadingRuleDTO            `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
-	CustomReadings       []CollectionCustomReadingDTO          `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
+	ReadingRules         []CollectionReadingRuleDTO            `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji and vocab only)"`
+	CustomReadings       []CollectionCustomReadingDTO          `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji and vocab only)"`
 	Note                 string                                `json:"note" doc:"Study note"`
 	Translations         map[string]CollectionLocaleOverlayDTO `json:"translations" nullable:"false" doc:"Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag"`
 }
@@ -549,8 +549,8 @@ type PatchCollectionItemOutput struct {
 // PutCollectionItemOverlayBody is the JSON request body for PUT /api/v1/collections/{collectionId}/items/{entryId}/overlay.
 type PutCollectionItemOverlayBody struct {
 	ReadingSelectionMode string                                   `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []CollectionReadingRuleDTO               `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
-	CustomReadings       []CollectionCustomReadingDTO             `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
+	ReadingRules         []CollectionReadingRuleDTO               `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji and vocab only, max 50)"`
+	CustomReadings       []CollectionCustomReadingDTO             `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji and vocab only, max 20)"`
 	Note                 string                                   `json:"note,omitempty" maxLength:"8000" doc:"Deck-item study note (max 8000 characters)"`
 	Translations         map[string]PutCollectionLocaleOverlayDTO `json:"translations,omitempty" maxProperties:"32" doc:"Per-locale meaning, synonym, and mnemonic overlays for enabled deck locales"`
 }

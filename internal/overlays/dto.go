@@ -32,13 +32,13 @@ type MeaningRuleDTO struct {
 // ContentOverlayDTO is the shared content overlay shape used across personal overlays.
 type ContentOverlayDTO struct {
 	ReadingSelectionMode string             `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []ReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji only)"`
-	CustomReadings       []CustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji only)"`
+	ReadingRules         []ReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji and vocab only)"`
+	CustomReadings       []CustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji and vocab only)"`
 	MeaningSelectionMode string             `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
 	MeaningRules         []MeaningRuleDTO   `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
 	Synonyms             []string           `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
 	MeaningMnemonic      string             `json:"meaningMnemonic" doc:"Meaning mnemonic"`
-	ReadingMnemonic      string             `json:"readingMnemonic" doc:"Reading mnemonic (kanji only)"`
+	ReadingMnemonic      string             `json:"readingMnemonic" doc:"Reading mnemonic (kanji and vocab only)"`
 	Note                 string             `json:"note" doc:"Study note"`
 }
 
@@ -160,13 +160,13 @@ type OverlayOutput struct {
 // PutOverlayBody is the JSON request payload for PUT /api/v1/me/overlays/{entryId}.
 type PutOverlayBody struct {
 	ReadingSelectionMode string             `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
-	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
-	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
+	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji and vocab only, max 50)"`
+	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji and vocab only, max 20)"`
 	MeaningSelectionMode string             `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
 	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Canonical meaning rules (max 200)"`
 	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Personal custom synonyms (max 20)"`
 	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Personal reading mnemonic (kanji and vocab only, max 4000 characters)"`
 	Note                 string             `json:"note,omitempty" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
 	Bookmarked           bool               `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
 	Tags                 []string           `json:"tags,omitempty" nullable:"false" maxItems:"20" doc:"Personal organizational tags (max 20)"`
@@ -181,13 +181,13 @@ type PutOverlayInput struct {
 // PatchOverlayBody is the JSON request payload for PATCH /api/v1/me/overlays/{entryId}.
 type PatchOverlayBody struct {
 	ReadingSelectionMode server.PatchValue[string]             `json:"readingSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
-	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical reading rules (kanji only, max 50)"`
-	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Atomic replacement list of custom readings (kanji only, max 20)"`
+	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical reading rules (kanji and vocab only, max 50)"`
+	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Atomic replacement list of custom readings (kanji and vocab only, max 20)"`
 	MeaningSelectionMode server.PatchValue[string]             `json:"meaningSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
 	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" maxItems:"200" doc:"Atomic replacement list of canonical meaning rules (max 200)"`
 	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" maxItems:"20" doc:"Atomic replacement list of custom synonyms (max 20)"`
 	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
+	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" maxLength:"4000" doc:"Personal reading mnemonic (kanji and vocab only, max 4000 characters)"`
 	Note                 server.PatchValue[string]             `json:"note,omitzero" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
 	Bookmarked           server.PatchValue[bool]               `json:"bookmarked,omitzero" doc:"Whether the entry is bookmarked"`
 	Tags                 server.PatchValue[[]string]           `json:"tags,omitzero" maxItems:"20" doc:"Atomic replacement list of personal tags (max 20)"`

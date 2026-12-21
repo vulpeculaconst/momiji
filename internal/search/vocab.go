@@ -13,11 +13,21 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	pkgsearch "github.com/vulpeculaconst/momiji/pkg/search"
+	"github.com/vulpeculaconst/momiji/pkg/search/fts5"
 )
 
+const maxVocabFTSTokens = 12
+
 var (
-	vocabTagField  = pkgsearch.Text("tag")
-	vocabJLPTField = pkgsearch.Int("jlpt", pkgsearch.WithParserFunc(parseJLPT), pkgsearch.Bounds(1, 5))
+	vocabFormsCol          = fts5.Cols("forms")
+	vocabFormsCharsCol     = fts5.Cols("forms_chars")
+	vocabSearchFormsCol    = fts5.Cols("search_forms")
+	vocabReadingsKanaCol   = fts5.Cols("readings_kana")
+	vocabReadingsRomajiCol = fts5.Cols("readings_romaji")
+	vocabTagsCol           = fts5.Cols("tags")
+	vocabTextCols          = fts5.Cols("glosses_primary", "glosses_secondary", "mnemonics", "usage_notes", "tags")
+	vocabTagField          = pkgsearch.Text("tag")
+	vocabJLPTField         = pkgsearch.Int("jlpt", pkgsearch.WithParserFunc(parseJLPT), pkgsearch.Bounds(1, 5))
 
 	vocabQualifierSchema = pkgsearch.MustNewSchema(
 		vocabTagField,
@@ -53,7 +63,7 @@ type CompiledVocabQuery struct {
 // vocabulary entries (including mixed kanji+kana words and CJK substring phrase matching
 // via the space-segmented forms_chars column).
 func CompileVocabQuery(raw string) CompiledVocabQuery {
-	cleaned := strings.TrimSpace(norm.NFC.String(raw))
+	cleaned := strings.TrimSpace(norm.NFC.String(strings.ToValidUTF8(raw, "")))
 	if cleaned == "" {
 		return CompiledVocabQuery{}
 	}
@@ -61,7 +71,7 @@ func CompileVocabQuery(raw string) CompiledVocabQuery {
 	parsed := vocabQualifierSchema.Parse(cleaned)
 	tags := vocabTagField.All(parsed)
 	if len(tags) > 0 {
-		var andParts []string
+		var andExprs []fts5.Expr
 		freeTerms := parsed.FreeTerms()
 		freeParts := make([]string, 0, len(freeTerms))
 		for _, ft := range freeTerms {
@@ -70,31 +80,53 @@ func CompileVocabQuery(raw string) CompiledVocabQuery {
 		free := strings.TrimSpace(strings.Join(freeParts, " "))
 		var exactText, exactKana string
 		if free != "" {
-			sub := CompileVocabQuery(free)
-			if sub.FTSQuery != "" {
-				andParts = append(andParts, "("+sub.FTSQuery+")")
+			sub := compileFreeVocabQuery(free)
+			if sub.expr != nil {
+				andExprs = append(andExprs, sub.expr)
 			}
-			exactText = sub.ExactText
-			exactKana = sub.ExactKana
+			exactText = sub.exactText
+			exactKana = sub.exactKana
 		}
+		tagTokens := 0
 		for _, tag := range tags {
-			toks := tokenizeFTSTerms(strings.ToLower(tag.Value))
-			for _, tok := range toks {
-				andParts = append(andParts, fmt.Sprintf(`tags:"%s"*`, escapeFTSPhrase(tok)))
+			for _, tok := range tokenizeCleanTerms(strings.ToLower(tag.Value), maxVocabFTSTokens-tagTokens) {
+				andExprs = append(andExprs, vocabTagsCol.Prefix(tok))
+				tagTokens++
+				if tagTokens >= maxVocabFTSTokens {
+					break
+				}
+			}
+			if tagTokens >= maxVocabFTSTokens {
+				break
 			}
 		}
 		return CompiledVocabQuery{
-			FTSQuery:  strings.Join(DedupeStrings(andParts), " AND "),
+			FTSQuery:  fts5.Build(fts5.And(andExprs...)),
 			ExactText: exactText,
 			ExactKana: exactKana,
 		}
 	}
 
+	sub := compileFreeVocabQuery(cleaned)
+	return CompiledVocabQuery{
+		FTSQuery:  fts5.Build(sub.expr),
+		ExactText: sub.exactText,
+		ExactKana: sub.exactKana,
+	}
+}
+
+type compiledVocabExpr struct {
+	expr      fts5.Expr
+	exactText string
+	exactKana string
+}
+
+func compileFreeVocabQuery(cleaned string) compiledVocabExpr {
 	script := ClassifyScript(cleaned)
 	var (
 		exactText string
 		exactKana string
-		clauses   []string
+		orExprs   []fts5.Expr
 	)
 
 	switch script {
@@ -102,87 +134,96 @@ func CompileVocabQuery(raw string) CompiledVocabQuery {
 		exactText = cleaned
 		seg := SegmentCharsForFTS(cleaned)
 		if seg != "" {
-			clauses = append(clauses, fmt.Sprintf(`forms_chars:"%s"`, escapeFTSPhrase(seg)))
+			orExprs = append(orExprs, vocabFormsCharsCol.Phrase(seg))
 		}
-		clauses = append(clauses, fmt.Sprintf(`forms:"%s"*`, escapeFTSPhrase(cleaned)))
-		clauses = append(clauses, fmt.Sprintf(`search_forms:"%s"*`, escapeFTSPhrase(cleaned)))
+		orExprs = append(orExprs,
+			vocabFormsCol.Prefix(cleaned),
+			vocabSearchFormsCol.Prefix(cleaned),
+		)
 	case ScriptHiragana, ScriptKatakana, ScriptKanaMixed:
 		exactText = cleaned
 		exactKana = KatakanaToHiragana(cleaned)
-		clauses = append(clauses, fmt.Sprintf(`readings_kana:"%s"*`, escapeFTSPhrase(exactKana)))
+		orExprs = append(orExprs, vocabReadingsKanaCol.Prefix(exactKana))
 		if exactKana != cleaned {
-			clauses = append(clauses, fmt.Sprintf(`readings_kana:"%s"*`, escapeFTSPhrase(cleaned)))
+			orExprs = append(orExprs, vocabReadingsKanaCol.Prefix(cleaned))
 		}
-		clauses = append(clauses, fmt.Sprintf(`forms:"%s"*`, escapeFTSPhrase(cleaned)))
-		clauses = append(clauses, fmt.Sprintf(`search_forms:"%s"*`, escapeFTSPhrase(exactKana)))
+		orExprs = append(orExprs,
+			vocabFormsCol.Prefix(cleaned),
+			vocabSearchFormsCol.Prefix(exactKana),
+		)
 		for _, rom := range KanaToRomaji(cleaned) {
 			if rom != "" {
-				clauses = append(clauses, fmt.Sprintf(`readings_romaji:"%s"*`, escapeFTSPhrase(rom)))
+				orExprs = append(orExprs, vocabReadingsRomajiCol.Prefix(rom))
 			}
 		}
 	case ScriptLatin:
 		lower := strings.ToLower(cleaned)
-		tokens := tokenizeFTSTerms(lower)
+		tokens := tokenizeCleanTerms(lower, maxVocabFTSTokens)
 		if len(tokens) == 0 {
-			return CompiledVocabQuery{}
+			return compiledVocabExpr{}
 		}
-		var glossParts []string
+		textAnd := make([]fts5.Expr, 0, len(tokens))
 		for _, tok := range tokens {
-			glossParts = append(glossParts, fmt.Sprintf(`"%s"*`, escapeFTSPhrase(tok)))
+			// Skip prefix wildcards on 1-char ASCII tokens to prevent FTS5 fan-out.
+			if len(tok) == 1 && tok[0] < 128 {
+				textAnd = append(textAnd, fts5.Exact(tok))
+			} else {
+				textAnd = append(textAnd, fts5.Prefix(tok))
+			}
 		}
-		clauses = append(clauses, fmt.Sprintf(`(glosses_primary:(%s) OR glosses_secondary:(%s) OR mnemonics:(%s) OR usage_notes:(%s) OR tags:(%s))`,
-			strings.Join(glossParts, " "),
-			strings.Join(glossParts, " "),
-			strings.Join(glossParts, " "),
-			strings.Join(glossParts, " "),
-			strings.Join(glossParts, " "),
-		))
+		orExprs = append(orExprs, vocabTextCols.Match(fts5.And(textAnd...)))
 		if len(tokens) == 1 {
-			clauses = append(clauses, fmt.Sprintf(`readings_romaji:"%s"*`, escapeFTSPhrase(tokens[0])))
+			orExprs = append(orExprs, vocabReadingsRomajiCol.Prefix(tokens[0]))
 			if kana, ok := RomajiToHiragana(tokens[0]); ok && kana != "" {
 				exactKana = kana
-				clauses = append(clauses, fmt.Sprintf(`readings_kana:"%s"*`, escapeFTSPhrase(kana)))
+				orExprs = append(orExprs, vocabReadingsKanaCol.Prefix(kana))
 			}
 		}
 	default:
-		tokens := tokenizeFTSTerms(cleaned)
+		tokens := tokenizeCleanTerms(cleaned, maxVocabFTSTokens)
 		if len(tokens) == 0 {
-			return CompiledVocabQuery{}
+			return compiledVocabExpr{}
 		}
+		andExprs := make([]fts5.Expr, 0, len(tokens))
 		for _, tok := range tokens {
-			clauses = append(clauses, fmt.Sprintf(`"%s"*`, escapeFTSPhrase(tok)))
+			andExprs = append(andExprs, fts5.Prefix(tok))
 		}
-		return CompiledVocabQuery{
-			FTSQuery:  strings.Join(clauses, " "),
-			ExactText: cleaned,
+		return compiledVocabExpr{
+			expr:      fts5.And(andExprs...),
+			exactText: cleaned,
 		}
 	}
 
-	return CompiledVocabQuery{
-		FTSQuery:  strings.Join(DedupeStrings(clauses), " OR "),
-		ExactText: exactText,
-		ExactKana: exactKana,
+	return compiledVocabExpr{
+		expr:      fts5.Or(orExprs...),
+		exactText: exactText,
+		exactKana: exactKana,
 	}
 }
 
-func escapeFTSPhrase(s string) string {
-	return strings.ReplaceAll(s, `"`, `""`)
-}
-
-func tokenizeFTSTerms(s string) []string {
+func tokenizeCleanTerms(s string, maxTokens int) []string {
+	if maxTokens <= 0 || s == "" {
+		return nil
+	}
 	var out []string
 	var cur strings.Builder
 	flush := func() {
-		if cur.Len() > 0 {
+		if cur.Len() > 0 && len(out) < maxTokens {
 			out = append(out, cur.String())
-			cur.Reset()
 		}
+		cur.Reset()
 	}
 	for _, r := range s {
-		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '　' ||
+		if r == 0 || r == '\ufffd' || r < 0x20 || r == 0x7f ||
+			r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '　' ||
 			r == '"' || r == '\'' || r == '(' || r == ')' || r == ':' || r == '*' ||
-			r == ',' || r == ';' || r == '.' || r == '!' || r == '?' {
+			r == ',' || r == ';' || r == '.' || r == '!' || r == '?' ||
+			r == '-' || r == '+' || r == '^' || r == '{' || r == '}' ||
+			r == '「' || r == '」' || r == '『' || r == '』' {
 			flush()
+			if len(out) >= maxTokens {
+				break
+			}
 			continue
 		}
 		cur.WriteRune(r)
@@ -417,4 +458,16 @@ func DecodeJSONStringArray(raw string) []string {
 		return []string{}
 	}
 	return out
+}
+
+// EncodeJSONStringArray encodes a slice of strings as a non-null JSON array string.
+func EncodeJSONStringArray(items []string) (string, error) {
+	if len(items) == 0 {
+		return "[]", nil
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return "", fmt.Errorf("encode json string array: %w", err)
+	}
+	return string(raw), nil
 }
