@@ -1526,8 +1526,59 @@ func hydrateVocabDetail(ctx context.Context, rq *sqlcgen.Queries, row sqlcgen.Ge
 		srrBySense[srr.SenseID] = append(srrBySense[srr.SenseID], srr.Reading)
 	}
 
+	hasRequestedLocale := false
+	hasMixedLocaleSense := false
+	for _, sr := range sRows {
+		byLoc := glossBySenseLoc[sr.ID]
+		hasReq := len(byLoc[locale]) > 0
+		hasDef := len(byLoc[DefaultLocale]) > 0
+		if hasReq {
+			hasRequestedLocale = true
+		}
+		if locale != DefaultLocale && hasReq && hasDef {
+			hasMixedLocaleSense = true
+		}
+	}
+
 	senses := make([]Sense, 0, len(sRows))
 	for _, sr := range sRows {
+		byLoc := glossBySenseLoc[sr.ID]
+		if byLoc == nil {
+			byLoc = map[string][]Gloss{}
+		}
+		hasReq := len(byLoc[locale]) > 0
+		hasDef := len(byLoc[DefaultLocale]) > 0
+
+		var resolvedLoc string
+		var resolvedGlosses []Gloss
+		switch {
+		case locale == DefaultLocale || !hasRequestedLocale:
+			if !hasDef {
+				continue
+			}
+			resolvedLoc = DefaultLocale
+			resolvedGlosses = byLoc[DefaultLocale]
+		case !hasMixedLocaleSense:
+			// Separate per-locale senses (e.g. multilingual JMdict): keep only requested locale senses.
+			if !hasReq {
+				continue
+			}
+			resolvedLoc = locale
+			resolvedGlosses = byLoc[locale]
+		default:
+			// Mixed bilingual senses: keep senses in either locale, falling back to DefaultLocale per sense.
+			if !hasReq && !hasDef {
+				continue
+			}
+			if hasReq {
+				resolvedLoc = locale
+				resolvedGlosses = byLoc[locale]
+			} else {
+				resolvedLoc = DefaultLocale
+				resolvedGlosses = byLoc[DefaultLocale]
+			}
+		}
+
 		var pos, misc, field, dialect []string
 		for _, st := range tagsBySense[sr.ID] {
 			switch st.TagKind {
@@ -1540,19 +1591,6 @@ func hydrateVocabDetail(ctx context.Context, rq *sqlcgen.Queries, row sqlcgen.Ge
 			case "dialect":
 				dialect = append(dialect, st.Code)
 			}
-		}
-		byLoc := glossBySenseLoc[sr.ID]
-		if byLoc == nil {
-			byLoc = map[string][]Gloss{}
-		}
-		resolvedLoc := locale
-		resolvedGlosses := byLoc[locale]
-		if len(resolvedGlosses) == 0 && locale != DefaultLocale {
-			resolvedLoc = DefaultLocale
-			resolvedGlosses = byLoc[DefaultLocale]
-		}
-		if resolvedGlosses == nil {
-			resolvedGlosses = []Gloss{}
 		}
 		senses = append(senses, Sense{
 			SortOrder:         int(sr.SortOrder),
@@ -1587,8 +1625,10 @@ func hydrateVocabDetail(ctx context.Context, rq *sqlcgen.Queries, row sqlcgen.Ge
 	resolvedLoc := locale
 	activeTr, ok := translations[locale]
 	if !ok && locale != DefaultLocale {
-		resolvedLoc = DefaultLocale
 		activeTr = translations[DefaultLocale]
+	}
+	if locale != DefaultLocale && !hasRequestedLocale {
+		resolvedLoc = DefaultLocale
 	}
 
 	tags := make([]Tag, 0, len(etRows))
@@ -1624,24 +1664,38 @@ func resolveFirstSenseGlosses(rows []sqlcgen.ListVocabSenseGlossesByVocabIDsRow,
 		return []string{}, locale
 	}
 	collect := func(targetLoc string) []string {
+		minNonExpl := -1
+		minAny := -1
+		for _, g := range rows {
+			if g.Locale != targetLoc {
+				continue
+			}
+			so := int(g.SenseSortOrder)
+			if minAny < 0 || so < minAny {
+				minAny = so
+			}
+			if g.IsExpl == 0 && (minNonExpl < 0 || so < minNonExpl) {
+				minNonExpl = so
+			}
+		}
+		if minAny < 0 {
+			return nil
+		}
+		targetSense := minAny
+		if minNonExpl >= 0 {
+			targetSense = minNonExpl
+		}
 		var out []string
 		for _, g := range rows {
-			if g.SenseSortOrder != 0 || g.Locale != targetLoc || g.IsExpl == 1 {
+			if int(g.SenseSortOrder) != targetSense || g.Locale != targetLoc {
+				continue
+			}
+			if minNonExpl >= 0 && g.IsExpl == 1 {
 				continue
 			}
 			out = append(out, g.Gloss)
 			if len(out) >= maxPrimaryGloss {
 				return out
-			}
-		}
-		if len(out) == 0 {
-			for _, g := range rows {
-				if g.SenseSortOrder == 0 && g.Locale == targetLoc {
-					out = append(out, g.Gloss)
-					if len(out) >= maxPrimaryGloss {
-						return out
-					}
-				}
 			}
 		}
 		return out

@@ -505,6 +505,12 @@ func loadCanonicalEntry(ctx context.Context, q *sqlcgen.Queries, entry sqlcgen.L
 		if err != nil {
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list vocab glosses: %w", err)
 		}
+		minSenseByLoc := make(map[string]int64, 4)
+		for _, g := range gRows {
+			if cur, ok := minSenseByLoc[g.Locale]; !ok || g.SenseSortOrder < cur {
+				minSenseByLoc[g.Locale] = g.SenseSortOrder
+			}
+		}
 		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(gRows))
 		seenGloss := make(map[entryoverlay.MeaningRule]struct{}, len(gRows))
 		for _, g := range gRows {
@@ -519,7 +525,7 @@ func loadCanonicalEntry(ctx context.Context, q *sqlcgen.Queries, entry sqlcgen.L
 			meanings = append(meanings, entryoverlay.CanonicalMeaning{
 				Locale:    g.Locale,
 				Meaning:   g.Gloss,
-				IsPrimary: g.SenseSortOrder == 0 && g.IsExpl == 0,
+				IsPrimary: g.SenseSortOrder == minSenseByLoc[g.Locale] && g.IsExpl == 0,
 				SortOrder: len(meanings),
 			})
 		}

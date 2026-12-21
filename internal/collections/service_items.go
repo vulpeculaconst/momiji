@@ -1857,6 +1857,12 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 		if err != nil {
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list vocab glosses: %w", err)
 		}
+		minSenseByLoc := make(map[string]int64, 4)
+		for _, g := range gRows {
+			if cur, ok := minSenseByLoc[g.Locale]; !ok || g.SenseSortOrder < cur {
+				minSenseByLoc[g.Locale] = g.SenseSortOrder
+			}
+		}
 		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(gRows))
 		seenGloss := make(map[entryoverlay.MeaningRule]struct{}, len(gRows))
 		for _, g := range gRows {
@@ -1871,7 +1877,7 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 			meanings = append(meanings, entryoverlay.CanonicalMeaning{
 				Locale:    g.Locale,
 				Meaning:   g.Gloss,
-				IsPrimary: g.SenseSortOrder == 0 && g.IsExpl == 0,
+				IsPrimary: g.SenseSortOrder == minSenseByLoc[g.Locale] && g.IsExpl == 0,
 				SortOrder: len(meanings),
 			})
 		}
@@ -2178,22 +2184,37 @@ func loadVocabOverlayDataByID(
 	for _, id := range vocabIDs {
 		var glosses []string
 		for _, loc := range chain {
+			minNonExpl := -1
+			minAny := -1
 			for _, g := range glossByID[id] {
-				if g.SenseSortOrder == 0 && g.Locale == loc && g.IsExpl == 0 {
-					glosses = append(glosses, g.Gloss)
-					if len(glosses) >= 4 {
-						break
-					}
+				if g.Locale != loc {
+					continue
+				}
+				so := int(g.SenseSortOrder)
+				if minAny < 0 || so < minAny {
+					minAny = so
+				}
+				if g.IsExpl == 0 && (minNonExpl < 0 || so < minNonExpl) {
+					minNonExpl = so
 				}
 			}
-			if len(glosses) == 0 {
-				for _, g := range glossByID[id] {
-					if g.SenseSortOrder == 0 && g.Locale == loc {
-						glosses = append(glosses, g.Gloss)
-						if len(glosses) >= 4 {
-							break
-						}
-					}
+			if minAny < 0 {
+				continue
+			}
+			targetSense := minAny
+			if minNonExpl >= 0 {
+				targetSense = minNonExpl
+			}
+			for _, g := range glossByID[id] {
+				if int(g.SenseSortOrder) != targetSense || g.Locale != loc {
+					continue
+				}
+				if minNonExpl >= 0 && g.IsExpl == 1 {
+					continue
+				}
+				glosses = append(glosses, g.Gloss)
+				if len(glosses) >= 4 {
+					break
 				}
 			}
 			if len(glosses) > 0 {

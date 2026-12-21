@@ -1101,3 +1101,105 @@ func TestListLexiconEntriesUnifiedVocabPaginationAndModeCursor(t *testing.T) {
 		t.Fatalf("vocab cursor with non-sentinel strokes status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestListLexiconEntriesVocabSeparateLocaleSenses(t *testing.T) {
+	srv, database := newTestServer(t, true)
+	ctx := t.Context()
+
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		// JMdict-style entry: EN senses 0..2, DE senses 3..6.
+		e1, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocSepLex0000001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e1.ID, DisplayForm: "安保", PrimaryReading: "あんぽ", IsCommon: 1, FrequencySortKey: 10, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: e1.ID, Form: "安保", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e1.ID, Reading: "あんぽ", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		for i, g := range []string{"security", "security treaty", "guarantee"} {
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e1.ID, SortOrder: int64(i)})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "en", Gloss: g, GlossNorm: strings.ToLower(g), SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+		}
+		for i, glosses := range [][]string{{"Sicherheit", "Schutz"}, {"Sicherheitsvertrag"}, {"Garantie"}, {"Bürgschaft"}} {
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e1.ID, SortOrder: int64(3 + i)})
+			if err != nil {
+				return err
+			}
+			for j, g := range glosses {
+				if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+					SenseID: s.ID, Locale: "de", Gloss: g, GlossNorm: strings.ToLower(g), SortOrder: int64(j),
+				}); err != nil {
+					return err
+				}
+			}
+		}
+
+		// EN-only entry.
+		e2, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocEnLex00000002", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e2.ID, DisplayForm: "山", PrimaryReading: "やま", IsCommon: 1, FrequencySortKey: 20, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: e2.ID, Form: "山", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e2.ID, Reading: "やま", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		s2, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e2.ID, SortOrder: 0})
+		if err != nil {
+			return err
+		}
+		return q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s2.ID, Locale: "en", Gloss: "mountain", GlossNorm: "mountain", SortOrder: 0,
+		})
+	}); err != nil {
+		t.Fatalf("seed vocab separate locale: %v", err)
+	}
+
+	rec := doGet(t, srv, "/api/v1/lexicon/entries?kind=vocab&locale=de", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET lexicon entries locale=de = %d: %s", rec.Code, rec.Body.String())
+	}
+	var dto lexicon.LexiconEntryListDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(dto.Items) != 2 {
+		t.Fatalf("len(items) = %d, want 2", len(dto.Items))
+	}
+	if itemID(dto.Items[0]) != "vocSepLex0000001" || itemResolvedLocale(dto.Items[0]) != "de" ||
+		!slices.Equal(dto.Items[0].Vocab.Vocab.PrimaryGlosses, []string{"Sicherheit", "Schutz"}) {
+		t.Fatalf("item[0] = %+v, want DE [Sicherheit Schutz]", dto.Items[0].Vocab)
+	}
+	if itemID(dto.Items[1]) != "vocEnLex00000002" || itemResolvedLocale(dto.Items[1]) != "en" ||
+		!slices.Equal(dto.Items[1].Vocab.Vocab.PrimaryGlosses, []string{"mountain"}) {
+		t.Fatalf("item[1] = %+v, want EN fallback [mountain]", dto.Items[1].Vocab)
+	}
+}

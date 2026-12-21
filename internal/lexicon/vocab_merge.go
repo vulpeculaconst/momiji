@@ -524,23 +524,38 @@ func hydrateVocabMap(
 		var glosses []string
 		resolvedLoc := locale
 		for _, loc := range chain {
-			var list []string
+			minNonExpl := -1
+			minAny := -1
 			for _, g := range glossByID[id] {
-				if g.SenseSortOrder == 0 && g.Locale == loc && g.IsExpl == 0 {
-					list = append(list, g.Gloss)
-					if len(list) >= maxVocabGlosses {
-						break
-					}
+				if g.Locale != loc {
+					continue
+				}
+				so := int(g.SenseSortOrder)
+				if minAny < 0 || so < minAny {
+					minAny = so
+				}
+				if g.IsExpl == 0 && (minNonExpl < 0 || so < minNonExpl) {
+					minNonExpl = so
 				}
 			}
-			if len(list) == 0 {
-				for _, g := range glossByID[id] {
-					if g.SenseSortOrder == 0 && g.Locale == loc {
-						list = append(list, g.Gloss)
-						if len(list) >= maxVocabGlosses {
-							break
-						}
-					}
+			if minAny < 0 {
+				continue
+			}
+			targetSense := minAny
+			if minNonExpl >= 0 {
+				targetSense = minNonExpl
+			}
+			var list []string
+			for _, g := range glossByID[id] {
+				if int(g.SenseSortOrder) != targetSense || g.Locale != loc {
+					continue
+				}
+				if minNonExpl >= 0 && g.IsExpl == 1 {
+					continue
+				}
+				list = append(list, g.Gloss)
+				if len(list) >= maxVocabGlosses {
+					break
 				}
 			}
 			if len(list) > 0 {

@@ -395,3 +395,166 @@ func TestVocabSearchSortPaginationAndValidation(t *testing.T) {
 		t.Fatalf("overlong service cursor err = %v, want ErrInvalidCursor", err)
 	}
 }
+
+func TestVocabSeparatePerLocaleSensesJMdictStyle(t *testing.T) {
+	ctx := t.Context()
+	srv, database := newVocabTestServer(t, true, authz.RoleAdmin)
+
+	var sepID, enOnlyID string
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		// Entry 1: JMdict-style separate EN-only senses (0..2) and DE-only senses (3..6), no translations.
+		e1, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocSepLoc0000001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		sepID = e1.PublicID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e1.ID, DisplayForm: "安保", PrimaryReading: "あんぽ", IsCommon: 1, FrequencySortKey: 10, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: e1.ID, Form: "安保", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e1.ID, Reading: "あんぽ", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		enSenses := []string{"security", "security treaty", "guarantee"}
+		for i, g := range enSenses {
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e1.ID, SortOrder: int64(i)})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "en", Gloss: g, GlossNorm: strings.ToLower(g), SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+		}
+		deSenses := [][]string{
+			{"Sicherheit", "Schutz"},
+			{"Sicherheitsvertrag"},
+			{"Garantie"},
+			{"Bürgschaft"},
+		}
+		for i, glosses := range deSenses {
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e1.ID, SortOrder: int64(len(enSenses) + i)})
+			if err != nil {
+				return err
+			}
+			for j, g := range glosses {
+				if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+					SenseID: s.ID, Locale: "de", Gloss: g, GlossNorm: strings.ToLower(g), SortOrder: int64(j),
+				}); err != nil {
+					return err
+				}
+			}
+		}
+
+		// Entry 2: EN-only entry.
+		e2, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocEnOnly0000002", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		enOnlyID = e2.PublicID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e2.ID, DisplayForm: "山", PrimaryReading: "やま", IsCommon: 1, FrequencySortKey: 20, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: e2.ID, Form: "山", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e2.ID, Reading: "やま", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		s2, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e2.ID, SortOrder: 0})
+		if err != nil {
+			return err
+		}
+		return q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s2.ID, Locale: "en", Gloss: "mountain", GlossNorm: "mountain", SortOrder: 0,
+		})
+	}); err != nil {
+		t.Fatalf("seed separate locale vocab: %v", err)
+	}
+
+	// EN detail: only 3 EN senses, zero empty senses, resolvedLocale == "en".
+	enRec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab/"+sepID+"?locale=en", "")
+	if enRec.Code != http.StatusOK {
+		t.Fatalf("GET EN detail = %d: %s", enRec.Code, enRec.Body.String())
+	}
+	var enDetail vocab.VocabDetailDTO
+	if err := json.Unmarshal(enRec.Body.Bytes(), &enDetail); err != nil {
+		t.Fatalf("unmarshal EN detail: %v", err)
+	}
+	if enDetail.ResolvedLocale != "en" || len(enDetail.Senses) != 3 {
+		t.Fatalf("EN detail resolvedLocale=%q len(senses)=%d, want (en, 3)", enDetail.ResolvedLocale, len(enDetail.Senses))
+	}
+	for i, s := range enDetail.Senses {
+		if len(s.Glosses) == 0 || s.ResolvedLocale != "en" {
+			t.Fatalf("EN sense[%d] invalid: %+v", i, s)
+		}
+	}
+
+	// DE detail: only 4 DE senses, zero EN duplicates, zero empty senses, resolvedLocale == "de".
+	deRec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab/"+sepID+"?locale=de", "")
+	if deRec.Code != http.StatusOK {
+		t.Fatalf("GET DE detail = %d: %s", deRec.Code, deRec.Body.String())
+	}
+	var deDetail vocab.VocabDetailDTO
+	if err := json.Unmarshal(deRec.Body.Bytes(), &deDetail); err != nil {
+		t.Fatalf("unmarshal DE detail: %v", err)
+	}
+	if deDetail.ResolvedLocale != "de" || len(deDetail.Senses) != 4 {
+		t.Fatalf("DE detail resolvedLocale=%q len(senses)=%d, want (de, 4)", deDetail.ResolvedLocale, len(deDetail.Senses))
+	}
+	if deDetail.Senses[0].Glosses[0].Text != "Sicherheit" || deDetail.Senses[0].Glosses[1].Text != "Schutz" {
+		t.Fatalf("DE sense[0] glosses = %+v, want [Sicherheit, Schutz]", deDetail.Senses[0].Glosses)
+	}
+	for i, s := range deDetail.Senses {
+		if len(s.Glosses) == 0 || s.ResolvedLocale != "de" {
+			t.Fatalf("DE sense[%d] invalid: %+v", i, s)
+		}
+	}
+
+	// DE list preview: first DE sense glosses for JMdict-style entry, EN fallback for EN-only entry.
+	listRec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab?locale=de", "")
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("GET DE list = %d: %s", listRec.Code, listRec.Body.String())
+	}
+	var list vocab.VocabListDTO
+	if err := json.Unmarshal(listRec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("unmarshal DE list: %v", err)
+	}
+	if len(list.Items) != 2 {
+		t.Fatalf("DE list len = %d, want 2", len(list.Items))
+	}
+	if list.Items[0].ID != sepID || list.Items[0].ResolvedLocale != "de" || !slices.Equal(list.Items[0].PrimaryGlosses, []string{"Sicherheit", "Schutz"}) {
+		t.Fatalf("DE list[0] = %+v, want DE primaryGlosses [Sicherheit Schutz]", list.Items[0])
+	}
+	if list.Items[1].ID != enOnlyID || list.Items[1].ResolvedLocale != "en" || !slices.Equal(list.Items[1].PrimaryGlosses, []string{"mountain"}) {
+		t.Fatalf("DE list[1] = %+v, want EN fallback [mountain]", list.Items[1])
+	}
+
+	// EN-only detail queried with ?locale=de falls back cleanly to EN.
+	fbRec := doJSON(t, srv, http.MethodGet, "/api/v1/vocab/"+enOnlyID+"?locale=de", "")
+	if fbRec.Code != http.StatusOK {
+		t.Fatalf("GET EN-only detail with locale=de = %d: %s", fbRec.Code, fbRec.Body.String())
+	}
+	var fbDetail vocab.VocabDetailDTO
+	if err := json.Unmarshal(fbRec.Body.Bytes(), &fbDetail); err != nil {
+		t.Fatalf("unmarshal fallback detail: %v", err)
+	}
+	if fbDetail.ResolvedLocale != "en" || len(fbDetail.Senses) != 1 || fbDetail.Senses[0].ResolvedLocale != "en" || fbDetail.Senses[0].Glosses[0].Text != "mountain" {
+		t.Fatalf("fallback detail = %+v, want resolvedLocale=en with [mountain]", fbDetail)
+	}
+}

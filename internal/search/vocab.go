@@ -364,8 +364,14 @@ func buildVocabFTSParams(
 		}
 		readingsRomaji = append(readingsRomaji, KanaToRomaji(r.Reading)...)
 	}
+	minSenseByLoc := make(map[string]int64, 4)
 	for _, g := range glosses {
-		if g.SenseSortOrder == 0 {
+		if cur, ok := minSenseByLoc[g.Locale]; !ok || g.SenseSortOrder < cur {
+			minSenseByLoc[g.Locale] = g.SenseSortOrder
+		}
+	}
+	for _, g := range glosses {
+		if g.SenseSortOrder == minSenseByLoc[g.Locale] {
 			glossesPrimary = append(glossesPrimary, g.Gloss)
 		} else {
 			glossesSecondary = append(glossesSecondary, g.Gloss)

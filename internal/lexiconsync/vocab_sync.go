@@ -470,9 +470,17 @@ func buildVocabFTSParamsFromParsed(
 		}
 	}
 
+	minSenseByLoc := make(map[string]int, 4)
 	for _, sense := range pv.Senses {
 		for _, g := range sense.Glosses {
-			if sense.SortOrder == 0 {
+			if cur, ok := minSenseByLoc[g.Locale]; !ok || sense.SortOrder < cur {
+				minSenseByLoc[g.Locale] = sense.SortOrder
+			}
+		}
+	}
+	for _, sense := range pv.Senses {
+		for _, g := range sense.Glosses {
+			if sense.SortOrder == minSenseByLoc[g.Locale] {
 				glossesPrimary = append(glossesPrimary, g.Gloss)
 			} else {
 				glossesSecondary = append(glossesSecondary, g.Gloss)
