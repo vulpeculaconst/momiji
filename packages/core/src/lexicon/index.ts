@@ -8,6 +8,7 @@ import type {
 } from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
 import type { StrokePoint } from "../writing/types.js";
+import { serializeVocabFilters, type VocabFilterState } from "./vocab.js";
 
 export const JLPT_LEVELS = [5, 4, 3, 2, 1] as const;
 export const JOYO_GRADES = [1, 2, 3, 4, 5, 6, 8] as const;
@@ -1162,8 +1163,6 @@ function resolveScopeSwitchFilters(
     singleStroke,
   };
 }
-
-import { serializeVocabFilters, type VocabFilterState } from "./vocab.js";
 
 /** Builds the target `/lexicon` path when switching scope, preserving `q` and compatible stroke filters. */
 export function buildLexiconScopeSwitchPath(

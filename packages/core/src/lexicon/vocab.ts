@@ -7,13 +7,7 @@ import type {
   VocabListParams,
 } from "../api/client.js";
 import type { LocaleCode } from "../i18n/index.js";
-import {
-  JLPT_LEVELS,
-  type JlptLevel,
-  type LexiconSortOrder,
-  parseIntInRange,
-  SORT_ORDER_OPTIONS,
-} from "./index.js";
+import type { JlptLevel, LexiconSortOrder } from "./index.js";
 
 export const VOCAB_POS_CATEGORIES = [
   "noun",
@@ -50,7 +44,15 @@ export interface VocabFilterState {
 
 const VOCAB_POS_SET: ReadonlySet<string> = new Set(VOCAB_POS_CATEGORIES);
 const VOCAB_SORT_SET: ReadonlySet<string> = new Set(VOCAB_SORT_OPTIONS);
-const SORT_ORDER_SET: ReadonlySet<string> = new Set(SORT_ORDER_OPTIONS);
+
+function parseJlptLevel(raw: string): JlptLevel | undefined {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const n = Number.parseInt(trimmed, 10);
+  return n >= 1 && n <= 5 ? (n as JlptLevel) : undefined;
+}
 
 function trimNonEmpty(raw: string | undefined): string | undefined {
   if (raw === undefined) {
@@ -318,13 +320,9 @@ export function parseVocabFilters(entries: Iterable<readonly [string, string]>):
       }
       case "jlpt": {
         for (const token of rawValue.split(",")) {
-          const level = parseIntInRange(token, 1, 5);
-          if (
-            level !== undefined &&
-            (JLPT_LEVELS as readonly number[]).includes(level) &&
-            !jlptList.includes(level as JlptLevel)
-          ) {
-            jlptList.push(level as JlptLevel);
+          const level = parseJlptLevel(token);
+          if (level !== undefined && !jlptList.includes(level)) {
+            jlptList.push(level);
           }
         }
         break;
@@ -345,8 +343,8 @@ export function parseVocabFilters(entries: Iterable<readonly [string, string]>):
       }
       case "order": {
         const v = rawValue.trim().toLowerCase();
-        if (SORT_ORDER_SET.has(v)) {
-          state.order = v as LexiconSortOrder;
+        if (v === "asc" || v === "desc") {
+          state.order = v;
         }
         break;
       }
