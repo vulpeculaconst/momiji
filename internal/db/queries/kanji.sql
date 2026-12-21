@@ -17,6 +17,11 @@ SET
     composition_type = ?
 WHERE id = ?;
 
+-- name: ListKanjiByCharacters :many
+SELECT id, character
+FROM kanji
+WHERE character IN (sqlc.slice('characters'));
+
 -- name: GetKanjiByPublicID :one
 SELECT
     le.id,

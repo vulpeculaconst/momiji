@@ -143,6 +143,7 @@ type KanjiDetailDTO struct {
 	Tags             []KanjiTagDTO                  `json:"tags" nullable:"false" doc:"Key-value metadata tags"`
 	StrokePaths      []string                       `json:"strokePaths" nullable:"false" doc:"Ordered KanjiVG SVG stroke path definitions on a 109x109 viewBox (empty when unavailable)"`
 	UsedInKanjiCount int                            `json:"usedInKanjiCount" doc:"Number of other kanji using this kanji as a component"`
+	UsedInVocabCount int                            `json:"usedInVocabCount" doc:"Number of distinct vocabulary entries using this kanji"`
 	CreatedAt        time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
 	UpdatedAt        time.Time                      `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
@@ -528,6 +529,7 @@ func toKanjiDetailDTO(k Kanji) KanjiDetailDTO {
 		Tags:             toTagDTOs(k.Tags),
 		StrokePaths:      strokePaths,
 		UsedInKanjiCount: k.UsedInKanjiCount,
+		UsedInVocabCount: k.UsedInVocabCount,
 		CreatedAt:        k.CreatedAt.UTC(),
 		UpdatedAt:        k.UpdatedAt.UTC(),
 	}

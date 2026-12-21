@@ -68,6 +68,8 @@ linters:
               desc: "internal/authz must not import feature slices."
             - pkg: github.com/vulpeculaconst/momiji/internal/collections
               desc: "internal/authz must not import feature slices."
+            - pkg: github.com/vulpeculaconst/momiji/internal/vocab
+              desc: "internal/authz must not import feature slices."
             - pkg: github.com/vulpeculaconst/momiji/internal/server
               desc: "internal/authz must not import internal/server."
         legacy-banned:

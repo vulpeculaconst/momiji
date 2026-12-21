@@ -1140,6 +1140,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vocab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List vocabulary
+         * @description Returns a filtered, sorted, cursor-paginated list of vocabulary entries.
+         */
+        get: operations["listVocab"];
+        put?: never;
+        /**
+         * Create vocabulary entry
+         * @description Validates and stores a new canonical vocabulary entry with forms, readings, senses, glosses, and auto-linked constituent kanji.
+         */
+        post: operations["createVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vocab/{vocabId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get vocabulary detail
+         * @description Returns the full monograph detail for a vocabulary entry including forms, readings, senses, constituent kanji, and translations.
+         */
+        get: operations["getVocab"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete vocabulary entry
+         * @description Deletes a vocabulary entry by its public identifier.
+         */
+        delete: operations["deleteVocab"];
+        options?: never;
+        head?: never;
+        /**
+         * Update vocabulary entry
+         * @description Partially updates scalar fields and/or atomically replaces provided nested collections.
+         */
+        patch: operations["patchVocab"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2218,6 +2270,34 @@ export interface components {
             /** @description Origin of cards for the session. */
             source: components["schemas"]["CollectionStudySourceDTO"];
         };
+        CreateVocabBody: {
+            /** @description Optional written forms (omit or empty for kana-only words) */
+            forms?: components["schemas"]["VocabFormInputDTO"][] | null;
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Whether this is a common word */
+            isCommon?: boolean;
+            /**
+             * Format: int64
+             * @description Optional JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Kana readings (at least one required) */
+            readings: components["schemas"]["VocabReadingInputDTO"][] | null;
+            /** @description Ordered senses (at least one required) */
+            senses: components["schemas"]["VocabSenseInputDTO"][] | null;
+            /** @description Optional key-value tags */
+            tags?: components["schemas"]["VocabTagDTO"][] | null;
+            /** @description Optional locale-keyed mnemonics and usage notes */
+            translations?: {
+                [key: string]: components["schemas"]["VocabTranslationInputDTO"];
+            };
+            /** @description Whether this word is usually written in kana */
+            usuallyKana?: boolean;
+        };
         CustomReadingDTO: {
             /** @description Whether this reading is highlighted as primary */
             isPrimary: boolean;
@@ -2599,6 +2679,11 @@ export interface components {
              * @description Number of other kanji using this kanji as a component
              */
             usedInKanjiCount: number;
+            /**
+             * Format: int64
+             * @description Number of distinct vocabulary entries using this kanji
+             */
+            usedInVocabCount: number;
         };
         KanjiListDTO: {
             /** @description Matching kanji items */
@@ -2920,8 +3005,8 @@ export interface components {
             readingMnemonic?: string;
         };
         LexiconEntryListDTO: {
-            /** @description Matching kanji and radical entries */
-            items: components["schemas"]["LexiconEntryListItemDTO"][];
+            /** @description Matching kanji, radical, and vocab entries */
+            items: (components["schemas"]["LexiconKanjiListItemDTO"] | components["schemas"]["LexiconRadicalListItemDTO"] | components["schemas"]["LexiconVocabListItemDTO"])[];
             /**
              * Format: int64
              * @description Total matching kanji across all pages
@@ -2939,40 +3024,11 @@ export interface components {
              * @description Total matching entries across all pages
              */
             total: number;
-        };
-        LexiconEntryListItemDTO: {
-            /** @description Unicode character, if any */
-            character?: string | null;
-            /**
-             * Format: date-time
-             * @description Creation timestamp in UTC ISO-8601 format
-             */
-            createdAt: string;
-            /** @description Public lexicon entry identifier */
-            id: string;
-            /** @description Kanji summary payload when kind is kanji */
-            kanji?: components["schemas"]["LexiconKanjiEntryDTO"];
-            /**
-             * @description Entry kind (kanji or radical)
-             * @enum {string}
-             */
-            kind: "kanji" | "radical";
-            /** @description Radical summary payload when kind is radical */
-            radical?: components["schemas"]["LexiconRadicalEntryDTO"];
-            /** @description Locale resolved for localized text */
-            resolvedLocale: string;
             /**
              * Format: int64
-             * @description Total stroke count
+             * @description Total matching vocabulary entries across all pages
              */
-            strokeCount: number;
-            /** @description Key-value metadata tags */
-            tags: components["schemas"]["LexiconTagDTO"][];
-            /**
-             * Format: date-time
-             * @description Last update timestamp in UTC ISO-8601 format
-             */
-            updatedAt: string;
+            vocabTotal: number;
         };
         LexiconKanjiEntryDTO: {
             /** @description Unicode codepoint (e.g. U+6D77) */
@@ -3003,6 +3059,38 @@ export interface components {
             meanings: components["schemas"]["LexiconKanjiMeaningDTO"][];
             /** @description Kanji readings */
             readings: components["schemas"]["LexiconKanjiReadingDTO"][];
+        };
+        LexiconKanjiListItemDTO: {
+            /** @description Unicode character */
+            character?: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Public lexicon entry identifier */
+            id: string;
+            /** @description Kanji summary payload */
+            kanji: components["schemas"]["LexiconKanjiEntryDTO"];
+            /**
+             * @description Entry discriminator (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "kanji";
+            /** @description Locale resolved for localized text */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["LexiconTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
         };
         LexiconKanjiMeaningDTO: {
             /** @description Whether this is a primary meaning */
@@ -3054,11 +3142,94 @@ export interface components {
             /** @description Unique ASCII kebab-case slug */
             slug: string;
         };
+        LexiconRadicalListItemDTO: {
+            /** @description Unicode character, if any */
+            character?: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Public lexicon entry identifier */
+            id: string;
+            /**
+             * @description Entry discriminator (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "radical";
+            /** @description Radical summary payload */
+            radical: components["schemas"]["LexiconRadicalEntryDTO"];
+            /** @description Locale resolved for localized text */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["LexiconTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+        };
         LexiconTagDTO: {
             /** @description Tag key */
             key: string;
             /** @description Tag value (empty string for flag-style tags) */
             value: string;
+        };
+        LexiconVocabEntryDTO: {
+            /** @description Display headword (kana-first for usually-kana words) */
+            displayForm: string;
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Non-search-only written kanji forms */
+            kanjiForms: string[];
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /** @description Locale-resolved primary sense glosses */
+            primaryGlosses: string[];
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
+        };
+        LexiconVocabListItemDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Public lexicon entry identifier */
+            id: string;
+            /**
+             * @description Entry discriminator (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "vocab";
+            /** @description Locale resolved for localized text */
+            resolvedLocale: string;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["LexiconTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /** @description Vocabulary summary payload */
+            vocab: components["schemas"]["LexiconVocabEntryDTO"];
         };
         ListAdminUsersOutputBody: {
             /** @description Matching user accounts */
@@ -3564,6 +3735,34 @@ export interface components {
              */
             readingStrictness?: "count_shown" | "count_hidden";
         };
+        PatchVocabBody: {
+            /** @description Replace written forms */
+            forms?: components["schemas"]["VocabFormInputDTO"][];
+            /**
+             * Format: int64
+             * @description Update or clear frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Update common flag */
+            isCommon?: boolean;
+            /**
+             * Format: int64
+             * @description Update or clear JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Replace kana readings */
+            readings?: components["schemas"]["VocabReadingInputDTO"][];
+            /** @description Replace ordered senses */
+            senses?: components["schemas"]["VocabSenseInputDTO"][];
+            /** @description Replace tags */
+            tags?: components["schemas"]["VocabTagDTO"][];
+            /** @description Replace translations */
+            translations?: {
+                [key: string]: components["schemas"]["VocabTranslationInputDTO"];
+            };
+            /** @description Update usually-kana flag */
+            usuallyKana?: boolean;
+        };
         PutCollectionItemOverlayBody: {
             /** @description Custom readings (kanji only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
@@ -3945,6 +4144,11 @@ export interface components {
              * @enum {string}
              */
             scope?: "joyo" | "standard" | "all";
+            /**
+             * @description Subset of JMdict vocabulary to import (defaults to common)
+             * @enum {string}
+             */
+            vocabScope?: "none" | "common" | "all";
         };
         StudySessionDetailDTO: {
             /** @description Enabled card types for this session. */
@@ -4158,6 +4362,11 @@ export interface components {
              * @enum {string}
              */
             sourceMode: "remote" | "local";
+            /**
+             * @description Subset of JMdict vocabulary targeted by this sync
+             * @enum {string}
+             */
+            vocabScope: "none" | "common" | "all";
         };
         UpdateStudySessionRequestDTO: {
             /** @description Partial update to mutable session settings. */
@@ -4172,6 +4381,303 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        VocabDetailDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Display headword (kana-first for usually-kana words) */
+            displayForm: string;
+            /** @description Written forms */
+            forms: components["schemas"]["VocabFormDTO"][];
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Public vocabulary identifier */
+            id: string;
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Constituent canonical kanji */
+            kanji: components["schemas"]["VocabKanjiRefDTO"][];
+            /** @description Locale-resolved meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Locale-resolved reading mnemonic */
+            readingMnemonic: string;
+            /** @description Kana readings */
+            readings: components["schemas"]["VocabReadingDTO"][];
+            /** @description Locale resolved for top-level mnemonics and usageNote */
+            resolvedLocale: string;
+            /** @description Ordered senses with grammar tags and glosses */
+            senses: components["schemas"]["VocabSenseDTO"][];
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["VocabTagDTO"][];
+            /** @description All translations (mnemonics and usage notes) keyed by locale */
+            translations: {
+                [key: string]: components["schemas"]["VocabTranslationDTO"];
+            };
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /** @description Locale-resolved usage note */
+            usageNote: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
+        };
+        VocabFormDTO: {
+            /** @description Form annotation codes */
+            infoTags: string[];
+            /** @description Whether this form is common */
+            isCommon: boolean;
+            /** @description Whether this is the primary written form */
+            isPrimary: boolean;
+            /** @description Whether this form is search-only */
+            isSearchOnly: boolean;
+            /** @description Frequency/priority source tags */
+            priorityTags: string[];
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Written Japanese form */
+            text: string;
+        };
+        VocabFormInputDTO: {
+            /** @description Optional form annotation codes */
+            infoTags?: string[] | null;
+            /** @description Whether this form is common */
+            isCommon?: boolean;
+            /** @description Whether this is the primary written form */
+            isPrimary?: boolean;
+            /** @description Whether this form is search-only */
+            isSearchOnly?: boolean;
+            /** @description Optional priority source tags */
+            priorityTags?: string[] | null;
+            /** @description Written Japanese form */
+            text: string;
+        };
+        VocabGlossDTO: {
+            /** @description Whether this gloss is explanatory */
+            isExpl: boolean;
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Localized gloss text */
+            text: string;
+        };
+        VocabGlossInputDTO: {
+            /** @description Whether this gloss is explanatory */
+            isExpl?: boolean;
+            /** @description Localized gloss text */
+            text: string;
+        };
+        VocabKanjiRefDTO: {
+            /** @description Kanji character */
+            character: string;
+            /** @description Public kanji identifier */
+            id: string;
+            /** @description Whether this kanji appears in the primary written form */
+            inPrimaryForm: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo school grade (1-8)
+             */
+            joyoGrade?: number | null;
+            /** @description Locale-resolved primary meaning */
+            primaryMeaning: string;
+            /**
+             * Format: int64
+             * @description First-appearance order
+             */
+            sortOrder: number;
+            /**
+             * Format: int64
+             * @description Total stroke count
+             */
+            strokeCount: number;
+        };
+        VocabListDTO: {
+            /** @description Matching vocabulary entries */
+            items: components["schemas"]["VocabListItemDTO"][];
+            /** @description Opaque pagination cursor */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching vocabulary entries
+             */
+            total: number;
+        };
+        VocabListItemDTO: {
+            /**
+             * Format: date-time
+             * @description Creation timestamp in UTC ISO-8601 format
+             */
+            createdAt: string;
+            /** @description Display headword (kana-first for usually-kana words) */
+            displayForm: string;
+            /**
+             * Format: int64
+             * @description Optional frequency rank (lower is more common)
+             */
+            frequencyRank?: number | null;
+            /** @description Public vocabulary identifier */
+            id: string;
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1=N1 to 5=N5)
+             */
+            jlptLevel?: number | null;
+            /** @description Non-search-only written kanji forms */
+            kanjiForms: string[];
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /** @description Locale-resolved primary sense glosses */
+            primaryGlosses: string[];
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Locale resolved for primaryGlosses */
+            resolvedLocale: string;
+            /** @description Key-value metadata tags */
+            tags: components["schemas"]["VocabTagDTO"][];
+            /**
+             * Format: date-time
+             * @description Last update timestamp in UTC ISO-8601 format
+             */
+            updatedAt: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
+        };
+        VocabReadingDTO: {
+            /** @description Written forms this reading is restricted to (empty means all) */
+            appliesToForms: string[];
+            /** @description Reading annotation codes */
+            infoTags: string[];
+            /** @description Whether this reading is common */
+            isCommon: boolean;
+            /** @description Whether this is the primary reading */
+            isPrimary: boolean;
+            /** @description Whether this reading is search-only */
+            isSearchOnly: boolean;
+            /** @description Whether this reading does not apply to written kanji forms */
+            noKanji: boolean;
+            /** @description Frequency/priority source tags */
+            priorityTags: string[];
+            /**
+             * Format: int64
+             * @description Display sort order
+             */
+            sortOrder: number;
+            /** @description Kana reading */
+            text: string;
+        };
+        VocabReadingInputDTO: {
+            /** @description Optional written form restrictions */
+            appliesToForms?: string[] | null;
+            /** @description Optional reading annotation codes */
+            infoTags?: string[] | null;
+            /** @description Whether this reading is common */
+            isCommon?: boolean;
+            /** @description Whether this is the primary reading */
+            isPrimary?: boolean;
+            /** @description Whether this reading is search-only */
+            isSearchOnly?: boolean;
+            /** @description Whether this reading does not apply to kanji forms */
+            noKanji?: boolean;
+            /** @description Optional priority source tags */
+            priorityTags?: string[] | null;
+            /** @description Kana reading */
+            text: string;
+        };
+        VocabSenseDTO: {
+            /** @description Written forms this sense is restricted to */
+            appliesToForms: string[];
+            /** @description Readings this sense is restricted to */
+            appliesToReadings: string[];
+            /** @description Dialect codes */
+            dialect: string[];
+            /** @description Domain/field codes */
+            field: string[];
+            /** @description Locale-resolved glosses */
+            glosses: components["schemas"]["VocabGlossDTO"][];
+            /** @description All available glosses keyed by locale */
+            glossesByLocale: {
+                [key: string]: components["schemas"]["VocabGlossDTO"][] | null;
+            };
+            /** @description Miscellaneous usage codes */
+            misc: string[];
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /** @description Locale resolved for glosses */
+            resolvedLocale: string;
+            /**
+             * Format: int64
+             * @description Ordered sense index
+             */
+            sortOrder: number;
+        };
+        VocabSenseInputDTO: {
+            /** @description Optional form restrictions */
+            appliesToForms?: string[] | null;
+            /** @description Optional reading restrictions */
+            appliesToReadings?: string[] | null;
+            /** @description Dialect codes */
+            dialect?: string[] | null;
+            /** @description Domain/field codes */
+            field?: string[] | null;
+            /** @description Glosses keyed by locale (must include at least one 'en' gloss) */
+            glosses: {
+                [key: string]: components["schemas"]["VocabGlossInputDTO"][] | null;
+            };
+            /** @description Miscellaneous usage codes */
+            misc?: string[] | null;
+            /** @description Canonical part-of-speech codes */
+            pos?: string[] | null;
+        };
+        VocabTagDTO: {
+            /** @description Tag key */
+            key: string;
+            /** @description Tag value (empty string for flag-style tags) */
+            value: string;
+        };
+        VocabTranslationDTO: {
+            /** @description Locale code */
+            locale: string;
+            /** @description Meaning mnemonic */
+            meaningMnemonic: string;
+            /** @description Reading mnemonic */
+            readingMnemonic: string;
+            /** @description Usage note */
+            usageNote: string;
+        };
+        VocabTranslationInputDTO: {
+            /** @description Optional meaning mnemonic */
+            meaningMnemonic?: string;
+            /** @description Optional reading mnemonic */
+            readingMnemonic?: string;
+            /** @description Optional usage note */
+            usageNote?: string;
         };
     };
     responses: never;
@@ -8807,13 +9313,13 @@ export interface operations {
             query?: {
                 /** @description Display locale (de falls back to en) */
                 locale?: "en" | "de";
-                /** @description Optional entry kind filter (kanji or radical) */
-                kind?: "kanji" | "radical";
-                /** @description Search across kanji and radicals using shared or scoped search syntax */
+                /** @description Optional entry kind filter (kanji, radical, or vocab) */
+                kind?: "kanji" | "radical" | "vocab";
+                /** @description Search across kanji, radicals, and vocabulary */
                 q?: string;
-                /** @description Minimum stroke count */
+                /** @description Minimum stroke count (excludes vocab) */
                 minStrokes?: number;
-                /** @description Maximum stroke count */
+                /** @description Maximum stroke count (excludes vocab) */
                 maxStrokes?: number;
                 /** @description Sort order */
                 sort?: "relevance" | "strokes" | "id";
@@ -11114,6 +11620,438 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listVocab: {
+        parameters: {
+            query?: {
+                /** @description Display locale (de falls back to en) */
+                locale?: "en" | "de";
+                /** @description Search across written forms, kana readings, romaji, and glosses */
+                q?: string;
+                /** @description Return only common vocabulary entries */
+                commonOnly?: boolean;
+                /** @description Filter by coarse part-of-speech category */
+                pos?: ("noun" | "verb" | "i_adjective" | "na_adjective" | "adverb" | "particle" | "conjunction" | "interjection" | "expression" | "counter" | "pronoun" | "prefix" | "suffix" | "auxiliary")[];
+                /** @description Filter by JLPT levels (1-5) */
+                jlpt?: number[];
+                /** @description Filter to vocabulary containing this canonical kanji public ID */
+                kanjiId?: string;
+                /** @description Filter by tag key */
+                tagKey?: string;
+                /** @description Filter by tag value (requires tagKey) */
+                tagValue?: string;
+                /** @description Sort order */
+                sort?: "relevance" | "frequency" | "jlpt" | "id";
+                /** @description Sort direction (ignored for relevance) */
+                order?: "asc" | "desc";
+                /** @description Page size (1-100) */
+                limit?: number;
+                /** @description Opaque pagination cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabListDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVocabBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getVocab: {
+        parameters: {
+            query?: {
+                /** @description Display locale (de falls back to en) */
+                locale?: "en" | "de";
+            };
+            header?: never;
+            path: {
+                /** @description Public vocabulary identifier */
+                vocabId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public vocabulary identifier */
+                vocabId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    patchVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public vocabulary identifier */
+                vocabId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchVocabBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

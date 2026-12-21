@@ -346,6 +346,7 @@ type Kanji struct {
 	Tags             []Tag
 	StrokePaths      []string
 	UsedInKanjiCount int
+	UsedInVocabCount int
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

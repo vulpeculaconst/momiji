@@ -760,6 +760,10 @@ func (s *Service) getWithQueries(ctx context.Context, q *sqlcgen.Queries, public
 	if err != nil {
 		return Kanji{}, fmt.Errorf("count kanji used as component: %w", err)
 	}
+	usedVocabCount, err := q.CountVocabByKanjiID(ctx, row.ID)
+	if err != nil {
+		return Kanji{}, fmt.Errorf("count vocab by kanji id: %w", err)
+	}
 
 	return Kanji{
 		ID:               row.PublicID,
@@ -783,6 +787,7 @@ func (s *Service) getWithQueries(ctx context.Context, q *sqlcgen.Queries, public
 		Tags:             tags,
 		StrokePaths:      strokePaths,
 		UsedInKanjiCount: int(usedCount),
+		UsedInVocabCount: int(usedVocabCount),
 		CreatedAt:        time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt:        time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil
@@ -805,6 +810,9 @@ func resolveComponents(ctx context.Context, q *sqlcgen.Queries, selfID int64, in
 				return nil, ErrComponentNotFound
 			}
 			return nil, fmt.Errorf("resolve component %q: %w", c.ComponentID, err)
+		}
+		if entry.Kind != string(EntryKindRadical) && entry.Kind != string(EntryKindKanji) {
+			return nil, ErrComponentNotFound
 		}
 		if selfID != 0 && entry.ID == selfID {
 			return nil, ErrSelfComponent

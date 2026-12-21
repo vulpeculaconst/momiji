@@ -320,6 +320,43 @@ func TestListLexiconEntriesAuthGating(t *testing.T) {
 	}
 }
 
+func itemID(it lexicon.LexiconEntryListItemDTO) string {
+	switch {
+	case it.Kanji != nil:
+		return it.Kanji.ID
+	case it.Radical != nil:
+		return it.Radical.ID
+	case it.Vocab != nil:
+		return it.Vocab.ID
+	default:
+		return ""
+	}
+}
+
+func itemStrokeCount(it lexicon.LexiconEntryListItemDTO) int {
+	switch {
+	case it.Kanji != nil:
+		return it.Kanji.StrokeCount
+	case it.Radical != nil:
+		return it.Radical.StrokeCount
+	default:
+		return 0
+	}
+}
+
+func itemResolvedLocale(it lexicon.LexiconEntryListItemDTO) string {
+	switch {
+	case it.Kanji != nil:
+		return it.Kanji.ResolvedLocale
+	case it.Radical != nil:
+		return it.Radical.ResolvedLocale
+	case it.Vocab != nil:
+		return it.Vocab.ResolvedLocale
+	default:
+		return ""
+	}
+}
+
 func TestListLexiconEntriesPaginationAndSorting(t *testing.T) {
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
@@ -349,10 +386,11 @@ func TestListLexiconEntriesPaginationAndSorting(t *testing.T) {
 				radicalTotal = dto.RadicalTotal
 			}
 			for _, item := range dto.Items {
-				if slices.Contains(ids, item.ID) {
-					t.Fatalf("duplicate ID %s across pages for %q", item.ID, query)
+				id := itemID(item)
+				if slices.Contains(ids, id) {
+					t.Fatalf("duplicate ID %s across pages for %q", id, query)
 				}
-				ids = append(ids, item.ID)
+				ids = append(ids, id)
 				kinds = append(kinds, item.Kind)
 			}
 			if dto.NextCursor == "" {
@@ -426,8 +464,8 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	if charDTO.Total != 2 || charDTO.KanjiTotal != 1 || charDTO.RadicalTotal != 1 {
 		t.Fatalf("q=水 counts = %+v", charDTO)
 	}
-	if charDTO.Items[0].ID != "kan00002" || charDTO.Items[1].ID != "rad00003" {
-		t.Fatalf("q=水 items = [%s, %s], want [kan00002, rad00003]", charDTO.Items[0].ID, charDTO.Items[1].ID)
+	if charDTO.Items[0].Kanji == nil || itemID(charDTO.Items[0]) != "kan00002" || itemID(charDTO.Items[1]) != "rad00003" {
+		t.Fatalf("q=水 items = [%s, %s], want [kan00002, rad00003]", itemID(charDTO.Items[0]), itemID(charDTO.Items[1]))
 	}
 	if charDTO.Items[0].Kanji == nil || charDTO.Items[0].Radical != nil {
 		t.Fatalf("expected kanji payload on kan00002")
@@ -443,7 +481,7 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	}
 	var onDTO lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &onDTO)
-	if onDTO.Total != 1 || onDTO.KanjiTotal != 1 || onDTO.RadicalTotal != 0 || onDTO.Items[0].ID != "kan00003" {
+	if onDTO.Total != 1 || onDTO.KanjiTotal != 1 || onDTO.RadicalTotal != 0 || itemID(onDTO.Items[0]) != "kan00003" {
 		t.Fatalf("q=on:ka = %+v", onDTO)
 	}
 
@@ -465,7 +503,7 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	}
 	var posDTO lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &posDTO)
-	if posDTO.Total != 1 || posDTO.KanjiTotal != 0 || posDTO.RadicalTotal != 1 || posDTO.Items[0].ID != "rad00002" {
+	if posDTO.Total != 1 || posDTO.KanjiTotal != 0 || posDTO.RadicalTotal != 1 || itemID(posDTO.Items[0]) != "rad00002" {
 		t.Fatalf("q=pos:hen = %+v", posDTO)
 	}
 
@@ -476,7 +514,7 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	}
 	var slugDTO lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &slugDTO)
-	if slugDTO.Total != 1 || slugDTO.Items[0].ID != "rad00002" {
+	if slugDTO.Total != 1 || itemID(slugDTO.Items[0]) != "rad00002" {
 		t.Fatalf("q=slug:three pos:hen = %+v", slugDTO)
 	}
 
@@ -509,7 +547,7 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	}
 	var s33DTO lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &s33DTO)
-	if s33DTO.Total != 1 || s33DTO.KanjiTotal != 1 || s33DTO.RadicalTotal != 0 || s33DTO.Items[0].ID != "kan00004" {
+	if s33DTO.Total != 1 || s33DTO.KanjiTotal != 1 || s33DTO.RadicalTotal != 0 || itemID(s33DTO.Items[0]) != "kan00004" {
 		t.Fatalf("minStrokes=33 = %+v", s33DTO)
 	}
 
@@ -522,19 +560,19 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &deDTO)
 	byID := make(map[string]lexicon.LexiconEntryListItemDTO, len(deDTO.Items))
 	for _, it := range deDTO.Items {
-		byID[it.ID] = it
+		byID[itemID(it)] = it
 	}
-	if byID["rad00002"].ResolvedLocale != "de" || byID["rad00002"].Radical.Name != "Wasserfall" {
+	if itemResolvedLocale(byID["rad00002"]) != "de" || byID["rad00002"].Radical.Radical.Name != "Wasserfall" {
 		t.Fatalf("rad00002 de translation = %+v", byID["rad00002"])
 	}
-	if byID["kan00002"].ResolvedLocale != "de" || byID["kan00002"].Kanji.Meanings[0].Text != "Wasser" {
+	if itemResolvedLocale(byID["kan00002"]) != "de" || byID["kan00002"].Kanji.Kanji.Meanings[0].Text != "Wasser" {
 		t.Fatalf("kan00002 de translation = %+v", byID["kan00002"])
 	}
-	if byID["kan00003"].ResolvedLocale != "en" {
-		t.Fatalf("kan00003 fallback locale = %q, want en", byID["kan00003"].ResolvedLocale)
+	if itemResolvedLocale(byID["kan00003"]) != "en" {
+		t.Fatalf("kan00003 fallback locale = %q, want en", itemResolvedLocale(byID["kan00003"]))
 	}
-	if byID["rad00003"].ResolvedLocale != "en" {
-		t.Fatalf("rad00003 fallback locale = %q, want en", byID["rad00003"].ResolvedLocale)
+	if itemResolvedLocale(byID["rad00003"]) != "en" {
+		t.Fatalf("rad00003 fallback locale = %q, want en", itemResolvedLocale(byID["rad00003"]))
 	}
 }
 
@@ -577,7 +615,7 @@ func TestListLexiconEntriesErrorsAndInvalidCursors(t *testing.T) {
 	}
 
 	// 400 on forged cursor with impossible query
-	badPayload := base64.RawURLEncoding.EncodeToString([]byte("v1|id|asc||||rad00001"))
+	badPayload := base64.RawURLEncoding.EncodeToString([]byte("v2|id|asc|radical||||rad00001"))
 	rec = doGet(t, srv, "/api/v1/lexicon/entries?q="+url.QueryEscape("jlpt:5 pos:hen")+"&sort=strokes&cursor="+url.QueryEscape(badPayload), "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("mismatched cursor on impossible query status = %d, want 400: %s", rec.Code, rec.Body.String())
@@ -679,7 +717,7 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 	var browseDTO lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &browseDTO)
 	for i := 1; i < len(browseDTO.Items); i++ {
-		if browseDTO.Items[i].StrokeCount < browseDTO.Items[i-1].StrokeCount {
+		if itemStrokeCount(browseDTO.Items[i]) < itemStrokeCount(browseDTO.Items[i-1]) {
 			t.Fatalf("browse relevance fallback not sorted by strokes asc: %+v", browseDTO.Items)
 		}
 	}
@@ -700,7 +738,7 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 	}
 	var relDesc lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &relDesc)
-	if len(relDesc.Items) == 0 || relDesc.Items[0].ID != "kan00002" {
+	if len(relDesc.Items) == 0 || itemID(relDesc.Items[0]) != "kan00002" {
 		t.Fatalf("relevance+order=desc first item = %+v, want kan00002 exact first", relDesc.Items)
 	}
 
@@ -719,7 +757,7 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 		var page lexicon.LexiconEntryListDTO
 		_ = json.Unmarshal(pageRec.Body.Bytes(), &page)
 		for _, it := range page.Items {
-			strokeDescIDs = append(strokeDescIDs, it.ID)
+			strokeDescIDs = append(strokeDescIDs, itemID(it))
 		}
 		if page.NextCursor == "" {
 			break
@@ -734,8 +772,8 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 	rec = doGet(t, srv, "/api/v1/lexicon/entries?sort=id&order=desc&limit=10", "")
 	var idDesc lexicon.LexiconEntryListDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &idDesc)
-	lastID := idDesc.Items[len(idDesc.Items)-1].ID
-	endCursor := base64.RawURLEncoding.EncodeToString([]byte("v1|id|desc||||" + lastID))
+	lastItem := idDesc.Items[len(idDesc.Items)-1]
+	endCursor := base64.RawURLEncoding.EncodeToString([]byte("v2|id|desc|" + lastItem.Kind + "||||" + itemID(lastItem)))
 	rec = doGet(t, srv, "/api/v1/lexicon/entries?sort=id&order=desc&cursor="+url.QueryEscape(endCursor), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("cursor past end status = %d: %s", rec.Code, rec.Body.String())
@@ -789,7 +827,7 @@ func TestListLexiconEntriesKindFilter(t *testing.T) {
 		t.Fatalf("kind=kanji search status = %d: %s", rec.Code, rec.Body.String())
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
-	if dto.KanjiTotal != 2 || dto.RadicalTotal != 0 || dto.Total != 2 || len(dto.Items) != 2 || dto.Items[0].ID != "kan00002" {
+	if dto.KanjiTotal != 2 || dto.RadicalTotal != 0 || dto.Total != 2 || len(dto.Items) != 2 || itemID(dto.Items[0]) != "kan00002" {
 		t.Fatalf("kind=kanji search = %+v, want 2 kanji starting with kan00002", dto)
 	}
 	for _, it := range dto.Items {
@@ -799,15 +837,111 @@ func TestListLexiconEntriesKindFilter(t *testing.T) {
 	}
 
 	// Invalid kind returns 422 both via HTTP and directly on service.
-	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=vocab", "")
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=grammar", "")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid kind status = %d, want 422: %s", rec.Code, rec.Body.String())
 	}
 
 	svc := lexicon.NewService(database, true)
-	_, err := svc.List(t.Context(), authz.Anonymous(), lexicon.ListFilter{Kind: "vocab"})
+	_, err := svc.List(t.Context(), authz.Anonymous(), lexicon.ListFilter{Kind: "grammar"})
 	var valErr *lexicon.ValidationError
 	if !errors.As(err, &valErr) || len(valErr.Issues) == 0 || valErr.Issues[0].Code != "lexicon.kind.invalid" {
 		t.Fatalf("invalid kind service error = %v, want lexicon.kind.invalid", err)
+	}
+}
+
+func TestListLexiconEntriesVocabMergeAndTiering(t *testing.T) {
+	srv, database := newTestServer(t, true)
+	seedLexiconFixtures(t, database)
+
+	ctx := t.Context()
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		eV, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "voc00001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID:               eV.ID,
+			DisplayForm:      "水",
+			PrimaryReading:   "みず",
+			IsCommon:         1,
+			UsuallyKana:      0,
+			FrequencySortKey: 12,
+			FrequencyRank:    sql.NullInt64{Int64: 12, Valid: true},
+			JlptLevel:        sql.NullInt64{Int64: 5, Valid: true},
+			PosMask:          search.VocabPOSMaskFromCodes([]string{"n"}),
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: eV.ID, Form: "水", IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: eV.ID, Reading: "みず", IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{
+			VocabID: eV.ID, SortOrder: 0,
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.InsertVocabSenseTag(ctx, sqlcgen.InsertVocabSenseTagParams{
+			SenseID: s.ID, TagKind: "pos", Code: "n",
+		}); err != nil {
+			return err
+		}
+		if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s.ID, Locale: "en", Gloss: "water", GlossNorm: "water", IsExpl: 0, SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		return search.SyncVocabFTS(ctx, q, eV.ID)
+	}); err != nil {
+		t.Fatalf("seed vocab fixture: %v", err)
+	}
+
+	// Exact 1-char query: Kanji & Radical (tier 0) rank ahead of Vocab (tier 1).
+	rec := doGet(t, srv, "/api/v1/lexicon/entries?q="+url.QueryEscape("水"), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("q=水 status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var dto lexicon.LexiconEntryListDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if dto.Total != 3 || dto.KanjiTotal != 1 || dto.RadicalTotal != 1 || dto.VocabTotal != 1 {
+		t.Fatalf("q=水 totals = %+v, want (3, 1, 1, 1)", dto)
+	}
+	gotIDs := []string{itemID(dto.Items[0]), itemID(dto.Items[1]), itemID(dto.Items[2])}
+	wantIDs := []string{"kan00002", "rad00003", "voc00001"}
+	if !slices.Equal(gotIDs, wantIDs) {
+		t.Fatalf("q=水 order = %v, want %v", gotIDs, wantIDs)
+	}
+	if dto.Items[2].Vocab == nil || dto.Items[2].Vocab.Vocab.DisplayForm != "水" {
+		t.Fatalf("expected vocab variant on voc00001: %+v", dto.Items[2])
+	}
+
+	// minStrokes excludes vocab cleanly.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?minStrokes=1", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("minStrokes=1 status = %d: %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if dto.VocabTotal != 0 || dto.Total != 8 {
+		t.Fatalf("minStrokes=1 = (total=%d vocab=%d), want (8, 0)", dto.Total, dto.VocabTotal)
+	}
+
+	// kind=vocab returns only vocab.
+	rec = doGet(t, srv, "/api/v1/lexicon/entries?kind=vocab", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("kind=vocab status = %d: %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if dto.Total != 1 || dto.VocabTotal != 1 || dto.KanjiTotal != 0 || dto.RadicalTotal != 0 || itemID(dto.Items[0]) != "voc00001" {
+		t.Fatalf("kind=vocab = %+v", dto)
 	}
 }

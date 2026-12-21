@@ -70,11 +70,12 @@ type EntryKind string
 const (
 	EntryKindKanji   EntryKind = "kanji"
 	EntryKindRadical EntryKind = "radical"
+	EntryKindVocab   EntryKind = "vocab"
 )
 
 // IsValid reports whether k is a supported lexicon entry kind.
 func (k EntryKind) IsValid() bool {
-	return k == EntryKindKanji || k == EntryKindRadical
+	return k == EntryKindKanji || k == EntryKindRadical || k == EntryKindVocab
 }
 
 // SortBy defines ordering for unified lexicon list queries.
@@ -179,7 +180,20 @@ type RadicalEntry struct {
 	Mnemonic           string
 }
 
-// EntryListItem is a single kanji or radical entry in a unified lexicon list response.
+// VocabEntry holds the vocab-specific summary payload on a unified lexicon list item.
+type VocabEntry struct {
+	DisplayForm    string
+	PrimaryReading string
+	IsCommon       bool
+	UsuallyKana    bool
+	FrequencyRank  *int
+	JLPTLevel      *int
+	PrimaryGlosses []string
+	POS            []string
+	KanjiForms     []string
+}
+
+// EntryListItem is a single kanji, radical, or vocab entry in a unified lexicon list response.
 type EntryListItem struct {
 	ID             string
 	Kind           EntryKind
@@ -189,6 +203,7 @@ type EntryListItem struct {
 	Tags           []Tag
 	Kanji          *KanjiEntry
 	Radical        *RadicalEntry
+	Vocab          *VocabEntry
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -199,5 +214,6 @@ type ListResult struct {
 	Total        int
 	KanjiTotal   int
 	RadicalTotal int
+	VocabTotal   int
 	NextCursor   string
 }

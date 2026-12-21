@@ -31,6 +31,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/study"
 	"github.com/vulpeculaconst/momiji/internal/users"
+	"github.com/vulpeculaconst/momiji/internal/vocab"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
@@ -216,6 +217,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	usersHandler := users.NewHandler(usersSvc, cfg.Auth.AllowInsecureCookies, cfg.Auth.SessionTTL, logger)
 	radicalsHandler := radicals.NewHandler(radicals.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database, cfg.Auth.PublicLexiconRead), logger)
+	vocabHandler := vocab.NewHandler(vocab.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	lexiconHandler := lexicon.NewHandler(lexicon.NewService(database, cfg.Auth.PublicLexiconRead), logger)
 	overlaysHandler := overlays.NewHandler(overlaySvc, limiter, logger)
 	collectionsHandler := collections.NewHandler(collectionSvc, limiter, logger)
@@ -237,6 +239,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 			usersHandler.Register(api)
 			radicalsHandler.Register(api)
 			kanjiHandler.Register(api)
+			vocabHandler.Register(api)
 			lexiconHandler.Register(api)
 			overlaysHandler.Register(api)
 			collectionsHandler.Register(api)
@@ -335,10 +338,17 @@ func openAndMigrateDB(ctx context.Context, dbPath string, logger *slog.Logger) (
 		_ = database.Close()
 		return nil, err
 	}
-	if kanjiSynced > 0 || radicalsSynced > 0 {
+	vocabSynced, err := search.EnsureVocabFTSPopulated(ctx, database)
+	if err != nil {
+		//nolint:contextcheck // io.Closer runs best-effort PRAGMA optimize on open/migrate failure cleanup.
+		_ = database.Close()
+		return nil, err
+	}
+	if kanjiSynced > 0 || radicalsSynced > 0 || vocabSynced > 0 {
 		logger.InfoContext(ctx, "populated lexicon FTS index",
 			slog.Int("kanji_indexed", kanjiSynced),
 			slog.Int("radicals_indexed", radicalsSynced),
+			slog.Int("vocab_indexed", vocabSynced),
 		)
 	}
 

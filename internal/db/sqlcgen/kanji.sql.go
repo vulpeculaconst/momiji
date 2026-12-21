@@ -948,6 +948,50 @@ func (q *Queries) ListKanji(ctx context.Context, arg ListKanjiParams) ([]ListKan
 	return items, nil
 }
 
+const listKanjiByCharacters = `-- name: ListKanjiByCharacters :many
+SELECT id, character
+FROM kanji
+WHERE character IN (/*SLICE:characters*/?)
+`
+
+type ListKanjiByCharactersRow struct {
+	ID        int64
+	Character string
+}
+
+func (q *Queries) ListKanjiByCharacters(ctx context.Context, characters []string) ([]ListKanjiByCharactersRow, error) {
+	query := listKanjiByCharacters
+	var queryParams []interface{}
+	if len(characters) > 0 {
+		for _, v := range characters {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:characters*/?", strings.Repeat(",?", len(characters))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:characters*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKanjiByCharactersRow{}
+	for rows.Next() {
+		var i ListKanjiByCharactersRow
+		if err := rows.Scan(&i.ID, &i.Character); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKanjiComponentsResolved = `-- name: ListKanjiComponentsResolved :many
 SELECT
     kc.kanji_id,
