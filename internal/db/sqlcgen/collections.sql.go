@@ -184,6 +184,7 @@ FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
 WHERE ci.collection_id = ?1
   AND (
       CAST(?2 AS TEXT) IS NULL
@@ -212,6 +213,27 @@ WHERE ci.collection_id = ?1
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.display_form IS NOT NULL AND (v.display_form LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.primary_reading IS NOT NULL AND (v.primary_reading LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_forms vf
+          WHERE vf.vocab_id = ci.entry_id
+            AND (vf.form LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_readings vr
+          WHERE vr.vocab_id = ci.entry_id
+            AND (vr.reading LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_senses vs
+          JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id
+          WHERE vs.vocab_id = ci.entry_id
+            AND (vsg.gloss LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
       OR EXISTS (
           SELECT 1
           FROM kanji_meanings km
@@ -2867,6 +2889,39 @@ SELECT
             ORDER BY position ASC
         ) rp
     ), '') AS TEXT) AS radical_positions,
+    v.display_form AS vocab_display_form,
+    v.primary_reading AS vocab_primary_reading,
+    v.is_common AS vocab_is_common,
+    v.usually_kana AS vocab_usually_kana,
+    v.frequency_rank AS vocab_frequency_rank,
+    v.jlpt_level AS vocab_jlpt_level,
+    CAST(COALESCE(
+        (
+            SELECT vsg.gloss
+            FROM vocab_senses vs
+            JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id AND vsg.locale = CAST(?1 AS TEXT)
+            WHERE vs.vocab_id = v.id
+            ORDER BY vs.sort_order ASC, vsg.is_expl ASC, vsg.sort_order ASC, vsg.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT vsg.gloss
+            FROM vocab_senses vs
+            JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id AND vsg.locale = CAST(?2 AS TEXT)
+            WHERE vs.vocab_id = v.id
+            ORDER BY vs.sort_order ASC, vsg.is_expl ASC, vsg.sort_order ASC, vsg.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT vsg.gloss
+            FROM vocab_senses vs
+            JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id AND vsg.locale = 'en'
+            WHERE vs.vocab_id = v.id
+            ORDER BY vs.sort_order ASC, vsg.is_expl ASC, vsg.sort_order ASC, vsg.id ASC
+            LIMIT 1
+        ),
+        ''
+    ) AS TEXT) AS vocab_primary_gloss,
     CAST((
         SELECT COUNT(*)
         FROM collection_item_overlay_synonyms cios
@@ -2921,6 +2976,7 @@ FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
 LEFT JOIN radical_translations rt_req ON rt_req.radical_id = r.id AND rt_req.locale = CAST(?1 AS TEXT)
 LEFT JOIN radical_translations rt_pri ON rt_pri.radical_id = r.id AND rt_pri.locale = CAST(?2 AS TEXT)
 LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
@@ -2952,6 +3008,27 @@ WHERE ci.collection_id = ?4
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.display_form IS NOT NULL AND (v.display_form LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.primary_reading IS NOT NULL AND (v.primary_reading LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_forms vf
+          WHERE vf.vocab_id = ci.entry_id
+            AND (vf.form LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_readings vr
+          WHERE vr.vocab_id = ci.entry_id
+            AND (vr.reading LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_senses vs
+          JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id
+          WHERE vs.vocab_id = ci.entry_id
+            AND (vsg.gloss LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
       OR EXISTS (
           SELECT 1
           FROM kanji_meanings km
@@ -3025,6 +3102,13 @@ type ListCollectionItemsRow struct {
 	RadicalJapaneseName  sql.NullString
 	RadicalName          string
 	RadicalPositions     string
+	VocabDisplayForm     sql.NullString
+	VocabPrimaryReading  sql.NullString
+	VocabIsCommon        sql.NullInt64
+	VocabUsuallyKana     sql.NullInt64
+	VocabFrequencyRank   sql.NullInt64
+	VocabJlptLevel       sql.NullInt64
+	VocabPrimaryGloss    string
 	SynonymCount         int64
 	ReadingRuleCount     int64
 	CustomReadingCount   int64
@@ -3078,6 +3162,13 @@ func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionIte
 			&i.RadicalJapaneseName,
 			&i.RadicalName,
 			&i.RadicalPositions,
+			&i.VocabDisplayForm,
+			&i.VocabPrimaryReading,
+			&i.VocabIsCommon,
+			&i.VocabUsuallyKana,
+			&i.VocabFrequencyRank,
+			&i.VocabJlptLevel,
+			&i.VocabPrimaryGloss,
 			&i.SynonymCount,
 			&i.ReadingRuleCount,
 			&i.CustomReadingCount,

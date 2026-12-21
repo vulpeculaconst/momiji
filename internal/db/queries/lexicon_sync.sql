@@ -137,3 +137,22 @@ WHERE kanji_id = ?;
 
 -- name: DeleteAllKanjiStrokesForSync :execrows
 DELETE FROM kanji_strokes;
+
+-- name: ListEntrySourcesByExternalIDs :many
+SELECT les.external_id, les.entry_id, le.public_id
+FROM lexicon_entry_sources les
+JOIN lexicon_entries le ON le.id = les.entry_id
+WHERE les.source_key = sqlc.arg('source_key')
+  AND les.external_id IN (sqlc.slice('external_ids'))
+ORDER BY les.entry_id ASC;
+
+-- name: UpsertLexiconEntrySource :exec
+INSERT INTO lexicon_entry_sources (source_key, external_id, entry_id)
+VALUES (sqlc.arg('source_key'), sqlc.arg('external_id'), sqlc.arg('entry_id'))
+ON CONFLICT (source_key, external_id) DO UPDATE SET
+    entry_id = excluded.entry_id;
+
+-- name: DeleteLexiconEntrySourcesByEntryID :execrows
+DELETE FROM lexicon_entry_sources
+WHERE entry_id = sqlc.arg('entry_id');
+

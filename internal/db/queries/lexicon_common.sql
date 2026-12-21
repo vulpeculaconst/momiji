@@ -72,12 +72,35 @@ SELECT
         WHERE km.kanji_id = k.id AND km.locale = 'de'
         ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
         LIMIT 1
-    ), '') AS TEXT) AS kanji_primary_meaning_de
+    ), '') AS TEXT) AS kanji_primary_meaning_de,
+    v.display_form AS vocab_display_form,
+    v.primary_reading AS vocab_primary_reading,
+    v.is_common AS vocab_is_common,
+    v.usually_kana AS vocab_usually_kana,
+    v.frequency_rank AS vocab_frequency_rank,
+    v.jlpt_level AS vocab_jlpt_level,
+    CAST(COALESCE((
+        SELECT vsg.gloss
+        FROM vocab_senses vs
+        JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id AND vsg.locale = 'en'
+        WHERE vs.vocab_id = v.id
+        ORDER BY vs.sort_order ASC, vsg.is_expl ASC, vsg.sort_order ASC, vsg.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS vocab_primary_gloss_en,
+    CAST(COALESCE((
+        SELECT vsg.gloss
+        FROM vocab_senses vs
+        JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id AND vsg.locale = 'de'
+        WHERE vs.vocab_id = v.id
+        ORDER BY vs.sort_order ASC, vsg.is_expl ASC, vsg.sort_order ASC, vsg.id ASC
+        LIMIT 1
+    ), '') AS TEXT) AS vocab_primary_gloss_de
 FROM lexicon_entries le
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
 LEFT JOIN radical_translations rt_en ON rt_en.radical_id = r.id AND rt_en.locale = 'en'
 LEFT JOIN radical_translations rt_de ON rt_de.radical_id = r.id AND rt_de.locale = 'de'
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
+LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
 WHERE le.id IN (sqlc.slice('entry_ids'))
 ORDER BY le.id ASC;
 

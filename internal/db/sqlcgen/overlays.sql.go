@@ -17,6 +17,7 @@ FROM user_overlays uo
 JOIN lexicon_entries le ON le.id = uo.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
 WHERE uo.user_id = ?1
   AND (
       CAST(?2 AS TEXT) IS NULL
@@ -45,6 +46,27 @@ WHERE uo.user_id = ?1
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.display_form IS NOT NULL AND (v.display_form LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.primary_reading IS NOT NULL AND (v.primary_reading LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_forms vf
+          WHERE vf.vocab_id = uo.entry_id
+            AND (vf.form LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_readings vr
+          WHERE vr.vocab_id = uo.entry_id
+            AND (vr.reading LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_senses vs
+          JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id
+          WHERE vs.vocab_id = uo.entry_id
+            AND (vsg.gloss LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
       OR EXISTS (
           SELECT 1
           FROM user_overlay_synonyms uos
@@ -995,6 +1017,7 @@ FROM user_overlays uo
 JOIN lexicon_entries le ON le.id = uo.entry_id
 LEFT JOIN kanji k ON k.id = le.id AND le.kind = 'kanji'
 LEFT JOIN radicals r ON r.id = le.id AND le.kind = 'radical'
+LEFT JOIN vocab v ON v.id = le.id AND le.kind = 'vocab'
 CROSS JOIN sort_opt
 WHERE uo.user_id = ?1
   AND (
@@ -1024,6 +1047,27 @@ WHERE uo.user_id = ?1
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.character IS NOT NULL AND (r.character LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR (r.slug IS NOT NULL AND (r.slug LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.display_form IS NOT NULL AND (v.display_form LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR (v.primary_reading IS NOT NULL AND (v.primary_reading LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_forms vf
+          WHERE vf.vocab_id = uo.entry_id
+            AND (vf.form LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_readings vr
+          WHERE vr.vocab_id = uo.entry_id
+            AND (vr.reading LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
+      OR EXISTS (
+          SELECT 1
+          FROM vocab_senses vs
+          JOIN vocab_sense_glosses vsg ON vsg.sense_id = vs.id
+          WHERE vs.vocab_id = uo.entry_id
+            AND (vsg.gloss LIKE ('%' || replace(replace(replace(CAST(?5 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      )
       OR EXISTS (
           SELECT 1
           FROM user_overlay_synonyms uos

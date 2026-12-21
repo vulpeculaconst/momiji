@@ -200,6 +200,12 @@ type LexiconEntry struct {
 	UpdatedAt int64
 }
 
+type LexiconEntrySource struct {
+	SourceKey  string
+	ExternalID string
+	EntryID    int64
+}
+
 type LexiconEntryTag struct {
 	EntryID int64
 	Key     string
@@ -429,6 +435,113 @@ type UserOverlayTag struct {
 	Tag       string
 	TagNorm   string
 	CreatedAt int64
+}
+
+type Vocab struct {
+	ID               int64
+	Kind             string
+	DisplayForm      string
+	PrimaryReading   string
+	IsCommon         int64
+	UsuallyKana      int64
+	FrequencyRank    sql.NullInt64
+	FrequencySortKey int64
+	JlptLevel        sql.NullInt64
+	PosMask          int64
+}
+
+type VocabForm struct {
+	ID           int64
+	VocabID      int64
+	Form         string
+	IsPrimary    int64
+	IsCommon     int64
+	IsSearchOnly int64
+	InfoTags     string
+	PriorityTags string
+	SortOrder    int64
+}
+
+type VocabFt struct {
+	Forms            string
+	FormsChars       string
+	SearchForms      string
+	ReadingsKana     string
+	ReadingsRomaji   string
+	GlossesPrimary   string
+	GlossesSecondary string
+	Mnemonics        string
+	UsageNotes       string
+	Tags             string
+}
+
+type VocabKanji struct {
+	VocabID       int64
+	KanjiID       int64
+	InPrimaryForm int64
+	SortOrder     int64
+}
+
+type VocabReading struct {
+	ID           int64
+	VocabID      int64
+	Reading      string
+	IsPrimary    int64
+	IsCommon     int64
+	IsSearchOnly int64
+	NoKanji      int64
+	InfoTags     string
+	PriorityTags string
+	SortOrder    int64
+}
+
+type VocabReadingRestriction struct {
+	VocabID   int64
+	ReadingID int64
+	FormID    int64
+}
+
+type VocabSense struct {
+	ID        int64
+	VocabID   int64
+	SortOrder int64
+}
+
+type VocabSenseFormRestriction struct {
+	VocabID int64
+	SenseID int64
+	FormID  int64
+}
+
+type VocabSenseGloss struct {
+	ID        int64
+	SenseID   int64
+	Locale    string
+	Gloss     string
+	GlossNorm string
+	IsExpl    int64
+	SortOrder int64
+}
+
+type VocabSenseReadingRestriction struct {
+	VocabID   int64
+	SenseID   int64
+	ReadingID int64
+}
+
+type VocabSenseTag struct {
+	SenseID   int64
+	TagKind   string
+	Code      string
+	SortOrder int64
+}
+
+type VocabTranslation struct {
+	VocabID         int64
+	Locale          string
+	MeaningMnemonic string
+	ReadingMnemonic string
+	UsageNote       string
 }
 
 type WebauthnCredential struct {

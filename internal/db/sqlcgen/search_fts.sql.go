@@ -35,6 +35,18 @@ func (q *Queries) CountRadicalsFTS(ctx context.Context) (int64, error) {
 	return total, err
 }
 
+const countVocabFTS = `-- name: CountVocabFTS :one
+SELECT COUNT(*) AS total
+FROM vocab_fts
+`
+
+func (q *Queries) CountVocabFTS(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countVocabFTS)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const deleteKanjiFTS = `-- name: DeleteKanjiFTS :execrows
 DELETE FROM kanji_fts
 WHERE rowid = CAST(?1 AS INTEGER)
@@ -55,6 +67,19 @@ WHERE rowid = CAST(?1 AS INTEGER)
 
 func (q *Queries) DeleteRadicalFTS(ctx context.Context, rowid int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteRadicalFTS, rowid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteVocabFTS = `-- name: DeleteVocabFTS :execrows
+DELETE FROM vocab_fts
+WHERE rowid = CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) DeleteVocabFTS(ctx context.Context, rowid int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVocabFTS, rowid)
 	if err != nil {
 		return 0, err
 	}
@@ -177,6 +202,66 @@ func (q *Queries) InsertRadicalFTS(ctx context.Context, arg InsertRadicalFTSPara
 	return err
 }
 
+const insertVocabFTS = `-- name: InsertVocabFTS :exec
+INSERT INTO vocab_fts (
+    rowid,
+    forms,
+    forms_chars,
+    search_forms,
+    readings_kana,
+    readings_romaji,
+    glosses_primary,
+    glosses_secondary,
+    mnemonics,
+    usage_notes,
+    tags
+)
+VALUES (
+    CAST(?1 AS INTEGER),
+    CAST(?2 AS TEXT),
+    CAST(?3 AS TEXT),
+    CAST(?4 AS TEXT),
+    CAST(?5 AS TEXT),
+    CAST(?6 AS TEXT),
+    CAST(?7 AS TEXT),
+    CAST(?8 AS TEXT),
+    CAST(?9 AS TEXT),
+    CAST(?10 AS TEXT),
+    CAST(?11 AS TEXT)
+)
+`
+
+type InsertVocabFTSParams struct {
+	Rowid            int64
+	Forms            string
+	FormsChars       string
+	SearchForms      string
+	ReadingsKana     string
+	ReadingsRomaji   string
+	GlossesPrimary   string
+	GlossesSecondary string
+	Mnemonics        string
+	UsageNotes       string
+	Tags             string
+}
+
+func (q *Queries) InsertVocabFTS(ctx context.Context, arg InsertVocabFTSParams) error {
+	_, err := q.db.ExecContext(ctx, insertVocabFTS,
+		arg.Rowid,
+		arg.Forms,
+		arg.FormsChars,
+		arg.SearchForms,
+		arg.ReadingsKana,
+		arg.ReadingsRomaji,
+		arg.GlossesPrimary,
+		arg.GlossesSecondary,
+		arg.Mnemonics,
+		arg.UsageNotes,
+		arg.Tags,
+	)
+	return err
+}
+
 const listAllKanjiIDs = `-- name: ListAllKanjiIDs :many
 SELECT id
 FROM kanji
@@ -214,6 +299,35 @@ ORDER BY id ASC
 
 func (q *Queries) ListAllRadicalIDs(ctx context.Context) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listAllRadicalIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllVocabIDs = `-- name: ListAllVocabIDs :many
+SELECT id
+FROM vocab
+ORDER BY id ASC
+`
+
+func (q *Queries) ListAllVocabIDs(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listAllVocabIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -376,4 +490,13 @@ func (q *Queries) ListRadicalsCoreByIDs(ctx context.Context, radicalIds []int64)
 		return nil, err
 	}
 	return items, nil
+}
+
+const optimizeVocabFTS = `-- name: OptimizeVocabFTS :exec
+INSERT INTO vocab_fts(vocab_fts) VALUES('optimize')
+`
+
+func (q *Queries) OptimizeVocabFTS(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, optimizeVocabFTS)
+	return err
 }

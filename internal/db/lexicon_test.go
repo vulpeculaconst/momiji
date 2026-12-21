@@ -247,7 +247,7 @@ func TestLexiconCheckConstraintsAndUniqueErrors(t *testing.T) {
 	}{
 		{name: "blank public_id", publicID: "   ", kind: "radical"},
 		{name: "untrimmed public_id", publicID: " abc12345", kind: "radical"},
-		{name: "invalid kind", publicID: "valid1234", kind: "vocab"},
+		{name: "invalid kind", publicID: "valid1234", kind: "grammar"},
 	} {
 		_, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
 			PublicID: tc.publicID,

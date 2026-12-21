@@ -95,3 +95,48 @@ SELECT id, slug, character, japanese_name
 FROM radicals
 WHERE id IN (sqlc.slice('radical_ids'))
 ORDER BY id ASC;
+
+-- name: InsertVocabFTS :exec
+INSERT INTO vocab_fts (
+    rowid,
+    forms,
+    forms_chars,
+    search_forms,
+    readings_kana,
+    readings_romaji,
+    glosses_primary,
+    glosses_secondary,
+    mnemonics,
+    usage_notes,
+    tags
+)
+VALUES (
+    CAST(sqlc.arg('rowid') AS INTEGER),
+    CAST(sqlc.arg('forms') AS TEXT),
+    CAST(sqlc.arg('forms_chars') AS TEXT),
+    CAST(sqlc.arg('search_forms') AS TEXT),
+    CAST(sqlc.arg('readings_kana') AS TEXT),
+    CAST(sqlc.arg('readings_romaji') AS TEXT),
+    CAST(sqlc.arg('glosses_primary') AS TEXT),
+    CAST(sqlc.arg('glosses_secondary') AS TEXT),
+    CAST(sqlc.arg('mnemonics') AS TEXT),
+    CAST(sqlc.arg('usage_notes') AS TEXT),
+    CAST(sqlc.arg('tags') AS TEXT)
+);
+
+-- name: DeleteVocabFTS :execrows
+DELETE FROM vocab_fts
+WHERE rowid = CAST(sqlc.arg('rowid') AS INTEGER);
+
+-- name: CountVocabFTS :one
+SELECT COUNT(*) AS total
+FROM vocab_fts;
+
+-- name: ListAllVocabIDs :many
+SELECT id
+FROM vocab
+ORDER BY id ASC;
+
+-- name: OptimizeVocabFTS :exec
+INSERT INTO vocab_fts(vocab_fts) VALUES('optimize');
+

@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const countKanjiTotal = `-- name: CountKanjiTotal :one
@@ -102,6 +103,19 @@ WHERE kanji_id = ?
 
 func (q *Queries) DeleteKanjiStrokesForSync(ctx context.Context, kanjiID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteKanjiStrokesForSync, kanjiID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteLexiconEntrySourcesByEntryID = `-- name: DeleteLexiconEntrySourcesByEntryID :execrows
+DELETE FROM lexicon_entry_sources
+WHERE entry_id = ?1
+`
+
+func (q *Queries) DeleteLexiconEntrySourcesByEntryID(ctx context.Context, entryID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteLexiconEntrySourcesByEntryID, entryID)
 	if err != nil {
 		return 0, err
 	}
@@ -387,6 +401,60 @@ func (q *Queries) ListAllRadicalSlugIDs(ctx context.Context) ([]ListAllRadicalSl
 	return items, nil
 }
 
+const listEntrySourcesByExternalIDs = `-- name: ListEntrySourcesByExternalIDs :many
+SELECT les.external_id, les.entry_id, le.public_id
+FROM lexicon_entry_sources les
+JOIN lexicon_entries le ON le.id = les.entry_id
+WHERE les.source_key = ?1
+  AND les.external_id IN (/*SLICE:external_ids*/?)
+ORDER BY les.entry_id ASC
+`
+
+type ListEntrySourcesByExternalIDsParams struct {
+	SourceKey   string
+	ExternalIds []string
+}
+
+type ListEntrySourcesByExternalIDsRow struct {
+	ExternalID string
+	EntryID    int64
+	PublicID   string
+}
+
+func (q *Queries) ListEntrySourcesByExternalIDs(ctx context.Context, arg ListEntrySourcesByExternalIDsParams) ([]ListEntrySourcesByExternalIDsRow, error) {
+	query := listEntrySourcesByExternalIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.SourceKey)
+	if len(arg.ExternalIds) > 0 {
+		for _, v := range arg.ExternalIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:external_ids*/?", strings.Repeat(",?", len(arg.ExternalIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:external_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntrySourcesByExternalIDsRow{}
+	for rows.Next() {
+		var i ListEntrySourcesByExternalIDsRow
+		if err := rows.Scan(&i.ExternalID, &i.EntryID, &i.PublicID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSyncSources = `-- name: ListSyncSources :many
 SELECT source_key, source_url, etag, last_modified, content_sha256, metadata_json, synced_at
 FROM lexicon_sync_sources
@@ -492,6 +560,24 @@ func (q *Queries) UpdateSyncedRadical(ctx context.Context, arg UpdateSyncedRadic
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertLexiconEntrySource = `-- name: UpsertLexiconEntrySource :exec
+INSERT INTO lexicon_entry_sources (source_key, external_id, entry_id)
+VALUES (?1, ?2, ?3)
+ON CONFLICT (source_key, external_id) DO UPDATE SET
+    entry_id = excluded.entry_id
+`
+
+type UpsertLexiconEntrySourceParams struct {
+	SourceKey  string
+	ExternalID string
+	EntryID    int64
+}
+
+func (q *Queries) UpsertLexiconEntrySource(ctx context.Context, arg UpsertLexiconEntrySourceParams) error {
+	_, err := q.db.ExecContext(ctx, upsertLexiconEntrySource, arg.SourceKey, arg.ExternalID, arg.EntryID)
+	return err
 }
 
 const upsertRadicalTranslationName = `-- name: UpsertRadicalTranslationName :exec
