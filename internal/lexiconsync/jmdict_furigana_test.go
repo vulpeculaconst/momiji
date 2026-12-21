@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -39,6 +40,41 @@ func tarGzBytes(t *testing.T, name string, payload []byte) []byte {
 	if err := tw.Close(); err != nil {
 		t.Fatalf("tar close: %v", err)
 	}
+	return gzipBytes(t, tarBuf.Bytes())
+}
+
+func v7TarHeader(name string, size int64) [tarHeaderSize]byte {
+	var hdr [tarHeaderSize]byte
+	copy(hdr[0:100], name)
+	copy(hdr[100:108], "0000644\x00")
+	copy(hdr[108:116], "0000000\x00")
+	copy(hdr[116:124], "0000000\x00")
+	copy(hdr[124:136], fmt.Sprintf("%011o\x00", size))
+	copy(hdr[136:148], "00000000000\x00")
+	// Typeflag at 156 stays 0 (V7 regular file); magic at 257:263 stays all zero.
+	writeTarChecksum(&hdr)
+	return hdr
+}
+
+func writeTarChecksum(hdr *[tarHeaderSize]byte) {
+	copy(hdr[148:156], "        ")
+	var sum int64
+	for _, b := range hdr {
+		sum += int64(b)
+	}
+	copy(hdr[148:156], fmt.Sprintf("%06o\x00 ", sum))
+}
+
+func v7TarGzBytes(t *testing.T, name string, payload []byte) []byte {
+	t.Helper()
+	hdr := v7TarHeader(name, int64(len(payload)))
+	var tarBuf bytes.Buffer
+	tarBuf.Write(hdr[:])
+	tarBuf.Write(payload)
+	if rem := len(payload) % tarHeaderSize; rem != 0 {
+		tarBuf.Write(make([]byte, tarHeaderSize-rem))
+	}
+	tarBuf.Write(make([]byte, tarHeaderSize*2))
 	return gzipBytes(t, tarBuf.Bytes())
 }
 
@@ -85,8 +121,11 @@ func TestParseJMdictFuriganaFormatsAndFiltering(t *testing.T) {
 		data []byte
 	}{
 		{name: "raw json with utf-8 bom", data: bomJSON},
+		{name: "raw json with leading whitespace", data: append([]byte(" \t\r\n"), sampleJSON...)},
+		{name: "raw json with bom and leading whitespace", data: append(append(append([]byte(nil), utf8BOM...), "\n  "...), sampleJSON...)},
 		{name: "json.gz with bom", data: gzipBytes(t, bomJSON)},
 		{name: "json.tar.gz with bom", data: tarGzBytes(t, "JmdictFurigana.json", bomJSON)},
+		{name: "json.tar.gz v7 with bom", data: v7TarGzBytes(t, "JmdictFurigana.json", bomJSON)},
 		{name: "json.zip with bom", data: zipBytes(t, "nested/JmdictFurigana.json", bomJSON)},
 	}
 
@@ -114,6 +153,56 @@ func TestParseJMdictFuriganaFormatsAndFiltering(t *testing.T) {
 			}
 			if _, ok := got[makeFuriganaPairKey("不要", "ふよう")]; ok {
 				t.Fatal("expected 不要 to be filtered out by neededPairs")
+			}
+		})
+	}
+}
+
+func TestHasTarHeader(t *testing.T) {
+	t.Parallel()
+
+	v7 := v7TarHeader("JmdictFurigana.json", 128)
+	if !hasTarHeader(v7[:]) {
+		t.Fatal("expected valid V7 tar header to be detected")
+	}
+
+	v7BadChecksum := v7
+	copy(v7BadChecksum[148:156], "000000\x00 ")
+	if hasTarHeader(v7BadChecksum[:]) {
+		t.Fatal("expected V7 header with invalid checksum to be rejected")
+	}
+
+	v7ZeroFirst := v7
+	v7ZeroFirst[0] = 0
+	writeTarChecksum(&v7ZeroFirst)
+	if hasTarHeader(v7ZeroFirst[:]) {
+		t.Fatal("expected V7 header with zero first byte to be rejected")
+	}
+
+	v7BadMagic := v7
+	copy(v7BadMagic[257:263], "other\x00")
+	writeTarChecksum(&v7BadMagic)
+	if hasTarHeader(v7BadMagic[:]) {
+		t.Fatal("expected header with unknown magic to be rejected")
+	}
+
+	jsonPrefixes := []struct {
+		name   string
+		prefix []byte
+	}{
+		{name: "plain json", prefix: []byte(`[{"text":"食べる"}]`)},
+		{name: "whitespace json", prefix: []byte(" \t\r\n[")},
+		{name: "bom json", prefix: append(append([]byte(nil), utf8BOM...), '[')},
+		{name: "bom whitespace json", prefix: append(append([]byte(nil), utf8BOM...), "\n\t ["...)},
+	}
+	for _, tc := range jsonPrefixes {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var blk [tarHeaderSize]byte
+			copy(blk[:], tc.prefix)
+			writeTarChecksum(&blk)
+			if hasTarHeader(blk[:]) {
+				t.Fatalf("expected %s block not to be detected as tar", tc.name)
 			}
 		})
 	}

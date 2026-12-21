@@ -184,7 +184,7 @@ func parseJMdictFuriganaTar(
 		if entries > maxEntries {
 			return nil, fmt.Errorf("jmdict_furigana tar exceeds %d entries limit", maxEntries)
 		}
-		if hdr.Typeflag != tar.TypeReg {
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != 0 {
 			continue
 		}
 		if !strings.HasSuffix(strings.ToLower(path.Base(hdr.Name)), ".json") {
@@ -204,8 +204,20 @@ func hasTarHeader(hdr []byte) bool {
 		return false
 	}
 	magic := hdr[257:263]
-	if !bytes.Equal(magic, []byte("ustar\x00")) && !bytes.Equal(magic, []byte("ustar ")) {
+	isUstarOrGNU := bytes.Equal(magic, []byte("ustar\x00")) || bytes.Equal(magic, []byte("ustar "))
+	isV7 := bytes.Equal(magic, []byte("\x00\x00\x00\x00\x00\x00"))
+	if !isUstarOrGNU && !isV7 {
 		return false
+	}
+	if isV7 {
+		if hdr[0] == 0 {
+			return false
+		}
+		trimmed := bytes.TrimPrefix(hdr, utf8BOM)
+		trimmed = bytes.TrimLeft(trimmed, " \t\r\n")
+		if len(trimmed) > 0 && trimmed[0] == '[' {
+			return false
+		}
 	}
 	rawChecksum := strings.Trim(string(hdr[148:156]), " \x00")
 	expected, err := strconv.ParseInt(rawChecksum, 8, 64)
