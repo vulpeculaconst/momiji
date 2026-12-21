@@ -204,21 +204,23 @@
         "too_many": "Du kannst höchstens {{max}} Lesungsregeln pro Kanji festlegen."
       },
       "reading_rule": {
-        "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
+        "invalid_type": "Die Lesungsart muss on, kun, nanori oder vocab sein.",
         "reading_required": "Die Lesung ist erforderlich.",
         "reading_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "okurigana_not_allowed": "Bei Vokabel-Lesungen ist kein Okurigana erlaubt.",
         "okurigana_too_long": "Das Okurigana darf höchstens {{max}} Zeichen lang sein.",
-        "not_found": "Diese Lesung gehört nicht mehr zu diesem Kanji-Eintrag."
+        "not_found": "Diese Lesung gehört nicht mehr zu diesem Eintrag."
       },
       "custom_readings": {
         "kanji_only": "Eigene Lesungen sind nur für Kanji-Einträge verfügbar.",
         "too_many": "Du kannst höchstens {{max}} eigene Lesungen hinzufügen."
       },
       "custom_reading": {
-        "invalid_type": "Die Lesungsart muss on, kun oder nanori sein.",
+        "invalid_type": "Die Lesungsart muss on, kun, nanori oder vocab sein.",
         "reading_required": "Die Lesung ist erforderlich.",
         "invalid_script": "Die Lesung muss Hiragana oder Katakana verwenden.",
         "reading_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "okurigana_not_allowed": "Bei Vokabel-Lesungen ist kein Okurigana erlaubt.",
         "okurigana_too_long": "Das Okurigana darf höchstens {{max}} Zeichen lang sein.",
         "invalid_sort_order": "Die Sortierreihenfolge darf nicht negativ sein."
       },

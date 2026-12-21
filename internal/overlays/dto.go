@@ -7,16 +7,16 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
 
-// ReadingRuleDTO identifies a canonical kanji reading rule by its natural key.
+// ReadingRuleDTO identifies a canonical kanji or vocab reading rule by its natural key.
 type ReadingRuleDTO struct {
-	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	ReadingType string `json:"readingType" enum:"on,kun,nanori,vocab" doc:"Reading classification (on, kun, nanori, or vocab)"`
 	Reading     string `json:"reading" doc:"Kana reading stem"`
 	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
 }
 
 // CustomReadingDTO represents an overlay-added custom reading.
 type CustomReadingDTO struct {
-	ReadingType string `json:"readingType" enum:"on,kun,nanori" doc:"Reading classification (on, kun, or nanori)"`
+	ReadingType string `json:"readingType" enum:"on,kun,nanori,vocab" doc:"Reading classification (on, kun, nanori, or vocab)"`
 	Reading     string `json:"reading" doc:"Kana reading stem"`
 	Okurigana   string `json:"okurigana" doc:"Okurigana suffix (empty if none)"`
 	IsPrimary   bool   `json:"isPrimary" doc:"Whether this reading is highlighted as primary"`
@@ -45,7 +45,7 @@ type ContentOverlayDTO struct {
 // OverlayDTO is the public HTTP JSON representation of a user's private overlay for a lexicon entry.
 type OverlayDTO struct {
 	EntryID   string `json:"entryId" doc:"Canonical lexicon entry public identifier"`
-	EntryKind string `json:"entryKind" enum:"kanji,radical" doc:"Kind of canonical lexicon entry"`
+	EntryKind string `json:"entryKind" enum:"kanji,radical,vocab" doc:"Kind of canonical lexicon entry"`
 	Exists    bool   `json:"exists" doc:"Whether a persisted overlay currently exists for this entry"`
 	ContentOverlayDTO
 	Bookmarked bool       `json:"bookmarked" doc:"Whether the entry is bookmarked"`
@@ -54,19 +54,30 @@ type OverlayDTO struct {
 	UpdatedAt  *time.Time `json:"updatedAt" nullable:"true" doc:"Last update timestamp in UTC ISO-8601 format (null when not saved)"`
 }
 
+// OverlayVocabSummaryDTO holds vocab-specific preview fields on an overlay entry summary.
+type OverlayVocabSummaryDTO struct {
+	DisplayForm    string `json:"displayForm" doc:"Display headword"`
+	PrimaryReading string `json:"primaryReading" doc:"Primary kana reading"`
+	IsCommon       bool   `json:"isCommon" doc:"Whether this is a common word"`
+	UsuallyKana    bool   `json:"usuallyKana" doc:"Whether this word is usually written in kana"`
+	FrequencyRank  *int   `json:"frequencyRank,omitempty" nullable:"true" doc:"Optional frequency rank"`
+	JLPTLevel      *int   `json:"jlptLevel,omitempty" nullable:"true" doc:"JLPT level (1-5)"`
+}
+
 // OverlayEntrySummaryDTO is a concise canonical entry preview attached to overlay list items.
 type OverlayEntrySummaryDTO struct {
-	EntryID        string  `json:"entryId" doc:"Canonical lexicon entry public identifier"`
-	Kind           string  `json:"kind" enum:"kanji,radical" doc:"Kind of canonical lexicon entry"`
-	Character      *string `json:"character,omitempty" nullable:"true" doc:"Optional Unicode character"`
-	Slug           *string `json:"slug,omitempty" nullable:"true" doc:"Optional ASCII slug (radicals only)"`
-	DisplayName    string  `json:"displayName" doc:"Locale-resolved display name or primary meaning"`
-	PrimaryMeaning string  `json:"primaryMeaning" doc:"Locale-resolved primary meaning or radical name"`
-	StrokeCount    *int    `json:"strokeCount,omitempty" nullable:"true" doc:"Stroke count"`
-	KangxiNumber   *int    `json:"kangxiNumber,omitempty" nullable:"true" doc:"Kangxi radical number (1-214, radicals only)"`
-	JLPTLevel      *int    `json:"jlptLevel,omitempty" nullable:"true" doc:"JLPT level (1=N1 to 5=N5, kanji only)"`
-	JoyoGrade      *int    `json:"joyoGrade,omitempty" nullable:"true" doc:"Joyo school grade (1-8, kanji only)"`
-	JapaneseName   *string `json:"japaneseName,omitempty" nullable:"true" doc:"Japanese radical name (radicals only)"`
+	EntryID        string                  `json:"entryId" doc:"Canonical lexicon entry public identifier"`
+	Kind           string                  `json:"kind" enum:"kanji,radical,vocab" doc:"Kind of canonical lexicon entry"`
+	Character      *string                 `json:"character,omitempty" nullable:"true" doc:"Optional Unicode character"`
+	Slug           *string                 `json:"slug,omitempty" nullable:"true" doc:"Optional ASCII slug (radicals only)"`
+	DisplayName    string                  `json:"displayName" doc:"Locale-resolved display name, primary meaning, or headword"`
+	PrimaryMeaning string                  `json:"primaryMeaning" doc:"Locale-resolved primary meaning, radical name, or primary gloss"`
+	StrokeCount    *int                    `json:"strokeCount,omitempty" nullable:"true" doc:"Stroke count (kanji and radicals only)"`
+	KangxiNumber   *int                    `json:"kangxiNumber,omitempty" nullable:"true" doc:"Kangxi radical number (1-214, radicals only)"`
+	JLPTLevel      *int                    `json:"jlptLevel,omitempty" nullable:"true" doc:"JLPT level (1=N1 to 5=N5, kanji and vocab)"`
+	JoyoGrade      *int                    `json:"joyoGrade,omitempty" nullable:"true" doc:"Joyo school grade (1-8, kanji only)"`
+	JapaneseName   *string                 `json:"japaneseName,omitempty" nullable:"true" doc:"Japanese radical name (radicals only)"`
+	Vocab          *OverlayVocabSummaryDTO `json:"vocab,omitempty" doc:"Vocabulary summary payload (vocab only)"`
 }
 
 // OverlayListItemDTO pairs a user's overlay with its canonical lexicon entry summary.
@@ -122,7 +133,7 @@ type OverlayBadgeListDTO struct {
 // ListOverlaysInput is the Huma request wrapper for GET /api/v1/me/overlays.
 type ListOverlaysInput struct {
 	Locale     string                     `query:"locale" default:"en" enum:"en,de" doc:"Display locale for canonical entry preview (de falls back to en)"`
-	Kind       string                     `query:"kind" enum:"kanji,radical" doc:"Optional lexicon entry kind filter"`
+	Kind       string                     `query:"kind" enum:"kanji,radical,vocab" doc:"Optional lexicon entry kind filter"`
 	Bookmarked server.OptionalParam[bool] `query:"bookmarked" doc:"Optional bookmark status filter"`
 	Tag        string                     `query:"tag" doc:"Optional personal tag filter (case-insensitive)"`
 	Query      string                     `query:"q" maxLength:"128" doc:"Optional search across mnemonics, notes, synonyms, tags, and canonical characters/meanings"`
@@ -152,7 +163,7 @@ type PutOverlayBody struct {
 	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji only, max 50)"`
 	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji only, max 20)"`
 	MeaningSelectionMode string             `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
-	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical meaning rules (max 50)"`
+	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Canonical meaning rules (max 200)"`
 	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Personal custom synonyms (max 20)"`
 	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
 	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
@@ -173,7 +184,7 @@ type PatchOverlayBody struct {
 	ReadingRules         server.PatchValue[[]ReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical reading rules (kanji only, max 50)"`
 	CustomReadings       server.PatchValue[[]CustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Atomic replacement list of custom readings (kanji only, max 20)"`
 	MeaningSelectionMode server.PatchValue[string]             `json:"meaningSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
-	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" maxItems:"50" doc:"Atomic replacement list of canonical meaning rules (max 50)"`
+	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" maxItems:"200" doc:"Atomic replacement list of canonical meaning rules (max 200)"`
 	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" maxItems:"20" doc:"Atomic replacement list of custom synonyms (max 20)"`
 	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
 	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" maxLength:"4000" doc:"Personal reading mnemonic (kanji only, max 4000 characters)"`
@@ -392,6 +403,17 @@ func toOverlayDTO(o Overlay) OverlayDTO {
 }
 
 func toEntrySummaryDTO(s EntrySummary) OverlayEntrySummaryDTO {
+	var vocabDTO *OverlayVocabSummaryDTO
+	if s.Vocab != nil {
+		vocabDTO = &OverlayVocabSummaryDTO{
+			DisplayForm:    s.Vocab.DisplayForm,
+			PrimaryReading: s.Vocab.PrimaryReading,
+			IsCommon:       s.Vocab.IsCommon,
+			UsuallyKana:    s.Vocab.UsuallyKana,
+			FrequencyRank:  s.Vocab.FrequencyRank,
+			JLPTLevel:      s.Vocab.JLPTLevel,
+		}
+	}
 	return OverlayEntrySummaryDTO{
 		EntryID:        s.EntryID,
 		Kind:           string(s.Kind),
@@ -404,6 +426,7 @@ func toEntrySummaryDTO(s EntrySummary) OverlayEntrySummaryDTO {
 		JLPTLevel:      s.JLPTLevel,
 		JoyoGrade:      s.JoyoGrade,
 		JapaneseName:   s.JapaneseName,
+		Vocab:          vocabDTO,
 	}
 }
 

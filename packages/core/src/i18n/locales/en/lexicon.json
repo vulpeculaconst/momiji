@@ -383,6 +383,80 @@
       "order": {
         "invalid": "Unsupported lexicon sort direction."
       }
+    },
+    "vocab": {
+      "invalid_id": "Invalid vocabulary identifier.",
+      "not_found": "Vocabulary entry not found.",
+      "locale": {
+        "invalid": "Unsupported display language."
+      },
+      "query": {
+        "invalid_utf8": "Search query contains invalid text.",
+        "too_long": "Search query must be at most {{max}} characters."
+      },
+      "pos": {
+        "invalid": "Unsupported part-of-speech filter."
+      },
+      "jlpt_level": {
+        "out_of_range": "JLPT level must be between 1 and 5."
+      },
+      "frequency_rank": {
+        "out_of_range": "Frequency rank must be positive."
+      },
+      "public_id": {
+        "invalid": "Invalid public identifier."
+      },
+      "limit": {
+        "out_of_range": "Requested page size is out of range."
+      },
+      "sort": {
+        "invalid": "Unsupported vocabulary sort order."
+      },
+      "order": {
+        "invalid": "Unsupported vocabulary sort direction."
+      },
+      "tag": {
+        "invalid_utf8": "Tag contains invalid text.",
+        "key_required": "Tag key is required.",
+        "key_too_long": "Tag key must be at most {{max}} characters.",
+        "value_too_long": "Tag value must be at most {{max}} characters."
+      },
+      "forms": {
+        "too_many": "You can add at most {{max}} written forms."
+      },
+      "form": {
+        "text_required": "Written form text is required.",
+        "text_too_long": "Written form must be at most {{max}} characters.",
+        "duplicate": "Duplicate written form."
+      },
+      "readings": {
+        "required": "At least one reading is required.",
+        "too_many": "You can add at most {{max}} readings."
+      },
+      "reading": {
+        "text_required": "Reading text is required.",
+        "text_too_long": "Reading must be at most {{max}} characters.",
+        "duplicate": "Duplicate reading.",
+        "form_not_found": "Reading restriction references an unknown written form.",
+        "no_kanji_with_forms": "A reading marked no-kanji cannot also restrict to written forms."
+      },
+      "senses": {
+        "required": "At least one sense is required.",
+        "too_many": "You can add at most {{max}} senses."
+      },
+      "sense": {
+        "glosses_required": "Each sense must include at least one gloss.",
+        "en_gloss_required": "Each sense must include at least one English gloss.",
+        "gloss_empty": "Gloss text cannot be empty.",
+        "gloss_too_long": "Gloss must be at most {{max}} characters.",
+        "form_not_found": "Sense restriction references an unknown written form.",
+        "reading_not_found": "Sense restriction references an unknown reading."
+      },
+      "translation": {
+        "invalid_locale": "Unsupported translation locale.",
+        "mnemonic_too_long": "Mnemonic must be at most {{max}} characters.",
+        "usage_note_too_long": "Usage note must be at most {{max}} characters."
+      }
     }
   }
 }

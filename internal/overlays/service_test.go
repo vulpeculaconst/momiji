@@ -727,3 +727,94 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 		t.Fatalf("LookupBadges = (%+v, %v), want 2", badges, err)
 	}
 }
+
+func TestVocabOverlayRoundTripAndCrossKindValidation(t *testing.T) {
+	ctx := t.Context()
+	database := openOverlayTestDB(t)
+	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
+	alice := seedUser(t, database, "vocabovl1", "user")
+
+	vPub, err := publicid.New()
+	if err != nil {
+		t.Fatalf("publicid.New: %v", err)
+	}
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		le, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: vPub, Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: le.ID, DisplayForm: "食べる", PrimaryReading: "たべる", IsCommon: 1, UsuallyKana: 0, FrequencySortKey: 100,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: le.ID, Reading: "たべる", IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: le.ID, Reading: "たべーる", IsPrimary: 0, IsCommon: 0, IsSearchOnly: 1, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 1,
+		}); err != nil {
+			return err
+		}
+		s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 0})
+		if err != nil {
+			return err
+		}
+		if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s.ID, Locale: "en", Gloss: "to eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		return q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s.ID, Locale: "de", Gloss: "essen", GlossNorm: "essen", IsExpl: 0, SortOrder: 0,
+		})
+	}); err != nil {
+		t.Fatalf("seed vocab: %v", err)
+	}
+
+	// Put valid vocab overlay.
+	saved, err := svc.Put(ctx, alice, vPub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
+			ReadingRules:         []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeVocab, Reading: "たべる"}},
+			CustomReadings:       []entryoverlay.CustomReading{{ReadingType: entryoverlay.ReadingTypeVocab, Reading: "たべ", IsPrimary: false, SortOrder: 0}},
+			MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+			MeaningRules:         []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "to eat"}},
+			MeaningMnemonic:      "Eat at the table",
+			ReadingMnemonic:      "Sounds like ta-bear",
+		},
+		Bookmarked: true,
+		Tags:       []string{"verbs"},
+	})
+	if err != nil {
+		t.Fatalf("Put vocab overlay: %v", err)
+	}
+	if !saved.Exists || saved.EntryKind != entryoverlay.EntryKindVocab || len(saved.Content.ReadingRules) != 1 {
+		t.Fatalf("unexpected saved vocab overlay: %+v", saved)
+	}
+
+	// List with kind=vocab & locale=de populates nested Vocab summary.
+	vKind := entryoverlay.EntryKindVocab
+	list, err := svc.List(ctx, alice, overlays.ListFilter{EntryKind: &vKind, Locale: "de"})
+	if err != nil || list.Total != 1 || list.Items[0].Entry.Vocab == nil || list.Items[0].Entry.PrimaryMeaning != "essen" || list.Items[0].Entry.DisplayName != "食べる" {
+		t.Fatalf("List(kind=vocab, de) = (%+v, %v)", list, err)
+	}
+
+	// Reject search-only reading rule and cross-kind ReadingTypeOn on vocab.
+	if _, err := svc.Put(ctx, alice, vPub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			ReadingRules: []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeVocab, Reading: "たべーる"}},
+		},
+	}); err == nil {
+		t.Fatal("expected search-only vocab reading rule to be rejected")
+	}
+	if _, err := svc.Put(ctx, alice, vPub, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			ReadingRules: []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "たべる"}},
+		},
+	}); err == nil {
+		t.Fatal("expected ReadingTypeOn on vocab to be rejected")
+	}
+}

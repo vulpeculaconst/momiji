@@ -33,6 +33,9 @@ const (
 
 	katakanaMin       rune = 0x30A1 // ァ
 	katakanaMax       rune = 0x30F6 // ヶ
+	katakanaRareMin   rune = 0x30F7 // ヷ
+	katakanaRareMax   rune = 0x30FA // ヺ
+	katakanaMidDot    rune = 0x30FB // ・
 	katakanaIterMark  rune = 0x30FD // ヽ
 	katakanaIterVoice rune = 0x30FE // ヾ
 
@@ -165,7 +168,7 @@ func NormalizeAndValidate(overlay ContentOverlay, canonical CanonicalEntry) (Con
 	issues = append(issues, rrIssues...)
 	out.ReadingRules = readingRules
 
-	customReadings, crIssues := validateCustomReadings(overlay.CustomReadings)
+	customReadings, crIssues := validateCustomReadings(overlay.CustomReadings, canonical.Kind)
 	issues = append(issues, crIssues...)
 	out.CustomReadings = customReadings
 
@@ -283,7 +286,7 @@ func validateReadingRules(raw []ReadingKey, canonical CanonicalEntry) ([]Reading
 
 	for i, item := range raw {
 		validRow := true
-		if !item.ReadingType.Valid() {
+		if !item.ReadingType.Valid() || !isReadingTypeAllowedForKind(item.ReadingType, canonical.Kind) {
 			issues = append(issues, ValidationIssue{
 				Field: fmt.Sprintf("readingRules[%d].readingType", i),
 				Code:  "overlay.reading_rule.invalid_type",
@@ -312,14 +315,21 @@ func validateReadingRules(raw []ReadingKey, canonical CanonicalEntry) ([]Reading
 		}
 
 		okurigana, oIss := validateSingleLineText(item.Okurigana, fmt.Sprintf("readingRules[%d].okurigana", i))
-		if oIss != nil {
+		switch {
+		case oIss != nil:
 			issues = append(issues, *oIss)
 			validRow = false
-		} else if utf8.RuneCountInString(okurigana) > MaxOkuriganaRunes {
+		case utf8.RuneCountInString(okurigana) > MaxOkuriganaRunes:
 			issues = append(issues, ValidationIssue{
 				Field:  fmt.Sprintf("readingRules[%d].okurigana", i),
 				Code:   "overlay.reading_rule.okurigana_too_long",
 				Params: map[string]any{"max": MaxOkuriganaRunes},
+			})
+			validRow = false
+		case canonical.Kind == EntryKindVocab && okurigana != "":
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("readingRules[%d].okurigana", i),
+				Code:  "overlay.reading_rule.okurigana_not_allowed",
 			})
 			validRow = false
 		}
@@ -336,7 +346,7 @@ func validateReadingRules(raw []ReadingKey, canonical CanonicalEntry) ([]Reading
 		if _, dup := seen[key]; dup {
 			continue
 		}
-		if canonical.Kind == EntryKindKanji {
+		if canonical.Kind == EntryKindKanji || canonical.Kind == EntryKindVocab {
 			if _, ok := known[key]; !ok {
 				issues = append(issues, ValidationIssue{
 					Field: fmt.Sprintf("readingRules[%d]", i),
@@ -361,14 +371,14 @@ func validateReadingRules(raw []ReadingKey, canonical CanonicalEntry) ([]Reading
 	return out, issues
 }
 
-func validateCustomReadings(raw []CustomReading) ([]CustomReading, []ValidationIssue) {
+func validateCustomReadings(raw []CustomReading, kind EntryKind) ([]CustomReading, []ValidationIssue) {
 	seen := make(map[ReadingKey]struct{}, len(raw))
 	out := make([]CustomReading, 0, min(len(raw), MaxCustomReadings))
 	var issues []ValidationIssue
 
 	for i, item := range raw {
 		validRow := true
-		if !item.ReadingType.Valid() {
+		if !item.ReadingType.Valid() || !isReadingTypeAllowedForKind(item.ReadingType, kind) {
 			issues = append(issues, ValidationIssue{
 				Field: fmt.Sprintf("customReadings[%d].readingType", i),
 				Code:  "overlay.custom_reading.invalid_type",
@@ -406,6 +416,12 @@ func validateCustomReadings(raw []CustomReading) ([]CustomReading, []ValidationI
 		switch {
 		case oIss != nil:
 			issues = append(issues, *oIss)
+			validRow = false
+		case okurigana != "" && kind == EntryKindVocab:
+			issues = append(issues, ValidationIssue{
+				Field: fmt.Sprintf("customReadings[%d].okurigana", i),
+				Code:  "overlay.custom_reading.okurigana_not_allowed",
+			})
 			validRow = false
 		case okurigana != "" && !isKanaString(okurigana):
 			issues = append(issues, ValidationIssue{
@@ -489,7 +505,7 @@ func validateMeaningRules(raw []MeaningRule, canonical CanonicalEntry) ([]Meanin
 	for i, item := range raw {
 		validRow := true
 		loc := strings.TrimSpace(item.Locale)
-		if loc != "en" && loc != "de" {
+		if !SupportedLocale(loc) {
 			issues = append(issues, ValidationIssue{
 				Field: fmt.Sprintf("meaningRules[%d].locale", i),
 				Code:  "overlay.meaning_rule.invalid_locale",
@@ -627,10 +643,24 @@ func isKanaString(s string) bool {
 	return true
 }
 
+func isReadingTypeAllowedForKind(rt ReadingType, kind EntryKind) bool {
+	switch kind {
+	case EntryKindKanji:
+		return rt == ReadingTypeOn || rt == ReadingTypeKun || rt == ReadingTypeNanori
+	case EntryKindVocab:
+		return rt == ReadingTypeVocab
+	default:
+		// Radicals report field-level overlay.*.{kanji_only} errors instead of per-item type errors.
+		return true
+	}
+}
+
 func isKanaRune(r rune) bool {
 	return (r >= hiraganaMin && r <= hiraganaMax) ||
 		r == hiraganaIterMark || r == hiraganaIterVoice ||
 		(r >= katakanaMin && r <= katakanaMax) ||
+		(r >= katakanaRareMin && r <= katakanaRareMax) ||
+		r == katakanaMidDot ||
 		r == katakanaIterMark || r == katakanaIterVoice ||
 		r == prolongedMark
 }

@@ -383,6 +383,80 @@
       "order": {
         "invalid": "Nicht unterstützte Lexikon-Sortierrichtung."
       }
+    },
+    "vocab": {
+      "invalid_id": "Ungültige Vokabel-Kennung.",
+      "not_found": "Vokabel-Eintrag nicht gefunden.",
+      "locale": {
+        "invalid": "Nicht unterstützte Anzeigesprache."
+      },
+      "query": {
+        "invalid_utf8": "Die Suchanfrage enthält ungültigen Text.",
+        "too_long": "Die Suchanfrage darf höchstens {{max}} Zeichen lang sein."
+      },
+      "pos": {
+        "invalid": "Nicht unterstützter Wortart-Filter."
+      },
+      "jlpt_level": {
+        "out_of_range": "Das JLPT-Niveau muss zwischen 1 und 5 liegen."
+      },
+      "frequency_rank": {
+        "out_of_range": "Der Häufigkeitsrang muss positiv sein."
+      },
+      "public_id": {
+        "invalid": "Ungültige öffentliche Kennung."
+      },
+      "limit": {
+        "out_of_range": "Die angeforderte Seitengröße liegt außerhalb des gültigen Bereichs."
+      },
+      "sort": {
+        "invalid": "Nicht unterstützte Vokabel-Sortierung."
+      },
+      "order": {
+        "invalid": "Nicht unterstützte Vokabel-Sortierrichtung."
+      },
+      "tag": {
+        "invalid_utf8": "Das Tag enthält ungültigen Text.",
+        "key_required": "Ein Tag-Schlüssel ist erforderlich.",
+        "key_too_long": "Der Tag-Schlüssel darf höchstens {{max}} Zeichen lang sein.",
+        "value_too_long": "Der Tag-Wert darf höchstens {{max}} Zeichen lang sein."
+      },
+      "forms": {
+        "too_many": "Du kannst höchstens {{max}} Schreibweisen hinzufügen."
+      },
+      "form": {
+        "text_required": "Die Schreibweise ist erforderlich.",
+        "text_too_long": "Die Schreibweise darf höchstens {{max}} Zeichen lang sein.",
+        "duplicate": "Doppelte Schreibweise."
+      },
+      "readings": {
+        "required": "Mindestens eine Lesung ist erforderlich.",
+        "too_many": "Du kannst höchstens {{max}} Lesungen hinzufügen."
+      },
+      "reading": {
+        "text_required": "Die Lesung ist erforderlich.",
+        "text_too_long": "Die Lesung darf höchstens {{max}} Zeichen lang sein.",
+        "duplicate": "Doppelte Lesung.",
+        "form_not_found": "Die Lesungseinschränkung verweist auf eine unbekannte Schreibweise.",
+        "no_kanji_with_forms": "Eine Lesung ohne Kanji-Bezug darf keine Schreibweisen-Einschränkungen haben."
+      },
+      "senses": {
+        "required": "Mindestens eine Bedeutungsgruppe ist erforderlich.",
+        "too_many": "Du kannst höchstens {{max}} Bedeutungsgruppen hinzufügen."
+      },
+      "sense": {
+        "glosses_required": "Jede Bedeutungsgruppe muss mindestens eine Bedeutung enthalten.",
+        "en_gloss_required": "Jede Bedeutungsgruppe muss mindestens eine englische Bedeutung enthalten.",
+        "gloss_empty": "Die Bedeutung darf nicht leer sein.",
+        "gloss_too_long": "Die Bedeutung darf höchstens {{max}} Zeichen lang sein.",
+        "form_not_found": "Die Bedeutungseinschränkung verweist auf eine unbekannte Schreibweise.",
+        "reading_not_found": "Die Bedeutungseinschränkung verweist auf eine unbekannte Lesung."
+      },
+      "translation": {
+        "invalid_locale": "Nicht unterstützte Übersetzungssprache.",
+        "mnemonic_too_long": "Die Eselsbrücke darf höchstens {{max}} Zeichen lang sein.",
+        "usage_note_too_long": "Der Verwendungshinweis darf höchstens {{max}} Zeichen lang sein."
+      }
     }
   }
 }

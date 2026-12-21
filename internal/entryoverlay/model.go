@@ -1,5 +1,5 @@
 // Package entryoverlay defines pure-Go domain models, validation, and
-// deterministic Base -> Deck overlay resolution for kanji and radical entries.
+// deterministic Base -> Deck overlay resolution for kanji, radical, and vocab entries.
 package entryoverlay
 
 import (
@@ -23,7 +23,7 @@ const (
 	MaxOkuriganaRunes = 64
 
 	// MaxMeaningRules is the maximum number of meaning rules per overlay.
-	MaxMeaningRules = 50
+	MaxMeaningRules = 200
 	// MaxMeaningNormRunes is the maximum rune length of a normalized meaning rule key.
 	MaxMeaningNormRunes = 256
 
@@ -48,19 +48,20 @@ func (m SelectionMode) Valid() bool {
 	return m == SelectionAllExceptHidden || m == SelectionSelectedOnly
 }
 
-// ReadingType classifies a kanji reading.
+// ReadingType classifies a kanji or vocabulary reading.
 type ReadingType string
 
 const (
 	ReadingTypeOn     ReadingType = "on"
 	ReadingTypeKun    ReadingType = "kun"
 	ReadingTypeNanori ReadingType = "nanori"
+	ReadingTypeVocab  ReadingType = "vocab"
 )
 
-// Valid reports whether rt is a supported kanji reading type.
+// Valid reports whether rt is a supported reading type.
 func (rt ReadingType) Valid() bool {
 	switch rt {
-	case ReadingTypeOn, ReadingTypeKun, ReadingTypeNanori:
+	case ReadingTypeOn, ReadingTypeKun, ReadingTypeNanori, ReadingTypeVocab:
 		return true
 	default:
 		return false
@@ -73,11 +74,12 @@ type EntryKind string
 const (
 	EntryKindKanji   EntryKind = "kanji"
 	EntryKindRadical EntryKind = "radical"
+	EntryKindVocab   EntryKind = "vocab"
 )
 
 // Valid reports whether k is a supported entry kind.
 func (k EntryKind) Valid() bool {
-	return k == EntryKindKanji || k == EntryKindRadical
+	return k == EntryKindKanji || k == EntryKindRadical || k == EntryKindVocab
 }
 
 // OverlaySource identifies which layer contributed an effective reading, meaning, or mnemonic.

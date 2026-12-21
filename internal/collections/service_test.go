@@ -779,10 +779,10 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 	ctx := t.Context()
 	f := setupFixture(t)
 
-	// 1. Expansion cap 500 aborted during frontier loading.
+	// 1. Expansion cap aborted during frontier loading.
 	_, rootRadPub := seedRadical(t, f.database, "r0", "一", "one")
 	parentK, parentKPub := seedKanji(t, f.database, "漢", "han", nil)
-	for i := range 505 {
+	for i := range collections.MaxExpandedEntriesPerRequest + 5 {
 		rID, _ := seedRadical(t, f.database, fmt.Sprintf("cap-%d", i), "", fmt.Sprintf("cap %d", i))
 		linkKanjiComponent(t, f.database, parentK, rID, int64(i))
 	}
@@ -792,7 +792,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 		Entries:           []collections.AddItemEntryInput{{EntryID: parentKPub}},
 		IncludeComponents: &directMode,
 	}); !errors.Is(err, collections.ErrExpansionLimitExceeded) {
-		t.Fatalf("expansion > 500 = %v, want ErrExpansionLimitExceeded", err)
+		t.Fatalf("expansion > %d = %v, want ErrExpansionLimitExceeded", collections.MaxExpandedEntriesPerRequest, err)
 	}
 
 	// 2. MaxChildrenPerCollection = 100 cap and reorder permutation check.
@@ -2257,5 +2257,115 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 	if len(eff.Resolved.Readings) != 1 || len(eff.Resolved.HiddenCanonicalReadings) != 1 || eff.Resolved.Readings[0].Reading != "メイ" {
 		t.Fatalf("untouched deck item must ignore personal nanori opt-in: readings=%+v hidden=%+v",
 			eff.Resolved.Readings, eff.Resolved.HiddenCanonicalReadings)
+	}
+}
+
+func TestVocabDeckExpansionOverlaysAndEffectiveItem(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	radID, _ := seedRadical(t, f.database, "food-rad", "食", "Food")
+	kanID, kanPub := seedKanji(t, f.database, "食", "eat", &radID)
+
+	seedVocab := func(displayForm, reading string, usuallyKana bool, glossEN string, linkKanji int64) string {
+		t.Helper()
+		vPub, err := publicid.New()
+		if err != nil {
+			t.Fatalf("publicid.New: %v", err)
+		}
+		if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			le, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: vPub, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			var uk int64
+			if usuallyKana {
+				uk = 1
+			}
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID: le.ID, DisplayForm: displayForm, PrimaryReading: reading, IsCommon: 1, UsuallyKana: uk, FrequencySortKey: 10,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: le.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseTag(ctx, sqlcgen.InsertVocabSenseTagParams{SenseID: s.ID, TagKind: "pos", Code: "v1"}); err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "en", Gloss: glossEN, GlossNorm: glossEN, IsExpl: 0, SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			if linkKanji != 0 {
+				return q.InsertVocabKanji(ctx, sqlcgen.InsertVocabKanjiParams{
+					VocabID: le.ID, KanjiID: linkKanji, InPrimaryForm: 1, SortOrder: 0,
+				})
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("seedVocab(%s): %v", displayForm, err)
+		}
+		return vPub
+	}
+
+	taberuPub := seedVocab("食べる", "たべる", false, "to eat", kanID)
+	ukPub := seedVocab("おいしい", "おいしい", true, "delicious", kanID)
+
+	// 1. direct expansion on non-uk vocab adds primary kanji + vocab.
+	directDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Vocab Direct"})
+	if err != nil {
+		t.Fatalf("Create directDeck: %v", err)
+	}
+	directMode := collections.IncludeComponentsDirect
+	resDirect, err := f.svc.AddItems(ctx, f.owner.principal, directDeck.ID, collections.AddItemsInput{
+		IncludeComponents: &directMode,
+		Entries:           []collections.AddItemEntryInput{{EntryID: taberuPub}},
+	})
+	if err != nil {
+		t.Fatalf("AddItems direct vocab: %v", err)
+	}
+	if len(resDirect.Added) != 2 || resDirect.Added[0].EntryID != kanPub || !resDirect.Added[0].AddedAsComponent || resDirect.Added[1].EntryID != taberuPub || resDirect.Added[1].DisplayForm != "食べる" {
+		t.Fatalf("direct vocab expansion = %+v, want [kanji(auto), taberu]", resDirect.Added)
+	}
+
+	// 2. usually_kana vocab skips auto-expanding constituent kanji even on recursive.
+	recDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Vocab UK"})
+	if err != nil {
+		t.Fatalf("Create recDeck: %v", err)
+	}
+	recMode := collections.IncludeComponentsRecursive
+	resUK, err := f.svc.AddItems(ctx, f.owner.principal, recDeck.ID, collections.AddItemsInput{
+		IncludeComponents: &recMode,
+		Entries:           []collections.AddItemEntryInput{{EntryID: ukPub}},
+	})
+	if err != nil {
+		t.Fatalf("AddItems uk vocab: %v", err)
+	}
+	if len(resUK.Added) != 1 || resUK.Added[0].EntryID != ukPub {
+		t.Fatalf("usually_kana vocab should skip auto kanji, got %+v", resUK.Added)
+	}
+
+	// 3. Put deck overlay on vocab and resolve effective item + VocabSenses.
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, directDeck.ID, taberuPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {Synonyms: []string{"to consume"}, MeaningMnemonic: "Custom eat story"},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay vocab: %v", err)
+	}
+	eff, err := f.svc.GetItemEffective(ctx, f.owner.principal, directDeck.ID, taberuPub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective vocab: %v", err)
+	}
+	if eff.Entry.Kind != collections.EntryKindVocab || eff.Entry.StrokeCount != nil || eff.Entry.Vocab == nil || len(eff.VocabSenses) != 1 || eff.VocabSenses[0].Glosses[0] != "to eat" {
+		t.Fatalf("unexpected effective vocab item: %+v", eff)
 	}
 }

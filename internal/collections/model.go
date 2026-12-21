@@ -20,7 +20,7 @@ const (
 	MaxCollectionItems           = 2500
 	MaxBatchAddEntries           = 100
 	MaxPresenceEntryIDs          = 500
-	MaxExpandedEntriesPerRequest = 500
+	MaxExpandedEntriesPerRequest = 1500
 	MaxComponentDepth            = 10
 	MaxCollectionMembers         = 100
 
@@ -95,11 +95,12 @@ type EntryKind string
 const (
 	EntryKindRadical EntryKind = "radical"
 	EntryKindKanji   EntryKind = "kanji"
+	EntryKindVocab   EntryKind = "vocab"
 )
 
 // Valid reports whether k is a supported lexicon entry kind.
 func (k EntryKind) Valid() bool {
-	return k == EntryKindRadical || k == EntryKindKanji
+	return k == EntryKindRadical || k == EntryKindKanji || k == EntryKindVocab
 }
 
 // OwnerSummary identifies a collection owner without exposing PII or admin attributes.
@@ -307,14 +308,33 @@ type KanjiMeaning struct {
 	SortOrder int
 }
 
-// LexiconEntrySummary summarizes a canonical radical or kanji entry inside collection items.
+// VocabSummary holds vocabulary-specific summary fields inside collection items.
+type VocabSummary struct {
+	DisplayForm    string
+	PrimaryReading string
+	IsCommon       bool
+	UsuallyKana    bool
+	FrequencyRank  *int
+	JLPTLevel      *int
+	PrimaryGlosses []string
+	POS            []string
+}
+
+// VocabSenseSummary is a compact ordered sense preview attached to effective vocab deck items.
+type VocabSenseSummary struct {
+	SortOrder int
+	POS       []string
+	Glosses   []string
+}
+
+// LexiconEntrySummary summarizes a canonical radical, kanji, or vocab entry inside collection items.
 type LexiconEntrySummary struct {
 	ID           string
 	Kind         EntryKind
 	Character    *string
 	Slug         *string
 	DisplayName  string
-	StrokeCount  int
+	StrokeCount  *int
 	JLPTLevel    *int
 	JoyoGrade    *int
 	Meanings     []KanjiMeaning
@@ -322,6 +342,7 @@ type LexiconEntrySummary struct {
 	JapaneseName *string
 	KangxiNumber *int
 	Positions    []string
+	Vocab        *VocabSummary
 }
 
 // ItemOverlaySummary summarizes deck-item overlay state for compact list/grid display.
@@ -382,6 +403,7 @@ type AddedCollectionItem struct {
 	Kind             EntryKind
 	Character        *string
 	Slug             *string
+	DisplayForm      string
 	DisplayName      string
 	Position         int
 	AddedAsComponent bool
@@ -393,6 +415,7 @@ type SkippedCollectionItem struct {
 	Kind        EntryKind
 	Character   *string
 	Slug        *string
+	DisplayForm string
 	DisplayName string
 }
 
@@ -402,6 +425,7 @@ type CoveredCollectionItem struct {
 	Kind                EntryKind
 	Character           *string
 	Slug                *string
+	DisplayForm         string
 	DisplayName         string
 	CoveredByCollection CollectionNavRef
 }
@@ -438,6 +462,7 @@ type EffectiveCollectionItem struct {
 	PrimaryLocale  string
 	Resolved       entryoverlay.EffectiveDeckResult
 	DeckOverlay    entryoverlay.DeckOverlay
+	VocabSenses    []VocabSenseSummary
 }
 
 // CloneInput holds options for cloning a collection subtree into a new private root collection.

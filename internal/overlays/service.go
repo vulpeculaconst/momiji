@@ -449,7 +449,8 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 
 func loadCanonicalEntry(ctx context.Context, q *sqlcgen.Queries, entry sqlcgen.LexiconEntry) (entryoverlay.CanonicalEntry, error) {
 	kind := entryoverlay.EntryKind(entry.Kind)
-	if kind == entryoverlay.EntryKindRadical {
+	switch kind {
+	case entryoverlay.EntryKindRadical:
 		trRows, err := q.ListRadicalTranslations(ctx, entry.ID)
 		if err != nil {
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list radical translations: %w", err)
@@ -470,43 +471,101 @@ func loadCanonicalEntry(ctx context.Context, q *sqlcgen.Queries, entry sqlcgen.L
 			Kind:     kind,
 			Meanings: meanings,
 		}, nil
-	}
 
-	rRows, err := q.ListKanjiReadings(ctx, entry.ID)
-	if err != nil {
-		return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji readings: %w", err)
-	}
-	readings := make([]entryoverlay.CanonicalReading, 0, len(rRows))
-	for _, r := range rRows {
-		readings = append(readings, entryoverlay.CanonicalReading{
-			ReadingType: entryoverlay.ReadingType(r.ReadingType),
-			Reading:     r.Reading,
-			Okurigana:   r.Okurigana,
-			IsPrimary:   r.IsPrimary != 0,
-			IsJoyo:      r.IsJoyo != 0,
-			SortOrder:   int(r.SortOrder),
-		})
-	}
+	case entryoverlay.EntryKindVocab:
+		vRows, err := q.ListVocabByIDs(ctx, []int64{entry.ID})
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: get vocab: %w", err)
+		}
+		if len(vRows) == 0 {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: vocab %d not found", entry.ID)
+		}
+		vRow := vRows[0]
+		rRows, err := q.ListVocabReadingsByVocabIDs(ctx, []int64{entry.ID})
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list vocab readings: %w", err)
+		}
+		readings := make([]entryoverlay.CanonicalReading, 0, len(rRows))
+		for _, r := range rRows {
+			if r.IsSearchOnly != 0 {
+				continue
+			}
+			if vRow.UsuallyKana == 0 && r.NoKanji != 0 {
+				continue
+			}
+			readings = append(readings, entryoverlay.CanonicalReading{
+				ReadingType: entryoverlay.ReadingTypeVocab,
+				Reading:     r.Reading,
+				Okurigana:   "",
+				IsPrimary:   r.IsPrimary != 0,
+				SortOrder:   int(r.SortOrder),
+			})
+		}
+		gRows, err := q.ListVocabSenseGlossesByVocabIDs(ctx, []int64{entry.ID})
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list vocab glosses: %w", err)
+		}
+		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(gRows))
+		seenGloss := make(map[entryoverlay.MeaningRule]struct{}, len(gRows))
+		for _, g := range gRows {
+			key := entryoverlay.MeaningRule{Locale: g.Locale, MeaningNorm: entryoverlay.NormalizeKey(g.Gloss)}
+			if key.MeaningNorm == "" {
+				continue
+			}
+			if _, dup := seenGloss[key]; dup {
+				continue
+			}
+			seenGloss[key] = struct{}{}
+			meanings = append(meanings, entryoverlay.CanonicalMeaning{
+				Locale:    g.Locale,
+				Meaning:   g.Gloss,
+				IsPrimary: g.SenseSortOrder == 0 && g.IsExpl == 0,
+				SortOrder: len(meanings),
+			})
+		}
+		return entryoverlay.CanonicalEntry{
+			Kind:     kind,
+			Readings: readings,
+			Meanings: meanings,
+		}, nil
 
-	mRows, err := q.ListKanjiMeanings(ctx, entry.ID)
-	if err != nil {
-		return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji meanings: %w", err)
-	}
-	meanings := make([]entryoverlay.CanonicalMeaning, 0, len(mRows))
-	for _, m := range mRows {
-		meanings = append(meanings, entryoverlay.CanonicalMeaning{
-			Locale:    m.Locale,
-			Meaning:   m.Meaning,
-			IsPrimary: m.IsPrimary != 0,
-			SortOrder: int(m.SortOrder),
-		})
-	}
+	default:
+		rRows, err := q.ListKanjiReadings(ctx, entry.ID)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji readings: %w", err)
+		}
+		readings := make([]entryoverlay.CanonicalReading, 0, len(rRows))
+		for _, r := range rRows {
+			readings = append(readings, entryoverlay.CanonicalReading{
+				ReadingType: entryoverlay.ReadingType(r.ReadingType),
+				Reading:     r.Reading,
+				Okurigana:   r.Okurigana,
+				IsPrimary:   r.IsPrimary != 0,
+				IsJoyo:      r.IsJoyo != 0,
+				SortOrder:   int(r.SortOrder),
+			})
+		}
 
-	return entryoverlay.CanonicalEntry{
-		Kind:     kind,
-		Readings: readings,
-		Meanings: meanings,
-	}, nil
+		mRows, err := q.ListKanjiMeanings(ctx, entry.ID)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("overlays: list kanji meanings: %w", err)
+		}
+		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(mRows))
+		for _, m := range mRows {
+			meanings = append(meanings, entryoverlay.CanonicalMeaning{
+				Locale:    m.Locale,
+				Meaning:   m.Meaning,
+				IsPrimary: m.IsPrimary != 0,
+				SortOrder: int(m.SortOrder),
+			})
+		}
+
+		return entryoverlay.CanonicalEntry{
+			Kind:     kind,
+			Readings: readings,
+			Meanings: meanings,
+		}, nil
+	}
 }
 
 func buildMergedOverlay(
@@ -1330,7 +1389,8 @@ func overlayFromRows(
 
 func entrySummaryFromRow(row sqlcgen.ListLexiconEntrySummariesByIDsRow, locale string) EntrySummary {
 	kind := entryoverlay.EntryKind(row.Kind)
-	if kind == entryoverlay.EntryKindRadical {
+	switch kind {
+	case entryoverlay.EntryKindRadical:
 		fallback := row.RadicalSlug.String
 		if fallback == "" {
 			fallback = row.RadicalCharacter.String
@@ -1351,21 +1411,43 @@ func entrySummaryFromRow(row sqlcgen.ListLexiconEntrySummariesByIDsRow, locale s
 			KangxiNumber:   nullIntPtr(row.RadicalKangxiNumber),
 			JapaneseName:   nullStringPtr(row.RadicalJapaneseName),
 		}
-	}
 
-	deMeaning := sql.NullString{String: row.KanjiPrimaryMeaningDe, Valid: row.KanjiPrimaryMeaningDe != ""}
-	enMeaning := sql.NullString{String: row.KanjiPrimaryMeaningEn, Valid: row.KanjiPrimaryMeaningEn != ""}
-	primary := resolvePairName(locale, deMeaning, enMeaning, "")
-	displayName := resolvePairName(locale, deMeaning, enMeaning, row.KanjiCharacter.String)
-	return EntrySummary{
-		EntryID:        row.PublicID,
-		Kind:           kind,
-		Character:      nullStringPtr(row.KanjiCharacter),
-		DisplayName:    displayName,
-		PrimaryMeaning: primary,
-		StrokeCount:    nullIntPtr(row.KanjiStrokeCount),
-		JLPTLevel:      nullIntPtr(row.KanjiJlptLevel),
-		JoyoGrade:      nullIntPtr(row.KanjiJoyoGrade),
+	case entryoverlay.EntryKindVocab:
+		deGloss := sql.NullString{String: row.VocabPrimaryGlossDe, Valid: row.VocabPrimaryGlossDe != ""}
+		enGloss := sql.NullString{String: row.VocabPrimaryGlossEn, Valid: row.VocabPrimaryGlossEn != ""}
+		primary := resolvePairName(locale, deGloss, enGloss, "")
+		displayForm := row.VocabDisplayForm.String
+		return EntrySummary{
+			EntryID:        row.PublicID,
+			Kind:           kind,
+			DisplayName:    displayForm,
+			PrimaryMeaning: primary,
+			JLPTLevel:      nullIntPtr(row.VocabJlptLevel),
+			Vocab: &VocabSummary{
+				DisplayForm:    displayForm,
+				PrimaryReading: row.VocabPrimaryReading.String,
+				IsCommon:       row.VocabIsCommon.Int64 != 0,
+				UsuallyKana:    row.VocabUsuallyKana.Int64 != 0,
+				FrequencyRank:  nullIntPtr(row.VocabFrequencyRank),
+				JLPTLevel:      nullIntPtr(row.VocabJlptLevel),
+			},
+		}
+
+	default:
+		deMeaning := sql.NullString{String: row.KanjiPrimaryMeaningDe, Valid: row.KanjiPrimaryMeaningDe != ""}
+		enMeaning := sql.NullString{String: row.KanjiPrimaryMeaningEn, Valid: row.KanjiPrimaryMeaningEn != ""}
+		primary := resolvePairName(locale, deMeaning, enMeaning, "")
+		displayName := resolvePairName(locale, deMeaning, enMeaning, row.KanjiCharacter.String)
+		return EntrySummary{
+			EntryID:        row.PublicID,
+			Kind:           kind,
+			Character:      nullStringPtr(row.KanjiCharacter),
+			DisplayName:    displayName,
+			PrimaryMeaning: primary,
+			StrokeCount:    nullIntPtr(row.KanjiStrokeCount),
+			JLPTLevel:      nullIntPtr(row.KanjiJlptLevel),
+			JoyoGrade:      nullIntPtr(row.KanjiJoyoGrade),
+		}
 	}
 }
 

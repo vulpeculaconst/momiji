@@ -422,3 +422,43 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 		t.Fatalf("expected 2 distinct entries expanded into >= 4 cards, got entries=%d cards=%d", len(distinctCapped), len(capped.Cards))
 	}
 }
+
+func TestCollectionSourceSkipsVocabEntriesSafely(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+
+	kSun := f.seedKanji(t, seedKanjiSpec{pub: "kan_mixed_sun01", char: "日", meaningEn: "sun", on: "ニチ"})
+
+	vEntry, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+		PublicID: "voc_mixed_00001", Kind: "vocab",
+	})
+	if err != nil {
+		t.Fatalf("CreateLexiconEntry(vocab): %v", err)
+	}
+	if _, err := wq.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+		ID: vEntry.ID, DisplayForm: "日本", PrimaryReading: "にほん", IsCommon: 1, FrequencySortKey: 1,
+	}); err != nil {
+		t.Fatalf("CreateVocab: %v", err)
+	}
+
+	colID := f.seedRootCollection(t, f.alice, "col_mixed000001", "Mixed Kanji + Vocab", "private", "en", []string{"en"})
+	f.addItem(t, colID, kSun, 0, f.alice, "", "")
+	f.addItem(t, colID, vEntry.ID, 1, f.alice, "", "")
+
+	src := NewCollectionCardSource(DefaultBuilderRegistry())
+	batch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_mixed000001"},
+		CardTypes:  []CardType{CardKanjiMeaning},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards mixed deck failed: %v", err)
+	}
+	if len(batch.Cards) != 1 || batch.Cards[0].EntryPublicID != "kan_mixed_sun01" {
+		t.Fatalf("expected 1 kanji card, got %+v", batch.Cards)
+	}
+	if batch.Stats.SkippedUnsupportedEntries != 1 {
+		t.Fatalf("SkippedUnsupportedEntries = %d, want 1", batch.Stats.SkippedUnsupportedEntries)
+	}
+}

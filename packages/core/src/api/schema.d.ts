@@ -1255,7 +1255,9 @@ export interface components {
             addedAsComponent: boolean;
             /** @description Unicode character if present */
             character?: string | null;
-            /** @description Locale-resolved display name or primary meaning */
+            /** @description Vocab display headword (vocab only) */
+            displayForm?: string;
+            /** @description Locale-resolved display name, primary meaning, or headword */
             displayName: string;
             /** @description Opaque lexicon entry public ID */
             entryId: string;
@@ -1263,7 +1265,7 @@ export interface components {
              * @description Entry kind
              * @enum {string}
              */
-            kind: "radical" | "kanji";
+            kind: "radical" | "kanji" | "vocab";
             /**
              * Format: int64
              * @description Assigned zero-based position
@@ -1491,7 +1493,7 @@ export interface components {
              * @description Reading classification
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
             /**
              * Format: int64
              * @description Display sort order
@@ -1624,10 +1626,10 @@ export interface components {
             /** @description Kana reading stem */
             reading: string;
             /**
-             * @description Reading classification (on, kun, or nanori)
+             * @description Reading classification (on, kun, nanori, or vocab)
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
             /**
              * Format: int64
              * @description Display sort order
@@ -1730,7 +1732,7 @@ export interface components {
         CollectionEntrySummaryDTO: {
             /** @description Unicode character if present */
             character?: string | null;
-            /** @description Locale-resolved display name or primary meaning */
+            /** @description Locale-resolved display name, primary meaning, or headword */
             displayName: string;
             /** @description Opaque lexicon entry public ID */
             id: string;
@@ -1738,7 +1740,7 @@ export interface components {
             japaneseName?: string | null;
             /**
              * Format: int64
-             * @description Optional JLPT level (1-5, kanji only)
+             * @description Optional JLPT level (1-5, kanji and vocab)
              */
             jlptLevel?: number | null;
             /**
@@ -1755,20 +1757,22 @@ export interface components {
              * @description Entry kind
              * @enum {string}
              */
-            kind: "radical" | "kanji";
-            /** @description Locale-resolved kanji meanings (empty for radicals) */
+            kind: "radical" | "kanji" | "vocab";
+            /** @description Locale-resolved kanji meanings (empty for non-kanji) */
             meanings: components["schemas"]["CollectionKanjiMeaningDTO"][];
-            /** @description Radical structural positions (empty for kanji) */
+            /** @description Radical structural positions (empty for non-radicals) */
             positions: string[];
-            /** @description Canonical kanji readings (empty for radicals) */
+            /** @description Canonical readings (empty for radicals) */
             readings: components["schemas"]["CollectionKanjiReadingDTO"][];
             /** @description Radical ASCII slug if radical */
             slug?: string | null;
             /**
              * Format: int64
-             * @description Stroke count
+             * @description Stroke count (kanji and radicals only)
              */
-            strokeCount: number;
+            strokeCount?: number | null;
+            /** @description Vocabulary summary payload (vocab only) */
+            vocab?: components["schemas"]["CollectionVocabSummaryDTO"];
         };
         CollectionItemDTO: {
             /**
@@ -1860,10 +1864,10 @@ export interface components {
              */
             sortOrder: number;
             /**
-             * @description Reading classification (on, kun, or nanori)
+             * @description Reading classification (on, kun, nanori, or vocab)
              * @enum {string}
              */
-            type: "on" | "kun" | "nanori";
+            type: "on" | "kun" | "nanori" | "vocab";
         };
         CollectionListDTO: {
             /** @description Matching root collections */
@@ -1879,14 +1883,14 @@ export interface components {
         CollectionLocaleOverlayDTO: {
             /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
             meaningMnemonic: string;
-            /** @description Normalized lowercase canonical meaning rules for this locale (max 50) */
+            /** @description Normalized lowercase canonical meaning rules for this locale (max 200) */
             meaningRules: string[];
             /**
              * @description How canonical meanings are selected for this locale
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Deck reading mnemonic for this locale (kanji only, max 4000 characters) */
+            /** @description Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters) */
             readingMnemonic: string;
             /** @description Custom deck synonyms for this locale (max 20) */
             synonyms: string[];
@@ -1967,10 +1971,10 @@ export interface components {
             /** @description Kana reading stem */
             reading: string;
             /**
-             * @description Reading classification (on, kun, or nanori)
+             * @description Reading classification (on, kun, nanori, or vocab)
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
         };
         CollectionSettingsDTO: {
             /**
@@ -2080,6 +2084,41 @@ export interface components {
              */
             visibility: "private" | "published";
         };
+        CollectionVocabSenseDTO: {
+            /** @description Locale-resolved glosses */
+            glosses: string[];
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /**
+             * Format: int64
+             * @description Ordered sense index
+             */
+            sortOrder: number;
+        };
+        CollectionVocabSummaryDTO: {
+            /** @description Display headword */
+            displayForm: string;
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Canonical part-of-speech codes */
+            pos: string[];
+            /** @description Locale-resolved primary sense glosses */
+            primaryGlosses: string[];
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
+        };
         ConfirmPasswordResetInputDTOBody: {
             /** @description New account password */
             newPassword: string;
@@ -2091,7 +2130,9 @@ export interface components {
             character?: string | null;
             /** @description Earliest covering collection in tree pre-order */
             coveredByCollection: components["schemas"]["CollectionNavRefDTO"];
-            /** @description Locale-resolved display name or primary meaning */
+            /** @description Vocab display headword (vocab only) */
+            displayForm?: string;
+            /** @description Locale-resolved display name, primary meaning, or headword */
             displayName: string;
             /** @description Opaque lexicon entry public ID */
             entryId: string;
@@ -2099,7 +2140,7 @@ export interface components {
              * @description Entry kind
              * @enum {string}
              */
-            kind: "radical" | "kanji";
+            kind: "radical" | "kanji" | "vocab";
             /** @description Radical slug if radical */
             slug?: string | null;
         };
@@ -2306,10 +2347,10 @@ export interface components {
             /** @description Kana reading stem */
             reading: string;
             /**
-             * @description Reading classification (on, kun, or nanori)
+             * @description Reading classification (on, kun, nanori, or vocab)
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
             /**
              * Format: int64
              * @description Display sort order
@@ -2371,6 +2412,8 @@ export interface components {
             readings: components["schemas"]["EffectiveReadingDTO"][];
             /** @description Locale that supplied the resolved meanings (may fall back if activeLocale has no meanings) */
             resolvedMeaningLocale: string;
+            /** @description Compact ordered vocab senses with POS and locale-resolved glosses (vocab only) */
+            vocabSenses?: components["schemas"]["CollectionVocabSenseDTO"][];
         };
         EffectiveCollectionSettingsDTO: {
             /**
@@ -2416,7 +2459,7 @@ export interface components {
              * @description Reading classification
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
             /**
              * Format: int64
              * @description Display sort order
@@ -3416,7 +3459,7 @@ export interface components {
              * @description Kind of canonical lexicon entry
              * @enum {string}
              */
-            entryKind: "kanji" | "radical";
+            entryKind: "kanji" | "radical" | "vocab";
             /** @description Whether a persisted overlay currently exists for this entry */
             exists: boolean;
             /** @description Meaning mnemonic */
@@ -3452,7 +3495,7 @@ export interface components {
         OverlayEntrySummaryDTO: {
             /** @description Optional Unicode character */
             character?: string | null;
-            /** @description Locale-resolved display name or primary meaning */
+            /** @description Locale-resolved display name, primary meaning, or headword */
             displayName: string;
             /** @description Canonical lexicon entry public identifier */
             entryId: string;
@@ -3460,7 +3503,7 @@ export interface components {
             japaneseName?: string | null;
             /**
              * Format: int64
-             * @description JLPT level (1=N1 to 5=N5, kanji only)
+             * @description JLPT level (1=N1 to 5=N5, kanji and vocab)
              */
             jlptLevel?: number | null;
             /**
@@ -3477,16 +3520,18 @@ export interface components {
              * @description Kind of canonical lexicon entry
              * @enum {string}
              */
-            kind: "kanji" | "radical";
-            /** @description Locale-resolved primary meaning or radical name */
+            kind: "kanji" | "radical" | "vocab";
+            /** @description Locale-resolved primary meaning, radical name, or primary gloss */
             primaryMeaning: string;
             /** @description Optional ASCII slug (radicals only) */
             slug?: string | null;
             /**
              * Format: int64
-             * @description Stroke count
+             * @description Stroke count (kanji and radicals only)
              */
             strokeCount?: number | null;
+            /** @description Vocabulary summary payload (vocab only) */
+            vocab?: components["schemas"]["OverlayVocabSummaryDTO"];
         };
         OverlayListDTO: {
             /** @description Matching overlays */
@@ -3558,6 +3603,26 @@ export interface components {
              * @description Total number of distinct personal tags
              */
             total: number;
+        };
+        OverlayVocabSummaryDTO: {
+            /** @description Display headword */
+            displayForm: string;
+            /**
+             * Format: int64
+             * @description Optional frequency rank
+             */
+            frequencyRank?: number | null;
+            /** @description Whether this is a common word */
+            isCommon: boolean;
+            /**
+             * Format: int64
+             * @description JLPT level (1-5)
+             */
+            jlptLevel?: number | null;
+            /** @description Primary kana reading */
+            primaryReading: string;
+            /** @description Whether this word is usually written in kana */
+            usuallyKana: boolean;
         };
         PatchCollectionBody: {
             /** @description Updated description (0-2000 characters) */
@@ -3660,7 +3725,7 @@ export interface components {
             customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
-            /** @description Atomic replacement list of canonical meaning rules (max 50) */
+            /** @description Atomic replacement list of canonical meaning rules (max 200) */
             meaningRules?: components["schemas"]["MeaningRuleDTO"][];
             /**
              * @description Canonical meaning selection mode
@@ -3784,7 +3849,7 @@ export interface components {
         PutCollectionLocaleOverlayDTO: {
             /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
             meaningMnemonic?: string;
-            /** @description Normalized lowercase canonical meaning rules for this locale (max 50) */
+            /** @description Normalized lowercase canonical meaning rules for this locale (max 200) */
             meaningRules?: string[];
             /**
              * @description How canonical meanings are selected for this locale
@@ -3792,7 +3857,7 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Deck reading mnemonic for this locale (kanji only, max 4000 characters) */
+            /** @description Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters) */
             readingMnemonic?: string;
             /** @description Custom deck synonyms for this locale (max 20) */
             synonyms?: string[];
@@ -3804,7 +3869,7 @@ export interface components {
             customReadings?: components["schemas"]["CustomReadingDTO"][];
             /** @description Personal meaning mnemonic (max 4000 characters) */
             meaningMnemonic?: string;
-            /** @description Canonical meaning rules (max 50) */
+            /** @description Canonical meaning rules (max 200) */
             meaningRules?: components["schemas"]["MeaningRuleDTO"][];
             /**
              * @description Canonical meaning selection mode
@@ -4014,10 +4079,10 @@ export interface components {
             /** @description Kana reading stem */
             reading: string;
             /**
-             * @description Reading classification (on, kun, or nanori)
+             * @description Reading classification (on, kun, nanori, or vocab)
              * @enum {string}
              */
-            readingType: "on" | "kun" | "nanori";
+            readingType: "on" | "kun" | "nanori" | "vocab";
         };
         RecordCardResultRequestDTO: {
             /** @description Optional idempotency key preventing duplicate commits on retry. */
@@ -4119,7 +4184,9 @@ export interface components {
         SkippedCollectionItemDTO: {
             /** @description Unicode character if present */
             character?: string | null;
-            /** @description Locale-resolved display name or primary meaning */
+            /** @description Vocab display headword (vocab only) */
+            displayForm?: string;
+            /** @description Locale-resolved display name, primary meaning, or headword */
             displayName: string;
             /** @description Opaque lexicon entry public ID */
             entryId: string;
@@ -4127,7 +4194,7 @@ export interface components {
              * @description Entry kind
              * @enum {string}
              */
-            kind: "radical" | "kanji";
+            kind: "radical" | "kanji" | "vocab";
             /** @description Radical slug if radical */
             slug?: string | null;
         };
@@ -6948,7 +7015,7 @@ export interface operations {
                 /** @description Display locale */
                 locale?: string;
                 /** @description Optional lexicon entry kind filter */
-                kind?: "kanji" | "radical";
+                kind?: "kanji" | "radical" | "vocab";
                 /** @description Search across notes, characters, slugs, and meanings */
                 q?: string;
                 /** @description Opaque keyset pagination cursor */
@@ -9676,7 +9743,7 @@ export interface operations {
                 /** @description Display locale for canonical entry preview (de falls back to en) */
                 locale?: "en" | "de";
                 /** @description Optional lexicon entry kind filter */
-                kind?: "kanji" | "radical";
+                kind?: "kanji" | "radical" | "vocab";
                 /** @description Optional bookmark status filter */
                 bookmarked?: boolean;
                 /** @description Optional personal tag filter (case-insensitive) */

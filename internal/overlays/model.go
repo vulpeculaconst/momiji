@@ -56,7 +56,17 @@ type Overlay struct {
 	UpdatedAt  *time.Time
 }
 
-// EntrySummary is a concise canonical preview of a kanji or radical attached to an overlay list item.
+// VocabSummary holds vocabulary-specific preview fields attached to an overlay entry summary.
+type VocabSummary struct {
+	DisplayForm    string
+	PrimaryReading string
+	IsCommon       bool
+	UsuallyKana    bool
+	FrequencyRank  *int
+	JLPTLevel      *int
+}
+
+// EntrySummary is a concise canonical preview of a kanji, radical, or vocab attached to an overlay list item.
 type EntrySummary struct {
 	EntryID        string
 	Kind           entryoverlay.EntryKind
@@ -69,6 +79,7 @@ type EntrySummary struct {
 	JLPTLevel      *int
 	JoyoGrade      *int
 	JapaneseName   *string
+	Vocab          *VocabSummary
 }
 
 // OverlayListItem pairs a user's overlay with its canonical lexicon entry summary.

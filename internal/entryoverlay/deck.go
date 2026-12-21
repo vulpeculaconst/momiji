@@ -223,8 +223,17 @@ func resolveDeckMeanings(
 
 	for _, loc := range candidateOrder {
 		var locCanonical []CanonicalMeaning
+		seenLoc := make(map[string]struct{})
 		for _, m := range canonical {
 			if strings.TrimSpace(m.Locale) == loc {
+				normKey := NormalizeKey(m.Meaning)
+				if normKey == "" {
+					continue
+				}
+				if _, dup := seenLoc[normKey]; dup {
+					continue
+				}
+				seenLoc[normKey] = struct{}{}
 				locCanonical = append(locCanonical, m)
 			}
 		}
@@ -434,7 +443,7 @@ func NormalizeAndValidateDeck(
 	issues = append(issues, rrIssues...)
 	out.ReadingRules = readingRules
 
-	customReadings, crIssues := validateCustomReadings(overlay.CustomReadings)
+	customReadings, crIssues := validateCustomReadings(overlay.CustomReadings, canonical.Kind)
 	issues = append(issues, crIssues...)
 	out.CustomReadings = customReadings
 

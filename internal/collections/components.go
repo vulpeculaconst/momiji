@@ -22,9 +22,11 @@ type expandedCandidate struct {
 	EquivalentKanjiID int64
 }
 
+const sqlChunkSize = 400
+
 // expandComponentClosure resolves per-entry direct or recursive component dependencies
 // with immediate node capping, deterministic post-order DFS emission (components
-// precede their parent kanji; cycle-safe via inStack), and same-batch identical-glyph
+// precede their parent kanji/vocab; cycle-safe via inStack), and same-batch identical-glyph
 // kanji->radical equivalence. Self-radical edges are excluded by the component queries.
 func expandComponentClosure(
 	ctx context.Context,
@@ -40,6 +42,8 @@ func expandComponentClosure(
 	explicitSet := make(map[int64]bool, len(submitted))
 	maxBudget := make(map[int64]int, len(submitted))
 	var frontier []int64
+	var vocabFrontier []int64
+	vocabBudget := make(map[int64]int)
 
 	for _, t := range submitted {
 		discovered[t.EntryID] = struct{}{}
@@ -48,24 +52,77 @@ func expandComponentClosure(
 		if len(discovered) > MaxExpandedEntriesPerRequest {
 			return nil, ErrExpansionLimitExceeded
 		}
-		if t.Kind != EntryKindKanji {
-			continue
+		switch t.Kind {
+		case EntryKindKanji:
+			budget := 0
+			switch t.IncludeComponents {
+			case IncludeComponentsDirect:
+				budget = 1
+			case IncludeComponentsRecursive:
+				budget = MaxComponentDepth
+			}
+			if budget > maxBudget[t.EntryID] {
+				maxBudget[t.EntryID] = budget
+				frontier = append(frontier, t.EntryID)
+			}
+		case EntryKindVocab:
+			budget := 0
+			switch t.IncludeComponents {
+			case IncludeComponentsDirect:
+				budget = 1
+			case IncludeComponentsRecursive:
+				budget = MaxComponentDepth + 1
+			}
+			if budget > vocabBudget[t.EntryID] {
+				vocabBudget[t.EntryID] = budget
+				vocabFrontier = append(vocabFrontier, t.EntryID)
+			}
 		}
-		budget := 0
-		switch t.IncludeComponents {
-		case IncludeComponentsDirect:
-			budget = 1
-		case IncludeComponentsRecursive:
-			budget = MaxComponentDepth
+	}
+
+	childrenOf := make(map[int64][]int64, len(frontier)+len(vocabFrontier))
+
+	// Expand vocab -> primary-form constituent kanji (skipping usually_kana = 1 words in SQL).
+	if len(vocabFrontier) > 0 {
+		kanjiByVocab := make(map[int64][]int64, len(vocabFrontier))
+		for chunk := range slices.Chunk(vocabFrontier, sqlChunkSize) {
+			vkRows, err := q.ListVocabPrimaryKanjiByVocabIDs(ctx, chunk)
+			if err != nil {
+				return nil, fmt.Errorf("collections: list vocab primary kanji: %w", err)
+			}
+			for _, vk := range vkRows {
+				kanjiByVocab[vk.VocabID] = append(kanjiByVocab[vk.VocabID], vk.KanjiID)
+			}
 		}
-		if budget > maxBudget[t.EntryID] {
-			maxBudget[t.EntryID] = budget
-			frontier = append(frontier, t.EntryID)
+		for _, vID := range vocabFrontier {
+			childBudget := vocabBudget[vID] - 1
+			var children []int64
+			seenChild := make(map[int64]struct{})
+			for _, kID := range kanjiByVocab[vID] {
+				if _, dup := seenChild[kID]; dup {
+					continue
+				}
+				seenChild[kID] = struct{}{}
+				children = append(children, kID)
+				entryKindByID[kID] = EntryKindKanji
+				if _, ok := discovered[kID]; !ok {
+					discovered[kID] = struct{}{}
+					if len(discovered) > MaxExpandedEntriesPerRequest {
+						return nil, ErrExpansionLimitExceeded
+					}
+				}
+				if childBudget > maxBudget[kID] {
+					maxBudget[kID] = childBudget
+					frontier = append(frontier, kID)
+				}
+			}
+			if len(children) > 0 {
+				childrenOf[vID] = children
+			}
 		}
 	}
 
 	expandedBudget := make(map[int64]int, len(frontier))
-	childrenOf := make(map[int64][]int64, len(frontier))
 
 	for len(frontier) > 0 {
 		batchSet := make(map[int64]int, len(frontier))
@@ -85,25 +142,25 @@ func expandComponentClosure(
 			break
 		}
 
-		kangxiRows, err := q.ListKanjiKangxiRadicalsByIDs(ctx, batch)
-		if err != nil {
-			return nil, fmt.Errorf("collections: list kanji kangxi radicals: %w", err)
-		}
-		compRows, err := q.ListKanjiComponentsByKanjiIDs(ctx, batch)
-		if err != nil {
-			return nil, fmt.Errorf("collections: list kanji components: %w", err)
-		}
-
-		kangxiByKanji := make(map[int64]int64, len(kangxiRows))
-		for _, r := range kangxiRows {
-			if r.KangxiRadicalID.Valid {
-				kangxiByKanji[r.KanjiID] = r.KangxiRadicalID.Int64
-			}
-		}
-
+		kangxiByKanji := make(map[int64]int64, len(batch))
 		compsByKanji := make(map[int64][]sqlcgen.ListKanjiComponentsByKanjiIDsRow, len(batch))
-		for _, c := range compRows {
-			compsByKanji[c.KanjiID] = append(compsByKanji[c.KanjiID], c)
+		for chunk := range slices.Chunk(batch, sqlChunkSize) {
+			kangxiRows, err := q.ListKanjiKangxiRadicalsByIDs(ctx, chunk)
+			if err != nil {
+				return nil, fmt.Errorf("collections: list kanji kangxi radicals: %w", err)
+			}
+			for _, r := range kangxiRows {
+				if r.KangxiRadicalID.Valid {
+					kangxiByKanji[r.KanjiID] = r.KangxiRadicalID.Int64
+				}
+			}
+			compRows, err := q.ListKanjiComponentsByKanjiIDs(ctx, chunk)
+			if err != nil {
+				return nil, fmt.Errorf("collections: list kanji components: %w", err)
+			}
+			for _, c := range compRows {
+				compsByKanji[c.KanjiID] = append(compsByKanji[c.KanjiID], c)
+			}
 		}
 
 		var nextFrontier []int64
@@ -162,16 +219,18 @@ func expandComponentClosure(
 
 	var eqKanjiByRad map[int64]int64
 	if len(autoRadicalIDs) > 0 {
-		eqRows, err := q.ListIdenticalGlyphKanjiByRadicalIDs(ctx, autoRadicalIDs)
-		if err != nil {
-			return nil, fmt.Errorf("collections: list identical glyph kanji by radical ids: %w", err)
-		}
-		eqKanjiByRad = make(map[int64]int64, len(eqRows))
-		replaceRadWithKanji := make(map[int64]int64, len(eqRows))
-		for _, row := range eqRows {
-			eqKanjiByRad[row.RadicalID] = row.KanjiID
-			if entryKindByID[row.KanjiID] == EntryKindKanji {
-				replaceRadWithKanji[row.RadicalID] = row.KanjiID
+		eqKanjiByRad = make(map[int64]int64, len(autoRadicalIDs))
+		replaceRadWithKanji := make(map[int64]int64, len(autoRadicalIDs))
+		for chunk := range slices.Chunk(autoRadicalIDs, sqlChunkSize) {
+			eqRows, err := q.ListIdenticalGlyphKanjiByRadicalIDs(ctx, chunk)
+			if err != nil {
+				return nil, fmt.Errorf("collections: list identical glyph kanji by radical ids: %w", err)
+			}
+			for _, row := range eqRows {
+				eqKanjiByRad[row.RadicalID] = row.KanjiID
+				if entryKindByID[row.KanjiID] == EntryKindKanji {
+					replaceRadWithKanji[row.RadicalID] = row.KanjiID
+				}
 			}
 		}
 		if len(replaceRadWithKanji) > 0 {

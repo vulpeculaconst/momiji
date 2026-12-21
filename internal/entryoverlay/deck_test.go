@@ -2,6 +2,7 @@ package entryoverlay
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -289,5 +290,72 @@ func TestResolveDeckArbitraryMultiLocaleFallback(t *testing.T) {
 	}
 	if gotCanonical.ReadingMnemonic != "Base FR lecture" || gotCanonical.ReadingMnemonicLocale != "fr" {
 		t.Fatalf("expected canonical reading primary fallback (fr), got %q (%s)", gotCanonical.ReadingMnemonic, gotCanonical.ReadingMnemonicLocale)
+	}
+}
+
+func TestVocabOverlayValidationAndDeduplication(t *testing.T) {
+	meanings := make([]CanonicalMeaning, 0, 65)
+	rules := make([]MeaningRule, 0, 65)
+	for i := range 60 {
+		m := fmt.Sprintf("gloss-%02d", i)
+		meanings = append(meanings, CanonicalMeaning{Locale: "en", Meaning: m, SortOrder: i})
+		rules = append(rules, MeaningRule{Locale: "en", MeaningNorm: m})
+	}
+	// Duplicate gloss across senses must dedupe cleanly in ResolveDeck.
+	meanings = append(meanings, CanonicalMeaning{Locale: "en", Meaning: "Gloss-00", SortOrder: 99})
+
+	canonical := CanonicalEntry{
+		Kind: EntryKindVocab,
+		Readings: []CanonicalReading{
+			{ReadingType: ReadingTypeVocab, Reading: "たべる", IsPrimary: true, SortOrder: 0},
+		},
+		Meanings: meanings,
+	}
+
+	// Valid vocab overlay with >50 meaning rules and katakana middle-dot custom reading.
+	valid := ContentOverlay{
+		ReadingRules: []ReadingKey{{ReadingType: ReadingTypeVocab, Reading: "たべる"}},
+		CustomReadings: []CustomReading{
+			{ReadingType: ReadingTypeVocab, Reading: "パー・ティ", IsPrimary: false, SortOrder: 0},
+		},
+		MeaningRules: rules,
+	}
+	got, err := NormalizeAndValidate(valid, canonical)
+	if err != nil {
+		t.Fatalf("NormalizeAndValidate valid vocab = %v", err)
+	}
+	if len(got.MeaningRules) != 60 {
+		t.Fatalf("MeaningRules len = %d, want 60", len(got.MeaningRules))
+	}
+
+	// Cross-kind & okurigana rejection on vocab.
+	invalid := ContentOverlay{
+		ReadingRules: []ReadingKey{
+			{ReadingType: ReadingTypeOn, Reading: "たべる"},
+			{ReadingType: ReadingTypeVocab, Reading: "missing"},
+			{ReadingType: ReadingTypeVocab, Reading: "たべ", Okurigana: "る"},
+		},
+		CustomReadings: []CustomReading{
+			{ReadingType: ReadingTypeKun, Reading: "たべ"},
+			{ReadingType: ReadingTypeVocab, Reading: "たべ", Okurigana: "る"},
+		},
+	}
+	_, err = NormalizeAndValidate(invalid, canonical)
+	if err == nil {
+		t.Fatal("expected validation error for invalid vocab reading rules/custom readings")
+	}
+
+	// Cross-kind rejection: ReadingTypeVocab is rejected on kanji.
+	_, err = NormalizeAndValidate(ContentOverlay{
+		CustomReadings: []CustomReading{{ReadingType: ReadingTypeVocab, Reading: "みず"}},
+	}, CanonicalEntry{Kind: EntryKindKanji})
+	if err == nil {
+		t.Fatal("expected ReadingTypeVocab to be rejected on kanji")
+	}
+
+	// Deduplication in ResolveDeck: Gloss-00 appears once, not twice.
+	resolved := ResolveDeck(canonical, nil, "en", "en", []string{"en"})
+	if len(resolved.Meanings) != 60 {
+		t.Fatalf("ResolveDeck deduped meanings len = %d, want 60", len(resolved.Meanings))
 	}
 }

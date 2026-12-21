@@ -204,21 +204,23 @@
         "too_many": "You can specify at most {{max}} reading rules per kanji."
       },
       "reading_rule": {
-        "invalid_type": "Reading type must be on, kun, or nanori.",
+        "invalid_type": "Reading type must be on, kun, nanori, or vocab.",
         "reading_required": "Reading text is required.",
         "reading_too_long": "Reading must be {{max}} characters or fewer.",
+        "okurigana_not_allowed": "Okurigana is not allowed on vocabulary readings.",
         "okurigana_too_long": "Okurigana must be {{max}} characters or fewer.",
-        "not_found": "That reading no longer matches this kanji entry."
+        "not_found": "That reading no longer matches this entry."
       },
       "custom_readings": {
         "kanji_only": "Custom readings are only available for kanji entries.",
         "too_many": "You can add at most {{max}} custom readings."
       },
       "custom_reading": {
-        "invalid_type": "Reading type must be on, kun, or nanori.",
+        "invalid_type": "Reading type must be on, kun, nanori, or vocab.",
         "reading_required": "Reading text is required.",
         "invalid_script": "Reading must use hiragana or katakana.",
         "reading_too_long": "Reading must be {{max}} characters or fewer.",
+        "okurigana_not_allowed": "Okurigana is not allowed on vocabulary readings.",
         "okurigana_too_long": "Okurigana must be {{max}} characters or fewer.",
         "invalid_sort_order": "Sort order must be non-negative."
       },

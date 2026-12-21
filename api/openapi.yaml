@@ -121,8 +121,11 @@ components:
           type:
             - string
             - "null"
+        displayForm:
+          description: Vocab display headword (vocab only)
+          type: string
         displayName:
-          description: Locale-resolved display name or primary meaning
+          description: Locale-resolved display name, primary meaning, or headword
           type: string
         entryId:
           description: Opaque lexicon entry public ID
@@ -132,6 +135,7 @@ components:
           enum:
             - radical
             - kanji
+            - vocab
           type: string
         position:
           description: Assigned zero-based position
@@ -511,6 +515,7 @@ components:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
         sortOrder:
           description: Display sort order
@@ -745,11 +750,12 @@ components:
           description: Kana reading stem
           type: string
         readingType:
-          description: Reading classification (on, kun, or nanori)
+          description: Reading classification (on, kun, nanori, or vocab)
           enum:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
         sortOrder:
           description: Display sort order
@@ -904,7 +910,7 @@ components:
             - string
             - "null"
         displayName:
-          description: Locale-resolved display name or primary meaning
+          description: Locale-resolved display name, primary meaning, or headword
           type: string
         id:
           description: Opaque lexicon entry public ID
@@ -915,7 +921,7 @@ components:
             - string
             - "null"
         jlptLevel:
-          description: Optional JLPT level (1-5, kanji only)
+          description: Optional JLPT level (1-5, kanji and vocab)
           format: int64
           type:
             - integer
@@ -937,19 +943,20 @@ components:
           enum:
             - radical
             - kanji
+            - vocab
           type: string
         meanings:
-          description: Locale-resolved kanji meanings (empty for radicals)
+          description: Locale-resolved kanji meanings (empty for non-kanji)
           items:
             $ref: "#/components/schemas/CollectionKanjiMeaningDTO"
           type: array
         positions:
-          description: Radical structural positions (empty for kanji)
+          description: Radical structural positions (empty for non-radicals)
           items:
             type: string
           type: array
         readings:
-          description: Canonical kanji readings (empty for radicals)
+          description: Canonical readings (empty for radicals)
           items:
             $ref: "#/components/schemas/CollectionKanjiReadingDTO"
           type: array
@@ -959,14 +966,18 @@ components:
             - string
             - "null"
         strokeCount:
-          description: Stroke count
+          description: Stroke count (kanji and radicals only)
           format: int64
-          type: integer
+          type:
+            - integer
+            - "null"
+        vocab:
+          $ref: "#/components/schemas/CollectionVocabSummaryDTO"
+          description: Vocabulary summary payload (vocab only)
       required:
         - id
         - kind
         - displayName
-        - strokeCount
         - meanings
         - readings
         - positions
@@ -1116,11 +1127,12 @@ components:
           format: int64
           type: integer
         type:
-          description: Reading classification (on, kun, or nanori)
+          description: Reading classification (on, kun, nanori, or vocab)
           enum:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
       required:
         - type
@@ -1157,10 +1169,10 @@ components:
           maxLength: 4000
           type: string
         meaningRules:
-          description: Normalized lowercase canonical meaning rules for this locale (max 50)
+          description: Normalized lowercase canonical meaning rules for this locale (max 200)
           items:
             type: string
-          maxItems: 50
+          maxItems: 200
           type: array
         meaningSelectionMode:
           description: How canonical meanings are selected for this locale
@@ -1169,7 +1181,7 @@ components:
             - selected_only
           type: string
         readingMnemonic:
-          description: Deck reading mnemonic for this locale (kanji only, max 4000 characters)
+          description: Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)
           maxLength: 4000
           type: string
         synonyms:
@@ -1315,11 +1327,12 @@ components:
           description: Kana reading stem
           type: string
         readingType:
-          description: Reading classification (on, kun, or nanori)
+          description: Reading classification (on, kun, nanori, or vocab)
           enum:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
       required:
         - readingType
@@ -1506,6 +1519,73 @@ components:
         - createdAt
         - updatedAt
       type: object
+    CollectionVocabSenseDTO:
+      additionalProperties: false
+      properties:
+        glosses:
+          description: Locale-resolved glosses
+          items:
+            type: string
+          type: array
+        pos:
+          description: Canonical part-of-speech codes
+          items:
+            type: string
+          type: array
+        sortOrder:
+          description: Ordered sense index
+          format: int64
+          type: integer
+      required:
+        - sortOrder
+        - pos
+        - glosses
+      type: object
+    CollectionVocabSummaryDTO:
+      additionalProperties: false
+      properties:
+        displayForm:
+          description: Display headword
+          type: string
+        frequencyRank:
+          description: Optional frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        isCommon:
+          description: Whether this is a common word
+          type: boolean
+        jlptLevel:
+          description: JLPT level (1-5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        pos:
+          description: Canonical part-of-speech codes
+          items:
+            type: string
+          type: array
+        primaryGlosses:
+          description: Locale-resolved primary sense glosses
+          items:
+            type: string
+          type: array
+        primaryReading:
+          description: Primary kana reading
+          type: string
+        usuallyKana:
+          description: Whether this word is usually written in kana
+          type: boolean
+      required:
+        - displayForm
+        - primaryReading
+        - isCommon
+        - usuallyKana
+        - primaryGlosses
+        - pos
+      type: object
     ConfirmPasswordResetInputDTOBody:
       additionalProperties: false
       properties:
@@ -1534,8 +1614,11 @@ components:
         coveredByCollection:
           $ref: "#/components/schemas/CollectionNavRefDTO"
           description: Earliest covering collection in tree pre-order
+        displayForm:
+          description: Vocab display headword (vocab only)
+          type: string
         displayName:
-          description: Locale-resolved display name or primary meaning
+          description: Locale-resolved display name, primary meaning, or headword
           type: string
         entryId:
           description: Opaque lexicon entry public ID
@@ -1545,6 +1628,7 @@ components:
           enum:
             - radical
             - kanji
+            - vocab
           type: string
         slug:
           description: Radical slug if radical
@@ -1944,11 +2028,12 @@ components:
           description: Kana reading stem
           type: string
         readingType:
-          description: Reading classification (on, kun, or nanori)
+          description: Reading classification (on, kun, nanori, or vocab)
           enum:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
         sortOrder:
           description: Display sort order
@@ -2060,6 +2145,11 @@ components:
         resolvedMeaningLocale:
           description: Locale that supplied the resolved meanings (may fall back if activeLocale has no meanings)
           type: string
+        vocabSenses:
+          description: Compact ordered vocab senses with POS and locale-resolved glosses (vocab only)
+          items:
+            $ref: "#/components/schemas/CollectionVocabSenseDTO"
+          type: array
       required:
         - entry
         - enabledLocales
@@ -2158,6 +2248,7 @@ components:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
         sortOrder:
           description: Display sort order
@@ -3833,6 +3924,7 @@ components:
           enum:
             - kanji
             - radical
+            - vocab
           type: string
         exists:
           description: Whether a persisted overlay currently exists for this entry
@@ -3911,7 +4003,7 @@ components:
             - string
             - "null"
         displayName:
-          description: Locale-resolved display name or primary meaning
+          description: Locale-resolved display name, primary meaning, or headword
           type: string
         entryId:
           description: Canonical lexicon entry public identifier
@@ -3922,7 +4014,7 @@ components:
             - string
             - "null"
         jlptLevel:
-          description: JLPT level (1=N1 to 5=N5, kanji only)
+          description: JLPT level (1=N1 to 5=N5, kanji and vocab)
           format: int64
           type:
             - integer
@@ -3944,9 +4036,10 @@ components:
           enum:
             - kanji
             - radical
+            - vocab
           type: string
         primaryMeaning:
-          description: Locale-resolved primary meaning or radical name
+          description: Locale-resolved primary meaning, radical name, or primary gloss
           type: string
         slug:
           description: Optional ASCII slug (radicals only)
@@ -3954,11 +4047,14 @@ components:
             - string
             - "null"
         strokeCount:
-          description: Stroke count
+          description: Stroke count (kanji and radicals only)
           format: int64
           type:
             - integer
             - "null"
+        vocab:
+          $ref: "#/components/schemas/OverlayVocabSummaryDTO"
+          description: Vocabulary summary payload (vocab only)
       required:
         - entryId
         - kind
@@ -4092,6 +4188,39 @@ components:
       required:
         - items
         - total
+      type: object
+    OverlayVocabSummaryDTO:
+      additionalProperties: false
+      properties:
+        displayForm:
+          description: Display headword
+          type: string
+        frequencyRank:
+          description: Optional frequency rank
+          format: int64
+          type:
+            - integer
+            - "null"
+        isCommon:
+          description: Whether this is a common word
+          type: boolean
+        jlptLevel:
+          description: JLPT level (1-5)
+          format: int64
+          type:
+            - integer
+            - "null"
+        primaryReading:
+          description: Primary kana reading
+          type: string
+        usuallyKana:
+          description: Whether this word is usually written in kana
+          type: boolean
+      required:
+        - displayForm
+        - primaryReading
+        - isCommon
+        - usuallyKana
       type: object
     PatchCollectionBody:
       additionalProperties: false
@@ -4280,10 +4409,10 @@ components:
           maxLength: 4000
           type: string
         meaningRules:
-          description: Atomic replacement list of canonical meaning rules (max 50)
+          description: Atomic replacement list of canonical meaning rules (max 200)
           items:
             $ref: "#/components/schemas/MeaningRuleDTO"
-          maxItems: 50
+          maxItems: 200
           type: array
         meaningSelectionMode:
           description: Canonical meaning selection mode
@@ -4491,10 +4620,10 @@ components:
           maxLength: 4000
           type: string
         meaningRules:
-          description: Normalized lowercase canonical meaning rules for this locale (max 50)
+          description: Normalized lowercase canonical meaning rules for this locale (max 200)
           items:
             type: string
-          maxItems: 50
+          maxItems: 200
           type: array
         meaningSelectionMode:
           default: all_except_hidden
@@ -4504,7 +4633,7 @@ components:
             - selected_only
           type: string
         readingMnemonic:
-          description: Deck reading mnemonic for this locale (kanji only, max 4000 characters)
+          description: Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)
           maxLength: 4000
           type: string
         synonyms:
@@ -4531,10 +4660,10 @@ components:
           maxLength: 4000
           type: string
         meaningRules:
-          description: Canonical meaning rules (max 50)
+          description: Canonical meaning rules (max 200)
           items:
             $ref: "#/components/schemas/MeaningRuleDTO"
-          maxItems: 50
+          maxItems: 200
           type: array
         meaningSelectionMode:
           default: all_except_hidden
@@ -4914,11 +5043,12 @@ components:
           description: Kana reading stem
           type: string
         readingType:
-          description: Reading classification (on, kun, or nanori)
+          description: Reading classification (on, kun, nanori, or vocab)
           enum:
             - "on"
             - kun
             - nanori
+            - vocab
           type: string
       required:
         - readingType
@@ -5111,8 +5241,11 @@ components:
           type:
             - string
             - "null"
+        displayForm:
+          description: Vocab display headword (vocab only)
+          type: string
         displayName:
-          description: Locale-resolved display name or primary meaning
+          description: Locale-resolved display name, primary meaning, or headword
           type: string
         entryId:
           description: Opaque lexicon entry public ID
@@ -5122,6 +5255,7 @@ components:
           enum:
             - radical
             - kanji
+            - vocab
           type: string
         slug:
           description: Radical slug if radical
@@ -8034,6 +8168,7 @@ paths:
             enum:
               - kanji
               - radical
+              - vocab
             type: string
         - description: Search across notes, characters, slugs, and meanings
           explode: false
@@ -10449,6 +10584,7 @@ paths:
             enum:
               - kanji
               - radical
+              - vocab
             type: string
         - description: Optional bookmark status filter
           explode: false
