@@ -174,10 +174,12 @@ describe("VocabDetailPage", () => {
     expect(screen.getByText("i-adjective")).toBeVisible();
     expect(screen.queryByText("adj-i")).not.toBeInTheDocument();
 
-    // Other forms & constituent kanji links (elevated md EntitySpecimen).
-    expect(screen.getByText("Other Forms")).toBeVisible();
-    expect(screen.getByText("美味しい")).toBeVisible();
-    expect(screen.getByText("旨い")).toBeVisible();
+    // Other forms & constituent kanji links (elevated md EntitySpecimen) inside hero right column.
+    const readingsPanel = container.querySelector(".vocab-meanings-block .primary-readings-panel");
+    expect(readingsPanel).not.toBeNull();
+    expect(within(readingsPanel as HTMLElement).getByText("Other Forms")).toBeVisible();
+    expect(within(readingsPanel as HTMLElement).getByText("美味しい")).toBeVisible();
+    expect(within(readingsPanel as HTMLElement).getByText("旨い")).toBeVisible();
     const biLink = screen.getByRole("link", { name: /美/ });
     expect(biLink).toHaveAttribute("href", "/lexicon/kanji/k_bi");
     expect(biLink.querySelector(".entity-specimen")).toHaveAttribute("data-size", "md");
@@ -222,7 +224,7 @@ describe("VocabDetailPage", () => {
     });
   });
 
-  it("renders primary reading below hero card for kanji headword, omits usually-kana note, and scopes lang=ja on restrictions", async () => {
+  it("places Readings panel in the hero right column with single reading occurrence for kanji headword, omits usually-kana note, and scopes lang=ja on restrictions", async () => {
     const sampleTaberu: VocabDetail = {
       ...SAMPLE_OISHII,
       id: "voc_taberu",
@@ -283,16 +285,14 @@ describe("VocabDetailPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "to eat" })).toBeVisible();
     expect(container.querySelector(".entity-specimen-reading")).toBeNull();
-    const specimenEl = container.querySelector(".entity-specimen") as HTMLElement;
-    expect(specimenEl.querySelector(".vocab-hero-reading")).toBeNull();
-    const heroReading = container.querySelector(".vocab-hero-reading") as HTMLElement;
-    expect(heroReading).toHaveTextContent("たべる");
-    expect(heroReading).toHaveAttribute("lang", "ja");
+    expect(container.querySelector(".vocab-hero-reading")).toBeNull();
     expect(container.querySelector(".entity-specimen-glyph")).toHaveTextContent("食べる");
-    const readingsSection = screen
-      .getByRole("heading", { name: "Readings & Other Forms" })
-      .closest("section") as HTMLElement;
-    expect(within(readingsSection).getByText("たべる")).toBeVisible();
+    const readingsPanel = container.querySelector(
+      ".vocab-meanings-block .primary-readings-panel",
+    ) as HTMLElement;
+    expect(readingsPanel).not.toBeNull();
+    expect(within(readingsPanel).getByText("たべる")).toBeVisible();
+    expect(screen.getAllByText("たべる")).toHaveLength(1);
     expect(screen.queryByText(/Commonly written in kana/)).not.toBeInTheDocument();
 
     const restriction = screen.getByText(/Applies to/);

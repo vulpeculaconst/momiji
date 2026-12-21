@@ -406,13 +406,6 @@ export function VocabDetailPage() {
         <div className="vocab-top-grid">
           <div className="vocab-hero-box">
             <EntitySpecimen kind="vocab" character={vocab.displayForm} size="hero" />
-            {!vocab.usuallyKana &&
-              vocab.primaryReading &&
-              vocab.primaryReading !== vocab.displayForm && (
-                <p className="vocab-hero-reading" lang="ja">
-                  {vocab.primaryReading}
-                </p>
-              )}
           </div>
 
           <div className="vocab-meanings-block">
@@ -475,6 +468,156 @@ export function VocabDetailPage() {
                 )}
               </p>
             )}
+
+            <section
+              className="primary-readings-panel"
+              aria-labelledby="vocab-readings-forms-heading"
+              data-managing={effectiveManaging ? "true" : undefined}
+            >
+              <div className="kanji-readings-header">
+                <h2 id="vocab-readings-forms-heading" className="field-kicker">
+                  {t("vocab.readings_forms_heading")}
+                </h2>
+                {isAuthenticated && allDisplayReadings.length > 0 && !isDeckContext && (
+                  <div className="kanji-readings-header-actions">
+                    {!effectiveManaging ? (
+                      <Button
+                        ref={manageReadingsBtnRef}
+                        variant="ghost"
+                        leadingIcon="sliders"
+                        className="manage-readings-btn"
+                        onClick={() => {
+                          patchOverlay.reset();
+                          shouldFocusReadingsToggleRef.current = true;
+                          setManagingReadings(true);
+                        }}
+                      >
+                        {t("overlays:readings.manage")}
+                      </Button>
+                    ) : (
+                      <Button
+                        ref={doneManagingBtnRef}
+                        variant="secondary"
+                        className="manage-readings-done-btn"
+                        onClick={() => {
+                          shouldFocusReadingsToggleRef.current = true;
+                          setManagingReadings(false);
+                        }}
+                      >
+                        {t("overlays:readings.done")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <dl className="monograph-readings-dl">
+                <div className="reading-group-row">
+                  <dt className="field-kicker">{t("vocab.readings_heading")}</dt>
+                  <dd>
+                    {allDisplayReadings.length === 0 ? (
+                      <p className="loading-indicator">{t("vocab.readings_empty")}</p>
+                    ) : visibleReadings.length === 0 ? (
+                      <p className="loading-indicator">{t("overlays:readings.all_hidden_hint")}</p>
+                    ) : (
+                      <ul className="kanji-reading-list">
+                        {visibleReadings.map((reading) => {
+                          const naturalKey = readingNaturalKey(reading);
+                          const isHidden = isAuthenticated && hiddenKeysSet.has(naturalKey);
+                          const itemClassName = [
+                            "kanji-reading-pill",
+                            effectiveManaging ? "kanji-reading-pill-managing" : "",
+                            isHidden ? "kanji-reading-pill-hidden" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ");
+
+                          return (
+                            <li key={naturalKey} className={itemClassName}>
+                              <span
+                                className="kanji-reading-kana"
+                                data-primary={reading.isPrimary ? "true" : undefined}
+                                lang="ja"
+                              >
+                                {reading.reading}
+                              </span>
+                              {reading.isPrimary && (
+                                <span className="visually-hidden">
+                                  {t("overlays:readings.primary_sr")}
+                                </span>
+                              )}
+                              {isAuthenticated &&
+                                effectiveManaging &&
+                                !personalCustomReadingKeys.has(naturalKey) && (
+                                  <IconButton
+                                    variant="ghost"
+                                    icon={isHidden ? "eye" : "eye-off"}
+                                    pressed={isHidden}
+                                    className="reading-toggle-btn"
+                                    aria-label={t(
+                                      isHidden
+                                        ? "overlays:readings.unhide_aria"
+                                        : "overlays:readings.hide_aria",
+                                      { reading: reading.reading },
+                                    )}
+                                    disabled={overlayQuery.isPending || patchOverlay.isPending}
+                                    onClick={() => handleToggleReading(reading)}
+                                  />
+                                )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+
+                {otherForms.length > 0 && (
+                  <div className="reading-group-row">
+                    <dt className="field-kicker">{t("vocab.other_forms_heading")}</dt>
+                    <dd>
+                      <ul className="vocab-forms-list">
+                        {otherForms.map((form) => (
+                          <li key={form.text} className="vocab-form-item">
+                            <span className="vocab-form-text" lang="ja">
+                              {form.text}
+                            </span>
+                            {form.isPrimary && (
+                              <span className="badge">{t("vocab.primary_tag")}</span>
+                            )}
+                            {vocab.usuallyKana && !form.isPrimary && (
+                              <span className="badge">{t("vocab.kanji_form_tag")}</span>
+                            )}
+                            {!form.isCommon && !form.isPrimary && (
+                              <span className="badge">{t("vocab.rare_tag")}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {isAuthenticated && hiddenCount > 0 && !effectiveManaging && (
+                <div className="hidden-readings-bar">
+                  <Button
+                    variant="ghost"
+                    leadingIcon={showHiddenReadings ? "eye-off" : "eye"}
+                    className="reveal-hidden-btn"
+                    onClick={() => setShowHiddenReadings((prev) => !prev)}
+                  >
+                    {showHiddenReadings
+                      ? t("overlays:readings.hide_hidden")
+                      : t("overlays:readings.show_hidden", { count: hiddenCount })}
+                  </Button>
+                </div>
+              )}
+
+              {patchOverlay.isError && (
+                <ApiErrorBanner error={patchOverlay.error} namespace="overlays" />
+              )}
+            </section>
           </div>
         </div>
 
@@ -529,150 +672,6 @@ export function VocabDetailPage() {
                 );
               })}
           </ol>
-        </section>
-
-        <section
-          className="monograph-section"
-          aria-labelledby="vocab-readings-forms-heading"
-          data-managing={effectiveManaging ? "true" : undefined}
-        >
-          <div className="kanji-readings-header">
-            <h2 id="vocab-readings-forms-heading">{t("vocab.readings_forms_heading")}</h2>
-            {isAuthenticated && allDisplayReadings.length > 0 && !isDeckContext && (
-              <div className="kanji-readings-header-actions">
-                {!effectiveManaging ? (
-                  <Button
-                    ref={manageReadingsBtnRef}
-                    variant="ghost"
-                    leadingIcon="sliders"
-                    className="manage-readings-btn"
-                    onClick={() => {
-                      patchOverlay.reset();
-                      shouldFocusReadingsToggleRef.current = true;
-                      setManagingReadings(true);
-                    }}
-                  >
-                    {t("overlays:readings.manage")}
-                  </Button>
-                ) : (
-                  <Button
-                    ref={doneManagingBtnRef}
-                    variant="secondary"
-                    className="manage-readings-done-btn"
-                    onClick={() => {
-                      shouldFocusReadingsToggleRef.current = true;
-                      setManagingReadings(false);
-                    }}
-                  >
-                    {t("overlays:readings.done")}
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-
-          <dl className="monograph-readings-dl">
-            <div className="reading-group-row">
-              <dt className="field-kicker">{t("vocab.readings_heading")}</dt>
-              <dd>
-                {allDisplayReadings.length === 0 ? (
-                  <p className="loading-indicator">{t("vocab.readings_empty")}</p>
-                ) : visibleReadings.length === 0 ? (
-                  <p className="loading-indicator">{t("overlays:readings.all_hidden_hint")}</p>
-                ) : (
-                  <ul className="kanji-reading-list">
-                    {visibleReadings.map((reading) => {
-                      const naturalKey = readingNaturalKey(reading);
-                      const isHidden = isAuthenticated && hiddenKeysSet.has(naturalKey);
-                      const itemClassName = [
-                        "kanji-reading-pill",
-                        effectiveManaging ? "kanji-reading-pill-managing" : "",
-                        isHidden ? "kanji-reading-pill-hidden" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ");
-
-                      return (
-                        <li key={naturalKey} className={itemClassName}>
-                          <span
-                            className="kanji-reading-kana"
-                            data-primary={reading.isPrimary ? "true" : undefined}
-                            lang="ja"
-                          >
-                            {reading.reading}
-                          </span>
-                          {reading.isPrimary && (
-                            <span className="visually-hidden">
-                              {t("overlays:readings.primary_sr")}
-                            </span>
-                          )}
-                          {isAuthenticated &&
-                            effectiveManaging &&
-                            !personalCustomReadingKeys.has(naturalKey) && (
-                              <IconButton
-                                variant="ghost"
-                                icon={isHidden ? "eye" : "eye-off"}
-                                pressed={isHidden}
-                                className="reading-toggle-btn"
-                                aria-label={t(
-                                  isHidden
-                                    ? "overlays:readings.unhide_aria"
-                                    : "overlays:readings.hide_aria",
-                                  { reading: reading.reading },
-                                )}
-                                disabled={overlayQuery.isPending || patchOverlay.isPending}
-                                onClick={() => handleToggleReading(reading)}
-                              />
-                            )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </dd>
-            </div>
-          </dl>
-
-          {isAuthenticated && hiddenCount > 0 && !effectiveManaging && (
-            <div className="hidden-readings-bar">
-              <Button
-                variant="ghost"
-                leadingIcon={showHiddenReadings ? "eye-off" : "eye"}
-                className="reveal-hidden-btn"
-                onClick={() => setShowHiddenReadings((prev) => !prev)}
-              >
-                {showHiddenReadings
-                  ? t("overlays:readings.hide_hidden")
-                  : t("overlays:readings.show_hidden", { count: hiddenCount })}
-              </Button>
-            </div>
-          )}
-
-          {patchOverlay.isError && (
-            <ApiErrorBanner error={patchOverlay.error} namespace="overlays" />
-          )}
-
-          {otherForms.length > 0 && (
-            <div className="vocab-forms-block">
-              <span className="field-kicker">{t("vocab.other_forms_heading")}</span>
-              <ul className="vocab-forms-list">
-                {otherForms.map((form) => (
-                  <li key={form.text} className="vocab-form-item">
-                    <span className="vocab-form-text" lang="ja">
-                      {form.text}
-                    </span>
-                    {form.isPrimary && <span className="badge">{t("vocab.primary_tag")}</span>}
-                    {vocab.usuallyKana && !form.isPrimary && (
-                      <span className="badge">{t("vocab.kanji_form_tag")}</span>
-                    )}
-                    {!form.isCommon && !form.isPrimary && (
-                      <span className="badge">{t("vocab.rare_tag")}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </section>
 
         {vocab.kanji.length > 0 && (
