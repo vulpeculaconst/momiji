@@ -109,7 +109,7 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	if cfg.Sync.VocabScope != "common" {
 		t.Errorf("default Sync.VocabScope = %q, want common", cfg.Sync.VocabScope)
 	}
-	if cfg.Sync.JMdictURL != "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz" {
+	if cfg.Sync.JMdictURL != "https://www.edrdg.org/pub/Nihongo/JMdict.gz" {
 		t.Errorf("default Sync.JMdictURL = %q", cfg.Sync.JMdictURL)
 	}
 	if cfg.Sync.KanjiDEURL != "" || cfg.Sync.AllowUnverifiedGlosses {
@@ -416,7 +416,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if cfg.VocabScope != "common" {
 			t.Errorf("default VocabScope = %q, want common", cfg.VocabScope)
 		}
-		if cfg.JMdictURL != "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz" {
+		if cfg.JMdictURL != "https://www.edrdg.org/pub/Nihongo/JMdict.gz" {
 			t.Errorf("default JMdictURL = %q", cfg.JMdictURL)
 		}
 		if cfg.KanjiDEURL != "" || cfg.AllowUnverifiedGlosses {

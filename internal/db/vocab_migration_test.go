@@ -107,7 +107,7 @@ func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
 	// Seed jmdict_vocab sync source row.
 	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
 		SourceKey:     "jmdict_vocab",
-		SourceUrl:     "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz",
+		SourceUrl:     "https://www.edrdg.org/pub/Nihongo/JMdict.gz",
 		ContentSha256: "abc",
 		MetadataJson:  `{"vocabScope":"common"}`,
 	}); err != nil {

@@ -25,7 +25,7 @@ const (
 	defaultSyncMode         = "merge"
 	defaultKanjidicURL      = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
 	defaultKradfileURL      = "https://www.edrdg.org/pub/Nihongo/kradfile.gz"
-	defaultJMdictURL        = "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz"
+	defaultJMdictURL        = "https://www.edrdg.org/pub/Nihongo/JMdict.gz"
 	defaultKanjiDEURL       = ""
 	defaultKanjiVGURL       = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
 	defaultRegistrationMode = "invite"
