@@ -24,7 +24,7 @@ For product thesis, deck equivalence, and cross-deck scheduling concepts, see [L
 | --- | --- | --- |
 | **Radical** | First-class (`lexicon_entries.kind = 'radical'`). Isolated Naming in core v1; In-Kanji Highlighted Radical in v1.5 once KanjiVG stroke groups are synced. | — |
 | **Kanji** | First-class (`lexicon_entries.kind = 'kanji'`). Meaning, On'yomi, Kun'yomi, and Writing/Stroke Order in core v1; Full-Kanji Decomposition in v1.5 once KanjiVG stroke groups are synced. | Optional inline example-word chips on card backs. |
-| **Vocabulary** | **Not in v1** — visual identity slot (`color + emblem`) reserved now so UI grammar never has to be rewritten. | Standalone Vocab cards (including single-kanji vocab), word audio, **pitch accent diagrams**, vocab-based kanji reading mode, and a JMDict-backed **verb conjugation engine** (`packages/core`) for `ます`-form acceptance and future conjugation drills. |
+| **Vocabulary** | **Draft for Ad-Hoc Study (`vocab_meaning`, `vocab_reading`)** — *Aizome* Slate Blue + Vocab *Hanko* stamp (card backs not yet visually locked; dedicated card design loop before UI build). `vocab_reading` is skipped automatically for pure-kana / `usually_kana` words where the headword already reveals the reading. | Word audio, **pitch accent diagrams**, and a JMdict-backed **verb conjugation engine** (`packages/core`) for `ます`-form acceptance and future conjugation drills. |
 
 > [!NOTE]
 > **Audio & Pitch Accent:** Because lexical pitch accent is a property of *words* rather than isolated kanji characters, audio playback and pitch accent diagrams are scoped to Vocabulary (v2) and future example-word chips on Kanji backs.
@@ -46,7 +46,9 @@ flowchart LR
     K --> K4["Writing · Stroke Order (Core v1)"]
     K --> K5["Full-Kanji Decomposition (v1.5)"]
 
-    V["Vocabulary (Reserved v2 · Color Context C + Emblem)"] -.-> V1["Word Reading + Meaning + Audio + Pitch"]
+    V["Vocabulary (Color Context C + Emblem)"] --> V1["Meaning (Ad-Hoc Active)"]
+    V --> V2["Reading · Kana (Ad-Hoc Active)"]
+    V -.-> V3["Audio + Pitch + Conjugation (v2.x)"]
 ```
 
 | Card Spec | Entity | Status | Retrieval Target |
@@ -56,6 +58,7 @@ flowchart LR
 | [cards/kanji-reading.md](cards/kanji-reading.md) | Kanji | Core v1 | Recall `On'yomi` (Katakana), `Kun'yomi` (Hiragana), or deck-activated `Nanori` |
 | [cards/kanji-writing.md](cards/kanji-writing.md) | Kanji | Core v1 | Draw kanji stroke-by-stroke from meaning + reading cue via KanjiVG validation |
 | [cards/kanji-decomposition.md](cards/kanji-decomposition.md) | Kanji | v1.5 (requires KanjiVG stroke groups) | Select and name every component radical inside a kanji |
+| [cards/vocab-recall.md](cards/vocab-recall.md) | Vocabulary | Active (Ad-Hoc) · Audio/Pitch/Conjugation later | Recall word meaning(s) or kana reading (skips reading when headword has no kanji) |
 
 ---
 
@@ -90,12 +93,26 @@ To let learners immediately practice and evaluate the card experience without bl
 
 - **Entry point:** Launch an ad-hoc practice session directly from any deck view (**no SRS scheduling or state mutation**).
 - **Per-session toggles:**
-  - **Facets:** `Radicals`, `Meaning`, `On'yomi`, `Kun'yomi`, `Writing` (e.g., disable Writing on desktop without a stylus, or drill Writing-only on tablet).
+  - **Facets:** `Radicals`, `Meaning`, `On'yomi`, `Kun'yomi`, `Writing`, `Vocab Meaning`, `Vocab Reading` (e.g., disable Writing on desktop without a stylus, or drill Writing-only on tablet).
   - **Strictness:** Meaning (`Any 1` Default / `All active, count shown` Strict / `All active, count hidden` Hard), Readings (`Count shown` Default / `Count hidden` Hard), Okurigana (`Guided cue` Default / `Hidden + '.'` boundary Strict — `Count hidden` on `Kun'yomi` implies hidden okurigana).
   - **Modality:** `Typed` vs. `Flip`.
 - **Queue behavior:**
   - **Interleaved order:** Facets of the same kanji are spaced apart across the session queue (interleaving effect) rather than shown back-to-back.
   - **Retry-until-cleared:** Missed cards re-enter the queue a few cards later until answered correctly.
+
+### Intro ("Learn") Cards Direction (Deferred to SRS / Lesson Slice)
+When spaced-repetition lessons (`Learn (Introduce) → Review`) land, brand-new entries will be introduced via calm, untimed **WaniKani-style stepped exposure sheets** **before** entering recall quizzes (preventing walls of text and keeping each mnemonic focused on one target):
+- **Order**: `Radical → Kanji → Vocab` following nested deck order (each Kanji's attached vocab immediately follow the Kanji).
+- **Kanji Intro Sheet** (stepped: `Components → Meaning → Anchor Reading → Attached Vocab`):
+  - **Components**: Radical chips (`Matsu-Ba` Forest Olive) that compose the kanji.
+  - **Meaning**: Active meanings + whole-kanji `meaning_mnemonic` connecting the component radicals to the kanji's core concept.
+  - **Anchor Reading**: Active anchor reading (e.g., `セイ`) + `reading_mnemonic` targeting **that single anchor reading** (omitted when an author disables isolated kanji readings).
+  - **Attached Vocab Preview**: Compact list of the deck's attached vocab carrying additional readings.
+- **Vocab Intro Sheet** (stepped: `Constituent Kanji → Meaning → Reading`):
+  - **Constituent Kanji**: Interactive Persimmon Clay kanji chips composing the word.
+  - **Meaning**: Active senses with learner-friendly POS labels + `meaning_mnemonic` combining kanji meanings.
+  - **Reading**: `<ruby>` furigana headword; notes when reusing known anchor readings (e.g., `学生` = `がく + せい`), and surfaces the **Vocab's own `reading_mnemonic`** whenever the word introduces a non-anchor or irregular reading (e.g., `生まれる` → `う`, `今日` → `きょう`).
+- Pre-SRS ad-hoc study stays focused on direct recall practice without blocking behind intro sheets.
 
 ### Deferred to the SRS Slice
 - `Learn (Introduce) → Review` flow separation and batch introduction sizes.

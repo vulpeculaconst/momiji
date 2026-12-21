@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Locked Direction · Hybrid A+B Unified Deck List — Momiji Design Mock</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages (zero external CDNs) -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-authoring.css">
+
+  <style>
+    @layer components {
+      /* Locked Hybrid (A + B) with ONE unified, decluttered ordered deck list:
+       * - Radicals, Kanji (expandable with attached Vocab), and Standalone Vocab share one rail
+       * - Locked Plain reading subline (matching VocabResultList.tsx)
+       * - Kanji active readings sit in a sibling clickable trigger (zero nested buttons)
+       * - Secondary row actions collapse into a single ⋮ Top-Layer popover menu
+       */
+      .hy-spine-wrap {
+        max-inline-size: 64rem;
+      }
+
+      .hy-workbench {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-6);
+        align-items: start;
+      }
+
+      @media (min-width: 74rem) {
+        .hy-workbench--split {
+          grid-template-columns: minmax(0, 1fr) minmax(26rem, 30rem);
+        }
+      }
+
+      .hy-dock {
+        display: none;
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        background-color: var(--color-surface-elevated);
+        overflow: hidden;
+      }
+
+      @media (min-width: 74rem) {
+        .hy-workbench--split .hy-dock {
+          display: grid;
+          grid-template-rows: auto minmax(0, 1fr) auto;
+          position: sticky;
+          inset-block-start: 4.5rem;
+          block-size: calc(100dvb - 5.75rem);
+        }
+      }
+
+      .hy-dock .picker-body {
+        min-block-size: 0;
+        overflow-y: auto;
+      }
+
+      .hy-rail-spacer {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        flex-shrink: 0;
+      }
+
+      .hy-flat-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+        padding-block: var(--space-2);
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1px solid transparent;
+        transition: background-color var(--duration-fast) var(--ease-out);
+      }
+
+      .hy-flat-row:hover {
+        background-color: var(--color-wash-hover);
+      }
+
+      .hy-flat-row-main {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex: 1 1 14rem;
+        min-inline-size: 0;
+      }
+
+      /* Kanji header splits left chevron+specimen disclosure from sibling reading trigger */
+      .hy-kanji-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+        padding-block: var(--space-2);
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-squircle-sm);
+        border: 1px solid transparent;
+        transition: background-color var(--duration-fast) var(--ease-out),
+          border-color var(--duration-fast) var(--ease-out);
+      }
+
+      .hy-kanji-head:hover {
+        background-color: var(--color-wash-hover);
+      }
+
+      .kanji-group[data-drop-valid="true"] .hy-kanji-head {
+        background-color: var(--entity-vocab-tint);
+        border-color: var(--entity-vocab-border);
+        border-style: dashed;
+        border-width: 2px;
+      }
+
+      .kanji-group[data-drop-dim="true"] .hy-kanji-head {
+        background-color: var(--color-surface);
+        color: var(--color-text-secondary);
+      }
+
+      .hy-kanji-head--active {
+        background-color: var(--color-surface);
+        border-color: var(--color-border-strong);
+      }
+
+      .hy-kanji-lead-btn {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex: 0 0 auto;
+        min-block-size: 2.75rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        border-radius: var(--radius-squircle-sm);
+      }
+
+      .hy-kanji-lead-btn:focus-visible,
+      .hy-kanji-title-btn:focus-visible {
+        outline: 2.5px solid var(--color-focus);
+        outline-offset: 2px;
+      }
+
+      .hy-kanji-title-btn {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+        min-block-size: 1.75rem;
+      }
+
+      .hy-row-tail {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        margin-inline-start: auto;
+      }
+
+      .hy-readings-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-1);
+      }
+
+      .hy-popover {
+        position: fixed;
+        inset-block-start: var(--pop-top, 50%);
+        inset-inline-start: var(--pop-left, 50%);
+      }
+
+      .hy-readings-popover {
+        inline-size: min(23rem, calc(100% - 1.5rem));
+        max-block-size: calc(100dvb - 1.5rem);
+        overflow-y: auto;
+        padding: var(--space-4);
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .hy-readings-popover:not(:popover-open) {
+        display: none;
+      }
+
+      .hy-readings-pop-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .hy-readings-group {
+        display: grid;
+        gap: var(--space-2);
+      }
+
+      .hy-readings-pop-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .hy-draft-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-squircle);
+        background-color: var(--color-surface);
+        color: var(--color-text-secondary);
+        font-size: var(--text-sm);
+        margin-block-end: var(--space-4);
+      }
+
+      @media (forced-colors: active) {
+        .hy-draft-banner {
+          border: 1px solid CanvasText;
+        }
+      }
+    }
+  </style>
+</head>
+<body class="mock-app">
+  <header class="mock-topbar">
+    <div class="mock-topbar-inner">
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <a class="mock-brand" href="index.html">Momiji Design Loop</a>
+        <span class="mock-variant-tag">Hybrid A+B · Unified Deck List</span>
+      </div>
+      <div class="mock-topbar-controls">
+        <a class="mock-btn mock-btn--ghost" href="variant-a.html">Var A</a>
+        <a class="mock-btn mock-btn--ghost" href="variant-b.html">Var B</a>
+        <a class="mock-btn mock-btn--ghost" href="variant-c.html">Var C</a>
+        <button type="button" class="mock-btn mock-btn--sm" id="theme-toggle" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mock-container mock-container--wide" id="app-root"></main>
+
+  <dialog class="mock-dialog" id="picker-dialog" closedby="any" aria-labelledby="modal-picker-title">
+    <div id="picker-dialog-inner" style="display:contents;"></div>
+  </dialog>
+
+  <div class="mock-popover hy-popover hy-readings-popover" id="readings-popover" popover="auto" aria-label="Toggle active kanji readings"></div>
+
+  <div class="mock-popover hy-popover" id="row-menu-popover" popover="auto" role="menu" aria-label="Entry actions"></div>
+
+  <div id="toast-el" class="mock-toast" popover="manual" role="status" aria-live="polite"></div>
+
+  <script src="shared-authoring.js"></script>
+  <script>
+    (() => {
+      const M = window.MomijiAuthoringMock;
+      const I = M.ICONS;
+      const baseState = M.createState();
+
+      // Single unified ordered list matching collection_items.sort_order.
+      const state = {
+        ...baseState,
+        vocabReadingStyle: "plain",
+        entries: [
+          {
+            kind: "radical",
+            id: "r-ki",
+            char: "木",
+            name: "Tree",
+            variantOf: "",
+          },
+          {
+            kind: "radical",
+            id: "r-ninben",
+            char: "亻",
+            name: "Person Left",
+            variantOf: "Variant of 人",
+          },
+          {
+            kind: "kanji",
+            ...structuredClone(baseState.kanjiList.find((k) => k.id === "k-校")),
+          },
+          {
+            kind: "vocab",
+            ...structuredClone(baseState.standalone.find((v) => v.id === "v-gakkou")),
+          },
+          {
+            kind: "kanji",
+            ...structuredClone(baseState.kanjiList.find((k) => k.id === "k-sei")),
+          },
+          {
+            kind: "kanji",
+            ...structuredClone(baseState.kanjiList.find((k) => k.id === "k-食")),
+          },
+          {
+            kind: "vocab",
+            ...structuredClone(baseState.standalone.find((v) => v.id === "v-kyou")),
+          },
+          {
+            kind: "vocab",
+            ...structuredClone(baseState.standalone.find((v) => v.id === "v-arigatou")),
+          },
+        ],
+      };
+
+      const getKanjiEntries = () => state.entries.filter((e) => e.kind === "kanji");
+      const getRadicalEntries = () => state.entries.filter((e) => e.kind === "radical");
+      const getStandaloneVocab = () => state.entries.filter((e) => e.kind === "vocab");
+
+      function syncSharedStateViews() {
+        state.kanjiList = getKanjiEntries();
+        state.standalone = getStandaloneVocab();
+      }
+      syncSharedStateViews();
+
+      const READING_CATALOG = {
+        "k-sei": {
+          on: ["セイ", "ショウ"],
+          kun: ["い.きる", "う.まれる", "う.む", "なま", "は.える", "き"],
+          active: new Set(["セイ", "ショウ", "い.きる"]),
+        },
+        "k-校": {
+          on: ["コウ"],
+          kun: [],
+          active: new Set(["コウ"]),
+        },
+        "k-食": {
+          on: ["ショク", "ジキ"],
+          kun: ["た.べる", "く.う", "は.む"],
+          active: new Set([]),
+        },
+      };
+
+      const openKanji = new Set();
+      let learnerFilter = "all";
+      let toastTimer = null;
+      let activeReadingsKanjiId = null;
+
+      const root = document.getElementById("app-root");
+      const dialog = document.getElementById("picker-dialog");
+      const dialogInner = document.getElementById("picker-dialog-inner");
+      const readingsPopover = document.getElementById("readings-popover");
+      const rowMenu = document.getElementById("row-menu-popover");
+      const toastEl = document.getElementById("toast-el");
+
+      const isWideDesktop = () => window.matchMedia("(min-width: 74rem)").matches;
+
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        let pressedOutside = false;
+        const isOutside = (e) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        dialog.addEventListener("pointerdown", (e) => (pressedOutside = isOutside(e)));
+        dialog.addEventListener("pointerup", (e) => {
+          if (pressedOutside && isOutside(e)) dialog.close();
+        });
+      }
+
+      dialog.addEventListener("close", () => {
+        if (!isWideDesktop()) {
+          state.picker.kanjiId = null;
+          state.picker.warningVocabId = null;
+        }
+        dialog.returnValue = "";
+      });
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        try {
+          if (!toastEl.matches(":popover-open")) toastEl.showPopover();
+        } catch {}
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          try {
+            if (toastEl.matches(":popover-open")) toastEl.hidePopover();
+          } catch {}
+        }, 2800);
+      }
+
+      function positionPopoverClamped(popEl, triggerEl) {
+        const r = triggerEl.getBoundingClientRect();
+        popEl.style.setProperty("--pop-left", "12px");
+        popEl.style.setProperty("--pop-top", "12px");
+        popEl.showPopover();
+        const pr = popEl.getBoundingClientRect();
+        const left = Math.max(12, Math.min(window.innerWidth - pr.width - 12, r.right - pr.width));
+        const below = r.bottom + 8;
+        const top =
+          below + pr.height <= window.innerHeight - 12
+            ? below
+            : Math.max(12, window.innerHeight - pr.height - 12);
+        popEl.style.setProperty("--pop-left", `${left}px`);
+        popEl.style.setProperty("--pop-top", `${top}px`);
+      }
+
+      function getKanjiReadingsMeta(k) {
+        if (!READING_CATALOG[k.id]) {
+          READING_CATALOG[k.id] = {
+            on: k.anchorReading && k.anchorReading !== "—" ? [k.anchorReading] : [],
+            kun: [],
+            active: new Set(k.anchorReading && k.anchorReading !== "—" ? [k.anchorReading] : []),
+          };
+        }
+        return READING_CATALOG[k.id];
+      }
+
+      function renderActiveReadingsChips(k, isEditable) {
+        const meta = getKanjiReadingsMeta(k);
+        const list = [...meta.on, ...meta.kun].filter((r) => meta.active.has(r));
+        if (list.length === 0) {
+          const trigger = isEditable
+            ? `<button type="button" class="mock-btn mock-btn--suggest" data-action="open-readings-popover" data-kanji-id="${k.id}" aria-haspopup="dialog" aria-label="Add isolated readings for ${k.char}">${I.plus}<span>Readings</span></button>`
+            : "";
+          return `<span class="reading-empty-text">Via vocab only</span>${trigger}`;
+        }
+        const shown = list.slice(0, 4);
+        const overflow = list.length - shown.length;
+        const display = `<span class="kanji-reading-plain" lang="ja">${M.escapeHtml(shown.join("、"))}</span>${overflow > 0 ? `<span class="freq-text">+${overflow}</span>` : ""}`;
+        const editBtn = isEditable
+          ? `<button type="button" class="mock-icon-btn reading-edit-btn" data-action="open-readings-popover" data-kanji-id="${k.id}" aria-haspopup="dialog" aria-label="Edit active readings for ${k.char}">${I.pencil}</button>`
+          : "";
+        return `${display}${editBtn}`;
+      }
+
+      function renderReadingsPopover() {
+        const k = getKanjiEntries().find((x) => x.id === activeReadingsKanjiId);
+        if (!k) return;
+        const meta = getKanjiReadingsMeta(k);
+        const total = meta.on.length + meta.kun.length;
+        const count = meta.active.size;
+
+        const groupHtml = (label, items) => {
+          if (!items.length) return "";
+          return `
+            <div class="hy-readings-group">
+              <span class="deck-section-label">${label}</span>
+              <div class="reading-chip-bar" role="group" aria-label="${label} readings">
+                ${items
+                  .map(
+                    (r) =>
+                      `<button type="button" class="mock-chip-btn" data-action="toggle-reading-item" data-kanji-id="${k.id}" data-reading="${M.escapeHtml(r)}" aria-pressed="${meta.active.has(r)}">${M.escapeHtml(r)}</button>`,
+                  )
+                  .join("")}
+              </div>
+            </div>`;
+        };
+
+        readingsPopover.innerHTML = `
+          <div class="hy-readings-pop-head">
+            <div>
+              <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span class="specimen specimen--xs" data-entity="kanji" lang="ja">${k.char}</span>
+                <strong style="font-size:1rem;">Active readings (${count}/${total})</strong>
+              </div>
+              <p class="picker-subtitle" style="margin-block-start:0.25rem;">
+                ${count === 0 ? "No isolated reading cards — taught via attached vocab." : "Select 1 anchor reading, multiple syllabus readings, or 0."}
+              </p>
+            </div>
+            <button type="button" class="mock-icon-btn" data-action="close-readings-popover" aria-label="Close readings picker">${I.x}</button>
+          </div>
+          <hr class="mock-divider" style="margin-block:0;" />
+          ${groupHtml("On'yomi · Katakana", meta.on)}
+          ${groupHtml("Kun'yomi · Hiragana", meta.kun)}
+          <hr class="mock-divider" style="margin-block:0;" />
+          <div class="hy-readings-pop-foot">
+            <button type="button" class="mock-btn mock-btn--ghost mock-btn--sm" data-action="clear-all-readings" data-kanji-id="${k.id}">Via vocab only (0)</button>
+            <button type="button" class="mock-btn mock-btn--sm" data-action="close-readings-popover">Done</button>
+          </div>
+        `;
+      }
+
+      function syncPickers(preserveScroll = true) {
+        syncSharedStateViews();
+        const dock = root.querySelector("#hy-dock-pane");
+        if (dock && state.picker.kanjiId) {
+          const prevBody = dock.querySelector(".picker-body");
+          const scrollTop = preserveScroll && prevBody ? prevBody.scrollTop : 0;
+          dock.innerHTML = M.buildPickerInnerHtml(state, state.picker.kanjiId, {
+            titleId: "dock-picker-title",
+            showClose: true,
+            footerDone: true,
+          });
+          const nextBody = dock.querySelector(".picker-body");
+          if (nextBody && preserveScroll) nextBody.scrollTop = scrollTop;
+        }
+        if (dialog.open && state.picker.kanjiId) {
+          const prevBody = dialogInner.querySelector(".picker-body");
+          const scrollTop = preserveScroll && prevBody ? prevBody.scrollTop : 0;
+          dialogInner.innerHTML = M.buildPickerInnerHtml(state, state.picker.kanjiId, {
+            titleId: "modal-picker-title",
+            showClose: true,
+            footerDone: true,
+          });
+          const nextBody = dialogInner.querySelector(".picker-body");
+          if (nextBody && preserveScroll) nextBody.scrollTop = scrollTop;
+        }
+      }
+
+      function updateResultsOnly(container) {
+        if (!container || !state.picker.kanjiId) return;
+        syncSharedStateViews();
+        const resultsEl = container.querySelector(".picker-results");
+        const countEl = container.querySelector("[data-picker-count]");
+        if (resultsEl) resultsEl.innerHTML = M.buildPickerResultsHtml(state, state.picker.kanjiId);
+        if (countEl) {
+          const n = M.getFilteredSuggestions(state, state.picker.kanjiId).length;
+          countEl.textContent = `Showing ${n} word${n === 1 ? "" : "s"}${
+            state.picker.scope === "learned"
+              ? " · External learned kanji trigger a share warning if published"
+              : " · Rapid multi-add keeps picker open"
+          }`;
+        }
+      }
+
+      function openPicker(kanjiId) {
+        syncSharedStateViews();
+        state.picker.kanjiId = kanjiId;
+        state.picker.reading = "All";
+        state.picker.scope = "known_kanji";
+        state.picker.includeUsuallyKana = false;
+        state.picker.query = "";
+        state.picker.warningVocabId = null;
+        if (!isWideDesktop()) {
+          dialogInner.innerHTML = M.buildPickerInnerHtml(state, kanjiId, {
+            titleId: "modal-picker-title",
+            showClose: true,
+            footerDone: true,
+          });
+          if (!dialog.open) dialog.showModal();
+        } else {
+          render(true);
+        }
+      }
+
+      function attachFromPicker(kanjiId, item, addMissing) {
+        const targetKanji = getKanjiEntries().find((k) => k.id === kanjiId);
+        if (!targetKanji) return;
+        if (addMissing) {
+          for (const ch of M.getMissingKanji(state, item)) {
+            state.knownKanji.add(ch);
+            const idx = state.entries.findIndex((e) => e.id === kanjiId);
+            state.entries.splice(Math.max(0, idx), 0, {
+              kind: "kanji",
+              id: `k-${ch}`,
+              char: ch,
+              meanings: ch === "活" ? "lively, active" : ch === "先" ? "before, ahead" : "new kanji",
+              anchorReading: ch === "活" ? "カツ" : ch === "先" ? "セン" : "—",
+              totalReadings: 4,
+              jlpt: "N4",
+              readings: [],
+              components: [],
+              mnemonic: "",
+              attached: [],
+            });
+          }
+        }
+        state.entries = state.entries.filter((e) => !(e.kind === "vocab" && e.id === item.id));
+        if (!targetKanji.attached.some((v) => v.id === item.id)) {
+          targetKanji.attached.push({
+            id: item.id,
+            form: item.form,
+            reading: item.reading,
+            ruby: item.ruby,
+            gloss: item.gloss,
+            pos: item.pos,
+            freq: item.freq,
+            kanji: item.kanji,
+          });
+        }
+        state.picker.warningVocabId = null;
+        syncSharedStateViews();
+      }
+
+      function detachToUnifiedList(kanjiId, vocabId) {
+        const idx = state.entries.findIndex((e) => e.kind === "kanji" && e.id === kanjiId);
+        if (idx === -1) return;
+        const k = state.entries[idx];
+        const v = k.attached.find((x) => x.id === vocabId);
+        if (!v) return;
+        k.attached = k.attached.filter((x) => x.id !== vocabId);
+        state.entries.splice(idx + 1, 0, { kind: "vocab", ...v });
+        syncSharedStateViews();
+      }
+
+      function removeTopLevel(entryId) {
+        state.entries = state.entries.filter((e) => e.id !== entryId);
+        syncSharedStateViews();
+      }
+
+      function removeAttached(kanjiId, vocabId) {
+        const k = getKanjiEntries().find((x) => x.id === kanjiId);
+        if (!k) return;
+        k.attached = k.attached.filter((v) => v.id !== vocabId);
+        syncSharedStateViews();
+      }
+
+      function renderPlainReading(v) {
+        return v.reading && v.reading !== v.form
+          ? `<span class="vocab-reading-plain" lang="ja">${M.escapeHtml(v.reading)}</span>`
+          : "";
+      }
+
+      function renderRadicalRow(r, isEditable, showSeal) {
+        return `
+          <div class="hy-flat-row" data-entity="radical">
+            <div class="hy-flat-row-main">
+              ${showSeal || isEditable ? `<span class="hy-rail-spacer" aria-hidden="true"></span>` : ""}
+              <span class="specimen specimen--sm" lang="ja">${r.char}</span>
+              <div class="row-text">
+                <span class="row-title">${r.name}</span>
+                ${r.variantOf ? `<div class="row-sub"><span>${r.variantOf}</span></div>` : ""}
+              </div>
+            </div>
+            <div class="hy-row-tail">
+              ${isEditable ? `<button type="button" class="mock-icon-btn" data-action="open-row-menu" data-entry-kind="radical" data-entry-id="${r.id}" aria-haspopup="menu" aria-label="Actions for ${r.name}">${I.more}</button>` : ""}
+              ${showSeal ? `<span class="row-trail-seal">${I.radicalSealSm}</span>` : ""}
+            </div>
+          </div>`;
+      }
+
+      function renderStandaloneVocabRow(v, isEditable, showSeal) {
+        const readingHtml = renderPlainReading(v);
+        return `
+          <div class="hy-flat-row" data-entity="vocab">
+            <div class="hy-flat-row-main">
+              ${showSeal || isEditable ? `<span class="hy-rail-spacer" aria-hidden="true"></span>` : ""}
+              <span class="specimen specimen--sm-vocab specimen--sm-vocab--tight" lang="ja">${M.escapeHtml(v.form)}</span>
+              <div class="row-text">
+                <span class="row-title">${M.escapeHtml(v.gloss)}</span>
+                ${readingHtml ? `<div class="row-sub">${readingHtml}</div>` : ""}
+              </div>
+            </div>
+            <div class="hy-row-tail">
+              ${isEditable ? `<button type="button" class="mock-icon-btn" data-action="open-row-menu" data-entry-kind="vocab" data-entry-id="${v.id}" aria-haspopup="menu" aria-label="Actions for ${v.form}">${I.more}</button>` : ""}
+              ${showSeal ? `<span class="row-trail-seal">${I.vocabSealSm}</span>` : ""}
+            </div>
+          </div>`;
+      }
+
+      function renderCreator() {
+        const kanjiEntries = getKanjiEntries();
+        const allOpen = kanjiEntries.length > 0 && kanjiEntries.every((k) => openKanji.has(k.id));
+        const totalVocab =
+          kanjiEntries.reduce((sum, k) => sum + k.attached.length, 0) + getStandaloneVocab().length;
+        const splitActive = Boolean(state.picker.kanjiId && isWideDesktop());
+
+        const rowsHtml = state.entries
+          .map((entry) => {
+            if (entry.kind === "radical") return renderRadicalRow(entry, true, true);
+            if (entry.kind === "vocab") return renderStandaloneVocabRow(entry, true, true);
+
+            const k = entry;
+            const isOpen = openKanji.has(k.id);
+            const isSelected = state.picker.kanjiId === k.id && isWideDesktop();
+            const dropValid = state.dragDemo && k.char === "校";
+            const dropDim = state.dragDemo && k.char !== "校";
+            const panelId = `panel-${k.id}`;
+            const attachedHtml =
+              k.attached.length === 0
+                ? `<div class="attached-empty">
+                     <span>No attached vocabulary yet.</span>
+                     <button type="button" class="mock-btn mock-btn--suggest" data-action="open-picker" data-kanji-id="${k.id}">${I.plus}<span>Add vocab for ${k.char}</span></button>
+                   </div>`
+                : k.attached
+                    .map((v) => {
+                      const readingHtml = renderPlainReading(v);
+                      return `
+                        <div class="vocab-subrow" data-entity="vocab">
+                          <div class="vocab-subrow-main">
+                            <span class="specimen specimen--sm-vocab specimen--sm-vocab--tight" lang="ja">${M.escapeHtml(v.form)}</span>
+                            <div class="row-text">
+                              <span class="row-title">${M.escapeHtml(v.gloss)}</span>
+                              ${readingHtml ? `<div class="row-sub">${readingHtml}</div>` : ""}
+                            </div>
+                          </div>
+                          <div class="hy-row-tail">
+                            <button type="button" class="mock-icon-btn" data-action="open-row-menu" data-entry-kind="attached" data-kanji-id="${k.id}" data-vocab-id="${v.id}" aria-haspopup="menu" aria-label="Actions for ${v.form}">${I.more}</button>
+                          </div>
+                        </div>`;
+                    })
+                    .join("");
+
+            return `
+              <div class="kanji-group" data-kanji-id="${k.id}" data-open="${isOpen}" ${dropValid ? 'data-drop-valid="true"' : ""} ${dropDim ? 'data-drop-dim="true"' : ""}>
+                <div class="hy-kanji-head ${isSelected ? "hy-kanji-head--active" : ""}">
+                  <button type="button" class="hy-kanji-lead-btn" data-action="toggle-kanji" data-kanji-id="${k.id}" aria-expanded="${isOpen}" aria-controls="${panelId}" aria-label="${isOpen ? "Collapse" : "Expand"} ${k.char}">
+                    <span class="disclosure-chevron">${I.chevronDown}</span>
+                    <span class="specimen specimen--sm" data-entity="kanji" lang="ja">${k.char}</span>
+                  </button>
+                  <div class="kanji-main-col">
+                    <button type="button" class="hy-kanji-title-btn" data-action="toggle-kanji" data-kanji-id="${k.id}" aria-expanded="${isOpen}" aria-controls="${panelId}">
+                      <span class="row-title">${k.meanings}</span>
+                      ${k.attached.length > 0 ? `<span class="mock-chip mock-chip--mono">${k.attached.length} vocab</span>` : ""}
+                    </button>
+                    <div class="hy-readings-line">
+                      ${renderActiveReadingsChips(k, true)}
+                      ${dropValid ? `<span class="mock-chip mock-chip--entity" data-entity="vocab">Valid drop target for 学校</span>` : ""}
+                    </div>
+                  </div>
+                  <div class="hy-row-tail">
+                    <button type="button" class="mock-btn ${isSelected ? "" : "mock-btn--suggest"}" data-action="open-picker" data-kanji-id="${k.id}" aria-pressed="${isSelected}">
+                      ${isSelected ? `<span>Picking</span>` : `${I.plus}<span>Vocab</span>`}
+                    </button>
+                    <button type="button" class="mock-icon-btn" data-action="open-row-menu" data-entry-kind="kanji" data-kanji-id="${k.id}" aria-haspopup="menu" aria-label="Actions for ${k.char}">${I.more}</button>
+                    <span class="row-trail-seal">${I.kanjiSealSm}</span>
+                  </div>
+                </div>
+                <div id="${panelId}" class="kanji-panel" ${isOpen ? "" : "hidden"}>
+                  <div class="attached-list">${attachedHtml}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        return `
+          ${
+            state.dragDemo
+              ? `<div class="drag-demo-banner" role="status">
+                   <span><strong>Drag preview:</strong> Moving <span lang="ja">学校</span> — only valid constituent Kanji (<span lang="ja">校</span>) highlight as drop targets.</span>
+                   <button type="button" class="mock-btn mock-btn--sm" data-action="toggle-drag-demo">End preview</button>
+                 </div>`
+              : ""
+          }
+          <div class="hy-workbench ${splitActive ? "hy-workbench--split" : "hy-spine-wrap"}">
+            <section aria-label="Unified deck entries">
+              <div class="deck-toolbar">
+                <div class="deck-toolbar-left">
+                  <span class="deck-section-label">Deck Entries</span>
+                  <span class="deck-count">${getRadicalEntries().length} radicals · ${kanjiEntries.length} kanji · ${totalVocab} vocab</span>
+                </div>
+                <div class="deck-toolbar-right">
+                  <button type="button" class="mock-btn mock-btn--ghost" data-action="toggle-drag-demo" aria-pressed="${state.dragDemo}">
+                    ${I.grip}<span>${state.dragDemo ? "Hide drop state" : "Preview drop target"}</span>
+                  </button>
+                  <button type="button" class="mock-btn mock-btn--sm" data-action="toggle-all" aria-expanded="${allOpen}">
+                    ${allOpen ? "Collapse all" : "Expand all"}
+                  </button>
+                </div>
+              </div>
+              <div class="kanji-group-list">${rowsHtml}</div>
+            </section>
+
+            ${
+              splitActive
+                ? `<aside class="hy-dock" id="hy-dock-pane" aria-label="Docked smart vocabulary picker">
+                     ${M.buildPickerInnerHtml(state, state.picker.kanjiId, {
+                       titleId: "dock-picker-title",
+                       showClose: true,
+                       footerDone: true,
+                     })}
+                   </aside>`
+                : ""
+            }
+          </div>
+        `;
+      }
+
+      function renderLearner() {
+        const filterBar = `
+          <div class="deck-toolbar">
+            <div class="mock-seg" role="group" aria-label="Filter deck items">
+              <button type="button" class="mock-seg-btn" data-action="learner-filter" data-filter="all" aria-pressed="${learnerFilter === "all"}">All</button>
+              <button type="button" class="mock-seg-btn" data-action="learner-filter" data-filter="radical" aria-pressed="${learnerFilter === "radical"}">Radicals</button>
+              <button type="button" class="mock-seg-btn" data-action="learner-filter" data-filter="kanji" aria-pressed="${learnerFilter === "kanji"}">Kanji</button>
+              <button type="button" class="mock-seg-btn" data-action="learner-filter" data-filter="vocab" aria-pressed="${learnerFilter === "vocab"}">Vocab</button>
+            </div>
+            <button type="button" class="mock-btn mock-btn--primary">Study deck</button>
+          </div>
+        `;
+
+        if (learnerFilter === "radical") {
+          return `<div class="hy-spine-wrap">${filterBar}<div class="kanji-group-list">${getRadicalEntries()
+            .map((r) => renderRadicalRow(r, false, false))
+            .join("")}</div></div>`;
+        }
+
+        if (learnerFilter === "kanji") {
+          return `<div class="hy-spine-wrap">${filterBar}<div class="kanji-group-list">${getKanjiEntries()
+            .map(
+              (k) => `
+              <div class="hy-flat-row" data-entity="kanji">
+                <div class="hy-flat-row-main">
+                  <span class="specimen specimen--sm" lang="ja">${k.char}</span>
+                  <div class="row-text">
+                    <span class="row-title">${k.meanings}</span>
+                    <div class="hy-readings-line">${renderActiveReadingsChips(k, false)}</div>
+                  </div>
+                </div>
+              </div>`,
+            )
+            .join("")}</div></div>`;
+        }
+
+        if (learnerFilter === "vocab") {
+          const allVocab = state.entries.flatMap((e) => {
+            if (e.kind === "vocab") return [{ ...e, parentChar: null }];
+            if (e.kind === "kanji") return e.attached.map((v) => ({ ...v, parentChar: e.char }));
+            return [];
+          });
+          return `<div class="hy-spine-wrap">${filterBar}<div class="kanji-group-list">${allVocab
+            .map((v) => {
+              const readingHtml = renderPlainReading(v);
+              return `
+                <div class="hy-flat-row" data-entity="vocab">
+                  <div class="hy-flat-row-main">
+                    <span class="specimen specimen--sm-vocab specimen--sm-vocab--tight" lang="ja">${M.escapeHtml(v.form)}</span>
+                    <div class="row-text">
+                      <div class="row-title-line">
+                        <span class="row-title">${M.escapeHtml(v.gloss)}</span>
+                        ${v.parentChar ? `<span class="mock-chip mock-chip--entity" data-entity="kanji">Under <span lang="ja">${v.parentChar}</span></span>` : ""}
+                      </div>
+                      ${readingHtml ? `<div class="row-sub">${readingHtml}</div>` : ""}
+                    </div>
+                  </div>
+                </div>`;
+            })
+            .join("")}</div></div>`;
+        }
+
+        return `<div class="hy-spine-wrap">${filterBar}<div class="kanji-group-list">${state.entries
+          .map((entry) => {
+            if (entry.kind === "radical") return renderRadicalRow(entry, false, true);
+            if (entry.kind === "vocab") return renderStandaloneVocabRow(entry, false, true);
+
+            const k = entry;
+            const isOpen = openKanji.has(k.id);
+            const panelId = `learner-panel-${k.id}`;
+            return `
+              <div class="kanji-group" data-open="${isOpen}">
+                <div class="hy-kanji-head">
+                  <button type="button" class="hy-kanji-lead-btn" data-action="toggle-kanji" data-kanji-id="${k.id}" aria-expanded="${isOpen}" aria-controls="${panelId}" aria-label="${isOpen ? "Collapse" : "Expand"} ${k.char}">
+                    <span class="disclosure-chevron">${I.chevronDown}</span>
+                    <span class="specimen specimen--sm" data-entity="kanji" lang="ja">${k.char}</span>
+                  </button>
+                  <div class="kanji-main-col">
+                    <button type="button" class="hy-kanji-title-btn" data-action="toggle-kanji" data-kanji-id="${k.id}" aria-expanded="${isOpen}" aria-controls="${panelId}">
+                      <span class="row-title">${k.meanings}</span>
+                      ${k.attached.length > 0 ? `<span class="mock-chip mock-chip--mono">${k.attached.length} vocab</span>` : ""}
+                    </button>
+                    <div class="hy-readings-line">${renderActiveReadingsChips(k, false)}</div>
+                  </div>
+                  <div class="hy-row-tail">
+                    <span class="row-trail-seal">${I.kanjiSealSm}</span>
+                  </div>
+                </div>
+                <div id="${panelId}" class="kanji-panel" ${isOpen ? "" : "hidden"}>
+                  <div class="attached-list">${
+                    k.attached.length === 0
+                      ? `<div class="attached-empty">No attached vocabulary yet.</div>`
+                      : k.attached
+                          .map((v) => {
+                            const readingHtml = renderPlainReading(v);
+                            return `
+                              <div class="vocab-subrow" data-entity="vocab">
+                                <div class="vocab-subrow-main">
+                                  <span class="specimen specimen--sm-vocab specimen--sm-vocab--tight" lang="ja">${M.escapeHtml(v.form)}</span>
+                                  <div class="row-text">
+                                    <span class="row-title">${M.escapeHtml(v.gloss)}</span>
+                                    ${readingHtml ? `<div class="row-sub">${readingHtml}</div>` : ""}
+                                  </div>
+                                </div>
+                              </div>`;
+                          })
+                          .join("")
+                  }</div>
+                </div>
+              </div>`;
+          })
+          .join("")}</div></div>`;
+      }
+
+      function render(preserveDockScroll = false) {
+        const prevDockBody = root.querySelector("#hy-dock-pane .picker-body");
+        const dockScroll = preserveDockScroll && prevDockBody ? prevDockBody.scrollTop : 0;
+
+        const bodyHtml =
+          state.activeTab === "creator"
+            ? renderCreator()
+            : state.activeTab === "learner"
+              ? renderLearner()
+              : `<div class="hy-draft-banner" role="note">${I.alert}<span><strong>Draft only — card layouts (especially card backs) are not locked yet.</strong> A dedicated card design loop will run before study UI implementation.</span></div>${M.buildCardPreviewsHtml(state)}`;
+
+        root.innerHTML = `
+          <div class="deck-header">
+            <div>
+              <div class="deck-breadcrumb">
+                <span>Decks</span><span>/</span><span>Uni JP 102</span><span>/</span><strong>Lesson 2</strong>
+              </div>
+              <h1 class="deck-title">Lesson 2 — Daily Life &amp; Verbs</h1>
+              <p class="deck-lead">One calm, unified deck list for Radicals, Kanji, and Vocab. Secondary actions live in each row's menu.</p>
+            </div>
+          </div>
+
+          <div class="mock-tabs">
+            <div class="mock-tab-list" role="tablist" aria-label="Mock perspective">
+              <button type="button" role="tab" class="mock-tab" data-action="switch-tab" data-tab="creator" aria-selected="${state.activeTab === "creator"}">Deck Creator</button>
+              <button type="button" role="tab" class="mock-tab" data-action="switch-tab" data-tab="learner" aria-selected="${state.activeTab === "learner"}">Learner View</button>
+              <button type="button" role="tab" class="mock-tab" data-action="switch-tab" data-tab="cards" aria-selected="${state.activeTab === "cards"}">Card Previews (Draft)</button>
+            </div>
+            <span class="deck-count">Deck scope: ${state.knownKanji.size} kanji</span>
+          </div>
+          <hr class="mock-divider" style="margin-block:0 1rem;" />
+          ${bodyHtml}
+        `;
+
+        if (preserveDockScroll) {
+          const nextDockBody = root.querySelector("#hy-dock-pane .picker-body");
+          if (nextDockBody) nextDockBody.scrollTop = dockScroll;
+        }
+      }
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-action]");
+        if (!btn) return;
+        const action = btn.dataset.action;
+
+        if (action === "switch-tab") {
+          state.activeTab = btn.dataset.tab;
+          render(false);
+        } else if (action === "intro-kanji-step") {
+          state.introKanjiStep = btn.dataset.step;
+          render(false);
+        } else if (action === "intro-vocab-step") {
+          state.introVocabStep = btn.dataset.step;
+          render(false);
+        } else if (action === "learner-filter") {
+          learnerFilter = btn.dataset.filter;
+          render(false);
+        } else if (action === "toggle-kanji") {
+          const id = btn.dataset.kanjiId;
+          if (openKanji.has(id)) openKanji.delete(id);
+          else openKanji.add(id);
+          render(true);
+        } else if (action === "toggle-all") {
+          const kanjiEntries = getKanjiEntries();
+          const allOpen = kanjiEntries.every((k) => openKanji.has(k.id));
+          if (allOpen) openKanji.clear();
+          else kanjiEntries.forEach((k) => openKanji.add(k.id));
+          render(true);
+        } else if (action === "toggle-drag-demo") {
+          state.dragDemo = !state.dragDemo;
+          render(true);
+        } else if (action === "open-readings-popover") {
+          activeReadingsKanjiId = btn.dataset.kanjiId;
+          renderReadingsPopover();
+          positionPopoverClamped(readingsPopover, btn);
+        } else if (action === "close-readings-popover") {
+          readingsPopover.hidePopover();
+        } else if (action === "toggle-reading-item") {
+          const k = getKanjiEntries().find((x) => x.id === btn.dataset.kanjiId);
+          if (!k) return;
+          const meta = getKanjiReadingsMeta(k);
+          const rd = btn.dataset.reading;
+          if (meta.active.has(rd)) meta.active.delete(rd);
+          else meta.active.add(rd);
+          renderReadingsPopover();
+          render(true);
+        } else if (action === "clear-all-readings") {
+          const k = getKanjiEntries().find((x) => x.id === btn.dataset.kanjiId);
+          if (!k) return;
+          getKanjiReadingsMeta(k).active.clear();
+          renderReadingsPopover();
+          render(true);
+          showToast(`${k.char} set to via vocab only (0 isolated readings)`);
+        } else if (action === "open-row-menu") {
+          const kind = btn.dataset.entryKind;
+          let html = "";
+          if (kind === "radical") {
+            const r = getRadicalEntries().find((x) => x.id === btn.dataset.entryId);
+            if (!r) return;
+            html = `
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="menu-toast" data-msg="Overlay editor for ${r.name}">${I.more}<span>Edit card overlay…</span></button>
+              <hr class="mock-divider mock-divider--inset" />
+              <button type="button" role="menuitem" class="mock-menu-item mock-menu-item--danger" data-action="remove-entry" data-entry-id="${r.id}">${I.trash}<span>Remove</span></button>`;
+          } else if (kind === "kanji") {
+            const k = getKanjiEntries().find((x) => x.id === btn.dataset.kanjiId);
+            if (!k) return;
+            html = `
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="open-readings-from-menu" data-kanji-id="${k.id}">${I.kanjiSealSm}<span>Edit active readings…</span></button>
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="menu-toast" data-msg="Overlay editor for ${k.char}">${I.more}<span>Edit card overlay…</span></button>
+              <hr class="mock-divider mock-divider--inset" />
+              <button type="button" role="menuitem" class="mock-menu-item mock-menu-item--danger" data-action="remove-entry" data-entry-id="${k.id}">${I.trash}<span>Remove</span></button>`;
+          } else if (kind === "attached") {
+            const kId = btn.dataset.kanjiId;
+            const vId = btn.dataset.vocabId;
+            html = `
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="menu-toast" data-msg="Opened vocab overlay editor">${I.more}<span>Edit card overlay…</span></button>
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="detach-vocab" data-kanji-id="${kId}" data-vocab-id="${vId}">${I.detach}<span>Detach to top-level</span></button>
+              <hr class="mock-divider mock-divider--inset" />
+              <button type="button" role="menuitem" class="mock-menu-item mock-menu-item--danger" data-action="remove-vocab" data-kanji-id="${kId}" data-vocab-id="${vId}">${I.trash}<span>Remove</span></button>`;
+          } else if (kind === "vocab") {
+            const v = getStandaloneVocab().find((x) => x.id === btn.dataset.entryId);
+            if (!v) return;
+            const parents = getKanjiEntries().filter((k) => (v.kanji || []).includes(k.char));
+            html = `
+              ${parents
+                .map(
+                  (k) =>
+                    `<button type="button" role="menuitem" class="mock-menu-item" data-action="attach-existing" data-kanji-id="${k.id}" data-vocab-id="${v.id}">${I.link}<span>Attach under <strong lang="ja">${k.char}</strong></span></button>`,
+                )
+                .join("")}
+              <button type="button" role="menuitem" class="mock-menu-item" data-action="menu-toast" data-msg="Opened vocab overlay editor">${I.more}<span>Edit card overlay…</span></button>
+              <hr class="mock-divider mock-divider--inset" />
+              <button type="button" role="menuitem" class="mock-menu-item mock-menu-item--danger" data-action="remove-entry" data-entry-id="${v.id}">${I.trash}<span>Remove</span></button>`;
+          }
+          rowMenu.innerHTML = html;
+          positionPopoverClamped(rowMenu, btn);
+        } else if (action === "open-readings-from-menu") {
+          rowMenu.hidePopover();
+          activeReadingsKanjiId = btn.dataset.kanjiId;
+          renderReadingsPopover();
+          const trigger = root.querySelector(`[data-action="open-readings-popover"][data-kanji-id="${activeReadingsKanjiId}"]`);
+          if (trigger) positionPopoverClamped(readingsPopover, trigger);
+        } else if (action === "menu-toast") {
+          rowMenu.hidePopover();
+          showToast(btn.dataset.msg || "Done");
+        } else if (action === "open-picker") {
+          openPicker(btn.dataset.kanjiId);
+        } else if (action === "close-picker") {
+          if (dialog.open) dialog.close();
+          state.picker.kanjiId = null;
+          state.picker.warningVocabId = null;
+          render(false);
+        } else if (action === "filter-reading") {
+          state.picker.reading = btn.dataset.reading;
+          state.picker.warningVocabId = null;
+          syncPickers(true);
+        } else if (action === "filter-scope") {
+          state.picker.scope = btn.dataset.scope;
+          state.picker.warningVocabId = null;
+          syncPickers(true);
+        } else if (action === "widen-scope") {
+          state.picker.scope = "all";
+          syncPickers(true);
+        } else if (action === "pick-add") {
+          const vocabId = btn.dataset.vocabId;
+          const item = (M.SUGGESTIONS_BY_KANJI[state.picker.kanjiId] || []).find((v) => v.id === vocabId);
+          if (!item) return;
+          if (M.getMissingKanji(state, item).length > 0) {
+            state.picker.warningVocabId = vocabId;
+            syncPickers(true);
+          } else {
+            attachFromPicker(state.picker.kanjiId, item, false);
+            openKanji.add(state.picker.kanjiId);
+            showToast(`Added ${item.form} under ${getKanjiEntries().find((k) => k.id === state.picker.kanjiId)?.char}`);
+            render(true);
+            syncPickers(true);
+          }
+        } else if (action === "confirm-add-both" || action === "confirm-add-only") {
+          const vocabId = btn.dataset.vocabId;
+          const item = (M.SUGGESTIONS_BY_KANJI[state.picker.kanjiId] || []).find((v) => v.id === vocabId);
+          if (!item) return;
+          const addBoth = action === "confirm-add-both";
+          attachFromPicker(state.picker.kanjiId, item, addBoth);
+          openKanji.add(state.picker.kanjiId);
+          showToast(addBoth ? `Added ${item.form} + missing kanji` : `Added ${item.form} only`);
+          render(true);
+          syncPickers(true);
+        } else if (action === "cancel-warn") {
+          state.picker.warningVocabId = null;
+          syncPickers(true);
+        } else if (action === "detach-vocab") {
+          if (rowMenu.matches(":popover-open")) rowMenu.hidePopover();
+          detachToUnifiedList(btn.dataset.kanjiId, btn.dataset.vocabId);
+          showToast("Detached in place right below its former kanji");
+          render(true);
+        } else if (action === "remove-vocab") {
+          if (rowMenu.matches(":popover-open")) rowMenu.hidePopover();
+          removeAttached(btn.dataset.kanjiId, btn.dataset.vocabId);
+          showToast("Removed from deck");
+          render(true);
+        } else if (action === "remove-entry") {
+          if (rowMenu.matches(":popover-open")) rowMenu.hidePopover();
+          removeTopLevel(btn.dataset.entryId);
+          showToast("Removed from deck");
+          render(true);
+        } else if (action === "attach-existing") {
+          if (rowMenu.matches(":popover-open")) rowMenu.hidePopover();
+          const v = getStandaloneVocab().find((x) => x.id === btn.dataset.vocabId);
+          if (v) {
+            attachFromPicker(btn.dataset.kanjiId, v, false);
+            openKanji.add(btn.dataset.kanjiId);
+            showToast(`Attached ${v.form} under ${getKanjiEntries().find((k) => k.id === btn.dataset.kanjiId)?.char}`);
+          }
+          render(true);
+        }
+      });
+
+      document.addEventListener("change", (e) => {
+        if (e.target.matches('[data-action="toggle-kana"]')) {
+          state.picker.includeUsuallyKana = e.target.checked;
+          syncPickers(true);
+        }
+      });
+
+      document.addEventListener("input", (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.target.matches('[data-action="picker-search"]')) {
+          state.picker.query = e.target.value;
+          const container = dialog.contains(e.target)
+            ? dialogInner
+            : root.querySelector("#hy-dock-pane");
+          updateResultsOnly(container);
+        }
+      });
+
+      M.renderThemeToggle();
+      render(false);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>02 · Kanji → Vocabulary Authoring — Momiji Design Loop</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-authoring.css">
+
+  <style>
+    @layer components {
+      .index-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+        gap: var(--space-5);
+      }
+
+      .index-card {
+        display: grid;
+        gap: var(--space-3);
+        align-content: space-between;
+        padding: var(--space-5);
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        background-color: var(--color-surface-elevated);
+        box-shadow: 0 2px 0 var(--detent-neutral);
+      }
+
+      .index-card h2 {
+        font-family: var(--font-display);
+        font-size: var(--text-xl);
+        margin: 0;
+      }
+
+      .index-card p {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--color-text-secondary);
+        line-height: 1.5;
+      }
+
+      .index-list {
+        margin: 0;
+        padding-inline-start: 1.15rem;
+        display: grid;
+        gap: 0.3rem;
+        font-size: var(--text-sm);
+        color: var(--color-text);
+      }
+    }
+  </style>
+</head>
+<body class="mock-app">
+  <header class="mock-topbar">
+    <div class="mock-topbar-inner">
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <span class="mock-brand">Momiji Design Loop</span>
+        <span class="mock-variant-tag">02 · Kanji → Vocab Authoring</span>
+      </div>
+      <div class="mock-topbar-controls">
+        <button type="button" class="mock-btn mock-btn--sm" id="theme-toggle" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mock-container">
+    <div class="deck-header">
+      <div>
+        <h1 class="deck-title">Kanji → Vocabulary Deck Composition</h1>
+        <p class="deck-lead">Compare three distinct interaction models for nesting Vocabulary under Kanji, smart deck-scoped discovery, and WaniKani-style stepped Intro sheets. Built strictly on locked P2 · Autumn Nature tokens.</p>
+      </div>
+    </div>
+
+    <div class="index-grid">
+      <article class="index-card" style="grid-column: 1 / -1;">
+        <div style="display:grid;gap:0.75rem;">
+          <span class="mock-chip mock-chip--success">Locked Direction · Hybrid A + B</span>
+          <h2>Unified Deck List · Collapsed Spine + Split Workbench</h2>
+          <p>One shared ordered list for <strong>Radicals</strong>, <strong>Kanji</strong> (expandable with attached vocab, multi-reading chips &amp; 1-click reading toggles), and <strong>standalone Vocab</strong>. Opens the live docked picker on wide desktop (&ge; 1184px) or a carved modal below 1184px.</p>
+        </div>
+        <a class="mock-btn mock-btn--primary" href="hybrid.html" style="justify-self:start;">Open Hybrid A+B Mock</a>
+      </article>
+
+      <article class="index-card">
+        <div style="display:grid;gap:0.75rem;">
+          <span class="mock-chip">Variant A</span>
+          <h2>Collapsed Spine + Modal Picker</h2>
+          <p>Keeps long lessons calm and scannable around the Kanji spine. Opening <strong>+ Vocab</strong> launches a focused carved modal for rapid multi-add.</p>
+          <ul class="index-list">
+            <li>Best for mobile &amp; large 30+ kanji lessons</li>
+            <li>Zero visual clutter until expanded</li>
+            <li>Auto-expands a Kanji when vocab is added</li>
+          </ul>
+        </div>
+        <a class="mock-btn" href="variant-a.html">Open Variant A</a>
+      </article>
+
+      <article class="index-card">
+        <div style="display:grid;gap:0.75rem;">
+          <span class="mock-chip">Variant B</span>
+          <h2>Expanded Ledger + Split Workbench</h2>
+          <p>Desktop 2-pane authoring workspace: expanded indented hierarchy on the left, sticky live smart picker on the right (sheet dialog on mobile).</p>
+          <ul class="index-list">
+            <li>Best for desktop syllabus authoring</li>
+            <li>See additions land live beside the picker</li>
+            <li>Fastest switching across Kanji rows</li>
+          </ul>
+        </div>
+        <a class="mock-btn" href="variant-b.html">Open Variant B</a>
+      </article>
+
+      <article class="index-card">
+        <div style="display:grid;gap:0.75rem;">
+          <span class="mock-chip">Variant C</span>
+          <h2>Inline Recessed Accordion Picker</h2>
+          <p>Expands the smart picker directly inside a tonal recessed well beneath the Kanji's compact attached rows — no modal overlay or side drawer.</p>
+          <ul class="index-list">
+            <li>Best for preserving surrounding context</li>
+            <li>Compact single-line attached vocab rows</li>
+            <li>Same layout on desktop &amp; mobile</li>
+          </ul>
+        </div>
+        <a class="mock-btn" href="variant-c.html">Open Variant C</a>
+      </article>
+    </div>
+  </main>
+
+  <script src="shared-authoring.js"></script>
+  <script>window.MomijiAuthoringMock.renderThemeToggle();</script>
+</body>
+</html>
