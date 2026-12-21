@@ -242,7 +242,7 @@ describe("SpotlightDialog", () => {
       ),
     ).toBe(true);
 
-    // Compact EntryRow items render in server relevance order and use RadicalEmblem slug instead of "部".
+    // Compact EntryRow items render in server relevance order with EntitySpecimen/EntityStamp and slug in summary instead of "部".
     const entryOptions = within(dialog)
       .getAllByRole("option")
       .filter(
@@ -257,16 +257,40 @@ describe("SpotlightDialog", () => {
     if (firstEntryRow) {
       expect(firstEntryRow).toHaveClass("entry-row");
       expect(firstEntryRow).toHaveAttribute("data-density", "compact");
+      expect(firstEntryRow).toHaveAttribute("data-entity", "kanji");
       expect(firstEntryRow).not.toHaveAttribute("role");
+      expect(firstEntryRow.querySelector(".entity-specimen")).toHaveAttribute(
+        "data-entity",
+        "kanji",
+      );
+      expect(
+        within(firstEntryRow as HTMLElement).getByRole("img", { name: "Kanji" }),
+      ).toBeInTheDocument();
+      expect(firstEntryRow.querySelector(".lexicon-kind-tag")).toBeNull();
     }
     expect(entryOptions[1]).toHaveAttribute("id", "spotlight-radical-r_1");
+    const secondEntryRow = entryOptions[1]?.querySelector(".entry-row");
+    expect(secondEntryRow).toHaveAttribute("data-entity", "radical");
+    expect(
+      within(secondEntryRow as HTMLElement).getByRole("img", { name: "Radical" }),
+    ).toBeInTheDocument();
     expect(entryOptions[3]).toHaveAttribute("id", "spotlight-radical-r_2");
     const fourthEntry = entryOptions[3];
     expect(fourthEntry).toBeDefined();
     if (fourthEntry) {
-      expect(within(fourthEntry).getByText("slug-r_2")).toHaveClass("radical-slug-emblem");
+      const fourthSpecimen = fourthEntry.querySelector(".entity-specimen");
+      expect(fourthSpecimen).toHaveAttribute("data-entity", "radical");
+      expect(fourthSpecimen?.querySelector(".entity-specimen-mark")).not.toBeNull();
+      const summaryEl = fourthEntry.querySelector(".entry-row-summary");
+      expect(summaryEl).not.toBeNull();
+      expect(within(summaryEl as HTMLElement).getByText("slug-r_2")).toHaveClass(
+        "spotlight-radical-slug",
+      );
+      expect(fourthEntry.querySelector(".radical-slug-emblem")).toBeNull();
+      expect(fourthEntry.querySelector(".lexicon-kind-tag")).toBeNull();
     }
     expect(within(dialog).queryByText("部")).not.toBeInTheDocument();
+    expect(dialog.querySelectorAll("[style]")).toHaveLength(0);
 
     // Open-all navigation options appear when total > shown plus Open all in Lexicon.
     expect(within(dialog).getByRole("option", { name: "Open all 8 in Kanji" })).toBeInTheDocument();

@@ -143,8 +143,23 @@ describe("KanjiDetailPage", () => {
     const ashiBadge = screen.getByText("Bottom").closest(".badge");
     expect(ashiBadge?.querySelector("svg.icon")).toBeInTheDocument();
 
-    // Used-in preview.
+    // Hero EntitySpecimen, structure EntityStamp seals, and used-in preview.
+    expect(container.querySelector(".monograph-hero-box .entity-specimen")).toHaveAttribute(
+      "data-entity",
+      "kanji",
+    );
+    const componentRows = container.querySelectorAll(".kanji-component-row");
+    expect(componentRows).toHaveLength(2);
+    expect(
+      within(componentRows[0] as HTMLElement).getByRole("img", { name: "Kanji" }),
+    ).toBeInTheDocument();
+    expect(
+      within(componentRows[1] as HTMLElement).getByRole("img", { name: "Radical" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("banquet")).toBeInTheDocument();
+    const usedInCard = screen.getByRole("link", { name: /饗.*banquet/ });
+    expect(usedInCard).toHaveAttribute("data-entity", "kanji");
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(screen.getByRole("link", { name: "Browse all kanji containing 響" })).toHaveAttribute(
       "href",
       "/lexicon?kind=kanji&componentId=k_hibiki",

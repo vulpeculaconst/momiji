@@ -144,8 +144,8 @@ describe("LexiconAllView", () => {
     expect(await screen.findByText("Showing 2 of 3")).toBeInTheDocument();
     expect(screen.getByText("2 kanji · 1 radical")).toBeInTheDocument();
     const resultList = screen.getByRole("list");
-    expect(within(resultList).getByText("Kanji")).toBeInTheDocument();
-    expect(within(resultList).getByText("Radical")).toBeInTheDocument();
+    expect(within(resultList).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(within(resultList).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expect(
       requestedUrls.some(
         (u) =>

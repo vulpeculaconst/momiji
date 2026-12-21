@@ -7,7 +7,7 @@ import {
   type LexiconViewMode,
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { BookmarkShubunBadge, EntryRow } from "../../ui";
+import { BookmarkShubunBadge, EntitySpecimen, EntryRow } from "../../ui";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export interface KanjiResultListProps {
@@ -39,11 +39,8 @@ export function KanjiResultList({ items, viewMode, locale, badgeMap }: KanjiResu
             <li key={item.id}>
               <EntryRow
                 to={path}
-                emblem={
-                  <span className="entry-row-kanji index-row-char" lang="ja">
-                    {item.character}
-                  </span>
-                }
+                entity="kanji"
+                emblem={<EntitySpecimen kind="kanji" character={item.character} size="sm" />}
                 title={meaningText}
                 subtitle={readingsText || undefined}
                 subtitleLang={readingsText ? "ja" : undefined}
@@ -85,10 +82,14 @@ export function KanjiResultList({ items, viewMode, locale, badgeMap }: KanjiResu
           <ScholarTile
             key={item.id}
             to={path}
+            entity="kanji"
             emblem={
-              <span className="index-row-char" lang="ja">
-                {item.character}
-              </span>
+              <EntitySpecimen
+                kind="kanji"
+                character={item.character}
+                size="md"
+                surface="elevated"
+              />
             }
             meta={
               <>

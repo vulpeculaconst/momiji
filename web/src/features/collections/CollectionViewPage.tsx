@@ -24,6 +24,7 @@ import {
   Button,
   Divider,
   EmptyState,
+  EntitySpecimen,
   EntryRow,
   FormattedTime,
   FormField,
@@ -36,7 +37,6 @@ import {
   UserIdentity,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
-import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
@@ -383,31 +383,41 @@ export function CollectionViewPage() {
                 const isBookmarked = badgeMap.get(item.entry.id)?.bookmarked === true;
                 const readingsText = formatCollectionEntryReadings(item);
                 const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
-                const summaryParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                const radicalSlug =
+                  item.entry.kind === "radical" && !item.entry.character?.trim()
+                    ? (item.entry.slug ?? item.entry.id)
+                    : "";
+                const summaryTailParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                const summaryContent =
+                  radicalSlug || summaryTailParts.length > 0 ? (
+                    <>
+                      {radicalSlug && (
+                        <span className="collection-radical-slug">{radicalSlug}</span>
+                      )}
+                      {radicalSlug && summaryTailParts.length > 0 && " · "}
+                      {summaryTailParts.join(" · ")}
+                    </>
+                  ) : undefined;
                 const entryLabel = item.entry.character ?? item.entry.displayName;
                 const entryRow = (
                   <EntryRow
                     className="collection-item-row"
                     to={entryPath}
+                    entity={item.entry.kind}
+                    entitySeal
                     emblem={
-                      item.entry.kind === "kanji" ? (
-                        <span className="entry-row-kanji" lang="ja">
-                          {item.entry.character}
-                        </span>
-                      ) : (
-                        <RadicalEmblem
-                          character={item.entry.character}
-                          slug={item.entry.slug ?? item.entry.id}
-                          charClassName="entry-row-radical-frame"
-                          slugClassName="radical-slug-emblem"
-                        />
-                      )
+                      <EntitySpecimen
+                        kind={item.entry.kind}
+                        character={item.entry.character}
+                        slug={item.entry.slug ?? item.entry.id}
+                        size="sm"
+                      />
                     }
                     title={item.entry.displayName}
                     titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
                     subtitle={readingsText || undefined}
                     subtitleLang={readingsText ? "ja" : undefined}
-                    summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
+                    summary={summaryContent}
                     meta={
                       <>
                         {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (

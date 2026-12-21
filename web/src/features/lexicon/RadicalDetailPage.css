@@ -9,15 +9,6 @@
     gap: var(--space-3);
   }
 
-  .monograph-hero-slug {
-    font-family: var(--font-mono);
-    font-size: var(--text-base);
-    font-weight: 500;
-    color: var(--color-text-secondary);
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-
   .radical-japanese-name {
     font-family: var(--font-ja);
     font-size: var(--text-lg);
@@ -44,6 +35,7 @@
     align-items: center;
     gap: var(--space-2);
     min-block-size: 2.75rem;
+    padding-block: var(--space-1);
     padding-inline: var(--space-3);
     border-radius: var(--radius-squircle-sm);
     border-style: solid;
@@ -63,21 +55,21 @@
       box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
-      background-color: var(--color-accent-subtle);
-      border-color: var(--color-accent-fill);
-      color: var(--color-accent);
+      background-color: var(--color-surface);
+      border-color: var(--color-text);
+      color: var(--color-text);
+    }
+
+    &[data-entity]:hover {
+      background-color: color-mix(in srgb, var(--entity-tint) 42%, var(--color-surface-elevated));
+      border-color: color-mix(in srgb, var(--entity-border) 68%, var(--color-border-strong));
+      color: var(--entity-ink);
     }
 
     &:active {
       transform: scale(0.98) translateY(1px);
       box-shadow: 0 0 0 var(--detent-neutral);
     }
-  }
-
-  .radical-variant-char {
-    font-family: var(--font-ja-display);
-    font-size: 1.5rem;
-    line-height: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

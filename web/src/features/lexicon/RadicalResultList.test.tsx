@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { RadicalResultList, type RadicalResultListProps } from "./RadicalResultList";
 
 const SAMPLE_RADICALS: readonly RadicalListItem[] = [
@@ -78,7 +79,7 @@ describe("RadicalResultList", () => {
       ],
     ]);
 
-    await renderRadicalList({
+    const { container } = await renderRadicalList({
       items: SAMPLE_RADICALS,
       viewMode: "rows",
       locale: "de",
@@ -90,12 +91,24 @@ describe("RadicalResultList", () => {
 
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(2);
-    expect(links[0]).toHaveClass("entry-row");
-    expect(links[0]).toHaveAttribute("href", "/lexicon/radicals/rad_sanzui");
-    expect(links[1]).toHaveAttribute("href", "/lexicon/radicals/rad_shita_mizu");
+    const [sanzuiLink, shitaMizuLink] = links;
+    expect(sanzuiLink).toHaveClass("entry-row");
+    expect(sanzuiLink).toHaveAttribute("href", "/lexicon/radicals/rad_sanzui");
+    expect(sanzuiLink).toHaveAttribute("data-entity", "radical");
+    expect(shitaMizuLink).toHaveAttribute("href", "/lexicon/radicals/rad_shita_mizu");
+    expect(shitaMizuLink).toHaveAttribute("data-entity", "radical");
+    expect(screen.queryByRole("img", { name: "Radical" })).not.toBeInTheDocument();
 
-    expect(screen.getByText("氵")).toHaveClass("index-row-char");
-    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    expect(screen.getByText("氵").closest(".entity-specimen")).toHaveAttribute(
+      "data-entity",
+      "radical",
+    );
+    const slugEl = screen.getByText("bottom-water");
+    expect(slugEl).toHaveClass("lexicon-radical-slug");
+    expect(slugEl.closest(".entry-row-summary")).not.toBeNull();
+    expect(
+      shitaMizuLink?.querySelector('.entity-specimen[data-entity="radical"] .entity-specimen-mark'),
+    ).toBeInTheDocument();
     expect(screen.getByText("さんずい")).toHaveAttribute("lang", "ja");
 
     const posItem = screen.getByText("Left").closest(".radical-row-position-item");
@@ -106,11 +119,13 @@ describe("RadicalResultList", () => {
     expect(screen.getByText("3 strokes")).toBeInTheDocument();
     expect(screen.getAllByText("de→en")).toHaveLength(2);
     expect(screen.getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("renders grid tile mode with compact Kangxi and stroke badges", async () => {
-    await renderRadicalList({
-      items: SAMPLE_RADICALS.slice(0, 1),
+  it("renders grid tile mode with elevated EntitySpecimen, slug summary, no empty footer, and compact Kangxi and stroke badges", async () => {
+    const { container } = await renderRadicalList({
+      items: SAMPLE_RADICALS,
       viewMode: "grid",
       locale: "en",
       badgeMap: new Map(),
@@ -118,9 +133,20 @@ describe("RadicalResultList", () => {
     });
 
     expect(screen.getByRole("list")).toHaveClass("scholar-tile-grid");
-    expect(screen.getByRole("link")).toHaveClass("scholar-tile-link");
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toHaveClass("scholar-tile-link");
+    expect(links[0]).toHaveAttribute("data-entity", "radical");
+    expect(screen.getByText("氵").closest(".entity-specimen")).toHaveAttribute(
+      "data-surface",
+      "elevated",
+    );
+    expect(screen.getByText("bottom-water")).toHaveClass("lexicon-radical-slug");
+    expect(container.querySelector(".lexicon-tile-foot")).toBeNull();
+    expect(screen.queryByRole("img", { name: "Radical" })).not.toBeInTheDocument();
     expect(screen.getByText("#85")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("Three-drop Water")).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

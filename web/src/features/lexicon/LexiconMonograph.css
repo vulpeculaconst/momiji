@@ -63,21 +63,6 @@
     justify-items: center;
   }
 
-  .monograph-kanji-halo {
-    inline-size: 10.5rem;
-    block-size: 10.5rem;
-    display: grid;
-    place-items: center;
-  }
-
-  .monograph-hero-char {
-    font-family: var(--font-ja-display);
-    font-size: clamp(4.25rem, 7.5vw, 6rem);
-    font-weight: 500;
-    line-height: 1;
-    color: var(--color-text);
-  }
-
   .monograph-section {
     border-block-start: 1px solid var(--color-border);
     padding-block-start: var(--space-5);
@@ -165,7 +150,7 @@
     box-shadow: 0 2px 0 var(--detent-neutral);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
+    gap: var(--space-2);
     justify-items: start;
     align-content: space-between;
     text-align: start;
@@ -179,8 +164,13 @@
       box-shadow var(--duration-fast) var(--ease-out);
 
     &:hover {
-      background-color: var(--color-accent-subtle);
-      border-color: var(--color-accent-fill);
+      background-color: var(--color-surface);
+      border-color: var(--color-text);
+    }
+
+    &[data-entity]:hover {
+      background-color: color-mix(in srgb, var(--entity-tint) 42%, var(--color-surface-elevated));
+      border-color: color-mix(in srgb, var(--entity-border) 68%, var(--color-border-strong));
     }
 
     &:active {
@@ -195,13 +185,6 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-1);
-  }
-
-  .monograph-kanji-card-char {
-    font-family: var(--font-ja-display);
-    font-size: 2rem;
-    line-height: 1.1;
-    color: var(--color-text);
   }
 
   .monograph-kanji-card-gloss {

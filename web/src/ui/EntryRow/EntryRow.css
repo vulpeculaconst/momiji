@@ -74,20 +74,6 @@
     inline-size: 2.75rem;
   }
 
-  .entry-row-kanji {
-    font-family: var(--font-ja-display);
-    font-size: 2.25rem;
-    font-weight: 500;
-    line-height: 1.1;
-    text-align: center;
-    color: var(--color-text);
-  }
-
-  .entry-row[data-density="compact"] .entry-row-kanji {
-    font-size: 1.625rem;
-  }
-
-  .entry-row-radical-frame,
   .entry-row-deck-frame {
     display: inline-grid;
     place-items: center;
@@ -96,28 +82,12 @@
     border-radius: var(--radius-squircle-sm);
     border: 1px solid var(--color-border);
     background-color: var(--color-surface);
-    color: var(--color-text);
-  }
-
-  .entry-row-radical-frame {
-    font-family: var(--font-ja-display);
-    font-size: 1.875rem;
-    font-weight: 500;
-    line-height: 1;
-  }
-
-  .entry-row-deck-frame {
     color: var(--color-accent);
   }
 
-  .entry-row[data-density="compact"] .entry-row-radical-frame,
   .entry-row[data-density="compact"] .entry-row-deck-frame {
     inline-size: 2.75rem;
     block-size: 2.75rem;
-  }
-
-  .entry-row[data-density="compact"] .entry-row-radical-frame {
-    font-size: 1.5rem;
   }
 
   .entry-row-content {
@@ -256,7 +226,6 @@
       color: GrayText;
     }
 
-    .entry-row-radical-frame,
     .entry-row-deck-frame {
       border-color: ButtonText;
     }
@@ -269,8 +238,7 @@
 
       & .entry-row-title,
       & .entry-row-subtitle,
-      & .entry-row-summary,
-      & .entry-row-kanji {
+      & .entry-row-summary {
         color: HighlightText;
       }
     }

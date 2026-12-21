@@ -61,7 +61,7 @@ describe("RadicalsLexiconView", () => {
 
     expect(await screen.findByText("Three-drop Water")).toBeInTheDocument();
     expect(container.querySelector("aside")).toBeNull();
-    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    expect(screen.getByText("bottom-water")).toHaveClass("lexicon-radical-slug");
     expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
 
     // Radical rows render position icons next to position labels.

@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { KanjiResultList, type KanjiResultListProps } from "./KanjiResultList";
 
 const SAMPLE_ITEMS: readonly KanjiListItem[] = [
@@ -94,7 +95,7 @@ describe("KanjiResultList", () => {
       ],
     ]);
 
-    await renderKanjiList({
+    const { container } = await renderKanjiList({
       items: SAMPLE_ITEMS,
       viewMode: "rows",
       locale: "de",
@@ -108,7 +109,10 @@ describe("KanjiResultList", () => {
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveClass("entry-row");
     expect(links[0]).toHaveAttribute("href", "/lexicon/kanji/k_hibiki");
+    expect(links[0]).toHaveAttribute("data-entity", "kanji");
     expect(links[1]).toHaveAttribute("href", "/lexicon/kanji/k_secondary_only");
+    expect(links[1]).toHaveAttribute("data-entity", "kanji");
+    expect(screen.queryByRole("img", { name: "Kanji" })).not.toBeInTheDocument();
 
     expect(screen.getByText("echo, resound")).toBeInTheDocument();
     expect(screen.queryByText("reverberate")).not.toBeInTheDocument();
@@ -120,10 +124,12 @@ describe("KanjiResultList", () => {
     expect(screen.getByText("Phono-Semantic")).toBeInTheDocument();
     expect(screen.getAllByText("de→en")).toHaveLength(2);
     expect(screen.getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("renders grid tile mode with compact stroke count badges", async () => {
-    await renderKanjiList({
+  it("renders grid tile mode with elevated EntitySpecimen, no empty footer, and compact stroke count badges", async () => {
+    const { container } = await renderKanjiList({
       items: SAMPLE_ITEMS.slice(0, 1),
       viewMode: "grid",
       locale: "en",
@@ -131,9 +137,19 @@ describe("KanjiResultList", () => {
     });
 
     expect(screen.getByRole("list")).toHaveClass("scholar-tile-grid");
-    expect(screen.getByRole("link")).toHaveClass("scholar-tile-link");
+    const link = screen.getByRole("link");
+    expect(link).toHaveClass("scholar-tile-link");
+    expect(link).toHaveAttribute("data-entity", "kanji");
     expect(screen.getByText("響")).toHaveAttribute("lang", "ja");
+    expect(screen.getByText("響").closest(".entity-specimen")).toHaveAttribute(
+      "data-surface",
+      "elevated",
+    );
+    expect(container.querySelector(".lexicon-tile-foot")).toBeNull();
+    expect(screen.queryByRole("img", { name: "Kanji" })).not.toBeInTheDocument();
     expect(screen.getByText("20")).toBeInTheDocument();
     expect(screen.queryByText("Phono-Semantic")).not.toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -3,9 +3,8 @@ import type { OverlayBadgeDTO, RadicalListItem } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import { isLocaleFallback, type LexiconViewMode } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { BookmarkShubunBadge, EntryRow } from "../../ui";
+import { BookmarkShubunBadge, EntitySpecimen, EntryRow } from "../../ui";
 import { RadicalPositionsLine } from "./LexiconEntryResultList";
-import { RadicalEmblem } from "./RadicalEmblem";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export interface RadicalResultListProps {
@@ -31,6 +30,7 @@ export function RadicalResultList({
       {items.map((item) => {
         const fallback = isLocaleFallback(locale, item.resolvedLocale);
         const isBookmarked = badgeMap.get(item.id)?.bookmarked === true;
+        const hasCharacter = Boolean(item.character?.trim());
         const path = `/lexicon/radicals/${encodeURIComponent(item.id)}`;
 
         if (viewMode === "rows") {
@@ -38,12 +38,13 @@ export function RadicalResultList({
             <li key={item.id}>
               <EntryRow
                 to={path}
+                entity="radical"
                 emblem={
-                  <RadicalEmblem
+                  <EntitySpecimen
+                    kind="radical"
                     character={item.character}
                     slug={item.slug}
-                    charClassName="index-row-char entry-row-radical-frame"
-                    slugClassName="radical-slug-emblem"
+                    size="sm"
                   />
                 }
                 title={item.name}
@@ -60,6 +61,11 @@ export function RadicalResultList({
                       positions={item.positions}
                       formatPosition={formatPosition}
                     />
+                  ) : undefined
+                }
+                summary={
+                  !hasCharacter ? (
+                    <span className="lexicon-radical-slug">{item.slug}</span>
                   ) : undefined
                 }
                 footerSlot={
@@ -91,12 +97,14 @@ export function RadicalResultList({
           <ScholarTile
             key={item.id}
             to={path}
+            entity="radical"
             emblem={
-              <RadicalEmblem
+              <EntitySpecimen
+                kind="radical"
                 character={item.character}
                 slug={item.slug}
-                charClassName="entry-row-radical-frame scholar-tile-radical-frame"
-                slugClassName="radical-slug-emblem"
+                size="md"
+                surface="elevated"
               />
             }
             meta={
@@ -117,6 +125,9 @@ export function RadicalResultList({
             title={item.name}
             subtitle={item.japaneseName || undefined}
             subtitleLang={item.japaneseName ? "ja" : undefined}
+            summary={
+              !hasCharacter ? <span className="lexicon-radical-slug">{item.slug}</span> : undefined
+            }
           />
         );
       })}

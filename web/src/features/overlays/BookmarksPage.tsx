@@ -24,6 +24,7 @@ import {
   BookmarkButton,
   Button,
   EmptyState,
+  EntitySpecimen,
   EntryRow,
   FormattedTime,
   FormField,
@@ -314,12 +315,12 @@ export function BookmarksPage() {
                 item.entry.kind === "kanji"
                   ? `/lexicon/kanji/${encodeURIComponent(item.entry.entryId)}`
                   : `/lexicon/radicals/${encodeURIComponent(item.entry.entryId)}`;
-              const kindLabel =
-                item.entry.kind === "kanji"
-                  ? t("bookmarks_page.kind_kanji")
-                  : t("bookmarks_page.kind_radical");
               const excerpt =
                 item.meaningMnemonic.trim() || item.note.trim() || item.readingMnemonic.trim();
+              const radicalSlug =
+                item.entry.kind === "radical" && !item.entry.character?.trim()
+                  ? item.entry.slug
+                  : "";
               const isTogglingThis =
                 toggleBookmark.isPending &&
                 toggleBookmark.variables?.entryId === item.entry.entryId;
@@ -329,14 +330,15 @@ export function BookmarksPage() {
                   <EntryRow
                     to={entryPath}
                     className="bookmark-row-link"
+                    entity={item.entry.kind}
+                    entitySeal
                     emblem={
-                      item.entry.character ? (
-                        <span className="entry-row-kanji" lang="ja">
-                          {item.entry.character}
-                        </span>
-                      ) : (
-                        <span className="bookmark-row-slug">{item.entry.slug || kindLabel}</span>
-                      )
+                      <EntitySpecimen
+                        kind={item.entry.kind}
+                        character={item.entry.character}
+                        slug={item.entry.slug ?? undefined}
+                        size="sm"
+                      />
                     }
                     title={item.entry.displayName}
                     titleBadges={
@@ -345,11 +347,17 @@ export function BookmarksPage() {
                       ) : undefined
                     }
                     summary={
-                      excerpt ? <span className="bookmark-row-excerpt">{excerpt}</span> : undefined
+                      radicalSlug || excerpt ? (
+                        <>
+                          {radicalSlug && (
+                            <span className="bookmark-row-meta-slug">{radicalSlug}</span>
+                          )}
+                          {excerpt && <span className="bookmark-row-excerpt">{excerpt}</span>}
+                        </>
+                      ) : undefined
                     }
                     meta={
                       <>
-                        <span className="chip">{kindLabel}</span>
                         {item.tags.map((tag) => (
                           <span key={tag} className="quiet-tag">
                             #{tag}

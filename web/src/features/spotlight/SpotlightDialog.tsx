@@ -21,6 +21,7 @@ import {
   Button,
   Divider,
   EmptyState,
+  EntitySpecimen,
   EntryRow,
   FormField,
   Icon,
@@ -28,7 +29,6 @@ import {
   Option,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
-import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { SearchSyntaxHelp } from "../lexicon/SearchSyntaxHelp";
 
 export interface SpotlightDialogProps {
@@ -469,19 +469,21 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                           <EntryRow
                             density="compact"
                             align="center"
+                            entity="kanji"
+                            entitySeal
                             emblem={
-                              <span className="entry-row-kanji" lang="ja">
-                                {item.character}
-                              </span>
+                              <EntitySpecimen
+                                kind="kanji"
+                                character={item.character}
+                                size="sm"
+                                compact
+                              />
                             }
                             title={meaningText}
                             subtitle={readingsText || undefined}
                             subtitleLang={readingsText ? "ja" : undefined}
                             meta={
                               <>
-                                <span className="lexicon-kind-tag lexicon-kind-tag--kanji">
-                                  {t("lexicon:kind.kanji")}
-                                </span>
                                 {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
                                   <span className="badge lexicon-tabular-badge">
                                     {t("lexicon:jlpt.short", { level: kanji.jlptLevel })}
@@ -503,6 +505,7 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                   const radicalName = radical?.name || radicalSlug;
                   const radicalJa = radical?.japaneseName ?? "";
                   const kangxiNumber = radical?.kangxiNumber;
+                  const isCharacterless = !item.character?.trim();
 
                   return (
                     <li key={opt.id} role="presentation">
@@ -522,12 +525,15 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                         <EntryRow
                           density="compact"
                           align="center"
+                          entity="radical"
+                          entitySeal
                           emblem={
-                            <RadicalEmblem
+                            <EntitySpecimen
+                              kind="radical"
                               character={item.character}
                               slug={radicalSlug}
-                              charClassName="entry-row-radical-frame"
-                              slugClassName="radical-slug-emblem"
+                              size="sm"
+                              compact
                             />
                           }
                           title={radicalName}
@@ -538,11 +544,13 @@ export function SpotlightDialog({ open, onOpenChange }: SpotlightDialogProps) {
                               </span>
                             ) : undefined
                           }
+                          summary={
+                            isCharacterless ? (
+                              <span className="spotlight-radical-slug">{radicalSlug}</span>
+                            ) : undefined
+                          }
                           meta={
                             <>
-                              <span className="lexicon-kind-tag lexicon-kind-tag--radical">
-                                {t("lexicon:kind.radical")}
-                              </span>
                               {kangxiNumber !== null && kangxiNumber !== undefined && (
                                 <span className="badge lexicon-tabular-badge">
                                   {t("lexicon:radical_detail.kangxi_number", {

@@ -188,15 +188,17 @@ describe("CollectionViewPage", () => {
     );
     expect(within(headerActions).getByRole("button", { name: "Share" })).toBeInTheDocument();
 
-    // Child deck row + ?deck= item link
-    expect(screen.getByRole("link", { name: /Week 1 Kanji/ })).toHaveAttribute(
-      "href",
-      "/decks/col_ch4_vocab",
-    );
-    expect(screen.getByRole("link", { name: /cherry blossom/ })).toHaveAttribute(
-      "href",
-      "/lexicon/kanji/k_sakura?deck=col_ch4",
-    );
+    // Child deck row stays neutral (no data-entity / EntityStamp); item row carries entity + stamp.
+    const childDeckLink = screen.getByRole("link", { name: /Week 1 Kanji/ });
+    expect(childDeckLink).toHaveAttribute("href", "/decks/col_ch4_vocab");
+    expect(childDeckLink).not.toHaveAttribute("data-entity");
+    expect(childDeckLink.querySelector(".entity-stamp")).toBeNull();
+    const itemLink = screen.getByRole("link", { name: /cherry blossom/ });
+    expect(itemLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
+    expect(itemLink).toHaveAttribute("data-entity", "kanji");
+    expect(itemLink.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
+    expect(within(itemLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
     // Editable view renders a sibling "Edit card" button (never nested inside <a>) opening the sheet dialog.
     const editCardButton = screen.getByRole("button", { name: "Edit card 桜" });
@@ -207,6 +209,9 @@ describe("CollectionViewPage", () => {
       name: "cherry blossom",
     });
     expect(overlayDialog).toHaveAttribute("data-mobile-presentation", "sheet");
+    expect(overlayDialog.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
+    expect(overlayDialog.querySelector(".collection-overlay-glyph")).toBeNull();
+    expect(overlayDialog.querySelectorAll("[style]")).toHaveLength(0);
     expect(within(overlayDialog).getByText('Shared defaults in "Chapter 4"')).toBeInTheDocument();
     const lexiconLink = within(overlayDialog).getByRole("link", { name: /Open in Lexicon/ });
     expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");

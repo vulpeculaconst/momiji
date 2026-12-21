@@ -5,8 +5,7 @@ import { buildLexiconPath, getPositionIconName } from "@momiji/core/lexicon";
 import { usePositionLabel } from "@momiji/react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Icon, Surface } from "../../ui";
-import { RadicalEmblem } from "./RadicalEmblem";
+import { EntitySpecimen, EntityStamp, Icon, Surface } from "../../ui";
 
 export interface KanjiStructureSectionProps {
   kangxiRadical: KangxiRadicalRef | null | undefined;
@@ -30,14 +29,21 @@ export function KanjiStructureSection({
         <div className="kanji-structure-group">
           <span className="field-kicker">{t("kanji_detail.kangxi_radical")}</span>
           <div>
-            <Link className="kanji-structure-link" to={`/lexicon/radicals/${kangxiRadical.id}`}>
-              <RadicalEmblem
+            <Link
+              className="kanji-structure-link"
+              data-entity="radical"
+              to={`/lexicon/radicals/${kangxiRadical.id}`}
+            >
+              <EntitySpecimen
+                kind="radical"
                 character={kangxiRadical.character}
                 slug={kangxiRadical.slug}
-                charClassName="kanji-component-glyph"
-                slugClassName="radical-slug-emblem"
+                size="xs"
               />
               <span>{kangxiRadical.name}</span>
+              {!kangxiRadical.character?.trim() && (
+                <span className="lexicon-radical-slug">{kangxiRadical.slug}</span>
+              )}
               {kangxiRadical.kangxiNumber !== null && kangxiRadical.kangxiNumber !== undefined && (
                 <span className="badge">
                   {t("radical_detail.kangxi_number", {
@@ -72,14 +78,17 @@ export function KanjiStructureSection({
                   radius="squircle-sm"
                   className="kanji-component-row"
                 >
-                  <Link className="kanji-structure-link" to={targetPath}>
-                    <RadicalEmblem
+                  <Link className="kanji-structure-link" data-entity={comp.kind} to={targetPath}>
+                    <EntitySpecimen
+                      kind={comp.kind}
                       character={comp.character}
                       slug={comp.slug ?? comp.displayName}
-                      charClassName="kanji-component-glyph"
-                      slugClassName="radical-slug-emblem"
+                      size="xs"
                     />
                     <span>{comp.displayName}</span>
+                    {comp.kind === "radical" && !comp.character?.trim() && comp.slug && (
+                      <span className="lexicon-radical-slug">{comp.slug}</span>
+                    )}
                   </Link>
 
                   <div className="kanji-component-meta">
@@ -101,6 +110,7 @@ export function KanjiStructureSection({
                         <Icon name="arrow-right" className="icon-sm" />
                       </Link>
                     )}
+                    <EntityStamp kind={comp.kind} size="sm" />
                   </div>
                 </Surface>
               );
@@ -115,14 +125,21 @@ export function KanjiStructureSection({
           <ul className="kanji-derived-list">
             {derivedRadicals.map((rad) => (
               <li key={rad.id}>
-                <Link className="kanji-structure-link" to={`/lexicon/radicals/${rad.id}`}>
-                  <RadicalEmblem
+                <Link
+                  className="kanji-structure-link"
+                  data-entity="radical"
+                  to={`/lexicon/radicals/${rad.id}`}
+                >
+                  <EntitySpecimen
+                    kind="radical"
                     character={rad.character}
                     slug={rad.slug}
-                    charClassName="kanji-component-glyph"
-                    slugClassName="radical-slug-emblem"
+                    size="xs"
                   />
                   <span>{rad.name}</span>
+                  {!rad.character?.trim() && (
+                    <span className="lexicon-radical-slug">{rad.slug}</span>
+                  )}
                 </Link>
               </li>
             ))}

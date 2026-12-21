@@ -244,6 +244,10 @@ describe("QuickAddBar Combobox integration", () => {
     );
     const kanjiOption = within(listbox).getByRole("option", { name: /\beat\b/ });
     const radicalOption = within(listbox).getByRole("option", { name: /Food/ });
+    expect(kanjiOption.querySelector(".entry-row")).toHaveAttribute("data-entity", "kanji");
+    expect(within(kanjiOption).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(radicalOption.querySelector(".entry-row")).toHaveAttribute("data-entity", "radical");
+    expect(within(radicalOption).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expect(within(listbox).getAllByRole("option")[0]).toBe(kanjiOption);
     await waitFor(() =>
       expect(within(kanjiOption).getByText("In Earlier Deck")).toBeInTheDocument(),
@@ -320,6 +324,8 @@ describe("QuickAddBar Combobox integration", () => {
     );
     const waterOption = within(listbox).getByRole("option", { name: /water/ });
     expect(within(listbox).getAllByRole("option")[0]).toBe(batchOption);
+    expect(batchOption.querySelector(".entry-row")).not.toHaveAttribute("data-entity");
+    expect(batchOption.querySelector(".entity-stamp")).toBeNull();
     expect(within(waterOption).queryByText("Add")).not.toBeInTheDocument();
     expect(waterOption.querySelector(".collection-quick-pill")).toBeNull();
     await waitFor(() => expect(batchOption).toHaveAttribute("aria-selected", "true"));
@@ -428,6 +434,8 @@ describe("QuickAddBar Combobox integration", () => {
       { name: /Grammar Drills.*Move here/ },
       { timeout: 3000 },
     );
+    expect(moveOption.querySelector(".entry-row")).not.toHaveAttribute("data-entity");
+    expect(moveOption.querySelector(".entity-stamp")).toBeNull();
     await waitFor(() => expect(moveOption).toHaveAttribute("data-active", "true"));
     expect(input).toHaveAttribute("aria-activedescendant", moveOption.id);
     fireEvent.keyDown(input, { key: "Enter" });
@@ -750,6 +758,8 @@ describe("QuickAddBar Combobox integration", () => {
       { name: /Grammar Drills.*Move here/ },
       { timeout: 3000 },
     );
+    expect(moveOption.querySelector(".entry-row")).not.toHaveAttribute("data-entity");
+    expect(moveOption.querySelector(".entity-stamp")).toBeNull();
     await waitFor(() => expect(moveOption).toHaveAttribute("data-active", "true"));
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(attachCalls).toHaveLength(1));

@@ -23,7 +23,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
+import { AlertBanner, Button, EmptyState, EntitySpecimen, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { CollectionItemOverlayDialog } from "../collections/CollectionItemOverlayDialog";
 import {
@@ -33,7 +33,6 @@ import {
 } from "../overlays";
 import { DeckContextBanner, MnemonicWithPeek } from "./DeckStudyContext";
 import { MonographKanjiPreviewGrid } from "./MonographKanjiPreviewGrid";
-import { RadicalEmblem } from "./RadicalEmblem";
 
 const EMPTY_KANJI_ITEMS: readonly KanjiListItem[] = [];
 
@@ -211,19 +210,12 @@ export function RadicalDetailPage() {
       <article className="monograph-shell">
         <div className="monograph-top-grid">
           <div className="monograph-hero-box">
-            <Surface
-              variant="carved"
-              padding="sm"
-              radius="squircle"
-              className="monograph-kanji-halo"
-            >
-              <RadicalEmblem
-                character={radical.character}
-                slug={radical.slug}
-                charClassName="monograph-hero-char"
-                slugClassName="monograph-hero-slug"
-              />
-            </Surface>
+            <EntitySpecimen
+              kind="radical"
+              character={radical.character}
+              slug={radical.slug}
+              size="hero"
+            />
           </div>
 
           <div className="radical-header-block">
@@ -263,6 +255,9 @@ export function RadicalDetailPage() {
                     <span className="visually-hidden">{t("radical_detail.japanese_name")}: </span>
                     {radical.japaneseName}
                   </p>
+                )}
+                {!radical.character?.trim() && (
+                  <p className="lexicon-radical-slug">{radical.slug}</p>
                 )}
                 {isAuthenticated && (
                   <EntrySynonymsSection
@@ -325,17 +320,21 @@ export function RadicalDetailPage() {
                   <dd>
                     <Link
                       className="radical-variant-link"
+                      data-entity="radical"
                       to={`/lexicon/radicals/${radical.canonicalRadicalId}`}
                     >
                       {canonicalQuery.data ? (
                         <>
-                          <RadicalEmblem
+                          <EntitySpecimen
+                            kind="radical"
                             character={canonicalQuery.data.character}
                             slug={canonicalQuery.data.slug}
-                            charClassName="radical-variant-char"
-                            slugClassName="radical-slug-emblem"
+                            size="xs"
                           />
                           <span>{canonicalQuery.data.name}</span>
+                          {!canonicalQuery.data.character?.trim() && (
+                            <span className="lexicon-radical-slug">{canonicalQuery.data.slug}</span>
+                          )}
                         </>
                       ) : (
                         <span>{t("radical_detail.canonical_link")}</span>
@@ -351,11 +350,14 @@ export function RadicalDetailPage() {
                   <dd>
                     <Link
                       className="radical-variant-link"
+                      data-entity="kanji"
                       to={`/lexicon/kanji/${radical.originKanji.id}`}
                     >
-                      <span className="radical-variant-char" lang="ja">
-                        {radical.originKanji.character}
-                      </span>
+                      <EntitySpecimen
+                        kind="kanji"
+                        character={radical.originKanji.character}
+                        size="xs"
+                      />
                       <span className="badge">
                         {t("counts.strokes", { count: radical.originKanji.strokeCount })}
                       </span>
@@ -388,14 +390,21 @@ export function RadicalDetailPage() {
             <ul className="radical-variants-list">
               {radical.variants.map((variant) => (
                 <li key={variant.id}>
-                  <Link className="radical-variant-link" to={`/lexicon/radicals/${variant.id}`}>
-                    <RadicalEmblem
+                  <Link
+                    className="radical-variant-link"
+                    data-entity="radical"
+                    to={`/lexicon/radicals/${variant.id}`}
+                  >
+                    <EntitySpecimen
+                      kind="radical"
                       character={variant.character}
                       slug={variant.slug}
-                      charClassName="radical-variant-char"
-                      slugClassName="radical-slug-emblem"
+                      size="xs"
                     />
                     <span>{variant.name}</span>
+                    {!variant.character?.trim() && (
+                      <span className="lexicon-radical-slug">{variant.slug}</span>
+                    )}
                   </Link>
                 </li>
               ))}

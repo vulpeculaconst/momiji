@@ -31,6 +31,11 @@
       border-color: var(--color-text);
     }
 
+    &[data-entity]:hover {
+      background-color: color-mix(in srgb, var(--entity-tint) 42%, var(--color-surface-elevated));
+      border-color: color-mix(in srgb, var(--entity-border) 68%, var(--color-border-strong));
+    }
+
     &:active {
       transform: scale(0.98) translateY(1px);
       box-shadow: 0 0 0 var(--detent-neutral);
@@ -74,6 +79,14 @@
     white-space: nowrap;
   }
 
+  .lexicon-tile-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
   .lexicon-tile-foot {
     margin-block-start: auto;
     padding-block-start: var(--space-2);
@@ -91,6 +104,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-1);
+    margin-inline-start: auto;
     min-inline-size: 0;
   }
 

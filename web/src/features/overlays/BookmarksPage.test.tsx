@@ -197,11 +197,27 @@ describe("BookmarksPage", () => {
     expect(rowLink.contains(rowBtn)).toBe(false);
     expect(rowBtn).toHaveAttribute("aria-pressed", "true");
 
-    // Separate .quiet-tag items
+    // Separate .quiet-tag items, singular EntityStamp, and zero plural kind chip
     const quietTags = row.querySelectorAll(".quiet-tag");
     expect(quietTags).toHaveLength(2);
     expect(quietTags[0]).toHaveTextContent("#seminar-week-4");
     expect(quietTags[1]).toHaveTextContent("#spring-vocab");
+    expect(rowLink).toHaveAttribute("data-entity", "kanji");
+    expect(rowLink.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
+    expect(within(rowLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(rowLink.querySelector(".chip")).toBeNull();
+    const radicalRowLink = container.querySelector(
+      'a.bookmark-row-link[data-entity="radical"]',
+    ) as HTMLAnchorElement;
+    expect(radicalRowLink).toBeInTheDocument();
+    expect(radicalRowLink.querySelector(".entity-specimen")).toHaveAttribute(
+      "data-entity",
+      "radical",
+    );
+    expect(within(radicalRowLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
+    expect(radicalRowLink.querySelector(".chip")).toBeNull();
+    expect(container.querySelector(".bookmark-row-slug")).toBeNull();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
     // Unbookmarking an entry with notes immediately removes it from the default "Bookmarks" tab
     fireEvent.click(screen.getByRole("button", { name: "Remove bookmark for Tree" }));
@@ -404,6 +420,30 @@ describe("BookmarksPage accessibility & security", () => {
               createdAt: "2026-12-13T08:00:00Z",
               updatedAt: "2026-12-13T09:20:00Z",
             },
+            {
+              entry: {
+                entryId: "rad_bottom_water",
+                kind: "radical",
+                character: null,
+                slug: "bottom-water",
+                displayName: "Bottom water",
+                strokeCount: 5,
+                jlptLevel: null,
+              },
+              bookmarked: true,
+              meaningMnemonic: "Water drops beneath.",
+              readingMnemonic: "",
+              note: "",
+              synonyms: [],
+              tags: [],
+              readingSelectionMode: "all_except_hidden",
+              readingRules: [],
+              customReadings: [],
+              meaningSelectionMode: "all_except_hidden",
+              meaningRules: [],
+              createdAt: "2026-12-13T08:00:00Z",
+              updatedAt: "2026-12-13T09:25:00Z",
+            },
           ],
         }),
       ),
@@ -419,6 +459,12 @@ describe("BookmarksPage accessibility & security", () => {
     expect(
       screen.getAllByText((text) => text.includes(OVERLAY_XSS.tag)).length,
     ).toBeGreaterThanOrEqual(1);
+    const charlessLink = screen.getByRole("link", { name: /Bottom water/ });
+    expect(charlessLink).toHaveAttribute("data-entity", "radical");
+    expect(charlessLink.querySelector(".entity-specimen-mark")).not.toBeNull();
+    expect(charlessLink.querySelector(".bookmark-row-slug")).toBeNull();
+    expect(within(charlessLink).getByText("bottom-water")).toHaveClass("bookmark-row-meta-slug");
+    expect(within(charlessLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expectNoInjectedMarkup(container);
     expect(await axe(container)).toHaveNoViolations();
   });

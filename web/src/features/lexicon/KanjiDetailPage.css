@@ -170,6 +170,7 @@
     align-items: center;
     gap: var(--space-3);
     min-block-size: 2.75rem;
+    padding-block: var(--space-1);
     padding-inline: var(--space-2);
     border-radius: var(--radius-squircle-sm);
     color: var(--color-text);
@@ -178,14 +179,13 @@
 
     &:hover {
       background-color: var(--color-wash-hover);
-      color: var(--color-accent);
+      color: var(--color-text);
     }
-  }
 
-  .kanji-component-glyph {
-    font-family: var(--font-ja-display);
-    font-size: 1.75rem;
-    line-height: 1.1;
+    &[data-entity]:hover {
+      background-color: color-mix(in srgb, var(--entity-tint) 42%, transparent);
+      color: var(--entity-ink);
+    }
   }
 
   .kanji-component-meta {

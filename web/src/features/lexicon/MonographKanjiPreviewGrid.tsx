@@ -4,7 +4,7 @@ import type { KanjiListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import { splitKanjiMeanings } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { BookmarkShubunBadge, Icon } from "../../ui";
+import { BookmarkShubunBadge, EntitySpecimen, Icon } from "../../ui";
 
 export interface MonographKanjiPreviewGridProps {
   headingId: string;
@@ -64,14 +64,18 @@ export function MonographKanjiPreviewGrid({
                 <Link
                   className="momiji-surface monograph-kanji-card"
                   data-variant="interactive"
+                  data-entity="kanji"
                   data-radius="squircle-sm"
                   data-padding="sm"
                   to={`/lexicon/kanji/${item.id}`}
                 >
                   <div className="monograph-kanji-card-head">
-                    <span className="monograph-kanji-card-char" lang="ja">
-                      {item.character}
-                    </span>
+                    <EntitySpecimen
+                      kind="kanji"
+                      character={item.character}
+                      size="md"
+                      surface="elevated"
+                    />
                     {badgeMap.get(item.id)?.bookmarked && <BookmarkShubunBadge size="xs" />}
                   </div>
                   <span className="monograph-kanji-card-gloss">{gloss}</span>

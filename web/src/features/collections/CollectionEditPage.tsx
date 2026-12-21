@@ -33,6 +33,7 @@ import {
   ConfirmDialog,
   Divider,
   EmptyState,
+  EntitySpecimen,
   EntryRow,
   getTabId,
   Icon,
@@ -46,7 +47,6 @@ import {
   useToast,
 } from "../../ui";
 import { useAuth } from "../auth";
-import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { CollectionSettingsTab } from "./CollectionSettingsTab";
@@ -603,13 +603,29 @@ function CollectionEditWorkbench({
                     const entryIds = itemsDraft.map((entryItem) => entryItem.entry.id);
                     const readingsText = formatCollectionEntryReadings(item);
                     const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
-                    const summaryParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                    const radicalSlug =
+                      item.entry.kind === "radical" && !item.entry.character?.trim()
+                        ? (item.entry.slug ?? item.entry.id)
+                        : "";
+                    const summaryTailParts = [overlayMicro, item.note.trim()].filter(Boolean);
+                    const summaryContent =
+                      radicalSlug || summaryTailParts.length > 0 ? (
+                        <>
+                          {radicalSlug && (
+                            <span className="collection-radical-slug">{radicalSlug}</span>
+                          )}
+                          {radicalSlug && summaryTailParts.length > 0 && " · "}
+                          {summaryTailParts.join(" · ")}
+                        </>
+                      ) : undefined;
                     const entryLabel = item.entry.character ?? item.entry.displayName;
 
                     return (
                       <div className="collection-sortable-row">
                         <EntryRow
                           className="collection-item-row"
+                          entity={item.entry.kind}
+                          entitySeal
                           leadingSlot={
                             <ReorderControls
                               showDragHandle
@@ -629,23 +645,17 @@ function CollectionEditWorkbench({
                             />
                           }
                           emblem={
-                            item.entry.kind === "kanji" ? (
-                              <span className="entry-row-kanji" lang="ja">
-                                {item.entry.character}
-                              </span>
-                            ) : (
-                              <RadicalEmblem
-                                character={item.entry.character}
-                                slug={item.entry.slug ?? item.entry.id}
-                                charClassName="entry-row-radical-frame"
-                                slugClassName="radical-slug-emblem"
-                              />
-                            )
+                            <EntitySpecimen
+                              kind={item.entry.kind}
+                              character={item.entry.character}
+                              slug={item.entry.slug ?? item.entry.id}
+                              size="sm"
+                            />
                           }
                           title={item.entry.displayName}
                           subtitle={readingsText || undefined}
                           subtitleLang={readingsText ? "ja" : undefined}
-                          summary={summaryParts.length > 0 ? summaryParts.join(" · ") : undefined}
+                          summary={summaryContent}
                           trailingSlot={
                             <div className="collection-row-actions">
                               <Button

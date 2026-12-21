@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import type { LexiconEntryListItem, OverlayBadgeDTO } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { axe } from "vitest-axe";
 import { LexiconEntryResultList, type LexiconEntryResultListProps } from "./LexiconEntryResultList";
 
 const SAMPLE_ENTRIES: readonly LexiconEntryListItem[] = [
@@ -105,7 +106,7 @@ describe("LexiconEntryResultList", () => {
     cleanup();
   });
 
-  it("renders mixed kanji and radical rows with distinct glyph framing, kind tags, metadata, bookmarks, and fallback", async () => {
+  it("renders mixed kanji and radical rows with EntitySpecimen, EntityStamp seals, slug summary, metadata, bookmarks, and fallback", async () => {
     const badgeMap = new Map<string, OverlayBadgeDTO>([
       [
         "k_hibiki",
@@ -125,7 +126,7 @@ describe("LexiconEntryResultList", () => {
       ],
     ]);
 
-    await renderEntryList({
+    const { container } = await renderEntryList({
       items: SAMPLE_ENTRIES,
       viewMode: "rows",
       locale: "de",
@@ -137,15 +138,33 @@ describe("LexiconEntryResultList", () => {
 
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(3);
-    expect(links[0]).toHaveClass("entry-row");
-    expect(links[0]).toHaveAttribute("href", "/lexicon/kanji/k_hibiki");
-    expect(links[1]).toHaveAttribute("href", "/lexicon/radicals/rad_sanzui");
-    expect(links[2]).toHaveAttribute("href", "/lexicon/radicals/rad_shita_mizu");
+    const [kanjiLink, sanzuiLink, shitaMizuLink] = links;
+    if (!kanjiLink || !sanzuiLink || !shitaMizuLink) {
+      throw new Error("Expected 3 lexicon entry links");
+    }
+    expect(kanjiLink).toHaveClass("entry-row");
+    expect(kanjiLink).toHaveAttribute("href", "/lexicon/kanji/k_hibiki");
+    expect(kanjiLink).toHaveAttribute("data-entity", "kanji");
+    expect(sanzuiLink).toHaveAttribute("href", "/lexicon/radicals/rad_sanzui");
+    expect(sanzuiLink).toHaveAttribute("data-entity", "radical");
+    expect(shitaMizuLink).toHaveAttribute("href", "/lexicon/radicals/rad_shita_mizu");
+    expect(shitaMizuLink).toHaveAttribute("data-entity", "radical");
 
-    // Kanji uses open glyph; radical uses framed seal glyph or slug emblem.
-    expect(screen.getByText("響")).toHaveClass("index-row-char");
-    expect(screen.getByText("氵")).toHaveClass("entry-row-radical-frame");
-    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    // Kanji and radical rows render EntitySpecimen wells; characterless radical surfaces slug in summary.
+    expect(screen.getByText("響").closest(".entity-specimen")).toHaveAttribute(
+      "data-entity",
+      "kanji",
+    );
+    expect(screen.getByText("氵").closest(".entity-specimen")).toHaveAttribute(
+      "data-entity",
+      "radical",
+    );
+    const slugEl = screen.getByText("bottom-water");
+    expect(slugEl).toHaveClass("lexicon-radical-slug");
+    expect(slugEl.closest(".entry-row-summary")).not.toBeNull();
+    expect(
+      shitaMizuLink?.querySelector('.entity-specimen[data-entity="radical"] .entity-specimen-mark'),
+    ).toBeInTheDocument();
 
     expect(screen.getByText("echo, resound")).toBeInTheDocument();
     expect(screen.queryByText("reverberate")).not.toBeInTheDocument();
@@ -157,8 +176,11 @@ describe("LexiconEntryResultList", () => {
     expect(posItem).not.toBeNull();
     expect(posItem?.querySelector("svg.icon")).toBeInTheDocument();
 
-    expect(screen.getByText("Kanji")).toHaveClass("lexicon-kind-tag--kanji");
-    expect(screen.getAllByText("Radical")).toHaveLength(2);
+    // Mixed rows dual-code with EntityStamp seals instead of legacy kind tags.
+    expect(container.querySelector(".lexicon-kind-tag")).toBeNull();
+    expect(within(kanjiLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(within(sanzuiLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
+    expect(within(shitaMizuLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expect(screen.getByText("N1")).toBeInTheDocument();
     expect(screen.getByText("20 strokes")).toBeInTheDocument();
     expect(screen.getByText("Phono-Semantic")).toBeInTheDocument();
@@ -166,11 +188,13 @@ describe("LexiconEntryResultList", () => {
     expect(screen.getByText("3 strokes")).toBeInTheDocument();
     expect(screen.getAllByText("de→en")).toHaveLength(3);
     expect(screen.getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("renders mixed kanji and radical grid tiles with footers, compact counts, and position icons", async () => {
-    await renderEntryList({
-      items: SAMPLE_ENTRIES.slice(0, 2),
+  it("renders mixed kanji and radical grid tiles with elevated EntitySpecimen, EntityStamp seals, slug summary, compact counts, and position icons", async () => {
+    const { container } = await renderEntryList({
+      items: SAMPLE_ENTRIES,
       viewMode: "grid",
       locale: "en",
       badgeMap: new Map(),
@@ -179,14 +203,30 @@ describe("LexiconEntryResultList", () => {
 
     expect(screen.getByRole("list")).toHaveClass("scholar-tile-grid");
     const links = screen.getAllByRole("link");
-    expect(links[0]).toHaveClass("scholar-tile-link", "lexicon-entry-tile-link");
-    expect(links[1]).toHaveClass("scholar-tile-link", "lexicon-entry-tile-link");
+    expect(links).toHaveLength(3);
+    const [kanjiLink, sanzuiLink, shitaMizuLink] = links;
+    if (!kanjiLink || !sanzuiLink || !shitaMizuLink) {
+      throw new Error("Expected 3 lexicon entry tiles");
+    }
+    expect(kanjiLink).toHaveClass("scholar-tile-link", "lexicon-entry-tile-link");
+    expect(kanjiLink).toHaveAttribute("data-entity", "kanji");
+    expect(sanzuiLink).toHaveClass("scholar-tile-link", "lexicon-entry-tile-link");
+    expect(sanzuiLink).toHaveAttribute("data-entity", "radical");
+    expect(shitaMizuLink).toHaveAttribute("data-entity", "radical");
 
-    expect(screen.getByText("響")).toHaveClass("index-row-char");
-    expect(screen.getByText("氵")).toHaveClass(
-      "entry-row-radical-frame",
-      "scholar-tile-radical-frame",
+    expect(screen.getByText("響").closest(".entity-specimen")).toHaveAttribute(
+      "data-surface",
+      "elevated",
     );
+    expect(screen.getByText("氵").closest(".entity-specimen")).toHaveAttribute(
+      "data-surface",
+      "elevated",
+    );
+    expect(screen.getByText("bottom-water")).toHaveClass("lexicon-radical-slug");
+    expect(container.querySelector(".lexicon-kind-tag")).toBeNull();
+    expect(within(kanjiLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(within(sanzuiLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
+    expect(within(shitaMizuLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
     expect(screen.getByText("N1")).toBeInTheDocument();
     expect(screen.getByText("20")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("20 strokes")).toHaveClass("visually-hidden");
@@ -198,6 +238,8 @@ describe("LexiconEntryResultList", () => {
     const tilePos = screen.getByTitle("Left");
     expect(tilePos.querySelector("svg.icon")).toBeInTheDocument();
     expect(tilePos).toHaveTextContent("Left");
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("keeps incomplete kanji entries in the kanji branch instead of falling through to radicals", async () => {
@@ -222,7 +264,8 @@ describe("LexiconEntryResultList", () => {
 
     const link = screen.getByRole("link");
     expect(link).toHaveAttribute("href", "/lexicon/kanji/k_partial");
-    expect(screen.getByText("Kanji")).toBeInTheDocument();
-    expect(screen.queryByText("Radical")).not.toBeInTheDocument();
+    expect(link).toHaveAttribute("data-entity", "kanji");
+    expect(screen.getByRole("img", { name: "Kanji" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Radical" })).not.toBeInTheDocument();
   });
 });

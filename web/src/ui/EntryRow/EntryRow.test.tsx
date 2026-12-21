@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { BookmarkShubunBadge } from "../BookmarkButton/BookmarkShubunBadge";
+import { EntitySpecimen } from "../EntitySpecimen/EntitySpecimen";
 import { EntryRow } from "./EntryRow";
 
 const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
@@ -20,11 +21,7 @@ describe("EntryRow", () => {
       <MemoryRouter>
         <EntryRow
           to="/lexicon/kanji/k_taberu"
-          emblem={
-            <span className="entry-row-kanji" lang="ja">
-              食
-            </span>
-          }
+          emblem={<EntitySpecimen kind="kanji" character="食" size="sm" />}
           title="eat, food"
           titleBadges={<span className="badge">Bookmarked</span>}
           subtitle="ショク · た.べる"
@@ -41,7 +38,9 @@ describe("EntryRow", () => {
     expect(link).toHaveAttribute("data-density", "default");
     expect(link).toHaveAttribute("data-align", "start");
     expect(link).toHaveAttribute("data-interactive", "true");
-    expect(screen.getByText("食")).toHaveClass("entry-row-kanji");
+    const kanjiGlyph = screen.getByText("食");
+    expect(kanjiGlyph).toHaveClass("entity-specimen-glyph");
+    expect(kanjiGlyph.closest(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
     expect(screen.getByText("eat, food")).toHaveClass("entry-row-title");
     expect(screen.getByText("ショク · た.べる")).toHaveAttribute("lang", "ja");
     expect(screen.getByText("2/5 readings · +た.べます · Note")).toHaveClass("entry-row-summary");
@@ -60,11 +59,7 @@ describe("EntryRow", () => {
           aria-selected
           active
           density="compact"
-          emblem={
-            <span className="entry-row-radical-frame" lang="ja">
-              氵
-            </span>
-          }
+          emblem={<EntitySpecimen kind="radical" character="氵" size="sm" compact />}
           title="Three-drop Water"
           subtitle="さんずい"
           subtitleLang="ja"
@@ -86,7 +81,7 @@ describe("EntryRow", () => {
     render(
       <EntryRow
         leadingSlot={<button type="button">Grip</button>}
-        emblem={<span className="entry-row-kanji">木</span>}
+        emblem={<EntitySpecimen kind="kanji" character="木" size="sm" />}
         title="tree"
         trailingSlot={<button type="button">Edit</button>}
       />,
@@ -102,7 +97,7 @@ describe("EntryRow", () => {
       <MemoryRouter>
         <EntryRow
           to="/lexicon/kanji/k_xss"
-          emblem={<span className="entry-row-kanji">{XSS_PAYLOAD}</span>}
+          emblem={<EntitySpecimen kind="kanji" character={XSS_PAYLOAD} size="sm" />}
           title={`Title ${XSS_PAYLOAD}`}
           subtitle={`Sub ${XSS_PAYLOAD}`}
           summary={`Summary ${XSS_PAYLOAD}`}
@@ -123,11 +118,7 @@ describe("EntryRow", () => {
       <MemoryRouter>
         <EntryRow
           to="/lexicon/kanji/k_taberu"
-          emblem={
-            <span className="entry-row-kanji" lang="ja">
-              食
-            </span>
-          }
+          emblem={<EntitySpecimen kind="kanji" character="食" size="sm" />}
           title="eat, food"
           subtitle="ショク · た.べる"
           subtitleLang="ja"
@@ -141,14 +132,14 @@ describe("EntryRow", () => {
             aria-selected
             active
             density="compact"
-            emblem={<span lang="ja">氵</span>}
+            emblem={<EntitySpecimen kind="radical" character="氵" size="sm" compact />}
             title="Three-drop Water"
             onClick={() => {}}
           />
         </div>
         <EntryRow
           leadingSlot={<button type="button">Grip</button>}
-          emblem={<span>木</span>}
+          emblem={<EntitySpecimen kind="kanji" character="木" size="sm" />}
           title="tree"
           trailingSlot={<button type="button">Edit</button>}
         />

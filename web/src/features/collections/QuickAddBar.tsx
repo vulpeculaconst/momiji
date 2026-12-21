@@ -24,6 +24,7 @@ import {
   ApiErrorBanner,
   Button,
   Combobox,
+  EntitySpecimen,
   EntryRow,
   FormField,
   Icon,
@@ -33,7 +34,6 @@ import {
   useToast,
 } from "../../ui";
 import { buildKanjiPreviewCopy } from "../lexicon/LexiconEntryResultList";
-import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
 
 const EMPTY_ENTRIES: readonly LexiconEntryListItem[] = [];
@@ -432,6 +432,11 @@ export function QuickAddBar({
                               readingsText: entry.radical?.japaneseName ?? "",
                             };
 
+                      const radicalSlug =
+                        entry.kind === "radical" && !entry.character?.trim()
+                          ? (entry.radical?.slug ?? entry.id)
+                          : "";
+
                       return (
                         <Option
                           key={entry.id}
@@ -455,19 +460,16 @@ export function QuickAddBar({
                           <EntryRow
                             density="compact"
                             align="center"
+                            entity={entry.kind}
+                            entitySeal
                             emblem={
-                              entry.kind === "kanji" ? (
-                                <span className="entry-row-kanji" lang="ja">
-                                  {entry.character}
-                                </span>
-                              ) : (
-                                <RadicalEmblem
-                                  character={entry.character}
-                                  slug={entry.radical?.slug ?? entry.id}
-                                  charClassName="entry-row-radical-frame"
-                                  slugClassName="radical-slug-emblem"
-                                />
-                              )
+                              <EntitySpecimen
+                                kind={entry.kind}
+                                character={entry.character}
+                                slug={entry.radical?.slug ?? entry.id}
+                                size="sm"
+                                compact
+                              />
                             }
                             title={previewCopy.meaningText}
                             titleBadges={
@@ -481,6 +483,11 @@ export function QuickAddBar({
                             }
                             subtitle={previewCopy.readingsText || undefined}
                             subtitleLang={previewCopy.readingsText ? "ja" : undefined}
+                            summary={
+                              radicalSlug ? (
+                                <span className="collection-radical-slug">{radicalSlug}</span>
+                              ) : undefined
+                            }
                             trailingSlot={
                               inDeck ? (
                                 <span className="badge badge-success">

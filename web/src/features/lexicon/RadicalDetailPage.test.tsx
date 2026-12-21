@@ -92,26 +92,32 @@ describe("RadicalDetailPage", () => {
     );
     const detailPosBadge = screen.getByText("Left").closest(".badge");
     expect(detailPosBadge?.querySelector("svg.icon")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /水.*Water/ })).toHaveAttribute(
-      "href",
-      "/lexicon/radicals/rad_mizu",
-    );
-    expect(screen.getByRole("link", { name: /水.*4 strokes/ })).toHaveAttribute(
-      "href",
-      "/lexicon/kanji/k_mizu",
-    );
-    expect(await screen.findByText("sea")).toBeInTheDocument();
+    const canonicalLink = await screen.findByRole("link", { name: /水.*Water/ });
+    expect(canonicalLink).toHaveAttribute("href", "/lexicon/radicals/rad_mizu");
+    expect(canonicalLink).toHaveAttribute("data-entity", "radical");
+    const originKanjiLink = screen.getByRole("link", { name: /水.*4 strokes/ });
+    expect(originKanjiLink).toHaveAttribute("href", "/lexicon/kanji/k_mizu");
+    expect(originKanjiLink).toHaveAttribute("data-entity", "kanji");
+    const usedInCard = await screen.findByRole("link", { name: /海.*sea/ });
+    expect(usedInCard).toHaveAttribute("data-entity", "kanji");
+    expect(
+      sanzuiRender.container.querySelector(".monograph-hero-box .entity-specimen"),
+    ).toHaveAttribute("data-entity", "radical");
+    expect(sanzuiRender.container.querySelectorAll("[style]")).toHaveLength(0);
     expect(
       screen.getByRole("link", { name: "Browse all kanji with this radical" }),
     ).toHaveAttribute("href", "/lexicon?kind=kanji&radicalId=rad_sanzui");
 
     cleanup();
 
-    // Canonical radical showing variants including character === null slug emblem.
-    await renderLexicon("/lexicon/radicals/rad_mizu");
+    // Canonical radical showing variants including character === null slug summary + EntitySpecimen.
+    const canonicalRender = await renderLexicon("/lexicon/radicals/rad_mizu");
     expect(await screen.findByRole("heading", { name: "Variant Forms" })).toBeInTheDocument();
     expect(screen.getByText("Three-drop Water")).toBeInTheDocument();
-    expect(screen.getByText("bottom-water")).toHaveClass("radical-slug-emblem");
+    expect(screen.getByText("bottom-water")).toHaveClass("lexicon-radical-slug");
+    expect(
+      canonicalRender.container.querySelectorAll('.radical-variant-link[data-entity="radical"]'),
+    ).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Back to Radicals" })).toHaveAttribute(
       "href",
       "/lexicon?kind=radical",
@@ -119,9 +125,12 @@ describe("RadicalDetailPage", () => {
 
     cleanup();
 
-    // Radical without character glyph omits bottom Slug colophon (slug is already hero emblem).
+    // Radical without character glyph omits bottom Slug colophon and surfaces slug in header.
     const noCharRender = await renderLexicon("/lexicon/radicals/rad_shita_mizu");
     expect(await screen.findByRole("heading", { name: "Bottom Water" })).toBeInTheDocument();
+    expect(noCharRender.container.querySelector(".lexicon-radical-slug")).toHaveTextContent(
+      "bottom-water",
+    );
     expect(noCharRender.container.querySelector(".monograph-colophon")).toBeNull();
   });
 

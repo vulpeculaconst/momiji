@@ -27,13 +27,13 @@ import { apiClient } from "../../lib/api";
 import {
   ApiErrorBanner,
   Button,
+  EntitySpecimen,
   Icon,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
   useToast,
 } from "../../ui";
-import { RadicalEmblem } from "../lexicon/RadicalEmblem";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
 
 export function CollectionItemOverlayDialog({
@@ -262,22 +262,21 @@ export function CollectionItemOverlayDialog({
         <ModalDialog.Body>
           {item && (
             <div className="collection-overlay-identity">
-              {item.entry.kind === "kanji" && item.entry.character ? (
-                <span className="collection-overlay-glyph" lang="ja" aria-hidden="true">
-                  {item.entry.character}
-                </span>
-              ) : item.entry.kind === "radical" ? (
-                <span className="collection-overlay-glyph" aria-hidden="true">
-                  <RadicalEmblem
-                    character={item.entry.character}
-                    slug={item.entry.slug ?? item.entry.id}
-                    charClassName="collection-overlay-radical-char"
-                    slugClassName="radical-slug-emblem"
-                  />
-                </span>
-              ) : null}
+              <EntitySpecimen
+                kind={item.entry.kind}
+                character={item.entry.character}
+                slug={item.entry.slug ?? item.entry.id}
+                size="sm"
+                compact
+              />
               <div className="collection-overlay-scope-copy">
                 <span>{t("collections:items.deck_scope_compact", { title: collectionTitle })}</span>
+                {item.entry.kind === "radical" && !item.entry.character?.trim() && (
+                  <span className="collection-radical-slug">
+                    {" · "}
+                    {item.entry.slug ?? item.entry.id}
+                  </span>
+                )}
               </div>
               <a
                 className="btn btn-ghost collection-overlay-lexicon-link"

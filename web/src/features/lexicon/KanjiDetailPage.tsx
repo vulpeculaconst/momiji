@@ -34,7 +34,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, EmptyState, Icon, Surface } from "../../ui";
+import { AlertBanner, Button, EmptyState, EntitySpecimen, Icon, Surface } from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { CollectionItemOverlayDialog } from "../collections/CollectionItemOverlayDialog";
 import {
@@ -244,16 +244,7 @@ export function KanjiDetailPage() {
       <article className="monograph-shell">
         <div className="monograph-top-grid">
           <div className="monograph-hero-box">
-            <Surface
-              variant="carved"
-              padding="sm"
-              radius="squircle"
-              className="monograph-kanji-halo"
-            >
-              <span className="monograph-hero-char" lang="ja">
-                {kanji.character}
-              </span>
-            </Surface>
+            <EntitySpecimen kind="kanji" character={kanji.character} size="hero" />
           </div>
 
           <div className="kanji-meanings-block">

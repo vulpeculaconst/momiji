@@ -9,8 +9,7 @@ import {
   type LexiconViewMode,
 } from "@momiji/core/lexicon";
 import { useTranslation } from "react-i18next";
-import { BookmarkShubunBadge, EntryRow, Icon } from "../../ui";
-import { RadicalEmblem } from "./RadicalEmblem";
+import { BookmarkShubunBadge, EntitySpecimen, EntityStamp, EntryRow, Icon } from "../../ui";
 import { ScholarTile, ScholarTileBadge } from "./ScholarTile";
 
 export { buildKanjiPreviewCopy };
@@ -50,7 +49,7 @@ export function RadicalPositionsLine({
 
 /**
  * Renders a unified editorial index (rows via `<EntryRow>` or scholar tiles) containing both Kanji
- * and Radicals with quiet structural differentiation (open Mincho Kanji vs. washi-framed Radical seals).
+ * and Radicals with entity-tinted `<EntitySpecimen>` wells and dual-coded `<EntityStamp>` seals.
  */
 export function LexiconEntryResultList({
   items,
@@ -80,11 +79,9 @@ export function LexiconEntryResultList({
               <li key={item.id}>
                 <EntryRow
                   to={kanjiPath}
-                  emblem={
-                    <span className="entry-row-kanji index-row-char" lang="ja">
-                      {item.character}
-                    </span>
-                  }
+                  entity="kanji"
+                  entitySeal
+                  emblem={<EntitySpecimen kind="kanji" character={item.character} size="sm" />}
                   title={meaningText}
                   subtitle={readingsText || undefined}
                   subtitleLang={readingsText ? "ja" : undefined}
@@ -107,9 +104,6 @@ export function LexiconEntryResultList({
                   meta={
                     <>
                       {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                      <span className="lexicon-kind-tag lexicon-kind-tag--kanji">
-                        {t("kind.kanji")}
-                      </span>
                       {kanji?.jlptLevel !== null && kanji?.jlptLevel !== undefined && (
                         <span className="badge lexicon-tabular-badge">
                           {t("jlpt.short", { level: kanji.jlptLevel })}
@@ -129,11 +123,15 @@ export function LexiconEntryResultList({
             <ScholarTile
               key={item.id}
               to={kanjiPath}
+              entity="kanji"
               className="lexicon-entry-tile-link"
               emblem={
-                <span className="index-row-char" lang="ja">
-                  {item.character}
-                </span>
+                <EntitySpecimen
+                  kind="kanji"
+                  character={item.character}
+                  size="md"
+                  surface="elevated"
+                />
               }
               meta={
                 <>
@@ -153,9 +151,6 @@ export function LexiconEntryResultList({
               subtitle={readingsText || undefined}
               subtitleLang={readingsText ? "ja" : undefined}
               footerStart={
-                <span className="lexicon-kind-tag lexicon-kind-tag--kanji">{t("kind.kanji")}</span>
-              }
-              footerEnd={
                 hasKanjiFootMeta ? (
                   <>
                     {kanji?.compositionType === "phono_semantic" && (
@@ -169,6 +164,7 @@ export function LexiconEntryResultList({
                   </>
                 ) : undefined
               }
+              footerEnd={<EntityStamp kind="kanji" size="sm" />}
             />
           );
         }
@@ -180,6 +176,7 @@ export function LexiconEntryResultList({
         const radicalPositions = radical?.positions ?? [];
         const kangxiNumber = radical?.kangxiNumber;
         const radicalPositionsText = radicalPositions.map(formatPosition).join(", ");
+        const hasCharacter = Boolean(item.character?.trim());
         const hasRadicalFootMeta = radicalPositions.length > 0 || fallback;
         const radicalPath = `/lexicon/radicals/${encodeURIComponent(item.id)}`;
 
@@ -188,12 +185,14 @@ export function LexiconEntryResultList({
             <li key={item.id}>
               <EntryRow
                 to={radicalPath}
+                entity="radical"
+                entitySeal
                 emblem={
-                  <RadicalEmblem
+                  <EntitySpecimen
+                    kind="radical"
                     character={item.character}
                     slug={radicalSlug}
-                    charClassName="entry-row-radical-frame"
-                    slugClassName="radical-slug-emblem"
+                    size="sm"
                   />
                 }
                 title={radicalName}
@@ -212,6 +211,11 @@ export function LexiconEntryResultList({
                     />
                   ) : undefined
                 }
+                summary={
+                  !hasCharacter ? (
+                    <span className="lexicon-radical-slug">{radicalSlug}</span>
+                  ) : undefined
+                }
                 footerSlot={
                   fallback ? (
                     <span className="badge">
@@ -222,9 +226,6 @@ export function LexiconEntryResultList({
                 meta={
                   <>
                     {isBookmarked && <BookmarkShubunBadge size="sm" />}
-                    <span className="lexicon-kind-tag lexicon-kind-tag--radical">
-                      {t("kind.radical")}
-                    </span>
                     {kangxiNumber !== null && kangxiNumber !== undefined && (
                       <span className="badge lexicon-tabular-badge">
                         {t("radical_detail.kangxi_number", { number: kangxiNumber })}
@@ -244,13 +245,15 @@ export function LexiconEntryResultList({
           <ScholarTile
             key={item.id}
             to={radicalPath}
+            entity="radical"
             className="lexicon-entry-tile-link"
             emblem={
-              <RadicalEmblem
+              <EntitySpecimen
+                kind="radical"
                 character={item.character}
                 slug={radicalSlug}
-                charClassName="entry-row-radical-frame scholar-tile-radical-frame"
-                slugClassName="radical-slug-emblem"
+                size="md"
+                surface="elevated"
               />
             }
             meta={
@@ -271,12 +274,12 @@ export function LexiconEntryResultList({
             title={radicalName}
             subtitle={radicalJa || undefined}
             subtitleLang={radicalJa ? "ja" : undefined}
-            footerStart={
-              <span className="lexicon-kind-tag lexicon-kind-tag--radical">
-                {t("kind.radical")}
-              </span>
+            summary={
+              !hasCharacter ? (
+                <span className="lexicon-radical-slug">{radicalSlug}</span>
+              ) : undefined
             }
-            footerEnd={
+            footerStart={
               hasRadicalFootMeta ? (
                 <>
                   {radicalPositions.length > 0 && (
@@ -298,6 +301,7 @@ export function LexiconEntryResultList({
                 </>
               ) : undefined
             }
+            footerEnd={<EntityStamp kind="radical" size="sm" />}
           />
         );
       })}
