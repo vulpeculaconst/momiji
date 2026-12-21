@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/pressly/goose/v3 v3.30.2
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
