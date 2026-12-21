@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@momiji/icons": "*",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.14",
     "openapi-fetch": "^0.17.0",
     "wanakana": "^5.3.1"
   },
