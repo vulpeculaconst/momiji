@@ -28,16 +28,35 @@ export type RadicalTranslation = components["schemas"]["RadicalTranslationDTO"];
 export type Attribution = components["schemas"]["AttributionDTO"];
 export type AttributionList = components["schemas"]["AttributionListDTO"];
 
+export type VocabList = components["schemas"]["VocabListDTO"];
+export type VocabListItem = components["schemas"]["VocabListItemDTO"];
+export type VocabDetail = components["schemas"]["VocabDetailDTO"];
+export type VocabForm = components["schemas"]["VocabFormDTO"];
+export type VocabReading = components["schemas"]["VocabReadingDTO"];
+export type VocabSense = components["schemas"]["VocabSenseDTO"];
+export type VocabGloss = components["schemas"]["VocabGlossDTO"];
+export type VocabKanjiRef = components["schemas"]["VocabKanjiRefDTO"];
+export type VocabTranslation = components["schemas"]["VocabTranslationDTO"];
+export type VocabTag = components["schemas"]["VocabTagDTO"];
+export type VocabListParams = NonNullable<paths["/api/v1/vocab"]["get"]["parameters"]["query"]>;
+
+export type KanjiReadingType = KanjiReading["type"];
+
 export type LexiconEntryList = components["schemas"]["LexiconEntryListDTO"];
-export type LexiconEntryListItem = components["schemas"]["LexiconEntryListItemDTO"];
+export type LexiconEntryListItem = LexiconEntryList["items"][number];
 export type LexiconEntryKind = LexiconEntryListItem["kind"];
 export type LexiconKanjiEntry = components["schemas"]["LexiconKanjiEntryDTO"];
 export type LexiconRadicalEntry = components["schemas"]["LexiconRadicalEntryDTO"];
+export type LexiconVocabEntry = components["schemas"]["LexiconVocabEntryDTO"];
+export type LexiconKanjiListItem = components["schemas"]["LexiconKanjiListItemDTO"];
+export type LexiconRadicalListItem = components["schemas"]["LexiconRadicalListItemDTO"];
+export type LexiconVocabListItem = components["schemas"]["LexiconVocabListItemDTO"];
 
 export type OverlayDTO = components["schemas"]["OverlayDTO"];
 export type OverlayListDTO = components["schemas"]["OverlayListDTO"];
 export type OverlayListItemDTO = components["schemas"]["OverlayListItemDTO"];
 export type OverlayEntrySummaryDTO = components["schemas"]["OverlayEntrySummaryDTO"];
+export type OverlayVocabSummaryDTO = components["schemas"]["OverlayVocabSummaryDTO"];
 export type OverlayBadgeDTO = components["schemas"]["OverlayBadgeDTO"];
 export type OverlayBadgeListDTO = components["schemas"]["OverlayBadgeListDTO"];
 export type ReadingRuleDTO = components["schemas"]["ReadingRuleDTO"];
@@ -71,6 +90,8 @@ export type CollectionSettingsDTO = components["schemas"]["CollectionSettingsDTO
 export type EffectiveCollectionSettingsDTO =
   components["schemas"]["EffectiveCollectionSettingsDTO"];
 export type CollectionEntrySummaryDTO = components["schemas"]["CollectionEntrySummaryDTO"];
+export type CollectionVocabSummaryDTO = components["schemas"]["CollectionVocabSummaryDTO"];
+export type CollectionVocabSenseDTO = components["schemas"]["CollectionVocabSenseDTO"];
 export type CollectionKanjiMeaningDTO = components["schemas"]["CollectionKanjiMeaningDTO"];
 export type CollectionKanjiReadingDTO = components["schemas"]["CollectionKanjiReadingDTO"];
 export type CollectionItemDTO = components["schemas"]["CollectionItemDTO"];
@@ -414,6 +435,14 @@ export interface MomijiApiClient {
       opts?: RequestOptions,
     ) => Promise<RadicalDetail>;
   };
+  vocab: {
+    list: (params?: VocabListParams, opts?: RequestOptions) => Promise<VocabList>;
+    get: (
+      vocabId: string,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<VocabDetail>;
+  };
   lexicon: {
     listEntries: (
       params?: LexiconEntryListParams,
@@ -721,6 +750,31 @@ export function createApiClient(
           raw.GET("/api/v1/radicals/{radicalId}", {
             params: {
               path: { radicalId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+    },
+
+    vocab: {
+      list: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/vocab", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+
+      get: (vocabId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/vocab/{vocabId}", {
+            params: {
+              path: { vocabId },
               ...(query ? { query } : {}),
             },
             ...signalOpt(opts),

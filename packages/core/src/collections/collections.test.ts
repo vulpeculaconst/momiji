@@ -42,7 +42,7 @@ describe("@momiji/core/collections", () => {
       maxCollectionItems: 2500,
       maxBatchAddEntries: 100,
       maxPresenceEntryIds: 500,
-      maxExpandedEntriesPerRequest: 500,
+      maxExpandedEntriesPerRequest: 1500,
       maxCollectionMembers: 100,
       maxTitle: 120,
       maxDescription: 2000,
@@ -503,6 +503,12 @@ describe("@momiji/core/collections", () => {
         tags: [],
         createdAt: "2026-12-13T00:00:00Z",
         updatedAt: "2026-12-13T00:00:00Z",
+        kanji: {
+          codepoint: "U+6D77",
+          jlptLevel: 4,
+          meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
+          readings: [],
+        },
       },
       {
         id: "rad_water",

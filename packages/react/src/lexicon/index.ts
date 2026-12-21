@@ -5,6 +5,7 @@ export {
   kanjiDetailQueryOptions,
   kanjiListInfiniteOptions,
   kanjiUsedInPreviewQueryOptions,
+  kanjiVocabPreviewQueryOptions,
   lexiconEntriesInfiniteOptions,
   radicalCanonicalQueryOptions,
   radicalDetailQueryOptions,
@@ -16,6 +17,7 @@ export {
   useKanjiDetailQuery,
   useKanjiListQuery,
   useKanjiUsedInPreviewQuery,
+  useKanjiVocabPreviewQuery,
   useLexiconEntriesQuery,
   useRadicalCanonicalQuery,
   useRadicalDetailQuery,
@@ -23,6 +25,10 @@ export {
   useRadicalUsedInQuery,
   useResolvedCrossFilterLabel,
   useSpotlightEntriesQuery,
+  useVocabDetailQuery,
+  useVocabListQuery,
+  vocabDetailQueryOptions,
+  vocabListInfiniteOptions,
 } from "./lexiconQueries.js";
 export { useLexiconErrorMessage } from "./useLexiconErrorMessage.js";
 export { useLexiconViewMode } from "./useLexiconViewMode.js";

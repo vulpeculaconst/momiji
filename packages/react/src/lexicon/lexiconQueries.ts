@@ -1,4 +1,10 @@
-import { ApiError, type KanjiList, type MomijiApiClient, type RadicalList } from "@momiji/core/api";
+import {
+  ApiError,
+  type KanjiList,
+  type MomijiApiClient,
+  type RadicalList,
+  type VocabList,
+} from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
 import {
   type CrossFilterKind,
@@ -14,6 +20,8 @@ import {
   toKanjiListParams,
   toLexiconEntryListParams,
   toRadicalListParams,
+  toVocabListParams,
+  type VocabFilterState,
 } from "@momiji/core/lexicon";
 import {
   infiniteQueryOptions,
@@ -62,6 +70,72 @@ export function useKanjiUsedInPreviewQuery(
 ) {
   const apiClient = useApiClient();
   return useQuery(kanjiUsedInPreviewQueryOptions(apiClient, kanjiId, locale, enabled, limit));
+}
+
+export function vocabDetailQueryOptions(
+  client: MomijiApiClient,
+  vocabId: string | undefined,
+  locale: LocaleCode,
+) {
+  return queryOptions({
+    queryKey: lexiconKeys.vocabDetail(vocabId, locale),
+    enabled: Boolean(vocabId),
+    queryFn: ({ signal }) => client.vocab.get(vocabId ?? "", { locale }, { signal }),
+  });
+}
+
+export function useVocabDetailQuery(vocabId: string | undefined, locale: LocaleCode) {
+  const apiClient = useApiClient();
+  return useQuery(vocabDetailQueryOptions(apiClient, vocabId, locale));
+}
+
+export function vocabListInfiniteOptions(
+  client: MomijiApiClient,
+  filters: VocabFilterState,
+  locale: LocaleCode,
+  limit: number = LEXICON_PAGE_SIZE,
+) {
+  return infiniteQueryOptions({
+    queryKey: lexiconKeys.vocabList(locale, filters),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      client.vocab.list(toVocabListParams(filters, locale, pageParam, limit), { signal }),
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+  });
+}
+
+export function useVocabListQuery(
+  filters: VocabFilterState,
+  locale: LocaleCode,
+  limit: number = LEXICON_PAGE_SIZE,
+) {
+  const apiClient = useApiClient();
+  return useInfiniteQuery(vocabListInfiniteOptions(apiClient, filters, locale, limit));
+}
+
+export function kanjiVocabPreviewQueryOptions(
+  client: MomijiApiClient,
+  kanjiId: string | undefined,
+  locale: LocaleCode,
+  enabled = true,
+  limit = 8,
+) {
+  return queryOptions<VocabList>({
+    queryKey: lexiconKeys.usedInVocabPreview(kanjiId, locale),
+    enabled: Boolean(enabled && kanjiId),
+    queryFn: ({ signal }) =>
+      client.vocab.list({ kanjiId, locale, limit, sort: "frequency" }, { signal }),
+  });
+}
+
+export function useKanjiVocabPreviewQuery(
+  kanjiId: string | undefined,
+  locale: LocaleCode,
+  enabled = true,
+  limit = 8,
+) {
+  const apiClient = useApiClient();
+  return useQuery(kanjiVocabPreviewQueryOptions(apiClient, kanjiId, locale, enabled, limit));
 }
 
 export function kanjiListInfiniteOptions(

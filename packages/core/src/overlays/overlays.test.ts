@@ -71,7 +71,7 @@ describe("@momiji/core/overlays", () => {
       maxTagLength: 48,
       maxReadingRules: 50,
       maxCustomReadings: 20,
-      maxMeaningRules: 50,
+      maxMeaningRules: 200,
       maxReadingLength: 64,
     });
   });
@@ -697,6 +697,115 @@ describe("@momiji/core/overlays", () => {
     expect(switchedEn.meaningRules).toEqual([
       { locale: "de", meaningNorm: "essen" },
       { locale: "en", meaningNorm: "food" },
+    ]);
+  });
+
+  it("preserves vocab readings and readingMnemonic in payloads while stripping them for radicals", () => {
+    const vocabValue = {
+      ...createEmptyOverlayValue(),
+      readingSelectionMode: "selected_only" as const,
+      readingRules: [{ type: "vocab" as const, reading: "たべる", okurigana: "" }],
+      customReadings: [
+        { type: "vocab" as const, reading: "くう", okurigana: "", isPrimary: false, sortOrder: 1 },
+      ],
+      meaningMnemonic: "Eat mnemonic",
+      readingMnemonic: "Taberu mnemonic",
+      note: "Common verb",
+    };
+
+    const personalVocab = editorValueToPatchPersonalOverlay(vocabValue, "vocab", "en");
+    expect(personalVocab.readingSelectionMode).toBe("selected_only");
+    expect(personalVocab.readingRules).toEqual([
+      { readingType: "vocab", reading: "たべる", okurigana: "" },
+    ]);
+    expect(personalVocab.customReadings).toEqual([
+      { readingType: "vocab", reading: "くう", okurigana: "", isPrimary: false, sortOrder: 1 },
+    ]);
+    expect(personalVocab.readingMnemonic).toBe("Taberu mnemonic");
+
+    const personalRadical = editorValueToPatchPersonalOverlay(vocabValue, "radical", "en");
+    expect(personalRadical.readingSelectionMode).toBeUndefined();
+    expect(personalRadical.readingRules).toBeUndefined();
+    expect(personalRadical.customReadings).toBeUndefined();
+    expect(personalRadical.readingMnemonic).toBeUndefined();
+
+    const deckPayload = deckEditorValueToPutCollectionOverlay(
+      {
+        readingSelectionMode: vocabValue.readingSelectionMode,
+        readingRules: vocabValue.readingRules,
+        customReadings: vocabValue.customReadings,
+        note: vocabValue.note,
+        translations: {
+          en: {
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
+            synonyms: [],
+            meaningMnemonic: "Deck meaning",
+            readingMnemonic: "Deck reading",
+          },
+        },
+      },
+      "vocab",
+      ["en"],
+    );
+    expect(deckPayload.readingSelectionMode).toBe("selected_only");
+    expect(deckPayload.readingRules).toHaveLength(1);
+    expect(deckPayload.customReadings).toHaveLength(1);
+    expect(deckPayload.translations?.en?.readingMnemonic).toBe("Deck reading");
+
+    const deckRadicalPayload = deckEditorValueToPutCollectionOverlay(
+      {
+        readingSelectionMode: vocabValue.readingSelectionMode,
+        readingRules: vocabValue.readingRules,
+        customReadings: vocabValue.customReadings,
+        note: vocabValue.note,
+        translations: {
+          en: {
+            meaningSelectionMode: "all_except_hidden",
+            meaningRules: [],
+            synonyms: [],
+            meaningMnemonic: "Deck meaning",
+            readingMnemonic: "Deck reading",
+          },
+        },
+      },
+      "radical",
+      ["en"],
+    );
+    expect(deckRadicalPayload.readingSelectionMode).toBe("all_except_hidden");
+    expect(deckRadicalPayload.readingRules).toEqual([]);
+    expect(deckRadicalPayload.customReadings).toEqual([]);
+    expect(deckRadicalPayload.translations?.en?.readingMnemonic).toBe("");
+  });
+
+  it("deduplicates repeated meaning norms in applyMeaningQuickPreset", () => {
+    const dupMeanings: readonly KanjiMeaning[] = [
+      { text: "To Eat", isPrimary: true, sortOrder: 0 },
+      { text: "to eat", isPrimary: true, sortOrder: 1 },
+      { text: "consume", isPrimary: false, sortOrder: 2 },
+    ];
+    const presetPrimary = applyMeaningQuickPreset(
+      createEmptyOverlayValue(),
+      "primary",
+      dupMeanings,
+      "en",
+    );
+    expect(presetPrimary.meaningRules).toEqual([{ locale: "en", meaningNorm: "to eat" }]);
+
+    const presetAll = applyMeaningQuickPreset(
+      {
+        ...createEmptyOverlayValue(),
+        meaningSelectionMode: "selected_only",
+        meaningRules: [{ locale: "de", meaningNorm: "essen" }],
+      },
+      "all",
+      dupMeanings,
+      "en",
+    );
+    expect(presetAll.meaningRules).toEqual([
+      { locale: "de", meaningNorm: "essen" },
+      { locale: "en", meaningNorm: "to eat" },
+      { locale: "en", meaningNorm: "consume" },
     ]);
   });
 });

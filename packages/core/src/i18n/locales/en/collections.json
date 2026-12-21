@@ -152,12 +152,13 @@
     "created_child_toast": "Created \"{{title}}\"."
   },
   "quick_add": {
-    "search_label": "Add kanji, radicals, or decks",
-    "search_placeholder": "Search kanji, radicals, or decks to add…",
+    "search_label": "Add kanji, radicals, vocabulary, or decks",
+    "search_placeholder": "Search kanji, radicals, vocabulary, or decks to add…",
     "scope_label": "Quick-add scope",
     "scope_all": "All",
     "scope_kanji": "Kanji",
     "scope_radical": "Radicals",
+    "scope_vocab": "Vocabulary",
     "scope_decks": "Decks",
     "components_chip": "Components: {{mode}}",
     "covered_in": "In {{title}}",
@@ -165,14 +166,14 @@
     "results_label": "Quick-add results",
     "results_one": "{{count}} result",
     "results_other": "{{count}} results",
-    "no_matches": "No matching kanji, radicals, or decks found.",
+    "no_matches": "No matching kanji, radicals, vocabulary, or decks found.",
     "searching": "Searching…"
   },
   "items": {
     "heading": "Entries",
     "empty_title": "No entries yet",
-    "empty_body": "Search above to add kanji or radicals to this deck.",
-    "view_empty_body": "This deck does not have any kanji or radicals yet.",
+    "empty_body": "Search above to add kanji, radicals, or vocabulary to this deck.",
+    "view_empty_body": "This deck does not have any kanji, radicals, or vocabulary yet.",
     "customize_title": "Customize {{entry}} in deck",
     "deck_scope_compact": "Shared defaults in \"{{title}}\"",
     "deck_scope_notice": "Shared deck defaults — visible to everyone studying \"{{title}}\".",

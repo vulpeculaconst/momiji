@@ -2,7 +2,6 @@ import type {
   CollectionContentOverlayDTO,
   CustomReadingDTO,
   KanjiMeaning,
-  KanjiReading,
   MeaningRuleDTO,
   OverlayDTO,
   OverlayEntryKind,
@@ -26,7 +25,7 @@ export const OVERLAY_LIMITS = {
   maxTagLength: 48,
   maxReadingRules: 50,
   maxCustomReadings: 20,
-  maxMeaningRules: 50,
+  maxMeaningRules: 200,
   maxReadingLength: 64,
   maxOkuriganaLength: 64,
   maxQueryLength: 128,
@@ -574,6 +573,48 @@ export function parseDotReading(raw: string): ParsedDotReading {
   return { ok: true, reading: stem, okurigana };
 }
 
+/** Reports whether the given lexicon entry kind supports canonical/custom readings and reading mnemonics. */
+export function entryKindSupportsReadings(kind: OverlayEntryKind): boolean {
+  return kind === "kanji" || kind === "vocab";
+}
+
+function isVocabKanaCodePoint(code: number): boolean {
+  return (
+    (code >= 0x3041 && code <= 0x3096) || // hiragana
+    code === 0x309d ||
+    code === 0x309e || // hiragana iteration marks
+    (code >= 0x30a1 && code <= 0x30fa) || // katakana including ヷヸヹヺ
+    code === 0x30fb || // ・ middle dot
+    code === 0x30fc || // ー prolonged mark
+    code === 0x30fd ||
+    code === 0x30fe // katakana iteration marks
+  );
+}
+
+/** Validates a flat kana vocabulary reading (no okurigana dot notation; allows `・` and `ヷヸヹヺ`). */
+export function parseVocabReading(raw: string): ParsedDotReading {
+  const normalized = raw.trim().normalize("NFC");
+  if (!normalized) {
+    return { ok: false, reason: "empty" };
+  }
+  if (hasUnsafeOverlayText(normalized, false)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (normalized.includes(".") || normalized.includes("\uff0e")) {
+    return { ok: false, reason: "invalid" };
+  }
+  for (const ch of normalized) {
+    const code = ch.codePointAt(0);
+    if (code === undefined || !isVocabKanaCodePoint(code)) {
+      return { ok: false, reason: "invalid" };
+    }
+  }
+  if (countOverlayCodePoints(normalized) > OVERLAY_LIMITS.maxReadingLength) {
+    return { ok: false, reason: "too_long" };
+  }
+  return { ok: true, reading: normalized, okurigana: "" };
+}
+
 export function formatReadingWithOkuriganaPreview(reading: string, okurigana: string): string {
   return okurigana ? `${reading}.${okurigana}` : reading;
 }
@@ -594,6 +635,15 @@ export function createEmptyOverlayValue(): EntryOverlayValue {
     readingMnemonic: "",
     note: "",
   };
+}
+
+export interface OverlayCanonicalReading {
+  type: OverlayReadingType;
+  reading: string;
+  okurigana: string;
+  isPrimary?: boolean;
+  isJoyo?: boolean;
+  sortOrder?: number;
 }
 
 export interface DeckLocaleOverlayValue {
@@ -769,29 +819,28 @@ export function deckEditorValueToPutCollectionOverlay(
       meaningRules: [...tr.meaningRules],
       synonyms: [...tr.synonyms],
       meaningMnemonic: tr.meaningMnemonic,
-      readingMnemonic: entryKind === "kanji" ? tr.readingMnemonic : "",
+      readingMnemonic: entryKindSupportsReadings(entryKind) ? tr.readingMnemonic : "",
     };
   }
+  const supportsReadings = entryKindSupportsReadings(entryKind);
   return {
-    readingSelectionMode: entryKind === "kanji" ? value.readingSelectionMode : "all_except_hidden",
-    readingRules:
-      entryKind === "kanji"
-        ? value.readingRules.map((r) => ({
-            readingType: r.type,
-            reading: r.reading,
-            okurigana: r.okurigana,
-          }))
-        : [],
-    customReadings:
-      entryKind === "kanji"
-        ? value.customReadings.map((cr, idx) => ({
-            readingType: cr.type,
-            reading: cr.reading,
-            okurigana: cr.okurigana,
-            isPrimary: cr.isPrimary ?? true,
-            sortOrder: cr.sortOrder ?? idx,
-          }))
-        : [],
+    readingSelectionMode: supportsReadings ? value.readingSelectionMode : "all_except_hidden",
+    readingRules: supportsReadings
+      ? value.readingRules.map((r) => ({
+          readingType: r.type,
+          reading: r.reading,
+          okurigana: r.okurigana,
+        }))
+      : [],
+    customReadings: supportsReadings
+      ? value.customReadings.map((cr, idx) => ({
+          readingType: cr.type,
+          reading: cr.reading,
+          okurigana: cr.okurigana,
+          isPrimary: cr.isPrimary ?? true,
+          sortOrder: cr.sortOrder ?? idx,
+        }))
+      : [],
     note: value.note,
     translations,
   };
@@ -854,7 +903,7 @@ export function editorValueToPatchPersonalOverlay(
   const locked = new Set(lockedCategories);
   const payload: PatchOverlayInput = {};
 
-  if (!locked.has("readings") && entryKind === "kanji") {
+  if (!locked.has("readings") && entryKindSupportsReadings(entryKind)) {
     payload.readingSelectionMode = value.readingSelectionMode;
     payload.readingRules = value.readingRules.map((r) => ({
       readingType: r.type,
@@ -882,7 +931,7 @@ export function editorValueToPatchPersonalOverlay(
   if (!locked.has("mnemonics")) {
     payload.meaningMnemonic = value.meaningMnemonic;
     payload.note = value.note;
-    if (entryKind === "kanji") {
+    if (entryKindSupportsReadings(entryKind)) {
       payload.readingMnemonic = value.readingMnemonic;
     }
   }
@@ -905,7 +954,7 @@ export function cloneOverlayValue(value: EntryOverlayValue): EntryOverlayValue {
 }
 
 export function isReadingSelected(
-  reading: Pick<KanjiReading, "type" | "reading" | "okurigana">,
+  reading: Pick<OverlayCanonicalReading, "type" | "reading" | "okurigana">,
   mode: EntryOverlaySelectionMode,
   ruleKeys: ReadonlySet<string>,
 ): boolean {
@@ -940,7 +989,7 @@ export function isMeaningSelected(
 
 export function toggleCanonicalReadingRule(
   prev: EntryOverlayValue,
-  reading: Pick<KanjiReading, "type" | "reading" | "okurigana">,
+  reading: Pick<OverlayCanonicalReading, "type" | "reading" | "okurigana">,
 ): EntryOverlayValue {
   const targetKey = readingNaturalKey(reading);
   const exists = prev.readingRules.some((r) => readingNaturalKey(r) === targetKey);
@@ -960,7 +1009,7 @@ export function toggleCanonicalReadingRule(
 export function switchReadingSelectionMode(
   prev: EntryOverlayValue,
   nextMode: EntryOverlaySelectionMode,
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   if (nextMode === prev.readingSelectionMode) {
     return prev;
@@ -986,7 +1035,7 @@ export function setReadingGroupSelected(
   prev: EntryOverlayValue,
   groupType: OverlayReadingType,
   selected: boolean,
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   const groupReadings = canonicalReadings.filter((r) => r.type === groupType);
   if (groupReadings.length === 0) {
@@ -1023,7 +1072,7 @@ export function setReadingGroupSelected(
 export function getActiveReadingPreset(
   mode: EntryOverlaySelectionMode,
   readingRules: readonly (OverlayReadingRefDTO | EntryOverlayReadingRule | ReadingRuleDTO)[],
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): "on_kun" | "all" | null {
   if (canonicalReadings.length === 0) {
     return null;
@@ -1065,7 +1114,7 @@ export function getActiveReadingPreset(
 function normalizeFrozenReadingRules(
   prev: EntryOverlayValue,
   activeKeys: ReadonlySet<string>,
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   let matchesDefault = true;
   const selectedRules: EntryOverlayReadingRule[] = [];
@@ -1091,8 +1140,8 @@ function normalizeFrozenReadingRules(
 
 export function toggleFrozenCanonicalReading(
   prev: EntryOverlayValue,
-  reading: Pick<KanjiReading, "type" | "reading" | "okurigana">,
-  canonicalReadings: readonly KanjiReading[],
+  reading: Pick<OverlayCanonicalReading, "type" | "reading" | "okurigana">,
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   const prevKeys = new Set(prev.readingRules.map((r) => readingNaturalKey(r)));
   const targetKey = readingNaturalKey(reading);
@@ -1112,7 +1161,7 @@ export function setFrozenReadingGroupSelected(
   prev: EntryOverlayValue,
   groupType: OverlayReadingType,
   selected: boolean,
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   const prevKeys = new Set(prev.readingRules.map((r) => readingNaturalKey(r)));
   const nextActive = new Set<string>();
@@ -1130,7 +1179,7 @@ export function setFrozenReadingGroupSelected(
 export function applyReadingQuickPreset(
   prev: EntryOverlayValue,
   preset: "on_kun" | "all" | "none",
-  canonicalReadings: readonly KanjiReading[],
+  canonicalReadings: readonly OverlayCanonicalReading[],
 ): EntryOverlayValue {
   if (preset === "on_kun") {
     return { ...prev, readingSelectionMode: "all_except_hidden", readingRules: [] };
@@ -1203,9 +1252,14 @@ export function toggleFrozenCanonicalMeaning(
   const prevNorms = getMeaningRuleNormsForLocale(prev.meaningRules, locale);
   const targetNorm = normalizeMeaningKey(meaning.text);
   const selectedRules: EntryOverlayMeaningRule[] = [];
+  const seenNorms = new Set<string>();
   let allActive = true;
   for (const m of sortedMeanings) {
     const norm = normalizeMeaningKey(m.text);
+    if (!norm || seenNorms.has(norm)) {
+      continue;
+    }
+    seenNorms.add(norm);
     const wasActive = isMeaningSelected(m.text, prev.meaningSelectionMode, prevNorms);
     const isActive = norm === targetNorm ? !wasActive : wasActive;
     if (isActive) {
@@ -1235,10 +1289,16 @@ export function applyMeaningQuickPreset(
     if (otherLocaleRules.length === 0) {
       return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
     }
-    const allLocaleRules = sortedMeanings.map((m) => ({
-      locale,
-      meaningNorm: normalizeMeaningKey(m.text),
-    }));
+    const seenAll = new Set<string>();
+    const allLocaleRules: EntryOverlayMeaningRule[] = [];
+    for (const m of sortedMeanings) {
+      const norm = normalizeMeaningKey(m.text);
+      if (!norm || seenAll.has(norm)) {
+        continue;
+      }
+      seenAll.add(norm);
+      allLocaleRules.push({ locale, meaningNorm: norm });
+    }
     return {
       ...prev,
       meaningSelectionMode:
@@ -1260,10 +1320,16 @@ export function applyMeaningQuickPreset(
   if (primaryMeanings.length === sortedMeanings.length && otherLocaleRules.length === 0) {
     return { ...prev, meaningSelectionMode: "all_except_hidden", meaningRules: [] };
   }
-  const meaningRules = primaryMeanings.map((m) => ({
-    locale,
-    meaningNorm: normalizeMeaningKey(m.text),
-  }));
+  const seenPrimary = new Set<string>();
+  const meaningRules: EntryOverlayMeaningRule[] = [];
+  for (const m of primaryMeanings) {
+    const norm = normalizeMeaningKey(m.text);
+    if (!norm || seenPrimary.has(norm)) {
+      continue;
+    }
+    seenPrimary.add(norm);
+    meaningRules.push({ locale, meaningNorm: norm });
+  }
   return {
     ...prev,
     meaningSelectionMode: "selected_only",

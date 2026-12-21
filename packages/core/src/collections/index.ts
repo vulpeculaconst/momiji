@@ -10,6 +10,7 @@ import type {
   EffectiveCollectionSettingsDTO,
   EffectiveReadingDTO,
   KanjiReading,
+  KanjiReadingType,
   LexiconEntryListItem,
 } from "../api/client.js";
 import { hasCapability, type MeProfile } from "../auth/index.js";
@@ -32,7 +33,7 @@ export const COLLECTION_HUB_TABS = [
 ] as const;
 export const COLLECTION_MEMBER_ROLES = ["viewer", "editor"] as const;
 export const INCLUDE_COMPONENTS_MODES = ["none", "direct", "recursive"] as const;
-export const QUICK_ADD_SCOPES = ["all", "kanji", "radical", "decks"] as const;
+export const QUICK_ADD_SCOPES = ["all", "kanji", "radical", "vocab", "decks"] as const;
 
 export const COLLECTIONS_PAGE_SIZE = 24;
 export const COLLECTION_VIEW_ITEMS_PAGE_SIZE = 50;
@@ -45,7 +46,7 @@ export const COLLECTION_LIMITS = {
   maxCollectionItems: 2500,
   maxBatchAddEntries: 100,
   maxPresenceEntryIds: 500,
-  maxExpandedEntriesPerRequest: 500,
+  maxExpandedEntriesPerRequest: 1500,
   maxCollectionMembers: 100,
   maxTitle: 120,
   maxDescription: 2000,
@@ -351,8 +352,23 @@ export function buildCloneCandidateTitle(initialTitle: string, cloneLabel: strin
 
 /** Formats a single-line reading preview for a collection entry summary + custom readings. */
 export function formatCollectionEntryReadings(item: CollectionItemDTO): string {
-  if (item.entry.kind !== "kanji") {
+  if (item.entry.kind === "radical") {
     return item.entry.japaneseName?.trim() ?? "";
+  }
+  if (item.entry.kind === "vocab") {
+    const active = item.overlaySummary.activeReadings;
+    if (
+      active !== undefined &&
+      (active.length > 0 ||
+        item.overlaySummary.hasOverlay ||
+        item.overlaySummary.totalReadingCount > 0)
+    ) {
+      return active
+        .map((r) => r.reading)
+        .slice(0, 4)
+        .join(" · ");
+    }
+    return item.entry.vocab?.primaryReading ?? "";
   }
   const active = item.overlaySummary.activeReadings;
   if (
@@ -384,7 +400,10 @@ export function formatCollectionOverlayMicroSummary(
   const parts: string[] = [];
   const { overlaySummary } = item;
 
-  if (item.entry.kind === "kanji" && overlaySummary.totalReadingCount > 0) {
+  if (
+    (item.entry.kind === "kanji" || item.entry.kind === "vocab") &&
+    overlaySummary.totalReadingCount > 0
+  ) {
     parts.push(
       t("collections:items.overlay_readings_count", {
         active: overlaySummary.activeReadingCount,
@@ -413,10 +432,18 @@ export function getEntryLexiconPath(
   entry: Pick<CollectionEntrySummaryDTO, "id" | "kind">,
   deckId?: string,
 ): string {
-  const base =
-    entry.kind === "kanji"
-      ? `/lexicon/kanji/${encodeURIComponent(entry.id)}`
-      : `/lexicon/radicals/${encodeURIComponent(entry.id)}`;
+  let base: string;
+  switch (entry.kind) {
+    case "kanji":
+      base = `/lexicon/kanji/${encodeURIComponent(entry.id)}`;
+      break;
+    case "vocab":
+      base = `/lexicon/vocab/${encodeURIComponent(entry.id)}`;
+      break;
+    default:
+      base = `/lexicon/radicals/${encodeURIComponent(entry.id)}`;
+      break;
+  }
   return deckId ? `${base}?deck=${encodeURIComponent(deckId)}` : base;
 }
 
@@ -467,36 +494,51 @@ export function formatAddItemsToast(
 
 /** Resolves a concise display label for a QuickAdd lexicon search result entry. */
 export function getQuickAddEntryDisplayLabel(entry: LexiconEntryListItem): string {
-  if (entry.kind === "kanji") {
-    return entry.character ?? entry.kanji?.meanings[0]?.text ?? entry.id;
+  switch (entry.kind) {
+    case "kanji":
+      return entry.character ?? entry.kanji.meanings[0]?.text ?? entry.id;
+    case "vocab":
+      return entry.vocab.displayForm || entry.id;
+    case "radical":
+      return entry.character ?? entry.radical.name ?? entry.id;
   }
-  return entry.character ?? entry.radical?.name ?? entry.id;
 }
 
-/** Prioritizes exact-character kanji/radical matches when QuickAdd searches a single kanji character. */
+/** Prioritizes exact-character kanji/radical/vocab matches when QuickAdd searches a single character. */
 export function sortQuickAddEntriesForSingleChar(
   items: readonly LexiconEntryListItem[],
   query: string,
 ): LexiconEntryListItem[] {
-  return [...items].sort((a, b) => {
-    const aScore = a.character === query ? (a.kind === "kanji" ? 0 : 1) : 2;
-    const bScore = b.character === query ? (b.kind === "kanji" ? 0 : 1) : 2;
-    return aScore - bScore;
-  });
+  const score = (item: LexiconEntryListItem): number => {
+    switch (item.kind) {
+      case "kanji":
+        return item.character === query ? 0 : 3;
+      case "radical":
+        return item.character === query ? 1 : 3;
+      case "vocab":
+        return item.vocab.displayForm === query ? 2 : 3;
+    }
+  };
+  return [...items].sort((a, b) => score(a) - score(b));
 }
 
 /** Converts effective collection reading DTOs into canonical `KanjiReading` display shapes. */
 export function effectiveReadingsToKanjiReadings(
   readings: readonly EffectiveReadingDTO[],
 ): KanjiReading[] {
-  return readings.map((r) => ({
-    type: r.readingType,
-    reading: r.reading,
-    okurigana: r.okurigana,
-    isPrimary: r.isPrimary,
-    isJoyo: r.isJoyo,
-    sortOrder: r.sortOrder,
-  }));
+  return readings
+    .filter(
+      (r): r is EffectiveReadingDTO & { readingType: KanjiReadingType } =>
+        r.readingType === "on" || r.readingType === "kun" || r.readingType === "nanori",
+    )
+    .map((r) => ({
+      type: r.readingType,
+      reading: r.reading,
+      okurigana: r.okurigana,
+      isPrimary: r.isPrimary,
+      isJoyo: r.isJoyo,
+      sortOrder: r.sortOrder,
+    }));
 }
 
 /** TanStack Query key factory for decks, items, presence, effective items, and members. */

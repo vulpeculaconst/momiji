@@ -42,27 +42,31 @@
   },
   "spotlight": {
     "title": "Schnellsuche",
-    "input_label": "Kanji und Radikale durchsuchen",
-    "placeholder": "Kanji, Lesungen (Kana/Romaji), Bedeutungen oder Radikale suchen…",
+    "input_label": "Kanji, Radikale und Vokabeln durchsuchen",
+    "placeholder": "Kanji, Vokabeln, Lesungen (Kana/Romaji), Bedeutungen oder Radikale suchen…",
     "clear_search": "Suche leeren",
     "close": "Schließen",
     "loading": "Lexikon wird durchsucht…",
-    "empty_prompt": "Gib ein Kanji, eine Lesung (Kana oder Romaji), Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
-    "no_results": "Keine Kanji oder Radikale für „{{query}}“ gefunden.",
+    "empty_prompt": "Gib ein Kanji, ein Wort, eine Lesung (Kana oder Romaji), Bedeutung oder einen Radikalnamen ein, um direkt zum Eintrag zu springen.",
+    "no_results": "Keine Kanji, Radikale oder Vokabeln für „{{query}}“ gefunden.",
     "groups": {
       "kanji": "Kanji",
       "radicals": "Radikale",
+      "vocab": "Vokabeln",
       "kanji_with_count": "Kanji · {{total}}",
-      "radicals_with_count": "Radikale · {{total}}"
+      "radicals_with_count": "Radikale · {{total}}",
+      "vocab_with_count": "Vokabeln · {{total}}"
     },
     "show_more_kanji": "Mehr Kanji anzeigen",
     "show_more_radicals": "Mehr Radikale anzeigen",
     "loading_more": "Weitere werden geladen…",
     "open_all_kanji": "Alle {{count}} in Kanji öffnen",
     "open_all_radicals": "Alle {{count}} in Radikalen öffnen",
+    "open_all_vocab": "Alle {{count}} in Vokabeln öffnen",
     "open_all_lexicon": "Alle im Lexikon öffnen",
     "view_all_kanji": "Alle Kanji für „{{query}}“ anzeigen",
     "view_all_radicals": "Alle Radikale für „{{query}}“ anzeigen",
+    "view_all_vocab": "Alle Vokabeln für „{{query}}“ anzeigen",
     "hints": {
       "navigate": "Navigieren",
       "open": "Öffnen",
@@ -92,7 +96,8 @@
       "strokes_heading": "Nach Strichzahl",
       "strokes_label": "{{range}} Striche",
       "browse_kanji": "Alle Kanji durchsuchen",
-      "browse_radicals": "Alle Radikale durchsuchen"
+      "browse_radicals": "Alle Radikale durchsuchen",
+      "browse_vocab": "Vokabeln durchsuchen"
     },
     "ledger": {
       "heading": "Lexikon-Bestand",

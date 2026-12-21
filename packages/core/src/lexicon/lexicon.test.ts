@@ -81,8 +81,8 @@ describe("lexicon constants", () => {
     expect(RADICAL_SORT_OPTIONS).toEqual(["relevance", "kangxi", "strokes", "id"]);
     expect(LEXICON_ALL_SORT_OPTIONS).toEqual(["relevance", "strokes", "id"]);
     expect(SORT_ORDER_OPTIONS).toEqual(["asc", "desc"]);
-    expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals"]);
-    expect(LEXICON_KIND_PARAMS).toEqual(["kanji", "radical"]);
+    expect(LEXICON_SCOPES).toEqual(["all", "kanji", "radicals", "vocab"]);
+    expect(LEXICON_KIND_PARAMS).toEqual(["kanji", "radical", "vocab"]);
     expect(RADICAL_POSITIONS).toEqual([
       "hen",
       "tsukuri",
@@ -576,6 +576,7 @@ describe("lexicon scope and URL helpers", () => {
     expect(parseLexiconScope("  KANJI  ")).toBe("kanji");
     expect(parseLexiconScope("radical")).toBe("radicals");
     expect(parseLexiconScope("radicals")).toBe("all");
+    expect(parseLexiconScope("vocab")).toBe("vocab");
     expect(parseLexiconScope("unknown")).toBe("all");
 
     expect(parseLexiconScope([["q", "water"]])).toBe("all");
@@ -598,6 +599,7 @@ describe("lexicon scope and URL helpers", () => {
     expect(toLexiconKindParam("all")).toBeUndefined();
     expect(toLexiconKindParam("kanji")).toBe("kanji");
     expect(toLexiconKindParam("radicals")).toBe("radical");
+    expect(toLexiconKindParam("vocab")).toBe("vocab");
 
     expect(buildLexiconSearchEntries("all")).toEqual([]);
     expect(
@@ -625,6 +627,7 @@ describe("lexicon scope and URL helpers", () => {
     expect(buildLexiconPath("all")).toBe("/lexicon");
     expect(buildLexiconPath("kanji")).toBe("/lexicon?kind=kanji");
     expect(buildLexiconPath("radicals")).toBe("/lexicon?kind=radical");
+    expect(buildLexiconPath("vocab", [["q", "水"]])).toBe("/lexicon?kind=vocab&q=%E6%B0%B4");
     expect(
       buildLexiconPath(
         "kanji",
@@ -672,6 +675,13 @@ describe("lexicon scope and URL helpers", () => {
         ["maxStrokes", "35"],
       ]),
     ).toBe("/lexicon?kind=radical&q=complex");
+
+    expect(
+      buildLexiconScopeSwitchPath("kanji", "vocab", [
+        ["q", "水"],
+        ["minStrokes", "4"],
+      ]),
+    ).toBe("/lexicon?kind=vocab&q=%E6%B0%B4");
 
     expect(
       buildLexiconScopeSwitchPath("radicals", "all", [

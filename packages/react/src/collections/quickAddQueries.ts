@@ -57,7 +57,7 @@ export function quickAddEntriesQueryOptions(
       const res = await client.lexicon.listEntries(
         {
           q: query,
-          ...(scope === "kanji" || scope === "radical" ? { kind: scope } : {}),
+          ...(scope === "kanji" || scope === "radical" || scope === "vocab" ? { kind: scope } : {}),
           locale,
           sort: "relevance",
           limit: QUICK_ADD_ENTRY_LIMIT,

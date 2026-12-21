@@ -152,12 +152,13 @@
     "created_child_toast": "„{{title}}“ erstellt."
   },
   "quick_add": {
-    "search_label": "Kanji, Radikale oder Stapel hinzufügen",
-    "search_placeholder": "Kanji, Radikale oder Stapel zum Hinzufügen suchen…",
+    "search_label": "Kanji, Radikale, Vokabeln oder Stapel hinzufügen",
+    "search_placeholder": "Kanji, Radikale, Vokabeln oder Stapel zum Hinzufügen suchen…",
     "scope_label": "Schnellsuche-Filter",
     "scope_all": "Alle",
     "scope_kanji": "Kanji",
     "scope_radical": "Radikale",
+    "scope_vocab": "Vokabeln",
     "scope_decks": "Stapel",
     "components_chip": "Bestandteile: {{mode}}",
     "covered_in": "In {{title}}",
@@ -165,14 +166,14 @@
     "results_label": "Schnellsuche-Ergebnisse",
     "results_one": "{{count}} Treffer",
     "results_other": "{{count}} Treffer",
-    "no_matches": "Keine passenden Kanji, Radikale oder Stapel gefunden.",
+    "no_matches": "Keine passenden Kanji, Radikale, Vokabeln oder Stapel gefunden.",
     "searching": "Wird gesucht…"
   },
   "items": {
     "heading": "Einträge",
     "empty_title": "Noch keine Einträge",
-    "empty_body": "Suche oben, um Kanji oder Radikale zu diesem Stapel hinzuzufügen.",
-    "view_empty_body": "Dieser Stapel enthält noch keine Kanji oder Radikale.",
+    "empty_body": "Suche oben, um Kanji, Radikale oder Vokabeln zu diesem Stapel hinzuzufügen.",
+    "view_empty_body": "Dieser Stapel enthält noch keine Kanji, Radikale oder Vokabeln.",
     "customize_title": "{{entry}} im Stapel anpassen",
     "deck_scope_compact": "Gemeinsamer Standard in „{{title}}“",
     "deck_scope_notice": "Gemeinsame Stapel-Vorgaben — sichtbar für alle, die „{{title}}“ lernen.",

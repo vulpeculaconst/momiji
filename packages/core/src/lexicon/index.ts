@@ -23,8 +23,8 @@ export const KANJI_SORT_OPTIONS = ["relevance", "frequency", "strokes", "jlpt", 
 export const RADICAL_SORT_OPTIONS = ["relevance", "kangxi", "strokes", "id"] as const;
 export const LEXICON_ALL_SORT_OPTIONS = ["relevance", "strokes", "id"] as const;
 export const SORT_ORDER_OPTIONS = ["asc", "desc"] as const;
-export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
-export const LEXICON_KIND_PARAMS = ["kanji", "radical"] as const;
+export const LEXICON_SCOPES = ["all", "kanji", "radicals", "vocab"] as const;
+export const LEXICON_KIND_PARAMS = ["kanji", "radical", "vocab"] as const;
 export const ENTITY_KINDS = ["radical", "kanji", "vocab"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export const RADICAL_POSITIONS = [
@@ -1029,6 +1029,8 @@ export function toLexiconKindParam(scope: LexiconScope): LexiconKindParam | unde
       return "kanji";
     case "radicals":
       return "radical";
+    case "vocab":
+      return "vocab";
     default:
       return undefined;
   }
@@ -1040,6 +1042,8 @@ function parseKindValue(raw: string | undefined): LexiconScope {
       return "kanji";
     case "radical":
       return "radicals";
+    case "vocab":
+      return "vocab";
     default:
       return "all";
   }
@@ -1159,6 +1163,8 @@ function resolveScopeSwitchFilters(
   };
 }
 
+import { serializeVocabFilters, type VocabFilterState } from "./vocab.js";
+
 /** Builds the target `/lexicon` path when switching scope, preserving `q` and compatible stroke filters. */
 export function buildLexiconScopeSwitchPath(
   currentScope: LexiconScope,
@@ -1185,6 +1191,14 @@ export function buildLexiconScopeSwitchPath(
       serializeRadicalFilters({
         q,
         strokes: singleStroke,
+      }),
+    );
+  }
+  if (nextScope === "vocab") {
+    return buildLexiconPath(
+      "vocab",
+      serializeVocabFilters({
+        q,
       }),
     );
   }
@@ -1348,6 +1362,12 @@ export const lexiconKeys = {
     ["kanji", "detail", kanjiId, locale] as const,
   usedInPreview: (kanjiId: string | undefined, locale: LocaleCode) =>
     ["kanji", "usedInPreview", kanjiId, locale] as const,
+  usedInVocabPreview: (kanjiId: string | undefined, locale: LocaleCode) =>
+    ["kanji", "usedInVocabPreview", kanjiId, locale] as const,
+  vocabList: (locale: LocaleCode, filters: VocabFilterState) =>
+    ["vocab", "list", locale, filters] as const,
+  vocabDetail: (vocabId: string | undefined, locale: LocaleCode) =>
+    ["vocab", "detail", vocabId, locale] as const,
   radicalList: (locale: LocaleCode, filters: RadicalFilterState) =>
     ["radicals", "list", locale, filters] as const,
   radicalDetail: (radicalId: string | undefined, locale: LocaleCode) =>
@@ -1361,3 +1381,4 @@ export const lexiconKeys = {
 } as const;
 
 export * from "./kanjiDetailDerivations.js";
+export * from "./vocab.js";

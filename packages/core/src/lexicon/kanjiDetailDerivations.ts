@@ -57,6 +57,10 @@ export function deriveCustomReadingKeys(
 }
 
 /** Combines canonical, effective deck, and personal custom readings for monograph display. */
+function isKanjiReadingType(rt: CustomReadingDTO["readingType"]): rt is KanjiReading["type"] {
+  return rt === "on" || rt === "kun" || rt === "nanori";
+}
+
 export function deriveDisplayReadings(
   kanji: Pick<KanjiDetail, "readings"> | undefined,
   effective: Pick<EffectiveCollectionItemDTO, "readings" | "hiddenCanonicalReadings"> | undefined,
@@ -67,22 +71,35 @@ export function deriveDisplayReadings(
     return [];
   }
   if (effective) {
-    const visible: KanjiReading[] = effective.readings.map((r) => ({
-      type: r.readingType,
-      reading: r.reading,
-      okurigana: r.okurigana,
-      isPrimary: r.isPrimary,
-      isJoyo: r.isJoyo,
-      sortOrder: r.sortOrder,
-    }));
-    const hidden: KanjiReading[] = effective.hiddenCanonicalReadings.map((r, index) => ({
-      type: r.readingType,
-      reading: r.reading,
-      okurigana: r.okurigana,
-      isPrimary: false,
-      isJoyo: true,
-      sortOrder: 1000 + index,
-    }));
+    const visible: KanjiReading[] = effective.readings
+      .filter(
+        (r): r is (typeof effective.readings)[number] & { readingType: KanjiReading["type"] } =>
+          isKanjiReadingType(r.readingType),
+      )
+      .map((r) => ({
+        type: r.readingType,
+        reading: r.reading,
+        okurigana: r.okurigana,
+        isPrimary: r.isPrimary,
+        isJoyo: r.isJoyo,
+        sortOrder: r.sortOrder,
+      }));
+    const hidden: KanjiReading[] = effective.hiddenCanonicalReadings
+      .filter(
+        (
+          r,
+        ): r is (typeof effective.hiddenCanonicalReadings)[number] & {
+          readingType: KanjiReading["type"];
+        } => isKanjiReadingType(r.readingType),
+      )
+      .map((r, index) => ({
+        type: r.readingType,
+        reading: r.reading,
+        okurigana: r.okurigana,
+        isPrimary: false,
+        isJoyo: true,
+        sortOrder: 1000 + index,
+      }));
     return [...visible, ...hidden];
   }
   if (!isAuthenticated || !customReadings?.length) {
@@ -90,7 +107,10 @@ export function deriveDisplayReadings(
   }
   const canonicalKeys = new Set(kanji.readings.map((r) => readingNaturalKey(r)));
   const extraCustom: KanjiReading[] = customReadings
-    .filter((r) => !canonicalKeys.has(readingNaturalKey(r)))
+    .filter(
+      (r): r is CustomReadingDTO & { readingType: KanjiReading["type"] } =>
+        isKanjiReadingType(r.readingType) && !canonicalKeys.has(readingNaturalKey(r)),
+    )
     .map((r, index) => ({
       type: r.readingType,
       reading: r.reading,
@@ -113,14 +133,22 @@ export function deriveHiddenReadings(
     return [];
   }
   if (effective) {
-    return effective.hiddenCanonicalReadings.map((r, index) => ({
-      type: r.readingType,
-      reading: r.reading,
-      okurigana: r.okurigana,
-      isPrimary: false,
-      isJoyo: true,
-      sortOrder: 1000 + index,
-    }));
+    return effective.hiddenCanonicalReadings
+      .filter(
+        (
+          r,
+        ): r is (typeof effective.hiddenCanonicalReadings)[number] & {
+          readingType: KanjiReading["type"];
+        } => isKanjiReadingType(r.readingType),
+      )
+      .map((r, index) => ({
+        type: r.readingType,
+        reading: r.reading,
+        okurigana: r.okurigana,
+        isPrimary: false,
+        isJoyo: true,
+        sortOrder: 1000 + index,
+      }));
   }
   const mode = overlay?.readingSelectionMode ?? "all_except_hidden";
   const ruleKeys = new Set((overlay?.readingRules ?? []).map((rule) => readingNaturalKey(rule)));

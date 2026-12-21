@@ -42,27 +42,31 @@
   },
   "spotlight": {
     "title": "Quick Lookup",
-    "input_label": "Search kanji and radicals",
-    "placeholder": "Search kanji, readings (kana/romaji), meanings, or radicals…",
+    "input_label": "Search kanji, radicals, and vocabulary",
+    "placeholder": "Search kanji, vocabulary, readings (kana/romaji), meanings, or radicals…",
     "clear_search": "Clear search",
     "close": "Close",
     "loading": "Searching lexicon…",
-    "empty_prompt": "Type a kanji, reading (kana or romaji), meaning, or radical name to jump straight to its entry.",
-    "no_results": "No kanji or radicals matched \"{{query}}\".",
+    "empty_prompt": "Type a kanji, word, reading (kana or romaji), meaning, or radical name to jump straight to its entry.",
+    "no_results": "No kanji, radicals, or vocabulary matched \"{{query}}\".",
     "groups": {
       "kanji": "Kanji",
       "radicals": "Radicals",
+      "vocab": "Vocabulary",
       "kanji_with_count": "Kanji · {{total}}",
-      "radicals_with_count": "Radicals · {{total}}"
+      "radicals_with_count": "Radicals · {{total}}",
+      "vocab_with_count": "Vocabulary · {{total}}"
     },
     "show_more_kanji": "Show more kanji",
     "show_more_radicals": "Show more radicals",
     "loading_more": "Loading more…",
     "open_all_kanji": "Open all {{count}} in Kanji",
     "open_all_radicals": "Open all {{count}} in Radicals",
+    "open_all_vocab": "Open all {{count}} in Vocabulary",
     "open_all_lexicon": "Open all in Lexicon",
     "view_all_kanji": "View all kanji for \"{{query}}\"",
     "view_all_radicals": "View all radicals for \"{{query}}\"",
+    "view_all_vocab": "View all vocabulary for \"{{query}}\"",
     "hints": {
       "navigate": "Navigate",
       "open": "Open",
@@ -92,7 +96,8 @@
       "strokes_heading": "Jump by stroke count",
       "strokes_label": "{{range}} strokes",
       "browse_kanji": "Browse all kanji",
-      "browse_radicals": "Browse all radicals"
+      "browse_radicals": "Browse all radicals",
+      "browse_vocab": "Browse vocabulary"
     },
     "ledger": {
       "heading": "Lexicon Index",

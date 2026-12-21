@@ -3,24 +3,29 @@
     "title_all": "Lexicon — Momiji",
     "title_kanji": "Kanji Lexicon — Momiji",
     "title_radicals": "Radical Lexicon — Momiji",
+    "title_vocab": "Vocabulary Lexicon — Momiji",
     "title_kanji_detail": "{{character}} — Kanji Monograph — Momiji",
-    "title_radical_detail": "{{name}} — Radical Monograph — Momiji"
+    "title_radical_detail": "{{name}} — Radical Monograph — Momiji",
+    "title_vocab_detail": "{{word}} — Vocabulary — Momiji"
   },
   "tabs": {
     "label": "Lexicon sections",
     "all": "All",
     "kanji": "Kanji",
-    "radicals": "Radicals"
+    "radicals": "Radicals",
+    "vocab": "Vocabulary"
   },
   "scopes": {
     "label": "Scope",
     "all": "All",
     "kanji": "Kanji",
-    "radicals": "Radicals"
+    "radicals": "Radicals",
+    "vocab": "Vocabulary"
   },
   "kind": {
     "kanji": "Kanji",
-    "radical": "Radical"
+    "radical": "Radical",
+    "vocab": "Vocabulary"
   },
   "view": {
     "label": "Display mode",
@@ -111,8 +116,99 @@
     "stroke_filter_label": "Stroke count",
     "stroke_filter_reset": "Reset strokes",
     "breakdown": "{{kanji}} · {{radicals}}",
-    "empty_title": "No matching kanji or radicals",
-    "empty_body": "No kanji or radicals match your active search or stroke filter."
+    "breakdown_with_vocab": "{{kanji}} · {{radicals}} · {{vocab}}",
+    "empty_title": "No matching entries",
+    "empty_body": "No kanji, radicals, or vocabulary match your active search or stroke filter."
+  },
+  "vocab": {
+    "back_to_index": "Back to Vocabulary",
+    "loading": "Loading vocabulary entry…",
+    "kanji_filter_pill": "Containing: {{label}}",
+    "colophon_label": "Entry {{id}}",
+    "readings_empty": "No readings recorded.",
+    "search_label": "Search vocabulary",
+    "search_placeholder": "Word, reading (kana/romaji), or meaning…",
+    "common_only": "Common only",
+    "common_badge": "Common",
+    "freq_badge": "Freq #{{rank}}",
+    "kanji_form_inline": "Kanji form: {{forms}}",
+    "usually_kana_note": "Commonly written in kana. Searching {{forms}} opens this entry.",
+    "pos_filter_label": "Part of speech",
+    "pos_all": "All parts of speech",
+    "sort_common": "Common first",
+    "sort_frequency": "Frequency",
+    "sort_jlpt": "JLPT level",
+    "sort_relevance": "Relevance",
+    "sort_id": "Index order",
+    "senses_heading": "Senses",
+    "readings_forms_heading": "Readings & Other Forms",
+    "readings_heading": "Readings",
+    "other_forms_heading": "Other Forms",
+    "primary_tag": "Primary",
+    "rare_tag": "Rare",
+    "kanji_form_tag": "Kanji form",
+    "applies_to": "Applies to {{targets}}",
+    "constituent_kanji_heading": "Constituent Kanji",
+    "mnemonics_heading": "Mnemonics & Usage Note",
+    "usage_note_label": "Usage Note",
+    "used_in_vocab_heading": "Vocabulary using {{character}}",
+    "view_all_vocab": "View all {{count}} words",
+    "count_one": "{{count}} word",
+    "count_other": "{{count}} words",
+    "empty_title": "No matching vocabulary",
+    "empty_body": "No vocabulary entries match your active search or filters.",
+    "not_found_title": "Vocabulary word not found",
+    "not_found_body": "No vocabulary entry matches this identifier in the lexicon.",
+    "pos_category": {
+      "noun": "Noun",
+      "verb": "Verb",
+      "i_adjective": "i-adjective",
+      "na_adjective": "na-adjective",
+      "adverb": "Adverb",
+      "particle": "Particle",
+      "conjunction": "Conjunction",
+      "interjection": "Interjection",
+      "expression": "Expression",
+      "counter": "Counter",
+      "pronoun": "Pronoun",
+      "prefix": "Prefix",
+      "suffix": "Suffix",
+      "auxiliary": "Auxiliary"
+    },
+    "pos_code": {
+      "n": "Noun",
+      "n_adv": "Adverbial noun",
+      "n_pref": "Noun prefix",
+      "n_suf": "Noun suffix",
+      "n_t": "Temporal noun",
+      "pn": "Pronoun",
+      "v1": "ru-verb (Ichidan)",
+      "v5": "u-verb (Godan)",
+      "vs": "suru-verb",
+      "vk": "kuru-verb",
+      "vt": "Transitive",
+      "vi": "Intransitive",
+      "aux_v": "Auxiliary verb",
+      "adj_i": "i-adjective",
+      "adj_na": "na-adjective",
+      "adj_no": "no-adjective",
+      "adj_pn": "Pre-noun adjectival",
+      "adj_f": "Pre-noun modifier",
+      "adj_t": "taru-adjective",
+      "aux_adj": "Auxiliary adjective",
+      "adv": "Adverb",
+      "adv_to": "to-adverb",
+      "prt": "Particle",
+      "conj": "Conjunction",
+      "cop": "Copula",
+      "exp": "Expression",
+      "int": "Interjection",
+      "ctr": "Counter",
+      "num": "Numeric",
+      "pref": "Prefix",
+      "suf": "Suffix",
+      "aux": "Auxiliary"
+    }
   },
   "search_help": {
     "trigger_aria": "Search syntax and romaji help",
@@ -127,7 +223,8 @@
     "groups": {
       "shared": "Shared",
       "kanji": "Kanji",
-      "radicals": "Radicals"
+      "radicals": "Radicals",
+      "vocab": "Vocabulary"
     },
     "filters": {
       "mnemonic": "Mnemonic text",
@@ -150,7 +247,8 @@
       "ja": "Japanese name (kana or romaji)",
       "slug": "Radical slug",
       "kangxi": "Kangxi number",
-      "pos": "Position"
+      "pos": "Position",
+      "vocab_pos": "Part of speech"
     }
   },
   "positions": {

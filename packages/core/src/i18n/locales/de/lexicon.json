@@ -3,24 +3,29 @@
     "title_all": "Lexikon — Momiji",
     "title_kanji": "Kanji-Lexikon — Momiji",
     "title_radicals": "Radikal-Lexikon — Momiji",
+    "title_vocab": "Vokabel-Lexikon — Momiji",
     "title_kanji_detail": "{{character}} — Kanji-Monografie — Momiji",
-    "title_radical_detail": "{{name}} — Radikal-Monografie — Momiji"
+    "title_radical_detail": "{{name}} — Radikal-Monografie — Momiji",
+    "title_vocab_detail": "{{word}} — Vokabel — Momiji"
   },
   "tabs": {
     "label": "Lexikon-Bereiche",
     "all": "Alle",
     "kanji": "Kanji",
-    "radicals": "Radikale"
+    "radicals": "Radikale",
+    "vocab": "Vokabeln"
   },
   "scopes": {
     "label": "Bereich",
     "all": "Alle",
     "kanji": "Kanji",
-    "radicals": "Radikale"
+    "radicals": "Radikale",
+    "vocab": "Vokabeln"
   },
   "kind": {
     "kanji": "Kanji",
-    "radical": "Radikal"
+    "radical": "Radikal",
+    "vocab": "Vokabel"
   },
   "view": {
     "label": "Ansichtsmodus",
@@ -111,8 +116,99 @@
     "stroke_filter_label": "Strichzahl",
     "stroke_filter_reset": "Strichzahl zurücksetzen",
     "breakdown": "{{kanji}} · {{radicals}}",
-    "empty_title": "Keine passenden Kanji oder Radikale",
-    "empty_body": "Keine Kanji oder Radikale entsprechen deiner aktuellen Suche oder Strichzahl."
+    "breakdown_with_vocab": "{{kanji}} · {{radicals}} · {{vocab}}",
+    "empty_title": "Keine passenden Einträge",
+    "empty_body": "Keine Kanji, Radikale oder Vokabeln entsprechen deiner aktuellen Suche oder Strichzahl."
+  },
+  "vocab": {
+    "back_to_index": "Zurück zu Vokabeln",
+    "loading": "Vokabeleintrag wird geladen…",
+    "kanji_filter_pill": "Enthält: {{label}}",
+    "colophon_label": "Eintrag {{id}}",
+    "readings_empty": "Keine Lesungen hinterlegt.",
+    "search_label": "Vokabeln suchen",
+    "search_placeholder": "Wort, Lesung (Kana/Romaji) oder Bedeutung…",
+    "common_only": "Nur häufige",
+    "common_badge": "Häufig",
+    "freq_badge": "Rang #{{rank}}",
+    "kanji_form_inline": "Kanji-Schreibweise: {{forms}}",
+    "usually_kana_note": "Üblicherweise in Kana geschrieben. Die Suche nach {{forms}} öffnet diesen Eintrag.",
+    "pos_filter_label": "Wortart",
+    "pos_all": "Alle Wortarten",
+    "sort_common": "Häufige zuerst",
+    "sort_frequency": "Häufigkeit",
+    "sort_jlpt": "JLPT-Stufe",
+    "sort_relevance": "Relevanz",
+    "sort_id": "Indexreihenfolge",
+    "senses_heading": "Bedeutungen",
+    "readings_forms_heading": "Lesungen & Weitere Schreibweisen",
+    "readings_heading": "Lesungen",
+    "other_forms_heading": "Weitere Schreibweisen",
+    "primary_tag": "Hauptform",
+    "rare_tag": "Selten",
+    "kanji_form_tag": "Kanji-Form",
+    "applies_to": "Gilt für {{targets}}",
+    "constituent_kanji_heading": "Enthaltene Kanji",
+    "mnemonics_heading": "Eselsbrücken & Hinweis",
+    "usage_note_label": "Verwendungshinweis",
+    "used_in_vocab_heading": "Vokabeln mit {{character}}",
+    "view_all_vocab": "Alle {{count}} Wörter anzeigen",
+    "count_one": "{{count}} Wort",
+    "count_other": "{{count}} Wörter",
+    "empty_title": "Keine passenden Vokabeln",
+    "empty_body": "Keine Vokabeln entsprechen deiner aktuellen Suche oder deinen Filtern.",
+    "not_found_title": "Vokabel nicht gefunden",
+    "not_found_body": "Kein Vokabeleintrag entspricht dieser Kennung im Lexikon.",
+    "pos_category": {
+      "noun": "Nomen",
+      "verb": "Verb",
+      "i_adjective": "i-Adjektiv",
+      "na_adjective": "na-Adjektiv",
+      "adverb": "Adverb",
+      "particle": "Partikel",
+      "conjunction": "Konjunktion",
+      "interjection": "Interjektion",
+      "expression": "Ausdruck",
+      "counter": "Zählwort",
+      "pronoun": "Pronomen",
+      "prefix": "Präfix",
+      "suffix": "Suffix",
+      "auxiliary": "Hilfswort"
+    },
+    "pos_code": {
+      "n": "Nomen",
+      "n_adv": "Adverbiales Nomen",
+      "n_pref": "Nominalpräfix",
+      "n_suf": "Nominalsuffix",
+      "n_t": "Zeitnomen",
+      "pn": "Pronomen",
+      "v1": "ru-Verb (Ichidan)",
+      "v5": "u-Verb (Godan)",
+      "vs": "suru-Verb",
+      "vk": "kuru-Verb",
+      "vt": "Transitiv",
+      "vi": "Intransitiv",
+      "aux_v": "Hilfsverb",
+      "adj_i": "i-Adjektiv",
+      "adj_na": "na-Adjektiv",
+      "adj_no": "no-Adjektiv",
+      "adj_pn": "Pränominales Adjektiv",
+      "adj_f": "Pränominalmodifikator",
+      "adj_t": "taru-Adjektiv",
+      "aux_adj": "Hilfsadjektiv",
+      "adv": "Adverb",
+      "adv_to": "to-Adverb",
+      "prt": "Partikel",
+      "conj": "Konjunktion",
+      "cop": "Kopula",
+      "exp": "Ausdruck",
+      "int": "Interjektion",
+      "ctr": "Zählwort",
+      "num": "Zahlwort",
+      "pref": "Präfix",
+      "suf": "Suffix",
+      "aux": "Hilfswort"
+    }
   },
   "search_help": {
     "trigger_aria": "Hilfe zu Suchsyntax und Romaji",
@@ -127,7 +223,8 @@
     "groups": {
       "shared": "Gemeinsam",
       "kanji": "Kanji",
-      "radicals": "Radikale"
+      "radicals": "Radikale",
+      "vocab": "Vokabeln"
     },
     "filters": {
       "mnemonic": "Merkhilfe",
@@ -150,7 +247,8 @@
       "ja": "Japanischer Name (Kana oder Romaji)",
       "slug": "Radikal-Kürzel",
       "kangxi": "Kangxi-Nummer",
-      "pos": "Strukturposition"
+      "pos": "Strukturposition",
+      "vocab_pos": "Wortart"
     }
   },
   "positions": {

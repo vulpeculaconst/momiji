@@ -115,6 +115,7 @@ const sampleKanjiDetail: KanjiDetail = {
     },
   },
   usedInKanjiCount: 0,
+  usedInVocabCount: 0,
   strokePaths: [],
 };
 
@@ -941,6 +942,7 @@ describe("createApiClient", () => {
       total: 1,
       kanjiTotal: 1,
       radicalTotal: 0,
+      vocabTotal: 0,
     };
 
     const calls: string[] = [];
