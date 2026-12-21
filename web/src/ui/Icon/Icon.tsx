@@ -9,15 +9,22 @@ import BookOpenIcon from "@momiji/icons/book-open.svg?react";
 import BookWahonIcon from "@momiji/icons/book-wahon.svg?react";
 import BookmarkHankoIcon from "@momiji/icons/bookmark-hanko.svg?react";
 import BookmarkHankoEmptyIcon from "@momiji/icons/bookmark-hanko-empty.svg?react";
+import BookmarkHankoSmIcon from "@momiji/icons/bookmark-hanko-sm.svg?react";
 import BookmarkHankoStampedIcon from "@momiji/icons/bookmark-hanko-stamped.svg?react";
 import BookmarkShioriIcon from "@momiji/icons/bookmark-shiori.svg?react";
-import BookmarkShubunIcon from "@momiji/icons/bookmark-shubun.svg?react";
 import CheckIcon from "@momiji/icons/check.svg?react";
 import ChevronDownIcon from "@momiji/icons/chevron-down.svg?react";
 import ChevronUpIcon from "@momiji/icons/chevron-up.svg?react";
 import CloseIcon from "@momiji/icons/close.svg?react";
 import CopyIcon from "@momiji/icons/copy.svg?react";
 import DbIcon from "@momiji/icons/db.svg?react";
+import EntityKanjiHankoIcon from "@momiji/icons/entity-kanji-hanko.svg?react";
+import EntityKanjiSealSmIcon from "@momiji/icons/entity-kanji-seal-sm.svg?react";
+import EntityRadicalHankoIcon from "@momiji/icons/entity-radical-hanko.svg?react";
+import EntityRadicalMarkIcon from "@momiji/icons/entity-radical-mark.svg?react";
+import EntityRadicalSealSmIcon from "@momiji/icons/entity-radical-seal-sm.svg?react";
+import EntityVocabHankoIcon from "@momiji/icons/entity-vocab-hanko.svg?react";
+import EntityVocabSealSmIcon from "@momiji/icons/entity-vocab-seal-sm.svg?react";
 import ExternalLinkIcon from "@momiji/icons/external-link.svg?react";
 import EyeIcon from "@momiji/icons/eye.svg?react";
 import EyeOffIcon from "@momiji/icons/eye-off.svg?react";
@@ -74,15 +81,22 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "book-wahon": BookWahonIcon,
   "bookmark-hanko": BookmarkHankoIcon,
   "bookmark-hanko-empty": BookmarkHankoEmptyIcon,
+  "bookmark-hanko-sm": BookmarkHankoSmIcon,
   "bookmark-hanko-stamped": BookmarkHankoStampedIcon,
   "bookmark-shiori": BookmarkShioriIcon,
-  "bookmark-shubun": BookmarkShubunIcon,
   check: CheckIcon,
   "chevron-down": ChevronDownIcon,
   "chevron-up": ChevronUpIcon,
   close: CloseIcon,
   copy: CopyIcon,
   db: DbIcon,
+  "entity-kanji-hanko": EntityKanjiHankoIcon,
+  "entity-kanji-seal-sm": EntityKanjiSealSmIcon,
+  "entity-radical-hanko": EntityRadicalHankoIcon,
+  "entity-radical-mark": EntityRadicalMarkIcon,
+  "entity-radical-seal-sm": EntityRadicalSealSmIcon,
+  "entity-vocab-hanko": EntityVocabHankoIcon,
+  "entity-vocab-seal-sm": EntityVocabSealSmIcon,
   "external-link": ExternalLinkIcon,
   eye: EyeIcon,
   "eye-off": EyeOffIcon,

@@ -197,6 +197,24 @@
     min-inline-size: 0;
   }
 
+  .entry-row-entity-seal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline-start: var(--space-2);
+  }
+
+  .entry-row-entity-seal:first-child {
+    margin-inline-start: 0;
+  }
+
+  .entry-row-meta > .bookmark-shubun-badge + .entry-row-entity-seal {
+    margin-inline-start: var(--space-3);
+  }
+
   @container entry-row (max-width: 30rem) {
     .entry-row-content {
       grid-template-columns: minmax(0, 1fr);

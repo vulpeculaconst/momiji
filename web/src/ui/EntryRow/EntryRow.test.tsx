@@ -1,8 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import { BookmarkShubunBadge } from "../BookmarkButton/BookmarkShubunBadge";
 import { EntryRow } from "./EntryRow";
 
 const XSS_PAYLOAD = "<img src=x onerror=alert(1)>";
@@ -152,6 +155,51 @@ describe("EntryRow", () => {
       </MemoryRouter>,
     );
 
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("emits data-entity and renders flush-end entity seal with or without meta pills", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <EntryRow
+            to="/lexicon/kanji/k_umi"
+            entity="kanji"
+            entitySeal
+            emblem={<span>海</span>}
+            title="sea"
+            meta={<span className="badge">9 strokes</span>}
+          />
+          <EntryRow
+            to="/lexicon/radicals/r_water"
+            entity="radical"
+            entitySeal
+            emblem={<span>氵</span>}
+            title="water"
+          />
+          <EntryRow
+            to="/lexicon/kanji/k_beni"
+            entity="kanji"
+            entitySeal
+            emblem={<span>紅</span>}
+            title="crimson"
+            meta={<BookmarkShubunBadge size="sm" />}
+          />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toHaveAttribute("data-entity", "kanji");
+    expect(links[1]).toHaveAttribute("data-entity", "radical");
+    expect(links[2]).toHaveAttribute("data-entity", "kanji");
+
+    // Reserved seal slot renders even when meta prop is absent.
+    expect(links[1]?.querySelector(".entry-row-meta")).not.toBeNull();
+    expect(container.querySelectorAll(".entry-row-entity-seal")).toHaveLength(3);
+    expect(links[2]?.querySelector(".bookmark-shubun-badge")).not.toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
     expect(await axe(container)).toHaveNoViolations();
   });
 });

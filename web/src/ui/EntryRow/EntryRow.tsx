@@ -1,4 +1,5 @@
 import "./EntryRow.css";
+import type { EntityKind } from "@momiji/core/lexicon";
 import type {
   AriaAttributes,
   AriaRole,
@@ -8,6 +9,7 @@ import type {
   Ref,
 } from "react";
 import { Link } from "react-router";
+import { EntityStamp } from "../EntityStamp/EntityStamp";
 
 export type EntryRowDensity = "default" | "compact";
 export type EntryRowAlign = "start" | "center";
@@ -32,6 +34,8 @@ export interface EntryRowProps {
   align?: EntryRowAlign;
   interactive?: boolean;
   active?: boolean;
+  entity?: EntityKind;
+  entitySeal?: boolean;
   className?: string;
   leadingSlot?: ReactNode;
   emblem?: ReactNode;
@@ -68,6 +72,8 @@ export function EntryRow({
   align = "start",
   interactive,
   active = false,
+  entity,
+  entitySeal = false,
   className,
   leadingSlot,
   emblem,
@@ -87,6 +93,9 @@ export function EntryRow({
   const classes = ["entry-row", isInteractive ? "entry-row--interactive" : undefined, className]
     .filter(Boolean)
     .join(" ");
+
+  const hasMetaContent = meta !== undefined && meta !== null && meta !== false;
+  const showEntitySeal = entity !== undefined && entitySeal;
 
   const innerContent = (
     <>
@@ -116,8 +125,15 @@ export function EntryRow({
             <span className="entry-row-footer">{footerSlot}</span>
           )}
         </span>
-        {meta !== undefined && meta !== null && meta !== false && (
-          <span className="entry-row-meta">{meta}</span>
+        {(hasMetaContent || showEntitySeal) && (
+          <span className="entry-row-meta">
+            {hasMetaContent && meta}
+            {showEntitySeal && (
+              <span className="entry-row-entity-seal">
+                <EntityStamp kind={entity} size="sm" />
+              </span>
+            )}
+          </span>
         )}
       </span>
       {trailingSlot !== undefined && trailingSlot !== null && trailingSlot !== false && (
@@ -137,6 +153,7 @@ export function EntryRow({
     "data-align": align,
     "data-interactive": isInteractive ? "true" : undefined,
     "data-active": active ? "true" : undefined,
+    "data-entity": entity,
     className: classes,
     onMouseEnter,
     onKeyDown,

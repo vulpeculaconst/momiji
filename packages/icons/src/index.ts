@@ -6,15 +6,22 @@ export const ICON_NAMES = [
   "book-wahon",
   "bookmark-hanko",
   "bookmark-hanko-empty",
+  "bookmark-hanko-sm",
   "bookmark-hanko-stamped",
   "bookmark-shiori",
-  "bookmark-shubun",
   "check",
   "chevron-down",
   "chevron-up",
   "close",
   "copy",
   "db",
+  "entity-kanji-hanko",
+  "entity-kanji-seal-sm",
+  "entity-radical-hanko",
+  "entity-radical-mark",
+  "entity-radical-seal-sm",
+  "entity-vocab-hanko",
+  "entity-vocab-seal-sm",
   "external-link",
   "eye",
   "eye-off",
@@ -81,7 +88,8 @@ export type MaskName = (typeof MASK_NAMES)[number];
 
 export type IconTone = "mono" | "duotone";
 
-export type IconCategory = "ui" | "brand" | "position" | "rikusho" | "bookmark" | "frame";
+export type IconCategory =
+  "ui" | "brand" | "position" | "rikusho" | "bookmark" | "frame" | "entity";
 
 export interface CustomGlyphMetadata {
   readonly asset: string;
@@ -101,19 +109,58 @@ export const CUSTOM_GLYPH_REGISTRY: Record<IconName, CustomGlyphMetadata> = {
     tone: "mono",
     category: "bookmark",
   },
+  "bookmark-hanko-sm": {
+    asset: "bookmark-hanko-sm.svg",
+    tone: "duotone",
+    category: "bookmark",
+  },
   "bookmark-hanko-stamped": {
     asset: "bookmark-hanko-stamped.svg",
     tone: "duotone",
     category: "bookmark",
   },
   "bookmark-shiori": { asset: "bookmark-shiori.svg", tone: "mono", category: "bookmark" },
-  "bookmark-shubun": { asset: "bookmark-shubun.svg", tone: "duotone", category: "bookmark" },
   check: { asset: "check.svg", tone: "mono", category: "ui" },
   "chevron-down": { asset: "chevron-down.svg", tone: "mono", category: "ui" },
   "chevron-up": { asset: "chevron-up.svg", tone: "mono", category: "ui" },
   close: { asset: "close.svg", tone: "mono", category: "ui" },
   copy: { asset: "copy.svg", tone: "mono", category: "ui" },
   db: { asset: "db.svg", tone: "mono", category: "ui" },
+  "entity-kanji-hanko": {
+    asset: "entity-kanji-hanko.svg",
+    tone: "duotone",
+    category: "entity",
+  },
+  "entity-kanji-seal-sm": {
+    asset: "entity-kanji-seal-sm.svg",
+    tone: "duotone",
+    category: "entity",
+  },
+  "entity-radical-hanko": {
+    asset: "entity-radical-hanko.svg",
+    tone: "duotone",
+    category: "entity",
+  },
+  "entity-radical-mark": {
+    asset: "entity-radical-mark.svg",
+    tone: "mono",
+    category: "entity",
+  },
+  "entity-radical-seal-sm": {
+    asset: "entity-radical-seal-sm.svg",
+    tone: "duotone",
+    category: "entity",
+  },
+  "entity-vocab-hanko": {
+    asset: "entity-vocab-hanko.svg",
+    tone: "duotone",
+    category: "entity",
+  },
+  "entity-vocab-seal-sm": {
+    asset: "entity-vocab-seal-sm.svg",
+    tone: "duotone",
+    category: "entity",
+  },
   "external-link": { asset: "external-link.svg", tone: "mono", category: "ui" },
   eye: { asset: "eye.svg", tone: "mono", category: "ui" },
   "eye-off": { asset: "eye-off.svg", tone: "mono", category: "ui" },

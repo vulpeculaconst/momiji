@@ -1,0 +1,133 @@
+@layer components {
+  .entity-specimen {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    aspect-ratio: 1 / 1;
+    box-sizing: border-box;
+    border-radius: var(--radius-squircle-sm);
+    border: 0;
+    box-shadow: none;
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &[data-size="xs"] {
+      inline-size: 2rem;
+      block-size: 2rem;
+
+      & .entity-specimen-glyph {
+        font-size: 1.25rem;
+      }
+
+      & .entity-specimen-mark {
+        inline-size: 1rem;
+        block-size: 1rem;
+      }
+    }
+
+    &[data-size="sm"] {
+      inline-size: 3.25rem;
+      block-size: 3.25rem;
+
+      & .entity-specimen-glyph {
+        font-size: 1.875rem;
+      }
+
+      & .entity-specimen-mark {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+      }
+
+      &[data-compact="true"] {
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+
+        & .entity-specimen-glyph {
+          font-size: 1.625rem;
+        }
+      }
+    }
+
+    &[data-size="md"] {
+      inline-size: 3.5rem;
+      block-size: 3.5rem;
+
+      & .entity-specimen-glyph {
+        font-size: 2rem;
+      }
+
+      &[data-entity="radical"] .entity-specimen-glyph {
+        font-size: 1.75rem;
+      }
+
+      & .entity-specimen-mark {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+      }
+
+      &[data-surface="elevated"] {
+        border: 1px solid
+          light-dark(transparent, color-mix(in srgb, var(--entity-border) 38%, transparent));
+      }
+    }
+
+    &[data-size="hero"] {
+      inline-size: 10.5rem;
+      block-size: 10.5rem;
+      padding: var(--space-8);
+      border-radius: var(--radius-squircle);
+      border: 1px solid var(--entity-border);
+
+      & .entity-specimen-glyph {
+        font-size: clamp(3.75rem, 6.2vw, 4.75rem);
+      }
+
+      & .entity-specimen-mark {
+        inline-size: 3.5rem;
+        block-size: 3.5rem;
+      }
+    }
+  }
+
+  .entity-specimen-glyph {
+    font-family: var(--font-ja-display);
+    font-weight: 500;
+    line-height: 1;
+    text-align: center;
+    color: inherit;
+  }
+
+  .entity-specimen-mark {
+    display: block;
+    color: inherit;
+  }
+
+  .entity-specimen-stamp {
+    position: absolute;
+    inset-block-start: 0.75rem;
+    inset-inline-end: 0.75rem;
+    z-index: 2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .entity-specimen {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .entity-specimen {
+      border: 1px solid CanvasText;
+    }
+
+    [data-active="true"] .entity-specimen,
+    [data-active="true"].entity-specimen {
+      border-color: HighlightText;
+    }
+  }
+}

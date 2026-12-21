@@ -27,7 +27,7 @@ export function BookmarkShubunBadge({
       data-size={size}
     >
       <Icon
-        name="bookmark-shubun"
+        name="bookmark-hanko-sm"
         className="bookmark-shubun-icon"
         label={decorative ? undefined : resolvedLabel}
       />

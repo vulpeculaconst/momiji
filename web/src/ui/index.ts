@@ -44,6 +44,17 @@ export {
 } from "./Divider/Divider";
 export { EmptyState, type EmptyStateDensity, type EmptyStateProps } from "./EmptyState/EmptyState";
 export {
+  EntitySpecimen,
+  type EntitySpecimenProps,
+  type EntitySpecimenSize,
+  type EntitySpecimenSurface,
+} from "./EntitySpecimen/EntitySpecimen";
+export {
+  EntityStamp,
+  type EntityStampProps,
+  type EntityStampSize,
+} from "./EntityStamp/EntityStamp";
+export {
   EntryRow,
   type EntryRowAlign,
   type EntryRowDensity,

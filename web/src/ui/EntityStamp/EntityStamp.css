@@ -1,0 +1,24 @@
+@layer components {
+  .entity-stamp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    line-height: 0;
+
+    &[data-size="sm"] .entity-stamp-icon {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    &[data-size="md"] .entity-stamp-icon {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+
+    &[data-size="hero"] .entity-stamp-icon {
+      inline-size: 1.75rem;
+      block-size: 1.75rem;
+    }
+  }
+}

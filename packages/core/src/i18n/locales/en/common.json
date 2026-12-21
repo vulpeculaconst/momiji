@@ -3,6 +3,11 @@
   "actions": {
     "clear": "Clear"
   },
+  "entity": {
+    "radical": "Radical",
+    "kanji": "Kanji",
+    "vocab": "Vocabulary"
+  },
   "opens_in_new_tab": "(opens in new tab)",
   "nav": {
     "primary_label": "Primary navigation",

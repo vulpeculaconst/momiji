@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none">
+  <g id="seal-body">
+    <path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)" stroke="none" />
+  </g>
+  <g id="seal-motif" transform="translate(12 12) scale(0.76) translate(-12 -12)">
+    <g transform="rotate(11 12 12)">
+      <rect x="6.1" y="4.2" width="11.8" height="15.4" rx="2.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.02" />
+      <circle cx="12" cy="7.4" r="1.35" fill="var(--entity-on-seal, var(--color-bg))" />
+      <path d="M12 10.6V15.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.24" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

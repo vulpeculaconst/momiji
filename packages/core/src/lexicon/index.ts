@@ -25,6 +25,8 @@ export const LEXICON_ALL_SORT_OPTIONS = ["relevance", "strokes", "id"] as const;
 export const SORT_ORDER_OPTIONS = ["asc", "desc"] as const;
 export const LEXICON_SCOPES = ["all", "kanji", "radicals"] as const;
 export const LEXICON_KIND_PARAMS = ["kanji", "radical"] as const;
+export const ENTITY_KINDS = ["radical", "kanji", "vocab"] as const;
+export type EntityKind = (typeof ENTITY_KINDS)[number];
 export const RADICAL_POSITIONS = [
   "hen",
   "tsukuri",

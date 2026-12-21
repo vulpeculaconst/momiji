@@ -68,6 +68,25 @@
     --color-success: light-dark(#2b633c, #82c98a);
     --color-success-bg: light-dark(#eaf3ec, #19291e);
 
+    /* Entity Visual Context: P2 · Autumn Nature (Dark Seal B · Bright Ink + Dark Cutout) */
+    --entity-radical-tint: light-dark(#eef2e3, #202517);
+    --entity-radical-ink: light-dark(#45561a, #b5c976);
+    --entity-radical-border: light-dark(#60732e, #839649);
+    --entity-radical-seal: light-dark(#435319, #b5c976);
+    --entity-radical-on-seal: light-dark(#faf7f0, #141413);
+
+    --entity-kanji-tint: light-dark(#f7eae3, #2d1f18);
+    --entity-kanji-ink: light-dark(#8a3512, #ee9c76);
+    --entity-kanji-border: light-dark(#a8532f, #bd6f4d);
+    --entity-kanji-seal: light-dark(#843311, #ee9c76);
+    --entity-kanji-on-seal: light-dark(#faf7f0, #141413);
+
+    --entity-vocab-tint: light-dark(#e6eff4, #18242c);
+    --entity-vocab-ink: light-dark(#1b4d6e, #7abae0);
+    --entity-vocab-border: light-dark(#3d6e8f, #4f8bae);
+    --entity-vocab-seal: light-dark(#1b4d6e, #7abae0);
+    --entity-vocab-on-seal: light-dark(#faf7f0, #141413);
+
     --color-focus: var(--color-indigo-text);
 
     accent-color: var(--color-accent);
@@ -132,6 +151,31 @@
     --duration-fast: 150ms;
     --duration-normal: 220ms;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Scoped entity color tokens (never default :root to Kanji) */
+  [data-entity="radical"] {
+    --entity-tint: var(--entity-radical-tint);
+    --entity-ink: var(--entity-radical-ink);
+    --entity-border: var(--entity-radical-border);
+    --entity-seal: var(--entity-radical-seal);
+    --entity-on-seal: var(--entity-radical-on-seal);
+  }
+
+  [data-entity="kanji"] {
+    --entity-tint: var(--entity-kanji-tint);
+    --entity-ink: var(--entity-kanji-ink);
+    --entity-border: var(--entity-kanji-border);
+    --entity-seal: var(--entity-kanji-seal);
+    --entity-on-seal: var(--entity-kanji-on-seal);
+  }
+
+  [data-entity="vocab"] {
+    --entity-tint: var(--entity-vocab-tint);
+    --entity-ink: var(--entity-vocab-ink);
+    --entity-border: var(--entity-vocab-border);
+    --entity-seal: var(--entity-vocab-seal);
+    --entity-on-seal: var(--entity-vocab-on-seal);
   }
 
   /* Scoped 8-tone Tatsutagawa UserAvatar pigments (all >= 6.9:1; zero ochre, zero purple, zero blue dark slabs) */
@@ -233,6 +277,23 @@
       --avatar-bg: ButtonFace;
       --avatar-fg: ButtonText;
       --avatar-border: ButtonText;
+    }
+
+    [data-entity] {
+      --entity-tint: Canvas;
+      --entity-ink: CanvasText;
+      --entity-border: CanvasText;
+      --entity-seal: CanvasText;
+      --entity-on-seal: Canvas;
+    }
+
+    [data-active="true"] [data-entity],
+    [data-active="true"][data-entity] {
+      --entity-tint: Highlight;
+      --entity-ink: HighlightText;
+      --entity-border: HighlightText;
+      --entity-seal: HighlightText;
+      --entity-on-seal: Highlight;
     }
   }
 }

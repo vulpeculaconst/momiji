@@ -43,7 +43,6 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    transform: rotate(-6deg);
 
     &[data-size="sm"] .bookmark-shubun-icon {
       inline-size: 1rem;
