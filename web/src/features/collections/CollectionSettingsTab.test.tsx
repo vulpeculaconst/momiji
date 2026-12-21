@@ -146,4 +146,55 @@ describe("CollectionSettingsTab", () => {
       },
     });
   });
+
+  it("renders non-blocking external kanji warning when root deck visibility is published", async () => {
+    const rootDeckDetail = makeDetail({
+      id: "col_pub",
+      title: "Published Curriculum",
+      parentId: null,
+      depth: 0,
+      visibility: "published",
+      children: [],
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/v1/collections/col_pub/external-kanji")) {
+          return jsonResponse({
+            collectionId: "col_pub",
+            externalKanjiCount: 1,
+            affectedVocabCount: 2,
+            items: [
+              {
+                entryId: "k_katsu",
+                character: "活",
+                displayName: "lively",
+                vocabRefs: [
+                  { entryId: "v_seikatsu", displayForm: "生活", gloss: "daily life" },
+                  { entryId: "v_katsudou", displayForm: "活動", gloss: "activity" },
+                ],
+              },
+            ],
+          });
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderCollectionsHarness(
+      <CollectionSettingsTab collection={rootDeckDetail} locale="en" allowPublish={true} />,
+      { withRouter: true },
+    );
+
+    const alert = (await screen.findByText("Publishing with external kanji")).closest(
+      '[role="alert"]',
+    ) as HTMLElement;
+    expect(alert).not.toBeNull();
+    expect(alert).toHaveTextContent("活");
+    expect(alert).toHaveTextContent("Affects 2 vocabulary words.");
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled();
+  });
 });

@@ -153,6 +153,30 @@ describe("Button and IconButton", () => {
     expect(filterBtn.querySelector("svg.icon.icon-md")).toBeInTheDocument();
   });
 
+  it("renders suggest variant with optional data-entity hover scope and new icons", async () => {
+    const { container } = render(
+      <>
+        <Button variant="suggest" leadingIcon="plus" data-entity="vocab">
+          Readings
+        </Button>
+        <IconButton aria-label="Entry actions" icon="ellipsis-vertical" variant="ghost" />
+        <IconButton aria-label="Detach vocab" icon="unlink" variant="ghost" />
+      </>,
+    );
+
+    const suggestBtn = screen.getByRole("button", { name: "Readings" });
+    expect(suggestBtn).toHaveClass("btn", "btn-suggest");
+    expect(suggestBtn).toHaveAttribute("data-entity", "vocab");
+    expect(suggestBtn.querySelector("svg.icon.icon-sm")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Entry actions" }).querySelector("svg"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Detach vocab" }).querySelector("svg"),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it("passes vitest-axe for Button, Link, anchor, disabled, and IconButton variants", async () => {
     const { container } = render(
       <MemoryRouter>

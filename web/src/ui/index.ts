@@ -95,6 +95,15 @@ export {
 export { ListPagination, type ListPaginationProps } from "./ListPagination/ListPagination";
 export { LocaleSwitcher } from "./LocaleSwitcher/LocaleSwitcher";
 export {
+  Menu,
+  type MenuContentProps,
+  type MenuDividerProps,
+  type MenuItemProps,
+  type MenuItemVariant,
+  type MenuProps,
+  type MenuTriggerProps,
+} from "./Menu/Menu";
+export {
   ConfirmDialog,
   type ConfirmDialogProps,
   type ConfirmDialogVariant,
@@ -103,9 +112,12 @@ export {
   ModalDialog,
   type ModalDialogBodyProps,
   type ModalDialogFooterProps,
+  type ModalDialogHeaderProps,
+  type ModalDialogHeaderVariant,
   type ModalDialogMobilePresentation,
   type ModalDialogProps,
   type ModalDialogSize,
+  type ModalDialogTitleProps,
 } from "./ModalDialog/ModalDialog";
 export { Option, type OptionProps } from "./Option/Option";
 export {

@@ -1,0 +1,77 @@
+@layer components {
+  .momiji-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.3;
+    text-decoration: none;
+    text-align: start;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+    }
+
+    &:disabled {
+      opacity: 1;
+      color: var(--color-text-muted);
+      cursor: not-allowed;
+    }
+
+    &[data-variant="danger"] {
+      color: var(--color-danger);
+
+      &:hover:not(:disabled) {
+        background-color: var(--color-danger-bg);
+      }
+    }
+
+    & .icon {
+      flex: none;
+    }
+  }
+
+  .momiji-menu-divider {
+    block-size: 1.5px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--divider-fade);
+    margin-block: var(--space-1);
+    margin-inline: var(--space-2);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .momiji-menu-item {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .momiji-menu-item:hover:not(:disabled) {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    .momiji-menu-item:disabled {
+      color: GrayText;
+    }
+
+    .momiji-menu-divider {
+      background: CanvasText;
+    }
+  }
+}

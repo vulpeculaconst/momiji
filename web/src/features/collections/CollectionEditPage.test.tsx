@@ -406,11 +406,14 @@ describe("CollectionEditPage", () => {
       (await screen.findAllByText(/Added 2 entries \(\+2 components, 1 skipped\)/)).length,
     ).toBeGreaterThanOrEqual(1);
 
-    // Item row shows quiet overlay micro-summary + Edit card sheet modal + More actions popover + trash button
-    expect(screen.getByText(/1\/2 readings · \+はな\.びら · Spring tree/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove entry cherry blossom" })).toBeInTheDocument();
+    // Item row shows plain kanji reading + inline readings trigger + Vocab CTA + single ⋮ menu.
+    expect(screen.getByText("オウ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit active readings for 桜" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for 桜" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for 桜" }));
+    const editRowMenu = await screen.findByRole("menu", { name: "Actions for 桜" });
+    fireEvent.click(within(editRowMenu).getByRole("menuitem", { name: "Edit card overlay…" }));
     const overlayModal = await screen.findByRole("dialog", {
       name: "cherry blossom",
     });
@@ -438,10 +441,10 @@ describe("CollectionEditPage", () => {
     });
     expect(putOverlayPayloads[0]).toMatchObject({ note: "Deck tree note" });
 
-    fireEvent.click(screen.getByRole("button", { name: "More actions 桜" }));
-    const rowMenu = await screen.findByRole("region", { name: "More actions 桜" });
-    expect(within(rowMenu).getByRole("button", { name: "Open in Lexicon" })).toBeInTheDocument();
-    fireEvent.click(within(rowMenu).getByRole("button", { name: "Move to deck…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for 桜" }));
+    const rowMenu = await screen.findByRole("menu", { name: "Actions for 桜" });
+    expect(within(rowMenu).getByRole("menuitem", { name: "Open in Lexicon" })).toBeInTheDocument();
+    fireEvent.click(within(rowMenu).getByRole("menuitem", { name: "Move to deck…" }));
     const moveDialog = await screen.findByRole("dialog", { name: "Move 桜 to another deck" });
     fireEvent.click(await within(moveDialog).findByRole("button", { name: /Kanji Review/ }));
     fireEvent.click(within(moveDialog).getByRole("button", { name: "Move" }));
@@ -786,20 +789,22 @@ describe("CollectionEditPage", () => {
     });
     expect(screen.getByText("Moved pine to position 1 of 2.")).toBeInTheDocument();
 
-    // 2. QuickAddBar Components popover: toggle mode to recursive & uncheck Skip earlier items.
+    // 2. QuickAddBar Components menu: toggle mode to recursive & uncheck Skip earlier items.
     fireEvent.click(screen.getByRole("button", { name: /Components:/ }));
-    const compPopover = await screen.findByRole("region", { name: "Component kanji & radicals" });
-    fireEvent.click(within(compPopover).getByRole("button", { name: "All nested components" }));
+    const compPopover = await screen.findByRole("menu", { name: "Component kanji & radicals" });
+    fireEvent.click(
+      within(compPopover).getByRole("menuitemradio", { name: "All nested components" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Components: All nested components/ }));
-    const reopenedPopover = await screen.findByRole("region", {
+    const reopenedPopover = await screen.findByRole("menu", {
       name: "Component kanji & radicals",
     });
-    const skipCheckbox = within(reopenedPopover).getByRole("checkbox", {
+    const skipCheckbox = within(reopenedPopover).getByRole("menuitemcheckbox", {
       name: "Skip entries already in earlier decks",
     });
-    expect(skipCheckbox).toBeChecked();
+    expect(skipCheckbox).toHaveAttribute("aria-checked", "true");
     fireEvent.click(skipCheckbox);
-    expect(skipCheckbox).not.toBeChecked();
+    expect(skipCheckbox).toHaveAttribute("aria-checked", "false");
 
     // 3. Single kanji "食" prioritizes kind="kanji" over kind="radical" on Enter, and sends toggled popover settings.
     const quickInput = screen.getByRole("combobox", {
@@ -955,7 +960,15 @@ describe("CollectionEditPage accessibility & security", () => {
       ),
       http.get("*/api/v1/collections/col_xss_edit/items", () =>
         HttpResponse.json({
-          items: [makeItem({ note: XSS.note })],
+          items: [
+            makeItem({
+              note: XSS.note,
+              entry: {
+                ...makeItem().entry,
+                displayName: XSS.note,
+              },
+            }),
+          ],
           total: 1,
         }),
       ),
@@ -1144,9 +1157,9 @@ describe("CollectionEditPage accessibility & security", () => {
       expect(screen.queryByRole("dialog", { name: "fire" })).not.toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "More actions 桜" }));
-    const rowMenu = await screen.findByRole("region", { name: "More actions 桜" });
-    fireEvent.click(within(rowMenu).getByRole("button", { name: "Open in Lexicon" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for 桜" }));
+    const rowMenu = await screen.findByRole("menu", { name: "Actions for 桜" });
+    fireEvent.click(within(rowMenu).getByRole("menuitem", { name: "Open in Lexicon" }));
     await waitFor(() => {
       expect(screen.getByTestId("router-location")).toHaveTextContent(
         "/lexicon/kanji/k_sakura?deck=col_toast_edit",

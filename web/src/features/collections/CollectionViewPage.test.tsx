@@ -18,6 +18,64 @@ import {
 
 const server = setupMswServer();
 
+function makeSakuraVocab(parentEntryId: string | null = "k_sakura") {
+  return makeItem({
+    position: 1,
+    parentEntryId,
+    overlaySummary: {
+      hasOverlay: false,
+      readingSelectionMode: "all_except_hidden",
+      activeReadingCount: 1,
+      totalReadingCount: 1,
+      activeReadings: [
+        {
+          readingType: "vocab",
+          reading: "さくらんぼ",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 0,
+          source: "base",
+        },
+      ],
+      customReadings: [],
+      hasMnemonic: false,
+      hasNote: false,
+    },
+    entry: {
+      id: "voc_sakuranbo",
+      kind: "vocab",
+      character: null,
+      displayName: "cherry",
+      strokeCount: null,
+      jlptLevel: 3,
+      positions: [],
+      meanings: [{ text: "cherry", isPrimary: true, sortOrder: 0 }],
+      readings: [
+        {
+          type: "vocab",
+          reading: "さくらんぼ",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          sortOrder: 0,
+        },
+      ],
+      vocab: {
+        displayForm: "桜ん坊",
+        primaryReading: "さくらんぼ",
+        isCommon: true,
+        usuallyKana: false,
+        jlptLevel: 3,
+        frequencyRank: 3200,
+        pos: ["n"],
+        primaryGlosses: ["cherry"],
+        kanjiIds: ["k_sakura"],
+      },
+    },
+  });
+}
+
 describe("CollectionViewPage", () => {
   beforeEach(() => {
     installCollectionsMatchMediaStub();
@@ -29,13 +87,14 @@ describe("CollectionViewPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders CollectionViewPage with ancestor breadcrumb, <=3 header controls, More actions Popover, child decks, ?deck= links, and sibling footer nav", async () => {
+  it("renders calm Learner View with breadcrumb, header Edit (.btn-primary), unified expandable All list, filter tabs, and sibling footer nav", async () => {
     const childDetail = makeDetail({
       id: "col_ch4",
       title: "Chapter 4",
       parentId: "col_genki",
       depth: 1,
       position: 1,
+      itemCount: 3,
       ancestors: [{ id: "col_genki", title: "Genki I", depth: 0 }],
       prevSibling: { id: "col_ch3", title: "Chapter 3", depth: 1 },
       nextSibling: { id: "col_ch5", title: "Chapter 5", depth: 1 },
@@ -63,12 +122,33 @@ describe("CollectionViewPage", () => {
       ],
     });
 
+    const items = [
+      makeItem(),
+      makeSakuraVocab("k_sakura"),
+      makeItem({
+        position: 2,
+        entry: {
+          id: "rad_bottom_water",
+          kind: "radical",
+          character: null,
+          slug: "bottom-water",
+          displayName: "Bottom water",
+          strokeCount: 5,
+          jlptLevel: null,
+          positions: [],
+          meanings: [{ text: "Bottom water", isPrimary: true, sortOrder: 0 }],
+          readings: [],
+        },
+      }),
+    ];
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        const parsed = new URL(url, "http://localhost");
         if (url.endsWith("/api/v1/auth/status")) {
           return jsonResponse({
             setupRequired: false,
@@ -88,96 +168,16 @@ describe("CollectionViewPage", () => {
             updatedAt: "2026-12-13T00:00:00Z",
           });
         }
-        if (
-          url.includes("/api/v1/collections/col_ch4/items/k_sakura/effective") &&
-          method === "GET"
-        ) {
-          return jsonResponse({
-            enabledLocales: ["en"],
-            primaryLocale: "en",
-            activeLocale: "en",
-            resolvedMeaningLocale: "en",
-            canonicalMeaningMnemonic: "",
-            canonicalReadingMnemonic: "",
-            deckNote: "Spring tree",
-            deckOverlay: {
-              note: "Spring tree",
-              readingSelectionMode: "all_except_hidden",
-              readingRules: [],
-              customReadings: [
-                {
-                  readingType: "kun",
-                  reading: "はな",
-                  okurigana: "びら",
-                  isPrimary: false,
-                  sortOrder: 0,
-                },
-              ],
-              translations: {},
-            },
-            entry: {
-              id: "k_sakura",
-              kind: "kanji",
-              character: "桜",
-              slug: null,
-              displayName: "cherry blossom",
-              strokeCount: 10,
-              jlptLevel: 2,
-              meanings: [{ text: "cherry blossom", isPrimary: true, sortOrder: 0 }],
-              readings: [],
-              positions: [],
-            },
-            hiddenCanonicalMeanings: [],
-            hiddenCanonicalReadings: [],
-            meaningMnemonic: "",
-            meaningMnemonicSource: "base",
-            meaningMnemonicLocale: "",
-            meanings: [
-              {
-                isPrimary: true,
-                locale: "en",
-                meaning: "cherry blossom",
-                sortOrder: 0,
-                source: "base",
-              },
-            ],
-            readingMnemonic: "",
-            readingMnemonicSource: "base",
-            readingMnemonicLocale: "",
-            readings: [],
-          });
-        }
         if (url.includes("/api/v1/collections/col_ch4/items")) {
-          return jsonResponse({
-            items: [
-              makeItem(),
-              makeItem({
-                position: 1,
-                entry: {
-                  id: "rad_bottom_water",
-                  kind: "radical",
-                  character: null,
-                  slug: "bottom-water",
-                  displayName: "Bottom water",
-                  strokeCount: 5,
-                  jlptLevel: null,
-                  positions: [],
-                  meanings: [{ text: "Bottom water", isPrimary: true, sortOrder: 0 }],
-                  readings: [],
-                },
-              }),
-            ],
-            total: 2,
-          });
+          const kind = parsed.searchParams.get("kind");
+          const filtered = kind ? items.filter((entry) => entry.entry.kind === kind) : items;
+          return jsonResponse({ items: filtered, total: filtered.length });
         }
         if (url.includes("/api/v1/collections/col_ch4") && method === "DELETE") {
           return jsonResponse({ code: "rate_limited", message: "Delete blocked" }, 429);
         }
         if (url.includes("/api/v1/collections/col_ch4")) {
           return jsonResponse(childDetail);
-        }
-        if (url.endsWith("/api/v1/me/overlays/lookup")) {
-          return jsonResponse({ items: [] });
         }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
@@ -197,59 +197,57 @@ describe("CollectionViewPage", () => {
       "/decks/col_genki",
     );
 
-    // Header actions: Edit + Share + More actions (overflow popover), <= 3 direct buttons/links.
+    // Header actions: Edit stays primary + Share + More actions (overflow popover), <= 3 direct controls.
     const headerActions = container.querySelector(".collections-head-actions") as HTMLElement;
     expect(
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
     ).toBeLessThanOrEqual(3);
-    expect(within(headerActions).getByRole("link", { name: "Edit" })).toHaveAttribute(
-      "href",
-      "/decks/col_ch4/edit",
-    );
+    const editLink = within(headerActions).getByRole("link", { name: "Edit" });
+    expect(editLink).toHaveAttribute("href", "/decks/col_ch4/edit");
+    expect(editLink).toHaveClass("btn-primary");
     expect(within(headerActions).getByRole("button", { name: "Share" })).toBeInTheDocument();
 
-    // Child deck row stays neutral (no data-entity / EntityStamp); item row carries entity + stamp.
+    // Learner View omits all per-row edit chrome.
+    expect(screen.queryByRole("button", { name: /^Edit card\b/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Actions for\b/ })).not.toBeInTheDocument();
+
+    // Child deck row stays neutral.
     const childDeckLink = screen.getByRole("link", { name: /Week 1 Kanji/ });
     expect(childDeckLink).toHaveAttribute("href", "/decks/col_ch4_vocab");
     expect(childDeckLink).not.toHaveAttribute("data-entity");
     expect(childDeckLink.querySelector(".entity-stamp")).toBeNull();
-    const itemLink = screen.getByRole("link", { name: /cherry blossom/ });
-    expect(itemLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
-    expect(itemLink).toHaveAttribute("data-entity", "kanji");
-    expect(itemLink.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
-    expect(within(itemLink).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
-    const radicalLink = screen.getByRole("link", { name: /Bottom water/ });
-    expect(radicalLink).toHaveAttribute("data-entity", "radical");
-    expect(radicalLink.querySelector(".entity-specimen-mark")).not.toBeNull();
-    expect(radicalLink.querySelector(".collection-radical-slug")).toHaveTextContent("bottom-water");
-    expect(within(radicalLink).getByRole("img", { name: "Radical" })).toBeInTheDocument();
-    expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
-    // Editable view renders a sibling "Edit card" button (never nested inside <a>) opening the sheet dialog.
-    const editCardButton = screen.getByRole("button", { name: "Edit card 桜" });
-    expect(editCardButton.closest("a")).toBeNull();
+    // All tab renders expandable kanji group with trailing seal and sibling disclosure buttons.
+    const expandBtn = await screen.findByRole("button", { name: "Expand 桜" });
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("1 vocab")).toBeInTheDocument();
+    expect(screen.getByText("オウ、はな.びら")).toBeInTheDocument();
+    const radicalLink = screen.getByRole("link", { name: /Bottom water/ });
+    expect(radicalLink.closest("[data-entity]")).toHaveAttribute("data-entity", "radical");
+    expect(radicalLink.querySelector(".collection-radical-slug")).toHaveTextContent("bottom-water");
+    expect(container.querySelectorAll(".deck-trail-seal .entity-stamp").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
-    fireEvent.click(editCardButton);
-    const overlayDialog = await screen.findByRole("dialog", {
-      name: "cherry blossom",
-    });
-    expect(overlayDialog).toHaveAttribute("data-mobile-presentation", "sheet");
-    expect(overlayDialog.querySelector(".entity-specimen")).toHaveAttribute("data-entity", "kanji");
-    expect(overlayDialog.querySelector(".entity-stamp")).toHaveAttribute("data-entity", "kanji");
-    expect(within(overlayDialog).getByRole("img", { name: "Kanji" })).toBeInTheDocument();
-    expect(overlayDialog.querySelector(".collection-overlay-glyph")).toBeNull();
-    expect(overlayDialog.querySelectorAll("[style]")).toHaveLength(0);
-    expect(within(overlayDialog).getByText('Shared defaults in "Chapter 4"')).toBeInTheDocument();
-    const lexiconLink = within(overlayDialog).getByRole("link", { name: /Open in Lexicon/ });
-    expect(lexiconLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
-    expect(lexiconLink).toHaveAttribute("target", "_blank");
-    expect(lexiconLink).toHaveAttribute("rel", "noopener noreferrer");
-    expect(lexiconLink).toHaveTextContent("(opens in new tab)");
-    expect(await axe(overlayDialog)).toHaveNoViolations();
-    fireEvent.click(within(overlayDialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "cherry blossom" })).not.toBeInTheDocument();
-    });
+
+    // Expanding reveals attached vocab subrow.
+    fireEvent.click(expandBtn);
+    expect(expandBtn).toHaveAttribute("aria-expanded", "true");
+    const subLink = await screen.findByRole("link", { name: /cherry/ });
+    expect(subLink).toHaveAttribute("href", "/lexicon/vocab/voc_sakuranbo?deck=col_ch4");
+
+    // Filter bar: homogeneous Kanji tab omits trailing seals and uses flat links.
+    const filterGroup = screen.getByRole("group", { name: "Filter deck items" });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Kanji" }));
+    const kanjiLink = await screen.findByRole("link", { name: /cherry blossom/ });
+    expect(kanjiLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
+    expect(container.querySelectorAll(".deck-trail-seal")).toHaveLength(0);
+
+    // Filter bar: homogeneous Vocab tab omits trailing seals and displays "Under 桜" chip.
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Vocab" }));
+    const vocabLink = await screen.findByRole("link", { name: /cherry/ });
+    expect(vocabLink).toHaveAttribute("href", "/lexicon/vocab/voc_sakuranbo?deck=col_ch4");
+    expect(within(vocabLink).getByText("Under 桜")).toBeInTheDocument();
+    expect(container.querySelectorAll(".deck-trail-seal")).toHaveLength(0);
 
     // Prev / Next sibling footer nav
     expect(screen.getByRole("link", { name: /Previous: Chapter 3/ })).toHaveAttribute(
@@ -263,145 +261,12 @@ describe("CollectionViewPage", () => {
 
     // Open More actions overflow menu -> trigger Delete error inside ConfirmDialog
     fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "Delete deck?" });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
     expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
       "Too many attempts. Please wait a moment and try again.",
     );
-  });
-
-  it("binds Edit card dialogs independently across multiple rows in CollectionViewPage", async () => {
-    const requestedEffectiveIds: string[] = [];
-    const pineItem = makeItem({
-      position: 1,
-      note: "Winter evergreen",
-      entry: {
-        id: "k_matsu",
-        kind: "kanji",
-        character: "松",
-        slug: null,
-        displayName: "pine",
-        strokeCount: 8,
-        jlptLevel: 2,
-        positions: [],
-        meanings: [{ text: "pine", isPrimary: true, sortOrder: 0 }],
-        readings: [
-          {
-            type: "on",
-            reading: "ショウ",
-            okurigana: "",
-            isPrimary: true,
-            isJoyo: true,
-            sortOrder: 0,
-          },
-        ],
-      },
-      overlaySummary: {
-        hasOverlay: false,
-        readingSelectionMode: "all_except_hidden",
-        activeReadingCount: 1,
-        totalReadingCount: 1,
-        activeReadings: [
-          {
-            readingType: "on",
-            reading: "ショウ",
-            okurigana: "",
-            isPrimary: true,
-            isJoyo: true,
-            sortOrder: 0,
-            source: "base",
-          },
-        ],
-        customReadings: [],
-        hasMnemonic: false,
-        hasNote: false,
-      },
-    });
-
-    server.use(
-      ...mswAuthHandlers(),
-      http.get("*/api/v1/collections/col_multi", () =>
-        HttpResponse.json(makeDetail({ id: "col_multi", title: "Multi Deck", children: [] })),
-      ),
-      http.get("*/api/v1/collections/col_multi/items", () =>
-        HttpResponse.json({ items: [makeItem(), pineItem], total: 2 }),
-      ),
-      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
-      http.get("*/api/v1/collections/col_multi/items/:entryId/effective", ({ params }) => {
-        const entryId = String(params.entryId);
-        requestedEffectiveIds.push(entryId);
-        const isPine = entryId === "k_matsu";
-        return HttpResponse.json({
-          activeLocale: "en",
-          enabledLocales: ["en"],
-          primaryLocale: "en",
-          resolvedMeaningLocale: "en",
-          deckNote: isPine ? "Pine deck note" : "Sakura deck note",
-          deckOverlay: {
-            note: isPine ? "Pine deck note" : "Sakura deck note",
-            readingSelectionMode: "all_except_hidden",
-            readingRules: [],
-            customReadings: [],
-            translations: {},
-          },
-          entry: {
-            id: entryId,
-            kind: "kanji",
-            character: isPine ? "松" : "桜",
-            slug: "",
-            displayName: isPine ? "pine" : "cherry blossom",
-            strokeCount: isPine ? 8 : 10,
-            jlptLevel: 2,
-          },
-          hiddenCanonicalMeanings: [],
-          hiddenCanonicalReadings: [],
-          meaningMnemonic: "",
-          meaningMnemonicLocale: "en",
-          meaningMnemonicSource: "base",
-          meanings: [
-            {
-              isPrimary: true,
-              locale: "en",
-              meaning: isPine ? "pine" : "cherry blossom",
-              sortOrder: 0,
-              source: "base",
-            },
-          ],
-          readingMnemonic: "",
-          readingMnemonicLocale: "en",
-          readingMnemonicSource: "base",
-          readings: [],
-        });
-      }),
-    );
-
-    await renderDecksRoutes("/decks/col_multi");
-    const editPineBtn = await screen.findByRole("button", { name: "Edit card 松" });
-    fireEvent.click(editPineBtn);
-    const pineDialog = await screen.findByRole("dialog", { name: "pine" });
-    expect(within(pineDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
-      "href",
-      "/lexicon/kanji/k_matsu?deck=col_multi",
-    );
-    expect(await within(pineDialog).findByLabelText("Study note")).toHaveValue("Pine deck note");
-    fireEvent.click(within(pineDialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "pine" })).not.toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit card 桜" }));
-    const sakuraDialog = await screen.findByRole("dialog", {
-      name: "cherry blossom",
-    });
-    expect(within(sakuraDialog).getByRole("link", { name: /Open in Lexicon/ })).toHaveAttribute(
-      "href",
-      "/lexicon/kanji/k_sakura?deck=col_multi",
-    );
-    expect(await within(sakuraDialog).findByLabelText("Study note")).toHaveValue(
-      "Sakura deck note",
-    );
-    expect(requestedEffectiveIds).toEqual(["k_matsu", "k_sakura"]);
   });
 });
 
@@ -415,7 +280,7 @@ describe("CollectionViewPage accessibility & security", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders XSS title, description, and item note strictly as text, withholds edit UI when canEdit=false, and passes axe", async () => {
+  it("renders XSS title, description, and entry name strictly as text, withholds edit UI when canEdit=false, and passes axe", async () => {
     server.use(
       ...mswAuthHandlers(),
       http.get("*/api/v1/collections/col_ro", () =>
@@ -430,11 +295,18 @@ describe("CollectionViewPage accessibility & security", () => {
       ),
       http.get("*/api/v1/collections/col_ro/items", () =>
         HttpResponse.json({
-          items: [makeItem({ note: XSS.note })],
+          items: [
+            makeItem({
+              note: XSS.note,
+              entry: {
+                ...makeItem().entry,
+                displayName: XSS.note,
+              },
+            }),
+          ],
           total: 1,
         }),
       ),
-      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
     );
 
     const { container } = await renderDecksRoutes("/decks/col_ro");
@@ -475,7 +347,7 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
   });
 
-  it("renders vocab deck items with POS badges, nullable strokeCount omitted, and kana-first reading suppressed", async () => {
+  it("renders kana-first vocab deck items with duplicate reading suppressed and passes axe", async () => {
     server.use(
       ...mswAuthHandlers(),
       http.get("*/api/v1/collections/col_vocab", () =>
@@ -541,18 +413,15 @@ describe("CollectionViewPage accessibility & security", () => {
           total: 1,
         }),
       ),
-      http.post("*/api/v1/me/overlays/lookup", () => HttpResponse.json({ items: [] })),
     );
 
     const { container } = await renderDecksRoutes("/decks/col_vocab");
-    expect(await screen.findByRole("button", { name: "Vocabulary" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Vocab" })).toBeInTheDocument();
     const link = await screen.findByRole("link", { name: /delicious/ });
     expect(link).toHaveAttribute("href", "/lexicon/vocab/voc_oishii?deck=col_vocab");
-    expect(within(link).getByText("i-adjective")).toBeInTheDocument();
-    expect(within(link).getByText("N5")).toBeInTheDocument();
-    expect(within(link).queryByText(/strokes/)).not.toBeInTheDocument();
     // Kana-first reading omitted from subtitle.
-    expect(link.querySelector(".entry-row-subtitle")).toBeNull();
+    expect(link.querySelector(".deck-vocab-reading-plain")).toBeNull();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

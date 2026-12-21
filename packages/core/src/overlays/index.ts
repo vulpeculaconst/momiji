@@ -1,5 +1,6 @@
 import type {
   CollectionContentOverlayDTO,
+  CollectionReadingRuleDTO,
   CustomReadingDTO,
   KanjiMeaning,
   MeaningRuleDTO,
@@ -9,6 +10,7 @@ import type {
   OverlayReadingRefDTO,
   OverlayReadingType,
   OverlaySelectionMode,
+  PatchCollectionItemOverlayInput,
   PatchOverlayInput,
   PutCollectionItemOverlayInput,
   ReadingRuleDTO,
@@ -1356,5 +1358,84 @@ export function resetPersonalOverlayValue(
     ...(lockedCategories.has("mnemonics")
       ? {}
       : { meaningMnemonic: "", readingMnemonic: "", note: "" }),
+  };
+}
+
+export type KanjiReadingPatchPayload = Required<
+  Pick<PatchCollectionItemOverlayInput, "readingSelectionMode" | "readingRules">
+>;
+
+/**
+ * Toggles a single canonical kanji reading inside a `DeckOverlayValue`, strictly preserving
+ * `translations`, `note`, `customReadings`, and any untouched `nanori` selections.
+ */
+export function toggleKanjiActiveReadingInDeckOverlay(
+  deckValue: DeckOverlayValue,
+  target: Pick<OverlayCanonicalReading, "type" | "reading" | "okurigana">,
+  canonicalReadings: readonly OverlayCanonicalReading[],
+): DeckOverlayValue {
+  const projected = toggleFrozenCanonicalReading(
+    {
+      ...createEmptyOverlayValue(),
+      readingSelectionMode: deckValue.readingSelectionMode,
+      readingRules: deckValue.readingRules,
+      customReadings: deckValue.customReadings,
+    },
+    target,
+    canonicalReadings,
+  );
+  return {
+    ...deckValue,
+    readingSelectionMode: projected.readingSelectionMode,
+    readingRules: projected.readingRules,
+  };
+}
+
+/** Sets a deck kanji's isolated readings to 0 (`Via vocab only`), preserving all other overlay fields. */
+export function clearKanjiReadingsToViaVocabOnly(deckValue: DeckOverlayValue): DeckOverlayValue {
+  return {
+    ...deckValue,
+    readingSelectionMode: "selected_only",
+    readingRules: [],
+  };
+}
+
+/**
+ * Computes a minimal `PATCH /collections/{id}/items/{entryId}/overlay` payload for toggling
+ * one canonical kanji reading in the quick Readings Popover.
+ */
+export function buildDeckKanjiReadingTogglePatch(
+  current: {
+    readingSelectionMode: EntryOverlaySelectionMode;
+    readingRules: readonly EntryOverlayReadingRule[];
+  },
+  target: Pick<OverlayCanonicalReading, "type" | "reading" | "okurigana">,
+  canonicalReadings: readonly OverlayCanonicalReading[],
+): KanjiReadingPatchPayload {
+  const next = toggleFrozenCanonicalReading(
+    {
+      ...createEmptyOverlayValue(),
+      readingSelectionMode: current.readingSelectionMode,
+      readingRules: current.readingRules,
+    },
+    target,
+    canonicalReadings,
+  );
+  const readingRules: CollectionReadingRuleDTO[] = next.readingRules.map((rule) => ({
+    readingType: rule.type,
+    reading: rule.reading,
+    okurigana: rule.okurigana,
+  }));
+  return {
+    readingSelectionMode: next.readingSelectionMode,
+    readingRules,
+  };
+}
+
+/** Builds a minimal `PATCH /overlay` payload switching a kanji to 0 isolated readings (`Via vocab only`). */
+export function buildDeckKanjiViaVocabOnlyPatch(): KanjiReadingPatchPayload {
+  return {
+    readingSelectionMode: "selected_only",
+    readingRules: [],
   };
 }

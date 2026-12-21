@@ -9,9 +9,11 @@ import type {
   CollectionNavRefDTO,
   EffectiveCollectionSettingsDTO,
   EffectiveReadingDTO,
+  ExternalKanjiParams,
   KanjiReading,
   KanjiReadingType,
   LexiconEntryListItem,
+  VocabSuggestionsParams,
 } from "../api/client.js";
 import { hasCapability, type MeProfile } from "../auth/index.js";
 import type { LocaleCode } from "../i18n/index.js";
@@ -575,4 +577,16 @@ export const collectionKeys = {
     [...collectionKeys.all, "quickAdd", "decks", collectionId] as const,
   quickAddDecks: (collectionId: string, query: string) =>
     [...collectionKeys.all, "quickAdd", "decks", collectionId, query] as const,
+  vocabSuggestionsPrefix: (collectionId: string) =>
+    [...collectionKeys.all, "vocabSuggestions", collectionId] as const,
+  vocabSuggestions: (collectionId: string, kanjiId: string, params: VocabSuggestionsParams = {}) =>
+    [...collectionKeys.vocabSuggestionsPrefix(collectionId), kanjiId, params] as const,
+  externalKanjiPrefix: (collectionId: string) =>
+    [...collectionKeys.all, "externalKanji", collectionId] as const,
+  externalKanji: (collectionId: string, params: ExternalKanjiParams = {}) =>
+    [...collectionKeys.externalKanjiPrefix(collectionId), params] as const,
 } as const;
+
+export * from "./deckTree.js";
+export * from "./readings.js";
+export * from "./vocabPicker.js";

@@ -4,12 +4,12 @@ import {
   createContext,
   type ReactNode,
   type ToggleEvent as ReactToggleEvent,
-  type Ref,
   type RefObject,
   useContext,
+  useLayoutEffect,
   useRef,
+  useState,
 } from "react";
-import { Icon, type IconName } from "../Icon/Icon";
 import { type PopoverAlign, type PopoverPlacement, useAnchorPopover } from "./useAnchorPopover";
 
 export type { PopoverAlign, PopoverPlacement };
@@ -25,23 +25,18 @@ export interface PopoverProps {
 
 export type PopoverTriggerProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
 
+export type PopoverSize = "default" | "wide";
+
 export interface PopoverContentProps {
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  role?: "dialog";
+  size?: PopoverSize;
   className?: string;
   children: ReactNode | ((controls: { close: () => void }) => ReactNode);
 }
 
 export type PopoverCloseProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
-
-export type PopoverMenuItemVariant = "default" | "danger";
-
-export interface PopoverMenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ref?: Ref<HTMLButtonElement>;
-  variant?: PopoverMenuItemVariant;
-  icon?: IconName;
-  closeOnClick?: boolean;
-}
 
 export interface PopoverDividerProps {
   className?: string;
@@ -57,6 +52,8 @@ interface PopoverContextValue {
   panelId: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
   panelRef: RefObject<HTMLElement | null>;
+  contentRole: "dialog" | undefined;
+  setContentRole: (role: "dialog" | undefined) => void;
   toggle: () => void;
   close: () => void;
   handleToggle: (event: ReactToggleEvent<HTMLElement>) => void;
@@ -97,6 +94,7 @@ function PopoverRoot({
 }: PopoverProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  const [contentRole, setContentRole] = useState<"dialog" | undefined>(undefined);
 
   const {
     useNativePopover,
@@ -131,6 +129,8 @@ function PopoverRoot({
           panelId,
           triggerRef,
           panelRef,
+          contentRole,
+          setContentRole,
           toggle,
           close,
           handleToggle,
@@ -143,7 +143,12 @@ function PopoverRoot({
 }
 
 /** Native button trigger wired automatically to `Popover.Content`. */
-function PopoverTrigger({ onClick, children, ...props }: PopoverTriggerProps) {
+function PopoverTrigger({
+  onClick,
+  "aria-haspopup": ariaHasPopup,
+  children,
+  ...props
+}: PopoverTriggerProps) {
   const ctx = usePopoverContext("Popover.Trigger");
   return (
     <button
@@ -151,6 +156,7 @@ function PopoverTrigger({ onClick, children, ...props }: PopoverTriggerProps) {
       {...props}
       id={ctx.triggerId}
       ref={ctx.triggerRef}
+      aria-haspopup={ariaHasPopup ?? ctx.contentRole}
       aria-expanded={ctx.isOpen}
       aria-controls={ctx.panelId}
       popoverTarget={ctx.useNativePopover ? ctx.panelId : undefined}
@@ -167,16 +173,41 @@ function PopoverTrigger({ onClick, children, ...props }: PopoverTriggerProps) {
 }
 
 /** Top-layer disclosure panel anchored to `Popover.Trigger`. */
-function PopoverContent({ ariaLabel, ariaLabelledBy, className, children }: PopoverContentProps) {
+function PopoverContent({
+  ariaLabel,
+  ariaLabelledBy,
+  role,
+  size = "default",
+  className,
+  children,
+}: PopoverContentProps) {
   const ctx = usePopoverContext("Popover.Content");
-  const panelClasses = className ? `momiji-popover-panel ${className}` : "momiji-popover-panel";
+  const { setContentRole } = ctx;
+
+  useLayoutEffect(() => {
+    setContentRole(role);
+    return () => {
+      setContentRole(undefined);
+    };
+  }, [role, setContentRole]);
+
+  const panelClasses = [
+    "momiji-popover-panel",
+    size === "wide" ? "momiji-popover-panel--wide" : undefined,
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const content = typeof children === "function" ? children({ close: ctx.close }) : children;
 
   return (
     <section
       id={ctx.panelId}
-      ref={ctx.panelRef}
+      ref={(node) => {
+        ctx.panelRef.current = node;
+      }}
       className={panelClasses}
+      role={role}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       popover={ctx.useNativePopover ? "auto" : undefined}
@@ -211,40 +242,6 @@ function PopoverClose({ onClick, children, ...props }: PopoverCloseProps) {
   );
 }
 
-/** Accessible action item inside `Popover.Content` that optionally closes the popover on click. */
-function PopoverMenuItem({
-  variant = "default",
-  icon,
-  closeOnClick = true,
-  type = "button",
-  className,
-  onClick,
-  children,
-  ref,
-  ...props
-}: PopoverMenuItemProps) {
-  const close = usePopoverClose();
-  const itemClasses = className ? `momiji-popover-item ${className}` : "momiji-popover-item";
-  return (
-    <button
-      ref={ref}
-      type={type}
-      className={itemClasses}
-      data-variant={variant === "danger" ? "danger" : undefined}
-      onClick={(event) => {
-        onClick?.(event);
-        if (closeOnClick && !event.defaultPrevented) {
-          close();
-        }
-      }}
-      {...props}
-    >
-      {icon && <Icon name={icon} className="icon-sm" />}
-      {children}
-    </button>
-  );
-}
-
 /** Tapered sumi ink separator for grouping items inside `Popover.Content`. */
 function PopoverDivider({ className }: PopoverDividerProps) {
   const dividerClasses = className
@@ -258,6 +255,5 @@ export const Popover = Object.assign(PopoverRoot, {
   Trigger: PopoverTrigger,
   Content: PopoverContent,
   Close: PopoverClose,
-  MenuItem: PopoverMenuItem,
   Divider: PopoverDivider,
 });

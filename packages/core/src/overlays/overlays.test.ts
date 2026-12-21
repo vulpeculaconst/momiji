@@ -8,7 +8,10 @@ import type {
 import {
   applyMeaningQuickPreset,
   applyReadingQuickPreset,
+  buildDeckKanjiReadingTogglePatch,
+  buildDeckKanjiViaVocabOnlyPatch,
   chunkOverlayEntryIds,
+  clearKanjiReadingsToViaVocabOnly,
   cloneOverlayValue,
   countOverlayCodePoints,
   createEmptyOverlayValue,
@@ -47,6 +50,7 @@ import {
   toggleFrozenCanonicalMeaning,
   toggleFrozenCanonicalReading,
   toggleHiddenReading,
+  toggleKanjiActiveReadingInDeckOverlay,
   toOverlayListParams,
   validateOverlayToken,
 } from "./index.js";
@@ -815,5 +819,84 @@ describe("@momiji/core/overlays", () => {
       { locale: "en", meaningNorm: "to eat" },
       { locale: "en", meaningNorm: "consume" },
     ]);
+  });
+
+  it("toggles deck kanji readings and clears to via-vocab-only while preserving other fields", () => {
+    const initial = {
+      readingSelectionMode: "selected_only" as const,
+      readingRules: [
+        { type: "on" as const, reading: "オウ", okurigana: "" },
+        { type: "nanori" as const, reading: "さき", okurigana: "" },
+      ],
+      customReadings: [
+        {
+          type: "kun" as const,
+          reading: "はな",
+          okurigana: "びら",
+          isPrimary: false,
+          sortOrder: 0,
+        },
+      ],
+      note: "Deck note stays intact",
+      translations: {
+        en: {
+          meaningSelectionMode: "all_except_hidden" as const,
+          meaningRules: [],
+          synonyms: ["sakura"],
+          meaningMnemonic: "Keep me",
+          readingMnemonic: "Keep me too",
+        },
+        de: {
+          meaningSelectionMode: "all_except_hidden" as const,
+          meaningRules: [],
+          synonyms: ["Kirschblüte"],
+          meaningMnemonic: "",
+          readingMnemonic: "",
+        },
+      },
+    };
+
+    const toggled = toggleKanjiActiveReadingInDeckOverlay(
+      initial,
+      { type: "kun", reading: "さくら", okurigana: "" },
+      canonicalReadings,
+    );
+    expect(toggled.readingSelectionMode).toBe("selected_only");
+    expect(toggled.readingRules).toEqual([
+      { type: "on", reading: "オウ", okurigana: "" },
+      { type: "kun", reading: "さくら", okurigana: "" },
+      { type: "nanori", reading: "さき", okurigana: "" },
+    ]);
+    expect(toggled.customReadings).toEqual(initial.customReadings);
+    expect(toggled.note).toBe("Deck note stays intact");
+    expect(toggled.translations).toEqual(initial.translations);
+
+    const cleared = clearKanjiReadingsToViaVocabOnly(toggled);
+    expect(cleared.readingSelectionMode).toBe("selected_only");
+    expect(cleared.readingRules).toEqual([]);
+    expect(cleared.customReadings).toEqual(initial.customReadings);
+    expect(cleared.note).toBe("Deck note stays intact");
+    expect(cleared.translations).toEqual(initial.translations);
+
+    const patch = buildDeckKanjiReadingTogglePatch(
+      {
+        readingSelectionMode: "selected_only",
+        readingRules: [{ type: "on", reading: "オウ", okurigana: "" }],
+      },
+      { type: "kun", reading: "さ", okurigana: "く" },
+      canonicalReadings,
+    );
+    expect(patch).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [
+        { readingType: "on", reading: "オウ", okurigana: "" },
+        { readingType: "kun", reading: "さ", okurigana: "く" },
+      ],
+    });
+
+    expect(buildDeckKanjiViaVocabOnlyPatch()).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [],
+    });
   });
 });

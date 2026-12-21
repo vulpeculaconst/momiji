@@ -3,7 +3,8 @@ import type { ComponentPropsWithRef, ReactNode, Ref } from "react";
 import { Link, type LinkProps, type To } from "react-router";
 import { Icon, type IconName } from "../Icon/Icon";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
+export type ButtonVariant =
+  "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "suggest";
 export type ButtonSize = "default" | "sm";
 export type IconButtonVariant = "secondary" | "ghost" | "danger-ghost";
 export type IconButtonSize = "sm" | "md";

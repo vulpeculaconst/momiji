@@ -124,6 +124,14 @@ describe("ShareCollectionDialog accessibility & security", () => {
 
   it("has no axe violations with members loaded; XSS in title and member names renders as text", async () => {
     server.use(
+      http.get("*/api/v1/collections/col_1/external-kanji", () =>
+        HttpResponse.json({
+          collectionId: "col_1",
+          externalKanjiCount: 0,
+          affectedVocabCount: 0,
+          items: [],
+        }),
+      ),
       http.get("*/api/v1/collections/col_1/members", () =>
         HttpResponse.json({
           items: [
@@ -165,6 +173,14 @@ describe("ShareCollectionDialog accessibility & security", () => {
 
   it("fails closed on 403 listing members: shows an alert, renders no member controls, passes axe", async () => {
     server.use(
+      http.get("*/api/v1/collections/col_1/external-kanji", () =>
+        HttpResponse.json({
+          collectionId: "col_1",
+          externalKanjiCount: 0,
+          affectedVocabCount: 0,
+          items: [],
+        }),
+      ),
       http.get("*/api/v1/collections/col_1/members", () => mswApiError(403, "auth.forbidden")),
     );
 
@@ -188,6 +204,14 @@ describe("ShareCollectionDialog accessibility & security", () => {
     const user = userEvent.setup();
     const posted: unknown[] = [];
     server.use(
+      http.get("*/api/v1/collections/col_1/external-kanji", () =>
+        HttpResponse.json({
+          collectionId: "col_1",
+          externalKanjiCount: 0,
+          affectedVocabCount: 0,
+          items: [],
+        }),
+      ),
       http.get("*/api/v1/collections/col_1/members", () => HttpResponse.json({ items: [] })),
       http.post("*/api/v1/collections/col_1/members", async ({ request }) => {
         posted.push(await request.json());
@@ -211,6 +235,46 @@ describe("ShareCollectionDialog accessibility & security", () => {
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
     expect(posted).toEqual([{ username: "ghost", role: "viewer" }]);
     expect(within(dialog).queryByText("@ghost")).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders non-blocking external kanji warning banner when externalKanjiCount > 0", async () => {
+    server.use(
+      http.get("*/api/v1/collections/col_1/members", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/collections/col_1/external-kanji", () =>
+        HttpResponse.json({
+          collectionId: "col_1",
+          externalKanjiCount: 1,
+          affectedVocabCount: 1,
+          items: [
+            {
+              entryId: "k_katsu",
+              character: "活",
+              displayName: "lively",
+              vocabRefs: [{ entryId: "v_seikatsu", displayForm: "生活", gloss: "daily life" }],
+            },
+          ],
+        }),
+      ),
+    );
+
+    const { container } = await renderCollectionsHarness(
+      <ShareCollectionDialog
+        open={true}
+        onClose={vi.fn()}
+        collectionId="col_1"
+        collectionTitle="Genki I"
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Share deck" });
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("External kanji dependencies");
+    expect(alert).toHaveTextContent("活");
+    expect(alert).toHaveTextContent("Affects 1 vocabulary word.");
+    expect(within(dialog).getByLabelText("Username")).toBeEnabled();
+    fireEvent.change(within(dialog).getByLabelText("Username"), { target: { value: "hana" } });
+    expect(within(dialog).getByRole("button", { name: "Add member" })).toBeEnabled();
     expect(await axe(container)).toHaveNoViolations();
   });
 });

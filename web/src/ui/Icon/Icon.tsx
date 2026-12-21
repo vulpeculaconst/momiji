@@ -18,6 +18,8 @@ import ChevronUpIcon from "@momiji/icons/chevron-up.svg?react";
 import CloseIcon from "@momiji/icons/close.svg?react";
 import CopyIcon from "@momiji/icons/copy.svg?react";
 import DbIcon from "@momiji/icons/db.svg?react";
+import EllipsisHorizontalIcon from "@momiji/icons/ellipsis-horizontal.svg?react";
+import EllipsisVerticalIcon from "@momiji/icons/ellipsis-vertical.svg?react";
 import EntityKanjiHankoIcon from "@momiji/icons/entity-kanji-hanko.svg?react";
 import EntityKanjiSealSmIcon from "@momiji/icons/entity-kanji-seal-sm.svg?react";
 import EntityRadicalHankoIcon from "@momiji/icons/entity-radical-hanko.svg?react";
@@ -43,7 +45,6 @@ import LockIcon from "@momiji/icons/lock.svg?react";
 import LogOutIcon from "@momiji/icons/log-out.svg?react";
 import MomijiMarkIcon from "@momiji/icons/momiji-mark.svg?react";
 import MoonIcon from "@momiji/icons/moon.svg?react";
-import MoreHorizontalIcon from "@momiji/icons/more-horizontal.svg?react";
 import PencilIcon from "@momiji/icons/pencil.svg?react";
 import PlusIcon from "@momiji/icons/plus.svg?react";
 import PositionAshiIcon from "@momiji/icons/position-ashi.svg?react";
@@ -68,6 +69,7 @@ import SlidersIcon from "@momiji/icons/sliders.svg?react";
 import SquircleFrameIcon from "@momiji/icons/squircle-frame.svg?react";
 import SunIcon from "@momiji/icons/sun.svg?react";
 import TrashIcon from "@momiji/icons/trash.svg?react";
+import UnlinkIcon from "@momiji/icons/unlink.svg?react";
 import UserIcon from "@momiji/icons/user.svg?react";
 import UsersIcon from "@momiji/icons/users.svg?react";
 import type { ComponentType, SVGProps } from "react";
@@ -91,6 +93,8 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   close: CloseIcon,
   copy: CopyIcon,
   db: DbIcon,
+  "ellipsis-horizontal": EllipsisHorizontalIcon,
+  "ellipsis-vertical": EllipsisVerticalIcon,
   "entity-kanji-hanko": EntityKanjiHankoIcon,
   "entity-kanji-seal-sm": EntityKanjiSealSmIcon,
   "entity-radical-hanko": EntityRadicalHankoIcon,
@@ -116,7 +120,6 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "log-out": LogOutIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
-  "more-horizontal": MoreHorizontalIcon,
   pencil: PencilIcon,
   plus: PlusIcon,
   "position-ashi": PositionAshiIcon,
@@ -143,6 +146,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "squircle-frame": SquircleFrameIcon,
   sun: SunIcon,
   trash: TrashIcon,
+  unlink: UnlinkIcon,
   user: UserIcon,
   users: UsersIcon,
 };

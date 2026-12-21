@@ -11,6 +11,17 @@
     margin-inline: auto;
   }
 
+  .container:has(.deck-workbench--split) {
+    inline-size: min(
+      100% -
+      2 *
+      var(--space-4) -
+      env(safe-area-inset-left, 0px) -
+      env(safe-area-inset-right, 0px),
+      var(--measure-container-wide)
+    );
+  }
+
   .site-header {
     border-block-end: 1px solid var(--color-border);
     background-color: var(--color-bg);

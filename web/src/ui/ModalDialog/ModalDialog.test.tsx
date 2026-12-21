@@ -691,6 +691,38 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it("sets progressive closedby attribute based on busy state and renders tonal ModalDialog.Header + ModalDialog.Title", async () => {
+    const { container, i18n, rerender } = await renderWithI18n(
+      <ModalDialog open busy={false} onClose={vi.fn()}>
+        <ModalDialog.Header variant="tonal">
+          <ModalDialog.Title>Add vocabulary for 生</ModalDialog.Title>
+          <p>Live, birth</p>
+        </ModalDialog.Header>
+        <ModalDialog.Body>
+          <p>Picker body</p>
+        </ModalDialog.Body>
+      </ModalDialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Add vocabulary for 生" });
+    expect(dialog).toHaveAttribute("closedby", "any");
+    expect(container.querySelector(".modal-dialog-head--tonal")).toBeInTheDocument();
+    expect(within(dialog).getByText("Live, birth")).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(dialog.querySelector(".visually-hidden")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ModalDialog open title="Add vocabulary for 生" busy onClose={vi.fn()}>
+          <p>Picker body</p>
+        </ModalDialog>
+      </I18nextProvider>,
+    );
+
+    expect(dialog).toHaveAttribute("closedby", "none");
+  });
+
   it("passes vitest-axe for open ModalDialog and ConfirmDialog (default and danger)", async () => {
     const { container, i18n, rerender } = await renderWithI18n(
       <ModalDialog

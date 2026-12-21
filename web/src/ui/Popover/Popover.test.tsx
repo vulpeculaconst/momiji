@@ -321,84 +321,44 @@ describe("Popover", () => {
     expect(panel.style.getPropertyValue("position-anchor")).toBe("");
   });
 
-  it("renders Popover.MenuItem variants, icon, closeOnClick behavior, and Popover.Divider", async () => {
-    const onSettings = vi.fn();
-    const onKeepOpen = vi.fn();
-    const onDelete = vi.fn();
-
-    const { container } = await renderWithI18n(
-      <Popover>
-        <Popover.Trigger>Actions</Popover.Trigger>
-        <Popover.Content ariaLabel="Item actions">
-          <Popover.MenuItem icon="settings" onClick={onSettings}>
-            Settings
-          </Popover.MenuItem>
-          <Popover.MenuItem closeOnClick={false} onClick={onKeepOpen}>
-            Toggle filter
-          </Popover.MenuItem>
-          <Popover.Divider />
-          <Popover.MenuItem variant="danger" icon="trash" onClick={onDelete}>
-            Delete
-          </Popover.MenuItem>
-        </Popover.Content>
-      </Popover>,
-    );
-
-    const trigger = screen.getByRole("button", { name: "Actions" });
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-
-    const settingsBtn = screen.getByRole("button", { name: "Settings" });
-    expect(settingsBtn).toHaveAttribute("type", "button");
-    expect(settingsBtn).toHaveClass("momiji-popover-item");
-    expect(settingsBtn).not.toHaveAttribute("data-variant");
-    expect(settingsBtn.querySelector("svg.icon-sm")).toBeInTheDocument();
-
-    const divider = container.querySelector("hr.momiji-popover-divider");
-    expect(divider).toBeInTheDocument();
-    expect(divider).toHaveAttribute("aria-hidden", "true");
-
-    const deleteBtn = screen.getByRole("button", { name: "Delete" });
-    expect(deleteBtn).toHaveAttribute("data-variant", "danger");
-    expect(deleteBtn.querySelector("svg.icon-sm")).toBeInTheDocument();
-
-    // closeOnClick={false} invokes handler without closing popover.
-    fireEvent.click(screen.getByRole("button", { name: "Toggle filter" }));
-    expect(onKeepOpen).toHaveBeenCalledTimes(1);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-
-    // Default closeOnClick=true invokes handler and closes popover.
-    fireEvent.click(settingsBtn);
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    // Reopen and click danger item.
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(deleteBtn);
-    expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-  });
-
   it("passes vitest-axe in closed and open states", async () => {
     const { container } = await renderWithI18n(
       <Popover>
-        <Popover.Trigger>Actions</Popover.Trigger>
-        <Popover.Content ariaLabel="Item actions">
-          <Popover.MenuItem icon="settings" onClick={vi.fn()}>
-            Settings
-          </Popover.MenuItem>
+        <Popover.Trigger>Details</Popover.Trigger>
+        <Popover.Content ariaLabel="Item details">
+          <p>Disclosure body</p>
           <Popover.Divider />
-          <Popover.MenuItem variant="danger" icon="trash" onClick={vi.fn()}>
-            Delete
-          </Popover.MenuItem>
+          <Popover.Close>Dismiss</Popover.Close>
         </Popover.Content>
       </Popover>,
     );
 
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(container.querySelector("hr.momiji-popover-divider")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("supports role='dialog' and size='wide' modifier class for Readings Popover", async () => {
+    const { container } = await renderWithI18n(
+      <Popover align="end">
+        <Popover.Trigger>Edit readings</Popover.Trigger>
+        <Popover.Content role="dialog" size="wide" ariaLabel="Toggle active readings">
+          <button type="button">セイ</button>
+        </Popover.Content>
+      </Popover>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Edit readings" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Toggle active readings" });
+    expect(dialog).toHaveClass("momiji-popover-panel", "momiji-popover-panel--wide");
     expect(await axe(container)).toHaveNoViolations();
   });
 });

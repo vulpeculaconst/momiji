@@ -5,9 +5,10 @@ import {
   formatVersion,
   normalizeVersion,
 } from "@momiji/core/version";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { Icon, type IconName } from "../Icon/Icon";
 import { LocaleSwitcher } from "../LocaleSwitcher/LocaleSwitcher";
 import { Popover } from "../Popover/Popover";
@@ -16,34 +17,6 @@ import { ThemeToggle } from "../ThemeToggle/ThemeToggle";
 import { UserAvatar } from "../UserAvatar/UserAvatar";
 
 const COMPACT_HEADER_QUERY = "(max-width: 36rem)";
-
-function useCompactHeader(): boolean {
-  const [compact, setCompact] = useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return false;
-    }
-    return window.matchMedia(COMPACT_HEADER_QUERY).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return undefined;
-    }
-    const mql = window.matchMedia(COMPACT_HEADER_QUERY);
-    setCompact(mql.matches);
-    const onChange = (event: MediaQueryListEvent) => {
-      setCompact(event.matches);
-    };
-    if (typeof mql.addEventListener === "function") {
-      mql.addEventListener("change", onChange);
-      return () => mql.removeEventListener("change", onChange);
-    }
-    mql.addListener(onChange);
-    return () => mql.removeListener(onChange);
-  }, []);
-
-  return compact;
-}
 
 export interface AppShellAccount {
   username: string;
@@ -93,7 +66,7 @@ export function AppShell({
 }: AppShellProps) {
   const { t } = useTranslation("common");
   const { pathname } = useLocation();
-  const compactHeader = useCompactHeader();
+  const compactHeader = useMediaQuery(COMPACT_HEADER_QUERY);
   const isHome = pathname === "/";
   const isLexicon = pathname.startsWith("/lexicon");
   const isCollections = pathname.startsWith("/decks");

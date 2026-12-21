@@ -135,11 +135,26 @@ export type IncludeComponentsMode = NonNullable<AddCollectionItemsInput["include
 export type CheckCollectionItemPresenceInput =
   components["schemas"]["CheckCollectionItemPresenceBody"];
 export type PatchCollectionItemInput = components["schemas"]["PatchCollectionItemBody"];
+export type PatchCollectionItemOverlayInput =
+  components["schemas"]["PatchCollectionItemOverlayBody"];
 export type MoveCollectionItemInput = components["schemas"]["MoveCollectionItemBody"];
 export type PutCollectionItemOverlayInput = components["schemas"]["PutCollectionItemOverlayBody"];
 export type ReorderCollectionItemsInput = components["schemas"]["ReorderCollectionItemsBody"];
 export type AddCollectionMemberInput = components["schemas"]["AddCollectionMemberBody"];
 export type PatchCollectionMemberInput = components["schemas"]["PatchCollectionMemberBody"];
+export type FuriganaSegmentDTO = components["schemas"]["FuriganaSegmentDTO"];
+export type VocabSuggestionDTO = components["schemas"]["VocabSuggestionDTO"];
+export type VocabSuggestionMatchedReadingDTO =
+  components["schemas"]["VocabSuggestionMatchedReadingDTO"];
+export type VocabSuggestionMissingKanjiDTO =
+  components["schemas"]["VocabSuggestionMissingKanjiDTO"];
+export type VocabSuggestionReadingFacetDTO =
+  components["schemas"]["VocabSuggestionReadingFacetDTO"];
+export type VocabSuggestionScopeMetaDTO = components["schemas"]["VocabSuggestionScopeMetaDTO"];
+export type VocabSuggestionsDTO = components["schemas"]["VocabSuggestionsDTO"];
+export type ExternalKanjiVocabRefDTO = components["schemas"]["ExternalKanjiVocabRefDTO"];
+export type ExternalKanjiItemDTO = components["schemas"]["ExternalKanjiItemDTO"];
+export type ExternalKanjiReportDTO = components["schemas"]["ExternalKanjiReportDTO"];
 
 export type KanjiListParams = NonNullable<paths["/api/v1/kanji"]["get"]["parameters"]["query"]>;
 export type RadicalListParams = NonNullable<
@@ -162,6 +177,12 @@ export type CollectionListParams = NonNullable<
 >;
 export type CollectionItemListParams = NonNullable<
   paths["/api/v1/collections/{collectionId}/items"]["get"]["parameters"]["query"]
+>;
+export type VocabSuggestionsParams = NonNullable<
+  paths["/api/v1/collections/{collectionId}/kanji/{kanjiId}/vocab-suggestions"]["get"]["parameters"]["query"]
+>;
+export type ExternalKanjiParams = NonNullable<
+  paths["/api/v1/collections/{collectionId}/external-kanji"]["get"]["parameters"]["query"]
 >;
 
 export type SetupInput = components["schemas"]["SetupInputDTOBody"];
@@ -524,6 +545,23 @@ export interface MomijiApiClient {
       body: PutCollectionItemOverlayInput,
       opts?: RequestOptions,
     ) => Promise<CollectionContentOverlayDTO>;
+    patchItemOverlay: (
+      collectionId: string,
+      entryId: string,
+      body: PatchCollectionItemOverlayInput,
+      opts?: RequestOptions,
+    ) => Promise<CollectionContentOverlayDTO>;
+    listVocabSuggestions: (
+      collectionId: string,
+      kanjiId: string,
+      params?: VocabSuggestionsParams,
+      opts?: RequestOptions,
+    ) => Promise<VocabSuggestionsDTO>;
+    getExternalKanji: (
+      collectionId: string,
+      params?: ExternalKanjiParams,
+      opts?: RequestOptions,
+    ) => Promise<ExternalKanjiReportDTO>;
     getEffectiveItem: (
       collectionId: string,
       entryId: string,
@@ -972,6 +1010,38 @@ export function createApiClient(
             ...signalOpt(opts),
           }),
         ),
+      patchItemOverlay: (collectionId, entryId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/collections/{collectionId}/items/{entryId}/overlay", {
+            params: { path: { collectionId, entryId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      listVocabSuggestions: (collectionId, kanjiId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}/kanji/{kanjiId}/vocab-suggestions", {
+            params: {
+              path: { collectionId, kanjiId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      getExternalKanji: (collectionId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}/external-kanji", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
       getEffectiveItem: (collectionId, entryId, params, opts) => {
         const query = compactQuery(params);
         return execJson(

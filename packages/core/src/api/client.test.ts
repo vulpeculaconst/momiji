@@ -15,6 +15,7 @@ import {
   type CollectionSubscriptionDTO,
   createApiClient,
   type EffectiveCollectionItemDTO,
+  type ExternalKanjiReportDTO,
   type KanjiDetail,
   type KanjiList,
   type KanjiListItem,
@@ -30,6 +31,7 @@ import {
   type ReorderResultDTO,
   type RequestSignal,
   toNetworkApiError,
+  type VocabSuggestionsDTO,
 } from "./client.js";
 
 interface MockRequest {
@@ -975,5 +977,107 @@ describe("createApiClient", () => {
     expect(calls).toEqual([
       "http://localhost/api/v1/lexicon/entries?locale=en&q=water&minStrokes=3&maxStrokes=9&sort=strokes&order=asc&limit=24",
     ]);
+  });
+
+  it("calls vocab suggestions, external kanji, and patch item overlay endpoints", async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const sampleSuggestions: VocabSuggestionsDTO = {
+      items: [],
+      readingFacets: [],
+      scopeMeta: {
+        requestedScope: "deck",
+        effectiveScope: "deck",
+        deckKanjiCount: 4,
+        earlierCollectionCount: 1,
+        externalLearnedKanjiCount: 0,
+        learnedScopeAvailable: false,
+      },
+      total: 0,
+    };
+    const sampleExternal: ExternalKanjiReportDTO = {
+      affectedVocabCount: 0,
+      externalKanjiCount: 0,
+      items: [],
+    };
+    const sampleOverlay: CollectionContentOverlayDTO = {
+      readingSelectionMode: "selected_only",
+      readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
+      customReadings: [],
+      note: "",
+      translations: {},
+    };
+
+    const fetchMock = vi.fn(
+      async (req: MockRequest & { clone: () => { json: () => Promise<unknown> } }) => {
+        let body: unknown;
+        if (req.method === "PATCH") {
+          body = await req.clone().json();
+        }
+        calls.push({ method: req.method, url: req.url, body });
+        if (req.url.includes("/vocab-suggestions")) {
+          return fakeResponse(200, sampleSuggestions);
+        }
+        if (req.url.includes("/external-kanji")) {
+          return fakeResponse(200, sampleExternal);
+        }
+        if (req.url.includes("/overlay")) {
+          return fakeResponse(200, sampleOverlay);
+        }
+        return fakeResponse(404);
+      },
+    );
+
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    expect(
+      await client.collections.listVocabSuggestions("col_1", "k_sei", {
+        scope: "learned",
+        reading: "セイ",
+        includeUsuallyKana: true,
+        q: "生",
+        locale: "en",
+        limit: 25,
+      }),
+    ).toEqual(sampleSuggestions);
+
+    expect(
+      await client.collections.getExternalKanji("col_1", {
+        locale: "de",
+        includeSubcollections: true,
+      }),
+    ).toEqual(sampleExternal);
+
+    expect(
+      await client.collections.patchItemOverlay("col_1", "k_sei", {
+        readingSelectionMode: "selected_only",
+        readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
+      }),
+    ).toEqual(sampleOverlay);
+
+    expect(calls[0]).toMatchObject({
+      method: "GET",
+      url: expect.stringContaining(
+        "/api/v1/collections/col_1/kanji/k_sei/vocab-suggestions?scope=learned&reading=",
+      ),
+    });
+    expect(calls[0]?.url).toContain("includeUsuallyKana=true");
+    expect(calls[0]?.url).toContain("locale=en");
+    expect(calls[0]?.url).toContain("limit=25");
+    expect(calls[1]).toEqual({
+      method: "GET",
+      url: "http://localhost/api/v1/collections/col_1/external-kanji?locale=de&includeSubcollections=true",
+      body: undefined,
+    });
+    expect(calls[2]).toEqual({
+      method: "PATCH",
+      url: "http://localhost/api/v1/collections/col_1/items/k_sei/overlay",
+      body: {
+        readingSelectionMode: "selected_only",
+        readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
+      },
+    });
   });
 });

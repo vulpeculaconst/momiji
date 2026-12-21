@@ -1,7 +1,7 @@
 import "./collections.css";
 import type { CollectionMemberRole } from "@momiji/core/api";
 import { COLLECTION_MEMBER_ROLES, collectionKeys } from "@momiji/core/collections";
-import { useApiFieldError } from "@momiji/react";
+import { useApiFieldError, useLocale } from "@momiji/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,7 @@ import {
   UserIdentity,
 } from "../../ui";
 import { SegmentedFieldGroup } from "./CollectionPolicyFields";
+import { ExternalKanjiWarningBanner } from "./ExternalKanjiWarningBanner";
 
 export interface ShareCollectionDialogProps {
   open: boolean;
@@ -32,6 +33,7 @@ export function ShareCollectionDialog({
   collectionTitle,
 }: ShareCollectionDialogProps) {
   const { t } = useTranslation(["collections", "common"]);
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const fieldError = useApiFieldError("collections");
 
@@ -137,6 +139,13 @@ export function ShareCollectionDialog({
       }
     >
       <div className="collection-dialog-form">
+        <ExternalKanjiWarningBanner
+          collectionId={collectionId}
+          locale={locale}
+          variant="share"
+          enabled={open}
+        />
+
         <form className="collection-dialog-form" onSubmit={handleAddMember}>
           <FormField error={fieldError(addMemberMutation.error, "username")} disabled={busy}>
             <FormField.Label>{t("collections:share_dialog.username_label")}</FormField.Label>

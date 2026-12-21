@@ -5,6 +5,12 @@ export {
   collectionListInfiniteOptions,
 } from "./collectionQueries.js";
 export { quickAddDecksQueryOptions, quickAddEntriesQueryOptions } from "./quickAddQueries.js";
+export {
+  type AddVocabToKanjiVars,
+  type AttachItemVars,
+  type PatchKanjiReadingsVars,
+  useCollectionItemCompositionMutations,
+} from "./useCollectionItemCompositionMutations.js";
 export { useDeckStudyContext } from "./useDeckStudyContext.js";
 export {
   type DeletableCollection,
@@ -16,3 +22,11 @@ export {
   fetchEditableDeckTree,
   useEditableDeckTree,
 } from "./useEditableDeckTree.js";
+export {
+  type UseSmartVocabPickerStateOptions,
+  useSmartVocabPickerState,
+} from "./useSmartVocabPickerState.js";
+export {
+  externalKanjiQueryOptions,
+  vocabSuggestionsInfiniteOptions,
+} from "./vocabSuggestionsQueries.js";

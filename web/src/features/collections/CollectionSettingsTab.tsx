@@ -13,6 +13,7 @@ import { ApiErrorBanner, Button, Divider, useToast } from "../../ui";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
+import { ExternalKanjiWarningBanner } from "./ExternalKanjiWarningBanner";
 import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 export interface CollectionSettingsTabProps {
@@ -133,6 +134,15 @@ export function CollectionSettingsTab({
           error={updateMutation.error}
           disabled={updateMutation.isPending}
         />
+
+        {!isChildDeck && visibility === "published" && (
+          <ExternalKanjiWarningBanner
+            collectionId={collection.id}
+            locale={locale}
+            variant="publish"
+            enabled
+          />
+        )}
 
         {updateMutation.isError && (
           <ApiErrorBanner

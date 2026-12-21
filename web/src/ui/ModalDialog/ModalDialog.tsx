@@ -17,10 +17,12 @@ import { Icon } from "../Icon/Icon";
 
 export type ModalDialogSize = "sm" | "md" | "lg";
 export type ModalDialogMobilePresentation = "dialog" | "sheet";
+export type ModalDialogHeaderVariant = "default" | "tonal";
 
 export interface ModalDialogProps {
   open: boolean;
-  title: string;
+  /** Accessible dialog title; optional only when rendering `<ModalDialog.Header>` + `<ModalDialog.Title>`. */
+  title?: string;
   description?: string;
   onClose: () => void;
   busy?: boolean;
@@ -29,6 +31,17 @@ export interface ModalDialogProps {
   closeLabel?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   footer?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+export interface ModalDialogHeaderProps {
+  variant?: ModalDialogHeaderVariant;
+  className?: string;
+  children: ReactNode;
+}
+
+export interface ModalDialogTitleProps {
   className?: string;
   children: ReactNode;
 }
@@ -44,8 +57,12 @@ export interface ModalDialogFooterProps {
 }
 
 interface ModalDialogContextValue {
+  titleId: string;
   description?: string;
   descriptionId: string;
+  busy: boolean;
+  requestClose: () => void;
+  resolvedCloseLabel: string;
 }
 
 const ModalDialogContext = createContext<ModalDialogContextValue | null>(null);
@@ -87,6 +104,46 @@ function isOutsideDialog(
   );
 }
 
+function ModalDialogHeader({ variant = "default", className, children }: ModalDialogHeaderProps) {
+  const ctx = useContext(ModalDialogContext);
+  if (!ctx) {
+    throw new Error("ModalDialog.Header must be used within ModalDialog");
+  }
+  const headClasses = [
+    "modal-dialog-head",
+    variant === "tonal" ? "modal-dialog-head--tonal" : undefined,
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className={headClasses}>
+      <div className="modal-dialog-head-slot">{children}</div>
+      <button
+        type="button"
+        className="btn btn-ghost modal-dialog-close"
+        disabled={ctx.busy}
+        onClick={ctx.requestClose}
+        aria-label={ctx.resolvedCloseLabel}
+      >
+        <Icon name="close" className="icon-sm" />
+      </button>
+    </div>
+  );
+}
+
+function ModalDialogTitle({ className, children }: ModalDialogTitleProps) {
+  const ctx = useContext(ModalDialogContext);
+  if (!ctx) {
+    throw new Error("ModalDialog.Title must be used within ModalDialog");
+  }
+  return (
+    <h2 id={ctx.titleId} className={className}>
+      {children}
+    </h2>
+  );
+}
+
 function ModalDialogBody({ className, children }: ModalDialogBodyProps) {
   const ctx = useContext(ModalDialogContext);
   return (
@@ -111,7 +168,7 @@ function ModalDialogFooter({ className, children }: ModalDialogFooterProps) {
 
 function containsModalSlot(
   node: ReactNode,
-  target: typeof ModalDialogBody | typeof ModalDialogFooter,
+  target: typeof ModalDialogHeader | typeof ModalDialogBody | typeof ModalDialogFooter,
 ): boolean {
   let found = false;
   Children.forEach(node, (child) => {
@@ -132,7 +189,8 @@ function containsModalSlot(
 
 /**
  * Accessible native `<dialog>` wrapper with backdrop-click, Escape, focus restoration,
- * and optional `ModalDialog.Body` / `ModalDialog.Footer` compound slots for `<form>` layouts.
+ * and optional `ModalDialog.Header` / `ModalDialog.Title` / `ModalDialog.Body` / `ModalDialog.Footer`
+ * compound slots for custom headers and `<form>` layouts.
  */
 function ModalDialogRoot({
   open,
@@ -251,12 +309,15 @@ function ModalDialogRoot({
   };
 
   const resolvedCloseLabel = closeLabel ?? t("spotlight.close", "Close");
+  const hasHeaderSlot = containsModalSlot(children, ModalDialogHeader);
   const hasBodySlot = containsModalSlot(children, ModalDialogBody);
   const hasFooterSlot = containsModalSlot(children, ModalDialogFooter);
-  const usesCompoundLayout = hasBodySlot || hasFooterSlot;
+  const usesCompoundLayout = hasHeaderSlot || hasBodySlot || hasFooterSlot;
 
   return (
-    <ModalDialogContext.Provider value={{ description, descriptionId }}>
+    <ModalDialogContext.Provider
+      value={{ titleId, description, descriptionId, busy, requestClose, resolvedCloseLabel }}
+    >
       <dialog
         ref={dialogRef}
         className={className ? `modal-dialog ${className}` : "modal-dialog"}
@@ -266,6 +327,7 @@ function ModalDialogRoot({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         aria-busy={busy || undefined}
+        {...({ closedby: !busy ? "any" : "none" } as Record<string, string>)}
         onCancel={(e) => {
           if (e.defaultPrevented || hasOpenPopoverDescendant(dialogRef.current)) {
             return;
@@ -297,18 +359,20 @@ function ModalDialogRoot({
         }}
       >
         <div className="modal-dialog-inner">
-          <div className="modal-dialog-head">
-            <h2 id={titleId}>{title}</h2>
-            <button
-              type="button"
-              className="btn btn-ghost modal-dialog-close"
-              disabled={busy}
-              onClick={requestClose}
-              aria-label={resolvedCloseLabel}
-            >
-              <Icon name="close" className="icon-sm" />
-            </button>
-          </div>
+          {!hasHeaderSlot && (
+            <div className="modal-dialog-head">
+              <h2 id={titleId}>{title}</h2>
+              <button
+                type="button"
+                className="btn btn-ghost modal-dialog-close"
+                disabled={busy}
+                onClick={requestClose}
+                aria-label={resolvedCloseLabel}
+              >
+                <Icon name="close" className="icon-sm" />
+              </button>
+            </div>
+          )}
           {usesCompoundLayout ? (
             children
           ) : (
@@ -331,6 +395,8 @@ function ModalDialogRoot({
 }
 
 export const ModalDialog = Object.assign(ModalDialogRoot, {
+  Header: ModalDialogHeader,
+  Title: ModalDialogTitle,
   Body: ModalDialogBody,
   Footer: ModalDialogFooter,
 });

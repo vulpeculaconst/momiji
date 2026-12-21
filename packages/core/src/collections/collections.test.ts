@@ -258,6 +258,25 @@ describe("@momiji/core/collections", () => {
       "col_1",
       "N5",
     ]);
+    expect(collectionKeys.vocabSuggestionsPrefix("col_1")).toEqual([
+      "collections",
+      "vocabSuggestions",
+      "col_1",
+    ]);
+    expect(collectionKeys.vocabSuggestions("col_1", "k_sei", { scope: "deck", limit: 25 })).toEqual(
+      ["collections", "vocabSuggestions", "col_1", "k_sei", { scope: "deck", limit: 25 }],
+    );
+    expect(collectionKeys.externalKanjiPrefix("col_1")).toEqual([
+      "collections",
+      "externalKanji",
+      "col_1",
+    ]);
+    expect(collectionKeys.externalKanji("col_1", { locale: "de" })).toEqual([
+      "collections",
+      "externalKanji",
+      "col_1",
+      { locale: "de" },
+    ]);
   });
 
   it("checks publish permissions and child inheritance helpers", () => {

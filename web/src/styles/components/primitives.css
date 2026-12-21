@@ -198,6 +198,57 @@
     padding-inline: var(--space-3);
   }
 
+  .btn-suggest,
+  .token-suggest-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-block-size: 2.75rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1.5px dashed var(--color-border-strong);
+    background-color: transparent;
+    color: var(--color-text);
+    box-shadow: none;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+      border-color: var(--color-text);
+      color: var(--color-text);
+    }
+
+    &[data-entity]:hover:not(:disabled) {
+      background-color: var(--entity-tint);
+      border-color: var(--entity-border);
+      color: var(--entity-ink);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.98);
+      box-shadow: none;
+    }
+
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: var(--border-disabled) dashed var(--color-border-strong);
+      box-shadow: none;
+      transform: none;
+      cursor: not-allowed;
+    }
+  }
+
   .btn-icon {
     padding: 0;
     inline-size: 2.75rem;
@@ -677,14 +728,34 @@
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .btn-suggest,
+    .token-suggest-btn {
+      transition: none;
+    }
+
+    .btn-suggest:active:not(:disabled),
+    .token-suggest-btn:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
   @media (forced-colors: active) {
     .btn,
+    .btn-suggest,
+    .token-suggest-btn,
     .fsrs-btn,
     .btn-strip > :where(button, .btn, a),
     .chip,
     .badge,
     .field-control {
       border-color: ButtonText;
+    }
+
+    .btn-suggest:disabled,
+    .token-suggest-btn:disabled {
+      border-color: GrayText;
+      color: GrayText;
     }
 
     .badge-muted {

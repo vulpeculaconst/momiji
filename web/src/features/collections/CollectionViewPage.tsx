@@ -1,14 +1,13 @@
 import "./collections.css";
+import "./deckAuthoring.css";
 import type { CollectionItemDTO, OverlayEntryKind } from "@momiji/core/api";
 import {
+  buildUnifiedDeckEntries,
   COLLECTION_VIEW_ITEMS_PAGE_SIZE,
   collectionKeys,
-  formatCollectionEntryReadings,
-  formatCollectionOverlayMicroSummary,
-  getEntryLexiconPath,
+  flattenDeckVocabWithParent,
 } from "@momiji/core/collections";
-import { formatVocabListPOS } from "@momiji/core/lexicon";
-import { useDebouncedSearch, useLocale, useOverlayBadgesLookup } from "@momiji/react";
+import { useDebouncedSearch, useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
@@ -21,36 +20,39 @@ import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
-  BookmarkShubunBadge,
   Button,
   Divider,
   EmptyState,
-  EntitySpecimen,
   EntryRow,
   FormattedTime,
   FormField,
   Icon,
   ListPagination,
+  Menu,
   PageHeader,
-  Popover,
   SegmentedControl,
   type SegmentedControlOption,
   UserIdentity,
 } from "../../ui";
-import { useOptionalAuth } from "../auth";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
-import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
+import {
+  DeckAttachedVocabSubrow,
+  DeckKanjiGroupRow,
+  DeckLearnerKanjiFlatRow,
+  DeckRadicalRow,
+  DeckStandaloneVocabRow,
+} from "./UnifiedDeckRows";
 import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
+
+const EMPTY_ITEMS: CollectionItemDTO[] = [];
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const { t } = useTranslation(["collections", "lexicon", "common"]);
   const locale = useLocale();
-  const auth = useOptionalAuth();
-  const isAuthenticated = Boolean(auth?.user && !auth.user.mustChangePassword);
   const queryClient = useQueryClient();
 
   const headingId = useId();
@@ -59,7 +61,7 @@ export function CollectionViewPage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
-  const [overlayItem, setOverlayItem] = useState<CollectionItemDTO | null>(null);
+  const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const search = useDebouncedSearch(
     debouncedQuery,
@@ -78,10 +80,12 @@ export function CollectionViewPage() {
       : t("collections:meta.hub_title"),
   );
 
+  // Load unified items unfiltered when showing All or Vocab so parent-kanji context
+  // stays intact for `Under <kanji>` chips and expandable Kanji groups.
   const itemListParams = useMemo(
     () => ({
       locale,
-      ...(kindFilter ? { kind: kindFilter } : {}),
+      ...(kindFilter && kindFilter !== "vocab" ? { kind: kindFilter } : {}),
       ...(debouncedQuery ? { q: debouncedQuery } : {}),
       limit: COLLECTION_VIEW_ITEMS_PAGE_SIZE,
     }),
@@ -93,22 +97,23 @@ export function CollectionViewPage() {
   );
 
   const items = useMemo(
-    () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS,
     [itemsQuery.data],
   );
   const itemTotal = itemsQuery.data?.pages[0]?.total ?? 0;
 
-  const entryIds = useMemo(() => items.map((item) => item.entry.id), [items]);
+  const deckNodes = useMemo(() => buildUnifiedDeckEntries(items), [items]);
+  const flattenedVocab = useMemo(() => flattenDeckVocabWithParent(deckNodes), [deckNodes]);
+
   const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | OverlayEntryKind>[]>(
     () => [
-      { value: "", label: t("collections:quick_add.scope_all") },
-      { value: "kanji", label: t("collections:quick_add.scope_kanji") },
-      { value: "radical", label: t("collections:quick_add.scope_radical") },
-      { value: "vocab", label: t("collections:quick_add.scope_vocab") },
+      { value: "", label: t("collections:items.filter_all") },
+      { value: "radical", label: t("collections:items.filter_radicals") },
+      { value: "kanji", label: t("collections:items.filter_kanji") },
+      { value: "vocab", label: t("collections:items.filter_vocab") },
     ],
     [t],
   );
-  const { badgeMap } = useOverlayBadgesLookup(entryIds, isAuthenticated && Boolean(collection));
 
   const subscribeMutation = useMutation({
     mutationFn: async (nextSubscribed: boolean): Promise<void> => {
@@ -125,6 +130,18 @@ export function CollectionViewPage() {
   });
 
   const deleteDialog = useDeleteCollectionDialog(collection);
+
+  const handleToggleKanji = (kanjiId: string) => {
+    setOpenKanjiIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kanjiId)) {
+        next.delete(kanjiId);
+      } else {
+        next.add(kanjiId);
+      }
+      return next;
+    });
+  };
 
   if (detailQuery.isPending) {
     return (
@@ -148,6 +165,7 @@ export function CollectionViewPage() {
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
+  const displayedCount = kindFilter === "vocab" ? flattenedVocab.length : items.length;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -221,31 +239,27 @@ export function CollectionViewPage() {
               </Button>
             )}
             {showOverflowMenu && (
-              <Popover align="end">
-                <Popover.Trigger
+              <Menu align="end">
+                <Menu.Trigger
                   className="btn btn-secondary btn-icon"
                   aria-label={t("collections:actions.more_actions")}
                 >
-                  <Icon name="more-horizontal" className="icon-sm" />
-                </Popover.Trigger>
-                <Popover.Content ariaLabel={t("collections:actions.more_actions")}>
+                  <Icon name="ellipsis-horizontal" className="icon-sm" />
+                </Menu.Trigger>
+                <Menu.Content ariaLabel={t("collections:actions.more_actions")}>
                   {collection.permissions.canClone && (
-                    <Popover.MenuItem icon="copy" onClick={() => setCloneOpen(true)}>
+                    <Menu.Item icon="copy" onClick={() => setCloneOpen(true)}>
                       {t("collections:actions.clone")}
-                    </Popover.MenuItem>
+                    </Menu.Item>
                   )}
 
                   {collection.permissions.canDelete && (
-                    <Popover.MenuItem
-                      variant="danger"
-                      icon="trash"
-                      onClick={deleteDialog.openConfirm}
-                    >
+                    <Menu.Item variant="danger" icon="trash" onClick={deleteDialog.openConfirm}>
                       {t("collections:actions.delete")}
-                    </Popover.MenuItem>
+                    </Menu.Item>
                   )}
-                </Popover.Content>
-              </Popover>
+                </Menu.Content>
+              </Menu>
             )}
           </div>
         }
@@ -328,7 +342,9 @@ export function CollectionViewPage() {
           <div className="collection-section-head">
             <h2>{t("collections:items.heading")}</h2>
             <span className="collection-tabular-meta">
-              {t("collections:counts.items", { count: itemTotal })}
+              {t("collections:counts.items", {
+                count: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+              })}
             </span>
           </div>
 
@@ -356,7 +372,7 @@ export function CollectionViewPage() {
 
               <SegmentedControl
                 mode="toggle"
-                ariaLabel={t("collections:items.kind_filter_label")}
+                ariaLabel={t("collections:items.filter_label")}
                 value={kindFilter}
                 options={kindFilterOptions}
                 onChange={setKindFilter}
@@ -372,117 +388,89 @@ export function CollectionViewPage() {
             <p className="loading-indicator" role="status">
               {t("collections:hub.loading")}
             </p>
-          ) : items.length === 0 ? (
+          ) : displayedCount === 0 ? (
             <EmptyState
               density="compact"
               title={t("collections:items.empty_title")}
               description={t("collections:items.view_empty_body")}
             />
-          ) : (
-            <ul className="collection-entry-list">
-              {items.map((item) => {
-                const entryPath = getEntryLexiconPath(item.entry, collection.id);
-                const isBookmarked = badgeMap.get(item.entry.id)?.bookmarked === true;
-                const rawReadingsText = formatCollectionEntryReadings(item);
-                const readingsText =
-                  item.entry.kind === "vocab" && rawReadingsText === item.entry.vocab?.displayForm
-                    ? ""
-                    : rawReadingsText;
-                const vocabPosCategories =
-                  item.entry.kind === "vocab"
-                    ? formatVocabListPOS(item.entry.vocab?.pos ?? [], 2)
-                    : [];
-                const specimenChar =
-                  item.entry.kind === "vocab"
-                    ? (item.entry.vocab?.displayForm ?? item.entry.character)
-                    : item.entry.character;
-                const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
-                const radicalSlug =
-                  item.entry.kind === "radical" && !item.entry.character?.trim()
-                    ? (item.entry.slug ?? item.entry.id)
-                    : "";
-                const summaryTailParts = [overlayMicro, item.note.trim()].filter(Boolean);
-                const summaryContent =
-                  radicalSlug || summaryTailParts.length > 0 ? (
-                    <>
-                      {radicalSlug && (
-                        <span className="collection-radical-slug">{radicalSlug}</span>
-                      )}
-                      {radicalSlug && summaryTailParts.length > 0 && " · "}
-                      {summaryTailParts.join(" · ")}
-                    </>
-                  ) : undefined;
-                const entryLabel =
-                  item.entry.vocab?.displayForm ?? item.entry.character ?? item.entry.displayName;
-                const entryRow = (
-                  <EntryRow
-                    className="collection-item-row"
-                    to={entryPath}
-                    entity={item.entry.kind}
-                    entitySeal
-                    emblem={
-                      <EntitySpecimen kind={item.entry.kind} character={specimenChar} size="sm" />
-                    }
-                    title={item.entry.displayName}
-                    titleBadges={isBookmarked ? <BookmarkShubunBadge size="xs" /> : undefined}
-                    subtitle={readingsText || undefined}
-                    subtitleLang={readingsText ? "ja" : undefined}
-                    summary={summaryContent}
-                    meta={
-                      <>
-                        {vocabPosCategories.map((cat) => (
-                          <span key={cat} className="badge">
-                            {t(`lexicon:vocab.pos_category.${cat}`)}
-                          </span>
-                        ))}
-                        {item.entry.jlptLevel !== null && item.entry.jlptLevel !== undefined && (
-                          <span className="badge">
-                            {t("lexicon:jlpt.short", { level: item.entry.jlptLevel })}
-                          </span>
-                        )}
-                        {item.entry.strokeCount !== null &&
-                          item.entry.strokeCount !== undefined && (
-                            <span className="badge collection-tabular-meta">
-                              {t("lexicon:counts.strokes", { count: item.entry.strokeCount })}
-                            </span>
-                          )}
-                      </>
-                    }
+          ) : kindFilter === "radical" ? (
+            <ul className="deck-group-list">
+              {items.map((item) => (
+                <li key={item.entry.id}>
+                  <DeckRadicalRow item={item} collectionId={collection.id} showSeal={false} />
+                </li>
+              ))}
+            </ul>
+          ) : kindFilter === "kanji" ? (
+            <ul className="deck-group-list">
+              {items.map((item) => (
+                <li key={item.entry.id}>
+                  <DeckLearnerKanjiFlatRow item={item} collectionId={collection.id} />
+                </li>
+              ))}
+            </ul>
+          ) : kindFilter === "vocab" ? (
+            <ul className="deck-group-list">
+              {flattenedVocab.map(({ item, parentKanjiChar }) => (
+                <li key={item.entry.id}>
+                  <DeckStandaloneVocabRow
+                    item={item}
+                    collectionId={collection.id}
+                    showSeal={false}
+                    parentKanjiChar={parentKanjiChar}
                   />
-                );
-
-                if (!collection.permissions.canEdit) {
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="deck-group-list">
+              {deckNodes.map((node) => {
+                if (node.kind === "radical") {
                   return (
-                    <li key={item.entry.id} className="collection-entry-list-item">
-                      {entryRow}
+                    <li key={node.id}>
+                      <DeckRadicalRow item={node.item} collectionId={collection.id} showSeal />
                     </li>
                   );
                 }
-
+                if (node.kind === "vocab") {
+                  return (
+                    <li key={node.id}>
+                      <DeckStandaloneVocabRow
+                        item={node.item}
+                        collectionId={collection.id}
+                        showSeal
+                      />
+                    </li>
+                  );
+                }
                 return (
-                  <li
-                    key={item.entry.id}
-                    className="collection-entry-list-item collection-entry-list-item--editable"
-                  >
-                    {entryRow}
-                    <Button
-                      variant="ghost"
-                      leadingIcon="book-wahon"
-                      className="collection-view-edit-card-btn"
-                      aria-label={`${t("collections:actions.edit_card")} ${entryLabel}`}
-                      onClick={() => setOverlayItem(item)}
-                    >
-                      {t("collections:actions.edit_card")}
-                    </Button>
+                  <li key={node.id}>
+                    <DeckKanjiGroupRow
+                      item={node.item}
+                      attachedVocab={node.attachedVocab}
+                      collectionId={collection.id}
+                      locale={locale}
+                      panelId={`learner-kanji-panel-${node.id}`}
+                      isOpen={openKanjiIds.has(node.id)}
+                      showSeal
+                      onToggleOpen={() => handleToggleKanji(node.id)}
+                      renderAttachedItem={(vocabItem) => (
+                        <DeckAttachedVocabSubrow item={vocabItem} collectionId={collection.id} />
+                      )}
+                    />
                   </li>
                 );
               })}
             </ul>
           )}
 
-          {items.length > 0 && (
+          {displayedCount > 0 && (
             <ListPagination
-              summary={t("collections:hub.showing", { shown: items.length, total: itemTotal })}
+              summary={t("collections:hub.showing", {
+                shown: displayedCount,
+                total: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+              })}
               hasMore={itemsQuery.hasNextPage}
               isLoading={itemsQuery.isFetchingNextPage}
               onLoadMore={() => void itemsQuery.fetchNextPage()}
@@ -540,16 +528,6 @@ export function CollectionViewPage() {
         initialTitle={collection.title}
         initialDescription={collection.description}
       />
-
-      {collection.permissions.canEdit && (
-        <CollectionItemOverlayDialog
-          item={overlayItem}
-          collectionId={collection.id}
-          collectionTitle={collection.title}
-          locale={locale}
-          onClose={() => setOverlayItem(null)}
-        />
-      )}
 
       <DeleteCollectionConfirm
         open={deleteDialog.open}

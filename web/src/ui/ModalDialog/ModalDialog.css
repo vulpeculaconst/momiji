@@ -108,6 +108,20 @@
     }
   }
 
+  .modal-dialog-head--tonal {
+    align-items: flex-start;
+    background-color: var(--color-surface);
+
+    &::after {
+      display: none;
+    }
+  }
+
+  .modal-dialog-head-slot {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
   .modal-dialog-close {
     display: inline-flex;
     align-items: center;
@@ -149,6 +163,11 @@
     }
 
     .modal-dialog-head::after {
+      background: CanvasText;
+    }
+
+    .modal-dialog-head--tonal::after {
+      display: block;
       background: CanvasText;
     }
   }

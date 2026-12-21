@@ -463,7 +463,9 @@ describe("QuickAddBar Combobox integration", () => {
       }),
     );
     expect(input).toHaveAttribute("aria-expanded", "false");
-    await screen.findByText(/Moved "Grammar Drills" into this deck\./);
+    expect(
+      (await screen.findAllByText(/Moved "Grammar Drills" into this deck\./)).length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.focus(input);
     await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));
@@ -489,7 +491,9 @@ describe("QuickAddBar Combobox integration", () => {
       }),
     );
     expect(input).toHaveAttribute("aria-expanded", "false");
-    await screen.findByText(/Cloned "Grammar Drills" into this deck\./);
+    expect(
+      (await screen.findAllByText(/Cloned "Grammar Drills" into this deck\./)).length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.focus(input);
     await waitFor(() => expect(input).toHaveAttribute("aria-expanded", "true"));

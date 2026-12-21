@@ -1,45 +1,48 @@
 import "./collections.css";
+import "./deckAuthoring.css";
 import type { Announcements, UniqueIdentifier } from "@dnd-kit/core";
 import type {
   ChildCollectionSummaryDTO,
   CollectionDetailDTO,
   CollectionItemDTO,
+  VocabSuggestionDTO,
 } from "@momiji/core/api";
 import {
+  buildUnifiedDeckEntries,
   COLLECTION_EDIT_ITEMS_PAGE_SIZE,
   canPublishCollections,
   collectionKeys,
-  formatCollectionEntryReadings,
-  formatCollectionOverlayMicroSummary,
-  getEntryLexiconPath,
+  computeDeckKindCounts,
   moveIdByOffset,
   reorderIdsByIndex,
 } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
+import type { KanjiReadingPatchPayload } from "@momiji/core/overlays";
 import { useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
+  useCollectionItemCompositionMutations,
+  useSmartVocabPickerState,
 } from "@momiji/react/collections";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import {
   ApiErrorBanner,
   Button,
   ConfirmDialog,
   Divider,
   EmptyState,
-  EntitySpecimen,
   EntryRow,
   getTabId,
   Icon,
   IconButton,
   PageHeader,
-  Popover,
   ReorderControls,
   SortableList,
   type TabItem,
@@ -51,10 +54,15 @@ import { CollectionItemOverlayDialog } from "./CollectionItemOverlayDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { CollectionSettingsTab } from "./CollectionSettingsTab";
 import { CreateChildDeckDialog } from "./CreateChildDeckDialog";
+import { DeckAuthoringDndList } from "./DeckAuthoringDndList";
 import { MoveItemDialog } from "./MoveItemDialog";
 import { QuickAddBar } from "./QuickAddBar";
+import { SmartVocabPickerDock, SmartVocabPickerModal } from "./SmartVocabPicker";
 
 type EditTab = "content" | "settings";
+
+const WIDE_WORKBENCH_QUERY = "(min-width: 74rem)";
+const EMPTY_ITEMS: CollectionItemDTO[] = [];
 
 export function CollectionEditPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
@@ -144,7 +152,7 @@ function CollectionEditWorkbench({
   const { t } = useTranslation(["collections", "overlays", "lexicon", "common"]);
   const queryClient = useQueryClient();
   const toast = useToast();
-  const navigate = useNavigate();
+  const isWideDesktop = useMediaQuery(WIDE_WORKBENCH_QUERY);
 
   const headingId = useId();
   const tabBaseId = useId();
@@ -156,6 +164,11 @@ function CollectionEditWorkbench({
   const [overlayItem, setOverlayItem] = useState<CollectionItemDTO | null>(null);
   const [pendingQuickEditEntryId, setPendingQuickEditEntryId] = useState<string | null>(null);
   const [moveItemTarget, setMoveItemTarget] = useState<CollectionItemDTO | null>(null);
+  const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [readingsOpenKanjiId, setReadingsOpenKanjiId] = useState<string | null>(null);
+
+  const picker = useSmartVocabPickerState({ initialScope: "deck" });
+  const composition = useCollectionItemCompositionMutations(collection.id, locale);
 
   // --- Child Decks Ordering & Delete ---
   const [childrenDraft, setChildrenDraft] = useState<ChildCollectionSummaryDTO[]>(
@@ -231,7 +244,7 @@ function CollectionEditWorkbench({
   ]);
 
   const serverItems = useMemo(
-    () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => itemsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS,
     [itemsQuery.data],
   );
   const [itemsDraft, setItemsDraft] = useState<CollectionItemDTO[]>(serverItems);
@@ -277,21 +290,74 @@ function CollectionEditWorkbench({
       apiClient.collections.removeItem(collection.id, entryId),
     onSuccess: async (_data, vars) => {
       setPendingQuickEditEntryId((prev) => (prev === vars.entryId ? null : prev));
+      if (picker.activeKanjiId === vars.entryId) {
+        picker.closePicker();
+      }
+      if (readingsOpenKanjiId === vars.entryId) {
+        setReadingsOpenKanjiId(null);
+      }
       toast.show(t("collections:items.removed_toast", { entry: vars.label }), "success");
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collection.id) });
+      await composition.invalidateDeckComposition();
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-      await queryClient.invalidateQueries({
-        queryKey: collectionKeys.presencePrefix(collection.id),
-      });
     },
   });
 
+  const deckNodes = useMemo(() => buildUnifiedDeckEntries(itemsDraft), [itemsDraft]);
+  const counts = useMemo(() => computeDeckKindCounts(deckNodes), [deckNodes]);
+  const itemsById = useMemo(
+    () => new Map(itemsDraft.map((item) => [item.entry.id, item])),
+    [itemsDraft],
+  );
+  const kanjiItems = useMemo(
+    () => itemsDraft.filter((item) => item.entry.kind === "kanji"),
+    [itemsDraft],
+  );
+  const kanjiCharById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const k of kanjiItems) {
+      map.set(k.entry.id, k.entry.character?.trim() || k.entry.displayName);
+    }
+    return map;
+  }, [kanjiItems]);
+
+  const allKanjiExpanded =
+    kanjiItems.length > 0 && kanjiItems.every((k) => openKanjiIds.has(k.entry.id));
+
+  const expandKanji = (kanjiId: string) => {
+    setOpenKanjiIds((prev) => {
+      if (prev.has(kanjiId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(kanjiId);
+      return next;
+    });
+  };
+
+  const handleToggleKanji = (kanjiId: string) => {
+    setOpenKanjiIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kanjiId)) {
+        next.delete(kanjiId);
+      } else {
+        next.add(kanjiId);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleAllKanji = () => {
+    if (allKanjiExpanded) {
+      setOpenKanjiIds(new Set());
+    } else {
+      setOpenKanjiIds(new Set(kanjiItems.map((k) => k.entry.id)));
+    }
+  };
+
   const commitItemOrder = (nextIds: string[]) => {
-    const byId = new Map(itemsDraft.map((item) => [item.entry.id, item]));
     const reordered = nextIds
       .map((id, idx) => {
-        const item = byId.get(id);
+        const item = itemsById.get(id);
         return item ? { ...item, position: idx } : null;
       })
       .filter((item): item is CollectionItemDTO => item !== null);
@@ -299,11 +365,105 @@ function CollectionEditWorkbench({
     reorderItemsMutation.mutate(nextIds);
   };
 
+  const handleAttachVocab = (vocabId: string, parentKanjiId: string) => {
+    const wordLabel = itemsById.get(vocabId)?.entry.vocab?.displayForm ?? vocabId;
+    const kanjiLabel = kanjiCharById.get(parentKanjiId) ?? parentKanjiId;
+    composition.attachItem.mutate(
+      { entryId: vocabId, parentEntryId: parentKanjiId },
+      {
+        onSuccess: () => {
+          expandKanji(parentKanjiId);
+          toast.show(
+            t("collections:items.attached_toast", { word: wordLabel, kanji: kanjiLabel }),
+            "success",
+          );
+        },
+      },
+    );
+  };
+
+  const handleDetachVocab = (vocabId: string) => {
+    const item = itemsById.get(vocabId);
+    const wordLabel = item?.entry.vocab?.displayForm ?? vocabId;
+    const kanjiLabel = item?.parentEntryId
+      ? (kanjiCharById.get(item.parentEntryId) ?? item.parentEntryId)
+      : "";
+    composition.detachItem.mutate(vocabId, {
+      onSuccess: () => {
+        toast.show(
+          t("collections:items.detached_toast", { word: wordLabel, kanji: kanjiLabel }),
+          "success",
+        );
+      },
+    });
+  };
+
+  const handlePatchReadings = (entryId: string, patch: KanjiReadingPatchPayload) => {
+    composition.patchKanjiReadings.mutate({ entryId, patch });
+  };
+
+  const activePickerKanjiItem = picker.activeKanjiId
+    ? (itemsById.get(picker.activeKanjiId) ?? null)
+    : null;
+  const activePickerAttachedCount = useMemo(() => {
+    if (!picker.activeKanjiId) {
+      return 0;
+    }
+    const match = deckNodes.find(
+      (node) => node.kind === "kanji" && node.id === picker.activeKanjiId,
+    );
+    return match?.kind === "kanji" ? match.attachedVocab.length : 0;
+  }, [deckNodes, picker.activeKanjiId]);
+
+  const commitAddSuggestion = (suggestion: VocabSuggestionDTO, addMissingKanji: boolean) => {
+    if (!activePickerKanjiItem) {
+      return;
+    }
+    const parentKanjiId = activePickerKanjiItem.entry.id;
+    const parentChar = kanjiCharById.get(parentKanjiId) ?? activePickerKanjiItem.entry.displayName;
+    const missingKanjiIds = addMissingKanji ? suggestion.missingKanji.map((k) => k.entryId) : [];
+
+    composition.addVocabToKanji.mutate(
+      {
+        vocabEntryId: suggestion.entryId,
+        parentKanjiId,
+        missingKanjiIds,
+      },
+      {
+        onSuccess: () => {
+          picker.setWarningVocabId(null);
+          expandKanji(parentKanjiId);
+          toast.show(
+            addMissingKanji && suggestion.missingKanji.length > 0
+              ? t("collections:items.added_vocab_with_kanji_toast", {
+                  word: suggestion.displayForm,
+                  kanji: suggestion.missingKanji.map((k) => k.literal).join("、"),
+                })
+              : t("collections:items.added_vocab_toast", {
+                  word: suggestion.displayForm,
+                  kanji: parentChar,
+                }),
+            "success",
+          );
+        },
+      },
+    );
+  };
+
+  const handleAddSuggestionClick = (suggestion: VocabSuggestionDTO) => {
+    if (suggestion.missingKanji.length > 0) {
+      picker.setWarningVocabId(suggestion.entryId);
+      return;
+    }
+    commitAddSuggestion(suggestion, false);
+  };
+
   const existingEntryIds = useMemo(
     () => new Set(itemsDraft.map((item) => item.entry.id)),
     [itemsDraft],
   );
   const allItemsLoaded = !itemsQuery.hasNextPage;
+  const splitActive = Boolean(activePickerKanjiItem && isWideDesktop && activeTab === "content");
 
   const childAnnouncements = useMemo<Announcements>(() => {
     const labelFor = (id: UniqueIdentifier | undefined): string => {
@@ -313,66 +473,26 @@ function CollectionEditWorkbench({
       return childrenDraft.find((c) => c.id === id)?.title ?? String(id);
     };
     return {
-      onDragStart({ active }) {
-        return t("collections:decks_tree.dnd_picked_up", { item: labelFor(active.id) });
-      },
-      onDragOver({ active, over }) {
-        if (!over) {
-          return undefined;
-        }
-        return t("collections:decks_tree.dnd_moved_over", {
-          item: labelFor(active.id),
-          target: labelFor(over.id),
-        });
-      },
-      onDragEnd({ active, over }) {
-        const item = labelFor(active.id);
-        return over
-          ? t("collections:decks_tree.dnd_dropped_on", { item, target: labelFor(over.id) })
-          : t("collections:decks_tree.dnd_dropped", { item });
-      },
-      onDragCancel({ active }) {
-        return t("collections:decks_tree.dnd_cancelled", { item: labelFor(active.id) });
-      },
+      onDragStart: ({ active }) =>
+        t("collections:decks_tree.dnd_picked_up", { item: labelFor(active.id) }),
+      onDragOver: ({ active, over }) =>
+        over
+          ? t("collections:decks_tree.dnd_moved_over", {
+              item: labelFor(active.id),
+              target: labelFor(over.id),
+            })
+          : undefined,
+      onDragEnd: ({ active, over }) =>
+        over
+          ? t("collections:decks_tree.dnd_dropped_on", {
+              item: labelFor(active.id),
+              target: labelFor(over.id),
+            })
+          : t("collections:decks_tree.dnd_dropped", { item: labelFor(active.id) }),
+      onDragCancel: ({ active }) =>
+        t("collections:decks_tree.dnd_cancelled", { item: labelFor(active.id) }),
     };
   }, [childrenDraft, t]);
-
-  const itemAnnouncements = useMemo<Announcements>(() => {
-    const labelFor = (id: UniqueIdentifier | undefined): string => {
-      if (id === undefined) {
-        return "";
-      }
-      const match = itemsDraft.find((item) => item.entry.id === id);
-      if (!match) {
-        return String(id);
-      }
-      const matchLabel = match.entry.vocab?.displayForm ?? match.entry.character;
-      return matchLabel ? `${matchLabel} (${match.entry.displayName})` : match.entry.displayName;
-    };
-    return {
-      onDragStart({ active }) {
-        return t("collections:decks_tree.dnd_picked_up", { item: labelFor(active.id) });
-      },
-      onDragOver({ active, over }) {
-        if (!over) {
-          return undefined;
-        }
-        return t("collections:decks_tree.dnd_moved_over", {
-          item: labelFor(active.id),
-          target: labelFor(over.id),
-        });
-      },
-      onDragEnd({ active, over }) {
-        const item = labelFor(active.id);
-        return over
-          ? t("collections:decks_tree.dnd_dropped_on", { item, target: labelFor(over.id) })
-          : t("collections:decks_tree.dnd_dropped", { item });
-      },
-      onDragCancel({ active }) {
-        return t("collections:decks_tree.dnd_cancelled", { item: labelFor(active.id) });
-      },
-    };
-  }, [itemsDraft, t]);
 
   const tabItems = useMemo<readonly TabItem<EditTab>[]>(
     () => [
@@ -383,6 +503,18 @@ function CollectionEditWorkbench({
   );
 
   const deckPath = `/decks/${encodeURIComponent(collection.id)}`;
+
+  const countsSummary = [
+    t("collections:items.radical_count", { count: counts.radicals }),
+    t("collections:items.kanji_count", { count: counts.kanji }),
+    t("collections:items.vocab_count", { count: counts.vocab }),
+  ].join(" · ");
+
+  const compositionError =
+    composition.attachItem.error ??
+    composition.detachItem.error ??
+    composition.addVocabToKanji.error ??
+    composition.patchKanjiReadings.error;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -556,176 +688,113 @@ function CollectionEditWorkbench({
 
             <Divider variant="section" spacing="none" />
 
-            <section className="collection-section">
-              <div className="collection-section-head">
-                <h2>{t("collections:items.heading")}</h2>
-                <span className="collection-tabular-meta">
-                  {t("collections:counts.items", { count: itemsDraft.length })}
-                </span>
-              </div>
+            <div
+              className={splitActive ? "deck-workbench deck-workbench--split" : "deck-workbench"}
+            >
+              <section
+                className="collection-section"
+                aria-label={t("collections:items.deck_entries_heading")}
+              >
+                <div className="deck-toolbar">
+                  <div className="deck-toolbar-left">
+                    <h2>{t("collections:items.deck_entries_heading")}</h2>
+                    <span className="deck-counts">{countsSummary}</span>
+                  </div>
+                  {kanjiItems.length > 0 && (
+                    <div className="deck-toolbar-right">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-expanded={allKanjiExpanded}
+                        onClick={handleToggleAllKanji}
+                      >
+                        {allKanjiExpanded
+                          ? t("collections:items.collapse_all")
+                          : t("collections:items.expand_all")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
 
-              {itemsQuery.isError && (
-                <ApiErrorBanner error={itemsQuery.error} namespace="collections" />
-              )}
-              {reorderItemsMutation.isError && (
-                <ApiErrorBanner error={reorderItemsMutation.error} namespace="collections" />
-              )}
-              {removeItemMutation.isError && (
-                <ApiErrorBanner error={removeItemMutation.error} namespace="collections" />
-              )}
+                {itemsQuery.isError && (
+                  <ApiErrorBanner error={itemsQuery.error} namespace="collections" />
+                )}
+                {reorderItemsMutation.isError && (
+                  <ApiErrorBanner error={reorderItemsMutation.error} namespace="collections" />
+                )}
+                {removeItemMutation.isError && (
+                  <ApiErrorBanner error={removeItemMutation.error} namespace="collections" />
+                )}
+                {compositionError && (
+                  <ApiErrorBanner error={compositionError} namespace="collections" />
+                )}
 
-              {itemsQuery.isPending ? (
-                <p className="loading-indicator" role="status">
-                  {t("collections:hub.loading")}
-                </p>
-              ) : itemsDraft.length === 0 ? (
-                <EmptyState
-                  density="compact"
-                  title={t("collections:items.empty_title")}
-                  description={t("collections:items.empty_body")}
-                />
-              ) : (
-                <SortableList
-                  items={itemsDraft}
-                  getItemId={(item) => item.entry.id}
-                  disabled={!allItemsLoaded || reorderItemsMutation.isPending}
-                  ariaLabel={t("collections:items.reorder_items_label")}
-                  announcements={itemAnnouncements}
-                  onReorder={(_activeId, _overId, oldIndex, newIndex) => {
-                    if (!allItemsLoaded) {
-                      return;
-                    }
-                    const entryIds = itemsDraft.map((item) => item.entry.id);
-                    commitItemOrder(reorderIdsByIndex(entryIds, oldIndex, newIndex));
-                  }}
-                  renderItem={(item, ctx) => {
-                    const entryIds = itemsDraft.map((entryItem) => entryItem.entry.id);
-                    const rawReadingsText = formatCollectionEntryReadings(item);
-                    const readingsText =
-                      item.entry.kind === "vocab" &&
-                      rawReadingsText === item.entry.vocab?.displayForm
-                        ? ""
-                        : rawReadingsText;
-                    const specimenChar =
-                      item.entry.kind === "vocab"
-                        ? (item.entry.vocab?.displayForm ?? item.entry.character)
-                        : item.entry.character;
-                    const overlayMicro = formatCollectionOverlayMicroSummary(item, t);
-                    const radicalSlug =
-                      item.entry.kind === "radical" && !item.entry.character?.trim()
-                        ? (item.entry.slug ?? item.entry.id)
-                        : "";
-                    const summaryTailParts = [overlayMicro, item.note.trim()].filter(Boolean);
-                    const summaryContent =
-                      radicalSlug || summaryTailParts.length > 0 ? (
-                        <>
-                          {radicalSlug && (
-                            <span className="collection-radical-slug">{radicalSlug}</span>
-                          )}
-                          {radicalSlug && summaryTailParts.length > 0 && " · "}
-                          {summaryTailParts.join(" · ")}
-                        </>
-                      ) : undefined;
-                    const entryLabel =
-                      item.entry.vocab?.displayForm ??
-                      item.entry.character ??
-                      item.entry.displayName;
+                {itemsQuery.isPending ? (
+                  <p className="loading-indicator" role="status">
+                    {t("collections:hub.loading")}
+                  </p>
+                ) : deckNodes.length === 0 ? (
+                  <EmptyState
+                    density="compact"
+                    title={t("collections:items.empty_title")}
+                    description={t("collections:items.empty_body")}
+                  />
+                ) : (
+                  <DeckAuthoringDndList
+                    nodes={deckNodes}
+                    itemsById={itemsById}
+                    kanjiItems={kanjiItems}
+                    collectionId={collection.id}
+                    locale={locale}
+                    openKanjiIds={openKanjiIds}
+                    pickingKanjiId={picker.activeKanjiId}
+                    readingsOpenKanjiId={readingsOpenKanjiId}
+                    disabled={!allItemsLoaded || reorderItemsMutation.isPending}
+                    onToggleKanji={handleToggleKanji}
+                    onOpenPicker={(kanjiId) => {
+                      picker.openPicker(kanjiId);
+                      expandKanji(kanjiId);
+                    }}
+                    onReadingsOpenChange={(kanjiId, nextOpen) => {
+                      setReadingsOpenKanjiId((prev) =>
+                        nextOpen ? kanjiId : prev === kanjiId ? null : prev,
+                      );
+                    }}
+                    onPatchReadings={handlePatchReadings}
+                    onCommitGroupOrder={commitItemOrder}
+                    onAttachVocab={handleAttachVocab}
+                    onDetachVocab={handleDetachVocab}
+                    onEditOverlay={(item) => {
+                      setPendingQuickEditEntryId(null);
+                      setOverlayItem(item);
+                    }}
+                    onMoveToDeck={(item) => setMoveItemTarget(item)}
+                    onRemoveItem={(item) => {
+                      const entryLabel =
+                        item.entry.vocab?.displayForm ??
+                        item.entry.character ??
+                        item.entry.displayName;
+                      removeItemMutation.mutate({ entryId: item.entry.id, label: entryLabel });
+                    }}
+                  />
+                )}
+              </section>
 
-                    return (
-                      <div className="collection-sortable-row">
-                        <EntryRow
-                          className="collection-item-row"
-                          entity={item.entry.kind}
-                          entitySeal
-                          leadingSlot={
-                            <ReorderControls
-                              showDragHandle
-                              index={ctx.index}
-                              total={itemsDraft.length}
-                              itemLabel={item.entry.displayName}
-                              dragHandleRef={ctx.dragHandleRef}
-                              dragHandleAttributes={ctx.dragHandleAttributes}
-                              dragHandleListeners={ctx.dragHandleListeners}
-                              disabled={!allItemsLoaded || reorderItemsMutation.isPending}
-                              onMoveUp={() =>
-                                commitItemOrder(moveIdByOffset(entryIds, item.entry.id, -1))
-                              }
-                              onMoveDown={() =>
-                                commitItemOrder(moveIdByOffset(entryIds, item.entry.id, 1))
-                              }
-                            />
-                          }
-                          emblem={
-                            <EntitySpecimen
-                              kind={item.entry.kind}
-                              character={specimenChar}
-                              size="sm"
-                            />
-                          }
-                          title={item.entry.displayName}
-                          subtitle={readingsText || undefined}
-                          subtitleLang={readingsText ? "ja" : undefined}
-                          summary={summaryContent}
-                          trailingSlot={
-                            <div className="collection-row-actions">
-                              <Button
-                                variant="secondary"
-                                leadingIcon="book-wahon"
-                                aria-label={`${t("collections:actions.edit_card")} ${entryLabel}`}
-                                onClick={() => {
-                                  setPendingQuickEditEntryId(null);
-                                  setOverlayItem(item);
-                                }}
-                              >
-                                {t("collections:actions.edit_card")}
-                              </Button>
-                              <Popover align="end">
-                                <Popover.Trigger
-                                  className="btn btn-secondary btn-icon"
-                                  aria-label={`${t("collections:actions.more_actions")} ${entryLabel}`}
-                                >
-                                  <Icon name="more-horizontal" className="icon-sm" />
-                                </Popover.Trigger>
-                                <Popover.Content
-                                  ariaLabel={`${t("collections:actions.more_actions")} ${entryLabel}`}
-                                >
-                                  <Popover.MenuItem
-                                    icon="arrow-right"
-                                    onClick={() => setMoveItemTarget(item)}
-                                  >
-                                    {t("collections:actions.move_to_deck")}
-                                  </Popover.MenuItem>
-                                  <Popover.MenuItem
-                                    icon="book-open"
-                                    onClick={() =>
-                                      navigate(getEntryLexiconPath(item.entry, collection.id))
-                                    }
-                                  >
-                                    {t("collections:actions.open_in_lexicon")}
-                                  </Popover.MenuItem>
-                                </Popover.Content>
-                              </Popover>
-                              <IconButton
-                                variant="danger-ghost"
-                                icon="trash"
-                                disabled={removeItemMutation.isPending}
-                                aria-label={`${t("collections:items.remove_item")} ${item.entry.displayName}`}
-                                onClick={() =>
-                                  removeItemMutation.mutate({
-                                    entryId: item.entry.id,
-                                    label: entryLabel,
-                                  })
-                                }
-                              />
-                            </div>
-                          }
-                        />
-                      </div>
-                    );
-                  }}
+              {splitActive && activePickerKanjiItem && (
+                <SmartVocabPickerDock
+                  collectionId={collection.id}
+                  locale={locale}
+                  kanjiItem={activePickerKanjiItem}
+                  attachedCount={activePickerAttachedCount}
+                  kanjiCharById={kanjiCharById}
+                  picker={picker}
+                  isAdding={composition.addVocabToKanji.isPending}
+                  onAddSuggestion={handleAddSuggestionClick}
+                  onConfirmAddWithKanji={(s) => commitAddSuggestion(s, true)}
+                  onConfirmAddOnly={(s) => commitAddSuggestion(s, false)}
                 />
               )}
-            </section>
+            </div>
           </>
         ) : (
           <CollectionSettingsTab
@@ -735,6 +804,22 @@ function CollectionEditWorkbench({
           />
         )}
       </div>
+
+      {!isWideDesktop && activePickerKanjiItem && activeTab === "content" && (
+        <SmartVocabPickerModal
+          open
+          collectionId={collection.id}
+          locale={locale}
+          kanjiItem={activePickerKanjiItem}
+          attachedCount={activePickerAttachedCount}
+          kanjiCharById={kanjiCharById}
+          picker={picker}
+          isAdding={composition.addVocabToKanji.isPending}
+          onAddSuggestion={handleAddSuggestionClick}
+          onConfirmAddWithKanji={(s) => commitAddSuggestion(s, true)}
+          onConfirmAddOnly={(s) => commitAddSuggestion(s, false)}
+        />
+      )}
 
       <CreateChildDeckDialog
         open={newChildOpen}

@@ -1,7 +1,7 @@
 import type { IncludeComponentsMode } from "@momiji/core/api";
 import { INCLUDE_COMPONENTS_MODES } from "@momiji/core/collections";
 import { useTranslation } from "react-i18next";
-import { Icon, Popover, type PopoverAlign } from "../../ui";
+import { Icon, Menu, type PopoverAlign } from "../../ui";
 
 export interface IncludeComponentsPickerProps {
   value: IncludeComponentsMode;
@@ -13,7 +13,7 @@ export interface IncludeComponentsPickerProps {
   onSkipEarlierItemsChange?: (next: boolean) => void;
 }
 
-/** Shared popover picker for kanji component inclusion mode and optional earlier-deck skip toggle. */
+/** Shared action menu picker for kanji component inclusion mode and optional earlier-deck skip toggle. */
 export function IncludeComponentsPicker({
   value,
   onChange,
@@ -26,46 +26,49 @@ export function IncludeComponentsPicker({
   const { t } = useTranslation(["collections", "common"]);
 
   return (
-    <Popover align={align}>
-      <Popover.Trigger className="btn btn-secondary" disabled={disabled}>
+    <Menu align={align}>
+      <Menu.Trigger className="btn btn-secondary" disabled={disabled}>
         <span>
           {t("collections:quick_add.components_chip", {
             mode: t(`collections:add_dialog.include_${value}`),
           })}
         </span>
         <Icon name="chevron-down" className="icon-sm" />
-      </Popover.Trigger>
-      <Popover.Content
+      </Menu.Trigger>
+      <Menu.Content
         className="collection-components-popover"
         ariaLabel={t("collections:add_dialog.include_components_label")}
       >
         {INCLUDE_COMPONENTS_MODES.map((mode) => (
-          <Popover.MenuItem
+          <Menu.Item
             key={mode}
-            aria-pressed={value === mode}
+            role="menuitemradio"
+            aria-checked={value === mode}
             className="collection-components-option"
             onClick={() => onChange(mode)}
           >
             <span>{t(`collections:add_dialog.include_${mode}`)}</span>
             {value === mode && <Icon name="check" className="icon-sm" />}
-          </Popover.MenuItem>
+          </Menu.Item>
         ))}
 
         {showSkipEarlier && onSkipEarlierItemsChange && (
           <>
-            <Popover.Divider />
-            <label className="check-row collection-overflow-toggle">
-              <input
-                type="checkbox"
-                checked={skipEarlierItems}
-                disabled={disabled}
-                onChange={(event) => onSkipEarlierItemsChange(event.target.checked)}
-              />
+            <Menu.Divider />
+            <Menu.Item
+              role="menuitemcheckbox"
+              aria-checked={skipEarlierItems}
+              closeOnClick={false}
+              disabled={disabled}
+              className="collection-components-option"
+              onClick={() => onSkipEarlierItemsChange(!skipEarlierItems)}
+            >
               <span>{t("collections:add_dialog.skip_earlier_items")}</span>
-            </label>
+              {skipEarlierItems && <Icon name="check" className="icon-sm" />}
+            </Menu.Item>
           </>
         )}
-      </Popover.Content>
-    </Popover>
+      </Menu.Content>
+    </Menu>
   );
 }
