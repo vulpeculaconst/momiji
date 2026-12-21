@@ -17,8 +17,10 @@
       color var(--duration-fast) var(--ease-out);
 
     &[data-size="xs"] {
-      inline-size: 2rem;
-      block-size: 2rem;
+      &:not([data-entity="vocab"]) {
+        inline-size: 2rem;
+        block-size: 2rem;
+      }
 
       & .entity-specimen-glyph {
         font-size: 1.25rem;
@@ -31,8 +33,10 @@
     }
 
     &[data-size="sm"] {
-      inline-size: 3.25rem;
-      block-size: 3.25rem;
+      &:not([data-entity="vocab"]) {
+        inline-size: 3.25rem;
+        block-size: 3.25rem;
+      }
 
       & .entity-specimen-glyph {
         font-size: 1.875rem;
@@ -44,8 +48,10 @@
       }
 
       &[data-compact="true"] {
-        inline-size: 2.75rem;
-        block-size: 2.75rem;
+        &:not([data-entity="vocab"]) {
+          inline-size: 2.75rem;
+          block-size: 2.75rem;
+        }
 
         & .entity-specimen-glyph {
           font-size: 1.625rem;
@@ -54,8 +60,10 @@
     }
 
     &[data-size="md"] {
-      inline-size: 3.5rem;
-      block-size: 3.5rem;
+      &:not([data-entity="vocab"]) {
+        inline-size: 3.5rem;
+        block-size: 3.5rem;
+      }
 
       & .entity-specimen-glyph {
         font-size: 2rem;
@@ -80,8 +88,10 @@
     }
 
     &[data-size="hero"] {
-      inline-size: 7.75rem;
-      block-size: 7.75rem;
+      &:not([data-entity="vocab"]) {
+        inline-size: 7.75rem;
+        block-size: 7.75rem;
+      }
       padding: var(--space-4);
       border-radius: var(--radius-squircle);
       border: 1px solid var(--entity-specimen-border, var(--entity-border));
@@ -106,10 +116,11 @@
         font-weight: 700;
         line-height: 1.2;
         white-space: normal;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
       }
 
       &[data-size="xs"] {
+        inline-size: fit-content;
         min-inline-size: 2rem;
         block-size: 2rem;
         padding-inline: var(--space-2);
@@ -120,6 +131,7 @@
       }
 
       &[data-size="sm"] {
+        inline-size: fit-content;
         min-inline-size: 3.25rem;
         block-size: auto;
         min-block-size: 2.9rem;
@@ -131,7 +143,9 @@
         }
 
         &[data-compact="true"] {
+          inline-size: fit-content;
           min-inline-size: 2.75rem;
+          block-size: auto;
           min-block-size: 2.5rem;
           padding-inline: 0.65rem;
 
@@ -142,6 +156,7 @@
       }
 
       &[data-size="md"] {
+        inline-size: fit-content;
         min-inline-size: 3.5rem;
         block-size: auto;
         min-block-size: 3.1rem;
@@ -154,6 +169,7 @@
       }
 
       &[data-size="hero"] {
+        inline-size: fit-content;
         min-inline-size: 7.75rem;
         block-size: auto;
         min-block-size: 6.25rem;
@@ -166,7 +182,7 @@
           font-size: clamp(1.85rem, 3.6vw, 2.5rem);
           line-height: 1.15;
           white-space: normal;
-          overflow-wrap: anywhere;
+          overflow-wrap: break-word;
         }
       }
     }

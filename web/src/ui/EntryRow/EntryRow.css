@@ -81,6 +81,7 @@
   }
 
   .entry-row[data-entity="vocab"][data-density="compact"] .entry-row-emblem {
+    inline-size: auto;
     max-inline-size: min(9.5rem, 42%);
   }
 
