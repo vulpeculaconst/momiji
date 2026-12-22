@@ -906,6 +906,254 @@ describe("evaluateReadingAnswer", () => {
       ],
     });
   });
+
+  it("accepts parenthetical-stripped glosses alongside full strings across all meaning modes", () => {
+    const gakuseiCard = makeVocabMeaningCard(
+      [{ text: "student (esp. a university student)", isPrimary: true, source: "base" }],
+      ["learner (adult)"],
+    );
+
+    expect(
+      getRequiredMeaningTargets([
+        { text: "student (esp. a university student)", isPrimary: true, source: "base" },
+        { text: "Student（bes. Universitätsstudent）", isPrimary: false, source: "base" },
+        { text: "(esp. formal)", isPrimary: false, source: "base" },
+        {
+          text: "  (arch.) high school (secondary)  student (pupil)  ",
+          isPrimary: false,
+          source: "base",
+        },
+        { text: "nested (outer (inner) detail)", isPrimary: false, source: "base" },
+        { text: "unbalanced (open", isPrimary: false, source: "base" },
+        { text: "unbalanced close)", isPrimary: false, source: "base" },
+        { text: "(...)", isPrimary: false, source: "base" },
+      ]).map((t) => ({ normalized: t.normalized, acceptedNormalized: t.acceptedNormalized })),
+    ).toEqual([
+      {
+        normalized: "student esp a university student",
+        acceptedNormalized: ["student esp a university student", "student"],
+      },
+      {
+        normalized: "studentbes universitätsstudent",
+        acceptedNormalized: ["studentbes universitätsstudent", "student"],
+      },
+      {
+        normalized: "esp formal",
+        acceptedNormalized: ["esp formal"],
+      },
+      {
+        normalized: "arch high school secondary student pupil",
+        acceptedNormalized: ["arch high school secondary student pupil", "high school student"],
+      },
+      {
+        normalized: "nested outer inner detail",
+        acceptedNormalized: ["nested outer inner detail", "nested"],
+      },
+      {
+        normalized: "unbalanced open",
+        acceptedNormalized: ["unbalanced open"],
+      },
+      {
+        normalized: "unbalanced close",
+        acceptedNormalized: ["unbalanced close"],
+      },
+    ]);
+
+    // any_one accepts stripped ASCII qualifier, full gloss, user synonym stripped, and fair typo
+    expect(evaluateMeaningAnswer(gakuseiCard, ["student"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["student"],
+    });
+    expect(
+      evaluateMeaningAnswer(gakuseiCard, ["student (esp. a university student)"], "any_one"),
+    ).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["student esp a university student"],
+    });
+    expect(evaluateMeaningAnswer(gakuseiCard, ["learner"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["learner"],
+    });
+    expect(evaluateMeaningAnswer(gakuseiCard, ["studnt"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: true,
+      normalizedEntries: ["studnt"],
+    });
+    // Parenthetical-only fragment, too-short typo, and wrong user parenthetical are rejected
+    expect(evaluateMeaningAnswer(gakuseiCard, ["university"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["university"],
+    });
+    expect(evaluateMeaningAnswer(gakuseiCard, ["stud"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["stud"],
+    });
+    expect(evaluateMeaningAnswer(gakuseiCard, ["student (wrong guess)"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["student wrong guess"],
+    });
+
+    // Fullwidth Japanese/German parentheticals (with and without adjacent spaces)
+    const deCard = makeVocabMeaningCard([
+      { text: "（umg.）Schüler（an der Schule）", isPrimary: true, source: "base" },
+    ]);
+    expect(evaluateMeaningAnswer(deCard, ["Schüler"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["schüler"],
+    });
+    expect(evaluateMeaningAnswer(deCard, ["(umg.)Schüler(an der Schule)"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["umgschüleran der schule"],
+    });
+
+    // Entirely-parenthetical gloss never collapses to empty
+    const parenOnlyCard = makeVocabMeaningCard([
+      { text: "(esp. polite)", isPrimary: true, source: "base" },
+      { text: "（特に大学生）", isPrimary: false, source: "base" },
+    ]);
+    expect(evaluateMeaningAnswer(parenOnlyCard, [""], "any_one")).toEqual({
+      status: "guard",
+      guard: { code: "empty_input", index: 0 },
+    });
+    expect(evaluateMeaningAnswer(parenOnlyCard, ["(esp. polite)"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["esp polite"],
+    });
+    expect(evaluateMeaningAnswer(parenOnlyCard, ["特に大学生"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["特に大学生"],
+    });
+
+    // Short stripped fragments accept exact match but have zero Levenshtein typo tolerance
+    const shortStrippedCard = makeKanjiMeaningCard([
+      { text: "cat (domestic feline)", isPrimary: true, source: "base" },
+      { text: "in (the sense of)", isPrimary: false, source: "base" },
+    ]);
+    expect(evaluateMeaningAnswer(shortStrippedCard, ["cat"], "any_one")).toMatchObject({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+    });
+    expect(evaluateMeaningAnswer(shortStrippedCard, ["bat"], "any_one")).toMatchObject({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+    });
+    expect(evaluateMeaningAnswer(shortStrippedCard, ["cats"], "any_one")).toMatchObject({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+    });
+    expect(evaluateMeaningAnswer(shortStrippedCard, ["on"], "any_one")).toMatchObject({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+    });
+
+    // all_shown, all_hidden, and evaluateDontKnowPartial share identical parenthetical matching
+    const multiCard = makeKanjiMeaningCard([
+      { text: "student (esp. a university student)", isPrimary: true, source: "base" },
+      { text: "scholar (learned person)", isPrimary: false, source: "base" },
+      { text: "student", isPrimary: false, source: "collection" },
+    ]);
+    expect(evaluateMeaningAnswer(multiCard, ["student", "scholar"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["student", "scholar"],
+      diff: [
+        { text: "student", status: "hit" },
+        { text: "scholar", status: "hit" },
+      ],
+    });
+    // Collection synonym matching a stripped base gloss cannot double-credit a second slot
+    expect(
+      evaluateMeaningAnswer(
+        multiCard,
+        ["student", "student (esp. a university student)"],
+        "all_shown",
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["student", "student esp a university student"],
+      diff: [
+        { text: "student", status: "wrong" },
+        { text: "student (esp. a university student)", status: "hit" },
+        { text: "scholar (learned person)", status: "missing" },
+      ],
+    });
+    expect(evaluateMeaningAnswer(multiCard, ["student"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["student"],
+      diff: [
+        { text: "student", status: "hit" },
+        { text: "scholar (learned person)", status: "missing" },
+      ],
+    });
+    expect(
+      evaluateDontKnowPartial(
+        multiCard,
+        {
+          meaningStrictness: "all_hidden",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+        ["student"],
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["student"],
+      diff: [
+        { text: "student", status: "hit" },
+        { text: "scholar (learned person)", status: "missing" },
+      ],
+    });
+
+    // Exact full gloss matches before stripped variants so earlier stripped entry cannot steal it
+    const fullAndBareCard = makeVocabMeaningCard([
+      { text: "student (university)", isPrimary: true, source: "base" },
+      { text: "student", isPrimary: false, source: "base" },
+    ]);
+    expect(
+      evaluateMeaningAnswer(fullAndBareCard, ["student", "student (university)"], "all_shown"),
+    ).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["student", "student university"],
+      diff: [
+        { text: "student", status: "hit" },
+        { text: "student (university)", status: "hit" },
+      ],
+    });
+  });
 });
 
 function makeRadicalNamingCard(

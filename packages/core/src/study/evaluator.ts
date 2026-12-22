@@ -59,11 +59,13 @@ export type StudyEvaluationResult = StudyGuardResult | StudyGradedResult;
 export interface MeaningTarget {
   readonly text: string;
   readonly normalized: string;
+  readonly acceptedNormalized: readonly string[];
   readonly isPrimary: boolean;
   readonly source: MeaningItemDTO["source"] | "user";
 }
 
 const MEANING_PUNCTUATION_RE = /[.,!?;:'"()[\]{}/\\–—-]/g;
+const PAREN_GROUP_RE = /\([^()]*\)/g;
 const HIRAGANA_RE = /[\u3041-\u3096\u309D-\u309F]/;
 const KATAKANA_RE = /[\u30A1-\u30FA\u30FD-\u30FF]/;
 const ASCII_LATIN_RE = /[A-Za-z]/;
@@ -199,21 +201,53 @@ function isCloseMeaningMatch(input: string, target: string): boolean {
   return isWithinEditDistanceOne(input, target, inputLen, targetLen);
 }
 
+function stripParentheticals(raw: string): string {
+  const nfkc = raw.normalize("NFKC");
+  if (!nfkc.includes("(")) {
+    return nfkc;
+  }
+  let current = nfkc;
+  while (true) {
+    const next = current.replace(PAREN_GROUP_RE, " ");
+    if (next === current) {
+      return current;
+    }
+    current = next;
+  }
+}
+
+function buildMeaningTarget(
+  rawText: string,
+  isPrimary: boolean,
+  source: MeaningTarget["source"],
+): MeaningTarget | null {
+  const text = rawText.trim();
+  const normalized = normalizeMeaning(text);
+  if (!normalized) {
+    return null;
+  }
+  const stripped = normalizeMeaning(stripParentheticals(text));
+  const acceptedNormalized =
+    stripped && stripped !== normalized ? [normalized, stripped] : [normalized];
+  return {
+    text,
+    normalized,
+    acceptedNormalized,
+    isPrimary,
+    source,
+  };
+}
+
 function deduplicateMeanings(items: readonly MeaningItemDTO[]): MeaningTarget[] {
   const seen = new Set<string>();
   const out: MeaningTarget[] = [];
   for (const item of items) {
-    const normalized = normalizeMeaning(item.text);
-    if (!normalized || seen.has(normalized)) {
+    const target = buildMeaningTarget(item.text, item.isPrimary, item.source);
+    if (!target || seen.has(target.normalized)) {
       continue;
     }
-    seen.add(normalized);
-    out.push({
-      text: item.text.trim(),
-      normalized,
-      isPrimary: item.isPrimary,
-      source: item.source,
-    });
+    seen.add(target.normalized);
+    out.push(target);
   }
   return out;
 }
@@ -237,7 +271,12 @@ function splitMeaningPools(
 } {
   const baseItems = meanings.filter((item) => item.source === "base");
   const required = deduplicateMeanings(baseItems.length > 0 ? baseItems : meanings);
-  const seenNorms = new Set(required.map((t) => t.normalized));
+  const seenNorms = new Set<string>();
+  for (const target of required) {
+    for (const norm of target.acceptedNormalized) {
+      seenNorms.add(norm);
+    }
+  }
   const optionalSynonyms: MeaningTarget[] = [];
 
   if (baseItems.length > 0) {
@@ -253,28 +292,36 @@ function splitMeaningPools(
   }
 
   for (const raw of userSynonyms) {
-    const text = raw.trim();
-    const normalized = normalizeMeaning(text);
-    if (!normalized || seenNorms.has(normalized)) {
+    const target = buildMeaningTarget(raw, false, "user");
+    if (!target || seenNorms.has(target.normalized)) {
       continue;
     }
-    seenNorms.add(normalized);
-    optionalSynonyms.push({
-      text,
-      normalized,
-      isPrimary: false,
-      source: "user",
-    });
+    seenNorms.add(target.normalized);
+    optionalSynonyms.push(target);
   }
 
   return { required, optionalSynonyms };
+}
+
+function matchesMeaningTarget(
+  input: string,
+  target: MeaningTarget,
+  mode: "exact_full" | "exact" | "close",
+): boolean {
+  if (mode === "exact_full") {
+    return input === target.normalized;
+  }
+  if (mode === "exact") {
+    return target.acceptedNormalized.includes(input);
+  }
+  return target.acceptedNormalized.some((candidate) => isCloseMeaningMatch(input, candidate));
 }
 
 function findMeaningMatchIndex(
   input: string,
   targets: readonly MeaningTarget[],
   consumed: ReadonlySet<number>,
-  mode: "exact" | "close",
+  mode: "exact_full" | "exact" | "close",
 ): number {
   for (let i = 0; i < targets.length; i++) {
     if (consumed.has(i)) {
@@ -284,9 +331,7 @@ function findMeaningMatchIndex(
     if (!target) {
       continue;
     }
-    if (
-      mode === "exact" ? input === target.normalized : isCloseMeaningMatch(input, target.normalized)
-    ) {
+    if (matchesMeaningTarget(input, target, mode)) {
       return i;
     }
   }
@@ -423,8 +468,31 @@ function gradeMultiMeaningEntries(
     normalizedEntries.length,
   ).fill({ status: "wrong", closeMatch: false });
 
-  // Pass 1: exact matches against required targets, then optional deck/personal synonyms.
+  // Pass 1a: exact full-gloss matches before stripped-parenthetical matches so a specific
+  // full gloss cannot be stolen by an earlier entry matching its stripped form.
   for (let i = 0; i < normalizedEntries.length; i++) {
+    const norm = normalizedEntries[i];
+    if (!norm) {
+      continue;
+    }
+    const reqIdx = findMeaningMatchIndex(norm, required, consumedRequired, "exact_full");
+    if (reqIdx !== -1) {
+      consumedRequired.add(reqIdx);
+      entryMatch[i] = { status: "hit", closeMatch: false };
+      continue;
+    }
+    const optIdx = findMeaningMatchIndex(norm, optionalSynonyms, consumedOptional, "exact_full");
+    if (optIdx !== -1) {
+      consumedOptional.add(optIdx);
+      entryMatch[i] = { status: "hit", closeMatch: false };
+    }
+  }
+
+  // Pass 1b: exact matches including parenthetical-stripped variants.
+  for (let i = 0; i < normalizedEntries.length; i++) {
+    if (entryMatch[i]?.status === "hit") {
+      continue;
+    }
     const norm = normalizedEntries[i];
     if (!norm) {
       continue;
