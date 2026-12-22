@@ -2,7 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import type {
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
+  KanjiWritingCardDTO,
   OverlayDTO,
+  RadicalNamingCardDTO,
   StudyCardDTO,
   StudySessionDetailDTO,
   VocabMeaningCardDTO,
@@ -281,6 +283,94 @@ function makeKanjiReadingCard(
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
       userReadingMnemonic: "",
+    },
+    ...overrides,
+  };
+}
+
+function makeRadicalNamingCard(
+  overrides: Partial<RadicalNamingCardDTO> = {},
+): RadicalNamingCardDTO {
+  return {
+    id: "card_rad_1",
+    entryId: "rad_water",
+    entryKind: "radical",
+    cardType: "radical_naming",
+    facetKey: "name",
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      character: "氵",
+      slug: "sanzui",
+      japaneseName: "さんずい",
+      kangxiNumber: 85,
+      strokeCount: 3,
+      positions: ["hen"],
+      originKanji: {
+        entryId: "k_water",
+        character: "水",
+        primaryMeaning: "water",
+      },
+      meanings: [{ text: "water", isPrimary: true, source: "base" }],
+      userSynonyms: [],
+      meaningMnemonic: "Three drops of water.",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
+      deckNote: "",
+      sourceCollectionId: "col_1",
+      sourceCollectionTitle: "Genki I",
+    },
+    ...overrides,
+  };
+}
+
+function makeKanjiWritingCard(overrides: Partial<KanjiWritingCardDTO> = {}): KanjiWritingCardDTO {
+  return {
+    id: "card_kw_1",
+    entryId: "k_ten",
+    entryKind: "kanji",
+    cardType: "kanji_writing",
+    facetKey: "writing",
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      character: "十",
+      jlptLevel: 5,
+      joyoGrade: 1,
+      strokeCount: 2,
+      strokePaths: ["M19.5,39.86L87.12,36.65", "M51.75,10.5L53.5,98.75"],
+      meanings: ["ten"],
+      readings: [{ reading: "ジュウ", okurigana: "", readingType: "on" }],
+      components: [
+        {
+          componentId: "rad_one",
+          kind: "radical",
+          character: "一",
+          displayName: "one",
+          role: "semantic",
+          sortOrder: 0,
+        },
+      ],
+      meaningMnemonic: "Crossed lines make ten.",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
+      deckNote: "Horizontal first.",
+      sourceCollectionId: "col_1",
+      sourceCollectionTitle: "Genki I",
     },
     ...overrides,
   };
@@ -1409,5 +1499,133 @@ describe("StudySessionPage", () => {
       "radiant, luminous",
     );
     expect(container.querySelector(".study-deck-synonyms")).toBeNull();
+  });
+
+  it("dispatches radical_naming and saves personal synonym + meaning mnemonic via /api/v1/me/overlays", async () => {
+    const user = userEvent.setup();
+    const patches: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(
+          makeSession(makeRadicalNamingCard(), {
+            cardTypes: ["radical_naming"],
+          }),
+        ),
+      ),
+      http.patch("*/api/v1/me/overlays/rad_water", async ({ request }) => {
+        const body = (await request.json()) as {
+          synonyms?: string[];
+          meaningMnemonic?: string;
+        };
+        patches.push(body);
+        return HttpResponse.json(
+          makeOverlayDTO("rad_water", "radical", {
+            synonyms: body.synonyms ?? [],
+            meaningMnemonic: body.meaningMnemonic ?? "",
+          }),
+        );
+      }),
+    );
+
+    const { container } = await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Radical name");
+    await user.type(input, "droplet");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(container.querySelector(".study-card")).toHaveAttribute("data-entity", "radical");
+
+    await user.click(screen.getByRole("button", { name: /Add "droplet" as synonym/i }));
+    await waitFor(() => {
+      expect(patches[0]).toEqual({ synonyms: ["droplet"] });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add yours" }));
+    await user.type(screen.getByRole("textbox", { name: "Meaning mnemonic" }), "Splashes left.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(patches[1]).toEqual({ meaningMnemonic: "Splashes left." });
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("dispatches kanji_writing, toggles Focus Canvas with F/Esc, inerts topbar, shows writing shortcuts & Snap strokes setting, and saves meaningMnemonic", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    let savedMnemonic = "";
+    let nextCardCalls = 0;
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(
+          makeSession(makeKanjiWritingCard(), {
+            cardTypes: ["kanji_writing"],
+          }),
+        ),
+      ),
+      http.post("*/api/v1/study/sessions/sess_1/cards/:cardId/result", () => {
+        nextCardCalls += 1;
+        return HttpResponse.json(makeSession(null, { status: "completed" }));
+      }),
+      http.patch("*/api/v1/me/overlays/k_ten", async ({ request }) => {
+        const body = (await request.json()) as { meaningMnemonic?: string };
+        savedMnemonic = body.meaningMnemonic ?? "";
+        return HttpResponse.json(
+          makeOverlayDTO("k_ten", "kanji", { meaningMnemonic: savedMnemonic }),
+        );
+      }),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByText("ten");
+
+    // Legend shows writing shortcuts when session includes kanji_writing
+    await user.click(screen.getByRole("button", { name: "Legend & shortcuts" }));
+    expect(screen.getByText("Toggle focus canvas")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    // Settings shows Snap strokes toggle & persists to localStorage
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const snapToggle = screen.getByLabelText("Snap strokes");
+    expect(snapToggle).toBeChecked();
+    await user.click(snapToggle);
+    expect(snapToggle).not.toBeChecked();
+    await waitFor(() => {
+      expect(localStorage.getItem("momiji:writing-prefs:v1")).toContain(
+        '"snapAcceptedStrokes":false',
+      );
+    });
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    // F toggles Focus Canvas and marks topbar inert; Esc exits Focus Canvas
+    fireEvent.keyDown(window, { key: "f" });
+    await waitFor(() => {
+      expect(container.querySelector(".study-writing--focus")).not.toBeNull();
+    });
+    expect(container.querySelector(".study-topbar")).toHaveAttribute("inert");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(container.querySelector(".study-writing--focus")).toBeNull();
+    });
+    expect(container.querySelector(".study-topbar")).not.toHaveAttribute("inert");
+
+    // Reveal via I don't know, expand Back Write practice well (inherits snap=false & suppresses Enter/ArrowRight advance)
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+    await user.click(screen.getByRole("button", { name: "Write" }));
+    const well = container.querySelector(".kanji-write-well") as HTMLElement;
+    expect(well).not.toBeNull();
+    expect(within(well).getByRole("checkbox", { name: "Snap strokes" })).not.toBeChecked();
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(nextCardCalls).toBe(0);
+    fireEvent.keyDown(well, { key: "Escape" });
+    expect(container.querySelector(".kanji-write-well")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Add yours" }));
+    await user.type(screen.getByRole("textbox", { name: "Meaning mnemonic" }), "Plus sign shape.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(savedMnemonic).toBe("Plus sign shape.");
+    });
+    expect(await axe(container)).toHaveNoViolations();
+    localStorage.clear();
   });
 });

@@ -12,6 +12,7 @@ export interface StudyVerdictBandProps {
   overridden: boolean;
   retryMissed: boolean;
   submitting: boolean;
+  summaryBadge?: string;
   onGradeFlip: (outcome: StudyCardOutcome) => void;
   onToggleOverride: () => void;
   onNextCard: () => void;
@@ -29,6 +30,7 @@ export function StudyVerdictBand({
   overridden,
   retryMissed,
   submitting,
+  summaryBadge,
   onGradeFlip,
   onToggleOverride,
   onNextCard,
@@ -119,6 +121,7 @@ export function StudyVerdictBand({
           {isCorrect && !overridden && evaluation?.closeMatch && (
             <span className="study-verdict-badge">{t("verdict.close_match")}</span>
           )}
+          {summaryBadge && <span className="study-verdict-badge">{summaryBadge}</span>}
         </div>
 
         <div className="study-verdict-actions">

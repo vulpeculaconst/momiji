@@ -26,8 +26,10 @@ import {
 } from "../../ui";
 
 const ALL_CARD_TYPES: readonly StudyCardType[] = [
+  "radical_naming",
   "kanji_meaning",
   "kanji_reading",
+  "kanji_writing",
   "vocab_meaning",
   "vocab_reading",
 ];

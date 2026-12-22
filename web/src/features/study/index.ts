@@ -12,6 +12,7 @@ export {
   type StudyKanjiCardBackProps,
   type StudyKanjiCardProps,
 } from "./StudyKanjiCardBack";
+export { StudyRadicalCard, type StudyRadicalCardProps } from "./StudyRadicalCard";
 export { StudySessionPage } from "./StudySessionPage";
 export { StudyShell, type StudyShellProps } from "./StudyShell";
 export { StudySummaryCard, type StudySummaryCardProps } from "./StudySummaryCard";
@@ -26,3 +27,4 @@ export {
   type StudyVocabCardProps,
   type VocabStudyCardDTO,
 } from "./StudyVocabCard";
+export { StudyWritingCard, type StudyWritingCardProps } from "./StudyWritingCard";

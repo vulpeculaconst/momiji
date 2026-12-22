@@ -46,6 +46,8 @@ import LinkIcon from "@momiji/icons/link.svg?react";
 import ListIcon from "@momiji/icons/list.svg?react";
 import LockIcon from "@momiji/icons/lock.svg?react";
 import LogOutIcon from "@momiji/icons/log-out.svg?react";
+import MaximizeIcon from "@momiji/icons/maximize.svg?react";
+import MinimizeIcon from "@momiji/icons/minimize.svg?react";
 import MinusIcon from "@momiji/icons/minus.svg?react";
 import MomijiMarkIcon from "@momiji/icons/momiji-mark.svg?react";
 import MoonIcon from "@momiji/icons/moon.svg?react";
@@ -72,6 +74,7 @@ import ShieldIcon from "@momiji/icons/shield.svg?react";
 import SlidersIcon from "@momiji/icons/sliders.svg?react";
 import SquircleFrameIcon from "@momiji/icons/squircle-frame.svg?react";
 import SunIcon from "@momiji/icons/sun.svg?react";
+import SwapHorizontalIcon from "@momiji/icons/swap-horizontal.svg?react";
 import TrashIcon from "@momiji/icons/trash.svg?react";
 import UndoIcon from "@momiji/icons/undo.svg?react";
 import UnlinkIcon from "@momiji/icons/unlink.svg?react";
@@ -127,6 +130,8 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   list: ListIcon,
   lock: LockIcon,
   "log-out": LogOutIcon,
+  maximize: MaximizeIcon,
+  minimize: MinimizeIcon,
   minus: MinusIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
@@ -155,6 +160,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "sort-desc": ArrowDownWideShortIcon,
   "squircle-frame": SquircleFrameIcon,
   sun: SunIcon,
+  "swap-horizontal": SwapHorizontalIcon,
   trash: TrashIcon,
   undo: UndoIcon,
   unlink: UnlinkIcon,

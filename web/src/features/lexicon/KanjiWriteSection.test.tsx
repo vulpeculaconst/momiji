@@ -220,7 +220,7 @@ describe("KanjiWriteSection", () => {
     expect(snapCheckbox).not.toBeChecked();
     await waitFor(() =>
       expect(backingStore.get(WRITING_PREFERENCES_STORAGE_KEY)).toBe(
-        '{"snapAcceptedStrokes":false}',
+        '{"snapAcceptedStrokes":false,"handedness":"right","focusCanvas":false}',
       ),
     );
     expect(document.querySelectorAll(".stroke-canvas-accepted-freehand")).toHaveLength(2);
@@ -297,5 +297,39 @@ describe("KanjiWriteSection", () => {
     expect(screen.getByRole("button", { name: "Leeren" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Striche einrasten" })).toBeInTheDocument();
     expect(screen.getByText("Schritt 1 von 4")).toHaveClass("visually-hidden");
+    expect(screen.getByRole("button", { name: "Zeichenfläche fokussieren" })).toBeInTheDocument();
+  });
+
+  it("toggles icon-only Focus Canvas mode with two-step Escape and resets on close", async () => {
+    const user = userEvent.setup();
+    const { container } = await renderWriteSection("木", KI_PATHS);
+
+    const writeBtn = screen.getByRole("button", { name: "Write" });
+    await user.click(writeBtn);
+
+    const well = container.querySelector(".kanji-write-well") as HTMLElement;
+    expect(well).not.toHaveAttribute("data-focus-canvas");
+
+    const focusBtn = screen.getByRole("button", { name: "Focus canvas" });
+    expect(focusBtn.textContent).toBe("");
+    expect(focusBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(focusBtn);
+
+    expect(well).toHaveAttribute("data-focus-canvas", "true");
+    expect(screen.getByRole("button", { name: "Exit focus" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // First Escape exits Focus Canvas while keeping the Write well open
+    fireEvent.keyDown(well, { key: "Escape" });
+    expect(well).not.toHaveAttribute("data-focus-canvas");
+    expect(container.querySelector(".kanji-write-well")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Focus canvas" })).toHaveFocus();
+
+    // Second Escape closes the Write well and restores focus to Write
+    fireEvent.keyDown(well, { key: "Escape" });
+    expect(container.querySelector(".kanji-write-well")).toBeNull();
+    expect(screen.getByRole("button", { name: "Write" })).toHaveFocus();
   });
 });

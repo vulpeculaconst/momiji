@@ -56,7 +56,7 @@ flowchart LR
 | [cards/radical-naming.md](cards/radical-naming.md) | Radical | Core v1 (Isolated) · v1.5 (In-Kanji Highlight) | Recall radical name (`en`/`de` or synonym), standalone or highlighted inside a kanji |
 | [cards/kanji-meaning.md](cards/kanji-meaning.md) | Kanji | Core v1 | Recall kanji meaning(s) in active locale or synonym |
 | [cards/kanji-reading.md](cards/kanji-reading.md) | Kanji | Core v1 | Recall `On'yomi` (Katakana), `Kun'yomi` (Hiragana), or deck-activated `Nanori` |
-| [cards/kanji-writing.md](cards/kanji-writing.md) | Kanji | Core v1 | Draw kanji stroke-by-stroke from meaning + reading cue via KanjiVG validation |
+| [cards/kanji-writing.md](cards/kanji-writing.md) | Kanji | Core v1 | Draw kanji stroke-by-stroke from meaning + reading cue via KanjiVG validation (with Flip mode & Focus Canvas) |
 | [cards/kanji-decomposition.md](cards/kanji-decomposition.md) | Kanji | v1.5 (requires KanjiVG stroke groups) | Select and name every component radical inside a kanji |
 | [cards/vocab-recall.md](cards/vocab-recall.md) | Vocabulary | Active (Ad-Hoc) · Audio/Pitch/Conjugation later | Recall word meaning(s) or kana reading (skips reading when headword has no kanji) |
 
@@ -69,7 +69,7 @@ flowchart LR
 - **Active-Only Backs & Plain-Text Mnemonics (Core v1):** Card backs show active meanings/readings only (no collapsed inactive dictionary clutter on study cards) and treat mnemonics as plain text for Core v1 (rich inline formatting is a planned future slice).
 - **Primary modality:** Typed active recall for Radical Naming, Kanji Meaning, and Kanji Reading cards, with an explicit soft-keyboard **`Add`** button inside Hard-mode multi-item inputs alongside `Enter`/chip entry.
 - **Optional toggle:** Flip / Self-Grade mode (handy for one-handed mobile commuting).
-- **Writing cards (Mobile/Tablet-First):** Use the dedicated stroke-order drawing canvas (with self-grade fallback only if KanjiVG stroke data is missing for a kanji): unified bottom thumb/stylus control bar on phones & portrait tablets (`Hint n/3`, `Undo`, `Clear` grouped; `I don't know` spatially separated), `>= 28px` phone edge clearance + `touch-action: none` (OS edge-swipe safe), `~27–28rem` portrait-tablet *genkō yōshi* canvas, and orientation-based landscape 2-column split with left/right-hand swap toggle.
+- **Writing cards (Mobile/Tablet-First):** Generated only when KanjiVG stroke data exists (freehand self-grade fallback deferred). Supports both stroke-by-stroke drawing with strict unassisted grading (any hint or auto-ghost assistance grades incorrect, reversible via override) and Flip / Self-Grade mode. Drawing fronts show a unified bottom thumb/stylus control bar (`Hint n/N`, `Undo`, `Clear` grouped; `I don't know` spatially separated), `>= 28px` phone edge clearance + `touch-action: none` (OS edge-swipe safe), `~27–28rem` portrait-tablet *genkō yōshi* canvas, orientation-based landscape 2-column split with left/right-hand swap toggle, and an icon-only **Focus Canvas** toggle (`F` / `Esc`) that disengages automatically on reveal while keeping the preference persisted.
 
 ### First-Class Desktop *and* Smartphone/Tablet
 - **Auto-focus input** on card mount across both desktop and mobile/tablet.
@@ -81,7 +81,7 @@ flowchart LR
 | Control | When Shown | Effect |
 | --- | --- | --- |
 | **`I don't know`** | Pre-submit | Immediately reveals the card back and records the card as missed (no dummy text required). |
-| **`Mark correct / Undo`** | Post-wrong reveal | Overrides an auto-grader rejection (e.g., mobile fat-finger or valid unlisted phrasing). On Meaning cards, offers one-tap synonym addition saving strictly to the learner's personal `user_overlays` (works on every deck without mutating deck content). |
+| **`Mark correct / Undo`** | Post-wrong reveal | Overrides an auto-grader rejection (e.g., mobile fat-finger, valid unlisted phrasing, or assisted writing completion). On Radical Naming and Meaning cards, offers one-tap synonym addition saving strictly to the learner's personal `user_overlays` (works on every deck without mutating deck content). |
 | **`Mark incorrect`** | Post-right reveal | Overrides an accidental pass (e.g., lucky guess or overly generous typo tolerance) and marks the card missed. |
 | **Non-penalizing input guards** | On submit | Wrong kana script (Hiragana on `On'yomi`, Katakana on `Kun'yomi`), missing `.` boundary in strict okurigana mode, or duplicate entry in multi-item input ("already entered") shakes/hints without counting as a wrong answer. |
 
@@ -93,7 +93,7 @@ To let learners immediately practice and evaluate the card experience without bl
 
 - **Entry point:** Launch an ad-hoc practice session directly from any deck view (**no SRS scheduling or state mutation**).
 - **Per-session toggles:**
-  - **Facets:** `Radicals`, `Meaning`, `On'yomi`, `Kun'yomi`, `Writing`, `Vocab Meaning`, `Vocab Reading` (e.g., disable Writing on desktop without a stylus, or drill Writing-only on tablet).
+  - **Facets (all 6 defaults on):** `Radical name` (`radical_naming`), `Kanji meaning` (`kanji_meaning`), `Kanji reading` (`kanji_reading`), `Kanji writing` (`kanji_writing`), `Vocab meaning` (`vocab_meaning`), `Vocab reading` (`vocab_reading`) — toggle off Writing on desktop without a stylus, or drill Writing-only on tablet.
   - **Strictness:** Meaning (`Any 1` Default / `All active, count shown` Strict / `All active, count hidden` Hard), Readings (`Count shown` Default / `Count hidden` Hard), Okurigana (`Guided cue` Default / `Hidden + '.'` boundary Strict — `Count hidden` on `Kun'yomi` implies hidden okurigana).
   - **Modality:** `Typed` vs. `Flip`.
 - **Queue behavior:**

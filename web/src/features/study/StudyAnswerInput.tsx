@@ -160,7 +160,7 @@ export function StudyAnswerInput({
   const lastFocusedKeyRef = useRef<string | null>(null);
 
   const reading = isReadingCard(card);
-  const kanaMode = resolveKanaInputMode(card);
+  const kanaMode = reading ? resolveKanaInputMode(card) : "hiragana";
   const preserveDot = reading;
   const hardMode = reading
     ? settings.readingStrictness === "count_hidden"
@@ -170,7 +170,11 @@ export function StudyAnswerInput({
   const placeholder = getScriptPlaceholder(
     card,
     kanaMode,
-    hardMode ? t("cards.add_meaning_placeholder") : t("cards.meaning_placeholder"),
+    card.cardType === "radical_naming"
+      ? t("cards.radical_name_placeholder")
+      : hardMode
+        ? t("cards.add_meaning_placeholder")
+        : t("cards.meaning_placeholder"),
   );
   const guardDescribedBy = guard ? guardId : undefined;
 

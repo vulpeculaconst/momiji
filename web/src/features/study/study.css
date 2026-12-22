@@ -327,6 +327,12 @@
     color: var(--entity-ink);
   }
 
+  .study-radical-hero-mark {
+    inline-size: 4.25rem;
+    block-size: 4.25rem;
+    color: var(--entity-ink);
+  }
+
   /* Vocab headword & <ruby> — identical scales Front & Back (zero hero shrink!) */
   .study-vocab-headword {
     font-family: var(--font-ja-display);
@@ -1242,6 +1248,336 @@
   }
 
   /* =========================================================================
+   * Kanji Writing Card (Variant D — Mobile/Tablet-First + Focus Canvas)
+   * ========================================================================= */
+  .study-writing {
+    inline-size: 100%;
+    max-inline-size: 56rem;
+    display: grid;
+    gap: var(--space-4);
+    justify-items: center;
+    align-items: start;
+  }
+
+  .study-writing--focus {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    max-inline-size: none;
+    background-color: var(--color-bg);
+    overscroll-behavior: none;
+    touch-action: none;
+    padding: max(var(--space-3), env(safe-area-inset-top, 0px))
+      max(var(--space-3), env(safe-area-inset-right, 0px))
+      max(var(--space-3), env(safe-area-inset-bottom, 0px))
+      max(var(--space-3), env(safe-area-inset-left, 0px));
+    overflow-y: auto;
+    align-content: center;
+  }
+
+  .study-write-cue {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    text-align: center;
+    min-inline-size: 0;
+  }
+
+  .study-write-emblem-row {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--entity-ink);
+  }
+
+  .study-write-cue-label {
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--entity-ink);
+    line-height: 1;
+  }
+
+  .study-write-cue-meaning {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .study-write-flip-cue {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .study-write-flip-cue .study-write-cue-meaning {
+    color: var(--entity-ink);
+  }
+
+  .study-write-flip-hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+
+  .study-write-readings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .study-write-reading-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  .study-write-reading-type {
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+  }
+
+  .study-write-reading-text {
+    font-family: var(--font-ja);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--color-text);
+  }
+
+  .study-write-flip-cue .study-write-reading-type,
+  .study-write-flip-cue .study-write-reading-text {
+    color: var(--entity-ink);
+  }
+
+  .study-write-stage {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .study-write-stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    inline-size: min(100%, 24rem);
+    min-block-size: 2.75rem;
+  }
+
+  .study-write-progress {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .study-write-dots {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .study-write-dot {
+    inline-size: 0.5625rem;
+    block-size: 0.5625rem;
+    border-radius: var(--radius-full);
+    border: 1.5px solid var(--color-border-strong);
+    background-color: transparent;
+    box-sizing: border-box;
+
+    &[data-state="current"] {
+      border-width: 2px;
+      border-color: var(--entity-ink);
+      background-color: var(--entity-tint);
+    }
+
+    &[data-state="done"] {
+      border-color: var(--entity-ink);
+      background-color: var(--entity-ink);
+    }
+  }
+
+  .study-write-counter {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .study-write-utilities {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+  }
+
+  .study-write-hand-toggle {
+    display: none;
+  }
+
+  .study-write-canvas-well {
+    inline-size: min(100%, 24rem);
+    touch-action: none;
+    -webkit-touch-callout: none;
+
+    .stroke-canvas {
+      box-shadow: inset 0 1px 3px light-dark(rgb(26 25 24 / 0.06), rgb(8 8 7 / 0.3));
+    }
+
+    .stroke-canvas-guide-next {
+      opacity: 0.24;
+    }
+  }
+
+  .study-write-hints {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+  }
+
+  .study-write-hints:empty {
+    display: none;
+  }
+
+  .study-write-hint-pill {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2rem;
+    padding-block: 0.2rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .study-write-hint-components {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .study-write-hint-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: 2rem;
+    padding-block: 0.2rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: var(--border-hairline) solid var(--entity-border);
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .study-write-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2) var(--space-4);
+    inline-size: 100%;
+  }
+
+  .study-canvas-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+
+    .btn {
+      min-block-size: 2.75rem;
+      min-inline-size: 2.75rem;
+      padding-inline: var(--space-3);
+    }
+  }
+
+  .study-desk-writing-diagram {
+    display: grid;
+    gap: var(--space-4);
+
+    .monograph-section {
+      border-block-start: 0;
+      padding-block-start: 0;
+      gap: var(--space-2);
+    }
+
+    .stroke-order-head h2 {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--color-text-secondary);
+    }
+  }
+
+  .study-desk-writing-diagram + .study-desk-grid {
+    padding-block-start: 0;
+  }
+
+  @media (min-width: 46rem) {
+    .study-desk-writing-diagram .stroke-order-practice-split {
+      grid-template-columns: minmax(17.5rem, 20rem) minmax(0, 1fr);
+      gap: var(--space-5);
+    }
+
+    .study-desk-writing-diagram .stroke-order-grid-scroll {
+      max-block-size: 24rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-inline-end: var(--space-1);
+    }
+  }
+
+  @media (min-width: 40rem) {
+    .study-write-stage-bar,
+    .study-write-canvas-well {
+      inline-size: min(100%, 27.5rem);
+    }
+  }
+
+  .study-writing--focus .study-write-stage-bar,
+  .study-writing--focus .study-write-canvas-well {
+    inline-size: min(100%, 34rem, 62dvb);
+  }
+
+  /* =========================================================================
    * Neutral Washi/Sumi Summary Card (sessions mix Kanji & Vocab)
    * ========================================================================= */
   .study-summary-card {
@@ -1351,6 +1687,73 @@
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
       gap: var(--space-6) var(--space-8);
     }
+
+    .study-desk-grid--single {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (min-width: 54rem) and (orientation: landscape) {
+    .study-writing {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      grid-template-areas:
+        "cue stage"
+        "hints stage"
+        "controls stage";
+      gap: var(--space-4) var(--space-8);
+      align-items: start;
+      padding-block-start: var(--space-4);
+    }
+
+    .study-writing--focus {
+      padding-inline: max(var(--space-8), env(safe-area-inset-left, 0px))
+        max(var(--space-8), env(safe-area-inset-right, 0px));
+      align-content: center;
+      align-items: start;
+    }
+
+    .study-writing[data-hand="left"] {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      grid-template-areas:
+        "stage cue"
+        "stage hints"
+        "stage controls";
+    }
+
+    .study-write-cue {
+      grid-area: cue;
+      justify-items: start;
+      text-align: start;
+      align-self: end;
+    }
+
+    .study-write-readings {
+      justify-content: flex-start;
+    }
+
+    .study-write-hints {
+      grid-area: hints;
+      justify-content: flex-start;
+    }
+
+    .study-write-hint-components {
+      justify-content: flex-start;
+    }
+
+    .study-write-controls {
+      grid-area: controls;
+      justify-content: flex-start;
+      align-self: start;
+    }
+
+    .study-write-stage {
+      grid-area: stage;
+      align-self: center;
+    }
+
+    .study-write-hand-toggle {
+      display: inline-flex;
+    }
   }
 
   @media (max-width: 30rem) {
@@ -1379,6 +1782,27 @@
 
     .study-verdict-actions {
       justify-content: flex-end;
+    }
+
+    .study-writing {
+      padding-inline: 1.75rem;
+    }
+
+    .study-writing--focus {
+      padding-inline: max(1.75rem, env(safe-area-inset-left, 0px))
+        max(1.75rem, env(safe-area-inset-right, 0px));
+    }
+
+    .study-tool-label {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      inline-size: 1px;
+      block-size: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
     }
   }
 
@@ -1455,6 +1879,11 @@
       min-block-size: 2.75rem;
       padding-block: 0.35rem;
     }
+
+    .study-write-stage-bar,
+    .study-write-canvas-well {
+      inline-size: min(100%, 14.5rem);
+    }
   }
 
   /* Forced Colors & Reduced Motion Safety */
@@ -1496,6 +1925,31 @@
 
     .study-synonym-remove {
       color: ButtonText;
+    }
+
+    .study-write-dot {
+      border-color: CanvasText;
+
+      &[data-state="current"] {
+        border-color: Highlight;
+        background-color: Canvas;
+      }
+
+      &[data-state="done"] {
+        border-color: CanvasText;
+        background-color: CanvasText;
+      }
+    }
+
+    .study-write-hint-pill,
+    .study-write-hint-chip {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+    }
+
+    .study-write-canvas-well .stroke-canvas {
+      border: 2px solid CanvasText;
+      box-shadow: none;
     }
   }
 

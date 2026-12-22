@@ -26,7 +26,14 @@ function makeSessionSummary(
     status: "active",
     order: "deck_interleaved",
     retryMissed: true,
-    cardTypes: ["kanji_meaning", "kanji_reading", "vocab_meaning", "vocab_reading"],
+    cardTypes: [
+      "radical_naming",
+      "kanji_meaning",
+      "kanji_reading",
+      "kanji_writing",
+      "vocab_meaning",
+      "vocab_reading",
+    ],
     settings: {
       modality: "typed",
       meaningStrictness: "any_one",
@@ -131,8 +138,10 @@ describe("StudyLaunchDialog", () => {
     });
 
     const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+    expect(within(dialog).getByLabelText("Radical name")).toBeChecked();
     expect(within(dialog).getByLabelText("Kanji meaning")).toBeChecked();
     expect(within(dialog).getByLabelText("Kanji reading")).toBeChecked();
+    expect(within(dialog).getByLabelText("Kanji writing")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab meaning")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab reading")).toBeChecked();
     const orderGroup = within(dialog).getByRole("radiogroup", { name: "Card order" });
@@ -156,8 +165,10 @@ describe("StudyLaunchDialog", () => {
     expect(await axe(container)).toHaveNoViolations();
 
     // Unchecking all card types disables Start practice and displays inline hint.
+    await user.click(within(dialog).getByLabelText("Radical name"));
     await user.click(within(dialog).getByLabelText("Kanji meaning"));
     await user.click(within(dialog).getByLabelText("Kanji reading"));
+    await user.click(within(dialog).getByLabelText("Kanji writing"));
     await user.click(within(dialog).getByLabelText("Vocab meaning"));
     await user.click(within(dialog).getByLabelText("Vocab reading"));
 
@@ -214,7 +225,13 @@ describe("StudyLaunchDialog", () => {
         includeSubcollections: true,
       },
       options: {
-        cardTypes: ["kanji_meaning", "kanji_reading", "vocab_meaning"],
+        cardTypes: [
+          "radical_naming",
+          "kanji_meaning",
+          "kanji_reading",
+          "kanji_writing",
+          "vocab_meaning",
+        ],
         order: "deck_interleaved",
         retryMissed: false,
         locale: "en",

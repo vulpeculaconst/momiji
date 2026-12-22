@@ -309,6 +309,8 @@
     "write_clear": "Clear",
     "write_practice_again": "Practice again",
     "write_snap_strokes": "Snap strokes",
+    "write_focus_canvas": "Focus canvas",
+    "write_exit_focus": "Exit focus",
     "write_completed": "Complete",
     "write_preset_label": "Practice mode",
     "write_preset_try": "Try",

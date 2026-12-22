@@ -15,15 +15,19 @@ import {
   useStudySessionQuery,
   useUpdateStudySettingsMutation,
 } from "@momiji/react/study";
+import { useWritingPreferences } from "@momiji/react/writing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { webWritingPrefsStorage } from "../../lib/writingPrefsStorage";
 import { ApiErrorBanner, Button, ConfirmDialog, EmptyState, useToast } from "../../ui";
 import { StudyKanjiCard } from "./StudyKanjiCardBack";
+import { StudyRadicalCard } from "./StudyRadicalCard";
 import { StudyShell } from "./StudyShell";
 import { StudySummaryCard } from "./StudySummaryCard";
 import { StudyVocabCard } from "./StudyVocabCard";
+import { StudyWritingCard } from "./StudyWritingCard";
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -50,6 +54,10 @@ function hasOpenInlineEditor(): boolean {
   return Boolean(document.querySelector(".study-card [data-inline-editing='true']"));
 }
 
+function hasOpenPracticeWell(): boolean {
+  return Boolean(document.querySelector(".study-card .kanji-write-well"));
+}
+
 function getSynonymCandidate(
   card: StudyCardDTO | null,
   singleValue: string,
@@ -58,7 +66,11 @@ function getSynonymCandidate(
   if (!card) {
     return null;
   }
-  if (card.cardType !== "kanji_meaning" && card.cardType !== "vocab_meaning") {
+  if (
+    card.cardType !== "radical_naming" &&
+    card.cardType !== "kanji_meaning" &&
+    card.cardType !== "vocab_meaning"
+  ) {
     return null;
   }
   if (evaluation?.outcome !== "incorrect") {
@@ -101,7 +113,7 @@ function resolveSessionLocale(raw: string | undefined, fallback: LocaleCode): Lo
 
 /**
  * Distraction-free ad-hoc practice session runner mounted at `/study/:sessionId`
- * outside `AppShell`. Supports Variant D stationary-cap Kanji & Vocab cards,
+ * outside `AppShell`. Supports Variant D Radical, Kanji (recall & writing), & Vocab cards,
  * Typed/Flip modalities, IME-safe shortcuts, additive personal synonym/mnemonic editing,
  * and Summary.
  */
@@ -140,10 +152,27 @@ export function StudySessionPage() {
 
   const activeLocale = resolveSessionLocale(session?.source.activeLocale, uiLocale);
 
+  const {
+    preferences: writingPreferences,
+    setSnapAcceptedStrokes,
+    setHandedness,
+    setFocusCanvas,
+  } = useWritingPreferences({
+    storage: webWritingPrefsStorage,
+  });
+
   const controller = useStudyCardController({
     card: currentCard,
     settings,
   });
+
+  const isFocusCanvasActive = Boolean(
+    session?.status === "active" &&
+      currentCard?.cardType === "kanji_writing" &&
+      controller.phase === "front" &&
+      settings.modality === "typed" &&
+      writingPreferences.focusCanvas,
+  );
 
   const handleUpdateSettings = useCallback(
     (patch: PatchStudySessionSettingsDTO) => {
@@ -236,7 +265,9 @@ export function StudySessionPage() {
       !synonymCandidate ||
       overlayMutationInFlightRef.current ||
       patchUserOverlayMutation.isPending ||
-      (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
+      (currentCard.cardType !== "radical_naming" &&
+        currentCard.cardType !== "kanji_meaning" &&
+        currentCard.cardType !== "vocab_meaning")
     ) {
       return;
     }
@@ -270,7 +301,9 @@ export function StudySessionPage() {
       if (
         !currentCard ||
         overlayMutationInFlightRef.current ||
-        (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
+        (currentCard.cardType !== "radical_naming" &&
+          currentCard.cardType !== "kanji_meaning" &&
+          currentCard.cardType !== "vocab_meaning")
       ) {
         return;
       }
@@ -297,7 +330,9 @@ export function StudySessionPage() {
       if (
         !currentCard ||
         overlayMutationInFlightRef.current ||
-        (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
+        (currentCard.cardType !== "radical_naming" &&
+          currentCard.cardType !== "kanji_meaning" &&
+          currentCard.cardType !== "vocab_meaning")
       ) {
         return;
       }
@@ -327,7 +362,10 @@ export function StudySessionPage() {
       }
       const originCardId = currentCard.id;
       const isMeaning =
-        currentCard.cardType === "kanji_meaning" || currentCard.cardType === "vocab_meaning";
+        currentCard.cardType === "radical_naming" ||
+        currentCard.cardType === "kanji_meaning" ||
+        currentCard.cardType === "kanji_writing" ||
+        currentCard.cardType === "vocab_meaning";
       overlayMutationInFlightRef.current = true;
       setOverlayError(null);
       try {
@@ -364,6 +402,14 @@ export function StudySessionPage() {
         return;
       }
 
+      if (event.key === "Escape") {
+        if (isFocusCanvasActive && !hasOpenOverlay() && !hasOpenInlineEditor()) {
+          event.preventDefault();
+          setFocusCanvas(false);
+        }
+        return;
+      }
+
       if ((event.key === "i" || event.key === "I") && !isEditableElement(event.target)) {
         event.preventDefault();
         setLegendOpen((prev) => !prev);
@@ -371,6 +417,18 @@ export function StudySessionPage() {
       }
 
       if (session?.status !== "active" || !currentCard || hasOpenOverlay()) {
+        return;
+      }
+
+      if (
+        controller.phase === "front" &&
+        settings.modality === "typed" &&
+        currentCard.cardType === "kanji_writing" &&
+        (event.key === "f" || event.key === "F") &&
+        !isEditableElement(event.target)
+      ) {
+        event.preventDefault();
+        setFocusCanvas(!writingPreferences.focusCanvas);
         return;
       }
 
@@ -384,11 +442,15 @@ export function StudySessionPage() {
 
       if (controller.phase === "revealed") {
         const canAdvance = controller.settledOutcome !== null;
+        const isAdvanceKey =
+          event.key === "Enter" ||
+          (currentCard.cardType === "kanji_writing" && event.key === "ArrowRight");
         if (
           canAdvance &&
-          event.key === "Enter" &&
+          isAdvanceKey &&
           !isInteractiveElement(event.target) &&
-          !hasOpenInlineEditor()
+          !hasOpenInlineEditor() &&
+          !hasOpenPracticeWell()
         ) {
           event.preventDefault();
           void handleNextCard();
@@ -400,7 +462,17 @@ export function StudySessionPage() {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [confirmEndOpen, controller, currentCard, handleNextCard, session, settings.modality]);
+  }, [
+    confirmEndOpen,
+    controller,
+    currentCard,
+    handleNextCard,
+    isFocusCanvasActive,
+    session,
+    setFocusCanvas,
+    settings.modality,
+    writingPreferences.focusCanvas,
+  ]);
 
   if (sessionQuery.isPending) {
     return (
@@ -445,6 +517,8 @@ export function StudySessionPage() {
   }
 
   const isSummary = session.status !== "active" || !currentCard;
+  const hasWritingCards =
+    session.cardTypes.includes("kanji_writing") || currentCard?.cardType === "kanji_writing";
 
   return (
     <StudyShell
@@ -452,9 +526,13 @@ export function StudySessionPage() {
       settings={isSummary ? undefined : session.settings}
       savingSettings={updateSettingsMutation.isPending}
       showEndPractice={session.status === "active"}
+      hasWritingCards={hasWritingCards}
+      snapAcceptedStrokes={writingPreferences.snapAcceptedStrokes}
+      focusCanvasActive={isFocusCanvasActive}
       legendOpen={legendOpen}
       onLegendOpenChange={setLegendOpen}
       onUpdateSettings={isSummary ? undefined : handleUpdateSettings}
+      onSnapAcceptedStrokesChange={setSnapAcceptedStrokes}
       onRequestEndPractice={() => setConfirmEndOpen(true)}
     >
       {actionError !== null && (
@@ -473,6 +551,70 @@ export function StudySessionPage() {
           session={session}
           restarting={createSessionMutation.isPending}
           onPracticeAgain={() => void handlePracticeAgain()}
+        />
+      ) : currentCard.cardType === "radical_naming" ? (
+        <StudyRadicalCard
+          card={currentCard}
+          phase={controller.phase}
+          modality={session.settings.modality}
+          settings={session.settings}
+          sourceCollectionId={session.source.collectionId}
+          retryMissed={session.retryMissed}
+          submitting={recordResultMutation.isPending || patchUserOverlayMutation.isPending}
+          singleValue={controller.singleValue}
+          slotValues={controller.slotValues}
+          chipEntries={controller.chipEntries}
+          chipDraft={controller.chipDraft}
+          guard={controller.guard}
+          evaluation={controller.evaluation}
+          settledOutcome={controller.settledOutcome}
+          overridden={controller.overridden}
+          synonymCandidate={synonymCandidate}
+          synonymAdded={controller.synonymAdded}
+          addingSynonym={patchUserOverlayMutation.isPending}
+          savingUserOverlay={patchUserOverlayMutation.isPending}
+          onSingleValueChange={controller.setSingleValue}
+          onSlotValueChange={controller.setSlotValue}
+          onChipDraftChange={controller.setChipDraft}
+          onAddChipEntry={controller.addChipEntry}
+          onRemoveChipEntry={controller.removeChipEntry}
+          onSubmitTyped={controller.submitTyped}
+          onDontKnow={controller.submitDontKnow}
+          onRevealFlip={controller.revealFlip}
+          onGradeFlip={controller.gradeFlip}
+          onToggleOverride={controller.toggleOverride}
+          onNextCard={() => void handleNextCard()}
+          onAddSynonym={synonymCandidate ? () => void handleAddSynonym() : undefined}
+          onAddUserSynonym={handleAddUserSynonym}
+          onRemoveUserSynonym={handleRemoveUserSynonym}
+          onSaveUserMnemonic={handleSaveUserMnemonic}
+        />
+      ) : currentCard.cardType === "kanji_writing" ? (
+        <StudyWritingCard
+          card={currentCard}
+          phase={controller.phase}
+          modality={session.settings.modality}
+          sourceCollectionId={session.source.collectionId}
+          retryMissed={session.retryMissed}
+          submitting={recordResultMutation.isPending || patchUserOverlayMutation.isPending}
+          evaluation={controller.evaluation}
+          settledOutcome={controller.settledOutcome}
+          overridden={controller.overridden}
+          savingUserOverlay={patchUserOverlayMutation.isPending}
+          snapAcceptedStrokes={writingPreferences.snapAcceptedStrokes}
+          handedness={writingPreferences.handedness}
+          focusCanvas={writingPreferences.focusCanvas}
+          shortcutsBlocked={confirmEndOpen}
+          onHandednessChange={setHandedness}
+          onFocusCanvasChange={setFocusCanvas}
+          onSnapAcceptedStrokesChange={setSnapAcceptedStrokes}
+          onCompleteWriting={controller.completeWriting}
+          onDontKnow={controller.submitDontKnow}
+          onRevealFlip={controller.revealFlip}
+          onGradeFlip={controller.gradeFlip}
+          onToggleOverride={controller.toggleOverride}
+          onNextCard={() => void handleNextCard()}
+          onSaveUserMnemonic={handleSaveUserMnemonic}
         />
       ) : currentCard.cardType === "kanji_meaning" || currentCard.cardType === "kanji_reading" ? (
         <StudyKanjiCard

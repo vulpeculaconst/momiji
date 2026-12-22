@@ -1,9 +1,9 @@
 import "./KanjiWriteSection.css";
-import type { KeyValueStorage } from "@momiji/core/storage";
 import { resolveWritingGuideKnobs, type WritingPracticePreset } from "@momiji/core/study";
 import { useStrokePractice, useWritingPreferences } from "@momiji/react/writing";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { webWritingPrefsStorage } from "../../lib/writingPrefsStorage";
 import {
   Button,
   Icon,
@@ -15,40 +15,12 @@ import {
 } from "../../ui";
 import { StrokeOrderDiagram } from "./StrokeOrderDiagram";
 
-const webWritingPrefsStorage: KeyValueStorage = {
-  getItem: async (key) => {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  setItem: async (key, value) => {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // Ignore storage errors when site data is restricted.
-    }
-  },
-  removeItem: async (key) => {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // Ignore storage errors when site data is restricted.
-    }
-  },
-  clear: async () => {
-    try {
-      localStorage.clear();
-    } catch {
-      // Ignore storage errors when site data is restricted.
-    }
-  },
-};
-
 export interface KanjiWriteSectionProps {
   character: string;
   strokePaths: readonly string[];
+  /** Optional controlled override so parent study shells stay in sync without double storage reads. */
+  snapAcceptedStrokes?: boolean;
+  onSnapAcceptedStrokesChange?: (enabled: boolean) => void;
 }
 
 /**
@@ -56,23 +28,40 @@ export interface KanjiWriteSectionProps {
  * Stays collapsed to a calm single `Write` button until opened, revealing a recessed
  * practice studio beside the highlight-only stroke-order grid on desktop and above it on mobile.
  */
-export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionProps) {
+export function KanjiWriteSection({
+  character,
+  strokePaths,
+  snapAcceptedStrokes,
+  onSnapAcceptedStrokesChange,
+}: KanjiWriteSectionProps) {
   const { t } = useTranslation("lexicon");
   const wellId = useId();
   const toggleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [trackedCharacter, setTrackedCharacter] = useState(character);
   const [isOpen, setIsOpen] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [isFocusCanvas, setIsFocusCanvas] = useState(false);
   const [preset, setPreset] = useState<WritingPracticePreset>("try");
   const [statusMessage, setStatusMessage] = useState("");
+
+  if (trackedCharacter !== character) {
+    setTrackedCharacter(character);
+    setIsFocusCanvas(false);
+  }
 
   const cleanedPaths = useMemo(
     () => strokePaths.map((path) => path.trim()).filter((path) => path.length > 0),
     [strokePaths],
   );
 
-  const { preferences, setSnapAcceptedStrokes } = useWritingPreferences({
-    storage: webWritingPrefsStorage,
+  const internalPrefs = useWritingPreferences({
+    storage: onSnapAcceptedStrokesChange ? null : webWritingPrefsStorage,
   });
+  const resolvedSnapAcceptedStrokes =
+    snapAcceptedStrokes ?? internalPrefs.preferences.snapAcceptedStrokes;
+  const handleSnapAcceptedStrokesChange =
+    onSnapAcceptedStrokesChange ?? internalPrefs.setSnapAcceptedStrokes;
 
   const practice = useStrokePractice({
     strokePaths: cleanedPaths,
@@ -161,6 +150,7 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
         setStatusMessage("");
       } else {
         setIsInfoOpen(false);
+        setIsFocusCanvas(false);
       }
       return next;
     });
@@ -170,7 +160,13 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
     if (event.key !== "Escape" || event.defaultPrevented || isInfoOpen) {
       return;
     }
+    event.preventDefault();
     event.stopPropagation();
+    if (isFocusCanvas) {
+      setIsFocusCanvas(false);
+      focusButtonRef.current?.focus();
+      return;
+    }
     setIsOpen(false);
     toggleButtonRef.current?.focus();
   };
@@ -216,6 +212,7 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
       padding="none"
       radius="squircle"
       className="kanji-write-well"
+      data-focus-canvas={isFocusCanvas ? "true" : undefined}
       onKeyDown={handleWellKeyDown}
     >
       <div className="kanji-write-studio">
@@ -255,6 +252,25 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
               </dl>
             </Popover.Content>
           </Popover>
+          <button
+            ref={focusButtonRef}
+            type="button"
+            className="btn btn-ghost kanji-write-info-trigger"
+            aria-pressed={isFocusCanvas}
+            aria-label={
+              isFocusCanvas
+                ? t("kanji_detail.write_exit_focus")
+                : t("kanji_detail.write_focus_canvas")
+            }
+            title={
+              isFocusCanvas
+                ? t("kanji_detail.write_exit_focus")
+                : t("kanji_detail.write_focus_canvas")
+            }
+            onClick={() => setIsFocusCanvas((prev) => !prev)}
+          >
+            <Icon name={isFocusCanvas ? "minimize" : "maximize"} className="icon-sm" />
+          </button>
         </div>
 
         <div className="kanji-write-canvas-wrap">
@@ -263,7 +279,7 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
             guidePaths={guideKnobs.guidePaths}
             startDot={guideKnobs.startDot}
             acceptedStrokes={acceptedStrokes}
-            snapAcceptedStrokes={preferences.snapAcceptedStrokes}
+            snapAcceptedStrokes={resolvedSnapAcceptedStrokes}
             activePoints={practice.activePoints}
             rejectedPoints={practice.rejectedStroke?.points ?? null}
             rejectedAttemptId={practice.rejectedStroke?.attemptId}
@@ -309,8 +325,8 @@ export function KanjiWriteSection({ character, strokePaths }: KanjiWriteSectionP
         <label className="check-row kanji-write-snap-row">
           <input
             type="checkbox"
-            checked={preferences.snapAcceptedStrokes}
-            onChange={(event) => setSnapAcceptedStrokes(event.target.checked)}
+            checked={resolvedSnapAcceptedStrokes}
+            onChange={(event) => handleSnapAcceptedStrokesChange(event.target.checked)}
           />
           <span>{t("kanji_detail.write_snap_strokes")}</span>
         </label>

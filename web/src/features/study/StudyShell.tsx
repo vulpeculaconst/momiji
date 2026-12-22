@@ -18,9 +18,13 @@ export interface StudyShellProps {
   settings?: StudySessionSettingsDTO;
   savingSettings?: boolean;
   showEndPractice?: boolean;
+  hasWritingCards?: boolean;
+  snapAcceptedStrokes?: boolean;
+  focusCanvasActive?: boolean;
   legendOpen?: boolean;
   onLegendOpenChange?: (open: boolean) => void;
   onUpdateSettings?: (patch: PatchStudySessionSettingsDTO) => void;
+  onSnapAcceptedStrokesChange?: (next: boolean) => void;
   onRequestEndPractice?: () => void;
   children: ReactNode;
 }
@@ -35,9 +39,13 @@ export function StudyShell({
   settings,
   savingSettings = false,
   showEndPractice = false,
+  hasWritingCards = false,
+  snapAcceptedStrokes = true,
+  focusCanvasActive = false,
   legendOpen,
   onLegendOpenChange,
   onUpdateSettings,
+  onSnapAcceptedStrokesChange,
   onRequestEndPractice,
   children,
 }: StudyShellProps) {
@@ -61,7 +69,7 @@ export function StudyShell({
 
   return (
     <div className="study-shell">
-      <header className="study-topbar">
+      <header className="study-topbar" inert={focusCanvasActive || undefined}>
         <div className="study-topbar-start">
           <Link to="/" className="study-icon-btn" aria-label={t("nav.home", { ns: "common" })}>
             <Icon name="home" className="icon-sm" />
@@ -223,6 +231,17 @@ export function StudyShell({
                         />
                       </div>
 
+                      {hasWritingCards && onSnapAcceptedStrokesChange && (
+                        <label className="check-row">
+                          <input
+                            type="checkbox"
+                            checked={snapAcceptedStrokes}
+                            onChange={(event) => onSnapAcceptedStrokesChange(event.target.checked)}
+                          />
+                          <span>{t("writing.snap_strokes", { ns: "study" })}</span>
+                        </label>
+                      )}
+
                       {savingSettings && (
                         <p className="study-setting-status" role="status">
                           {t("settings.saving", { ns: "study" })}
@@ -319,6 +338,26 @@ export function StudyShell({
                     <kbd className="study-kbd">I</kbd>
                   </dt>
                   <dd>{legendTitle}</dd>
+                  {hasWritingCards && (
+                    <>
+                      <dt>
+                        <kbd className="study-kbd">{t("legend.key_hint", { ns: "study" })}</kbd>
+                      </dt>
+                      <dd>{t("legend.shortcut_hint", { ns: "study" })}</dd>
+                      <dt>
+                        <kbd className="study-kbd">{t("legend.key_undo", { ns: "study" })}</kbd>
+                      </dt>
+                      <dd>{t("legend.shortcut_undo", { ns: "study" })}</dd>
+                      <dt>
+                        <kbd className="study-kbd">{t("legend.key_clear", { ns: "study" })}</kbd>
+                      </dt>
+                      <dd>{t("legend.shortcut_clear", { ns: "study" })}</dd>
+                      <dt>
+                        <kbd className="study-kbd">{t("legend.key_focus", { ns: "study" })}</kbd>
+                      </dt>
+                      <dd>{t("legend.shortcut_focus", { ns: "study" })}</dd>
+                    </>
+                  )}
                 </dl>
               </div>
             </Popover.Content>
