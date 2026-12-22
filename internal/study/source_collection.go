@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
@@ -316,6 +317,9 @@ func (s *CollectionCardSource) BuildCards(
 			}
 			canonical := buildCanonicalVocabEntry(vb)
 			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
+			if !hasExplicitVocabReadingOverlay(deckOv) {
+				resolved.Readings = selectVocabAnchorReading(vb, resolved.Readings)
+			}
 			subj = SubjectContext{
 				EntryID:                  vb.row.ID,
 				EntryPublicID:            vb.row.PublicID,
@@ -324,7 +328,7 @@ func (s *CollectionCardSource) BuildCards(
 				PrimaryReading:           vb.row.PrimaryReading,
 				UsuallyKana:              vb.row.UsuallyKana != 0,
 				FuriganaSegments:         pickVocabFuriganaSegments(vb),
-				VocabSenses:              mapVocabSenseRefs(vb, resolved.ResolvedMeaningLocale, colCtx.primaryLocale),
+				VocabSenses:              mapVocabSenseRefs(vb, activeLocale, colCtx.primaryLocale),
 				VocabKanji:               mapVocabKanjiChipRefs(vb.kanji),
 				ParentKanjiID:            nullStringToPtr(item.ParentEntryPublicID),
 				SourceCollectionID:       &srcColID,
@@ -1143,7 +1147,65 @@ func pickVocabFuriganaSegments(vb *vocabBundle) []FuriganaSegment {
 	return decodeVocabFuriganaSegments("", vb.row.DisplayForm)
 }
 
-func mapVocabSenseRefs(vb *vocabBundle, preferredLocale, primaryLocale string) []VocabSenseRef {
+func hasExplicitVocabReadingOverlay(ov *entryoverlay.DeckOverlay) bool {
+	if ov == nil {
+		return false
+	}
+	if ov.ReadingSelectionMode == entryoverlay.SelectionSelectedOnly {
+		return true
+	}
+	return len(ov.ReadingRules) > 0 || len(ov.CustomReadings) > 0
+}
+
+func selectVocabAnchorReading(vb *vocabBundle, resolved []entryoverlay.EffectiveReading) []entryoverlay.EffectiveReading {
+	if len(resolved) <= 1 {
+		return resolved
+	}
+
+	if primary := entryoverlay.NormalizeKey(vb.row.PrimaryReading); primary != "" {
+		for _, r := range resolved {
+			if entryoverlay.NormalizeKey(r.Reading) == primary {
+				return []entryoverlay.EffectiveReading{r}
+			}
+		}
+	}
+
+	usuallyKana := vb.row.UsuallyKana != 0
+	commonByReading := make(map[string]bool, len(vb.readings))
+	for _, vr := range vb.readings {
+		if vr.IsSearchOnly != 0 || (!usuallyKana && vr.NoKanji != 0) {
+			continue
+		}
+		if vr.IsCommon != 0 {
+			commonByReading[entryoverlay.NormalizeKey(vr.Reading)] = true
+		}
+	}
+
+	best := resolved[0]
+	bestRank := vocabReadingAnchorRank(best, commonByReading)
+	for _, r := range resolved[1:] {
+		rank := vocabReadingAnchorRank(r, commonByReading)
+		if rank < bestRank ||
+			(rank == bestRank && (r.SortOrder < best.SortOrder ||
+				(r.SortOrder == best.SortOrder && r.Reading < best.Reading))) {
+			best = r
+			bestRank = rank
+		}
+	}
+	return []entryoverlay.EffectiveReading{best}
+}
+
+func vocabReadingAnchorRank(r entryoverlay.EffectiveReading, commonByReading map[string]bool) int {
+	if r.IsPrimary {
+		return 0
+	}
+	if commonByReading[entryoverlay.NormalizeKey(r.Reading)] {
+		return 1
+	}
+	return 2
+}
+
+func mapVocabSenseRefs(vb *vocabBundle, activeLocale, primaryLocale string) []VocabSenseRef {
 	if len(vb.senses) == 0 {
 		return make([]VocabSenseRef, 0)
 	}
@@ -1155,32 +1217,45 @@ func mapVocabSenseRefs(vb *vocabBundle, preferredLocale, primaryLocale string) [
 	}
 	glossBySenseLoc := make(map[int64]map[string][]string, len(vb.senses))
 	for _, gr := range vb.glosses {
+		gloss := strings.TrimSpace(gr.Gloss)
+		if gloss == "" {
+			continue
+		}
 		byLoc := glossBySenseLoc[gr.SenseID]
 		if byLoc == nil {
 			byLoc = make(map[string][]string)
 			glossBySenseLoc[gr.SenseID] = byLoc
 		}
-		byLoc[gr.Locale] = append(byLoc[gr.Locale], gr.Gloss)
+		byLoc[gr.Locale] = append(byLoc[gr.Locale], gloss)
 	}
-	chain := []string{preferredLocale}
-	if primaryLocale != "" && !slices.Contains(chain, primaryLocale) {
-		chain = append(chain, primaryLocale)
+
+	chain := make([]string, 0, 3)
+	for _, loc := range []string{activeLocale, primaryLocale, "en"} {
+		if loc != "" && !slices.Contains(chain, loc) {
+			chain = append(chain, loc)
+		}
 	}
-	if !slices.Contains(chain, "en") {
-		chain = append(chain, "en")
+	var chosenLocale string
+	for _, loc := range chain {
+		for _, s := range vb.senses {
+			if len(glossBySenseLoc[s.ID][loc]) > 0 {
+				chosenLocale = loc
+				break
+			}
+		}
+		if chosenLocale != "" {
+			break
+		}
+	}
+	if chosenLocale == "" {
+		return make([]VocabSenseRef, 0)
 	}
 
 	out := make([]VocabSenseRef, 0, len(vb.senses))
 	for _, s := range vb.senses {
-		var glosses []string
-		for _, loc := range chain {
-			if gl := glossBySenseLoc[s.ID][loc]; len(gl) > 0 {
-				glosses = gl
-				break
-			}
-		}
-		if glosses == nil {
-			glosses = make([]string, 0)
+		glosses := glossBySenseLoc[s.ID][chosenLocale]
+		if len(glosses) == 0 {
+			continue
 		}
 		pos := posBySense[s.ID]
 		if pos == nil {

@@ -169,3 +169,134 @@ func TestDecodeCardPayloadStrictVersionAndType(t *testing.T) {
 		t.Fatalf("expected ErrIncompatibleCardPayload for unknown type, got %v", err)
 	}
 }
+
+func TestCardBuildersDeduplicateMeanings(t *testing.T) {
+	meanings := []entryoverlay.EffectiveMeaning{
+		{Locale: "en", Meaning: "life", IsPrimary: true, Source: entryoverlay.SourceBase},
+		{Locale: "en", Meaning: "genuine", IsPrimary: false, Source: entryoverlay.SourceBase},
+		{Locale: "en", Meaning: "birth", IsPrimary: false, Source: entryoverlay.SourceBase},
+		{Locale: "en", Meaning: "genuine", IsPrimary: false, Source: entryoverlay.SourceCollection},
+		{Locale: "en", Meaning: "  Genuine  ", IsPrimary: false, Source: entryoverlay.SourceCollection},
+		{Locale: "en", Meaning: "to  eat", IsPrimary: false, Source: entryoverlay.SourceBase},
+		{Locale: "en", Meaning: "to eat", IsPrimary: false, Source: entryoverlay.SourceCollection},
+		{Locale: "en", Meaning: "café", IsPrimary: false, Source: entryoverlay.SourceBase},
+		{Locale: "en", Meaning: "cafe\u0301", IsPrimary: false, Source: entryoverlay.SourceCollection},
+		{Locale: "en", Meaning: "   ", IsPrimary: false, Source: entryoverlay.SourceCollection},
+	}
+	wantTexts := []string{"life", "genuine", "birth", "to  eat", "café"}
+	assertTexts := func(name string, got []string) {
+		t.Helper()
+		if len(got) != len(wantTexts) {
+			t.Fatalf("%s meanings = %q, want %q", name, got, wantTexts)
+		}
+		for i := range wantTexts {
+			if got[i] != wantTexts[i] {
+				t.Fatalf("%s meanings[%d] = %q, want %q", name, i, got[i], wantTexts[i])
+			}
+		}
+	}
+	assertItems := func(name string, got []MeaningItem) {
+		t.Helper()
+		texts := make([]string, len(got))
+		for i, item := range got {
+			texts[i] = item.Text
+		}
+		assertTexts(name, texts)
+		if !got[0].IsPrimary || got[0].Source != entryoverlay.SourceBase {
+			t.Fatalf("%s primary meaning metadata lost: %+v", name, got[0])
+		}
+		if got[1].Source != entryoverlay.SourceBase {
+			t.Fatalf("%s expected canonical source preserved on duplicate, got %+v", name, got[1])
+		}
+	}
+
+	radCards := (RadicalNamingBuilder{}).Build(SubjectContext{
+		EntryID:       1,
+		EntryPublicID: "rad_life0000001",
+		EntryKind:     entryoverlay.EntryKindRadical,
+		Character:     "生",
+		Effective:     entryoverlay.EffectiveDeckResult{ActiveLocale: "en", Meanings: meanings},
+	})
+	if len(radCards) != 1 {
+		t.Fatalf("radical_naming cards = %d, want 1", len(radCards))
+	}
+	assertItems("radical_naming", radCards[0].Payload.(RadicalNamingPayload).Meanings)
+
+	kanjiSubject := SubjectContext{
+		EntryID:       2,
+		EntryPublicID: "kan_life0000001",
+		EntryKind:     entryoverlay.EntryKindKanji,
+		Character:     "生",
+		StrokeCount:   5,
+		StrokePaths:   []string{"M10 10 L20 20"},
+		Effective: entryoverlay.EffectiveDeckResult{
+			ActiveLocale: "en",
+			Meanings:     meanings,
+			Readings:     []entryoverlay.EffectiveReading{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "セイ", IsPrimary: true, Source: entryoverlay.SourceBase}},
+		},
+	}
+	kmCards := (KanjiMeaningBuilder{}).Build(kanjiSubject)
+	if len(kmCards) != 1 {
+		t.Fatalf("kanji_meaning cards = %d, want 1", len(kmCards))
+	}
+	assertItems("kanji_meaning", kmCards[0].Payload.(KanjiMeaningPayload).Meanings)
+
+	krCards := (KanjiReadingBuilder{}).Build(kanjiSubject)
+	if len(krCards) != 1 {
+		t.Fatalf("kanji_reading cards = %d, want 1", len(krCards))
+	}
+	assertTexts("kanji_reading", krCards[0].Payload.(KanjiReadingPayload).Meanings)
+
+	kwCards := (KanjiWritingBuilder{}).Build(kanjiSubject)
+	if len(kwCards) != 1 {
+		t.Fatalf("kanji_writing cards = %d, want 1", len(kwCards))
+	}
+	assertTexts("kanji_writing", kwCards[0].Payload.(KanjiWritingPayload).Meanings)
+
+	vocabSubject := SubjectContext{
+		EntryID:       3,
+		EntryPublicID: "voc_life0000001",
+		EntryKind:     entryoverlay.EntryKindVocab,
+		DisplayForm:   "生",
+		Effective: entryoverlay.EffectiveDeckResult{
+			ActiveLocale: "en",
+			Meanings:     meanings,
+			Readings:     []entryoverlay.EffectiveReading{{ReadingType: entryoverlay.ReadingTypeVocab, Reading: "なま", IsPrimary: true, Source: entryoverlay.SourceBase}},
+		},
+	}
+	vmCards := (VocabMeaningBuilder{}).Build(vocabSubject)
+	if len(vmCards) != 1 {
+		t.Fatalf("vocab_meaning cards = %d, want 1", len(vmCards))
+	}
+	assertItems("vocab_meaning", vmCards[0].Payload.(VocabMeaningPayload).Meanings)
+
+	vrCards := (VocabReadingBuilder{}).Build(vocabSubject)
+	if len(vrCards) != 1 {
+		t.Fatalf("vocab_reading cards = %d, want 1", len(vrCards))
+	}
+	assertTexts("vocab_reading", vrCards[0].Payload.(VocabReadingPayload).Meanings)
+
+	// Whitespace-only meanings must not emit empty meaning/naming cards.
+	blank := []entryoverlay.EffectiveMeaning{{Locale: "en", Meaning: "   ", IsPrimary: true, Source: entryoverlay.SourceBase}}
+	if got := (RadicalNamingBuilder{}).Build(SubjectContext{
+		EntryKind: entryoverlay.EntryKindRadical,
+		Character: "生",
+		Effective: entryoverlay.EffectiveDeckResult{Meanings: blank},
+	}); len(got) != 0 {
+		t.Fatalf("expected 0 radical_naming cards for blank meanings, got %d", len(got))
+	}
+	if got := (KanjiMeaningBuilder{}).Build(SubjectContext{
+		EntryKind: entryoverlay.EntryKindKanji,
+		Character: "生",
+		Effective: entryoverlay.EffectiveDeckResult{Meanings: blank},
+	}); len(got) != 0 {
+		t.Fatalf("expected 0 kanji_meaning cards for blank meanings, got %d", len(got))
+	}
+	if got := (VocabMeaningBuilder{}).Build(SubjectContext{
+		EntryKind:   entryoverlay.EntryKindVocab,
+		DisplayForm: "生",
+		Effective:   entryoverlay.EffectiveDeckResult{Meanings: blank},
+	}); len(got) != 0 {
+		t.Fatalf("expected 0 vocab_meaning cards for blank meanings, got %d", len(got))
+	}
+}

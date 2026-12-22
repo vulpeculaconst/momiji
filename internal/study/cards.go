@@ -114,13 +114,9 @@ func (RadicalNamingBuilder) Build(subject SubjectContext) []GeneratedCard {
 		len(subject.Effective.Meanings) == 0 {
 		return nil
 	}
-	meanings := make([]MeaningItem, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, MeaningItem{
-			Text:      m.Meaning,
-			IsPrimary: m.IsPrimary,
-			Source:    m.Source,
-		})
+	meanings := buildUniqueMeaningItems(subject.Effective.Meanings)
+	if len(meanings) == 0 {
+		return nil
 	}
 	positions := slices.Clone(subject.Positions)
 	if positions == nil {
@@ -181,10 +177,7 @@ func (KanjiWritingBuilder) Build(subject SubjectContext) []GeneratedCard {
 	if strokeCount <= 0 {
 		strokeCount = len(strokePaths)
 	}
-	meanings := make([]string, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, m.Meaning)
-	}
+	meanings := buildUniqueMeaningTexts(subject.Effective.Meanings)
 	readings := make([]WritingReadingCue, 0, len(subject.Effective.Readings))
 	for _, r := range subject.Effective.Readings {
 		readings = append(readings, WritingReadingCue{
@@ -241,13 +234,9 @@ func (KanjiMeaningBuilder) Build(subject SubjectContext) []GeneratedCard {
 	if subject.EntryKind != entryoverlay.EntryKindKanji || len(subject.Effective.Meanings) == 0 {
 		return nil
 	}
-	meanings := make([]MeaningItem, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, MeaningItem{
-			Text:      m.Meaning,
-			IsPrimary: m.IsPrimary,
-			Source:    m.Source,
-		})
+	meanings := buildUniqueMeaningItems(subject.Effective.Meanings)
+	if len(meanings) == 0 {
+		return nil
 	}
 	components := slices.Clone(subject.Components)
 	if components == nil {
@@ -311,10 +300,7 @@ func (KanjiReadingBuilder) Build(subject SubjectContext) []GeneratedCard {
 			Source:    r.Source,
 		})
 	}
-	meanings := make([]string, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, m.Meaning)
-	}
+	meanings := buildUniqueMeaningTexts(subject.Effective.Meanings)
 	components := slices.Clone(subject.Components)
 	if components == nil {
 		components = make([]CardComponentRef, 0)
@@ -425,6 +411,54 @@ func cloneVocabKanji(in []VocabKanjiChipRef) []VocabKanjiChipRef {
 	return slices.Clone(in)
 }
 
+func normalizeMeaningKey(s string) string {
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return ""
+	}
+	return entryoverlay.NormalizeKey(strings.Join(fields, " "))
+}
+
+func buildUniqueMeaningItems(in []entryoverlay.EffectiveMeaning) []MeaningItem {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]MeaningItem, 0, len(in))
+	for _, m := range in {
+		text := strings.TrimSpace(m.Meaning)
+		key := normalizeMeaningKey(text)
+		if key == "" {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, MeaningItem{
+			Text:      text,
+			IsPrimary: m.IsPrimary,
+			Source:    m.Source,
+		})
+	}
+	return out
+}
+
+func buildUniqueMeaningTexts(in []entryoverlay.EffectiveMeaning) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, m := range in {
+		text := strings.TrimSpace(m.Meaning)
+		key := normalizeMeaningKey(text)
+		if key == "" {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, text)
+	}
+	return out
+}
+
 // VocabMeaningBuilder emits one Meaning card per vocab item with at least one active meaning.
 type VocabMeaningBuilder struct{}
 
@@ -436,13 +470,9 @@ func (VocabMeaningBuilder) Build(subject SubjectContext) []GeneratedCard {
 	if subject.EntryKind != entryoverlay.EntryKindVocab || len(subject.Effective.Meanings) == 0 {
 		return nil
 	}
-	meanings := make([]MeaningItem, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, MeaningItem{
-			Text:      m.Meaning,
-			IsPrimary: m.IsPrimary,
-			Source:    m.Source,
-		})
+	meanings := buildUniqueMeaningItems(subject.Effective.Meanings)
+	if len(meanings) == 0 {
+		return nil
 	}
 	payload := VocabMeaningPayload{
 		DisplayForm:           subject.DisplayForm,
@@ -502,10 +532,7 @@ func (VocabReadingBuilder) Build(subject SubjectContext) []GeneratedCard {
 			Source:    r.Source,
 		})
 	}
-	meanings := make([]string, 0, len(subject.Effective.Meanings))
-	for _, m := range subject.Effective.Meanings {
-		meanings = append(meanings, m.Meaning)
-	}
+	meanings := buildUniqueMeaningTexts(subject.Effective.Meanings)
 	payload := VocabReadingPayload{
 		DisplayForm:           subject.DisplayForm,
 		PrimaryReading:        subject.PrimaryReading,

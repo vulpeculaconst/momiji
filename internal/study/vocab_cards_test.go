@@ -335,3 +335,326 @@ func TestCollectionSourceVocabCardsAndParentFirstOrdering(t *testing.T) {
 		t.Fatal("missing vocab_meaning card for 学生")
 	}
 }
+
+func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+
+	colID := f.seedRootCollection(t, f.alice, "colVocabLoc0001", "Bilingual Vocab", "private", "en", []string{"en", "de"})
+
+	seedBilingualVocab := func(pub, form, reading string, enGlosses, deGlosses []string) int64 {
+		e, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pub, Kind: "vocab"})
+		if err != nil {
+			t.Fatalf("CreateLexiconEntry(%s): %v", form, err)
+		}
+		if _, err := wq.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: form, PrimaryReading: reading, IsCommon: 1, FrequencySortKey: 10,
+		}); err != nil {
+			t.Fatalf("CreateVocab(%s): %v", form, err)
+		}
+		if _, err := wq.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabReading(%s): %v", form, err)
+		}
+		sortOrder := int64(0)
+		for _, g := range enGlosses {
+			s, err := wq.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e.ID, SortOrder: sortOrder})
+			if err != nil {
+				t.Fatalf("InsertVocabSense(en): %v", err)
+			}
+			if err := wq.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "en", Gloss: g, GlossNorm: g, SortOrder: 0,
+			}); err != nil {
+				t.Fatalf("InsertVocabSenseGloss(en): %v", err)
+			}
+			sortOrder++
+		}
+		for _, g := range deGlosses {
+			s, err := wq.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e.ID, SortOrder: sortOrder})
+			if err != nil {
+				t.Fatalf("InsertVocabSense(de): %v", err)
+			}
+			if err := wq.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s.ID, Locale: "de", Gloss: g, GlossNorm: g, SortOrder: 0,
+			}); err != nil {
+				t.Fatalf("InsertVocabSenseGloss(de): %v", err)
+			}
+			sortOrder++
+		}
+		return e.ID
+	}
+
+	vKyou := seedBilingualVocab("vKyouLocale0001", "今日", "きょう", []string{"today", "these days"}, []string{"heute", "heutzutage"})
+	vEnOnly := seedBilingualVocab("vEnOnlyLoc00001", "学校", "がっこう", []string{"school"}, nil)
+
+	f.addItem(t, colID, vKyou, 0, f.alice, "all_except_hidden", "")
+	f.addItem(t, colID, vEnOnly, 1, f.alice, "all_except_hidden", "")
+	// Add a DE deck synonym on vEnOnly so resolved.ResolvedMeaningLocale becomes "de"
+	// even though vEnOnly has zero canonical DE sense glosses.
+	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+		CollectionID: colID, EntryID: vEnOnly, Locale: "de", SynonymNorm: "schule", Synonym: "Schule", SortOrder: 0,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlaySynonym: %v", err)
+	}
+
+	src := NewCollectionCardSource(nil)
+	findVM := func(batch ResolvedCardBatch, entryPub string) VocabMeaningPayload {
+		t.Helper()
+		for _, c := range batch.Cards {
+			if c.CardType == CardVocabMeaning && c.EntryPublicID == entryPub {
+				return c.Payload.(VocabMeaningPayload)
+			}
+		}
+		t.Fatalf("vocab_meaning card not found for %s", entryPub)
+		return VocabMeaningPayload{}
+	}
+
+	enBatch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "colVocabLoc0001"},
+		Locale:     "en",
+		CardTypes:  []CardType{CardVocabMeaning},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards(en): %v", err)
+	}
+	kyouEN := findVM(enBatch, "vKyouLocale0001")
+	if len(kyouEN.Senses) != 2 || kyouEN.Senses[0].Glosses[0] != "today" || kyouEN.Senses[1].Glosses[0] != "these days" {
+		t.Fatalf("EN 今日 senses = %+v, want strictly 2 EN senses with no blank trailing items", kyouEN.Senses)
+	}
+
+	deBatch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "colVocabLoc0001"},
+		Locale:     "de",
+		CardTypes:  []CardType{CardVocabMeaning},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards(de): %v", err)
+	}
+	kyouDE := findVM(deBatch, "vKyouLocale0001")
+	if len(kyouDE.Senses) != 2 || kyouDE.Senses[0].Glosses[0] != "heute" || kyouDE.Senses[1].Glosses[0] != "heutzutage" {
+		t.Fatalf("DE 今日 senses = %+v, want strictly 2 DE senses with no EN bleed", kyouDE.Senses)
+	}
+
+	// Fallback: vEnOnly has zero DE glosses (even with a DE synonym), so DE card falls back to EN senses.
+	enOnlyDE := findVM(deBatch, "vEnOnlyLoc00001")
+	if len(enOnlyDE.Senses) != 1 || enOnlyDE.Senses[0].Glosses[0] != "school" {
+		t.Fatalf("DE 学校 fallback senses = %+v, want EN fallback [school]", enOnlyDE.Senses)
+	}
+
+	// Unit edge cases: whitespace-only glosses skipped; primaryLocale fallback; zero glosses returns empty slice.
+	vbBlankAndPrimary := &vocabBundle{
+		senses: []sqlcgen.VocabSense{
+			{ID: 1, SortOrder: 0},
+			{ID: 2, SortOrder: 1},
+		},
+		glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
+			{SenseID: 1, Locale: "en", Gloss: "   "},
+			{SenseID: 2, Locale: "de", Gloss: "Schule"},
+		},
+	}
+	gotPrimaryFallback := mapVocabSenseRefs(vbBlankAndPrimary, "en", "de")
+	if len(gotPrimaryFallback) != 1 || gotPrimaryFallback[0].Glosses[0] != "Schule" {
+		t.Fatalf("primaryLocale fallback senses = %+v, want [Schule]", gotPrimaryFallback)
+	}
+	vbEmpty := &vocabBundle{
+		senses: []sqlcgen.VocabSense{{ID: 1, SortOrder: 0}},
+		glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
+			{SenseID: 1, Locale: "en", Gloss: "  "},
+		},
+	}
+	if got := mapVocabSenseRefs(vbEmpty, "en", "de"); len(got) != 0 {
+		t.Fatalf("empty glosses senses = %+v, want empty", got)
+	}
+}
+
+func TestVocabReadingAnchorDefaultAndExplicitOverride(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+
+	colID := f.seedRootCollection(t, f.alice, "colVocabRead001", "Vocab Reading Deck", "private", "en", []string{"en"})
+
+	seedKyou := func(pub string) int64 {
+		e, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pub, Kind: "vocab"})
+		if err != nil {
+			t.Fatalf("CreateLexiconEntry(%s): %v", pub, err)
+		}
+		if _, err := wq.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: "今日", PrimaryReading: "きょう", IsCommon: 1, FrequencySortKey: 1,
+		}); err != nil {
+			t.Fatalf("CreateVocab(%s): %v", pub, err)
+		}
+		readings := []struct {
+			reading   string
+			isPrimary int64
+			isCommon  int64
+			sortOrder int64
+		}{
+			{"きょう", 1, 1, 0},
+			{"こんにち", 0, 1, 1},
+			{"こんち", 0, 0, 2},
+			{"こんじつ", 0, 0, 3},
+		}
+		for _, r := range readings {
+			if _, err := wq.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: e.ID, Reading: r.reading, IsPrimary: r.isPrimary, IsCommon: r.isCommon, InfoTags: "[]", PriorityTags: "[]", SortOrder: r.sortOrder,
+			}); err != nil {
+				t.Fatalf("InsertVocabReading(%s): %v", r.reading, err)
+			}
+		}
+		s, err := wq.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e.ID, SortOrder: 0})
+		if err != nil {
+			t.Fatalf("InsertVocabSense: %v", err)
+		}
+		if err := wq.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: s.ID, Locale: "en", Gloss: "today", GlossNorm: "today", SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabSenseGloss: %v", err)
+		}
+		return e.ID
+	}
+
+	vDefault := seedKyou("vKyouDefault001")
+	vWithNote := seedKyou("vKyouNoteOnly01")
+	vSelectedMulti := seedKyou("vKyouSelMulti01")
+	vSelectedNone := seedKyou("vKyouSelNone001")
+	vHiddenOne := seedKyou("vKyouHideOne001")
+	vCustomReading := seedKyou("vKyouCustom0001")
+
+	f.addItem(t, colID, vDefault, 0, f.alice, "all_except_hidden", "")
+	f.addItem(t, colID, vWithNote, 1, f.alice, "all_except_hidden", "read as whole word")
+	f.addItem(t, colID, vSelectedMulti, 2, f.alice, "selected_only", "")
+	for _, r := range []string{"きょう", "こんにち"} {
+		if err := wq.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+			CollectionID: colID, EntryID: vSelectedMulti, ReadingType: "vocab", Reading: r,
+		}); err != nil {
+			t.Fatalf("InsertCollectionItemOverlayReadingRule(multi %s): %v", r, err)
+		}
+	}
+	f.addItem(t, colID, vSelectedNone, 3, f.alice, "selected_only", "")
+	f.addItem(t, colID, vHiddenOne, 4, f.alice, "all_except_hidden", "")
+	if err := wq.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
+		CollectionID: colID, EntryID: vHiddenOne, ReadingType: "vocab", Reading: "こんち",
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlayReadingRule(hide): %v", err)
+	}
+	f.addItem(t, colID, vCustomReading, 5, f.alice, "all_except_hidden", "")
+	if err := wq.InsertCollectionItemOverlayCustomReading(ctx, sqlcgen.InsertCollectionItemOverlayCustomReadingParams{
+		CollectionID: colID, EntryID: vCustomReading, ReadingType: "vocab", Reading: "きょー", SortOrder: 10,
+	}); err != nil {
+		t.Fatalf("InsertCollectionItemOverlayCustomReading: %v", err)
+	}
+
+	src := NewCollectionCardSource(nil)
+	batch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "colVocabRead001"},
+		CardTypes:  []CardType{CardVocabMeaning, CardVocabReading},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards: %v", err)
+	}
+
+	readingsFor := func(entryPub string) ([]string, bool) {
+		for _, c := range batch.Cards {
+			if c.CardType == CardVocabReading && c.EntryPublicID == entryPub {
+				p := c.Payload.(VocabReadingPayload)
+				out := make([]string, len(p.Readings))
+				for i, r := range p.Readings {
+					out[i] = r.Reading
+				}
+				return out, true
+			}
+		}
+		return nil, false
+	}
+	assertReadings := func(entryPub string, want []string) {
+		t.Helper()
+		got, ok := readingsFor(entryPub)
+		if !ok {
+			t.Fatalf("missing vocab_reading card for %s", entryPub)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s readings = %v, want %v", entryPub, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s readings[%d] = %q, want %q", entryPub, i, got[i], want[i])
+			}
+		}
+	}
+
+	assertReadings("vKyouDefault001", []string{"きょう"})
+	assertReadings("vKyouNoteOnly01", []string{"きょう"})
+	assertReadings("vKyouSelMulti01", []string{"きょう", "こんにち"})
+	if got, ok := readingsFor("vKyouSelNone001"); ok {
+		t.Fatalf("expected no vocab_reading card for selected_only empty override, got %v", got)
+	}
+	assertReadings("vKyouHideOne001", []string{"きょう", "こんにち", "こんじつ"})
+	assertReadings("vKyouCustom0001", []string{"きょう", "こんにち", "こんち", "こんじつ", "きょー"})
+}
+
+func TestSelectVocabAnchorReadingPriority(t *testing.T) {
+	// 1. PrimaryReading column match wins even if another reading has IsPrimary=true.
+	got := selectVocabAnchorReading(
+		&vocabBundle{row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "きょう"}},
+		[]entryoverlay.EffectiveReading{
+			{Reading: "こんにち", IsPrimary: true, SortOrder: 0},
+			{Reading: "きょう", IsPrimary: false, SortOrder: 1},
+		},
+	)
+	if len(got) != 1 || got[0].Reading != "きょう" {
+		t.Fatalf("PrimaryReading match = %+v, want きょう", got)
+	}
+
+	// 2. IsPrimary beats IsCommon when PrimaryReading is not in resolved.
+	got = selectVocabAnchorReading(
+		&vocabBundle{
+			row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "missing"},
+			readings: []sqlcgen.VocabReading{
+				{Reading: "こんにち", IsCommon: 1},
+			},
+		},
+		[]entryoverlay.EffectiveReading{
+			{Reading: "こんにち", IsPrimary: false, SortOrder: 0},
+			{Reading: "きょう", IsPrimary: true, SortOrder: 1},
+		},
+	)
+	if len(got) != 1 || got[0].Reading != "きょう" {
+		t.Fatalf("IsPrimary priority = %+v, want きょう", got)
+	}
+
+	// 3. IsCommon (ignoring search_only) beats non-common when no reading is IsPrimary.
+	got = selectVocabAnchorReading(
+		&vocabBundle{
+			row: sqlcgen.ListVocabByIDsRow{},
+			readings: []sqlcgen.VocabReading{
+				{Reading: "こんち", IsCommon: 1, IsSearchOnly: 1},
+				{Reading: "こんにち", IsCommon: 1, IsSearchOnly: 0},
+			},
+		},
+		[]entryoverlay.EffectiveReading{
+			{Reading: "こんち", SortOrder: 0},
+			{Reading: "こんにち", SortOrder: 1},
+		},
+	)
+	if len(got) != 1 || got[0].Reading != "こんにち" {
+		t.Fatalf("IsCommon priority = %+v, want こんにち", got)
+	}
+
+	// 4. Tie-breaks by SortOrder then lexical Reading when none are primary/common.
+	got = selectVocabAnchorReading(
+		&vocabBundle{row: sqlcgen.ListVocabByIDsRow{}},
+		[]entryoverlay.EffectiveReading{
+			{Reading: "こんじつ", SortOrder: 2},
+			{Reading: "こんち", SortOrder: 1},
+		},
+	)
+	if len(got) != 1 || got[0].Reading != "こんち" {
+		t.Fatalf("SortOrder tie-break = %+v, want こんち", got)
+	}
+}
