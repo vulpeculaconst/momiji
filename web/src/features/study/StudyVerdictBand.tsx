@@ -80,21 +80,28 @@ export function StudyVerdictBand({
 
   const isCorrect = settledOutcome === "correct";
   const typedText = evaluation?.normalizedEntries.join(" · ") ?? "";
+  const hasDiffMismatch = Boolean(
+    evaluation?.diff?.some((item) => item.status === "wrong" || item.status === "missing"),
+  );
   const showDiffChips = Boolean(
     evaluation?.diff &&
       evaluation.diff.length > 0 &&
-      (settledOutcome === "dont_know" ||
-        evaluation.diff.length > 1 ||
-        evaluation.diff.some((item) => item.status === "wrong" || item.status === "missing")),
+      (settledOutcome === "dont_know" || hasDiffMismatch),
   );
 
   let primaryLabel: string;
+  let primaryShowsTyped = false;
   if (overridden) {
     primaryLabel = isCorrect ? t("verdict.overridden_correct") : t("verdict.overridden_incorrect");
   } else if (settledOutcome === "dont_know") {
     primaryLabel = t("verdict.dont_know");
+  } else if (showDiffChips) {
+    primaryLabel = t("verdict.incorrect");
+  } else if (isCorrect && !evaluation?.closeMatch) {
+    primaryLabel = t("verdict.correct");
   } else if (typedText) {
     primaryLabel = typedText;
+    primaryShowsTyped = true;
   } else {
     primaryLabel = isCorrect ? t("verdict.correct") : t("verdict.incorrect");
   }
@@ -113,7 +120,7 @@ export function StudyVerdictBand({
         <div className="study-verdict-summary">
           <span
             className="study-verdict-answer"
-            data-script={isKana && typedText && !overridden ? "kana" : undefined}
+            data-script={isKana && primaryShowsTyped ? "kana" : undefined}
           >
             <Icon name={isCorrect ? "check" : "x-circle"} className="icon-sm" />
             <span>{primaryLabel}</span>

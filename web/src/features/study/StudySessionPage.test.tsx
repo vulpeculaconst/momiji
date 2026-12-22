@@ -596,6 +596,8 @@ describe("StudySessionPage", () => {
       "data-verdict",
       "correct",
     );
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("Correct");
+    expect(container.querySelector(".study-diff-list")).toBeNull();
     expect(container.querySelector(".vd-escape-strip")).toBeNull();
     // Inline Mark incorrect beside Next card
     expect(screen.getByRole("button", { name: "Mark incorrect" })).toBeInTheDocument();
@@ -650,6 +652,7 @@ describe("StudySessionPage", () => {
 
     // Oxblood verdict bar + escape controls inside desk (not beige 4th strip)
     expect(container.querySelector(".study-verdict-bar")).toHaveAttribute("data-verdict", "wrong");
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("pupil");
     expect(screen.getByRole("button", { name: "Mark correct" })).toBeInTheDocument();
 
     // Zero Active: echo; clearly labels read-only Deck synonyms & EN fallback pill
@@ -720,6 +723,7 @@ describe("StudySessionPage", () => {
     await user.type(input, "brght"); // 1-char typo -> close match
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("brght");
     expect(screen.getByText("Close enough")).toBeInTheDocument();
     const sunChip = screen.getByRole("link", { name: /日 Sun/i });
     expect(sunChip.querySelector("svg")).toBeNull();
@@ -775,12 +779,56 @@ describe("StudySessionPage", () => {
     await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("Not quite");
     const diffChips = container.querySelectorAll(".study-diff-chip");
     expect(diffChips).toHaveLength(3);
     expect(container.querySelector('[data-diff="hit"]')?.textContent).toContain("bright");
     expect(container.querySelector('[data-diff="wrong"]')?.textContent).toContain("shiny");
     expect(container.querySelector('[data-diff="missing"]')?.textContent).toContain("light");
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("omits duplicate verdict text and all-hit diff chips on exact-correct multi-reading Kanji On'yomi", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeKanjiReadingCard("on"))),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    const slots = await screen.findAllByPlaceholderText("カタカナ");
+    fireEvent.change(slots[0] as HTMLElement, { target: { value: "メイ" } });
+    fireEvent.change(slots[1] as HTMLElement, { target: { value: "ミョウ" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
+      "data-verdict",
+      "correct",
+    );
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("Correct");
+    expect(container.querySelector(".study-diff-list")).toBeNull();
+    expect(container.querySelector(".study-kanji-readings-line")?.textContent).toBe("メイ·ミョウ");
+  });
+
+  it("keeps Skipped label and partial diff chips on multi-reading I don't know", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeKanjiReadingCard("on"))),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    const slots = await screen.findAllByPlaceholderText("カタカナ");
+    fireEvent.change(slots[0] as HTMLElement, { target: { value: "メイ" } });
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+
+    expect(container.querySelector(".study-verdict-answer")?.textContent).toBe("Shown answer");
+    const diffChips = container.querySelectorAll(".study-diff-chip");
+    expect(diffChips).toHaveLength(2);
+    expect(container.querySelector('[data-diff="hit"]')?.textContent).toContain("メイ");
+    expect(container.querySelector('[data-diff="missing"]')?.textContent).toContain("ミョウ");
   });
 
   it("persists Settings PATCH, ignores IME keydown, and opens End practice ConfirmDialog -> Summary", async () => {
