@@ -3,7 +3,7 @@ import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { ApiClientProvider } from "@momiji/react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, Route, Routes, useNavigate } from "react-router";
+import { Link, Navigate, Route, Routes, useMatch, useNavigate } from "react-router";
 import { AttributionsPage } from "./features/attributions/AttributionsPage";
 import {
   AuthProvider,
@@ -33,6 +33,7 @@ import {
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
+import { StudySessionPage } from "./features/study";
 import { apiClient, subscribeAuthError } from "./lib/api";
 import { appBuildInfo } from "./lib/buildInfo";
 import { ShortcutProvider, useShortcutPlatform } from "./lib/shortcuts";
@@ -58,6 +59,19 @@ function AppContent() {
   const { status, user, canBrowseLexicon, logout } = useAuth();
   const platform = useShortcutPlatform();
   const spotlightShortcutHint = formatShortcutHint("Mod+K", platform);
+  const studyMatch = useMatch("/study/:sessionId");
+
+  if (studyMatch) {
+    return (
+      <Routes>
+        <Route element={<SetupGate />}>
+          <Route element={<RequireAuth />}>
+            <Route path="/study/:sessionId" element={<StudySessionPage />} />
+          </Route>
+        </Route>
+      </Routes>
+    );
+  }
 
   const accountSummary = user
     ? {

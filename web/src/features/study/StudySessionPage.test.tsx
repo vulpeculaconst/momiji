@@ -1,0 +1,927 @@
+import "@testing-library/jest-dom/vitest";
+import type {
+  CollectionDetailDTO,
+  EffectiveCollectionItemDTO,
+  KanjiMeaningCardDTO,
+  KanjiReadingCardDTO,
+  StudyCardDTO,
+  StudySessionDetailDTO,
+  VocabMeaningCardDTO,
+  VocabReadingCardDTO,
+} from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { ApiClientProvider } from "@momiji/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
+import { App } from "../../App";
+import { apiClient, subscribeAuthError } from "../../lib/api";
+import { ToastProvider } from "../../ui";
+import { AuthProvider, RequireAuth, SetupGate } from "../auth";
+import { StudyFuriganaText } from "./StudyFuriganaText";
+import { StudySessionPage } from "./StudySessionPage";
+
+const server = setupMswServer();
+
+function mswAuthHandlers() {
+  return [
+    http.get("*/api/v1/auth/status", () =>
+      HttpResponse.json({
+        setupRequired: false,
+        registrationMode: "invite",
+        publicLexiconRead: true,
+      }),
+    ),
+    http.get("*/api/v1/me", () =>
+      HttpResponse.json({
+        id: "usr_1",
+        username: "hana",
+        displayName: "Hana",
+        globalRole: "user",
+        mustChangePassword: false,
+        capabilities: ["lexicon.read"],
+        createdAt: "2026-12-20T00:00:00Z",
+        updatedAt: "2026-12-20T00:00:00Z",
+      }),
+    ),
+  ];
+}
+
+function makeVocabReadingCard(overrides: Partial<VocabReadingCardDTO> = {}): VocabReadingCardDTO {
+  return {
+    id: "card_vr_1",
+    entryId: "voc_jido",
+    entryKind: "vocab",
+    cardType: "vocab_reading",
+    facetKey: "reading:vocab",
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      displayForm: "自動販売機",
+      primaryReading: "じどうはんばいき",
+      furiganaSegments: [
+        { text: "自", ruby: "じ" },
+        { text: "動", ruby: "どう" },
+        { text: "販", ruby: "はん" },
+        { text: "売", ruby: "ばい" },
+        { text: "機", ruby: "き" },
+      ],
+      readings: [
+        {
+          reading: "じどうはんばいき",
+          okurigana: "",
+          isPrimary: true,
+          isJoyo: true,
+          source: "base",
+        },
+      ],
+      meanings: ["vending machine"],
+      senses: [
+        {
+          sortOrder: 0,
+          pos: ["n", "v1", "v1"],
+          glosses: ["vending machine"],
+        },
+      ],
+      kanji: [
+        { entryId: "k_self", character: "自", primaryMeaning: "self" },
+        { entryId: "k_move", character: "動", primaryMeaning: "move" },
+      ],
+      readingMnemonic: "Automatically selling goods from a machine.",
+      readingMnemonicLocale: "en",
+      readingMnemonicSource: "base",
+      deckNote: "Remember ばい has dakuten.",
+      sourceCollectionId: "col_1",
+      sourceCollectionTitle: "Genki I",
+    },
+    ...overrides,
+  };
+}
+
+function makeVocabMeaningCard(overrides: Partial<VocabMeaningCardDTO> = {}): VocabMeaningCardDTO {
+  return {
+    id: "card_vm_1",
+    entryId: "voc_gakusei",
+    entryKind: "vocab",
+    cardType: "vocab_meaning",
+    facetKey: "meaning",
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "de",
+      displayForm: "学生",
+      primaryReading: "がくせい",
+      usuallyKana: false,
+      furiganaSegments: [
+        { text: "学", ruby: "がく" },
+        { text: "生", ruby: "せい" },
+      ],
+      meanings: [
+        { text: "student", isPrimary: true, source: "base" },
+        { text: "college student", isPrimary: false, source: "collection" },
+        { text: "student", isPrimary: false, source: "collection" },
+      ],
+      resolvedMeaningLocale: "en",
+      senses: [{ sortOrder: 0, pos: ["n"], glosses: ["student"] }],
+      kanji: [{ entryId: "k_life", character: "生", primaryMeaning: "life" }],
+      meaningMnemonic: "Someone learning life.",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      deckNote: "",
+      sourceCollectionId: "col_1",
+      sourceCollectionTitle: "Genki I",
+    },
+    ...overrides,
+  };
+}
+
+function makeKanjiMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): KanjiMeaningCardDTO {
+  return {
+    id: "card_km_1",
+    entryId: "k_bright",
+    entryKind: "kanji",
+    cardType: "kanji_meaning",
+    facetKey: "meaning",
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      character: "明",
+      strokeCount: 8,
+      jlptLevel: 4,
+      joyoGrade: 2,
+      meanings: [
+        { text: "bright", isPrimary: true, source: "base" },
+        { text: "light", isPrimary: false, source: "base" },
+      ],
+      resolvedMeaningLocale: "en",
+      components: [
+        {
+          componentId: "rad_sun",
+          kind: "radical",
+          character: "日",
+          displayName: "Sun",
+          role: "semantic",
+          sortOrder: 0,
+        },
+        {
+          componentId: "rad_nochar",
+          kind: "radical",
+          character: null,
+          slug: "k-no-char",
+          displayName: "Unknown",
+          role: "component",
+          sortOrder: 1,
+        },
+        {
+          componentId: "k_moon",
+          kind: "kanji",
+          character: "月",
+          displayName: "Moon",
+          role: "phonetic",
+          sortOrder: 2,
+        },
+      ],
+      meaningMnemonic: "Sun and moon make it bright.",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+    },
+    ...overrides,
+  };
+}
+
+function makeKanjiReadingCard(
+  readingType: "on" | "kun" | "nanori" = "on",
+  overrides: Partial<KanjiReadingCardDTO> = {},
+): KanjiReadingCardDTO {
+  return {
+    id: "card_kr_1",
+    entryId: "k_bright",
+    entryKind: "kanji",
+    cardType: "kanji_reading",
+    facetKey: `reading:${readingType}`,
+    sourceCollectionId: "col_1",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      character: "明",
+      readingType,
+      readings:
+        readingType === "on"
+          ? [
+              { reading: "メイ", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+              { reading: "ミョウ", okurigana: "", isPrimary: false, isJoyo: true, source: "base" },
+            ]
+          : readingType === "kun"
+            ? [
+                {
+                  reading: "あか",
+                  okurigana: "るい",
+                  isPrimary: true,
+                  isJoyo: true,
+                  source: "base",
+                },
+              ]
+            : [
+                {
+                  reading: "あきら",
+                  okurigana: "",
+                  isPrimary: true,
+                  isJoyo: false,
+                  source: "base",
+                },
+              ],
+      meanings: ["bright", "light"],
+      components: [
+        {
+          componentId: "k_moon",
+          kind: "kanji",
+          character: "月",
+          displayName: "Moon",
+          role: "phonetic",
+          sortOrder: 0,
+        },
+      ],
+      readingMnemonic: "Bright light mnemonic.",
+      readingMnemonicLocale: "en",
+      readingMnemonicSource: "base",
+    },
+    ...overrides,
+  };
+}
+
+function makeSession(
+  currentCard: StudyCardDTO | null,
+  overrides: Partial<StudySessionDetailDTO> = {},
+): StudySessionDetailDTO {
+  return {
+    id: "sess_1",
+    kind: "adhoc",
+    status: currentCard ? "active" : "completed",
+    order: "deck_interleaved",
+    retryMissed: true,
+    cardTypes: ["kanji_meaning", "kanji_reading", "vocab_meaning", "vocab_reading"],
+    source: {
+      kind: "collection",
+      collectionId: "col_1",
+      collectionTitle: "Genki I",
+      includeSubcollections: false,
+      activeLocale: "en",
+    },
+    settings: {
+      modality: "typed",
+      meaningStrictness: "any_one",
+      readingStrictness: "count_shown",
+      okuriganaMode: "guided",
+    },
+    progress: {
+      totalCards: 10,
+      clearedCards: 2,
+      failedCards: 1,
+      remainingCards: currentCard ? 7 : 0,
+      firstTryCorrectCards: 2,
+      totalAttempts: 4,
+      accuracy: 0.67,
+    },
+    currentCard,
+    upcomingCards: [],
+    createdAt: "2026-12-22T10:00:00Z",
+    updatedAt: "2026-12-22T10:05:00Z",
+    lastActivityAt: "2026-12-22T10:05:00Z",
+    completedAt: currentCard ? null : "2026-12-22T10:10:00Z",
+    expiresAt: "2026-12-29T10:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeDeckDetail(canEdit: boolean): CollectionDetailDTO {
+  return {
+    id: "col_1",
+    title: "Genki I",
+    description: "",
+    visibility: "private",
+    myRole: canEdit ? "editor" : "viewer",
+    parentId: null,
+    depth: 0,
+    position: 0,
+    itemCount: 10,
+    totalItemCount: 10,
+    childCount: 0,
+    totalChildCount: 0,
+    earlierCollectionCount: 0,
+    isSubscribed: false,
+    subscriberCount: 0,
+    ancestors: [],
+    children: [],
+    owner: { id: "usr_1", username: "hana", displayName: "Hana" },
+    permissions: {
+      canEdit,
+      canDelete: canEdit,
+      canChangeVisibility: canEdit,
+      canManageMembers: canEdit,
+      canSubscribe: false,
+      canClone: true,
+    },
+    settings: {
+      defaultIncludeComponents: null,
+      defaultSkipEarlierItems: null,
+    },
+    effectiveSettings: {
+      defaultIncludeComponents: "none",
+      defaultSkipEarlierItems: true,
+      enabledLocales: ["en"],
+      primaryLocale: "en",
+    },
+    createdAt: "2026-12-20T00:00:00Z",
+    updatedAt: "2026-12-20T00:00:00Z",
+  };
+}
+
+function makeEffectiveItem(): EffectiveCollectionItemDTO {
+  return {
+    entry: {
+      id: "voc_gakusei",
+      kind: "vocab",
+      character: null,
+      displayName: "student",
+      strokeCount: null,
+      jlptLevel: 5,
+      positions: [],
+      meanings: [{ text: "student", isPrimary: true, sortOrder: 0 }],
+      readings: [],
+    },
+    activeLocale: "en",
+    resolvedMeaningLocale: "en",
+    enabledLocales: ["en"],
+    primaryLocale: "en",
+    parentEntryId: null,
+    meanings: [],
+    readings: [],
+    hiddenCanonicalMeanings: [],
+    hiddenCanonicalReadings: [],
+    canonicalMeaningMnemonic: "",
+    canonicalReadingMnemonic: "",
+    meaningMnemonic: "",
+    meaningMnemonicSource: "base",
+    meaningMnemonicLocale: "en",
+    readingMnemonic: "",
+    readingMnemonicSource: "base",
+    readingMnemonicLocale: "en",
+    deckNote: "",
+    deckOverlay: {
+      note: "Keep this note",
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [],
+      customReadings: [],
+      translations: {
+        en: {
+          meaningSelectionMode: "all_except_hidden",
+          meaningRules: [],
+          synonyms: ["college student"],
+          meaningMnemonic: "",
+          readingMnemonic: "",
+        },
+      },
+    },
+  };
+}
+
+function LocationEcho() {
+  const location = useLocation();
+  return <div data-testid="location-echo">{`${location.pathname}${location.search}`}</div>;
+}
+
+async function renderStudyRoute(initialEntry = "/study/sess_1", useFullApp = false) {
+  const i18n = await createI18nInstance({
+    lng: "en",
+    plugins: [initReactI18next],
+  });
+  const qc = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <ToastProvider>
+            {useFullApp ? (
+              <App />
+            ) : (
+              <ApiClientProvider client={apiClient}>
+                <AuthProvider onLogoutNavigate={vi.fn()} subscribeAuthError={subscribeAuthError}>
+                  <Routes>
+                    <Route element={<SetupGate />}>
+                      <Route element={<RequireAuth />}>
+                        <Route path="/study/:sessionId" element={<StudySessionPage />} />
+                      </Route>
+                    </Route>
+                    <Route path="/study/:sessionId" element={<StudySessionPage />} />
+                    <Route path="/" element={<div data-testid="home-route">Home</div>} />
+                  </Routes>
+                </AuthProvider>
+              </ApiClientProvider>
+            )}
+            <LocationEcho />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+function expectNoInjectedOrInlineStyles(root: ParentNode = document.body) {
+  expect(root.querySelector('img[src="x"]')).toBeNull();
+  expect(root.querySelector("script")).toBeNull();
+  expect(root.querySelector("[style]")).toBeNull();
+}
+
+describe("StudyFuriganaText", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("never puts answer <rt> readings in Front DOM and reveals <ruby> on Back", () => {
+    const segments = [{ text: "生", ruby: "う" }, { text: "まれる" }];
+    const { container, rerender } = render(
+      <StudyFuriganaText segments={segments} displayForm="生まれる" revealed={false} />,
+    );
+    expect(container.querySelector("ruby")).toBeNull();
+    expect(container.querySelector("rt")).toBeNull();
+    expect(container.textContent).toBe("生まれる");
+
+    rerender(<StudyFuriganaText segments={segments} displayForm="生まれる" revealed={true} />);
+    expect(container.querySelector("ruby")).not.toBeNull();
+    expect(container.querySelector("rt")?.textContent).toBe("う");
+  });
+
+  it("omits <ruby> for pure-kana words even when revealed", () => {
+    const { container } = render(
+      <StudyFuriganaText segments={[{ text: "ありがとう" }]} displayForm="ありがとう" revealed />,
+    );
+    expect(container.querySelector("ruby")).toBeNull();
+    expect(container.textContent).toBe("ありがとう");
+  });
+});
+
+describe("StudySessionPage", () => {
+  beforeEach(() => {
+    server.use(...mswAuthHandlers());
+    server.use(
+      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("mounts /study/:sessionId outside AppShell without global header, footer, or mobile nav", async () => {
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabReadingCard())),
+      ),
+    );
+
+    renderStudyRoute("/study/sess_1", true);
+
+    await screen.findByText("自動販売機");
+    expect(document.querySelector(".site-header")).toBeNull();
+    expect(document.querySelector(".site-footer")).toBeNull();
+    expect(document.querySelector(".mobile-bottom-nav")).toBeNull();
+    expect(screen.getByText("03 / 10")).toBeInTheDocument();
+    expectNoInjectedOrInlineStyles();
+  });
+
+  it("renders vocab reading Front without <rt>, guards wrong script, grades correct, and shows clean Back", async () => {
+    const user = userEvent.setup();
+    const recordSpy = vi.fn();
+    const session = makeSession(makeVocabReadingCard());
+
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(session)),
+      http.post("*/api/v1/study/sessions/sess_1/cards/card_vr_1/result", async ({ request }) => {
+        const body = await request.json();
+        recordSpy(body);
+        return HttpResponse.json(makeSession(makeKanjiMeaningCard()));
+      }),
+    );
+
+    const { container } = await renderStudyRoute();
+
+    await screen.findByText("自動販売機");
+    // No answer <rt> on Front
+    expect(container.querySelector("rt")).toBeNull();
+    // Unambiguous Hiragana placeholder
+    const input = screen.getByPlaceholderText("ひらがな");
+    expect(input).toHaveFocus();
+    // Borderless top-right cue
+    expect(container.querySelector(".study-cap-cue")?.textContent).toBe("Reading");
+
+    // Accessibility check on Front
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Non-penalizing Katakana script guard
+    fireEvent.change(input, { target: { value: "ジドウハンバイキ" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Type in Hiragana.");
+    expect(recordSpy).not.toHaveBeenCalled();
+
+    // Correct submission reveals stationary <ruby> cap & flush Moss Pine bar (no 4th strip)
+    fireEvent.change(input, { target: { value: "じどうはんばいき" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(container.querySelectorAll("ruby").length).toBe(5);
+    expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
+      "data-verdict",
+      "correct",
+    );
+    expect(container.querySelector(".vd-escape-strip")).toBeNull();
+    // Inline Mark incorrect beside Next card
+    expect(screen.getByRole("button", { name: "Mark incorrect" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next card" })).toBeInTheDocument();
+
+    // Deduplicated POS chips, zero inline entity seals, zero Parent badge
+    expect(container.querySelectorAll(".study-cap-chip")).toHaveLength(2);
+    expect(container.querySelector(".kanji-parent-tag")).toBeNull();
+    const kanjiLink = screen.getByRole("link", { name: /自 self/i });
+    expect(kanjiLink).toHaveAttribute("href", "/lexicon/kanji/k_self?deck=col_1");
+    expect(kanjiLink).toHaveAttribute("target", "_blank");
+    expect(kanjiLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(kanjiLink.querySelector("svg")).toBeNull();
+
+    // Accessibility check on Back
+    expect(await axe(container)).toHaveNoViolations();
+    expectNoInjectedOrInlineStyles();
+
+    // Advance card commits result
+    await user.click(screen.getByRole("button", { name: "Next card" }));
+    await screen.findByText("明");
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    expect(recordSpy.mock.calls[0]?.[0]).toMatchObject({
+      outcome: "correct",
+      overridden: false,
+    });
+  });
+
+  it("supports Vocab Meaning synonym write-back when deck is editable and omits redundant Active echo", async () => {
+    const user = userEvent.setup();
+    let putPayload: unknown = null;
+
+    server.use(
+      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(true))),
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabMeaningCard())),
+      ),
+      http.get("*/api/v1/collections/col_1/items/voc_gakusei/effective", () =>
+        HttpResponse.json(makeEffectiveItem()),
+      ),
+      http.put("*/api/v1/collections/col_1/items/voc_gakusei/overlay", async ({ request }) => {
+        putPayload = await request.json();
+        return HttpResponse.json({
+          collectionId: "col_1",
+          entryId: "voc_gakusei",
+          entryKind: "vocab",
+          note: "Keep this note",
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [],
+          customReadings: [],
+          translations: {},
+          updatedAt: "2026-12-22T12:00:00Z",
+        });
+      }),
+    );
+
+    const { container } = await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "pupil");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    // Oxblood verdict bar + escape controls inside desk (not beige 4th strip)
+    expect(container.querySelector(".study-verdict-bar")).toHaveAttribute("data-verdict", "wrong");
+    expect(screen.getByRole("button", { name: "Mark correct" })).toBeInTheDocument();
+
+    // Zero Active: echo; shows non-redundant Deck synonym & EN fallback pill
+    expect(container.textContent).not.toContain("Active:");
+    expect(screen.getByText(/college student/)).toBeInTheDocument();
+    expect(screen.getByText("Showing EN")).toBeInTheDocument();
+
+    // Add synonym auto-flips to overridden correct
+    await user.click(screen.getByRole("button", { name: /Add "pupil" as synonym/i }));
+    await waitFor(() => {
+      expect(putPayload).not.toBeNull();
+    });
+    await waitFor(() => {
+      expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
+        "data-verdict",
+        "correct",
+      );
+    });
+    expect(screen.getByText("Marked correct")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelector(".toast-message")).toHaveTextContent(
+        'Added "pupil" as a deck synonym.',
+      );
+    });
+  });
+
+  it("renders Kanji On'yomi readings once with middot separator, katakana placeholder, and phonetic-only icon", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeKanjiReadingCard("on"))),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByText("明");
+    expect(container.querySelector(".study-cap-cue")?.textContent).toBe("On'yomi");
+    expect(screen.getAllByPlaceholderText("カタカナ")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+    expect(screen.getByText("Shown answer")).toBeInTheDocument();
+    expect(container.querySelector(".study-kanji-readings-line")?.textContent).toBe("メイ·ミョウ");
+
+    const phoneticChip = screen.getByRole("link", { name: /月 Moon/i });
+    expect(phoneticChip).toHaveClass("study-ref-chip--phonetic");
+    expect(phoneticChip.querySelector("svg")).not.toBeNull();
+  });
+
+  it("renders Kanji Meaning component chips without entity seals and with radical mark for characterless radical", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeKanjiMeaningCard())),
+      ),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "brght"); // 1-char typo -> close match
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(screen.getByText("Close enough")).toBeInTheDocument();
+    const sunChip = screen.getByRole("link", { name: /日 Sun/i });
+    expect(sunChip.querySelector("svg")).toBeNull();
+    const noCharChip = screen.getByRole("link", { name: /Unknown/i });
+    expect(noCharChip.querySelector("svg")).not.toBeNull();
+  });
+
+  it("supports Flip mode reveal and self-grade Missed/Got it", async () => {
+    const user = userEvent.setup();
+    const flipSession = makeSession(makeVocabReadingCard(), {
+      settings: {
+        modality: "flip",
+        meaningStrictness: "any_one",
+        readingStrictness: "count_shown",
+        okuriganaMode: "guided",
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(flipSession)),
+      http.post("*/api/v1/study/sessions/sess_1/cards/card_vr_1/result", () =>
+        HttpResponse.json(makeSession(null, { status: "completed" })),
+      ),
+    );
+
+    await renderStudyRoute();
+    await user.click(await screen.findByRole("button", { name: "Reveal answer" }));
+    expect(screen.getByRole("button", { name: "Missed it" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+    await user.click(screen.getByRole("button", { name: "Next card" }));
+    await screen.findByText("Practice complete");
+  });
+
+  it("supports Hard-mode chip entry with Add button and renders diff chips on submit", async () => {
+    const user = userEvent.setup();
+    const hardSession = makeSession(makeKanjiMeaningCard(), {
+      settings: {
+        modality: "typed",
+        meaningStrictness: "all_hidden",
+        readingStrictness: "count_shown",
+        okuriganaMode: "guided",
+      },
+    });
+    server.use(http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(hardSession)));
+
+    const { container } = await renderStudyRoute();
+    const field = await screen.findByPlaceholderText("Add a meaning");
+    await user.type(field, "bright");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.type(field, "shiny");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    const diffChips = container.querySelectorAll(".study-diff-chip");
+    expect(diffChips).toHaveLength(3);
+    expect(container.querySelector('[data-diff="hit"]')?.textContent).toContain("bright");
+    expect(container.querySelector('[data-diff="wrong"]')?.textContent).toContain("shiny");
+    expect(container.querySelector('[data-diff="missing"]')?.textContent).toContain("light");
+  });
+
+  it("persists Settings PATCH, ignores IME keydown, and opens End practice ConfirmDialog -> Summary", async () => {
+    const user = userEvent.setup();
+    const patchSpy = vi.fn();
+    const session = makeSession(makeVocabReadingCard());
+
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(session)),
+      http.patch("*/api/v1/study/sessions/sess_1", async ({ request }) => {
+        const body = await request.json();
+        patchSpy(body);
+        return HttpResponse.json({
+          ...session,
+          settings: { ...session.settings, ...(body as { settings: object }).settings },
+        });
+      }),
+      http.post("*/api/v1/study/sessions/sess_1/abandon", () =>
+        HttpResponse.json(makeSession(null, { status: "abandoned" })),
+      ),
+    );
+
+    await renderStudyRoute();
+    await screen.findByText("自動販売機");
+
+    // IME composing Enter does not submit
+    const input = screen.getByPlaceholderText("ひらがな");
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229, isComposing: true });
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Open settings popover & toggle modality
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const flipRadios = screen.getAllByRole("radio", { name: "Flip" });
+    await user.click(flipRadios[0] as HTMLElement);
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith({ settings: { modality: "flip" } });
+    });
+
+    // End practice flow
+    await user.click(screen.getByRole("button", { name: "End practice" }));
+    const dialog = await screen.findByRole("dialog", { name: "End this practice session?" });
+    await user.click(within(dialog).getByRole("button", { name: "End practice" }));
+    await screen.findByText("Practice ended");
+  });
+
+  it("renders neutral Summary card with Practice again creating a fresh session", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(null, { status: "completed" })),
+      ),
+      http.post("*/api/v1/study/sessions", () =>
+        HttpResponse.json(makeSession(makeKanjiMeaningCard(), { id: "sess_2" }), { status: 201 }),
+      ),
+      http.get("*/api/v1/study/sessions/sess_2", () =>
+        HttpResponse.json(makeSession(makeKanjiMeaningCard(), { id: "sess_2" })),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByText("Practice complete");
+    expect(container.querySelector(".study-summary-card")).not.toHaveAttribute("data-entity");
+    expect(screen.getByText("67%")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to deck" })).toHaveAttribute(
+      "href",
+      "/decks/col_1",
+    );
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("button", { name: "Practice again" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location-echo")).toHaveTextContent("/study/sess_2");
+    });
+  });
+
+  it("renders 404 not-found state cleanly", async () => {
+    server.use(
+      http.get("*/api/v1/study/sessions/missing", () =>
+        HttpResponse.json(
+          { code: "study.session_not_found", message: "Not found" },
+          { status: 404 },
+        ),
+      ),
+    );
+
+    await renderStudyRoute("/study/missing");
+    await screen.findByText("Practice session was not found.");
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
+  it("toggles (i) legend popover with I hotkey only when focus is outside inputs", async () => {
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabReadingCard())),
+      ),
+    );
+
+    await renderStudyRoute();
+    await screen.findByText("自動販売機");
+    const input = screen.getByPlaceholderText("ひらがな");
+    fireEvent.keyDown(input, { key: "i" });
+    expect(screen.queryByRole("dialog", { name: "Legend & shortcuts" })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "i" });
+    expect(screen.getByRole("dialog", { name: "Legend & shortcuts" })).toBeInTheDocument();
+  });
+
+  it("hides Add synonym when deck permissions.canEdit is false", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabMeaningCard())),
+      ),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "pupil");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("button", { name: "Mark correct" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /as synonym/i })).toBeNull();
+  });
+
+  it("shows alternate vocab readings only when multiple active readings exist", async () => {
+    const user = userEvent.setup();
+    const multiCard = makeVocabReadingCard({
+      payload: {
+        ...makeVocabReadingCard().payload,
+        displayForm: "今日",
+        primaryReading: "きょう",
+        furiganaSegments: [{ text: "今日", ruby: "きょう" }],
+        readings: [
+          { reading: "きょう", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+          { reading: "こんにち", okurigana: "", isPrimary: false, isJoyo: true, source: "base" },
+        ],
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(multiCard))),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByText("今日");
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+    expect(container.querySelector(".study-cap-alt-readings")?.textContent).toBe("こんにち");
+  });
+
+  it("renders guided Kun'yomi okurigana suffix and enforces dot guard in strict mode", async () => {
+    const user = userEvent.setup();
+    const kunCard = makeKanjiReadingCard("kun");
+    const strictSession = makeSession(kunCard, {
+      settings: {
+        modality: "typed",
+        meaningStrictness: "any_one",
+        readingStrictness: "count_shown",
+        okuriganaMode: "strict",
+      },
+    });
+    server.use(http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(strictSession)));
+
+    const { container, unmount } = await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("ひらがな");
+    expect(container.querySelector(".study-okurigana-suffix")).toBeNull();
+    fireEvent.change(input, { target: { value: "あかるい" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Use a dot to separate stem and okurigana",
+    );
+    unmount();
+
+    const guidedSession = makeSession(kunCard);
+    server.use(http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(guidedSession)));
+    const { container: guidedContainer } = await renderStudyRoute();
+    await screen.findByPlaceholderText("ひらがな");
+    expect(guidedContainer.querySelector(".study-okurigana-suffix")?.textContent).toBe("るい");
+  });
+});
