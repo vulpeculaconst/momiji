@@ -32,6 +32,7 @@ import type { KanjiReadingPatchPayload } from "@momiji/core/overlays";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntitySpecimen, ReorderControls } from "../../ui";
+import type { KanjiReadingPatchCallbacks } from "./KanjiReadingsPopover";
 import {
   DeckAttachedVocabSubrow,
   DeckKanjiGroupRow,
@@ -137,7 +138,11 @@ export interface DeckAuthoringDndListProps {
   onToggleKanji: (kanjiId: string) => void;
   onOpenPicker: (kanjiId: string) => void;
   onReadingsOpenChange: (kanjiId: string, open: boolean) => void;
-  onPatchReadings: (entryId: string, patch: KanjiReadingPatchPayload) => void;
+  onPatchReadings: (
+    entryId: string,
+    patch: KanjiReadingPatchPayload,
+    callbacks?: KanjiReadingPatchCallbacks,
+  ) => void;
   onCommitGroupOrder: (nextEntryIds: string[]) => void;
   onAttachVocab: (vocabId: string, parentKanjiId: string) => void;
   onDetachVocab: (vocabId: string) => void;

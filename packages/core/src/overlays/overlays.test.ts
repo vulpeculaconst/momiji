@@ -898,5 +898,84 @@ describe("@momiji/core/overlays", () => {
       readingSelectionMode: "selected_only",
       readingRules: [],
     });
+
+    // Active nanori rule (both canonical and non-canonical) survives toggle and via-vocab-only patches.
+    const nanoriRule = { type: "nanori" as const, reading: "さき", okurigana: "" };
+    const extraNanoriRule = { type: "nanori" as const, reading: "さくらぎ", okurigana: "" };
+    expect(
+      buildDeckKanjiReadingTogglePatch(
+        {
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [nanoriRule, extraNanoriRule],
+        },
+        { type: "kun", reading: "さ", okurigana: "く" },
+        canonicalReadings,
+      ),
+    ).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [
+        { readingType: "on", reading: "オウ", okurigana: "" },
+        { readingType: "on", reading: "ヨウ", okurigana: "" },
+        { readingType: "kun", reading: "さくら", okurigana: "" },
+        { readingType: "nanori", reading: "さき", okurigana: "" },
+        { readingType: "nanori", reading: "さくらぎ", okurigana: "" },
+      ],
+    });
+
+    expect(
+      buildDeckKanjiReadingTogglePatch(
+        {
+          readingSelectionMode: "selected_only",
+          readingRules: [
+            { type: "on", reading: "オウ", okurigana: "" },
+            nanoriRule,
+            extraNanoriRule,
+          ],
+        },
+        { type: "kun", reading: "さ", okurigana: "く" },
+        canonicalReadings,
+      ),
+    ).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [
+        { readingType: "on", reading: "オウ", okurigana: "" },
+        { readingType: "kun", reading: "さ", okurigana: "く" },
+        { readingType: "nanori", reading: "さき", okurigana: "" },
+        { readingType: "nanori", reading: "さくらぎ", okurigana: "" },
+      ],
+    });
+
+    expect(
+      buildDeckKanjiViaVocabOnlyPatch([
+        { type: "on", reading: "オウ", okurigana: "" },
+        nanoriRule,
+        extraNanoriRule,
+      ]),
+    ).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [
+        { readingType: "nanori", reading: "さき", okurigana: "" },
+        { readingType: "nanori", reading: "さくらぎ", okurigana: "" },
+      ],
+    });
+
+    // Hidden/inactive canonical nanori is NOT opted in during toggle or via-vocab-only.
+    expect(
+      buildDeckKanjiReadingTogglePatch(
+        {
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [],
+        },
+        { type: "kun", reading: "さ", okurigana: "く" },
+        canonicalReadings,
+      ),
+    ).toEqual({
+      readingSelectionMode: "selected_only",
+      readingRules: [
+        { readingType: "on", reading: "オウ", okurigana: "" },
+        { readingType: "on", reading: "ヨウ", okurigana: "" },
+        { readingType: "kun", reading: "さくら", okurigana: "" },
+      ],
+    });
   });
 });

@@ -215,6 +215,8 @@
     "kanji_count_other": "{{count}} kanji",
     "vocab_count_one": "{{count}} vocab",
     "vocab_count_other": "{{count}} vocab",
+    "vocab_showing_partial_one": "{{count}} vocab found in {{shown}} of {{total}} entries",
+    "vocab_showing_partial_other": "{{count}} vocab found in {{shown}} of {{total}} entries",
     "filter_label": "Filter deck items",
     "filter_all": "All",
     "filter_radicals": "Radicals",

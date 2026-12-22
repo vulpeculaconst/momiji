@@ -46,12 +46,15 @@ linters:
           files:
             - "**/internal/**/model.go"
             - "**/internal/**/service.go"
+            - "**/internal/**/service_*.go"
             - "**/internal/**/components.go"
+            - "**/internal/study/cards.go"
+            - "!**/internal/**/*_test.go"
           deny:
             - pkg: net/http
-              desc: "Domain layer (model.go/service.go/components.go) must not import net/http."
+              desc: "Domain layer (model.go/service.go/service_*.go/components.go/cards.go) must not import net/http."
             - pkg: github.com/danielgtaylor/huma
-              desc: "Domain layer (model.go/service.go/components.go) must not import huma."
+              desc: "Domain layer (model.go/service.go/service_*.go/cards.go) must not import huma."
         authz-purity:
           files:
             - "**/internal/authz/*.go"

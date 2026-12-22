@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -652,11 +651,6 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 
 const furiganaSourceHeuristic = "heuristic"
 
-type furiganaSegmentWire struct {
-	Ruby string `json:"ruby"`
-	Rt   string `json:"rt,omitempty"`
-}
-
 func alignVocabFurigana(ctx context.Context, q *sqlcgen.Queries, vocabID int64) error {
 	if _, err := q.DeleteVocabFuriganaByVocabID(ctx, vocabID); err != nil {
 		return fmt.Errorf("delete vocab furigana: %w", err)
@@ -721,19 +715,15 @@ func alignVocabFurigana(ctx context.Context, q *sqlcgen.Queries, vocabID int64) 
 	for _, pair := range pairs {
 		segs, heurIrreg := furigana.AlignHeuristic(pair.Form, pair.Reading, kanjiReadings)
 		aligned, extIrreg := furigana.ExtractKanjiReadings(segs, kanjiIDByChar, kanjiReadings)
-		wire := make([]furiganaSegmentWire, 0, len(segs))
-		for _, s := range segs {
-			wire = append(wire, furiganaSegmentWire{Ruby: s.Ruby, Rt: s.Rt})
-		}
-		segsJSON, err := json.Marshal(wire)
+		segsJSON, err := marshalFuriganaSegmentsJSON(segs)
 		if err != nil {
-			return fmt.Errorf("marshal furigana segments: %w", err)
+			return err
 		}
 		if err := q.UpsertVocabFurigana(ctx, sqlcgen.UpsertVocabFuriganaParams{
 			VocabID:      vocabID,
 			FormID:       pair.FormID,
 			ReadingID:    pair.ReadingID,
-			SegmentsJson: string(segsJSON),
+			SegmentsJson: segsJSON,
 			Source:       furiganaSourceHeuristic,
 			IsIrregular:  boolToInt64(heurIrreg || extIrreg),
 		}); err != nil {

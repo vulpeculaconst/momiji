@@ -215,6 +215,8 @@
     "kanji_count_other": "{{count}} Kanji",
     "vocab_count_one": "{{count}} Vokabel",
     "vocab_count_other": "{{count}} Vokabeln",
+    "vocab_showing_partial_one": "{{count}} Vokabel in {{shown}} von {{total}} Einträgen gefunden",
+    "vocab_showing_partial_other": "{{count}} Vokabeln in {{shown}} von {{total}} Einträgen gefunden",
     "filter_label": "Stapeleinträge filtern",
     "filter_all": "Alle",
     "filter_radicals": "Radikale",

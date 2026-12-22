@@ -1400,9 +1400,34 @@ export function clearKanjiReadingsToViaVocabOnly(deckValue: DeckOverlayValue): D
   };
 }
 
+function extractPreservedNonOnKunRules(
+  readingRules: readonly EntryOverlayReadingRule[] = [],
+): EntryOverlayReadingRule[] {
+  const seen = new Set<string>();
+  const preserved: EntryOverlayReadingRule[] = [];
+  for (const rule of readingRules) {
+    if (rule.type === "on" || rule.type === "kun") {
+      continue;
+    }
+    const normalized: EntryOverlayReadingRule = {
+      type: rule.type,
+      reading: rule.reading.normalize("NFC").trim(),
+      okurigana: rule.okurigana.normalize("NFC").trim(),
+    };
+    const key = readingNaturalKey(normalized);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    preserved.push(normalized);
+  }
+  return preserved;
+}
+
 /**
  * Computes a minimal `PATCH /collections/{id}/items/{entryId}/overlay` payload for toggling
- * one canonical kanji reading in the quick Readings Popover.
+ * one canonical kanji reading in the quick Readings Popover, preserving any existing
+ * non-`on`/`kun` reading rules (e.g. `nanori`).
  */
 export function buildDeckKanjiReadingTogglePatch(
   current: {
@@ -1426,16 +1451,42 @@ export function buildDeckKanjiReadingTogglePatch(
     reading: rule.reading,
     okurigana: rule.okurigana,
   }));
+  const targetKey = readingNaturalKey(target);
+  const nextKeys = new Set(next.readingRules.map((rule) => readingNaturalKey(rule)));
+  for (const rule of extractPreservedNonOnKunRules(current.readingRules)) {
+    const key = readingNaturalKey(rule);
+    if (key === targetKey || nextKeys.has(key)) {
+      continue;
+    }
+    nextKeys.add(key);
+    readingRules.push({
+      readingType: rule.type,
+      reading: rule.reading,
+      okurigana: rule.okurigana,
+    });
+  }
   return {
     readingSelectionMode: next.readingSelectionMode,
     readingRules,
   };
 }
 
-/** Builds a minimal `PATCH /overlay` payload switching a kanji to 0 isolated readings (`Via vocab only`). */
-export function buildDeckKanjiViaVocabOnlyPatch(): KanjiReadingPatchPayload {
+/**
+ * Builds a minimal `PATCH /overlay` payload switching a kanji to 0 isolated `on`/`kun` readings
+ * (`Via vocab only`), preserving any existing non-`on`/`kun` reading rules (e.g. `nanori`).
+ */
+export function buildDeckKanjiViaVocabOnlyPatch(
+  currentRules: readonly EntryOverlayReadingRule[] = [],
+): KanjiReadingPatchPayload {
+  const readingRules: CollectionReadingRuleDTO[] = extractPreservedNonOnKunRules(currentRules).map(
+    (rule) => ({
+      readingType: rule.type,
+      reading: rule.reading,
+      okurigana: rule.okurigana,
+    }),
+  );
   return {
     readingSelectionMode: "selected_only",
-    readingRules: [],
+    readingRules,
   };
 }

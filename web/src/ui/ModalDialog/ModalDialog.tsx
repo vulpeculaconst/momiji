@@ -19,10 +19,8 @@ export type ModalDialogSize = "sm" | "md" | "lg";
 export type ModalDialogMobilePresentation = "dialog" | "sheet";
 export type ModalDialogHeaderVariant = "default" | "tonal";
 
-export interface ModalDialogProps {
+interface ModalDialogBaseProps {
   open: boolean;
-  /** Accessible dialog title; optional only when rendering `<ModalDialog.Header>` + `<ModalDialog.Title>`. */
-  title?: string;
   description?: string;
   onClose: () => void;
   busy?: boolean;
@@ -34,6 +32,21 @@ export interface ModalDialogProps {
   className?: string;
   children: ReactNode;
 }
+
+export type ModalDialogProps = ModalDialogBaseProps &
+  (
+    | {
+        /** Accessible dialog title rendered in the default header. */
+        title: string;
+      }
+    | {
+        /**
+         * Omit `title` only when rendering `<ModalDialog.Header>` with `<ModalDialog.Title>`.
+         * Throws at runtime while open if neither `title` nor the compound header+title slots are supplied.
+         */
+        title?: undefined;
+      }
+  );
 
 export interface ModalDialogHeaderProps {
   variant?: ModalDialogHeaderVariant;
@@ -166,10 +179,13 @@ function ModalDialogFooter({ className, children }: ModalDialogFooterProps) {
   );
 }
 
-function containsModalSlot(
-  node: ReactNode,
-  target: typeof ModalDialogHeader | typeof ModalDialogBody | typeof ModalDialogFooter,
-): boolean {
+type ModalSlotComponent =
+  | typeof ModalDialogHeader
+  | typeof ModalDialogTitle
+  | typeof ModalDialogBody
+  | typeof ModalDialogFooter;
+
+function containsModalSlot(node: ReactNode, target: ModalSlotComponent): boolean {
   let found = false;
   Children.forEach(node, (child) => {
     if (found || !isValidElement(child)) {
@@ -310,9 +326,19 @@ function ModalDialogRoot({
 
   const resolvedCloseLabel = closeLabel ?? t("spotlight.close", "Close");
   const hasHeaderSlot = containsModalSlot(children, ModalDialogHeader);
+  const hasTitleSlot = containsModalSlot(children, ModalDialogTitle);
   const hasBodySlot = containsModalSlot(children, ModalDialogBody);
   const hasFooterSlot = containsModalSlot(children, ModalDialogFooter);
   const usesCompoundLayout = hasHeaderSlot || hasBodySlot || hasFooterSlot;
+
+  if (open && title === undefined && !(hasHeaderSlot && hasTitleSlot)) {
+    throw new Error(
+      "ModalDialog requires either a title prop or <ModalDialog.Header> with <ModalDialog.Title>",
+    );
+  }
+
+  const useAriaLabelledBy = hasHeaderSlot ? hasTitleSlot : title !== undefined;
+  const useAriaLabel = hasHeaderSlot && !hasTitleSlot && title !== undefined;
 
   return (
     <ModalDialogContext.Provider
@@ -324,7 +350,8 @@ function ModalDialogRoot({
         data-size={size}
         data-mobile-presentation={mobilePresentation}
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={useAriaLabel ? title : undefined}
+        aria-labelledby={useAriaLabelledBy ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         aria-busy={busy || undefined}
         {...({ closedby: !busy ? "any" : "none" } as Record<string, string>)}

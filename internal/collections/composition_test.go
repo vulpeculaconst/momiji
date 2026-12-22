@@ -300,8 +300,11 @@ func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
 	seedKanjiReading(t, f.database, kKunID, "kun", "はた", "", false, false, 0)
 	seedKanjiReading(t, f.database, kKunID, "kun", "はたけ", "", true, true, 1)
 
-	_, kZeroPub := seedKanji(t, f.database, "生", "life", nil)
-	seedKanjiReading(t, f.database, kKunID, "nanori", "の", "", false, false, 2)
+	kZeroID, kZeroPub := seedKanji(t, f.database, "生", "life", nil)
+	seedKanjiReading(t, f.database, kZeroID, "nanori", "の", "", false, false, 0)
+
+	kOverrideID, kOverridePub := seedKanji(t, f.database, "本", "book", nil)
+	seedKanjiReading(t, f.database, kOverrideID, "on", "ホン", "", true, true, 0)
 
 	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Anchors"})
 	if err != nil {
@@ -312,8 +315,9 @@ func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
 		Entries: []collections.AddItemEntryInput{
 			{EntryID: kOnPub},
 			{EntryID: kKunPub},
+			{EntryID: kZeroPub},
 			{
-				EntryID:              kZeroPub,
+				EntryID:              kOverridePub,
 				ReadingSelectionMode: new(entryoverlay.SelectionSelectedOnly),
 				ReadingRules:         []entryoverlay.ReadingKey{},
 			},
@@ -326,8 +330,8 @@ func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}
-	if len(listed.Items) != 3 {
-		t.Fatalf("got %d items, want 3", len(listed.Items))
+	if len(listed.Items) != 4 {
+		t.Fatalf("got %d items, want 4", len(listed.Items))
 	}
 
 	// 学 defaults to selected_only with primary on'yomi ガク.
@@ -348,10 +352,16 @@ func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
 		t.Fatalf("畑 active readings = %+v, want [はたけ]", itKun.OverlaySummary.ActiveReadings)
 	}
 
-	// 生 explicitly set to "via vocab only" (0 active readings).
+	// 生 (nanori-only) defaults to selected_only with 0 anchor readings.
 	itZero := listed.Items[2]
 	if itZero.OverlaySummary.ReadingSelectionMode != entryoverlay.SelectionSelectedOnly || itZero.OverlaySummary.ActiveReadingCount != 0 {
-		t.Fatalf("生 overlay = %+v, want selected_only with 0 readings", itZero.OverlaySummary)
+		t.Fatalf("生 nanori-only overlay = %+v, want selected_only with 0 readings", itZero.OverlaySummary)
+	}
+
+	// 本 explicitly set to "via vocab only" (0 active readings).
+	itOverride := listed.Items[3]
+	if itOverride.OverlaySummary.ReadingSelectionMode != entryoverlay.SelectionSelectedOnly || itOverride.OverlaySummary.ActiveReadingCount != 0 {
+		t.Fatalf("本 overlay = %+v, want selected_only with 0 readings", itOverride.OverlaySummary)
 	}
 }
 
@@ -417,6 +427,22 @@ func TestVocabCompositionLifecycle(t *testing.T) {
 		Entries: []collections.AddItemEntryInput{{EntryID: kSeiPub, ParentEntryID: new(kGakuPub)}},
 	})
 	assertValidationCode(t, err, "collection.item.parent_vocab_only")
+
+	// Atomic rollback: invalid attached vocab rolls back co-submitted missing kanji 生.
+	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kSeiPub, InsertBeforeEntryID: new(kOtherPub)},
+			{EntryID: vMizuPub, ParentEntryID: new(kGakuPub)},
+		},
+	})
+	assertValidationCode(t, err, "collection.item.parent_kanji_not_in_vocab")
+	afterRollback, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("ListItems after rollback: %v", err)
+	}
+	if len(afterRollback.Items) != 2 || afterRollback.Items[0].Entry.ID != kGakuPub || afterRollback.Items[1].Entry.ID != kOtherPub {
+		t.Fatalf("expected atomic rollback leaving [学, 水], got %+v", afterRollback.Items)
+	}
 
 	// 1-click atomic "Add word + missing kanji" with insertBeforeEntryId.
 	addRes, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
@@ -648,6 +674,47 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 	}
 	if len(eff.DeckOverlay.ReadingRules) != 2 {
 		t.Fatalf("readingRules (incl nanori) lost: %+v", eff.DeckOverlay.ReadingRules)
+	}
+
+	// HasReadingRules: true replaces all rules while preserving nanori when caller retains it.
+	replaced, err := f.svc.PatchItemOverlay(ctx, f.owner.principal, deck.ID, kPub, collections.PatchItemOverlayInput{
+		HasReadingRules: true,
+		ReadingRules: []entryoverlay.ReadingKey{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "まな", Okurigana: "ぶ"},
+			{ReadingType: entryoverlay.ReadingTypeNanori, Reading: "のり"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PatchItemOverlay replace readingRules: %v", err)
+	}
+	if len(replaced.ReadingRules) != 2 {
+		t.Fatalf("replaced readingRules len = %d, want 2: %+v", len(replaced.ReadingRules), replaced.ReadingRules)
+	}
+	var hasKun, hasNanori, hasOn bool
+	for _, rr := range replaced.ReadingRules {
+		switch {
+		case rr.ReadingType == entryoverlay.ReadingTypeKun && rr.Reading == "まな" && rr.Okurigana == "ぶ":
+			hasKun = true
+		case rr.ReadingType == entryoverlay.ReadingTypeNanori && rr.Reading == "のり":
+			hasNanori = true
+		case rr.ReadingType == entryoverlay.ReadingTypeOn:
+			hasOn = true
+		}
+	}
+	if !hasKun || !hasNanori || hasOn {
+		t.Fatalf("expected [kun:まな.ぶ, nanori:のり] without on, got %+v", replaced.ReadingRules)
+	}
+
+	// Clearing readingRules with an empty slice removes all rules including nanori.
+	cleared, err := f.svc.PatchItemOverlay(ctx, f.owner.principal, deck.ID, kPub, collections.PatchItemOverlayInput{
+		HasReadingRules: true,
+		ReadingRules:    []entryoverlay.ReadingKey{},
+	})
+	if err != nil {
+		t.Fatalf("PatchItemOverlay clear readingRules: %v", err)
+	}
+	if len(cleared.ReadingRules) != 0 {
+		t.Fatalf("expected empty readingRules after replace with [], got %+v", cleared.ReadingRules)
 	}
 
 	// Explicit null rejected with 422.
@@ -908,7 +975,7 @@ func TestSlice2HTTPContract(t *testing.T) {
 
 	kGakuID, kGakuPub := seedKanji(t, f.database, "学", "study", nil)
 	seedKanjiReading(t, f.database, kGakuID, "on", "ガク", "", true, true, 0)
-	kSeiID, _ := seedKanji(t, f.database, "生", "life", nil)
+	kSeiID, kSeiPub := seedKanji(t, f.database, "生", "life", nil)
 	_, vGakuseiPub := seedVocabRich(t, f.database, vocabSeed{
 		displayForm:    "学生",
 		primaryReading: "がくせい",
@@ -971,6 +1038,106 @@ func TestSlice2HTTPContract(t *testing.T) {
 	rr = doJSON(http.MethodPatch, fmt.Sprintf("/api/v1/collections/%s/items/%s/overlay", deck.ID, kGakuPub), "owner-tok", `{"readingSelectionMode":"all_except_hidden"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PATCH overlay status = %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Explicit HTTP JSON nulls on PATCH /overlay are rejected with 422.
+	for _, body := range []string{
+		`{"note":null}`,
+		`{"readingSelectionMode":null}`,
+		`{"readingRules":null}`,
+		`{"customReadings":null}`,
+	} {
+		rr = doJSON(http.MethodPatch, fmt.Sprintf("/api/v1/collections/%s/items/%s/overlay", deck.ID, kGakuPub), "owner-tok", body)
+		if rr.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("PATCH overlay %s status = %d: %s, want 422", body, rr.Code, rr.Body.String())
+		}
+		var errResp apiErrorResp
+		if err := json.Unmarshal(rr.Body.Bytes(), &errResp); err != nil {
+			t.Fatalf("unmarshal null err: %v", err)
+		}
+		var foundNotNull bool
+		for _, iss := range errResp.Issues {
+			if iss.Code == "validation.not_null" {
+				foundNotNull = true
+				break
+			}
+		}
+		if !foundNotNull {
+			t.Fatalf("PATCH overlay %s issues = %+v, want validation.not_null", body, errResp.Issues)
+		}
+	}
+
+	// Share deck with viewer and verify PATCH /overlay authz: stranger 404, viewer 403.
+	rr = doJSON(http.MethodPost, fmt.Sprintf("/api/v1/collections/%s/members", deck.ID), "owner-tok", `{"username":"mika","role":"viewer"}`)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("add viewer member status = %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSON(http.MethodPatch, fmt.Sprintf("/api/v1/collections/%s/items/%s/overlay", deck.ID, kGakuPub), "stranger-tok", `{"note":"nope"}`)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("stranger PATCH overlay = %d, want 404 concealment", rr.Code)
+	}
+	rr = doJSON(http.MethodPatch, fmt.Sprintf("/api/v1/collections/%s/items/%s/overlay", deck.ID, kGakuPub), "viewer-tok", `{"note":"nope"}`)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("viewer PATCH overlay = %d, want 403", rr.Code)
+	}
+
+	// Cross-deck parentEntryId on POST /items returns HTTP 422 collection.item.parent_not_in_collection.
+	deck2, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Other Deck"})
+	if err != nil {
+		t.Fatalf("Create deck2: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck2.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kSeiPub}},
+	}); err != nil {
+		t.Fatalf("AddItems deck2: %v", err)
+	}
+	crossDeckBody := fmt.Sprintf(`{"entries":[{"entryId":%q,"parentEntryId":%q}]}`, vGakuseiPub, kSeiPub)
+	rr = doJSON(http.MethodPost, fmt.Sprintf("/api/v1/collections/%s/items", deck.ID), "owner-tok", crossDeckBody)
+	if rr.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("cross-deck parentEntryId POST items = %d: %s, want 422", rr.Code, rr.Body.String())
+	}
+	var crossErr apiErrorResp
+	if err := json.Unmarshal(rr.Body.Bytes(), &crossErr); err != nil {
+		t.Fatalf("unmarshal cross-deck err: %v", err)
+	}
+	var foundCrossDeck bool
+	for _, iss := range crossErr.Issues {
+		if iss.Code == "collection.item.parent_not_in_collection" {
+			foundCrossDeck = true
+			break
+		}
+	}
+	if !foundCrossDeck {
+		t.Fatalf("cross-deck parentEntryId issues = %+v, want collection.item.parent_not_in_collection", crossErr.Issues)
+	}
+
+	// PATCH /overlay write rate limit returns 429 with Retry-After after 10 bursts.
+	curDeck, err := f.svc.Create(ctx, f.curator.principal, collections.CreateInput{Title: "RL Overlay Deck"})
+	if err != nil {
+		t.Fatalf("Create curator deck: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.curator.principal, curDeck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kGakuPub}},
+	}); err != nil {
+		t.Fatalf("AddItems curator deck: %v", err)
+	}
+	rlPath := fmt.Sprintf("/api/v1/collections/%s/items/%s/overlay", curDeck.ID, kGakuPub)
+	for i := range 10 {
+		rlRec := doHTTP(t, h, http.MethodPatch, rlPath, fmt.Sprintf(`{"note":"n%d"}`, i), "curator-tok", "198.51.100.77:1234")
+		if rlRec.Code != http.StatusOK {
+			t.Fatalf("curator PATCH overlay %d = %d: %s", i+1, rlRec.Code, rlRec.Body.String())
+		}
+	}
+	rlLimited := doHTTP(t, h, http.MethodPatch, rlPath, `{"note":"n11"}`, "curator-tok", "198.51.100.77:1234")
+	if rlLimited.Code != http.StatusTooManyRequests || rlLimited.Header().Get("Retry-After") == "" {
+		t.Fatalf("11th PATCH overlay = (%d, Retry-After=%q), want 429 + Retry-After", rlLimited.Code, rlLimited.Header().Get("Retry-After"))
+	}
+	var rlErr apiErrorResp
+	if err := json.Unmarshal(rlLimited.Body.Bytes(), &rlErr); err != nil {
+		t.Fatalf("unmarshal 429 err: %v", err)
+	}
+	if rlErr.Code != "rate_limited" {
+		t.Fatalf("429 code = %q, want rate_limited", rlErr.Code)
 	}
 
 	// GET /vocab-suggestions works for owner, returns 404 concealment for stranger, and 404 kanji.not_found for unknown entry.

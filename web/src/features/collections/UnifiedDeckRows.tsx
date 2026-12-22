@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button, EntitySpecimen, EntityStamp, Icon } from "../../ui";
 import { DeckRowActionMenu } from "./DeckRowActionMenu";
-import { KanjiReadingsPopover } from "./KanjiReadingsPopover";
+import { type KanjiReadingPatchCallbacks, KanjiReadingsPopover } from "./KanjiReadingsPopover";
 
 function getEntryLabel(item: CollectionItemDTO): string {
   return item.entry.vocab?.displayForm ?? item.entry.character ?? item.entry.displayName;
@@ -298,7 +298,11 @@ export interface DeckKanjiGroupRowProps {
   disabled?: boolean;
   onToggleOpen: () => void;
   onOpenPicker?: () => void;
-  onPatchReadings?: (entryId: string, patch: KanjiReadingPatchPayload) => void;
+  onPatchReadings?: (
+    entryId: string,
+    patch: KanjiReadingPatchPayload,
+    callbacks?: KanjiReadingPatchCallbacks,
+  ) => void;
   onEditOverlay?: () => void;
   onMoveToDeck?: () => void;
   onRemove?: () => void;

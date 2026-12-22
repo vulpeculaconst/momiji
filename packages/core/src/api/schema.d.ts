@@ -1265,7 +1265,7 @@ export interface components {
             /** @description Optional parent kanji public ID to attach this vocab item under */
             parentEntryId?: string;
             /** @description Optional initial reading rules (kanji and vocab only, max 50) */
-            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][] | null;
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
              * @description Optional override for initial reading selection mode
              * @enum {string}

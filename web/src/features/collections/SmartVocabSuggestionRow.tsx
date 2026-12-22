@@ -45,7 +45,6 @@ export function SmartVocabSuggestionRow({
   const posCategories = formatVocabListPOS(suggestion.pos, 2);
   const { externalLearned, trulyUnlearned } = partitionMissingKanji(suggestion.missingKanji);
   const allMissingLiterals = suggestion.missingKanji.map((k) => k.literal).join("、");
-  const allMissingJoin = suggestion.missingKanji.map((k) => k.literal).join(", ");
 
   const attachedParentChar = suggestion.attachedUnderKanjiId
     ? (kanjiCharById.get(suggestion.attachedUnderKanjiId) ?? parentKanjiChar)
@@ -118,14 +117,14 @@ export function SmartVocabSuggestionRow({
               {externalLearned.length > 0 && (
                 <span className="chip">
                   {t("collections:vocab_picker.learned_outside_deck", {
-                    kanji: externalLearned.map((k) => k.literal).join(", "),
+                    kanji: externalLearned.map((k) => k.literal).join("、"),
                   })}
                 </span>
               )}
               {trulyUnlearned.length > 0 && (
                 <span className="chip badge-danger">
                   {t("collections:vocab_picker.missing_kanji_chip", {
-                    kanji: trulyUnlearned.map((k) => k.literal).join(", "),
+                    kanji: trulyUnlearned.map((k) => k.literal).join("、"),
                   })}
                 </span>
               )}
@@ -156,7 +155,7 @@ export function SmartVocabSuggestionRow({
               disabled={busy}
               onClick={() => onConfirmAddWithKanji(suggestion)}
             >
-              {t("collections:vocab_picker.add_word_and_kanji", { kanji: allMissingJoin })}
+              {t("collections:vocab_picker.add_word_and_kanji", { kanji: allMissingLiterals })}
             </Button>
             <Button
               variant="secondary"

@@ -178,6 +178,11 @@ describe("CollectionEditPage deck authoring flows", () => {
     installCollectionsMatchMediaStub();
     const patchPayloads: Array<Record<string, unknown>> = [];
     let currentSei = makeSeiKanji();
+    let currentDeckRules: Array<{
+      readingType: "on" | "kun" | "nanori";
+      reading: string;
+      okurigana: string;
+    }> = [{ readingType: "nanori", reading: "いく", okurigana: "" }];
 
     server.use(
       ...mswAuthHandlers(),
@@ -199,7 +204,7 @@ describe("CollectionEditPage deck authoring flows", () => {
           deckOverlay: {
             note: "",
             readingSelectionMode: currentSei.overlaySummary.readingSelectionMode,
-            readingRules: [],
+            readingRules: currentDeckRules,
             customReadings: [],
             translations: {},
           },
@@ -226,15 +231,16 @@ describe("CollectionEditPage deck authoring flows", () => {
         const body = (await request.json()) as {
           readingSelectionMode: "all_except_hidden" | "selected_only";
           readingRules: Array<{
-            readingType: string;
+            readingType: "on" | "kun" | "nanori";
             reading: string;
             okurigana: string;
-            action: string;
           }>;
         };
         patchPayloads.push(body);
+        currentDeckRules = body.readingRules;
         const activeReadings =
-          body.readingSelectionMode === "selected_only" && body.readingRules.length === 0
+          body.readingSelectionMode === "selected_only" &&
+          body.readingRules.every((r) => r.readingType === "nanori")
             ? []
             : [
                 {
@@ -274,20 +280,23 @@ describe("CollectionEditPage deck authoring flows", () => {
     ).toBeInTheDocument();
     expect(await axe(popover)).toHaveNoViolations();
 
-    // Toggle Kun reading off -> PATCH /overlay normalizes to selected_only with remaining On reading
+    // Toggle Kun reading off -> PATCH /overlay normalizes to selected_only with remaining On and nanori rules
     fireEvent.click(within(popover).getByRole("button", { name: "い.きる" }));
     await waitFor(() => expect(patchPayloads).toHaveLength(1));
     expect(patchPayloads[0]).toEqual({
       readingSelectionMode: "selected_only",
-      readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
+      readingRules: [
+        { readingType: "on", reading: "セイ", okurigana: "" },
+        { readingType: "nanori", reading: "いく", okurigana: "" },
+      ],
     });
 
-    // Click Via vocab only (0) -> PATCH selected_only with empty rules -> dashed + Readings button
+    // Click Via vocab only (0) -> PATCH selected_only preserving nanori rule -> dashed + Readings button
     fireEvent.click(within(popover).getByRole("button", { name: "Via vocab only (0)" }));
     await waitFor(() => expect(patchPayloads).toHaveLength(2));
     expect(patchPayloads[1]).toEqual({
       readingSelectionMode: "selected_only",
-      readingRules: [],
+      readingRules: [{ readingType: "nanori", reading: "いく", okurigana: "" }],
     });
 
     fireEvent.click(within(popover).getByRole("button", { name: "Done" }));
@@ -310,6 +319,90 @@ describe("CollectionEditPage deck authoring flows", () => {
     expect(
       await screen.findByRole("dialog", { name: "Toggle active kanji readings" }),
     ).toBeInTheDocument();
+  });
+
+  it("reverts optimistic Readings Popover state immediately when PATCH /overlay fails", async () => {
+    installCollectionsMatchMediaStub();
+    const seiKanji = makeSeiKanji();
+    let rejectPatch!: () => void;
+    const patchGate = new Promise<void>((resolve) => {
+      rejectPatch = resolve;
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_read_err", () =>
+        HttpResponse.json(makeDetail({ id: "col_read_err", title: "Error Deck", children: [] })),
+      ),
+      http.get("*/api/v1/collections/col_read_err/items", () =>
+        HttpResponse.json({ items: [seiKanji], total: 1 }),
+      ),
+      http.get("*/api/v1/collections/col_read_err/items/k_sei/effective", () =>
+        HttpResponse.json({
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+          activeLocale: "en",
+          resolvedMeaningLocale: "en",
+          canonicalMeaningMnemonic: "",
+          canonicalReadingMnemonic: "",
+          deckNote: "",
+          deckOverlay: {
+            note: "",
+            readingSelectionMode: "all_except_hidden",
+            readingRules: [],
+            customReadings: [],
+            translations: {},
+          },
+          entry: seiKanji.entry,
+          hiddenCanonicalMeanings: [],
+          hiddenCanonicalReadings: [],
+          meaningMnemonic: "",
+          meaningMnemonicSource: "base",
+          meaningMnemonicLocale: "en",
+          meanings: seiKanji.entry.meanings.map((m) => ({
+            isPrimary: m.isPrimary,
+            locale: "en",
+            meaning: m.text,
+            sortOrder: m.sortOrder,
+            source: "base",
+          })),
+          readingMnemonic: "",
+          readingMnemonicSource: "base",
+          readingMnemonicLocale: "en",
+          readings: [],
+        }),
+      ),
+      http.patch("*/api/v1/collections/col_read_err/items/k_sei/overlay", async () => {
+        await patchGate;
+        return HttpResponse.json({ code: "internal.error", message: "boom" }, { status: 500 });
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_read_err/edit");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit active readings for 生" }));
+
+    const popover = await screen.findByRole("dialog", { name: "Toggle active kanji readings" });
+    const kunBtn = await within(popover).findByRole("button", { name: "い.きる" });
+    expect(kunBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Optimistically toggled while PATCH is in flight.
+    fireEvent.click(kunBtn);
+    expect(within(popover).getByRole("button", { name: "い.きる" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(within(popover).getByText("Active readings (1/2)")).toBeInTheDocument();
+
+    // Rejecting PATCH clears optimisticPatch while popover remains open.
+    rejectPatch();
+    await waitFor(() => {
+      expect(within(popover).getByRole("button", { name: "い.きる" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(within(popover).getByText("Active readings (2/2)")).toBeInTheDocument();
+      expect(container.querySelector(".momiji-alert-banner")).toBeInTheDocument();
+    });
   });
 
   it("attaches standalone vocab under a kanji and detaches attached vocab via the ⋮ row menu", async () => {

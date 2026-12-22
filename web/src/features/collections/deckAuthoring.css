@@ -210,7 +210,7 @@
     font: inherit;
     text-align: start;
     cursor: pointer;
-    min-block-size: 2rem;
+    min-block-size: 2.75rem;
     border-radius: var(--radius-squircle-sm);
   }
 

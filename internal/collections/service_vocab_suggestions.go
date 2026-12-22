@@ -104,378 +104,388 @@ func (s *Service) ListVocabSuggestions(
 		cursor = &c
 	}
 
-	rq := s.db.ReadQueries()
-	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
-	if err != nil {
-		return VocabSuggestionsResult{}, err
-	}
-	if err := authz.CanViewCollection(actor, res.access); err != nil {
-		return VocabSuggestionsResult{}, err
-	}
-
-	kanjiEntry, err := rq.GetLexiconEntryByPublicID(ctx, kanjiID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return VocabSuggestionsResult{}, ErrKanjiNotFound
-		}
-		return VocabSuggestionsResult{}, fmt.Errorf("collections: lookup suggestion kanji: %w", err)
-	}
-	if EntryKind(kanjiEntry.Kind) != EntryKindKanji {
-		return VocabSuggestionsResult{}, ErrKanjiNotFound
-	}
-
-	effectiveLocale := entryoverlay.ResolveActiveDeckLocale(
-		normFilter.locale,
-		res.effective.EnabledLocales,
-		res.effective.PrimaryLocale,
-	)
-
-	deckKanjiIDs, err := rq.ListDeckTreeScopeKanjiIDs(ctx, res.target.ID)
-	if err != nil {
-		return VocabSuggestionsResult{}, fmt.Errorf("collections: list deck scope kanji: %w", err)
-	}
-	deckKanjiSet := make(map[int64]bool, len(deckKanjiIDs))
-	for _, id := range deckKanjiIDs {
-		deckKanjiSet[id] = true
-	}
-
-	earlierCols, err := rq.ListEarlierTreeCollections(ctx, res.target.ID)
-	if err != nil {
-		return VocabSuggestionsResult{}, fmt.Errorf("collections: list earlier tree collections: %w", err)
-	}
-
 	learnedAvailable := s.learnedProvider.Available()
 	var learnedIDs []int64
 	if learnedAvailable {
+		var err error
 		learnedIDs, err = s.learnedProvider.ListLearnedKanjiIDs(ctx, actor.UserID)
 		if err != nil {
 			return VocabSuggestionsResult{}, fmt.Errorf("collections: load learned kanji set: %w", err)
 		}
 	}
-	learnedSet := make(map[int64]bool, len(learnedIDs))
-	extLearnedCount := 0
-	for _, id := range learnedIDs {
-		if !learnedSet[id] {
-			learnedSet[id] = true
-			if !deckKanjiSet[id] {
-				extLearnedCount++
-			}
-		}
-	}
 
-	effectiveScope := normFilter.scope
-	if effectiveScope == VocabScopeLearned && !learnedAvailable {
-		effectiveScope = VocabScopeDeck
-	}
-
-	scopeMeta := VocabSuggestionScopeMeta{
-		RequestedScope:            normFilter.scope,
-		EffectiveScope:            effectiveScope,
-		DeckKanjiCount:            len(deckKanjiSet),
-		EarlierCollectionCount:    len(earlierCols),
-		ExternalLearnedKanjiCount: extLearnedCount,
-		LearnedScopeAvailable:     learnedAvailable,
-	}
-
-	var ftsQuery string
-	if normFilter.query != "" {
-		compiled := search.CompileVocabQuery(normFilter.query)
-		if compiled.FTSQuery == "" {
-			facets, fErr := s.buildSuggestionReadingFacets(ctx, rq, res.target.ID, kanjiEntry.ID, effectiveScope, normFilter.includeUsuallyKana, deckKanjiSet, learnedSet)
-			if fErr != nil {
-				return VocabSuggestionsResult{}, fErr
-			}
-			return VocabSuggestionsResult{
-				Items:         make([]VocabSuggestion, 0),
-				Total:         0,
-				ReadingFacets: facets,
-				ScopeMeta:     scopeMeta,
-			}, nil
-		}
-		ftsQuery = compiled.FTSQuery
-	}
-
-	var (
-		total        int
-		pageRows     []suggestionCandidateRow
-		facetCounts  []readingFacetCount
-		cursorID     sql.NullInt64
-		cursorCommon sql.NullInt64
-		cursorFreq   sql.NullInt64
-	)
-	if cursor != nil {
-		cursorID = sql.NullInt64{Int64: cursor.vocabID, Valid: true}
-		cursorCommon = sql.NullInt64{Int64: cursor.isCommon, Valid: true}
-		cursorFreq = sql.NullInt64{Int64: cursor.freqSortKey, Valid: true}
-	}
-	incKana := sql.NullInt64{Int64: boolToInt64(normFilter.includeUsuallyKana), Valid: true}
-	irregOnly := sql.NullInt64{Int64: boolToInt64(rFilter.irregularOnly), Valid: true}
-	readNormNull := sql.NullString{String: rFilter.readingNorm, Valid: rFilter.readingNorm != ""}
-
-	switch effectiveScope {
-	case VocabScopeDeck:
-		rcRows, err := rq.ListDeckKanjiVocabReadingCounts(ctx, sqlcgen.ListDeckKanjiVocabReadingCountsParams{
-			KanjiID:            kanjiEntry.ID,
-			IncludeUsuallyKana: incKana,
-			CollectionID:       res.target.ID,
-		})
+	var result VocabSuggestionsResult
+	err := s.db.ReadTx(ctx, func(rq *sqlcgen.Queries) error {
+		res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
 		if err != nil {
-			return VocabSuggestionsResult{}, fmt.Errorf("collections: list deck reading counts: %w", err)
+			return err
 		}
-		for _, rc := range rcRows {
-			facetCounts = append(facetCounts, readingFacetCount{
-				readingNorm: rc.ReadingNorm,
-				okurigana:   rc.Okurigana,
-				isIrregular: rc.IsIrregular != 0,
-				count:       int(rc.VocabCount),
-			})
+		if err := authz.CanViewCollection(actor, res.access); err != nil {
+			return err
 		}
 
-		if ftsQuery != "" {
-			cnt, err := rq.CountSearchDeckKanjiVocabSuggestions(ctx, sqlcgen.CountSearchDeckKanjiVocabSuggestionsParams{
-				FtsQuery:           ftsQuery,
+		kanjiEntry, err := rq.GetLexiconEntryByPublicID(ctx, kanjiID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrKanjiNotFound
+			}
+			return fmt.Errorf("collections: lookup suggestion kanji: %w", err)
+		}
+		if EntryKind(kanjiEntry.Kind) != EntryKindKanji {
+			return ErrKanjiNotFound
+		}
+
+		effectiveLocale := entryoverlay.ResolveActiveDeckLocale(
+			normFilter.locale,
+			res.effective.EnabledLocales,
+			res.effective.PrimaryLocale,
+		)
+
+		deckKanjiIDs, err := rq.ListDeckTreeScopeKanjiIDs(ctx, res.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: list deck scope kanji: %w", err)
+		}
+		deckKanjiSet := make(map[int64]bool, len(deckKanjiIDs))
+		for _, id := range deckKanjiIDs {
+			deckKanjiSet[id] = true
+		}
+
+		earlierCols, err := rq.ListEarlierTreeCollections(ctx, res.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: list earlier tree collections: %w", err)
+		}
+
+		learnedSet := make(map[int64]bool, len(learnedIDs))
+		extLearnedCount := 0
+		for _, id := range learnedIDs {
+			if !learnedSet[id] {
+				learnedSet[id] = true
+				if !deckKanjiSet[id] {
+					extLearnedCount++
+				}
+			}
+		}
+
+		effectiveScope := normFilter.scope
+		if effectiveScope == VocabScopeLearned && !learnedAvailable {
+			effectiveScope = VocabScopeDeck
+		}
+
+		scopeMeta := VocabSuggestionScopeMeta{
+			RequestedScope:            normFilter.scope,
+			EffectiveScope:            effectiveScope,
+			DeckKanjiCount:            len(deckKanjiSet),
+			EarlierCollectionCount:    len(earlierCols),
+			ExternalLearnedKanjiCount: extLearnedCount,
+			LearnedScopeAvailable:     learnedAvailable,
+		}
+
+		var ftsQuery string
+		if normFilter.query != "" {
+			compiled := search.CompileVocabQuery(normFilter.query)
+			if compiled.FTSQuery == "" {
+				facets, fErr := s.buildSuggestionReadingFacets(ctx, rq, res.target.ID, kanjiEntry.ID, effectiveScope, normFilter.includeUsuallyKana, deckKanjiSet, learnedSet)
+				if fErr != nil {
+					return fErr
+				}
+				result = VocabSuggestionsResult{
+					Items:         make([]VocabSuggestion, 0),
+					Total:         0,
+					ReadingFacets: facets,
+					ScopeMeta:     scopeMeta,
+				}
+				return nil
+			}
+			ftsQuery = compiled.FTSQuery
+		}
+
+		var (
+			total        int
+			pageRows     []suggestionCandidateRow
+			facetCounts  []readingFacetCount
+			cursorID     sql.NullInt64
+			cursorCommon sql.NullInt64
+			cursorFreq   sql.NullInt64
+		)
+		if cursor != nil {
+			cursorID = sql.NullInt64{Int64: cursor.vocabID, Valid: true}
+			cursorCommon = sql.NullInt64{Int64: cursor.isCommon, Valid: true}
+			cursorFreq = sql.NullInt64{Int64: cursor.freqSortKey, Valid: true}
+		}
+		incKana := sql.NullInt64{Int64: boolToInt64(normFilter.includeUsuallyKana), Valid: true}
+		irregOnly := sql.NullInt64{Int64: boolToInt64(rFilter.irregularOnly), Valid: true}
+		readNormNull := sql.NullString{String: rFilter.readingNorm, Valid: rFilter.readingNorm != ""}
+
+		switch effectiveScope {
+		case VocabScopeDeck:
+			rcRows, err := rq.ListDeckKanjiVocabReadingCounts(ctx, sqlcgen.ListDeckKanjiVocabReadingCountsParams{
 				KanjiID:            kanjiEntry.ID,
 				IncludeUsuallyKana: incKana,
-				IrregularOnly:      irregOnly,
-				ReadingNorm:        readNormNull,
-				Okurigana:          rFilter.okurigana,
 				CollectionID:       res.target.ID,
 			})
 			if err != nil {
-				return VocabSuggestionsResult{}, fmt.Errorf("collections: count search deck vocab suggestions: %w", err)
+				return fmt.Errorf("collections: list deck reading counts: %w", err)
 			}
-			total = int(cnt)
-			if total > 0 {
-				rows, err := rq.SearchDeckKanjiVocabSuggestions(ctx, sqlcgen.SearchDeckKanjiVocabSuggestionsParams{
+			for _, rc := range rcRows {
+				facetCounts = append(facetCounts, readingFacetCount{
+					readingNorm: rc.ReadingNorm,
+					okurigana:   rc.Okurigana,
+					isIrregular: rc.IsIrregular != 0,
+					count:       int(rc.VocabCount),
+				})
+			}
+
+			if ftsQuery != "" {
+				cnt, err := rq.CountSearchDeckKanjiVocabSuggestions(ctx, sqlcgen.CountSearchDeckKanjiVocabSuggestionsParams{
 					FtsQuery:           ftsQuery,
 					KanjiID:            kanjiEntry.ID,
 					IncludeUsuallyKana: incKana,
 					IrregularOnly:      irregOnly,
 					ReadingNorm:        readNormNull,
 					Okurigana:          rFilter.okurigana,
-					CursorID:           cursorID,
-					CursorIsCommon:     cursorCommon,
-					CursorFreqKey:      cursorFreq,
-					Limit:              int64(normFilter.limit + 1),
 					CollectionID:       res.target.ID,
 				})
 				if err != nil {
-					return VocabSuggestionsResult{}, fmt.Errorf("collections: search deck vocab suggestions: %w", err)
+					return fmt.Errorf("collections: count search deck vocab suggestions: %w", err)
 				}
-				for _, r := range rows {
-					pageRows = append(pageRows, suggestionCandidateRow{
-						id:               r.ID,
-						isCommon:         r.IsCommon,
-						frequencySortKey: r.FrequencySortKey,
-						usuallyKana:      r.UsuallyKana,
+				total = int(cnt)
+				if total > 0 {
+					rows, err := rq.SearchDeckKanjiVocabSuggestions(ctx, sqlcgen.SearchDeckKanjiVocabSuggestionsParams{
+						FtsQuery:           ftsQuery,
+						KanjiID:            kanjiEntry.ID,
+						IncludeUsuallyKana: incKana,
+						IrregularOnly:      irregOnly,
+						ReadingNorm:        readNormNull,
+						Okurigana:          rFilter.okurigana,
+						CursorID:           cursorID,
+						CursorIsCommon:     cursorCommon,
+						CursorFreqKey:      cursorFreq,
+						Limit:              int64(normFilter.limit + 1),
+						CollectionID:       res.target.ID,
 					})
+					if err != nil {
+						return fmt.Errorf("collections: search deck vocab suggestions: %w", err)
+					}
+					for _, r := range rows {
+						pageRows = append(pageRows, suggestionCandidateRow{
+							id:               r.ID,
+							isCommon:         r.IsCommon,
+							frequencySortKey: r.FrequencySortKey,
+							usuallyKana:      r.UsuallyKana,
+						})
+					}
 				}
-			}
-		} else {
-			cnt, err := rq.CountDeckKanjiVocabSuggestions(ctx, sqlcgen.CountDeckKanjiVocabSuggestionsParams{
-				KanjiID:            kanjiEntry.ID,
-				IncludeUsuallyKana: incKana,
-				IrregularOnly:      irregOnly,
-				ReadingNorm:        readNormNull,
-				Okurigana:          rFilter.okurigana,
-				CollectionID:       res.target.ID,
-			})
-			if err != nil {
-				return VocabSuggestionsResult{}, fmt.Errorf("collections: count deck vocab suggestions: %w", err)
-			}
-			total = int(cnt)
-			if total > 0 {
-				rows, err := rq.ListDeckKanjiVocabSuggestions(ctx, sqlcgen.ListDeckKanjiVocabSuggestionsParams{
+			} else {
+				cnt, err := rq.CountDeckKanjiVocabSuggestions(ctx, sqlcgen.CountDeckKanjiVocabSuggestionsParams{
 					KanjiID:            kanjiEntry.ID,
 					IncludeUsuallyKana: incKana,
 					IrregularOnly:      irregOnly,
 					ReadingNorm:        readNormNull,
 					Okurigana:          rFilter.okurigana,
-					CursorID:           cursorID,
-					CursorIsCommon:     cursorCommon,
-					CursorFreqKey:      cursorFreq,
-					Limit:              int64(normFilter.limit + 1),
 					CollectionID:       res.target.ID,
 				})
 				if err != nil {
-					return VocabSuggestionsResult{}, fmt.Errorf("collections: list deck vocab suggestions: %w", err)
+					return fmt.Errorf("collections: count deck vocab suggestions: %w", err)
 				}
-				for _, r := range rows {
-					pageRows = append(pageRows, suggestionCandidateRow{
-						id:               r.ID,
-						isCommon:         r.IsCommon,
-						frequencySortKey: r.FrequencySortKey,
-						usuallyKana:      r.UsuallyKana,
+				total = int(cnt)
+				if total > 0 {
+					rows, err := rq.ListDeckKanjiVocabSuggestions(ctx, sqlcgen.ListDeckKanjiVocabSuggestionsParams{
+						KanjiID:            kanjiEntry.ID,
+						IncludeUsuallyKana: incKana,
+						IrregularOnly:      irregOnly,
+						ReadingNorm:        readNormNull,
+						Okurigana:          rFilter.okurigana,
+						CursorID:           cursorID,
+						CursorIsCommon:     cursorCommon,
+						CursorFreqKey:      cursorFreq,
+						Limit:              int64(normFilter.limit + 1),
+						CollectionID:       res.target.ID,
 					})
+					if err != nil {
+						return fmt.Errorf("collections: list deck vocab suggestions: %w", err)
+					}
+					for _, r := range rows {
+						pageRows = append(pageRows, suggestionCandidateRow{
+							id:               r.ID,
+							isCommon:         r.IsCommon,
+							frequencySortKey: r.FrequencySortKey,
+							usuallyKana:      r.UsuallyKana,
+						})
+					}
 				}
 			}
-		}
 
-	case VocabScopeAll:
-		rcRows, err := rq.ListKanjiVocabReadingCounts(ctx, sqlcgen.ListKanjiVocabReadingCountsParams{
-			KanjiID:            kanjiEntry.ID,
-			IncludeUsuallyKana: incKana,
-		})
-		if err != nil {
-			return VocabSuggestionsResult{}, fmt.Errorf("collections: list kanji reading counts: %w", err)
-		}
-		for _, rc := range rcRows {
-			facetCounts = append(facetCounts, readingFacetCount{
-				readingNorm: rc.ReadingNorm,
-				okurigana:   rc.Okurigana,
-				isIrregular: rc.IsIrregular != 0,
-				count:       int(rc.VocabCount),
-			})
-		}
-
-		if ftsQuery != "" {
-			cnt, err := rq.CountSearchKanjiVocabSuggestions(ctx, sqlcgen.CountSearchKanjiVocabSuggestionsParams{
-				FtsQuery:           ftsQuery,
+		case VocabScopeAll:
+			rcRows, err := rq.ListKanjiVocabReadingCounts(ctx, sqlcgen.ListKanjiVocabReadingCountsParams{
 				KanjiID:            kanjiEntry.ID,
 				IncludeUsuallyKana: incKana,
-				IrregularOnly:      irregOnly,
-				ReadingNorm:        readNormNull,
-				Okurigana:          rFilter.okurigana,
 			})
 			if err != nil {
-				return VocabSuggestionsResult{}, fmt.Errorf("collections: count search all vocab suggestions: %w", err)
+				return fmt.Errorf("collections: list kanji reading counts: %w", err)
 			}
-			total = int(cnt)
-			if total > 0 {
-				rows, err := rq.SearchKanjiVocabSuggestions(ctx, sqlcgen.SearchKanjiVocabSuggestionsParams{
+			for _, rc := range rcRows {
+				facetCounts = append(facetCounts, readingFacetCount{
+					readingNorm: rc.ReadingNorm,
+					okurigana:   rc.Okurigana,
+					isIrregular: rc.IsIrregular != 0,
+					count:       int(rc.VocabCount),
+				})
+			}
+
+			if ftsQuery != "" {
+				cnt, err := rq.CountSearchKanjiVocabSuggestions(ctx, sqlcgen.CountSearchKanjiVocabSuggestionsParams{
 					FtsQuery:           ftsQuery,
 					KanjiID:            kanjiEntry.ID,
 					IncludeUsuallyKana: incKana,
 					IrregularOnly:      irregOnly,
 					ReadingNorm:        readNormNull,
 					Okurigana:          rFilter.okurigana,
-					CursorID:           cursorID,
-					CursorIsCommon:     cursorCommon,
-					CursorFreqKey:      cursorFreq,
-					Limit:              int64(normFilter.limit + 1),
 				})
 				if err != nil {
-					return VocabSuggestionsResult{}, fmt.Errorf("collections: search all vocab suggestions: %w", err)
+					return fmt.Errorf("collections: count search all vocab suggestions: %w", err)
 				}
-				for _, r := range rows {
-					pageRows = append(pageRows, suggestionCandidateRow{
-						id:               r.ID,
-						isCommon:         r.IsCommon,
-						frequencySortKey: r.FrequencySortKey,
-						usuallyKana:      r.UsuallyKana,
+				total = int(cnt)
+				if total > 0 {
+					rows, err := rq.SearchKanjiVocabSuggestions(ctx, sqlcgen.SearchKanjiVocabSuggestionsParams{
+						FtsQuery:           ftsQuery,
+						KanjiID:            kanjiEntry.ID,
+						IncludeUsuallyKana: incKana,
+						IrregularOnly:      irregOnly,
+						ReadingNorm:        readNormNull,
+						Okurigana:          rFilter.okurigana,
+						CursorID:           cursorID,
+						CursorIsCommon:     cursorCommon,
+						CursorFreqKey:      cursorFreq,
+						Limit:              int64(normFilter.limit + 1),
 					})
+					if err != nil {
+						return fmt.Errorf("collections: search all vocab suggestions: %w", err)
+					}
+					for _, r := range rows {
+						pageRows = append(pageRows, suggestionCandidateRow{
+							id:               r.ID,
+							isCommon:         r.IsCommon,
+							frequencySortKey: r.FrequencySortKey,
+							usuallyKana:      r.UsuallyKana,
+						})
+					}
 				}
-			}
-		} else {
-			cnt, err := rq.CountKanjiVocabSuggestions(ctx, sqlcgen.CountKanjiVocabSuggestionsParams{
-				KanjiID:            kanjiEntry.ID,
-				IncludeUsuallyKana: incKana,
-				IrregularOnly:      irregOnly,
-				ReadingNorm:        readNormNull,
-				Okurigana:          rFilter.okurigana,
-			})
-			if err != nil {
-				return VocabSuggestionsResult{}, fmt.Errorf("collections: count all vocab suggestions: %w", err)
-			}
-			total = int(cnt)
-			if total > 0 {
-				rows, err := rq.ListKanjiVocabSuggestions(ctx, sqlcgen.ListKanjiVocabSuggestionsParams{
+			} else {
+				cnt, err := rq.CountKanjiVocabSuggestions(ctx, sqlcgen.CountKanjiVocabSuggestionsParams{
 					KanjiID:            kanjiEntry.ID,
 					IncludeUsuallyKana: incKana,
 					IrregularOnly:      irregOnly,
 					ReadingNorm:        readNormNull,
 					Okurigana:          rFilter.okurigana,
-					CursorID:           cursorID,
-					CursorIsCommon:     cursorCommon,
-					CursorFreqKey:      cursorFreq,
-					Limit:              int64(normFilter.limit + 1),
 				})
 				if err != nil {
-					return VocabSuggestionsResult{}, fmt.Errorf("collections: list all vocab suggestions: %w", err)
+					return fmt.Errorf("collections: count all vocab suggestions: %w", err)
 				}
-				for _, r := range rows {
-					pageRows = append(pageRows, suggestionCandidateRow{
-						id:               r.ID,
-						isCommon:         r.IsCommon,
-						frequencySortKey: r.FrequencySortKey,
-						usuallyKana:      r.UsuallyKana,
+				total = int(cnt)
+				if total > 0 {
+					rows, err := rq.ListKanjiVocabSuggestions(ctx, sqlcgen.ListKanjiVocabSuggestionsParams{
+						KanjiID:            kanjiEntry.ID,
+						IncludeUsuallyKana: incKana,
+						IrregularOnly:      irregOnly,
+						ReadingNorm:        readNormNull,
+						Okurigana:          rFilter.okurigana,
+						CursorID:           cursorID,
+						CursorIsCommon:     cursorCommon,
+						CursorFreqKey:      cursorFreq,
+						Limit:              int64(normFilter.limit + 1),
 					})
+					if err != nil {
+						return fmt.Errorf("collections: list all vocab suggestions: %w", err)
+					}
+					for _, r := range rows {
+						pageRows = append(pageRows, suggestionCandidateRow{
+							id:               r.ID,
+							isCommon:         r.IsCommon,
+							frequencySortKey: r.FrequencySortKey,
+							usuallyKana:      r.UsuallyKana,
+						})
+					}
 				}
+			}
+
+		case VocabScopeLearned:
+			allowedKanji := make(map[int64]bool, len(deckKanjiSet)+len(learnedSet)+1)
+			allowedKanji[kanjiEntry.ID] = true
+			for id := range deckKanjiSet {
+				allowedKanji[id] = true
+			}
+			for id := range learnedSet {
+				allowedKanji[id] = true
+			}
+			var err error
+			total, pageRows, facetCounts, err = loadLearnedScopeSuggestions(
+				ctx,
+				rq,
+				kanjiEntry.ID,
+				normFilter.includeUsuallyKana,
+				rFilter,
+				ftsQuery,
+				allowedKanji,
+				cursor,
+				normFilter.limit,
+			)
+			if err != nil {
+				return err
 			}
 		}
 
-	case VocabScopeLearned:
-		allowedKanji := make(map[int64]bool, len(deckKanjiSet)+len(learnedSet)+1)
-		allowedKanji[kanjiEntry.ID] = true
-		for id := range deckKanjiSet {
-			allowedKanji[id] = true
+		hasMore := len(pageRows) > normFilter.limit
+		if hasMore {
+			pageRows = pageRows[:normFilter.limit]
 		}
-		for id := range learnedSet {
-			allowedKanji[id] = true
+
+		readingFacets, err := buildReadingFacetList(ctx, rq, res.target.ID, kanjiEntry.ID, facetCounts)
+		if err != nil {
+			return err
 		}
-		var err error
-		total, pageRows, facetCounts, err = loadLearnedScopeSuggestions(
+
+		items, err := hydrateVocabSuggestions(
 			ctx,
 			rq,
+			res.target.ID,
 			kanjiEntry.ID,
-			normFilter.includeUsuallyKana,
-			rFilter,
-			ftsQuery,
-			allowedKanji,
-			cursor,
-			normFilter.limit,
+			pageRows,
+			effectiveLocale,
+			deckKanjiSet,
+			learnedSet,
+			len(earlierCols) > 0,
 		)
 		if err != nil {
-			return VocabSuggestionsResult{}, err
+			return err
 		}
-	}
 
-	hasMore := len(pageRows) > normFilter.limit
-	if hasMore {
-		pageRows = pageRows[:normFilter.limit]
-	}
+		var nextCursor string
+		if hasMore && len(pageRows) > 0 {
+			last := pageRows[len(pageRows)-1]
+			nextCursor = encodeVocabSuggestionsCursor(
+				normFilter.scope,
+				rFilter.cursorKey,
+				normFilter.includeUsuallyKana,
+				normFilter.query,
+				last.isCommon,
+				last.frequencySortKey,
+				last.id,
+			)
+		}
 
-	readingFacets, err := buildReadingFacetList(ctx, rq, res.target.ID, kanjiEntry.ID, facetCounts)
+		result = VocabSuggestionsResult{
+			Items:         items,
+			Total:         total,
+			NextCursor:    nextCursor,
+			ReadingFacets: readingFacets,
+			ScopeMeta:     scopeMeta,
+		}
+		return nil
+	})
 	if err != nil {
 		return VocabSuggestionsResult{}, err
 	}
-
-	items, err := hydrateVocabSuggestions(
-		ctx,
-		rq,
-		res.target.ID,
-		kanjiEntry.ID,
-		pageRows,
-		effectiveLocale,
-		deckKanjiSet,
-		learnedSet,
-		len(earlierCols) > 0,
-	)
-	if err != nil {
-		return VocabSuggestionsResult{}, err
-	}
-
-	var nextCursor string
-	if hasMore && len(pageRows) > 0 {
-		last := pageRows[len(pageRows)-1]
-		nextCursor = encodeVocabSuggestionsCursor(
-			normFilter.scope,
-			rFilter.cursorKey,
-			normFilter.includeUsuallyKana,
-			normFilter.query,
-			last.isCommon,
-			last.frequencySortKey,
-			last.id,
-		)
-	}
-
-	return VocabSuggestionsResult{
-		Items:         items,
-		Total:         total,
-		NextCursor:    nextCursor,
-		ReadingFacets: readingFacets,
-		ScopeMeta:     scopeMeta,
-	}, nil
+	return result, nil
 }
 
 func (s *Service) buildSuggestionReadingFacets(
@@ -1190,209 +1200,225 @@ func (s *Service) GetExternalKanji(
 		return ExternalKanjiReport{}, err
 	}
 
-	rq := s.db.ReadQueries()
-	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
-	if err != nil {
-		return ExternalKanjiReport{}, err
-	}
-	if err := authz.CanViewCollection(actor, res.access); err != nil {
-		return ExternalKanjiReport{}, err
-	}
-
-	effectiveLocale := entryoverlay.ResolveActiveDeckLocale(loc, res.effective.EnabledLocales, res.effective.PrimaryLocale)
-
-	type colRef struct {
-		id    int64
-		pubID string
-		title string
-	}
-	targetCols := []colRef{{id: res.target.ID, pubID: res.target.PublicID, title: res.target.Title}}
-	if includeSubcollections {
-		queue := []int64{res.target.ID}
-		for depth := 0; len(queue) > 0 && depth < MaxCollectionDepth+1; depth++ {
-			var next []int64
-			for _, pid := range queue {
-				children, err := rq.ListChildCollections(ctx, pid)
-				if err != nil {
-					return ExternalKanjiReport{}, fmt.Errorf("collections: list child collections for external kanji: %w", err)
-				}
-				for _, ch := range children {
-					targetCols = append(targetCols, colRef{id: ch.ID, pubID: ch.PublicID, title: ch.Title})
-					next = append(next, ch.ID)
-				}
-			}
-			queue = next
-		}
-	}
-
-	deckKanjiIDs, err := rq.ListDeckTreeScopeKanjiIDs(ctx, res.target.ID)
-	if err != nil {
-		return ExternalKanjiReport{}, fmt.Errorf("collections: list deck scope kanji for external report: %w", err)
-	}
-	coveredKanji := make(map[int64]bool, len(deckKanjiIDs))
-	for _, id := range deckKanjiIDs {
-		coveredKanji[id] = true
-	}
-
-	type vocabLoc struct {
-		vocabID int64
-		col     colRef
-	}
-	var allVocabIDs []int64
-	vocabIDSeen := make(map[int64]bool)
-	var vocabLocations []vocabLoc
-	for _, col := range targetCols {
-		itemRows, err := rq.ListCollectionItemEntryIDs(ctx, col.id)
+	var (
+		report        ExternalKanjiReport
+		affectedCount int
+	)
+	err = s.db.ReadTx(ctx, func(rq *sqlcgen.Queries) error {
+		res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
 		if err != nil {
-			return ExternalKanjiReport{}, fmt.Errorf("collections: list items for external kanji: %w", err)
+			return err
 		}
-		ids := make([]int64, 0, len(itemRows))
-		for _, ir := range itemRows {
-			ids = append(ids, ir.EntryID)
+		if err := authz.CanViewCollection(actor, res.access); err != nil {
+			return err
 		}
-		for chunk := range slices.Chunk(ids, sqlChunkSize) {
-			eRows, err := rq.ListLexiconEntrySummariesByIDs(ctx, chunk)
-			if err != nil {
-				return ExternalKanjiReport{}, fmt.Errorf("collections: list entry kinds for external kanji: %w", err)
+
+		effectiveLocale := entryoverlay.ResolveActiveDeckLocale(loc, res.effective.EnabledLocales, res.effective.PrimaryLocale)
+
+		type colRef struct {
+			id    int64
+			pubID string
+			title string
+		}
+		targetCols := []colRef{{id: res.target.ID, pubID: res.target.PublicID, title: res.target.Title}}
+		if includeSubcollections {
+			queue := []int64{res.target.ID}
+			for depth := 0; len(queue) > 0 && depth < MaxCollectionDepth+1; depth++ {
+				var next []int64
+				for _, pid := range queue {
+					children, err := rq.ListChildCollections(ctx, pid)
+					if err != nil {
+						return fmt.Errorf("collections: list child collections for external kanji: %w", err)
+					}
+					for _, ch := range children {
+						targetCols = append(targetCols, colRef{id: ch.ID, pubID: ch.PublicID, title: ch.Title})
+						next = append(next, ch.ID)
+					}
+				}
+				queue = next
 			}
-			for _, er := range eRows {
-				switch EntryKind(er.Kind) {
-				case EntryKindKanji:
-					coveredKanji[er.ID] = true
-				case EntryKindVocab:
-					vocabLocations = append(vocabLocations, vocabLoc{vocabID: er.ID, col: col})
-					if !vocabIDSeen[er.ID] {
-						vocabIDSeen[er.ID] = true
-						allVocabIDs = append(allVocabIDs, er.ID)
+		}
+
+		deckKanjiIDs, err := rq.ListDeckTreeScopeKanjiIDs(ctx, res.target.ID)
+		if err != nil {
+			return fmt.Errorf("collections: list deck scope kanji for external report: %w", err)
+		}
+		coveredKanji := make(map[int64]bool, len(deckKanjiIDs))
+		for _, id := range deckKanjiIDs {
+			coveredKanji[id] = true
+		}
+
+		type vocabLoc struct {
+			vocabID int64
+			col     colRef
+		}
+		var allVocabIDs []int64
+		vocabIDSeen := make(map[int64]bool)
+		var vocabLocations []vocabLoc
+		for _, col := range targetCols {
+			itemRows, err := rq.ListCollectionItemEntryIDs(ctx, col.id)
+			if err != nil {
+				return fmt.Errorf("collections: list items for external kanji: %w", err)
+			}
+			ids := make([]int64, 0, len(itemRows))
+			for _, ir := range itemRows {
+				ids = append(ids, ir.EntryID)
+			}
+			for chunk := range slices.Chunk(ids, sqlChunkSize) {
+				eRows, err := rq.ListLexiconEntrySummariesByIDs(ctx, chunk)
+				if err != nil {
+					return fmt.Errorf("collections: list entry kinds for external kanji: %w", err)
+				}
+				for _, er := range eRows {
+					switch EntryKind(er.Kind) {
+					case EntryKindKanji:
+						coveredKanji[er.ID] = true
+					case EntryKindVocab:
+						vocabLocations = append(vocabLocations, vocabLoc{vocabID: er.ID, col: col})
+						if !vocabIDSeen[er.ID] {
+							vocabIDSeen[er.ID] = true
+							allVocabIDs = append(allVocabIDs, er.ID)
+						}
 					}
 				}
 			}
 		}
-	}
 
-	if len(allVocabIDs) == 0 {
-		return ExternalKanjiReport{Items: make([]ExternalKanjiItem, 0)}, nil
-	}
-
-	extKanjiVocabSet := make(map[int64]map[int64]bool)
-	affectedVocab := make(map[int64]bool)
-	var extKanjiIDs []int64
-	for chunk := range slices.Chunk(allVocabIDs, sqlChunkSize) {
-		pkRows, err := rq.ListVocabPrimaryKanjiByVocabIDs(ctx, chunk)
-		if err != nil {
-			return ExternalKanjiReport{}, fmt.Errorf("collections: list primary kanji for external report: %w", err)
+		if len(allVocabIDs) == 0 {
+			report = ExternalKanjiReport{Items: make([]ExternalKanjiItem, 0)}
+			return nil
 		}
-		for _, pk := range pkRows {
-			if coveredKanji[pk.KanjiID] {
-				continue
+
+		extKanjiVocabSet := make(map[int64]map[int64]bool)
+		affectedVocab := make(map[int64]bool)
+		var extKanjiIDs []int64
+		for chunk := range slices.Chunk(allVocabIDs, sqlChunkSize) {
+			pkRows, err := rq.ListVocabPrimaryKanjiByVocabIDs(ctx, chunk)
+			if err != nil {
+				return fmt.Errorf("collections: list primary kanji for external report: %w", err)
 			}
-			vs := extKanjiVocabSet[pk.KanjiID]
-			if vs == nil {
-				vs = make(map[int64]bool)
-				extKanjiVocabSet[pk.KanjiID] = vs
-				extKanjiIDs = append(extKanjiIDs, pk.KanjiID)
-			}
-			vs[pk.VocabID] = true
-			affectedVocab[pk.VocabID] = true
-		}
-	}
-
-	if len(extKanjiIDs) == 0 {
-		return ExternalKanjiReport{Items: make([]ExternalKanjiItem, 0)}, nil
-	}
-
-	kanjiMetaByID := make(map[int64]sqlcgen.ListKanjiByIDsRow, len(extKanjiIDs))
-	kanjiMeaningsByID := make(map[int64]string, len(extKanjiIDs))
-	chain := localeFallbackChain(effectiveLocale)
-	for chunk := range slices.Chunk(extKanjiIDs, sqlChunkSize) {
-		kRows, err := rq.ListKanjiByIDs(ctx, chunk)
-		if err != nil {
-			return ExternalKanjiReport{}, fmt.Errorf("collections: list external kanji metadata: %w", err)
-		}
-		for _, kr := range kRows {
-			kanjiMetaByID[kr.ID] = kr
-		}
-		mRows, err := rq.ListKanjiMeaningsByKanjiIDs(ctx, chunk)
-		if err != nil {
-			return ExternalKanjiReport{}, fmt.Errorf("collections: list external kanji meanings: %w", err)
-		}
-		byLoc := make(map[int64]map[string]string)
-		for _, mr := range mRows {
-			m := byLoc[mr.KanjiID]
-			if m == nil {
-				m = make(map[string]string)
-				byLoc[mr.KanjiID] = m
-			}
-			if _, exists := m[mr.Locale]; !exists || mr.IsPrimary != 0 {
-				m[mr.Locale] = mr.Meaning
+			for _, pk := range pkRows {
+				if coveredKanji[pk.KanjiID] {
+					continue
+				}
+				vs := extKanjiVocabSet[pk.KanjiID]
+				if vs == nil {
+					vs = make(map[int64]bool)
+					extKanjiVocabSet[pk.KanjiID] = vs
+					extKanjiIDs = append(extKanjiIDs, pk.KanjiID)
+				}
+				vs[pk.VocabID] = true
+				affectedVocab[pk.VocabID] = true
 			}
 		}
-		for kid, m := range byLoc {
-			for _, l := range chain {
-				if val := m[l]; val != "" {
-					kanjiMeaningsByID[kid] = val
-					break
+
+		if len(extKanjiIDs) == 0 {
+			report = ExternalKanjiReport{Items: make([]ExternalKanjiItem, 0)}
+			return nil
+		}
+
+		kanjiMetaByID := make(map[int64]sqlcgen.ListKanjiByIDsRow, len(extKanjiIDs))
+		kanjiMeaningsByID := make(map[int64]string, len(extKanjiIDs))
+		chain := localeFallbackChain(effectiveLocale)
+		for chunk := range slices.Chunk(extKanjiIDs, sqlChunkSize) {
+			kRows, err := rq.ListKanjiByIDs(ctx, chunk)
+			if err != nil {
+				return fmt.Errorf("collections: list external kanji metadata: %w", err)
+			}
+			for _, kr := range kRows {
+				kanjiMetaByID[kr.ID] = kr
+			}
+			mRows, err := rq.ListKanjiMeaningsByKanjiIDs(ctx, chunk)
+			if err != nil {
+				return fmt.Errorf("collections: list external kanji meanings: %w", err)
+			}
+			byLoc := make(map[int64]map[string]string)
+			for _, mr := range mRows {
+				m := byLoc[mr.KanjiID]
+				if m == nil {
+					m = make(map[string]string)
+					byLoc[mr.KanjiID] = m
+				}
+				if _, exists := m[mr.Locale]; !exists || mr.IsPrimary != 0 {
+					m[mr.Locale] = mr.Meaning
+				}
+			}
+			for kid, m := range byLoc {
+				for _, l := range chain {
+					if val := m[l]; val != "" {
+						kanjiMeaningsByID[kid] = val
+						break
+					}
 				}
 			}
 		}
-	}
 
-	vocabByID := make(map[int64]sqlcgen.ListVocabByIDsRow, len(affectedVocab))
-	affectedIDs := make([]int64, 0, len(affectedVocab))
-	for vid := range affectedVocab {
-		affectedIDs = append(affectedIDs, vid)
-	}
-	for chunk := range slices.Chunk(affectedIDs, sqlChunkSize) {
-		vRows, err := rq.ListVocabByIDs(ctx, chunk)
-		if err != nil {
-			return ExternalKanjiReport{}, fmt.Errorf("collections: list vocab for external kanji report: %w", err)
+		vocabByID := make(map[int64]sqlcgen.ListVocabByIDsRow, len(affectedVocab))
+		affectedIDs := make([]int64, 0, len(affectedVocab))
+		for vid := range affectedVocab {
+			affectedIDs = append(affectedIDs, vid)
 		}
-		for _, vr := range vRows {
-			vocabByID[vr.ID] = vr
-		}
-	}
-
-	items := make([]ExternalKanjiItem, 0, len(extKanjiIDs))
-	for _, kid := range extKanjiIDs {
-		km := kanjiMetaByID[kid]
-		vs := extKanjiVocabSet[kid]
-		refs := make([]ExternalKanjiVocabRef, 0, len(vs))
-		for _, vl := range vocabLocations {
-			if !vs[vl.vocabID] {
-				continue
+		for chunk := range slices.Chunk(affectedIDs, sqlChunkSize) {
+			vRows, err := rq.ListVocabByIDs(ctx, chunk)
+			if err != nil {
+				return fmt.Errorf("collections: list vocab for external kanji report: %w", err)
 			}
-			vr := vocabByID[vl.vocabID]
-			refs = append(refs, ExternalKanjiVocabRef{
-				EntryID:         vr.PublicID,
-				DisplayForm:     vr.DisplayForm,
-				CollectionID:    vl.col.pubID,
-				CollectionTitle: vl.col.title,
+			for _, vr := range vRows {
+				vocabByID[vr.ID] = vr
+			}
+		}
+
+		items := make([]ExternalKanjiItem, 0, len(extKanjiIDs))
+		for _, kid := range extKanjiIDs {
+			km := kanjiMetaByID[kid]
+			vs := extKanjiVocabSet[kid]
+			refs := make([]ExternalKanjiVocabRef, 0, len(vs))
+			for _, vl := range vocabLocations {
+				if !vs[vl.vocabID] {
+					continue
+				}
+				vr := vocabByID[vl.vocabID]
+				refs = append(refs, ExternalKanjiVocabRef{
+					EntryID:         vr.PublicID,
+					DisplayForm:     vr.DisplayForm,
+					CollectionID:    vl.col.pubID,
+					CollectionTitle: vl.col.title,
+				})
+			}
+			items = append(items, ExternalKanjiItem{
+				EntryID:           km.PublicID,
+				Character:         km.Character,
+				PrimaryMeaning:    kanjiMeaningsByID[kid],
+				ReferencedByVocab: refs,
 			})
 		}
-		items = append(items, ExternalKanjiItem{
-			EntryID:           km.PublicID,
-			Character:         km.Character,
-			PrimaryMeaning:    kanjiMeaningsByID[kid],
-			ReferencedByVocab: refs,
+		slices.SortFunc(items, func(a, b ExternalKanjiItem) int {
+			if c := cmp.Compare(a.Character, b.Character); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.EntryID, b.EntryID)
 		})
-	}
-	slices.SortFunc(items, func(a, b ExternalKanjiItem) int {
-		if c := cmp.Compare(a.Character, b.Character); c != 0 {
-			return c
+
+		affectedCount = len(affectedVocab)
+		report = ExternalKanjiReport{
+			ExternalKanjiCount: len(items),
+			AffectedVocabCount: affectedCount,
+			Items:              items,
 		}
-		return cmp.Compare(a.EntryID, b.EntryID)
+		return nil
 	})
+	if err != nil {
+		return ExternalKanjiReport{}, err
+	}
 
-	s.logger.DebugContext(ctx, "external kanji report computed",
-		slog.String("collection_id", collectionID),
-		slog.Int("external_kanji_count", len(items)),
-		slog.Int("affected_vocab_count", len(affectedVocab)),
-		slog.Bool("include_subcollections", includeSubcollections),
-	)
+	if report.ExternalKanjiCount > 0 {
+		s.logger.DebugContext(ctx, "external kanji report computed",
+			slog.String("collection_id", collectionID),
+			slog.Int("external_kanji_count", report.ExternalKanjiCount),
+			slog.Int("affected_vocab_count", affectedCount),
+			slog.Bool("include_subcollections", includeSubcollections),
+		)
+	}
 
-	return ExternalKanjiReport{
-		ExternalKanjiCount: len(items),
-		AffectedVocabCount: len(affectedVocab),
-		Items:              items,
-	}, nil
+	return report, nil
 }

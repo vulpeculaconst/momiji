@@ -166,6 +166,7 @@ export function CollectionViewPage() {
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
   const displayedCount = kindFilter === "vocab" ? flattenedVocab.length : items.length;
+  const isPartialVocabFilter = kindFilter === "vocab" && itemsQuery.hasNextPage;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -342,9 +343,11 @@ export function CollectionViewPage() {
           <div className="collection-section-head">
             <h2>{t("collections:items.heading")}</h2>
             <span className="collection-tabular-meta">
-              {t("collections:counts.items", {
-                count: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
-              })}
+              {isPartialVocabFilter
+                ? t("collections:hub.showing", { shown: items.length, total: itemTotal })
+                : t("collections:counts.items", {
+                    count: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+                  })}
             </span>
           </div>
 
@@ -388,13 +391,13 @@ export function CollectionViewPage() {
             <p className="loading-indicator" role="status">
               {t("collections:hub.loading")}
             </p>
-          ) : displayedCount === 0 ? (
+          ) : displayedCount === 0 && !isPartialVocabFilter ? (
             <EmptyState
               density="compact"
               title={t("collections:items.empty_title")}
               description={t("collections:items.view_empty_body")}
             />
-          ) : kindFilter === "radical" ? (
+          ) : displayedCount === 0 ? null : kindFilter === "radical" ? (
             <ul className="deck-group-list">
               {items.map((item) => (
                 <li key={item.entry.id}>
@@ -465,12 +468,20 @@ export function CollectionViewPage() {
             </ul>
           )}
 
-          {displayedCount > 0 && (
+          {(displayedCount > 0 || isPartialVocabFilter) && (
             <ListPagination
-              summary={t("collections:hub.showing", {
-                shown: displayedCount,
-                total: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
-              })}
+              summary={
+                isPartialVocabFilter
+                  ? t("collections:items.vocab_showing_partial", {
+                      count: flattenedVocab.length,
+                      shown: items.length,
+                      total: itemTotal,
+                    })
+                  : t("collections:hub.showing", {
+                      shown: displayedCount,
+                      total: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+                    })
+              }
               hasMore={itemsQuery.hasNextPage}
               isLoading={itemsQuery.isFetchingNextPage}
               onLoadMore={() => void itemsQuery.fetchNextPage()}

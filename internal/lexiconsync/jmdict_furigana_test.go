@@ -172,6 +172,21 @@ func TestHasTarHeader(t *testing.T) {
 		t.Fatal("expected V7 header with invalid checksum to be rejected")
 	}
 
+	v7NegChecksum := v7
+	copy(v7NegChecksum[0:100], bytes.Repeat([]byte{0x80}, 100))
+	var negSum int64
+	copy(v7NegChecksum[148:156], "        ")
+	for _, b := range v7NegChecksum {
+		negSum += int64(int8(b))
+	}
+	copy(v7NegChecksum[148:156], fmt.Sprintf("%06o\x00", negSum))
+	if negSum >= 0 {
+		t.Fatalf("expected crafted header to have negative signed checksum, got %d", negSum)
+	}
+	if hasTarHeader(v7NegChecksum[:]) {
+		t.Fatal("expected V7 header with negative checksum to be rejected")
+	}
+
 	v7ZeroFirst := v7
 	v7ZeroFirst[0] = 0
 	writeTarChecksum(&v7ZeroFirst)

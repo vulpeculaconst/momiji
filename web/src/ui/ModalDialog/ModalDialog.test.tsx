@@ -723,6 +723,35 @@ describe("ModalDialog & ConfirmDialog", () => {
     expect(dialog).toHaveAttribute("closedby", "none");
   });
 
+  it("throws when open without title or compound ModalDialog.Header + ModalDialog.Title", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await expect(
+        renderWithI18n(
+          <ModalDialog open onClose={vi.fn()}>
+            <p>Missing title</p>
+          </ModalDialog>,
+        ),
+      ).rejects.toThrow(
+        "ModalDialog requires either a title prop or <ModalDialog.Header> with <ModalDialog.Title>",
+      );
+
+      await expect(
+        renderWithI18n(
+          <ModalDialog open onClose={vi.fn()}>
+            <ModalDialog.Header>
+              <span>No title slot</span>
+            </ModalDialog.Header>
+          </ModalDialog>,
+        ),
+      ).rejects.toThrow(
+        "ModalDialog requires either a title prop or <ModalDialog.Header> with <ModalDialog.Title>",
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("passes vitest-axe for open ModalDialog and ConfirmDialog (default and danger)", async () => {
     const { container, i18n, rerender } = await renderWithI18n(
       <ModalDialog

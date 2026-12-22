@@ -221,7 +221,7 @@ func hasTarHeader(hdr []byte) bool {
 	}
 	rawChecksum := strings.Trim(string(hdr[148:156]), " \x00")
 	expected, err := strconv.ParseInt(rawChecksum, 8, 64)
-	if err != nil {
+	if err != nil || expected < 0 {
 		return false
 	}
 	var unsignedSum, signedSum int64

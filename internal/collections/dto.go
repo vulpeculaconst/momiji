@@ -428,10 +428,10 @@ type AddCollectionItemEntryDTO struct {
 	EntryID              string                     `json:"entryId" doc:"Opaque lexicon entry public ID"`
 	Note                 string                     `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
 	IncludeComponents    *string                    `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
-	ParentEntryID        *string                    `json:"parentEntryId,omitempty" doc:"Optional parent kanji public ID to attach this vocab item under"`
-	InsertBeforeEntryID  *string                    `json:"insertBeforeEntryId,omitempty" doc:"Optional existing item public ID before which to insert this top-level entry"`
+	ParentEntryID        *string                    `json:"parentEntryId,omitempty" maxLength:"32" doc:"Optional parent kanji public ID to attach this vocab item under"`
+	InsertBeforeEntryID  *string                    `json:"insertBeforeEntryId,omitempty" maxLength:"32" doc:"Optional existing item public ID before which to insert this top-level entry"`
 	ReadingSelectionMode *string                    `json:"readingSelectionMode,omitempty" enum:"all_except_hidden,selected_only" doc:"Optional override for initial reading selection mode"`
-	ReadingRules         []CollectionReadingRuleDTO `json:"readingRules,omitempty" maxItems:"50" doc:"Optional initial reading rules (kanji and vocab only, max 50)"`
+	ReadingRules         []CollectionReadingRuleDTO `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Optional initial reading rules (kanji and vocab only, max 50)"`
 }
 
 // AddCollectionItemsBody is the JSON request body for POST /api/v1/collections/{collectionId}/items.
@@ -539,7 +539,7 @@ type MoveCollectionItemOutput struct {
 type PatchCollectionItemBody struct {
 	Note          server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
 	Position      server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
-	ParentEntryID server.Optional[string]   `json:"parentEntryId,omitzero" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
+	ParentEntryID server.Optional[string]   `json:"parentEntryId,omitzero" maxLength:"32" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
 }
 
 // PatchCollectionItemInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}.

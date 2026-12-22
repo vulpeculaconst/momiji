@@ -174,9 +174,6 @@ function CollectionEditWorkbench({
   const [childrenDraft, setChildrenDraft] = useState<ChildCollectionSummaryDTO[]>(
     collection.children,
   );
-  useEffect(() => {
-    setChildrenDraft(collection.children);
-  }, [collection.children]);
 
   const reorderChildrenMutation = useMutation({
     mutationFn: (childIds: string[]) =>
@@ -189,6 +186,12 @@ function CollectionEditWorkbench({
       await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
     },
   });
+
+  useEffect(() => {
+    if (!reorderChildrenMutation.isPending) {
+      setChildrenDraft(collection.children);
+    }
+  }, [collection.children, reorderChildrenMutation.isPending]);
 
   const deleteChildMutation = useMutation({
     mutationFn: (childId: string) => apiClient.collections.remove(childId),
@@ -249,9 +252,22 @@ function CollectionEditWorkbench({
   );
   const [itemsDraft, setItemsDraft] = useState<CollectionItemDTO[]>(serverItems);
 
+  const reorderItemsMutation = useMutation({
+    mutationFn: (entryIds: string[]) =>
+      apiClient.collections.reorderItems(collection.id, { entryIds }),
+    onError: () => {
+      setItemsDraft(serverItems);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
+    },
+  });
+
   useEffect(() => {
-    setItemsDraft(serverItems);
-  }, [serverItems]);
+    if (!reorderItemsMutation.isPending) {
+      setItemsDraft(serverItems);
+    }
+  }, [reorderItemsMutation.isPending, serverItems]);
 
   useEffect(() => {
     if (!pendingQuickEditEntryId) {
@@ -273,17 +289,6 @@ function CollectionEditWorkbench({
     pendingQuickEditEntryId,
     serverItems,
   ]);
-
-  const reorderItemsMutation = useMutation({
-    mutationFn: (entryIds: string[]) =>
-      apiClient.collections.reorderItems(collection.id, { entryIds }),
-    onError: () => {
-      setItemsDraft(serverItems);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.items(collection.id) });
-    },
-  });
 
   const removeItemMutation = useMutation({
     mutationFn: ({ entryId }: { entryId: string; label: string }) =>
@@ -398,8 +403,18 @@ function CollectionEditWorkbench({
     });
   };
 
-  const handlePatchReadings = (entryId: string, patch: KanjiReadingPatchPayload) => {
-    composition.patchKanjiReadings.mutate({ entryId, patch });
+  const handlePatchReadings = (
+    entryId: string,
+    patch: KanjiReadingPatchPayload,
+    callbacks?: { onError?: () => void; onSettled?: () => void },
+  ) => {
+    composition.patchKanjiReadings.mutate(
+      { entryId, patch },
+      {
+        onError: () => callbacks?.onError?.(),
+        onSettled: () => callbacks?.onSettled?.(),
+      },
+    );
   };
 
   const activePickerKanjiItem = picker.activeKanjiId

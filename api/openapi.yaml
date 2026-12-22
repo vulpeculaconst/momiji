@@ -36,6 +36,7 @@ components:
           type: string
         insertBeforeEntryId:
           description: Optional existing item public ID before which to insert this top-level entry
+          maxLength: 32
           type: string
         note:
           description: Optional shared note (0-8000 characters)
@@ -43,15 +44,14 @@ components:
           type: string
         parentEntryId:
           description: Optional parent kanji public ID to attach this vocab item under
+          maxLength: 32
           type: string
         readingRules:
           description: Optional initial reading rules (kanji and vocab only, max 50)
           items:
             $ref: "#/components/schemas/CollectionReadingRuleDTO"
           maxItems: 50
-          type:
-            - array
-            - "null"
+          type: array
         readingSelectionMode:
           description: Optional override for initial reading selection mode
           enum:
@@ -4381,6 +4381,7 @@ components:
           type: string
         parentEntryId:
           description: Attach to a kanji public ID, re-parent, or set null to detach
+          maxLength: 32
           type:
             - string
             - "null"

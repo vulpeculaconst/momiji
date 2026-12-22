@@ -17,6 +17,11 @@ import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { Button, Divider, EntitySpecimen, Icon, IconButton, Popover } from "../../ui";
 
+export interface KanjiReadingPatchCallbacks {
+  onError?: () => void;
+  onSettled?: () => void;
+}
+
 export interface KanjiReadingsPopoverProps {
   item: CollectionItemDTO;
   collectionId: string;
@@ -24,7 +29,11 @@ export interface KanjiReadingsPopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   disabled?: boolean;
-  onPatchReadings: (entryId: string, patch: KanjiReadingPatchPayload) => void;
+  onPatchReadings: (
+    entryId: string,
+    patch: KanjiReadingPatchPayload,
+    callbacks?: KanjiReadingPatchCallbacks,
+  ) => void;
   onOpenFullOverlay: () => void;
 }
 
@@ -139,20 +148,29 @@ export function KanjiReadingsPopover({
 
   const isTriggerLoading = open && effectiveQuery.isPending;
 
+  const submitOptimisticPatch = (patch: KanjiReadingPatchPayload) => {
+    setOptimisticPatch(patch);
+    const clearIfCurrent = () => {
+      setOptimisticPatch((prev) => (prev === patch ? null : prev));
+    };
+    onPatchReadings(item.entry.id, patch, {
+      onError: clearIfCurrent,
+      onSettled: clearIfCurrent,
+    });
+  };
+
   const handleToggleReading = (reading: OverlayCanonicalReading) => {
     const patch = buildDeckKanjiReadingTogglePatch(
       { readingSelectionMode: currentMode, readingRules: currentRules },
       reading,
       canonicalReadings,
     );
-    setOptimisticPatch(patch);
-    onPatchReadings(item.entry.id, patch);
+    submitOptimisticPatch(patch);
   };
 
   const handleViaVocabOnly = () => {
-    const patch = buildDeckKanjiViaVocabOnlyPatch();
-    setOptimisticPatch(patch);
-    onPatchReadings(item.entry.id, patch);
+    const patch = buildDeckKanjiViaVocabOnlyPatch(currentRules);
+    submitOptimisticPatch(patch);
   };
 
   const renderGroup = (label: string, readings: readonly OverlayCanonicalReading[]) => {

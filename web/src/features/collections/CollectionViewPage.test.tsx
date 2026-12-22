@@ -424,4 +424,46 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("keeps Load more visible and shows partial count when paginated Vocab filter has 0 vocab on page 1", async () => {
+    const page1Kanji = makeItem({
+      position: 0,
+      entry: {
+        ...makeItem().entry,
+        id: "k_sakura",
+        character: "桜",
+        displayName: "cherry blossom",
+      },
+    });
+    const page2Vocab = makeSakuraVocab("k_sakura");
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_paged", () =>
+        HttpResponse.json(makeDetail({ id: "col_paged", title: "Paged Deck", itemCount: 2 })),
+      ),
+      http.get("*/api/v1/collections/col_paged/items", ({ request }) => {
+        const url = new URL(request.url);
+        const cursor = url.searchParams.get("cursor");
+        if (cursor === "page_2") {
+          return HttpResponse.json({ items: [page2Vocab], total: 2 });
+        }
+        return HttpResponse.json({ items: [page1Kanji], total: 2, nextCursor: "page_2" });
+      }),
+    );
+
+    await renderDecksRoutes("/decks/col_paged");
+    const filterGroup = await screen.findByRole("group", { name: "Filter deck items" });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Vocab" }));
+
+    expect(await screen.findByText("0 vocab found in 1 of 2 entries")).toBeInTheDocument();
+    expect(screen.queryByText("No entries yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Showing 0 of 0")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    const vocabLink = await screen.findByRole("link", { name: /cherry/ });
+    expect(within(vocabLink).getByText("Under 桜")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
 });
