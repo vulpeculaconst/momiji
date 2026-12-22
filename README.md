@@ -7,15 +7,16 @@
 Momiji is a self-hosted, multi-user Kanji & Radical study workspace and Spaced Repetition System (SRS) packaged as a single static Go/SQLite binary with an embedded React 19 offline-ready PWA.
 
 > [!WARNING]
-> **Early Alpha (`0.1.0-alpha.x`)**: Momiji is under active development. APIs, database schemas, and configuration defaults may change before `1.0.0`. FSRS review scheduling and stroke-order practice are on the roadmap and not yet finished.
+> **Early Alpha (`0.1.0-alpha.x`)**: Momiji is under active development. APIs, database schemas, and configuration defaults may change before `1.0.0`. FSRS review scheduling is on the roadmap and not yet finished.
 
 ## Features
 
 - **Multi-user accounts & roles**: Invite/open registration, sessions, password resets, and admin management.
-- **Kanji & radical lexicon**: Built-in bilingual (`ja` / `en` / `de`) 214 Kangxi radical catalog paired with runtime sync for KANJIDIC2, KRADFILE, KanjiVG stroke order, and opt-in German glosses (`JMdict.gz` or custom overlay).
-- **Personal study overlays**: Private mnemonics, notes, synonyms, tags, and bookmarks per kanji or radical.
-- **Custom collections & spotlight search**: Course-aligned or personal collections with fast keyboard-driven lookup.
-- **Bilingual & offline-ready PWA**: English and German UI, zero external CDNs, and a strict static Content Security Policy.
+- **Kanji, radical & vocabulary lexicon**: Built-in bilingual (`ja` / `en` / `de`) 214 Kangxi radical catalog paired with runtime sync for KANJIDIC2, JMdict vocabulary & German glosses (`MOMIJI_SYNC_VOCAB_SCOPE=common`), JmdictFurigana per-kanji reading alignment, KanjiVG stroke order & structural components (with KRADFILE fallback), and optional curated German gloss overlays.
+- **Nested decks & courses**: Kanji → Vocab and Built-from component deck hierarchies with anchor readings, per-locale overlays, sharing, and cloning.
+- **6-facet ad-hoc study sessions**: Typed, Flip, and Writing study modes with a stroke-guided Focus Canvas across kanji, radicals, and vocabulary.
+- **Personal study overlays & spotlight search**: Private mnemonics, notes, synonyms, tags, and bookmarks with fast keyboard-driven lookup.
+- **Bilingual interactive `/guides` & offline-ready PWA**: English and German UI, interactive study/product guides, zero external CDNs, and a strict static Content Security Policy.
 
 ## Quick Start (Docker Compose)
 
@@ -30,7 +31,7 @@ docker compose up -d
 docker compose run --rm momiji sync
 ```
 
-Momiji listens on port `8080` (`GET /healthz` for health probes). See [examples/docker-compose/README.md](examples/docker-compose/README.md) for reverse-proxy HTTPS setup, admin CLI commands, offline lexicon archives, and optional German gloss configuration.
+Momiji listens on port `8080` (`GET /healthz` for health probes). See [examples/docker-compose/README.md](examples/docker-compose/README.md) for reverse-proxy HTTPS setup, admin CLI commands, offline lexicon archives, and optional curated German gloss overlay configuration.
 
 Static Linux `amd64` / `arm64` binary archives and `SHA256SUMS.txt` are also attached to each [GitHub Release](https://github.com/vulpeculaconst/momiji/releases).
 
@@ -52,4 +53,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for codegen (`make generate`), release au
 
 Momiji source code is licensed under the [MIT License](LICENSE).
 
-External dictionary files (KANJIDIC2, KRADFILE, optional JMdict) are **not** bundled in this repository or container images; when synced by an operator, they remain subject to their upstream licenses (CC BY-SA 4.0 / EDRDG). The built-in Kangxi radical catalog is dedicated under CC0 1.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full details.
+External dictionary and stroke-order files (KANJIDIC2, KRADFILE, JMdict, JmdictFurigana, KanjiVG) are **not** bundled in this repository or container images; when synced by an operator, they remain subject to their upstream licenses (CC BY-SA 4.0 / EDRDG and CC BY-SA 3.0). The built-in Kangxi radical catalog is dedicated under CC0 1.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full details.

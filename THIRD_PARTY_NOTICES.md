@@ -1,6 +1,6 @@
 # Third-Party Notices & Lexicon Data Attribution
 
-Momiji does **not** redistribute upstream EDRDG dictionary files inside this repository or its OCI container image. Operators either fetch them at runtime via `momiji sync` / `MOMIJI_SYNC_ON_STARTUP` or supply local files via `MOMIJI_SYNC_SOURCE_DIR` / `--source-dir`.
+Momiji does **not** redistribute upstream dictionary or stroke-order files inside this repository or its OCI container image. Operators either fetch them at runtime via `momiji sync` / `MOMIJI_SYNC_ON_STARTUP` or supply local files via `MOMIJI_SYNC_SOURCE_DIR` / `--source-dir`.
 
 ## External Lexicon Data Sources
 
@@ -26,18 +26,43 @@ Momiji does **not** redistribute upstream EDRDG dictionary files inside this rep
 - **Momiji Adaptations**:
   - Automatic EUC-JP to UTF-8 Unicode NFC transcoding when upstream files are EUC-JP encoded.
   - KRADFILE stand-in glyph aliasing (e.g., `汁`→`氵`, `化`→`亻`, `込`→`⻌`) to Momiji's canonical and positional radical slugs.
-  - Relational normalization into `kanji_components` (`role = 'component'`) while preserving curated `phonetic` and `semantic` component annotations.
+  - Relational normalization into `kanji_components` (`role = 'component'`) as a structural component fallback when KanjiVG lacks an entry, while preserving curated `phonetic` and `semantic` component annotations.
 
-### JMdict (Optional German Glosses)
+### JMdict
 
 - **Copyright / Attribution**: Compiled by the **Electronic Dictionary Research and Development Group (EDRDG)**, incorporating German translations originating from **Ulrich Apel / WaDokuJT** contributors.
-- **Acknowledgement**: *"Uses optional German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence."*
+- **Acknowledgement**: *"Uses vocabulary entries (English and German glosses) and single-kanji German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence (CC BY-SA 4.0)."*
 - **License**: [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) in accordance with the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html).
-- **Opt-In Upstream Source**: `https://www.edrdg.org/pub/Nihongo/JMdict.gz` (configured via `MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, or placed in `--source-dir` as `JMdict.gz`).
+- **Default Upstream Source**: `https://www.edrdg.org/pub/Nihongo/JMdict.gz` (enabled by default with `MOMIJI_SYNC_VOCAB_SCOPE=common`; override or disable with an empty `MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, or supply `JMdict.gz` in `--source-dir`).
 - **Momiji Adaptations**:
-  - Single-kanji `<keb>` filtering and KANJIDIC2 reading cross-matching (`on`/`kun`).
-  - Priority ranking by common-word tags (`ichi1`/`news1`/`spec1` first) and exclusion of archaic, obscure, vulgar, and irregular/search-only forms.
-  - Unicode NFC normalization and case-insensitive gloss deduplication (capped at 8 glosses per kanji).
+  - Subsetted vocabulary sync (common priority entries or full dictionary) into Momiji SQLite tables.
+  - Single-kanji German gloss extraction cross-matched against KANJIDIC2 readings.
+  - Priority ranking by common-word tags and preservation of canonical POS/misc/field/dialect metadata.
+  - Unicode NFC normalization, case-insensitive gloss deduplication, and search-only form separation.
+
+### JmdictFurigana
+
+- **Copyright / Attribution**: **Doublevil** & JmdictFurigana contributors (derived from EDRDG JMdict).
+- **Acknowledgement**: *"Uses furigana segmentation mappings from JmdictFurigana (derived from EDRDG JMdict), licensed under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)."*
+- **License**: [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
+- **Default Upstream Source**: `https://github.com/Doublevil/JmdictFurigana/releases/latest/download/JmdictFurigana.json.tar.gz` (override or disable with an empty `MOMIJI_SYNC_JMDICT_FURIGANA_URL` / `--jmdict-furigana-url`, or supply `JmdictFurigana.json(.tar.gz|.gz|.zip)` in `--source-dir`).
+- **Momiji Adaptations**:
+  - Filtered to active kanji-bearing `(form, reading)` vocabulary pairs in Momiji SQLite tables.
+  - Per-kanji reading extraction with rendaku, handakuon, sokuonbin, okurigana, and reduplication resolution.
+  - Heuristic DP alignment fallback for pairs absent from JmdictFurigana.
+
+### KanjiVG
+
+- **Copyright / Attribution**: Copyright © 2009–2022 **Ulrich Apel** (`https://kanjivg.tagaini.net/`).
+- **Acknowledgement**: *"Kanji stroke order diagrams are based on data from KanjiVG (Copyright © 2009–2022 Ulrich Apel, https://kanjivg.tagaini.net/), licensed under Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)."*
+- **License**: [Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/).
+- **Default Upstream Source**: `https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip` (override or disable with an empty `MOMIJI_SYNC_KANJIVG_URL` / `--kanjivg-url`, or supply `kanjivg-*.zip` in `--source-dir`).
+- **Momiji Adaptations**:
+  - Extracted ordered SVG path geometry (`<path d="...">`) per Unicode codepoint on the original `109x109` viewBox.
+  - Extracted direct structural component links and positional roles from `<g kvg:element>` trees, with KRADFILE fallback.
+  - Excluded non-canonical calligraphic variant files (e.g., Kaisho variants).
+  - Subsetting to synced lexicon kanji in Momiji SQLite tables.
+  - Runtime Tatsutagawa Folio stroke styling (ink colors, rounded caps/joins, start-point marker, and squircle guide frames) without altering underlying path geometry.
 
 ### Optional German Kanji Gloss Overlay (`kanji_glosses_de.json`)
 
@@ -46,8 +71,8 @@ Momiji does **not** redistribute upstream EDRDG dictionary files inside this rep
 
 ## Note for Self-Hosters (ShareAlike & UI Attribution)
 
-- **User-Facing Attribution**: Any Momiji deployment serving synced EDRDG lexicon entries to end users should surface the active attribution notices returned by `GET /api/v1/lexicon/attributions` (where `active == true`), including links to the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html) and [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- **ShareAlike**: If you redistribute or publish an adapted dictionary export or database snapshot derived from EDRDG data, that adapted lexicon data must be shared under **CC BY-SA 4.0** (or a compatible license). This ShareAlike requirement applies to adapted EDRDG dictionary data—not to Momiji's own source code or separate user study/overlay data.
+- **User-Facing Attribution**: Any Momiji deployment serving synced lexicon entries to end users should surface the active attribution notices returned by `GET /api/v1/lexicon/attributions` (where `active == true`), including links to the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (for KanjiVG).
+- **ShareAlike**: If you redistribute or publish an adapted dictionary export or database snapshot derived from EDRDG/JmdictFurigana or KanjiVG data, that adapted lexicon data must be shared under **CC BY-SA 4.0** / **CC BY-SA 3.0** respectively (or a compatible license). This ShareAlike requirement applies to adapted third-party dictionary/stroke-order data—not to Momiji's own source code or separate user study/overlay data.
 
 ## Built-in Project Data
 

@@ -12,7 +12,7 @@ cp .env.example .env
 
 Review `.env` before starting:
 
-- **Image tag (`MOMIJI_IMAGE`)**: Defaults to `ghcr.io/vulpeculaconst/momiji:main`. Pin a specific release tag (for example `ghcr.io/vulpeculaconst/momiji:0.1.0-alpha.0`) for reproducible deployments, or `:latest` once stable `0.1.0+` releases are published.
+- **Image tag (`MOMIJI_IMAGE`)**: Defaults to `ghcr.io/vulpeculaconst/momiji:main`. Pin a specific release tag (for example `ghcr.io/vulpeculaconst/momiji:0.1.0-alpha.4`) for reproducible deployments, or `:latest` once stable `0.1.0+` releases are published.
 - **Behind an HTTPS reverse proxy (recommended)**: keep `MOMIJI_ALLOW_INSECURE_COOKIES=false`, set `MOMIJI_PUBLIC_BASE_URL=https://your-domain.example`, and set `MOMIJI_TRUSTED_PROXIES` to your proxy IP/CIDR (for example `127.0.0.1,172.16.0.0/12`).
 - **Local plain-HTTP LAN only** (such as `http://momiji.local:8080`): set `MOMIJI_ALLOW_INSECURE_COOKIES=true` so browser session cookies work without TLS.
 
@@ -56,7 +56,7 @@ Then set `MOMIJI_IMAGE=momiji:latest` in `.env` and run `docker compose up -d`.
 
 ## 3. Syncing the Lexicon
 
-Momiji starts with an empty kanji/radical lexicon until you run a lexicon sync. Built-in Kangxi radicals are always included; KANJIDIC2, KRADFILE, and KanjiVG stroke order are fetched from their configured HTTPS URLs (or read from a local source directory).
+Momiji starts with an empty kanji/radical lexicon until you run a lexicon sync. Built-in Kangxi radicals are always included; KANJIDIC2, KRADFILE, JMdict (vocabulary and German kanji glosses), JmdictFurigana (per-kanji reading alignment), and KanjiVG stroke order are fetched from their configured HTTPS URLs (or read from a local source directory).
 
 ### Option A: One-shot CLI sync (recommended)
 
@@ -75,6 +75,10 @@ Useful flags:
 docker compose run --rm momiji sync --scope joyo
 docker compose run --rm momiji sync --scope all
 
+# Control JMdict vocabulary scope: none, common (default), or all
+docker compose run --rm momiji sync --vocab-scope none
+docker compose run --rm momiji sync --vocab-scope all
+
 # Force re-import even if upstream source metadata is unchanged
 docker compose run --rm momiji sync --force
 
@@ -90,9 +94,10 @@ Set `MOMIJI_SYNC_ON_STARTUP=true` in `.env` and recreate the service (`docker co
 
 Set `MOMIJI_ENABLE_JOBS_API=true` in `.env` and recreate the service (`docker compose up -d`). Admins can then start and monitor sync jobs from the Admin UI or via `POST /api/v1/lexicon/sync`.
 
-### Optional German kanji meanings & offline local archives
+### JMdict vocabulary, JmdictFurigana, German overlays & offline local archives
 
-- **EDRDG `JMdict.gz` (human-curated standalone words)**: Set `MOMIJI_SYNC_JMDICT_URL=https://www.edrdg.org/pub/Nihongo/JMdict.gz` in `.env` (or place `JMdict.gz` / `JMdict` in `./sources/`). Momiji extracts single-kanji entries whose readings match KANJIDIC2 `on`/`kun` readings.
+- **EDRDG `JMdict.gz` (enabled by default)**: Momiji syncs bilingual (`en`/`de`) vocabulary entries controlled by `MOMIJI_SYNC_VOCAB_SCOPE` / `--vocab-scope` (`none`, `common` default, or `all`) and extracts single-kanji German glosses whose readings match KANJIDIC2 `on`/`kun` readings. Leave `MOMIJI_SYNC_JMDICT_URL` unset (commented out) to use the built-in default (`https://www.edrdg.org/pub/Nihongo/JMdict.gz`), or uncomment `MOMIJI_SYNC_JMDICT_URL=` (explicit empty string) in `.env` / `compose.yaml` to disable JMdict sync.
+- **`JmdictFurigana` (enabled by default)**: Momiji aligns per-kanji readings and rendaku/okurigana forms against `JmdictFurigana` (falling back to a heuristic DP aligner for missing pairs). Leave `MOMIJI_SYNC_JMDICT_FURIGANA_URL` unset (commented out) to use the built-in default release archive, or uncomment `MOMIJI_SYNC_JMDICT_FURIGANA_URL=` (explicit empty string) in `.env` / `compose.yaml` to disable JmdictFurigana sync.
 - **Curated German Overlay (`kanji_glosses_de.json` / `.json.gz`)**: Set `MOMIJI_SYNC_KANJI_DE_URL=<https-url>` in `.env` (or place `kanji_glosses_de.json(.gz)` in `./sources/`). Overlay entries take precedence over `JMdict.gz` and fill bound-morpheme kanji; unverified entries (`"verified": false`) are skipped by default unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES=true` is set.
 
   ```json
@@ -120,7 +125,7 @@ Set `MOMIJI_ENABLE_JOBS_API=true` in `.env` and recreate the service (`docker co
   (`origin` must be `"human"`, `"external"`, or `"ai_assisted"`.)
 
 - **Disable KanjiVG stroke-order download**: leave `MOMIJI_SYNC_KANJIVG_URL` commented out to keep the default KanjiVG release, or uncomment `MOMIJI_SYNC_KANJIVG_URL=` (explicit empty string) in `.env` / `compose.yaml` to skip KanjiVG.
-- **Offline / pre-downloaded sources**: place `kanjidic2.xml(.gz)`, `kradfile(.gz)`, and optional `JMdict(.gz)`, `kanji_glosses_de.json(.gz)`, or `kanjivg-*.zip` in `./sources/`, uncomment `- ./sources:/sources:ro` in `compose.yaml`, and either set `MOMIJI_SYNC_SOURCE_DIR=/sources` in `.env` or run:
+- **Offline / pre-downloaded sources**: place `kanjidic2.xml(.gz)`, `kradfile(.gz)`, and optional `JMdict(.gz)`, `JmdictFurigana.json.tar.gz` / `JmdictFurigana.json.gz` / `JmdictFurigana.json.zip` / `JmdictFurigana.json`, `kanji_glosses_de.json(.gz)`, or `kanjivg-*.zip` in `./sources/`, uncomment `- ./sources:/sources:ro` in `compose.yaml`, and either set `MOMIJI_SYNC_SOURCE_DIR=/sources` in `.env` or run:
 
 ```bash
 docker compose run --rm -v ./sources:/sources:ro momiji sync --source-dir /sources

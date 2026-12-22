@@ -29,9 +29,15 @@ services:
       MOMIJI_SYNC_ON_STARTUP: ${MOMIJI_SYNC_ON_STARTUP:-false}
       MOMIJI_ENABLE_JOBS_API: ${MOMIJI_ENABLE_JOBS_API:-false}
       MOMIJI_SYNC_SCOPE: ${MOMIJI_SYNC_SCOPE:-standard}
+      MOMIJI_SYNC_VOCAB_SCOPE: ${MOMIJI_SYNC_VOCAB_SCOPE:-common}
       MOMIJI_SYNC_MODE: ${MOMIJI_SYNC_MODE:-merge}
       MOMIJI_SYNC_SOURCE_DIR: ${MOMIJI_SYNC_SOURCE_DIR:-}
-      MOMIJI_SYNC_JMDICT_URL: ${MOMIJI_SYNC_JMDICT_URL:-}
+      # Leave MOMIJI_SYNC_JMDICT_URL unset to keep the built-in JMdict default (vocabulary & German kanji glosses).
+      # Setting an explicitly empty value (MOMIJI_SYNC_JMDICT_URL=) disables JMdict sync.
+      # MOMIJI_SYNC_JMDICT_URL: ""
+      # Leave MOMIJI_SYNC_JMDICT_FURIGANA_URL unset to keep the built-in JmdictFurigana default.
+      # Setting an explicitly empty value (MOMIJI_SYNC_JMDICT_FURIGANA_URL=) disables JmdictFurigana sync.
+      # MOMIJI_SYNC_JMDICT_FURIGANA_URL: ""
       MOMIJI_SYNC_KANJI_DE_URL: ${MOMIJI_SYNC_KANJI_DE_URL:-}
       MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES: ${MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES:-false}
       # Leave MOMIJI_SYNC_KANJIVG_URL unset to keep the built-in KanjiVG stroke-order default.

@@ -19,8 +19,10 @@ api/openapi.yaml      -> Committed OpenAPI 3.1 contract exported by cmd/openapi
 cmd/momiji/           -> Composition root: `--version`, `sync` and `user` CLI subcommands, loads config, opens DB, mounts API + SPA, runs http.Server
 cmd/openapi/main.go   -> Deterministic OpenAPI 3.1 exporter (registers Huma routes with nil services)
 pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero internal/* or Huma imports; adapter in pkg/apierr/humaerr)
+pkg/duration/         -> Human-readable duration parsing helper
 pkg/jobs/             -> App-agnostic, stdlib-only job runner, single-flight orchestration, and job_id context log propagation
 pkg/publicid/         -> Opaque URL-safe alphanumeric public ID generator and validator
+pkg/search/           -> App-agnostic FTS5 query parsing and builder helpers
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/
   auth/               -> Argon2id hashing, setup token bootstrap, registration, login, logout, password reset, and rate limiting
@@ -28,24 +30,28 @@ internal/
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
   collections/        -> Multi-language deck trees (`enabledLocales`/`primaryLocale`), deck-only item overlays (`Base -> Deck`), sharing, and cloning
   config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00011`), sqlc queries, `UserID`, & `isolation_test.go`
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00017`), sqlc queries, `UserID`, & `isolation_test.go`
   entryoverlay/       -> Pure-Go normalization, validation, and strict `Base -> Deck` (multi-locale) overlay resolution engine
+  furigana/           -> Furigana normalization, segmentation types, and heuristic DP reading-alignment fallback
   identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
-  radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   kanji/              -> Kanji vertical slice
   lexicon/            -> Unified lexicon browse/search read slice (/api/v1/lexicon/entries)
-  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/opt-in JMdict & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
+  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/JMdict/JmdictFurigana/KanjiVG & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
   overlays/           -> Personal Lexicon overlays (`Base -> User`), bookmarks, tags, and private notes (`/api/v1/me/overlays/*`)
+  radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
+  search/             -> Japanese/POS search normalization, FTS5 schema helpers, and index sync
   server/             -> HTTP middleware (RequestID/Logger/Recover/CSP/MaxBody/CSRF/Authenticate), Huma setup, /healthz, SPA/PWA handler
+  study/              -> 6-facet ad-hoc study sessions vertical slice (Typed/Flip/Writing cards for kanji, radicals, and vocab)
   users/              -> Self-service (`/api/v1/me/*`) and admin (`/api/v1/admin/{users,invites}/*`) user management slice
+  vocab/              -> Vocabulary vertical slice (JMdict entries, readings, glosses, and furigana-aligned kanji links)
   <feature>/          -> Vertical slices: model.go + service.go (domain) & dto.go + handler.go (HTTP/Huma)
 ```
 
 ### Dependency & Layer Boundaries
 - `cmd/momiji` and `cmd/openapi` may import `internal/*`, `pkg/*`, and `web`.
 - `pkg/*` must never import `internal/*`.
-- Feature slices (`internal/auth/`, `internal/users/`, `internal/kanji/`, `internal/radicals/`, future `internal/study/`) may import `internal/db`, `internal/authz`, `internal/identity`, `internal/server`, and `pkg/apierr`, **never each other directly** (`internal/authz` itself imports only stdlib and `internal/db`; `internal/identity` uses only stdlib and `golang.org/x/text`). Cross-slice collaboration uses small Go interfaces defined at the consumer and wired in `cmd/momiji/main.go`.
+- Feature slices (`internal/auth/`, `internal/users/`, `internal/kanji/`, `internal/radicals/`, `internal/vocab/`, `internal/study/`) may import `internal/db`, `internal/authz`, `internal/identity`, `internal/server`, and `pkg/apierr`, **never each other directly** (`internal/authz` itself imports only stdlib and `internal/db`; `internal/identity` uses only stdlib and `golang.org/x/text`). Cross-slice collaboration uses small Go interfaces defined at the consumer and wired in `cmd/momiji/main.go`.
 - **Strict 3-Layer Isolation Inside Every Slice**:
   1. **Persistence (`internal/db/sqlcgen`)**: SQLite-shaped rows (`INTEGER` Unix epochs, `sql.Null*`, internal columns like `password_hash`). Never serialized directly to HTTP.
   2. **Domain / Service (`model.go`, `service.go`)**: Pure Go domain types (`time.Time`) and typed domain errors (`ErrEmptyBody`, `ErrNoteNotFound`). **Zero** `net/http`, `huma`, or JSON tags.
@@ -127,7 +133,7 @@ Every server instance and response enforces these hardened defaults:
 - **UI Chrome Translations (`en` / `de`)**: Owned exclusively by the client in `packages/core/src/i18n/` (`i18next` + parity tests) so installed PWAs and future mobile clients switch languages offline without server round-trips. Go returns machine-readable `code` + `params` in `APIError`.
 - **Domain Content Translations (Database-Backed per Feature Slice)**:
   - User/instructor-authored content (Kanji meanings, Radical names, mnemonics, deck descriptions) belongs in typed SQLite `STRICT` translation tables per entity (e.g., `kanji_translations(kanji_id, locale, meaning, mnemonic, PRIMARY KEY (kanji_id, locale))`), queried via explicit locale fallback chains (`["de", "en"]`).
-  - `lexiconsync` supports opt-in German kanji meanings from EDRDG `JMdict.gz` (`MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, reading-matched single-kanji extraction) and verifiable curated overlays (`MOMIJI_SYNC_KANJI_DE_URL` / `--kanji-de-url` or `kanji_glosses_de.json(.gz)` in `--source-dir`, gated by `verified: true` unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES` / `--allow-unverified-glosses` is set).
+  - `lexiconsync` syncs vocabulary (`MOMIJI_SYNC_VOCAB_SCOPE=common`) and German kanji meanings from EDRDG `JMdict.gz` (`MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, reading-matched single-kanji extraction; leave unset for default, set empty string to disable) plus verifiable curated overlays (`MOMIJI_SYNC_KANJI_DE_URL` / `--kanji-de-url` or `kanji_glosses_de.json(.gz)` in `--source-dir`, gated by `verified: true` unless `MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES` / `--allow-unverified-glosses` is set).
 
 ---
 
