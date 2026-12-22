@@ -14,6 +14,7 @@
     "./overlays": "./src/overlays/index.ts",
     "./search": "./src/search/index.ts",
     "./settings": "./src/settings/index.ts",
+    "./study": "./src/study/index.ts",
     "./writing": "./src/writing/index.ts"
   },
   "scripts": {

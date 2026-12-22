@@ -1,0 +1,362 @@
+import type { KanjiMeaningCardDTO, KanjiReadingCardDTO, StudyCardDTO } from "@momiji/core/api";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type StudyCardEvalSettings, useStudyCardController } from "./index.js";
+
+const DEFAULT_SETTINGS: StudyCardEvalSettings = {
+  meaningStrictness: "any_one",
+  readingStrictness: "count_shown",
+  okuriganaMode: "guided",
+};
+
+function makeMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): KanjiMeaningCardDTO {
+  return {
+    id: "card_m_1",
+    cardType: "kanji_meaning",
+    entryId: "entry_life",
+    entryKind: "kanji",
+    facetKey: "meaning",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      character: "生",
+      strokeCount: 5,
+      meaningMnemonic: "A sprout growing from the ground.",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      components: [],
+      meanings: [
+        { text: "life", isPrimary: true, source: "base" },
+        { text: "birth", isPrimary: false, source: "base" },
+        { text: "existence", isPrimary: false, source: "collection" },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+function makeKunReadingCard(overrides: Partial<KanjiReadingCardDTO> = {}): KanjiReadingCardDTO {
+  return {
+    id: "card_r_1",
+    cardType: "kanji_reading",
+    entryId: "entry_eat",
+    entryKind: "kanji",
+    facetKey: "reading:kun",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOverridden: false,
+    payload: {
+      activeLocale: "en",
+      character: "食",
+      readingType: "kun",
+      readings: [
+        { reading: "た", okurigana: "べる", isPrimary: true, isJoyo: true, source: "base" },
+        { reading: "く", okurigana: "う", isPrimary: false, isJoyo: true, source: "base" },
+      ],
+      readingMnemonic: "",
+      readingMnemonicLocale: "en",
+      readingMnemonicSource: "base",
+      components: [],
+      meanings: ["eat"],
+    },
+    ...overrides,
+  };
+}
+
+describe("useStudyCardController", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("handles null card safely with no-op actions and null commit input", () => {
+    const { result } = renderHook(() =>
+      useStudyCardController({ card: null, settings: DEFAULT_SETTINGS }),
+    );
+
+    expect(result.current.phase).toBe("front");
+    expect(result.current.slotValues).toEqual([]);
+    expect(result.current.chipEntries).toEqual([]);
+    expect(result.current.attemptKey).toBe("");
+    expect(result.current.buildCommitInput()).toBeNull();
+
+    act(() => {
+      expect(result.current.addChipEntry("life")).toBe(false);
+      expect(result.current.submitTyped()).toBeNull();
+      result.current.submitDontKnow();
+      result.current.revealFlip();
+      result.current.gradeFlip("correct");
+      result.current.toggleOverride();
+      result.current.markSynonymAdded("living");
+    });
+
+    expect(result.current.phase).toBe("front");
+    expect(result.current.synonymAdded).toBe(false);
+    expect(result.current.buildCommitInput()).toBeNull();
+  });
+
+  it("grades single meaning input, clears non-penalizing guard on input change, and toggles override", () => {
+    let clock = 1000;
+    const card = makeMeaningCard();
+    const { result } = renderHook(() =>
+      useStudyCardController({ card, settings: DEFAULT_SETTINGS, now: () => clock }),
+    );
+
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res).toEqual({ status: "guard", guard: { code: "empty_input", index: 0 } });
+    });
+    expect(result.current.phase).toBe("front");
+    expect(result.current.guard).toEqual({ code: "empty_input", index: 0 });
+
+    act(() => result.current.setSingleValue("wrong answer"));
+    expect(result.current.guard).toBeNull();
+
+    clock = 3450;
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res?.status).toBe("graded");
+    });
+    expect(result.current.phase).toBe("revealed");
+    expect(result.current.settledOutcome).toBe("incorrect");
+    expect(result.current.overridden).toBe(false);
+
+    // Override incorrect -> correct, then undo back to incorrect.
+    act(() => result.current.toggleOverride());
+    expect(result.current.overridden).toBe(true);
+    expect(result.current.settledOutcome).toBe("correct");
+
+    expect(result.current.buildCommitInput()).toEqual({
+      outcome: "correct",
+      overridden: true,
+      durationMs: 2450,
+      attemptKey: result.current.attemptKey,
+    });
+
+    act(() => result.current.toggleOverride());
+    expect(result.current.overridden).toBe(false);
+    expect(result.current.settledOutcome).toBe("incorrect");
+  });
+
+  it("sizes all_shown meaning slots to unique base targets and resizes dynamically on settings change", () => {
+    const card = makeMeaningCard();
+    const { result, rerender } = renderHook(
+      ({ settings }: { settings: StudyCardEvalSettings }) =>
+        useStudyCardController({ card, settings }),
+      {
+        initialProps: {
+          settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_shown" },
+        },
+      },
+    );
+
+    // 2 base meanings (life, birth); collection synonym (existence) is optional.
+    expect(result.current.slotValues).toEqual(["", ""]);
+
+    act(() => result.current.setSlotValue(0, "life"));
+    act(() => result.current.setSlotValue(1, "life"));
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res).toEqual({ status: "guard", guard: { code: "duplicate_entry", index: 1 } });
+    });
+
+    act(() => result.current.setSlotValue(1, "existence"));
+    expect(result.current.guard).toBeNull();
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res?.status).toBe("graded");
+      if (res?.status === "graded") {
+        expect(res.outcome).toBe("correct");
+      }
+    });
+
+    // Switch back to any_one -> slots collapse cleanly.
+    rerender({ settings: { ...DEFAULT_SETTINGS, meaningStrictness: "any_one" } });
+    expect(result.current.slotValues).toEqual([]);
+  });
+
+  it("supports Hard-mode meaning chip add/remove/dedupe and submits trailing draft", () => {
+    const card = makeMeaningCard();
+    const { result } = renderHook(() =>
+      useStudyCardController({
+        card,
+        settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_hidden" },
+      }),
+    );
+
+    act(() => result.current.setChipDraft("   "));
+    act(() => expect(result.current.addChipEntry()).toBe(false));
+    expect(result.current.guard).toEqual({ code: "empty_input", index: 0 });
+
+    act(() => result.current.setChipDraft("  Life "));
+    act(() => expect(result.current.addChipEntry()).toBe(true));
+    expect(result.current.chipEntries).toEqual(["Life"]);
+    expect(result.current.chipDraft).toBe("");
+    expect(result.current.guard).toBeNull();
+
+    // Case-insensitive duplicate is rejected non-penalizingly.
+    act(() => expect(result.current.addChipEntry("life")).toBe(false));
+    expect(result.current.guard).toEqual({ code: "duplicate_entry", index: 1 });
+    expect(result.current.chipEntries).toEqual(["Life"]);
+
+    // Add a temporary chip and remove it.
+    act(() => expect(result.current.addChipEntry("mistake")).toBe(true));
+    expect(result.current.chipEntries).toEqual(["Life", "mistake"]);
+    act(() => result.current.removeChipEntry(1));
+    expect(result.current.chipEntries).toEqual(["Life"]);
+    expect(result.current.guard).toBeNull();
+
+    // Leave final target in draft and submit directly.
+    act(() => result.current.setChipDraft("birth"));
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res?.status).toBe("graded");
+      if (res?.status === "graded") {
+        expect(res.outcome).toBe("correct");
+      }
+    });
+    expect(result.current.chipEntries).toEqual(["Life", "birth"]);
+    expect(result.current.chipDraft).toBe("");
+  });
+
+  it("enforces reading guards when adding Hard-mode reading chips and normalizes romaji/dots", () => {
+    const card = makeKunReadingCard();
+    const { result } = renderHook(() =>
+      useStudyCardController({
+        card,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          readingStrictness: "count_hidden",
+          okuriganaMode: "strict",
+        },
+      }),
+    );
+
+    // Katakana on a kun card triggers wrong_script_hiragana guard.
+    act(() => expect(result.current.addChipEntry("タ.ベル")).toBe(false));
+    expect(result.current.guard?.code).toBe("wrong_script_hiragana");
+    expect(result.current.chipEntries).toEqual([]);
+
+    // Missing okurigana dot triggers missing_okurigana_dot guard.
+    act(() => expect(result.current.addChipEntry("たべる")).toBe(false));
+    expect(result.current.guard?.code).toBe("missing_okurigana_dot");
+    expect(result.current.chipEntries).toEqual([]);
+
+    // Middle-dot ・ normalizes to ASCII dot and romaji converts to hiragana.
+    act(() => expect(result.current.addChipEntry("ta・beru")).toBe(true));
+    expect(result.current.chipEntries).toEqual(["た.べる"]);
+    expect(result.current.guard).toBeNull();
+
+    // Submit remaining reading from draft as romaji; finalized kana is committed to chips.
+    act(() => result.current.setChipDraft("ku.u"));
+    act(() => {
+      const res = result.current.submitTyped();
+      expect(res?.status).toBe("graded");
+      if (res?.status === "graded") {
+        expect(res.outcome).toBe("correct");
+      }
+    });
+    expect(result.current.chipEntries).toEqual(["た.べる", "く.う"]);
+  });
+
+  it("supports Flip reveal leaving settledOutcome null until graded, plus dont_know override", () => {
+    const card = makeMeaningCard();
+    const { result } = renderHook(() =>
+      useStudyCardController({ card, settings: DEFAULT_SETTINGS }),
+    );
+
+    act(() => result.current.revealFlip());
+    expect(result.current.phase).toBe("revealed");
+    expect(result.current.settledOutcome).toBeNull();
+    expect(result.current.buildCommitInput()).toBeNull();
+
+    act(() => result.current.gradeFlip("incorrect"));
+    expect(result.current.settledOutcome).toBe("incorrect");
+    expect(result.current.overridden).toBe(false);
+
+    // Learner can re-grade before committing.
+    act(() => result.current.gradeFlip("correct"));
+    expect(result.current.settledOutcome).toBe("correct");
+    act(() => result.current.toggleOverride());
+    expect(result.current.overridden).toBe(true);
+    expect(result.current.settledOutcome).toBe("incorrect");
+
+    // Verify submitDontKnow on fresh card.
+    const { result: dk } = renderHook(() =>
+      useStudyCardController({ card, settings: DEFAULT_SETTINGS }),
+    );
+    act(() => dk.current.submitDontKnow());
+    expect(dk.current.phase).toBe("revealed");
+    expect(dk.current.evaluation).toBeNull();
+    expect(dk.current.settledOutcome).toBe("dont_know");
+    act(() => dk.current.toggleOverride());
+    expect(dk.current.settledOutcome).toBe("correct");
+    expect(dk.current.overridden).toBe(true);
+    act(() => dk.current.toggleOverride());
+    expect(dk.current.settledOutcome).toBe("dont_know");
+    expect(dk.current.overridden).toBe(false);
+  });
+
+  it("tracks synonymAdded and keeps attemptKey stable until card id or attemptCount changes", () => {
+    let clock = 5000;
+    const card1 = makeMeaningCard({ id: "c1", attemptCount: 0 });
+    const { result, rerender } = renderHook(
+      ({ card }: { card: StudyCardDTO | null }) =>
+        useStudyCardController({ card, settings: DEFAULT_SETTINGS, now: () => clock }),
+      { initialProps: { card: card1 as StudyCardDTO | null } },
+    );
+
+    const firstKey = result.current.attemptKey;
+    expect(firstKey.length).toBeGreaterThan(0);
+
+    act(() => result.current.setSingleValue("life"));
+    act(() => {
+      result.current.submitTyped();
+      result.current.markSynonymAdded("  living  ");
+    });
+    expect(result.current.synonymAdded).toBe(true);
+    expect(result.current.addedSynonymText).toBe("living");
+    expect(result.current.attemptKey).toBe(firstKey);
+
+    // Same card & attemptCount on rerender preserves key and state.
+    rerender({ card: makeMeaningCard({ id: "c1", attemptCount: 0 }) });
+    expect(result.current.phase).toBe("revealed");
+    expect(result.current.attemptKey).toBe(firstKey);
+
+    // Backwards clock clamps durationMs to 0.
+    clock = 4000;
+    expect(result.current.buildCommitInput()?.durationMs).toBe(0);
+
+    // Incrementing attemptCount fully resets state and generates a fresh attemptKey.
+    clock = 9000;
+    rerender({ card: makeMeaningCard({ id: "c1", attemptCount: 1 }) });
+    expect(result.current.phase).toBe("front");
+    expect(result.current.singleValue).toBe("");
+    expect(result.current.evaluation).toBeNull();
+    expect(result.current.settledOutcome).toBeNull();
+    expect(result.current.overridden).toBe(false);
+    expect(result.current.synonymAdded).toBe(false);
+    expect(result.current.addedSynonymText).toBeNull();
+    expect(result.current.startedAtMs).toBe(9000);
+    expect(result.current.attemptKey).not.toBe(firstKey);
+  });
+
+  it("falls back cleanly when globalThis.crypto.randomUUID is unavailable", () => {
+    const originalCrypto = globalThis.crypto;
+    Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
+    try {
+      const card = makeMeaningCard({ id: "fallback_card", attemptCount: 2 });
+      const { result } = renderHook(() =>
+        useStudyCardController({ card, settings: DEFAULT_SETTINGS }),
+      );
+      expect(result.current.attemptKey).toContain("fallback_card-2-");
+    } finally {
+      Object.defineProperty(globalThis, "crypto", { value: originalCrypto, configurable: true });
+    }
+  });
+});
