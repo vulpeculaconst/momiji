@@ -31,11 +31,14 @@ import EntityVocabSealSmIcon from "@momiji/icons/entity-vocab-seal-sm.svg?react"
 import ExternalLinkIcon from "@momiji/icons/external-link.svg?react";
 import EyeIcon from "@momiji/icons/eye.svg?react";
 import EyeOffIcon from "@momiji/icons/eye-off.svg?react";
+import FlipCardIcon from "@momiji/icons/flip-card.svg?react";
 import GlobeIcon from "@momiji/icons/globe.svg?react";
 import GripVerticalIcon from "@momiji/icons/grip-vertical.svg?react";
 import HelpCircleIcon from "@momiji/icons/help-circle.svg?react";
 import HomeIcon from "@momiji/icons/home.svg?react";
+import InfoIcon from "@momiji/icons/info.svg?react";
 import KeyIcon from "@momiji/icons/key.svg?react";
+import KeyboardIcon from "@momiji/icons/keyboard.svg?react";
 import LayersIcon from "@momiji/icons/layers.svg?react";
 import LayoutGridIcon from "@momiji/icons/layout-grid.svg?react";
 import LeafIcon from "@momiji/icons/leaf.svg?react";
@@ -43,6 +46,7 @@ import LinkIcon from "@momiji/icons/link.svg?react";
 import ListIcon from "@momiji/icons/list.svg?react";
 import LockIcon from "@momiji/icons/lock.svg?react";
 import LogOutIcon from "@momiji/icons/log-out.svg?react";
+import MinusIcon from "@momiji/icons/minus.svg?react";
 import MomijiMarkIcon from "@momiji/icons/momiji-mark.svg?react";
 import MoonIcon from "@momiji/icons/moon.svg?react";
 import PencilIcon from "@momiji/icons/pencil.svg?react";
@@ -69,9 +73,11 @@ import SlidersIcon from "@momiji/icons/sliders.svg?react";
 import SquircleFrameIcon from "@momiji/icons/squircle-frame.svg?react";
 import SunIcon from "@momiji/icons/sun.svg?react";
 import TrashIcon from "@momiji/icons/trash.svg?react";
+import UndoIcon from "@momiji/icons/undo.svg?react";
 import UnlinkIcon from "@momiji/icons/unlink.svg?react";
 import UserIcon from "@momiji/icons/user.svg?react";
 import UsersIcon from "@momiji/icons/users.svg?react";
+import XCircleIcon from "@momiji/icons/x-circle.svg?react";
 import type { ComponentType, SVGProps } from "react";
 
 export type { IconName } from "@momiji/icons";
@@ -106,11 +112,14 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "external-link": ExternalLinkIcon,
   eye: EyeIcon,
   "eye-off": EyeOffIcon,
+  "flip-card": FlipCardIcon,
   globe: GlobeIcon,
   "grip-vertical": GripVerticalIcon,
   "help-circle": HelpCircleIcon,
   home: HomeIcon,
+  info: InfoIcon,
   key: KeyIcon,
+  keyboard: KeyboardIcon,
   layers: LayersIcon,
   "layout-grid": LayoutGridIcon,
   leaf: LeafIcon,
@@ -118,6 +127,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   list: ListIcon,
   lock: LockIcon,
   "log-out": LogOutIcon,
+  minus: MinusIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
   pencil: PencilIcon,
@@ -146,9 +156,11 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "squircle-frame": SquircleFrameIcon,
   sun: SunIcon,
   trash: TrashIcon,
+  undo: UndoIcon,
   unlink: UnlinkIcon,
   user: UserIcon,
   users: UsersIcon,
+  "x-circle": XCircleIcon,
 };
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
