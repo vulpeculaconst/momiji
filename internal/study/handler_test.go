@@ -175,6 +175,43 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 	if created.CurrentCard.Card == nil || len(created.UpcomingCards) != 3 {
 		t.Fatalf("expected current + 3 upcoming cards, got current=%v upcoming=%d", created.CurrentCard.Card, len(created.UpcomingCards))
 	}
+	// Verify empty userSynonyms serializes as [] (never null) on meaning cards.
+	var rawCreated map[string]any
+	if err := json.Unmarshal(createRec.Body.Bytes(), &rawCreated); err != nil {
+		t.Fatalf("unmarshal raw created: %v", err)
+	}
+	var allRawCards []map[string]any
+	if cur, ok := rawCreated["currentCard"].(map[string]any); ok {
+		allRawCards = append(allRawCards, cur)
+	}
+	if ups, ok := rawCreated["upcomingCards"].([]any); ok {
+		for _, u := range ups {
+			if m, ok := u.(map[string]any); ok {
+				allRawCards = append(allRawCards, m)
+			}
+		}
+	}
+	checkedMeaningJSON := 0
+	for _, rc := range allRawCards {
+		if rc["cardType"] != string(CardKanjiMeaning) {
+			continue
+		}
+		payload, ok := rc["payload"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing payload on kanji_meaning card: %+v", rc)
+		}
+		syns, exists := payload["userSynonyms"]
+		if !exists {
+			t.Fatalf("expected userSynonyms field on kanji_meaning payload: %+v", payload)
+		}
+		if _, isSlice := syns.([]any); !isSlice {
+			t.Fatalf("expected userSynonyms JSON array (not null), got %T (%v)", syns, syns)
+		}
+		checkedMeaningJSON++
+	}
+	if checkedMeaningJSON == 0 {
+		t.Fatalf("expected at least one kanji_meaning card in initial window")
+	}
 
 	// Cross-user GET session -> 404 study.session_not_found.
 	if rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions/"+created.ID, "", "bob-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "study.session_not_found") {

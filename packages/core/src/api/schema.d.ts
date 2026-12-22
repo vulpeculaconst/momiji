@@ -3007,6 +3007,10 @@ export interface components {
              * @description Canonical stroke count.
              */
             strokeCount: number;
+            /** @description Learner's personal meaning mnemonic (empty when unset). */
+            userMeaningMnemonic: string;
+            /** @description Learner's additive personal synonyms for this entry. */
+            userSynonyms: string[];
         };
         KanjiReadingCardDTO: {
             /**
@@ -3123,6 +3127,8 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
+            /** @description Learner's personal reading mnemonic (empty when unset). */
+            userReadingMnemonic: string;
         };
         KanjiTagDTO: {
             /** @description Tag key (1-64 characters after trimming) */
@@ -4851,6 +4857,10 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
+            /** @description Learner's personal meaning mnemonic (empty when unset). */
+            userMeaningMnemonic: string;
+            /** @description Learner's additive personal synonyms for this entry. */
+            userSynonyms: string[];
             /** @description Whether the word is usually written in kana. */
             usuallyKana: boolean;
         };
@@ -4973,6 +4983,8 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
+            /** @description Learner's personal reading mnemonic (empty when unset). */
+            userReadingMnemonic: string;
         };
         VocabSenseDTO: {
             /** @description Written forms this sense is restricted to */

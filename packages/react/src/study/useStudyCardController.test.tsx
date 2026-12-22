@@ -28,12 +28,14 @@ function makeMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): KanjiMea
       meaningMnemonic: "A sprout growing from the ground.",
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
       components: [],
       meanings: [
         { text: "life", isPrimary: true, source: "base" },
         { text: "birth", isPrimary: false, source: "base" },
         { text: "existence", isPrimary: false, source: "collection" },
       ],
+      userSynonyms: [],
     },
     ...overrides,
   };
@@ -61,6 +63,7 @@ function makeKunReadingCard(overrides: Partial<KanjiReadingCardDTO> = {}): Kanji
       readingMnemonic: "",
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
+      userReadingMnemonic: "",
       components: [],
       meanings: ["eat"],
     },

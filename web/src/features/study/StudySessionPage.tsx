@@ -3,21 +3,19 @@ import { ApiError, type PatchStudySessionSettingsDTO, type StudyCardDTO } from "
 import type { LocaleCode } from "@momiji/core/i18n";
 import { validateOverlayToken } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { DeckSynonymError, normalizeMeaning, type StudyGradedResult } from "@momiji/core/study";
-import { useApiClient, useLocale } from "@momiji/react";
-import { collectionDetailQueryOptions } from "@momiji/react/collections";
+import { normalizeMeaning, type StudyGradedResult } from "@momiji/core/study";
+import { useLocale } from "@momiji/react";
 import {
   isStudyConflictError,
   useAbandonStudySessionMutation,
-  useAddDeckStudySynonymMutation,
   useCreateStudySessionMutation,
+  usePatchStudyUserOverlayMutation,
   useRecordCardResultMutation,
   useStudyCardController,
   useStudySessionQuery,
   useUpdateStudySettingsMutation,
 } from "@momiji/react/study";
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -48,14 +46,16 @@ function hasOpenOverlay(): boolean {
   return Boolean(document.querySelector("[popover]:popover-open, dialog[open]"));
 }
 
+function hasOpenInlineEditor(): boolean {
+  return Boolean(document.querySelector(".study-card [data-inline-editing='true']"));
+}
+
 function getSynonymCandidate(
   card: StudyCardDTO | null,
   singleValue: string,
   evaluation: StudyGradedResult | null,
-  canEditDeck: boolean,
-  sourceCollectionId: string | undefined,
 ): string | null {
-  if (!card || !canEditDeck || !sourceCollectionId) {
+  if (!card) {
     return null;
   }
   if (card.cardType !== "kanji_meaning" && card.cardType !== "vocab_meaning") {
@@ -78,13 +78,21 @@ function getSynonymCandidate(
     return null;
   }
 
-  const alreadyPresent = card.payload.meanings.some(
+  const alreadyInMeanings = card.payload.meanings.some(
     (item) => normalizeMeaning(item.text) === normalized,
   );
-  if (alreadyPresent) {
+  if (alreadyInMeanings) {
     return null;
   }
-  return validateOverlayToken(candidate, [], "synonym").ok ? candidate : null;
+  const alreadyInUserSynonyms = card.payload.userSynonyms.some(
+    (item) => normalizeMeaning(item) === normalized,
+  );
+  if (alreadyInUserSynonyms) {
+    return null;
+  }
+  return validateOverlayToken(candidate, card.payload.userSynonyms, "synonym").ok
+    ? candidate
+    : null;
 }
 
 function resolveSessionLocale(raw: string | undefined, fallback: LocaleCode): LocaleCode {
@@ -94,12 +102,12 @@ function resolveSessionLocale(raw: string | undefined, fallback: LocaleCode): Lo
 /**
  * Distraction-free ad-hoc practice session runner mounted at `/study/:sessionId`
  * outside `AppShell`. Supports Variant D stationary-cap Kanji & Vocab cards,
- * Typed/Flip modalities, IME-safe shortcuts, deck synonym write-back, and Summary.
+ * Typed/Flip modalities, IME-safe shortcuts, additive personal synonym/mnemonic editing,
+ * and Summary.
  */
 export function StudySessionPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
-  const apiClient = useApiClient();
   const uiLocale = useLocale();
   const toast = useToast();
   const { t } = useTranslation(["study", "common"]);
@@ -107,10 +115,14 @@ export function StudySessionPage() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
+  const [overlayError, setOverlayError] = useState<unknown>(null);
+  const activeCardIdRef = useRef<string | null>(null);
+  const overlayMutationInFlightRef = useRef(false);
 
   const sessionQuery = useStudySessionQuery(sessionId);
   const session = sessionQuery.data;
   const currentCard = session?.currentCard ?? null;
+  activeCardIdRef.current = currentCard?.id ?? null;
   const settings = session?.settings ?? {
     modality: "typed" as const,
     meaningStrictness: "any_one" as const,
@@ -124,22 +136,9 @@ export function StudySessionPage() {
   const recordResultMutation = useRecordCardResultMutation(sessionId ?? "");
   const abandonMutation = useAbandonStudySessionMutation();
   const createSessionMutation = useCreateStudySessionMutation();
-  const addSynonymMutation = useAddDeckStudySynonymMutation();
+  const patchUserOverlayMutation = usePatchStudyUserOverlayMutation(sessionId ?? "");
 
-  const cardSourceCollectionId =
-    currentCard?.sourceCollectionId ?? session?.source.collectionId ?? undefined;
   const activeLocale = resolveSessionLocale(session?.source.activeLocale, uiLocale);
-
-  const deckQuery = useQuery(
-    collectionDetailQueryOptions(
-      apiClient,
-      cardSourceCollectionId,
-      activeLocale,
-      Boolean(cardSourceCollectionId && session?.status === "active"),
-    ),
-  );
-  const canEditDeck =
-    deckQuery.data?.id === cardSourceCollectionId && Boolean(deckQuery.data?.permissions?.canEdit);
 
   const controller = useStudyCardController({
     card: currentCard,
@@ -165,7 +164,7 @@ export function StudySessionPage() {
   );
 
   const handleNextCard = useCallback(async () => {
-    if (!currentCard || recordResultMutation.isPending) {
+    if (!currentCard || recordResultMutation.isPending || overlayMutationInFlightRef.current) {
       return;
     }
     const input = controller.buildCommitInput();
@@ -173,6 +172,7 @@ export function StudySessionPage() {
       return;
     }
     setActionError(null);
+    setOverlayError(null);
     try {
       await recordResultMutation.mutateAsync({
         cardId: currentCard.id,
@@ -228,45 +228,127 @@ export function StudySessionPage() {
     currentCard,
     controller.singleValue,
     controller.evaluation,
-    canEditDeck,
-    cardSourceCollectionId,
   );
 
   const handleAddSynonym = useCallback(async () => {
     if (
       !currentCard ||
-      !cardSourceCollectionId ||
       !synonymCandidate ||
-      addSynonymMutation.isPending
+      overlayMutationInFlightRef.current ||
+      patchUserOverlayMutation.isPending ||
+      (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
     ) {
       return;
     }
-    setActionError(null);
+    const originCardId = currentCard.id;
+    overlayMutationInFlightRef.current = true;
+    setOverlayError(null);
     try {
-      await addSynonymMutation.mutateAsync({
-        collectionId: cardSourceCollectionId,
+      await patchUserOverlayMutation.mutateAsync({
         entryId: currentCard.entryId,
-        locale: activeLocale,
-        synonym: synonymCandidate,
+        patch: { synonyms: [...currentCard.payload.userSynonyms, synonymCandidate] },
       });
+      if (activeCardIdRef.current !== originCardId) {
+        return;
+      }
       controller.markSynonymAdded(synonymCandidate);
       if (controller.settledOutcome !== "correct" && !controller.overridden) {
         controller.toggleOverride();
       }
       toast.show(t("actions.synonym_added", { ns: "study", synonym: synonymCandidate }), "success");
     } catch (err) {
-      setActionError(err);
+      if (activeCardIdRef.current === originCardId) {
+        setOverlayError(err);
+      }
+    } finally {
+      overlayMutationInFlightRef.current = false;
     }
-  }, [
-    activeLocale,
-    addSynonymMutation,
-    cardSourceCollectionId,
-    controller,
-    currentCard,
-    synonymCandidate,
-    t,
-    toast,
-  ]);
+  }, [controller, currentCard, patchUserOverlayMutation, synonymCandidate, t, toast]);
+
+  const handleAddUserSynonym = useCallback(
+    async (synonym: string) => {
+      if (
+        !currentCard ||
+        overlayMutationInFlightRef.current ||
+        (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
+      ) {
+        return;
+      }
+      const originCardId = currentCard.id;
+      overlayMutationInFlightRef.current = true;
+      setOverlayError(null);
+      try {
+        await patchUserOverlayMutation.mutateAsync({
+          entryId: currentCard.entryId,
+          patch: { synonyms: [...currentCard.payload.userSynonyms, synonym] },
+        });
+        if (activeCardIdRef.current === originCardId) {
+          toast.show(t("actions.synonym_added", { ns: "study", synonym }), "success");
+        }
+      } finally {
+        overlayMutationInFlightRef.current = false;
+      }
+    },
+    [currentCard, patchUserOverlayMutation, t, toast],
+  );
+
+  const handleRemoveUserSynonym = useCallback(
+    async (synonym: string, index: number) => {
+      if (
+        !currentCard ||
+        overlayMutationInFlightRef.current ||
+        (currentCard.cardType !== "kanji_meaning" && currentCard.cardType !== "vocab_meaning")
+      ) {
+        return;
+      }
+      const originCardId = currentCard.id;
+      overlayMutationInFlightRef.current = true;
+      setOverlayError(null);
+      try {
+        const next = currentCard.payload.userSynonyms.filter((_, itemIndex) => itemIndex !== index);
+        await patchUserOverlayMutation.mutateAsync({
+          entryId: currentCard.entryId,
+          patch: { synonyms: next },
+        });
+        if (activeCardIdRef.current === originCardId) {
+          toast.show(t("actions.synonym_removed", { ns: "study", synonym }), "success");
+        }
+      } finally {
+        overlayMutationInFlightRef.current = false;
+      }
+    },
+    [currentCard, patchUserOverlayMutation, t, toast],
+  );
+
+  const handleSaveUserMnemonic = useCallback(
+    async (nextValue: string) => {
+      if (!currentCard || overlayMutationInFlightRef.current) {
+        return;
+      }
+      const originCardId = currentCard.id;
+      const isMeaning =
+        currentCard.cardType === "kanji_meaning" || currentCard.cardType === "vocab_meaning";
+      overlayMutationInFlightRef.current = true;
+      setOverlayError(null);
+      try {
+        await patchUserOverlayMutation.mutateAsync({
+          entryId: currentCard.entryId,
+          patch: isMeaning ? { meaningMnemonic: nextValue } : { readingMnemonic: nextValue },
+        });
+        if (activeCardIdRef.current === originCardId) {
+          toast.show(
+            t(nextValue.trim() ? "actions.mnemonic_saved" : "actions.mnemonic_cleared", {
+              ns: "study",
+            }),
+            "success",
+          );
+        }
+      } finally {
+        overlayMutationInFlightRef.current = false;
+      }
+    },
+    [currentCard, patchUserOverlayMutation, t, toast],
+  );
 
   // IME-safe global keyboard shortcuts
   useEffect(() => {
@@ -302,7 +384,12 @@ export function StudySessionPage() {
 
       if (controller.phase === "revealed") {
         const canAdvance = controller.settledOutcome !== null;
-        if (canAdvance && event.key === "Enter" && !isInteractiveElement(event.target)) {
+        if (
+          canAdvance &&
+          event.key === "Enter" &&
+          !isInteractiveElement(event.target) &&
+          !hasOpenInlineEditor()
+        ) {
           event.preventDefault();
           void handleNextCard();
         }
@@ -372,13 +459,12 @@ export function StudySessionPage() {
     >
       {actionError !== null && (
         <div className="study-card">
-          {actionError instanceof DeckSynonymError ? (
-            <ApiErrorBanner
-              inlineMessage={t(`synonym_err.${actionError.reason}`, { ns: "study" })}
-            />
-          ) : (
-            <ApiErrorBanner error={actionError} namespace="study" />
-          )}
+          <ApiErrorBanner error={actionError} namespace="study" />
+        </div>
+      )}
+      {overlayError !== null && (
+        <div className="study-card">
+          <ApiErrorBanner error={overlayError} namespace="overlays" />
         </div>
       )}
 
@@ -396,7 +482,7 @@ export function StudySessionPage() {
           settings={session.settings}
           sourceCollectionId={session.source.collectionId}
           retryMissed={session.retryMissed}
-          submitting={recordResultMutation.isPending}
+          submitting={recordResultMutation.isPending || patchUserOverlayMutation.isPending}
           singleValue={controller.singleValue}
           slotValues={controller.slotValues}
           chipEntries={controller.chipEntries}
@@ -407,7 +493,8 @@ export function StudySessionPage() {
           overridden={controller.overridden}
           synonymCandidate={synonymCandidate}
           synonymAdded={controller.synonymAdded}
-          addingSynonym={addSynonymMutation.isPending}
+          addingSynonym={patchUserOverlayMutation.isPending}
+          savingUserOverlay={patchUserOverlayMutation.isPending}
           onSingleValueChange={controller.setSingleValue}
           onSlotValueChange={controller.setSlotValue}
           onChipDraftChange={controller.setChipDraft}
@@ -420,6 +507,9 @@ export function StudySessionPage() {
           onToggleOverride={controller.toggleOverride}
           onNextCard={() => void handleNextCard()}
           onAddSynonym={synonymCandidate ? () => void handleAddSynonym() : undefined}
+          onAddUserSynonym={handleAddUserSynonym}
+          onRemoveUserSynonym={handleRemoveUserSynonym}
+          onSaveUserMnemonic={handleSaveUserMnemonic}
         />
       ) : (
         <StudyVocabCard
@@ -429,7 +519,7 @@ export function StudySessionPage() {
           settings={session.settings}
           sourceCollectionId={session.source.collectionId}
           retryMissed={session.retryMissed}
-          submitting={recordResultMutation.isPending}
+          submitting={recordResultMutation.isPending || patchUserOverlayMutation.isPending}
           singleValue={controller.singleValue}
           slotValues={controller.slotValues}
           chipEntries={controller.chipEntries}
@@ -440,7 +530,8 @@ export function StudySessionPage() {
           overridden={controller.overridden}
           synonymCandidate={synonymCandidate}
           synonymAdded={controller.synonymAdded}
-          addingSynonym={addSynonymMutation.isPending}
+          addingSynonym={patchUserOverlayMutation.isPending}
+          savingUserOverlay={patchUserOverlayMutation.isPending}
           onSingleValueChange={controller.setSingleValue}
           onSlotValueChange={controller.setSlotValue}
           onChipDraftChange={controller.setChipDraft}
@@ -453,6 +544,9 @@ export function StudySessionPage() {
           onToggleOverride={controller.toggleOverride}
           onNextCard={() => void handleNextCard()}
           onAddSynonym={synonymCandidate ? () => void handleAddSynonym() : undefined}
+          onAddUserSynonym={handleAddUserSynonym}
+          onRemoveUserSynonym={handleRemoveUserSynonym}
+          onSaveUserMnemonic={handleSaveUserMnemonic}
         />
       )}
 

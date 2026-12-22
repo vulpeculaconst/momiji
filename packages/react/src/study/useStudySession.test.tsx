@@ -1,12 +1,11 @@
 import {
   ApiError,
-  type CollectionContentOverlayDTO,
   createApiClient,
-  type EffectiveCollectionItemDTO,
+  type OverlayDTO,
   type StudySessionDetailDTO,
 } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
-import { DeckSynonymError, studyKeys } from "@momiji/core/study";
+import { overlayKeys } from "@momiji/core/overlays";
+import { studyKeys } from "@momiji/core/study";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -19,9 +18,9 @@ import {
   studySessionListQueryOptions,
   useAbandonStudySessionMutation,
   useActiveStudySessionsQuery,
-  useAddDeckStudySynonymMutation,
   useCreateStudySessionMutation,
   useDeleteStudySessionMutation,
+  usePatchStudyUserOverlayMutation,
   useRecordCardResultMutation,
   useStudySessionQuery,
   useUpdateStudySettingsMutation,
@@ -77,65 +76,6 @@ function makeSession(overrides: Partial<StudySessionDetailDTO> = {}): StudySessi
     lastActivityAt: "2026-12-01T10:00:00Z",
     expiresAt: "2026-12-08T10:00:00Z",
     completedAt: null,
-    ...overrides,
-  };
-}
-
-function makeEffectiveItem(
-  overrides: Partial<EffectiveCollectionItemDTO> = {},
-): EffectiveCollectionItemDTO {
-  return {
-    activeLocale: "en",
-    primaryLocale: "en",
-    enabledLocales: ["en", "de"],
-    resolvedMeaningLocale: "en",
-    parentEntryId: null,
-    entry: {
-      id: "entry_1",
-      kind: "kanji",
-      character: "生",
-      displayName: "life",
-      meanings: [{ text: "life", isPrimary: true, sortOrder: 0 }],
-      positions: [],
-      readings: [],
-    },
-    deckNote: "Existing note",
-    canonicalMeaningMnemonic: "Canonical mnemonic",
-    canonicalReadingMnemonic: "",
-    meaningMnemonic: "Mnemonic",
-    meaningMnemonicLocale: "en",
-    meaningMnemonicSource: "base",
-    readingMnemonic: "",
-    readingMnemonicLocale: "en",
-    readingMnemonicSource: "base",
-    meanings: [],
-    readings: [],
-    hiddenCanonicalMeanings: [],
-    hiddenCanonicalReadings: [],
-    deckOverlay: {
-      note: "Keep this deck note",
-      readingSelectionMode: "selected_only",
-      readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
-      customReadings: [
-        { readingType: "kun", reading: "う", okurigana: "まれる", isPrimary: false, sortOrder: 0 },
-      ],
-      translations: {
-        en: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: ["life"],
-          synonyms: ["birth"],
-          meaningMnemonic: "EN mnemonic",
-          readingMnemonic: "",
-        },
-        de: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: [],
-          synonyms: ["Leben"],
-          meaningMnemonic: "DE Eselsbrücke",
-          readingMnemonic: "",
-        },
-      },
-    },
     ...overrides,
   };
 }
@@ -451,166 +391,189 @@ describe("@momiji/react/study session queries & mutations", () => {
     expect(queryClient.getQueryData(studyKeys.detail("sess_1"))).toBeUndefined();
   });
 
-  it("fetches effective item, merges synonym preserving overlay fields, updates overlay, and invalidates collection caches", async () => {
-    const effective = makeEffectiveItem();
-    let capturedPutBody: unknown = null;
-    const updatedOverlay: CollectionContentOverlayDTO = {
-      ...effective.deckOverlay,
-      translations: {
-        ...effective.deckOverlay.translations,
-        en: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: ["life"],
-          synonyms: ["birth", "origin"],
-          meaningMnemonic: "EN mnemonic",
-          readingMnemonic: "",
-        },
-      },
+  it("patches personal user overlay and updates session & overlay caches in place", async () => {
+    let capturedPatchBody: unknown = null;
+    const updatedOverlay: OverlayDTO = {
+      entryId: "entry_1",
+      entryKind: "kanji",
+      exists: true,
+      bookmarked: true,
+      tags: ["jlpt"],
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [],
+      customReadings: [],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [],
+      synonyms: ["birth", "origin"],
+      meaningMnemonic: "Personal meaning mnemonic",
+      readingMnemonic: "Personal reading mnemonic",
+      note: "Private note",
+      createdAt: "2026-12-01T10:00:00Z",
+      updatedAt: "2026-12-01T10:05:00Z",
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { url, method } = requestInfo(input, init);
-      if (url.includes("/api/v1/collections/col_1/items/entry_1/effective") && method === "GET") {
-        return jsonResponse(effective);
-      }
-      if (url.endsWith("/api/v1/collections/col_1/items/entry_1/overlay") && method === "PUT") {
+      if (url.endsWith("/api/v1/me/overlays/entry_1") && method === "PATCH") {
         const bodyText =
           init?.body !== undefined
             ? String(init.body)
             : input instanceof Request
               ? await input.clone().text()
               : "";
-        capturedPutBody = JSON.parse(bodyText);
+        capturedPatchBody = JSON.parse(bodyText);
         return jsonResponse(updatedOverlay);
       }
       return jsonResponse({ code: "not_found", message: "Not found" }, 404);
     });
     const { queryClient, wrapper } = setup(fetchMock);
-    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-
-    const { result } = renderHook(() => useAddDeckStudySynonymMutation(), { wrapper });
-    await act(async () => {
-      const overlay = await result.current.mutateAsync({
-        collectionId: "col_1",
+    const initialSession = makeSession({
+      currentCard: {
+        id: "crd_1",
+        cardType: "kanji_meaning",
+        facetKey: "meaning",
         entryId: "entry_1",
-        locale: "en",
-        synonym: "  origin  ",
-      });
-      expect(overlay.translations.en?.synonyms).toEqual(["birth", "origin"]);
-    });
-
-    expect(capturedPutBody).toEqual({
-      note: "Keep this deck note",
-      readingSelectionMode: "selected_only",
-      readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
-      customReadings: [
-        { readingType: "kun", reading: "う", okurigana: "まれる", isPrimary: false, sortOrder: 0 },
-      ],
-      translations: {
-        en: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: ["life"],
-          synonyms: ["birth", "origin"],
-          meaningMnemonic: "EN mnemonic",
-          readingMnemonic: "",
-        },
-        de: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: [],
-          synonyms: ["Leben"],
-          meaningMnemonic: "DE Eselsbrücke",
-          readingMnemonic: "",
+        entryKind: "kanji",
+        status: "pending",
+        attemptCount: 2,
+        wrongCount: 1,
+        lastOutcome: "incorrect",
+        lastOverridden: false,
+        payload: {
+          character: "生",
+          activeLocale: "en",
+          resolvedMeaningLocale: "en",
+          meanings: [{ text: "life", isPrimary: true, source: "base" }],
+          userSynonyms: ["birth"],
+          meaningMnemonic: "Deck mnemonic",
+          meaningMnemonicLocale: "en",
+          meaningMnemonicSource: "collection",
+          userMeaningMnemonic: "",
+          components: [],
+          strokeCount: 5,
         },
       },
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: collectionKeys.effectiveItem("col_1", "entry_1"),
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: collectionKeys.items("col_1"),
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: collectionKeys.detail("col_1"),
-    });
-  });
-
-  it("throws DeckSynonymError without issuing PUT when synonym is invalid", async () => {
-    let putCalled = false;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const { url, method } = requestInfo(input, init);
-      if (url.includes("/effective") && method === "GET") {
-        return jsonResponse(makeEffectiveItem());
-      }
-      if (url.endsWith("/overlay") && method === "PUT") {
-        putCalled = true;
-        return jsonResponse({});
-      }
-      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
-    });
-    const { wrapper } = setup(fetchMock);
-
-    const { result } = renderHook(() => useAddDeckStudySynonymMutation(), { wrapper });
-    await act(async () => {
-      await expect(
-        result.current.mutateAsync({
-          collectionId: "col_1",
-          entryId: "entry_1",
-          locale: "en",
-          synonym: "   ",
-        }),
-      ).rejects.toBeInstanceOf(DeckSynonymError);
-    });
-
-    expect(putCalled).toBe(false);
-  });
-
-  it("uses effective.activeLocale when caller locale falls back on a subdeck", async () => {
-    let capturedPutBody: { translations?: Record<string, { synonyms?: string[] }> } | undefined;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const { url, method } = requestInfo(input, init);
-      if (url.includes("/effective") && method === "GET") {
-        return jsonResponse(
-          makeEffectiveItem({
-            activeLocale: "en",
-            enabledLocales: ["en"],
-          }),
-        );
-      }
-      if (url.endsWith("/overlay") && method === "PUT") {
-        const bodyText =
-          init?.body !== undefined
-            ? String(init.body)
-            : input instanceof Request
-              ? await input.clone().text()
-              : "";
-        capturedPutBody = JSON.parse(bodyText) as {
-          translations?: Record<string, { synonyms?: string[] }>;
-        };
-        return jsonResponse({
-          collectionId: "col_1",
+      upcomingCards: [
+        {
+          id: "crd_2",
+          cardType: "kanji_reading",
+          facetKey: "reading:on",
           entryId: "entry_1",
           entryKind: "kanji",
-          note: "",
-          readingSelectionMode: "all_except_hidden",
-          readingRules: [],
-          customReadings: [],
-          translations: {},
-          updatedAt: "2026-12-01T10:00:00Z",
-        });
-      }
-      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+          status: "pending",
+          attemptCount: 0,
+          wrongCount: 0,
+          lastOutcome: null,
+          lastOverridden: false,
+          payload: {
+            character: "生",
+            readingType: "on",
+            activeLocale: "en",
+            readings: [
+              { reading: "セイ", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+            ],
+            readingMnemonic: "Deck reading mnemonic",
+            readingMnemonicLocale: "en",
+            readingMnemonicSource: "collection",
+            userReadingMnemonic: "",
+            meanings: ["life"],
+            components: [],
+          },
+        },
+      ],
     });
-    const { wrapper } = setup(fetchMock);
-    const { result } = renderHook(() => useAddDeckStudySynonymMutation(), { wrapper });
+    queryClient.setQueryData(studyKeys.detail("sess_1"), initialSession);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => usePatchStudyUserOverlayMutation("sess_1"), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({
-        collectionId: "col_1",
+      const saved = await result.current.mutateAsync({
         entryId: "entry_1",
-        locale: "de",
-        synonym: "origin",
+        patch: {
+          synonyms: ["birth", "origin"],
+          meaningMnemonic: "Personal meaning mnemonic",
+        },
       });
+      expect(saved.synonyms).toEqual(["birth", "origin"]);
     });
 
-    expect(capturedPutBody?.translations?.en?.synonyms).toContain("origin");
+    expect(capturedPatchBody).toEqual({
+      synonyms: ["birth", "origin"],
+      meaningMnemonic: "Personal meaning mnemonic",
+    });
+
+    const cachedSession = queryClient.getQueryData<StudySessionDetailDTO>(
+      studyKeys.detail("sess_1"),
+    );
+    expect(cachedSession?.currentCard?.attemptCount).toBe(2);
+    expect(
+      cachedSession?.currentCard?.cardType === "kanji_meaning" &&
+        cachedSession.currentCard.payload.userSynonyms,
+    ).toEqual(["birth", "origin"]);
+    expect(
+      cachedSession?.currentCard?.cardType === "kanji_meaning" &&
+        cachedSession.currentCard.payload.userMeaningMnemonic,
+    ).toBe("Personal meaning mnemonic");
+    expect(
+      cachedSession?.upcomingCards[0]?.cardType === "kanji_reading" &&
+        cachedSession.upcomingCards[0].payload.userReadingMnemonic,
+    ).toBe("Personal reading mnemonic");
+    expect(queryClient.getQueryData(overlayKeys.detail("entry_1"))).toEqual(updatedOverlay);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.lists() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.badges() });
+  });
+
+  it("leaves study and overlay caches untouched on PATCH error and handles empty sessionId", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ code: "overlay.synonyms.too_many", message: "Too many" }, 422),
+    );
+    const { queryClient, wrapper } = setup(fetchMock);
+    const initialSession = makeSession();
+    queryClient.setQueryData(studyKeys.detail("sess_1"), initialSession);
+
+    const { result } = renderHook(() => usePatchStudyUserOverlayMutation("sess_1"), { wrapper });
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({ entryId: "entry_1", patch: { synonyms: ["x"] } }),
+      ).rejects.toBeInstanceOf(ApiError);
+    });
+    expect(queryClient.getQueryData(studyKeys.detail("sess_1"))).toBe(initialSession);
+    expect(queryClient.getQueryData(overlayKeys.detail("entry_1"))).toBeUndefined();
+
+    // Empty sessionId still updates overlay cache cleanly without writing an empty study key.
+    const okFetch = vi.fn(async () =>
+      jsonResponse({
+        entryId: "entry_1",
+        entryKind: "kanji",
+        exists: true,
+        bookmarked: false,
+        tags: [],
+        readingSelectionMode: "all_except_hidden",
+        readingRules: [],
+        customReadings: [],
+        meaningSelectionMode: "all_except_hidden",
+        meaningRules: [],
+        synonyms: ["solo"],
+        meaningMnemonic: "",
+        readingMnemonic: "",
+        note: "",
+        createdAt: "2026-12-01T10:00:00Z",
+        updatedAt: "2026-12-01T10:00:00Z",
+      }),
+    );
+    const emptyCtx = setup(okFetch);
+    const emptyHook = renderHook(() => usePatchStudyUserOverlayMutation(""), {
+      wrapper: emptyCtx.wrapper,
+    });
+    await act(async () => {
+      await emptyHook.result.current.mutateAsync({
+        entryId: "entry_1",
+        patch: { synonyms: ["solo"] },
+      });
+    });
+    expect(emptyCtx.queryClient.getQueryData(studyKeys.detail(""))).toBeUndefined();
+    expect(emptyCtx.queryClient.getQueryData(overlayKeys.detail("entry_1"))).toMatchObject({
+      synonyms: ["solo"],
+    });
   });
 
   it("marks study lists stale without refetching mid-session and refetches detail on 409 session_not_active", async () => {

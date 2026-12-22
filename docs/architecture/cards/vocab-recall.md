@@ -42,7 +42,7 @@ Both cards share the distraction-free `/study/:sessionId` shell (WaniKani-style 
     - Entering a duplicate reading in multi-item input (`"already entered"`).
 - **`vocab_meaning`**:
   - Case-insensitive, whitespace/punctuation-normalized match against active sense glosses and overlay synonyms (same lenient typo tolerance as `kanji_meaning`).
-  - **Escape hatches**: Pre-submit `I don't know`; post-wrong `Mark correct / Undo` (with 1-tap synonym addition to the active context: deck active locale when editable, or personal `user_overlays` in future Lexicon study); post-right `Mark incorrect`.
+  - **Escape hatches**: Pre-submit `I don't know`; post-wrong `Mark correct / Undo` (with 1-tap synonym addition saving strictly to personal `user_overlays` on every deck); post-right `Mark incorrect`.
 
 ---
 
@@ -60,12 +60,12 @@ Both cards share the distraction-free `/study/:sessionId` shell (WaniKani-style 
    - **Flip Mode**: **`Missed`** (`.btn-secondary`) and **`Got it`** (`.btn-primary`) sit in place directly below the cap where `I don't know` and `Reveal Answer` appeared on the Front.
 3. **Active Senses & Learner-Friendly POS**:
    - Numbered active senses using approachable learner labels (e.g., `Noun`, `ru-verb (Ichidan)`, `u-verb (Godan)`, `i-adjective`, `Transitive` / `Intransitive`), never raw JMdict XML codes.
-   - **Zero `Active:` echo** below numbered senses; show `Deck synonyms:` only when non-sense deck synonyms (`source === "collection"`) exist.
+   - **Zero `Active:` echo** below numbered senses; show read-only `Deck synonyms:` only when non-sense deck synonyms (`source === "collection"`) exist. Editable **Your synonyms** (`user_overlays`) sit inline below senses on `vocab_meaning` cards without inflating Strict/Hard required counts.
 4. **Constituent Kanji Chips**:
    - Interactive chips scoped to **`data-entity="kanji"` (*Kaki* Persimmon Clay)** by **color context only**, displaying strictly `{ character, primaryMeaning }` with **zero inline entity seal icons** and **zero `Parent` badge** (only `rikusho-phonetic` is permitted on phonetic kanji component chips). Each chip opens `/lexicon/kanji/{id}?deck=...` in a new tab (`target="_blank" rel="noopener noreferrer"`).
-5. **Resolved Mnemonic & Deck Note**:
+5. **Always-Present Mnemonic & Decoupled Deck Note**:
    - Plain text in Core ad-hoc study (rich inline formatting planned later).
-   - **Deck study**: `Deck[active] → Deck[primary] → Deck[other enabled] → Canonical[active] → Canonical[primary] → Canonical[en]` (showing a locale badge on fallback).
+   - **Deck study**: Personal `user_overlays` mnemonic displays by default when set (with a footer toggle to switch to the deck/canonical mnemonic when one exists). When unset, shows the resolved reference mnemonic with `Add yours`, or a bare `+ Add mnemonic` trigger: `Deck[active] → Deck[primary] → Deck[other enabled] → Canonical[active] → Canonical[primary] → Canonical[en]` (showing a locale badge on fallback). `Deck note` renders in its own sibling section below.
    - **Lexicon study**: `User → Canonical`.
 
 ---

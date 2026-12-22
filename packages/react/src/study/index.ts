@@ -11,14 +11,14 @@ export {
   useStudyCardController,
 } from "./useStudyCardController.js";
 export {
-  type AddDeckStudySynonymVariables,
   isStudyConflictError,
+  type PatchStudyUserOverlayVariables,
   type RecordCardResultVariables,
   useAbandonStudySessionMutation,
   useActiveStudySessionsQuery,
-  useAddDeckStudySynonymMutation,
   useCreateStudySessionMutation,
   useDeleteStudySessionMutation,
+  usePatchStudyUserOverlayMutation,
   useRecordCardResultMutation,
   useStudySessionQuery,
   useUpdateStudySettingsMutation,

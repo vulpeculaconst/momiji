@@ -205,9 +205,11 @@ type KanjiMeaningPayloadDTO struct {
 	ActiveLocale          string                `json:"activeLocale" doc:"Active session locale."`
 	ResolvedMeaningLocale string                `json:"resolvedMeaningLocale" doc:"Locale that provided the active meanings (may differ when falling back)."`
 	Meanings              []MeaningItemDTO      `json:"meanings" nullable:"false" doc:"Active meanings and deck synonyms."`
+	UserSynonyms          []string              `json:"userSynonyms" nullable:"false" doc:"Learner's additive personal synonyms for this entry."`
 	MeaningMnemonic       string                `json:"meaningMnemonic" doc:"Plain-text resolved meaning mnemonic."`
 	MeaningMnemonicLocale string                `json:"meaningMnemonicLocale" doc:"Locale that provided the meaning mnemonic."`
 	MeaningMnemonicSource string                `json:"meaningMnemonicSource" enum:"base,collection" doc:"Origin of the meaning mnemonic."`
+	UserMeaningMnemonic   string                `json:"userMeaningMnemonic" doc:"Learner's personal meaning mnemonic (empty when unset)."`
 	DeckNote              string                `json:"deckNote,omitempty" doc:"Optional deck item note."`
 	Components            []CardComponentRefDTO `json:"components" nullable:"false" doc:"Component chips for card back reference."`
 	StrokeCount           int                   `json:"strokeCount" doc:"Canonical stroke count."`
@@ -226,6 +228,7 @@ type KanjiReadingPayloadDTO struct {
 	ReadingMnemonic       string                `json:"readingMnemonic" doc:"Plain-text resolved reading mnemonic."`
 	ReadingMnemonicLocale string                `json:"readingMnemonicLocale" doc:"Locale that provided the reading mnemonic."`
 	ReadingMnemonicSource string                `json:"readingMnemonicSource" enum:"base,collection" doc:"Origin of the reading mnemonic."`
+	UserReadingMnemonic   string                `json:"userReadingMnemonic" doc:"Learner's personal reading mnemonic (empty when unset)."`
 	Meanings              []string              `json:"meanings" nullable:"false" doc:"Brief active meaning texts for back reference."`
 	DeckNote              string                `json:"deckNote,omitempty" doc:"Optional deck item note."`
 	Components            []CardComponentRefDTO `json:"components" nullable:"false" doc:"Component chips (phonetic highlighted on On'yomi back)."`
@@ -276,10 +279,12 @@ type VocabMeaningPayloadDTO struct {
 	ActiveLocale          string                    `json:"activeLocale" doc:"Active session locale."`
 	ResolvedMeaningLocale string                    `json:"resolvedMeaningLocale" doc:"Locale that supplied active meanings."`
 	Meanings              []MeaningItemDTO          `json:"meanings" nullable:"false" doc:"Active meanings and deck synonyms."`
+	UserSynonyms          []string                  `json:"userSynonyms" nullable:"false" doc:"Learner's additive personal synonyms for this entry."`
 	Senses                []VocabSenseRefDTO        `json:"senses" nullable:"false" doc:"Ordered sense previews for back reference."`
 	MeaningMnemonic       string                    `json:"meaningMnemonic" doc:"Plain-text resolved meaning mnemonic."`
 	MeaningMnemonicLocale string                    `json:"meaningMnemonicLocale" doc:"Locale that supplied the meaning mnemonic."`
 	MeaningMnemonicSource string                    `json:"meaningMnemonicSource" enum:"base,collection" doc:"Origin of the meaning mnemonic."`
+	UserMeaningMnemonic   string                    `json:"userMeaningMnemonic" doc:"Learner's personal meaning mnemonic (empty when unset)."`
 	DeckNote              string                    `json:"deckNote,omitempty" doc:"Optional deck item note."`
 	Kanji                 []VocabKanjiChipRefDTO    `json:"kanji" nullable:"false" doc:"Primary-form constituent kanji chips."`
 	ParentKanjiID         *string                   `json:"parentKanjiId,omitempty" nullable:"true" doc:"Parent kanji public ID when attached in the source deck."`
@@ -297,6 +302,7 @@ type VocabReadingPayloadDTO struct {
 	ReadingMnemonic       string                    `json:"readingMnemonic" doc:"Plain-text resolved reading mnemonic."`
 	ReadingMnemonicLocale string                    `json:"readingMnemonicLocale" doc:"Locale that supplied the reading mnemonic."`
 	ReadingMnemonicSource string                    `json:"readingMnemonicSource" enum:"base,collection" doc:"Origin of the reading mnemonic."`
+	UserReadingMnemonic   string                    `json:"userReadingMnemonic" doc:"Learner's personal reading mnemonic (empty when unset)."`
 	Meanings              []string                  `json:"meanings" nullable:"false" doc:"Brief active meaning texts for back reference."`
 	Senses                []VocabSenseRefDTO        `json:"senses" nullable:"false" doc:"Ordered sense previews for back reference."`
 	DeckNote              string                    `json:"deckNote,omitempty" doc:"Optional deck item note."`
@@ -754,9 +760,11 @@ func toCardDTO(c Card) (StudyCardDTO, error) {
 					ActiveLocale:          p.ActiveLocale,
 					ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 					Meanings:              meanings,
+					UserSynonyms:          nonNilStrings(p.UserSynonyms),
 					MeaningMnemonic:       p.MeaningMnemonic,
 					MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 					MeaningMnemonicSource: string(p.MeaningMnemonicSource),
+					UserMeaningMnemonic:   p.UserMeaningMnemonic,
 					DeckNote:              p.DeckNote,
 					Components:            toComponentRefDTOs(p.Components),
 					StrokeCount:           p.StrokeCount,
@@ -797,6 +805,7 @@ func toCardDTO(c Card) (StudyCardDTO, error) {
 					ReadingMnemonic:       p.ReadingMnemonic,
 					ReadingMnemonicLocale: p.ReadingMnemonicLocale,
 					ReadingMnemonicSource: string(p.ReadingMnemonicSource),
+					UserReadingMnemonic:   p.UserReadingMnemonic,
 					Meanings:              meanings,
 					DeckNote:              p.DeckNote,
 					Components:            toComponentRefDTOs(p.Components),
@@ -831,10 +840,12 @@ func toCardDTO(c Card) (StudyCardDTO, error) {
 					ActiveLocale:          p.ActiveLocale,
 					ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 					Meanings:              meanings,
+					UserSynonyms:          nonNilStrings(p.UserSynonyms),
 					Senses:                toVocabSenseRefDTOs(p.Senses),
 					MeaningMnemonic:       p.MeaningMnemonic,
 					MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 					MeaningMnemonicSource: string(p.MeaningMnemonicSource),
+					UserMeaningMnemonic:   p.UserMeaningMnemonic,
 					DeckNote:              p.DeckNote,
 					Kanji:                 toVocabKanjiChipRefDTOs(p.Kanji),
 					ParentKanjiID:         p.ParentKanjiID,
@@ -874,6 +885,7 @@ func toCardDTO(c Card) (StudyCardDTO, error) {
 					ReadingMnemonic:       p.ReadingMnemonic,
 					ReadingMnemonicLocale: p.ReadingMnemonicLocale,
 					ReadingMnemonicSource: string(p.ReadingMnemonicSource),
+					UserReadingMnemonic:   p.UserReadingMnemonic,
 					Meanings:              meanings,
 					Senses:                toVocabSenseRefDTOs(p.Senses),
 					DeckNote:              p.DeckNote,
@@ -935,5 +947,11 @@ func toVocabKanjiChipRefDTOs(in []VocabKanjiChipRef) []VocabKanjiChipRefDTO {
 	for _, k := range in {
 		out = append(out, VocabKanjiChipRefDTO(k))
 	}
+	return out
+}
+
+func nonNilStrings(in []string) []string {
+	out := make([]string, len(in))
+	copy(out, in)
 	return out
 }

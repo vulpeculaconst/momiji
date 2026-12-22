@@ -1,9 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import type {
-  CollectionDetailDTO,
-  EffectiveCollectionItemDTO,
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
+  OverlayDTO,
   StudyCardDTO,
   StudySessionDetailDTO,
   VocabMeaningCardDTO,
@@ -109,6 +108,7 @@ function makeVocabReadingCard(overrides: Partial<VocabReadingCardDTO> = {}): Voc
       readingMnemonic: "Automatically selling goods from a machine.",
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
+      userReadingMnemonic: "",
       deckNote: "Remember ばい has dakuten.",
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
@@ -144,12 +144,14 @@ function makeVocabMeaningCard(overrides: Partial<VocabMeaningCardDTO> = {}): Voc
         { text: "college student", isPrimary: false, source: "collection" },
         { text: "student", isPrimary: false, source: "collection" },
       ],
+      userSynonyms: [],
       resolvedMeaningLocale: "en",
       senses: [{ sortOrder: 0, pos: ["n"], glosses: ["student"] }],
       kanji: [{ entryId: "k_life", character: "生", primaryMeaning: "life" }],
       meaningMnemonic: "Someone learning life.",
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
       deckNote: "",
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
@@ -181,6 +183,7 @@ function makeKanjiMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): Kan
         { text: "bright", isPrimary: true, source: "base" },
         { text: "light", isPrimary: false, source: "base" },
       ],
+      userSynonyms: [],
       resolvedMeaningLocale: "en",
       components: [
         {
@@ -212,6 +215,7 @@ function makeKanjiMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): Kan
       meaningMnemonic: "Sun and moon make it bright.",
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
     },
     ...overrides,
   };
@@ -276,6 +280,7 @@ function makeKanjiReadingCard(
       readingMnemonic: "Bright light mnemonic.",
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
+      userReadingMnemonic: "",
     },
     ...overrides,
   };
@@ -325,95 +330,29 @@ function makeSession(
   };
 }
 
-function makeDeckDetail(canEdit: boolean): CollectionDetailDTO {
+function makeOverlayDTO(
+  entryId: string,
+  entryKind: OverlayDTO["entryKind"],
+  overrides: Partial<OverlayDTO> = {},
+): OverlayDTO {
   return {
-    id: "col_1",
-    title: "Genki I",
-    description: "",
-    visibility: "private",
-    myRole: canEdit ? "editor" : "viewer",
-    parentId: null,
-    depth: 0,
-    position: 0,
-    itemCount: 10,
-    totalItemCount: 10,
-    childCount: 0,
-    totalChildCount: 0,
-    earlierCollectionCount: 0,
-    isSubscribed: false,
-    subscriberCount: 0,
-    ancestors: [],
-    children: [],
-    owner: { id: "usr_1", username: "hana", displayName: "Hana" },
-    permissions: {
-      canEdit,
-      canDelete: canEdit,
-      canChangeVisibility: canEdit,
-      canManageMembers: canEdit,
-      canSubscribe: false,
-      canClone: true,
-    },
-    settings: {
-      defaultIncludeComponents: null,
-      defaultSkipEarlierItems: null,
-    },
-    effectiveSettings: {
-      defaultIncludeComponents: "none",
-      defaultSkipEarlierItems: true,
-      enabledLocales: ["en"],
-      primaryLocale: "en",
-    },
-    createdAt: "2026-12-20T00:00:00Z",
-    updatedAt: "2026-12-20T00:00:00Z",
-  };
-}
-
-function makeEffectiveItem(): EffectiveCollectionItemDTO {
-  return {
-    entry: {
-      id: "voc_gakusei",
-      kind: "vocab",
-      character: null,
-      displayName: "student",
-      strokeCount: null,
-      jlptLevel: 5,
-      positions: [],
-      meanings: [{ text: "student", isPrimary: true, sortOrder: 0 }],
-      readings: [],
-    },
-    activeLocale: "en",
-    resolvedMeaningLocale: "en",
-    enabledLocales: ["en"],
-    primaryLocale: "en",
-    parentEntryId: null,
-    meanings: [],
-    readings: [],
-    hiddenCanonicalMeanings: [],
-    hiddenCanonicalReadings: [],
-    canonicalMeaningMnemonic: "",
-    canonicalReadingMnemonic: "",
+    entryId,
+    entryKind,
+    exists: true,
+    bookmarked: false,
+    tags: [],
+    readingSelectionMode: "all_except_hidden",
+    readingRules: [],
+    customReadings: [],
+    meaningSelectionMode: "all_except_hidden",
+    meaningRules: [],
+    synonyms: [],
     meaningMnemonic: "",
-    meaningMnemonicSource: "base",
-    meaningMnemonicLocale: "en",
     readingMnemonic: "",
-    readingMnemonicSource: "base",
-    readingMnemonicLocale: "en",
-    deckNote: "",
-    deckOverlay: {
-      note: "Keep this note",
-      readingSelectionMode: "all_except_hidden",
-      readingRules: [],
-      customReadings: [],
-      translations: {
-        en: {
-          meaningSelectionMode: "all_except_hidden",
-          meaningRules: [],
-          synonyms: ["college student"],
-          meaningMnemonic: "",
-          readingMnemonic: "",
-        },
-      },
-    },
+    note: "",
+    createdAt: "2026-12-22T12:00:00Z",
+    updatedAt: "2026-12-22T12:00:00Z",
+    ...overrides,
   };
 }
 
@@ -500,9 +439,6 @@ describe("StudyFuriganaText", () => {
 describe("StudySessionPage", () => {
   beforeEach(() => {
     server.use(...mswAuthHandlers());
-    server.use(
-      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
-    );
   });
 
   afterEach(() => {
@@ -599,31 +535,21 @@ describe("StudySessionPage", () => {
     });
   });
 
-  it("supports Vocab Meaning synonym write-back when deck is editable and omits redundant Active echo", async () => {
+  it("supports Vocab Meaning personal synonym write-back without mutating deck overlays or showing Active echo", async () => {
     const user = userEvent.setup();
-    let putPayload: unknown = null;
+    let patchPayload: unknown = null;
 
     server.use(
-      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(true))),
       http.get("*/api/v1/study/sessions/sess_1", () =>
         HttpResponse.json(makeSession(makeVocabMeaningCard())),
       ),
-      http.get("*/api/v1/collections/col_1/items/voc_gakusei/effective", () =>
-        HttpResponse.json(makeEffectiveItem()),
-      ),
-      http.put("*/api/v1/collections/col_1/items/voc_gakusei/overlay", async ({ request }) => {
-        putPayload = await request.json();
-        return HttpResponse.json({
-          collectionId: "col_1",
-          entryId: "voc_gakusei",
-          entryKind: "vocab",
-          note: "Keep this note",
-          readingSelectionMode: "all_except_hidden",
-          readingRules: [],
-          customReadings: [],
-          translations: {},
-          updatedAt: "2026-12-22T12:00:00Z",
-        });
+      http.patch("*/api/v1/me/overlays/voc_gakusei", async ({ request }) => {
+        patchPayload = await request.json();
+        return HttpResponse.json(
+          makeOverlayDTO("voc_gakusei", "vocab", {
+            synonyms: ["pupil"],
+          }),
+        );
       }),
     );
 
@@ -636,26 +562,18 @@ describe("StudySessionPage", () => {
     expect(container.querySelector(".study-verdict-bar")).toHaveAttribute("data-verdict", "wrong");
     expect(screen.getByRole("button", { name: "Mark correct" })).toBeInTheDocument();
 
-    // Zero Active: echo; shows non-redundant Deck synonym & EN fallback pill
+    // Zero Active: echo; clearly labels read-only Deck synonyms & EN fallback pill
     expect(container.textContent).not.toContain("Active:");
-    expect(screen.getByText(/college student/)).toBeInTheDocument();
+    expect(screen.getByText("Deck synonyms: college student")).toBeInTheDocument();
     expect(screen.getByText("Showing EN")).toBeInTheDocument();
     // Single-sense POS chips live strictly under the cap, not duplicated in the sense item
     expect(container.querySelectorAll(".study-cap-chip").length).toBeGreaterThan(0);
     expect(container.querySelector(".study-sense-badges")).toBeNull();
 
-    // Add synonym auto-flips to overridden correct & restores focus to Next card
+    // Add synonym saves to personal user_overlays, auto-flips to overridden correct & restores focus to Next card
     await user.click(screen.getByRole("button", { name: /Add "pupil" as synonym/i }));
     await waitFor(() => {
-      expect(putPayload).not.toBeNull();
-    });
-    expect(putPayload).toMatchObject({
-      note: "Keep this note",
-      translations: {
-        en: {
-          synonyms: expect.arrayContaining(["pupil"]),
-        },
-      },
+      expect(patchPayload).toEqual({ synonyms: ["pupil"] });
     });
     await waitFor(() => {
       expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
@@ -665,9 +583,11 @@ describe("StudySessionPage", () => {
     });
     expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus();
     expect(screen.getByText("Marked correct")).toBeInTheDocument();
+    expect(screen.getByText("Your synonyms")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove synonym pupil" })).toBeInTheDocument();
     await waitFor(() => {
       expect(document.querySelector(".toast-message")).toHaveTextContent(
-        'Added "pupil" as a deck synonym.',
+        'Added "pupil" as a personal synonym.',
       );
     });
   });
@@ -892,21 +812,27 @@ describe("StudySessionPage", () => {
     expect(screen.getByRole("dialog", { name: "Legend & shortcuts" })).toBeInTheDocument();
   });
 
-  it("hides Add synonym when deck permissions.canEdit is false", async () => {
+  it("offers escape-hatch Add synonym on read-only decks while displaying existing userSynonyms pills", async () => {
     const user = userEvent.setup();
+    const cardWithUserSyn = makeVocabMeaningCard({
+      payload: {
+        ...makeVocabMeaningCard().payload,
+        userSynonyms: ["pupil"],
+      },
+    });
     server.use(
-      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
       http.get("*/api/v1/study/sessions/sess_1", () =>
-        HttpResponse.json(makeSession(makeVocabMeaningCard())),
+        HttpResponse.json(makeSession(cardWithUserSyn)),
       ),
     );
 
     await renderStudyRoute();
     const input = await screen.findByPlaceholderText("Meaning");
-    await user.type(input, "pupil");
+    await user.type(input, "otherword");
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(screen.getByRole("button", { name: "Mark correct" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /as synonym/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Add "otherword" as synonym/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove synonym pupil" })).toBeInTheDocument();
   });
 
   it("shows alternate vocab readings only when multiple active readings exist", async () => {
@@ -963,9 +889,9 @@ describe("StudySessionPage", () => {
     expect(guidedContainer.querySelector(".study-okurigana-suffix")?.textContent).toBe("るい");
   });
 
-  it("supports subcollection cards: resolves canEdit, ?deck= links, and synonym PUT URL from card.sourceCollectionId", async () => {
+  it("supports subcollection cards: preserves ?deck= links and saves personal synonyms via /api/v1/me/overlays", async () => {
     const user = userEvent.setup();
-    let synonymPutUrl = "";
+    let patchUrl = "";
     const subCard = makeVocabMeaningCard({
       sourceCollectionId: "col_sub",
       payload: {
@@ -975,31 +901,10 @@ describe("StudySessionPage", () => {
       },
     });
     server.use(
-      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
-      http.get("*/api/v1/collections/col_sub", () =>
-        HttpResponse.json({
-          ...makeDeckDetail(true),
-          id: "col_sub",
-          title: "Nested Chapter",
-        }),
-      ),
       http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(subCard))),
-      http.get("*/api/v1/collections/col_sub/items/voc_gakusei/effective", () =>
-        HttpResponse.json(makeEffectiveItem()),
-      ),
-      http.put("*/api/v1/collections/col_sub/items/voc_gakusei/overlay", async ({ request }) => {
-        synonymPutUrl = request.url;
-        return HttpResponse.json({
-          collectionId: "col_sub",
-          entryId: "voc_gakusei",
-          entryKind: "vocab",
-          note: "",
-          readingSelectionMode: "all_except_hidden",
-          readingRules: [],
-          customReadings: [],
-          translations: {},
-          updatedAt: "2026-12-22T12:00:00Z",
-        });
+      http.patch("*/api/v1/me/overlays/voc_gakusei", async ({ request }) => {
+        patchUrl = request.url;
+        return HttpResponse.json(makeOverlayDTO("voc_gakusei", "vocab", { synonyms: ["pupil"] }));
       }),
     );
 
@@ -1014,10 +919,9 @@ describe("StudySessionPage", () => {
       "/lexicon/kanji/k_life?deck=col_sub",
     );
 
-    // Add synonym uses subcollection permissions & URL even though parent col_1 is read-only
     await user.click(await screen.findByRole("button", { name: /Add "pupil" as synonym/i }));
     await waitFor(() => {
-      expect(synonymPutUrl).toContain("/api/v1/collections/col_sub/items/voc_gakusei/overlay");
+      expect(patchUrl).toContain("/api/v1/me/overlays/voc_gakusei");
     });
   });
 
@@ -1135,41 +1039,279 @@ describe("StudySessionPage", () => {
     expect(screen.queryByRole("button", { name: "Next card" })).toBeNull();
   });
 
-  it("renders localized DeckSynonymError message when synonym cap (20) is reached", async () => {
+  it("disables inline Add synonym and omits doomed escape button when 20 personal synonyms exist", async () => {
     const user = userEvent.setup();
     const fullSynonyms = Array.from({ length: 20 }, (_, i) => `syn-${String(i)}`);
+    const fullCard = makeVocabMeaningCard({
+      payload: {
+        ...makeVocabMeaningCard().payload,
+        userSynonyms: fullSynonyms,
+      },
+    });
     server.use(
-      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(true))),
-      http.get("*/api/v1/study/sessions/sess_1", () =>
-        HttpResponse.json(makeSession(makeVocabMeaningCard())),
-      ),
-      http.get("*/api/v1/collections/col_1/items/voc_gakusei/effective", () => {
-        const base = makeEffectiveItem();
-        return HttpResponse.json({
-          ...base,
-          deckOverlay: {
-            ...base.deckOverlay,
-            translations: {
-              en: {
-                meaningSelectionMode: "all_except_hidden",
-                meaningRules: [],
-                synonyms: fullSynonyms,
-                meaningMnemonic: "",
-                readingMnemonic: "",
-              },
-            },
-          },
-        });
-      }),
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(fullCard))),
     );
 
     await renderStudyRoute();
     const input = await screen.findByPlaceholderText("Meaning");
     await user.type(input, "scholar");
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    await user.click(screen.getByRole("button", { name: /Add "scholar" as synonym/i }));
+    expect(screen.queryByRole("button", { name: /Add "scholar" as synonym/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add synonym" })).toBeDisabled();
+  });
+
+  it("supports always-available inline personal synonyms: add, validate, dedupe escape hatch, remove, suppress Enter advance, and local API error", async () => {
+    const user = userEvent.setup();
+    let storedSynonyms: string[] = [];
+    let failNextPatch = false;
+    let nextCardCalls = 0;
+
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeKanjiMeaningCard())),
+      ),
+      http.post("*/api/v1/study/sessions/sess_1/cards/:cardId/result", () => {
+        nextCardCalls += 1;
+        return HttpResponse.json(makeSession(makeKanjiMeaningCard()));
+      }),
+      http.patch("*/api/v1/me/overlays/k_bright", async ({ request }) => {
+        if (failNextPatch) {
+          failNextPatch = false;
+          return HttpResponse.json(
+            { code: "internal_error", message: "Save failed" },
+            { status: 500 },
+          );
+        }
+        const body = (await request.json()) as { synonyms?: string[] };
+        storedSynonyms = body.synonyms ?? [];
+        return HttpResponse.json(makeOverlayDTO("k_bright", "kanji", { synonyms: storedSynonyms }));
+      }),
+    );
+
+    const { container } = await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "shiny");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    // Initially no "Your synonyms" heading until at least one exists (progressive disclosure).
+    expect(screen.queryByText("Your synonyms")).toBeNull();
+    expect(screen.getByRole("button", { name: /Add "shiny" as synonym/i })).toBeInTheDocument();
+
+    // Open inline synonym composer -> global Enter must NOT advance card even when blurred.
+    await user.click(screen.getByRole("button", { name: "Add synonym" }));
+    const synInput = screen.getByRole("textbox", { name: "Add custom synonym" });
+    expect(synInput).toHaveFocus();
+    fireEvent.keyDown(container.querySelector(".study-card") as Element, { key: "Enter" });
+    expect(nextCardCalls).toBe(0);
+
+    // Add "shiny" via inline composer -> dismisses duplicate escape-hatch button cleanly.
+    await user.type(synInput, "shiny{Enter}");
+    await waitFor(() => {
+      expect(storedSynonyms).toEqual(["shiny"]);
+    });
+    expect(screen.getByText("Your synonyms")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove synonym shiny" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add "shiny" as synonym/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Duplicate validation error renders locally.
+    await user.click(screen.getByRole("button", { name: "Add synonym" }));
+    await user.type(screen.getByRole("textbox", { name: "Add custom synonym" }), "SHINY{Enter}");
+    expect(
+      await within(container.querySelector(".study-synonyms-region") as HTMLElement).findByRole(
+        "alert",
+      ),
+    ).toHaveTextContent("Already added.");
+
+    // API error renders locally inside synonyms region, keeping composer open.
+    failNextPatch = true;
+    const retryInput = screen.getByRole("textbox", { name: "Add custom synonym" });
+    await user.clear(retryInput);
+    await user.type(retryInput, "radiant{Enter}");
+    expect(
+      await within(container.querySelector(".study-synonyms-region") as HTMLElement).findByRole(
+        "alert",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Add custom synonym" })).toBeInTheDocument();
+
+    // Escape closes inline composer and restores focus to trigger.
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Add custom synonym" }), {
+      key: "Escape",
+    });
+    expect(screen.getByRole("button", { name: "Add synonym" })).toHaveFocus();
+
+    // Remove synonym pill cleanly.
+    await user.click(screen.getByRole("button", { name: "Remove synonym shiny" }));
+    await waitFor(() => {
+      expect(storedSynonyms).toEqual([]);
+    });
+    expect(screen.queryByText("Your synonyms")).toBeNull();
+  });
+
+  it("supports always-available mnemonics: empty add, Add yours, personal-first switch with fallback lang, clear, decoupled Deck note, and axe", async () => {
+    const user = userEvent.setup();
+    let savedMnemonic = "";
+    let nextCardCalls = 0;
+
+    // 1. Empty mnemonic card (neither personal nor reference): no empty .study-notes-well.
+    const emptyCard = makeKanjiMeaningCard({
+      payload: {
+        ...makeKanjiMeaningCard().payload,
+        meaningMnemonic: "",
+        userMeaningMnemonic: "",
+        deckNote: "Author note stays visible",
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(emptyCard))),
+      http.post("*/api/v1/study/sessions/sess_1/cards/:cardId/result", () => {
+        nextCardCalls += 1;
+        return HttpResponse.json(makeSession(emptyCard));
+      }),
+      http.patch("*/api/v1/me/overlays/k_bright", async ({ request }) => {
+        const body = (await request.json()) as { meaningMnemonic?: string };
+        savedMnemonic = body.meaningMnemonic ?? "";
+        return HttpResponse.json(
+          makeOverlayDTO("k_bright", "kanji", { meaningMnemonic: savedMnemonic }),
+        );
+      }),
+    );
+
+    const { container, unmount } = await renderStudyRoute();
+    await screen.findByPlaceholderText("Meaning");
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+
+    // Only Deck note has a well when mnemonic is empty.
+    expect(container.querySelectorAll(".study-notes-well")).toHaveLength(1);
+    expect(screen.getByText("Author note stays visible")).toBeInTheDocument();
+
+    // Open empty mnemonic editor -> Deck note remains visible, Enter suppressed, Save is secondary (not primary).
+    await user.click(screen.getByRole("button", { name: "Add mnemonic" }));
+    const textarea = screen.getByRole("textbox", { name: "Meaning mnemonic" });
+    expect(textarea).toHaveFocus();
+    expect(screen.getByText("Author note stays visible")).toBeInTheDocument();
+    const saveBtn = screen.getByRole("button", { name: "Save" });
+    expect(saveBtn).toHaveClass("btn-secondary");
+    expect(saveBtn).not.toHaveClass("btn-primary");
+
+    fireEvent.keyDown(container.querySelector(".study-card") as Element, { key: "Enter" });
+    expect(nextCardCalls).toBe(0);
+
+    // Save via Ctrl+Enter.
+    await user.type(textarea, "Sun beside moon shines bright.");
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    await waitFor(() => {
+      expect(savedMnemonic).toBe("Sun beside moon shines bright.");
+    });
+    expect(screen.getByText("Sun beside moon shines bright.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+
+    // Clear personal mnemonic -> returns to empty Add mnemonic state.
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Clear meaning mnemonic" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(savedMnemonic).toBe("");
+    });
+    expect(screen.getByRole("button", { name: "Add mnemonic" })).toHaveFocus();
+    unmount();
+
+    // 2. Card with fallback deck/base mnemonic -> shows "Add yours", personal-first + Show base/Show yours toggle.
+    let savedReadingMnemonic = "";
+    const refReadingCard = makeVocabReadingCard({
+      payload: {
+        ...makeVocabReadingCard().payload,
+        activeLocale: "de",
+        readingMnemonic: "Automatically selling goods from a machine.",
+        readingMnemonicLocale: "en",
+        readingMnemonicSource: "collection",
+        userReadingMnemonic: "",
+        deckNote: "Remember ばい has dakuten.",
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(refReadingCard)),
+      ),
+      http.patch("*/api/v1/me/overlays/voc_jido", async ({ request }) => {
+        const body = (await request.json()) as { readingMnemonic?: string };
+        savedReadingMnemonic = body.readingMnemonic ?? "";
+        return HttpResponse.json(
+          makeOverlayDTO("voc_jido", "vocab", { readingMnemonic: savedReadingMnemonic }),
+        );
+      }),
+    );
+
+    const { container: refContainer } = await renderStudyRoute();
+    await screen.findByText("自動販売機");
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+
+    expect(screen.getByRole("button", { name: "Add yours" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.getByText("Automatically selling goods from a machine.")).toHaveAttribute(
+      "lang",
+      "en",
+    );
+
+    // Add personal reading mnemonic -> displays ONLY personal by default with footer Show deck toggle.
+    await user.click(screen.getByRole("button", { name: "Add yours" }));
+    const readingTextarea = screen.getByRole("textbox", { name: "Reading mnemonic" });
+    await user.type(readingTextarea, "My own jido story.");
+    expect(await axe(refContainer)).toHaveNoViolations();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(savedReadingMnemonic).toBe("My own jido story.");
+    });
+    expect(screen.getByText("My own jido story.")).toBeInTheDocument();
+    expect(screen.queryByText("Automatically selling goods from a machine.")).toBeNull();
+    expect(screen.getByText("Yours")).toBeInTheDocument();
+
+    // Switch to Deck mnemonic, enter Edit, Cancel -> preserves Deck view & restores focus to Edit.
+    await user.click(screen.getByRole("button", { name: "Show deck" }));
+    expect(screen.getByText("Automatically selling goods from a machine.")).toHaveAttribute(
+      "lang",
+      "en",
+    );
+    expect(screen.getByText("Deck")).toBeInTheDocument();
+    expect(screen.getByText("Showing EN")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Automatically selling goods from a machine.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Show yours" }));
+    expect(screen.getByText("My own jido story.")).toBeInTheDocument();
+    expect(await axe(refContainer)).toHaveNoViolations();
+  });
+
+  it("localizes escape-hatch overlay errors using the overlays i18n namespace", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabMeaningCard())),
+      ),
+      http.patch("*/api/v1/me/overlays/voc_gakusei", () =>
+        HttpResponse.json(
+          {
+            code: "validation_error",
+            message: "Invalid input",
+            issues: [{ field: "synonyms", code: "overlay.synonyms.too_many", params: { max: 20 } }],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "pupil");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await user.click(screen.getByRole("button", { name: /Add "pupil" as synonym/i }));
     expect(await within(screen.getByRole("main")).findByRole("alert")).toHaveTextContent(
-      "This entry already has the maximum of 20 deck synonyms.",
+      "You can add at most 20 custom synonyms.",
     );
   });
 

@@ -12,8 +12,10 @@ import {
   type StudyGuardResult,
 } from "@momiji/core/study";
 import { useTranslation } from "react-i18next";
-import { Divider, EntityStamp, Icon } from "../../ui";
+import { EntityStamp, Icon } from "../../ui";
 import { StudyAnswerInput } from "./StudyAnswerInput";
+import { StudyMnemonicSection } from "./StudyMnemonicSection";
+import { StudyPersonalSynonyms } from "./StudyPersonalSynonyms";
 import { StudyEscapeControls, StudyVerdictBand } from "./StudyVerdictBand";
 
 export type KanjiStudyCardDTO = KanjiMeaningCardDTO | KanjiReadingCardDTO;
@@ -30,10 +32,14 @@ export interface StudyKanjiCardBackProps {
   synonymCandidate: string | null;
   synonymAdded: boolean;
   addingSynonym: boolean;
+  savingUserOverlay: boolean;
   onGradeFlip: (outcome: StudyCardOutcome) => void;
   onToggleOverride: () => void;
   onNextCard: () => void;
   onAddSynonym?: () => void;
+  onAddUserSynonym: (synonym: string) => Promise<void>;
+  onRemoveUserSynonym: (synonym: string, index: number) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
 }
 
 export interface StudyKanjiCardProps extends StudyKanjiCardBackProps {
@@ -137,10 +143,14 @@ export function StudyKanjiCardBack({
   synonymCandidate,
   synonymAdded,
   addingSynonym,
+  savingUserOverlay,
   onGradeFlip,
   onToggleOverride,
   onNextCard,
   onAddSynonym,
+  onAddUserSynonym,
+  onRemoveUserSynonym,
+  onSaveUserMnemonic,
 }: StudyKanjiCardBackProps) {
   const { t } = useTranslation(["study", "common"]);
   const isMeaning = card.cardType === "kanji_meaning";
@@ -190,12 +200,13 @@ export function StudyKanjiCardBack({
   const mnemonicLocale = isMeaning
     ? card.payload.meaningMnemonicLocale
     : card.payload.readingMnemonicLocale;
-  const mnemonicIsFallback =
-    Boolean(mnemonic.trim()) &&
-    Boolean(mnemonicLocale) &&
-    mnemonicLocale.toLowerCase() !== payload.activeLocale.toLowerCase();
+  const mnemonicSource = isMeaning
+    ? card.payload.meaningMnemonicSource
+    : card.payload.readingMnemonicSource;
+  const userMnemonic = isMeaning
+    ? card.payload.userMeaningMnemonic
+    : card.payload.userReadingMnemonic;
   const hasDeckNote = Boolean(payload.deckNote?.trim());
-  const hasNotesWell = Boolean(mnemonic.trim()) || hasDeckNote;
 
   const showWrongEscape =
     modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
@@ -235,9 +246,16 @@ export function StudyKanjiCardBack({
                 <p className="study-kanji-meaning-text">{baseMeanings.join(", ")}</p>
                 {deckSynonyms.length > 0 && (
                   <p className="study-deck-synonyms">
-                    {t("cards.synonym_badge", { ns: "study" })}: {deckSynonyms.join(", ")}
+                    {t("cards.deck_synonyms", { ns: "study" })}: {deckSynonyms.join(", ")}
                   </p>
                 )}
+                <StudyPersonalSynonyms
+                  cardId={card.id}
+                  synonyms={card.payload.userSynonyms}
+                  saving={savingUserOverlay}
+                  onAddSynonym={onAddUserSynonym}
+                  onRemoveSynonym={onRemoveUserSynonym}
+                />
               </section>
             ) : (
               <section className="study-ref-section">
@@ -261,91 +279,74 @@ export function StudyKanjiCardBack({
             )}
           </div>
 
-          {(payload.components.length > 0 || hasNotesWell) && (
-            <div className="study-desk-col">
-              {payload.components.length > 0 && (
-                <section className="study-ref-section">
-                  <h2 className="study-ref-label">{t("cards.components", { ns: "study" })}</h2>
-                  <ul className="study-chip-rail">
-                    {payload.components.map((comp) => {
-                      const isPhonetic = comp.role === "phonetic";
-                      return (
-                        <li key={`${comp.kind}-${comp.componentId}-${String(comp.sortOrder)}`}>
-                          <a
-                            className={
-                              isPhonetic
-                                ? "study-ref-chip study-ref-chip--phonetic"
-                                : "study-ref-chip"
-                            }
-                            data-entity={comp.kind}
-                            href={buildComponentHref(comp.kind, comp.componentId, deckId)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {isPhonetic && (
-                              <Icon
-                                name="rikusho-phonetic"
-                                className="icon-sm"
-                                label={t("cards.phonetic_source", { ns: "study" })}
-                              />
-                            )}
-                            {comp.character ? (
-                              <span className="study-ref-chip-glyph" lang="ja">
-                                {comp.character}
-                              </span>
-                            ) : comp.kind === "radical" ? (
-                              <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
-                            ) : null}
-                            <span className="study-ref-chip-name">{comp.displayName}</span>
-                            <span className="visually-hidden">
-                              {" "}
-                              {t("opens_in_new_tab", { ns: "common" })}
+          <div className="study-desk-col">
+            {payload.components.length > 0 && (
+              <section className="study-ref-section">
+                <h2 className="study-ref-label">{t("cards.components", { ns: "study" })}</h2>
+                <ul className="study-chip-rail">
+                  {payload.components.map((comp) => {
+                    const isPhonetic = comp.role === "phonetic";
+                    return (
+                      <li key={`${comp.kind}-${comp.componentId}-${String(comp.sortOrder)}`}>
+                        <a
+                          className={
+                            isPhonetic
+                              ? "study-ref-chip study-ref-chip--phonetic"
+                              : "study-ref-chip"
+                          }
+                          data-entity={comp.kind}
+                          href={buildComponentHref(comp.kind, comp.componentId, deckId)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {isPhonetic && (
+                            <Icon
+                              name="rikusho-phonetic"
+                              className="icon-sm"
+                              label={t("cards.phonetic_source", { ns: "study" })}
+                            />
+                          )}
+                          {comp.character ? (
+                            <span className="study-ref-chip-glyph" lang="ja">
+                              {comp.character}
                             </span>
-                          </a>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              )}
+                          ) : comp.kind === "radical" ? (
+                            <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
+                          ) : null}
+                          <span className="study-ref-chip-name">{comp.displayName}</span>
+                          <span className="visually-hidden">
+                            {" "}
+                            {t("opens_in_new_tab", { ns: "common" })}
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
-              {hasNotesWell && (
-                <section className="study-ref-section">
-                  <h2 className="study-ref-label">
-                    {isMeaning
-                      ? t("cards.meaning_mnemonic", { ns: "study" })
-                      : t("cards.reading_mnemonic", { ns: "study" })}
-                  </h2>
-                  <div className="study-notes-well">
-                    {mnemonic.trim() && (
-                      <>
-                        <p className="study-notes-text">{mnemonic}</p>
-                        {mnemonicIsFallback && (
-                          <div className="study-notes-meta">
-                            <span className="study-fallback-pill">
-                              {t("cards.locale_fallback", {
-                                ns: "study",
-                                locale: mnemonicLocale.toUpperCase(),
-                              })}
-                            </span>
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {mnemonic.trim() && hasDeckNote && <Divider variant="subtle" />}
-                    {hasDeckNote && (
-                      <div className="study-deck-note-block">
-                        <span className="study-ref-label">
-                          {t("cards.deck_note", { ns: "study" })}
-                        </span>
-                        <p className="study-deck-note-text">{payload.deckNote}</p>
-                      </div>
-                    )}
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
+            <StudyMnemonicSection
+              cardId={card.id}
+              kind={isMeaning ? "meaning" : "reading"}
+              userMnemonic={userMnemonic}
+              referenceMnemonic={mnemonic}
+              referenceSource={mnemonicSource}
+              referenceLocale={mnemonicLocale}
+              activeLocale={payload.activeLocale}
+              saving={savingUserOverlay}
+              onSaveMnemonic={onSaveUserMnemonic}
+            />
+
+            {hasDeckNote && (
+              <section className="study-ref-section">
+                <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
+                <div className="study-notes-well">
+                  <p className="study-deck-note-text">{payload.deckNote}</p>
+                </div>
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </>
@@ -375,6 +376,7 @@ export function StudyKanjiCard({
   synonymCandidate,
   synonymAdded,
   addingSynonym,
+  savingUserOverlay,
   onSingleValueChange,
   onSlotValueChange,
   onChipDraftChange,
@@ -387,6 +389,9 @@ export function StudyKanjiCard({
   onToggleOverride,
   onNextCard,
   onAddSynonym,
+  onAddUserSynonym,
+  onRemoveUserSynonym,
+  onSaveUserMnemonic,
 }: StudyKanjiCardProps) {
   const isRevealed = phase === "revealed";
 
@@ -428,10 +433,14 @@ export function StudyKanjiCard({
           synonymCandidate={synonymCandidate}
           synonymAdded={synonymAdded}
           addingSynonym={addingSynonym}
+          savingUserOverlay={savingUserOverlay}
           onGradeFlip={onGradeFlip}
           onToggleOverride={onToggleOverride}
           onNextCard={onNextCard}
           onAddSynonym={onAddSynonym}
+          onAddUserSynonym={onAddUserSynonym}
+          onRemoveUserSynonym={onRemoveUserSynonym}
+          onSaveUserMnemonic={onSaveUserMnemonic}
         />
       )}
     </article>

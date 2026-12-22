@@ -54,7 +54,7 @@ export interface MeaningTarget {
   readonly text: string;
   readonly normalized: string;
   readonly isPrimary: boolean;
-  readonly source: MeaningItemDTO["source"];
+  readonly source: MeaningItemDTO["source"] | "user";
 }
 
 const MEANING_PUNCTUATION_RE = /[.,!?;:'"()[\]{}/\\–—-]/g;
@@ -222,22 +222,45 @@ export function getRequiredMeaningTargets(meanings: readonly MeaningItemDTO[]): 
   return deduplicateMeanings(sourceItems);
 }
 
-function splitMeaningPools(meanings: readonly MeaningItemDTO[]): {
+function splitMeaningPools(
+  meanings: readonly MeaningItemDTO[],
+  userSynonyms: readonly string[] = [],
+): {
   required: MeaningTarget[];
   optionalSynonyms: MeaningTarget[];
 } {
   const baseItems = meanings.filter((item) => item.source === "base");
-  if (baseItems.length === 0) {
-    return {
-      required: deduplicateMeanings(meanings),
-      optionalSynonyms: [],
-    };
+  const required = deduplicateMeanings(baseItems.length > 0 ? baseItems : meanings);
+  const seenNorms = new Set(required.map((t) => t.normalized));
+  const optionalSynonyms: MeaningTarget[] = [];
+
+  if (baseItems.length > 0) {
+    for (const target of deduplicateMeanings(
+      meanings.filter((item) => item.source === "collection"),
+    )) {
+      if (seenNorms.has(target.normalized)) {
+        continue;
+      }
+      seenNorms.add(target.normalized);
+      optionalSynonyms.push(target);
+    }
   }
-  const required = deduplicateMeanings(baseItems);
-  const requiredNorms = new Set(required.map((t) => t.normalized));
-  const optionalSynonyms = deduplicateMeanings(
-    meanings.filter((item) => item.source === "collection"),
-  ).filter((t) => !requiredNorms.has(t.normalized));
+
+  for (const raw of userSynonyms) {
+    const text = raw.trim();
+    const normalized = normalizeMeaning(text);
+    if (!normalized || seenNorms.has(normalized)) {
+      continue;
+    }
+    seenNorms.add(normalized);
+    optionalSynonyms.push({
+      text,
+      normalized,
+      isPrimary: false,
+      source: "user",
+    });
+  }
+
   return { required, optionalSynonyms };
 }
 
@@ -272,7 +295,10 @@ export function evaluateMeaningAnswer(
   rawEntries: readonly string[],
   strictness: StudyMeaningStrictness,
 ): StudyEvaluationResult {
-  const { required, optionalSynonyms } = splitMeaningPools(card.payload.meanings);
+  const { required, optionalSynonyms } = splitMeaningPools(
+    card.payload.meanings,
+    card.payload.userSynonyms,
+  );
 
   if (strictness === "any_one") {
     const raw = rawEntries[0] ?? "";
@@ -391,7 +417,7 @@ function gradeMultiMeaningEntries(
     normalizedEntries.length,
   ).fill({ status: "wrong", closeMatch: false });
 
-  // Pass 1: exact matches against required targets, then optional collection synonyms.
+  // Pass 1: exact matches against required targets, then optional deck/personal synonyms.
   for (let i = 0; i < normalizedEntries.length; i++) {
     const norm = normalizedEntries[i];
     if (!norm) {
@@ -450,7 +476,7 @@ function gradeMultiMeaningEntries(
   }
 
   const hasMissing = consumedRequired.size < required.length;
-  // In all_shown, deck collection synonyms may validly fill any slot when no entry is wrong.
+  // In all_shown, optional deck/personal synonyms may validly fill any slot when no entry is wrong.
   // When wrong (or in all_hidden Hard mode), surface every unmatched required meaning as missing.
   const isCorrect = strictness === "all_shown" ? !hasWrong : !hasWrong && !hasMissing;
 
@@ -817,7 +843,10 @@ export function evaluateDontKnowPartial(
     if (normalizedEntries.length === 0) {
       return null;
     }
-    const { required, optionalSynonyms } = splitMeaningPools(card.payload.meanings);
+    const { required, optionalSynonyms } = splitMeaningPools(
+      card.payload.meanings,
+      card.payload.userSynonyms,
+    );
     const graded = gradeMultiMeaningEntries(
       displayEntries,
       normalizedEntries,

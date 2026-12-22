@@ -12,9 +12,11 @@ import {
   type StudyGuardResult,
 } from "@momiji/core/study";
 import { useTranslation } from "react-i18next";
-import { Divider, EntityStamp } from "../../ui";
+import { EntityStamp } from "../../ui";
 import { StudyAnswerInput } from "./StudyAnswerInput";
 import { StudyFuriganaText } from "./StudyFuriganaText";
+import { StudyMnemonicSection } from "./StudyMnemonicSection";
+import { StudyPersonalSynonyms } from "./StudyPersonalSynonyms";
 import { StudyEscapeControls, StudyVerdictBand } from "./StudyVerdictBand";
 
 export type VocabStudyCardDTO = VocabMeaningCardDTO | VocabReadingCardDTO;
@@ -38,6 +40,7 @@ export interface StudyVocabCardProps {
   synonymCandidate: string | null;
   synonymAdded: boolean;
   addingSynonym: boolean;
+  savingUserOverlay: boolean;
   onSingleValueChange: (value: string) => void;
   onSlotValueChange: (index: number, value: string) => void;
   onChipDraftChange: (value: string) => void;
@@ -50,6 +53,9 @@ export interface StudyVocabCardProps {
   onToggleOverride: () => void;
   onNextCard: () => void;
   onAddSynonym?: () => void;
+  onAddUserSynonym: (synonym: string) => Promise<void>;
+  onRemoveUserSynonym: (synonym: string, index: number) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
 }
 
 function buildKanjiHref(entryId: string, deckId?: string | null): string {
@@ -105,6 +111,7 @@ export function StudyVocabCard({
   synonymCandidate,
   synonymAdded,
   addingSynonym,
+  savingUserOverlay,
   onSingleValueChange,
   onSlotValueChange,
   onChipDraftChange,
@@ -117,6 +124,9 @@ export function StudyVocabCard({
   onToggleOverride,
   onNextCard,
   onAddSynonym,
+  onAddUserSynonym,
+  onRemoveUserSynonym,
+  onSaveUserMnemonic,
 }: StudyVocabCardProps) {
   const { t } = useTranslation(["study", "lexicon", "common"]);
   const isRevealed = phase === "revealed";
@@ -181,12 +191,13 @@ export function StudyVocabCard({
   const mnemonicLocale = isMeaning
     ? card.payload.meaningMnemonicLocale
     : card.payload.readingMnemonicLocale;
-  const mnemonicIsFallback =
-    Boolean(mnemonic.trim()) &&
-    Boolean(mnemonicLocale) &&
-    mnemonicLocale.toLowerCase() !== payload.activeLocale.toLowerCase();
+  const mnemonicSource = isMeaning
+    ? card.payload.meaningMnemonicSource
+    : card.payload.readingMnemonicSource;
+  const userMnemonic = isMeaning
+    ? card.payload.userMeaningMnemonic
+    : card.payload.userReadingMnemonic;
   const hasDeckNote = Boolean(payload.deckNote?.trim());
-  const hasNotesWell = Boolean(mnemonic.trim()) || hasDeckNote;
 
   const showWrongEscape =
     isRevealed && modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
@@ -309,81 +320,74 @@ export function StudyVocabCard({
 
                   {deckSynonyms.length > 0 && (
                     <p className="study-deck-synonyms">
-                      {t("cards.synonym_badge", { ns: "study" })}: {deckSynonyms.join(", ")}
+                      {t("cards.deck_synonyms", { ns: "study" })}: {deckSynonyms.join(", ")}
                     </p>
+                  )}
+
+                  {card.cardType === "vocab_meaning" && (
+                    <StudyPersonalSynonyms
+                      cardId={card.id}
+                      synonyms={card.payload.userSynonyms}
+                      saving={savingUserOverlay}
+                      onAddSynonym={onAddUserSynonym}
+                      onRemoveSynonym={onRemoveUserSynonym}
+                    />
                   )}
                 </section>
               </div>
 
-              {(payload.kanji.length > 0 || hasNotesWell) && (
-                <div className="study-desk-col">
-                  {payload.kanji.length > 0 && (
-                    <section className="study-ref-section">
-                      <h2 className="study-ref-label">
-                        {t("cards.constituent_kanji", { ns: "study" })}
-                      </h2>
-                      <ul className="study-chip-rail">
-                        {payload.kanji.map((k) => (
-                          <li key={k.entryId}>
-                            <a
-                              className="study-ref-chip"
-                              data-entity="kanji"
-                              href={buildKanjiHref(k.entryId, deckId)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <span className="study-ref-chip-glyph" lang="ja">
-                                {k.character}
-                              </span>
-                              <span className="study-ref-chip-name">{k.primaryMeaning}</span>
-                              <span className="visually-hidden">
-                                {" "}
-                                {t("opens_in_new_tab", { ns: "common" })}
-                              </span>
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-
-                  {hasNotesWell && (
-                    <section className="study-ref-section">
-                      <h2 className="study-ref-label">
-                        {isMeaning
-                          ? t("cards.meaning_mnemonic", { ns: "study" })
-                          : t("cards.reading_mnemonic", { ns: "study" })}
-                      </h2>
-                      <div className="study-notes-well">
-                        {mnemonic.trim() && (
-                          <>
-                            <p className="study-notes-text">{mnemonic}</p>
-                            {mnemonicIsFallback && (
-                              <div className="study-notes-meta">
-                                <span className="study-fallback-pill">
-                                  {t("cards.locale_fallback", {
-                                    ns: "study",
-                                    locale: mnemonicLocale.toUpperCase(),
-                                  })}
-                                </span>
-                              </div>
-                            )}
-                          </>
-                        )}
-                        {mnemonic.trim() && hasDeckNote && <Divider variant="subtle" />}
-                        {hasDeckNote && (
-                          <div className="study-deck-note-block">
-                            <span className="study-ref-label">
-                              {t("cards.deck_note", { ns: "study" })}
+              <div className="study-desk-col">
+                {payload.kanji.length > 0 && (
+                  <section className="study-ref-section">
+                    <h2 className="study-ref-label">
+                      {t("cards.constituent_kanji", { ns: "study" })}
+                    </h2>
+                    <ul className="study-chip-rail">
+                      {payload.kanji.map((k) => (
+                        <li key={k.entryId}>
+                          <a
+                            className="study-ref-chip"
+                            data-entity="kanji"
+                            href={buildKanjiHref(k.entryId, deckId)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <span className="study-ref-chip-glyph" lang="ja">
+                              {k.character}
                             </span>
-                            <p className="study-deck-note-text">{payload.deckNote}</p>
-                          </div>
-                        )}
-                      </div>
-                    </section>
-                  )}
-                </div>
-              )}
+                            <span className="study-ref-chip-name">{k.primaryMeaning}</span>
+                            <span className="visually-hidden">
+                              {" "}
+                              {t("opens_in_new_tab", { ns: "common" })}
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                <StudyMnemonicSection
+                  cardId={card.id}
+                  kind={isMeaning ? "meaning" : "reading"}
+                  userMnemonic={userMnemonic}
+                  referenceMnemonic={mnemonic}
+                  referenceSource={mnemonicSource}
+                  referenceLocale={mnemonicLocale}
+                  activeLocale={payload.activeLocale}
+                  saving={savingUserOverlay}
+                  onSaveMnemonic={onSaveUserMnemonic}
+                />
+
+                {hasDeckNote && (
+                  <section className="study-ref-section">
+                    <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
+                    <div className="study-notes-well">
+                      <p className="study-deck-note-text">{payload.deckNote}</p>
+                    </div>
+                  </section>
+                )}
+              </div>
             </div>
           </div>
         </>

@@ -1,14 +1,14 @@
 import {
   ApiError,
-  type CollectionContentOverlayDTO,
   type CreateStudySessionInput,
+  type OverlayDTO,
+  type PatchOverlayInput,
   type RecordCardResultInput,
   type StudySessionDetailDTO,
   type UpdateStudySessionInput,
 } from "@momiji/core/api";
-import { collectionKeys } from "@momiji/core/collections";
-import type { LocaleCode } from "@momiji/core/i18n";
-import { buildDeckOverlayWithAddedSynonym, studyKeys } from "@momiji/core/study";
+import { overlayKeys } from "@momiji/core/overlays";
+import { applyUserOverlayToStudySession, studyKeys } from "@momiji/core/study";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiClient } from "../api/ApiClientProvider.js";
 import {
@@ -28,11 +28,9 @@ export interface RecordCardResultVariables {
   input: RecordCardResultInput;
 }
 
-export interface AddDeckStudySynonymVariables {
-  collectionId: string;
+export interface PatchStudyUserOverlayVariables {
   entryId: string;
-  locale: LocaleCode;
-  synonym: string;
+  patch: Pick<PatchOverlayInput, "synonyms" | "meaningMnemonic" | "readingMnemonic">;
 }
 
 /** Fetches a single ad-hoc study session by ID. */
@@ -140,34 +138,25 @@ export function useDeleteStudySessionMutation() {
 }
 
 /**
- * Adds a synonym to a deck item's content overlay by fetching the effective item, merging via
- * {@link buildDeckOverlayWithAddedSynonym}, writing the full overlay back, and invalidating
- * collection effective-item, item-list, and detail caches.
+ * Partially updates a learner's personal synonyms or personal mnemonics via
+ * `PATCH /api/v1/me/overlays/{entryId}`, patches matching cards in `studyKeys.detail(sessionId)`
+ * without resetting card UI state, and keeps personal overlay caches fresh.
  */
-export function useAddDeckStudySynonymMutation() {
+export function usePatchStudyUserOverlayMutation(sessionId: string) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
 
-  return useMutation<CollectionContentOverlayDTO, Error, AddDeckStudySynonymVariables>({
-    mutationFn: async ({ collectionId, entryId, locale, synonym }) => {
-      const effective = await apiClient.collections.getEffectiveItem(collectionId, entryId, {
-        locale,
-      });
-      const payload = buildDeckOverlayWithAddedSynonym(effective, effective.activeLocale, synonym);
-      return apiClient.collections.updateItemOverlay(collectionId, entryId, payload);
-    },
-    onSuccess: async (_data, { collectionId, entryId }) => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: collectionKeys.effectiveItem(collectionId, entryId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: collectionKeys.items(collectionId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: collectionKeys.detail(collectionId),
-        }),
-      ]);
+  return useMutation<OverlayDTO, Error, PatchStudyUserOverlayVariables>({
+    mutationFn: ({ entryId, patch }) => apiClient.overlays.patch(entryId, patch),
+    onSuccess: (updated, { entryId }) => {
+      if (sessionId) {
+        queryClient.setQueryData<StudySessionDetailDTO>(studyKeys.detail(sessionId), (prev) =>
+          prev ? applyUserOverlayToStudySession(prev, entryId, updated) : prev,
+        );
+      }
+      queryClient.setQueryData(overlayKeys.detail(entryId), updated);
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: overlayKeys.badges() });
     },
   });
 }

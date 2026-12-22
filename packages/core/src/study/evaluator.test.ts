@@ -30,7 +30,10 @@ const BASE_CARD_FIELDS = {
   lastOverridden: false,
 };
 
-function makeKanjiMeaningCard(meanings: MeaningItemDTO[]): KanjiMeaningCardDTO {
+function makeKanjiMeaningCard(
+  meanings: MeaningItemDTO[],
+  userSynonyms: string[] = [],
+): KanjiMeaningCardDTO {
   return {
     ...BASE_CARD_FIELDS,
     cardType: "kanji_meaning",
@@ -41,9 +44,11 @@ function makeKanjiMeaningCard(meanings: MeaningItemDTO[]): KanjiMeaningCardDTO {
       activeLocale: "en",
       resolvedMeaningLocale: "en",
       meanings,
+      userSynonyms,
       meaningMnemonic: "",
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
       components: [],
       strokeCount: 9,
       jlptLevel: 4,
@@ -52,7 +57,10 @@ function makeKanjiMeaningCard(meanings: MeaningItemDTO[]): KanjiMeaningCardDTO {
   };
 }
 
-function makeVocabMeaningCard(meanings: MeaningItemDTO[]): VocabMeaningCardDTO {
+function makeVocabMeaningCard(
+  meanings: MeaningItemDTO[],
+  userSynonyms: string[] = [],
+): VocabMeaningCardDTO {
   return {
     ...BASE_CARD_FIELDS,
     cardType: "vocab_meaning",
@@ -69,10 +77,12 @@ function makeVocabMeaningCard(meanings: MeaningItemDTO[]): VocabMeaningCardDTO {
       activeLocale: "en",
       resolvedMeaningLocale: "en",
       meanings,
+      userSynonyms,
       senses: [],
       meaningMnemonic: "",
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
       kanji: [],
     },
   };
@@ -95,6 +105,7 @@ function makeKanjiReadingCard(
       readingMnemonic: "",
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
+      userReadingMnemonic: "",
       meanings: ["eat"],
       components: [],
     },
@@ -116,6 +127,7 @@ function makeVocabReadingCard(readings: ReadingItemDTO[]): VocabReadingCardDTO {
       readingMnemonic: "",
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
+      userReadingMnemonic: "",
       meanings: ["student"],
       senses: [],
       kanji: [],
@@ -788,6 +800,107 @@ describe("evaluateReadingAnswer", () => {
       closeMatch: false,
       normalizedEntries: ["がくせい"],
       diff: [{ text: "がくせい", status: "hit" }],
+    });
+  });
+
+  it("accepts personal userSynonyms across all meaning modes without inflating required counts", () => {
+    const seaCard = makeKanjiMeaningCard(
+      [
+        { text: "sea", isPrimary: true, source: "base" },
+        { text: "ocean", isPrimary: false, source: "base" },
+        { text: "brine", isPrimary: false, source: "collection" },
+      ],
+      ["Big Blue", "Sea", "brine"],
+    );
+
+    // Required count stays strictly base meanings (2), unaffected by userSynonyms.
+    expect(getRequiredMeaningTargets(seaCard.payload.meanings)).toHaveLength(2);
+
+    // any_one accepts exact and fuzzy personal synonym matches.
+    expect(evaluateMeaningAnswer(seaCard, ["big blue"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["big blue"],
+    });
+    expect(evaluateMeaningAnswer(seaCard, ["big bluu"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: true,
+      normalizedEntries: ["big bluu"],
+    });
+
+    // all_shown allows personal synonyms to satisfy slots without inflating slot count.
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "big blue"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["sea", "big blue"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "big blue", status: "hit" },
+      ],
+    });
+
+    // all_hidden requires base meanings (2) and accepts personal synonym as bonus/optional hit.
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "ocean", "big blue"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["sea", "ocean", "big blue"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "ocean", status: "hit" },
+        { text: "big blue", status: "hit" },
+      ],
+    });
+
+    // all_hidden fails if a personal synonym substitutes for a missing required base meaning.
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "big blue"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["sea", "big blue"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "big blue", status: "hit" },
+        { text: "ocean", status: "missing" },
+      ],
+    });
+
+    // Duplicate/blank/punctuation-variant userSynonyms are cleanly ignored on vocab_meaning too.
+    const vocabCard = makeVocabMeaningCard(
+      [{ text: "student", isPrimary: true, source: "base" }],
+      ["", "  ", "Student!", "learner", "LEARNER"],
+    );
+    expect(evaluateMeaningAnswer(vocabCard, ["learner"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["learner"],
+    });
+
+    // evaluateDontKnowPartial recognizes userSynonyms as hit without adding them as missing.
+    expect(
+      evaluateDontKnowPartial(
+        seaCard,
+        {
+          meaningStrictness: "all_hidden",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+        ["big blue"],
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["big blue"],
+      diff: [
+        { text: "big blue", status: "hit" },
+        { text: "sea", status: "missing" },
+        { text: "ocean", status: "missing" },
+      ],
     });
   });
 });

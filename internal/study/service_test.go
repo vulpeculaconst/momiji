@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -519,5 +520,319 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 	}
 	if err := svc.DeleteSession(ctx, f.alice, fresh.ID); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("second DeleteSession = %v, want ErrSessionNotFound", err)
+	}
+}
+
+func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
+	f := newStudyFixture(t)
+	ctx := t.Context()
+
+	k1 := f.seedKanji(t, seedKanjiSpec{
+		pub:       "kan_hyd00000001",
+		char:      "火",
+		meaningEn: "fire",
+		on:        "カ",
+	})
+	var v1 int64
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		if _, err := q.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
+			KanjiID:         k1,
+			Locale:          "en",
+			MeaningMnemonic: "deck fire meaning mnemonic",
+			ReadingMnemonic: "deck fire reading mnemonic",
+		}); err != nil {
+			return err
+		}
+		entry, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+			PublicID: "voc_hyd00000001",
+			Kind:     "vocab",
+		})
+		if err != nil {
+			return err
+		}
+		v1 = entry.ID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID:               v1,
+			DisplayForm:      "火山",
+			PrimaryReading:   "かざん",
+			IsCommon:         1,
+			UsuallyKana:      0,
+			FrequencySortKey: 100,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: v1, Form: "火山", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: v1, Reading: "かざん", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		sense, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{
+			VocabID: v1, SortOrder: 0,
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: sense.ID, Locale: "en", Gloss: "volcano", GlossNorm: "volcano", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		return q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
+			VocabID: v1, Locale: "en", MeaningMnemonic: "deck volcano meaning mnemonic", ReadingMnemonic: "deck volcano reading mnemonic",
+		})
+	}); err != nil {
+		t.Fatalf("seed vocab: %v", err)
+	}
+
+	col := f.seedRootCollection(t, f.alice, "col_hyd00000001", "Volcanoes", "published", "en", []string{"en"})
+	f.addItem(t, col, k1, 0, f.alice, "", "deck note stays intact")
+	f.addItem(t, col, v1, 1, f.alice, "", "vocab deck note")
+
+	// Seed bob's overlay on k1 to verify strict user_id isolation.
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
+			UserID: f.bob.UserID.Int64(), EntryID: k1,
+			MeaningMnemonic: "bob secret meaning", ReadingMnemonic: "bob secret reading",
+			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
+			CreatedAt: 100, UpdatedAt: 100,
+		}); err != nil {
+			return err
+		}
+		return q.InsertOwnOverlaySynonym(ctx, sqlcgen.InsertOwnOverlaySynonymParams{
+			UserID: f.bob.UserID.Int64(), EntryID: k1, Synonym: "BobFlame", SynonymNorm: "bobflame", SortOrder: 0, CreatedAt: 100,
+		})
+	}); err != nil {
+		t.Fatalf("seed bob overlay: %v", err)
+	}
+
+	svc := NewService(f.database, nil, WithRand(rand.New(rand.NewPCG(7, 8))))
+	detail, err := svc.CreateSession(ctx, f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_hyd00000001"},
+		Order:      OrderDeckInterleaved,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	allCards := append([]Card{*detail.CurrentCard}, detail.UpcomingCards...)
+	if len(allCards) != 4 {
+		t.Fatalf("expected all 4 cards in initial window, got %d", len(allCards))
+	}
+	for _, c := range allCards {
+		switch p := c.Payload.(type) {
+		case KanjiMeaningPayload:
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+				t.Fatalf("expected clean empty alice kanji_meaning overlay (non-nil slice), got %+v", p)
+			}
+		case KanjiReadingPayload:
+			if p.UserReadingMnemonic != "" {
+				t.Fatalf("expected empty alice kanji_reading mnemonic, got %q", p.UserReadingMnemonic)
+			}
+		case VocabMeaningPayload:
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+				t.Fatalf("expected clean empty alice vocab_meaning overlay (non-nil slice), got %+v", p)
+			}
+		case VocabReadingPayload:
+			if p.UserReadingMnemonic != "" {
+				t.Fatalf("expected empty alice vocab_reading mnemonic, got %q", p.UserReadingMnemonic)
+			}
+		}
+	}
+
+	// Alice updates personal overlays mid-session on both kanji and vocab.
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
+			UserID: f.alice.UserID.Int64(), EntryID: k1,
+			MeaningMnemonic: "alice fire story", ReadingMnemonic: "alice ka story",
+			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
+			CreatedAt: 200, UpdatedAt: 200,
+		}); err != nil {
+			return err
+		}
+		if err := q.InsertOwnOverlaySynonym(ctx, sqlcgen.InsertOwnOverlaySynonymParams{
+			UserID: f.alice.UserID.Int64(), EntryID: k1, Synonym: "Blaze", SynonymNorm: "blaze", SortOrder: 0, CreatedAt: 200,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
+			UserID: f.alice.UserID.Int64(), EntryID: v1,
+			MeaningMnemonic: "alice volcano story", ReadingMnemonic: "alice kazan story",
+			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
+			CreatedAt: 200, UpdatedAt: 200,
+		}); err != nil {
+			return err
+		}
+		return q.InsertOwnOverlaySynonym(ctx, sqlcgen.InsertOwnOverlaySynonymParams{
+			UserID: f.alice.UserID.Int64(), EntryID: v1, Synonym: "Mount Fire", SynonymNorm: "mount fire", SortOrder: 0, CreatedAt: 200,
+		})
+	}); err != nil {
+		t.Fatalf("seed alice overlays: %v", err)
+	}
+
+	reloaded, err := svc.GetSession(ctx, f.alice, detail.ID)
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	reloadedCards := append([]Card{*reloaded.CurrentCard}, reloaded.UpcomingCards...)
+	var seenKM, seenKR, seenVM, seenVR bool
+	for _, c := range reloadedCards {
+		switch p := c.Payload.(type) {
+		case KanjiMeaningPayload:
+			seenKM = true
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || p.UserMeaningMnemonic != "alice fire story" {
+				t.Fatalf("unexpected kanji_meaning user overlay: %+v", p)
+			}
+			if p.MeaningMnemonic != "deck fire meaning mnemonic" || p.DeckNote != "deck note stays intact" {
+				t.Fatalf("deck author fields mutated: %+v", p)
+			}
+		case KanjiReadingPayload:
+			seenKR = true
+			if p.UserReadingMnemonic != "alice ka story" || p.ReadingMnemonic != "deck fire reading mnemonic" {
+				t.Fatalf("unexpected kanji_reading overlay: %+v", p)
+			}
+		case VocabMeaningPayload:
+			seenVM = true
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || p.UserMeaningMnemonic != "alice volcano story" {
+				t.Fatalf("unexpected vocab_meaning user overlay: %+v", p)
+			}
+			if p.MeaningMnemonic != "deck volcano meaning mnemonic" || p.DeckNote != "vocab deck note" {
+				t.Fatalf("deck vocab fields mutated: %+v", p)
+			}
+		case VocabReadingPayload:
+			seenVR = true
+			if p.UserReadingMnemonic != "alice kazan story" || p.ReadingMnemonic != "deck volcano reading mnemonic" {
+				t.Fatalf("unexpected vocab_reading overlay: %+v", p)
+			}
+		}
+	}
+	if !seenKM || !seenKR || !seenVM || !seenVR {
+		t.Fatalf("expected all 4 card types hydrated, got km=%v kr=%v vm=%v vr=%v", seenKM, seenKR, seenVM, seenVR)
+	}
+
+	// Verify persisted study_session_cards.payload_json never stores personal overlay fields.
+	sessRow, err := f.database.ReadQueries().GetOwnStudySessionByPublicID(ctx, sqlcgen.GetOwnStudySessionByPublicIDParams{
+		UserID:   f.alice.UserID.Int64(),
+		PublicID: detail.ID,
+	})
+	if err != nil {
+		t.Fatalf("get session row: %v", err)
+	}
+	cardRows, err := f.database.ReadQueries().ListOwnPendingStudySessionCardsWindow(ctx, sqlcgen.ListOwnPendingStudySessionCardsWindowParams{
+		SessionID: sessRow.ID,
+		UserID:    f.alice.UserID.Int64(),
+		Limit:     10,
+	})
+	if err != nil {
+		t.Fatalf("list pending card rows: %v", err)
+	}
+	for _, cr := range cardRows {
+		for _, forbidden := range []string{"userSynonyms", "userMeaningMnemonic", "userReadingMnemonic", "Blaze", "alice fire story"} {
+			if strings.Contains(cr.PayloadJson, forbidden) {
+				t.Fatalf("persisted payload_json unexpectedly contains %q: %s", forbidden, cr.PayloadJson)
+			}
+		}
+	}
+
+	// Verify Alice's overlay never leaks to Bob when Bob studies the same public deck.
+	bobDetail, err := svc.CreateSession(ctx, f.bob, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_hyd00000001"},
+		Order:      OrderDeckInterleaved,
+	})
+	if err != nil {
+		t.Fatalf("bob CreateSession: %v", err)
+	}
+	bobReloaded, err := svc.GetSession(ctx, f.bob, bobDetail.ID)
+	if err != nil {
+		t.Fatalf("bob GetSession: %v", err)
+	}
+	for _, c := range append([]Card{*bobReloaded.CurrentCard}, bobReloaded.UpcomingCards...) {
+		switch p := c.Payload.(type) {
+		case KanjiMeaningPayload:
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "BobFlame" || p.UserMeaningMnemonic != "bob secret meaning" {
+				t.Fatalf("unexpected bob kanji_meaning overlay: %+v", p)
+			}
+		case KanjiReadingPayload:
+			if p.UserReadingMnemonic != "bob secret reading" {
+				t.Fatalf("unexpected bob kanji_reading overlay: %+v", p)
+			}
+		case VocabMeaningPayload:
+			if len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+				t.Fatalf("alice vocab_meaning overlay leaked to bob: %+v", p)
+			}
+		case VocabReadingPayload:
+			if p.UserReadingMnemonic != "" {
+				t.Fatalf("alice vocab_reading overlay leaked to bob: %+v", p)
+			}
+		}
+	}
+
+	// Verify RecordCardResult also hydrates live overlays on the returned window.
+	afterResult, err := svc.RecordCardResult(ctx, f.alice, detail.ID, reloaded.CurrentCard.ID, RecordResultInput{
+		Outcome: OutcomeDontKnow,
+	})
+	if err != nil {
+		t.Fatalf("RecordCardResult: %v", err)
+	}
+	if afterResult.CurrentCard != nil {
+		switch p := afterResult.CurrentCard.Payload.(type) {
+		case KanjiMeaningPayload:
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || p.UserMeaningMnemonic != "alice fire story" {
+				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
+			}
+		case KanjiReadingPayload:
+			if p.UserReadingMnemonic != "alice ka story" {
+				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
+			}
+		case VocabMeaningPayload:
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || p.UserMeaningMnemonic != "alice volcano story" {
+				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
+			}
+		case VocabReadingPayload:
+			if p.UserReadingMnemonic != "alice kazan story" {
+				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
+			}
+		}
+	}
+
+	// Deleting Alice's overlay row cleanly returns [] / "" on reload.
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		if _, err := q.DeleteOwnOverlay(ctx, sqlcgen.DeleteOwnOverlayParams{UserID: f.alice.UserID.Int64(), EntryID: k1}); err != nil {
+			return err
+		}
+		_, err := q.DeleteOwnOverlay(ctx, sqlcgen.DeleteOwnOverlayParams{UserID: f.alice.UserID.Int64(), EntryID: v1})
+		return err
+	}); err != nil {
+		t.Fatalf("delete alice overlays: %v", err)
+	}
+	cleared, err := svc.GetSession(ctx, f.alice, detail.ID)
+	if err != nil {
+		t.Fatalf("GetSession after delete: %v", err)
+	}
+	for _, c := range append([]Card{*cleared.CurrentCard}, cleared.UpcomingCards...) {
+		switch p := c.Payload.(type) {
+		case KanjiMeaningPayload:
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+				t.Fatalf("expected cleared kanji_meaning overlay, got %+v", p)
+			}
+		case KanjiReadingPayload:
+			if p.UserReadingMnemonic != "" {
+				t.Fatalf("expected cleared kanji_reading overlay, got %q", p.UserReadingMnemonic)
+			}
+		case VocabMeaningPayload:
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+				t.Fatalf("expected cleared vocab_meaning overlay, got %+v", p)
+			}
+		case VocabReadingPayload:
+			if p.UserReadingMnemonic != "" {
+				t.Fatalf("expected cleared vocab_reading overlay, got %q", p.UserReadingMnemonic)
+			}
+		}
 	}
 }

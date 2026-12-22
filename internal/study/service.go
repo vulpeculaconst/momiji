@@ -950,12 +950,98 @@ func loadSessionDetail(ctx context.Context, q *sqlcgen.Queries, userID int64, ro
 		}
 		cards = append(cards, c)
 	}
+	if err := hydrateCardUserOverlays(ctx, q, userID, windowRows, cards); err != nil {
+		return SessionDetail{}, err
+	}
 	head := cards[0]
 	detail.CurrentCard = &head
 	if len(cards) > 1 {
 		detail.UpcomingCards = cards[1:]
 	}
 	return detail, nil
+}
+
+// hydrateCardUserOverlays attaches live personal synonyms and personal mnemonics from
+// user_overlays onto the 1..4 pending window cards without mutating study_session_cards snapshots
+// or deck author content.
+func hydrateCardUserOverlays(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	userID int64,
+	windowRows []sqlcgen.StudySessionCard,
+	cards []Card,
+) error {
+	seen := make(map[int64]struct{}, len(windowRows))
+	entryIDs := make([]int64, 0, len(windowRows))
+	for _, r := range windowRows {
+		if !r.EntryID.Valid || r.EntryID.Int64 <= 0 {
+			continue
+		}
+		if _, dup := seen[r.EntryID.Int64]; dup {
+			continue
+		}
+		seen[r.EntryID.Int64] = struct{}{}
+		entryIDs = append(entryIDs, r.EntryID.Int64)
+	}
+
+	meaningMnemonicByEntry := make(map[int64]string, len(entryIDs))
+	readingMnemonicByEntry := make(map[int64]string, len(entryIDs))
+	synonymsByEntry := make(map[int64][]string, len(entryIDs))
+
+	if len(entryIDs) > 0 {
+		overlays, err := q.ListOwnOverlaysByEntryIDs(ctx, sqlcgen.ListOwnOverlaysByEntryIDsParams{
+			UserID:   userID,
+			EntryIds: entryIDs,
+		})
+		if err != nil {
+			return fmt.Errorf("study: list own overlays: %w", err)
+		}
+		for _, ov := range overlays {
+			meaningMnemonicByEntry[ov.EntryID] = ov.MeaningMnemonic
+			readingMnemonicByEntry[ov.EntryID] = ov.ReadingMnemonic
+		}
+
+		// user_overlay_synonyms cascades from user_overlays, so skip the query when no rows exist.
+		if len(overlays) > 0 {
+			synonyms, err := q.ListOwnOverlaySynonymsByEntryIDs(ctx, sqlcgen.ListOwnOverlaySynonymsByEntryIDsParams{
+				UserID:   userID,
+				EntryIds: entryIDs,
+			})
+			if err != nil {
+				return fmt.Errorf("study: list own overlay synonyms: %w", err)
+			}
+			for _, syn := range synonyms {
+				synonymsByEntry[syn.EntryID] = append(synonymsByEntry[syn.EntryID], syn.Synonym)
+			}
+		}
+	}
+
+	if len(cards) != len(windowRows) {
+		return fmt.Errorf("study: hydrate overlay length mismatch: %d cards vs %d rows", len(cards), len(windowRows))
+	}
+	for i := range cards {
+		entryID := int64(0)
+		if windowRows[i].EntryID.Valid {
+			entryID = windowRows[i].EntryID.Int64
+		}
+		switch p := cards[i].Payload.(type) {
+		case KanjiMeaningPayload:
+			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
+			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
+			cards[i].Payload = p
+		case KanjiReadingPayload:
+			p.UserReadingMnemonic = readingMnemonicByEntry[entryID]
+			cards[i].Payload = p
+		case VocabMeaningPayload:
+			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
+			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
+			cards[i].Payload = p
+		case VocabReadingPayload:
+			p.UserReadingMnemonic = readingMnemonicByEntry[entryID]
+			cards[i].Payload = p
+		}
+	}
+	return nil
 }
 
 func mapSessionSummary(row sqlcgen.StudySession) (SessionSummary, error) {

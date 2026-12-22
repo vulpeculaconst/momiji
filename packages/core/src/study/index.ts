@@ -20,10 +20,10 @@ export {
 } from "./evaluator.js";
 export { studyKeys } from "./queryKeys.js";
 export {
-  buildDeckOverlayWithAddedSynonym,
-  DeckSynonymError,
-  type DeckSynonymErrorReason,
-} from "./synonymOverlay.js";
+  applyUserOverlayToStudyCard,
+  applyUserOverlayToStudySession,
+  type StudyCardUserOverlaySnapshot,
+} from "./userOverlayPatch.js";
 export {
   resolveWritingGuideKnobs,
   WRITING_PRACTICE_PRESETS,

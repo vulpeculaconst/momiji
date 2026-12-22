@@ -330,9 +330,11 @@ type KanjiMeaningPayload struct {
 	ActiveLocale          string
 	ResolvedMeaningLocale string
 	Meanings              []MeaningItem
+	UserSynonyms          []string
 	MeaningMnemonic       string
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   string
 	DeckNote              string
 	Components            []CardComponentRef
 	StrokeCount           int
@@ -350,6 +352,7 @@ type KanjiReadingPayload struct {
 	ReadingMnemonic       string
 	ReadingMnemonicLocale string
 	ReadingMnemonicSource entryoverlay.OverlaySource
+	UserReadingMnemonic   string
 	Meanings              []string
 	DeckNote              string
 	Components            []CardComponentRef
@@ -382,10 +385,12 @@ type VocabMeaningPayload struct {
 	ActiveLocale          string
 	ResolvedMeaningLocale string
 	Meanings              []MeaningItem
+	UserSynonyms          []string
 	Senses                []VocabSenseRef
 	MeaningMnemonic       string
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   string
 	DeckNote              string
 	Kanji                 []VocabKanjiChipRef
 	ParentKanjiID         *string
@@ -402,6 +407,7 @@ type VocabReadingPayload struct {
 	ReadingMnemonic       string
 	ReadingMnemonicLocale string
 	ReadingMnemonicSource entryoverlay.OverlaySource
+	UserReadingMnemonic   string
 	Meanings              []string
 	Senses                []VocabSenseRef
 	DeckNote              string
