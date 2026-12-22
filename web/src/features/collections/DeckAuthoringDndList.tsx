@@ -34,6 +34,7 @@ import { useTranslation } from "react-i18next";
 import { EntitySpecimen, ReorderControls } from "../../ui";
 import type { KanjiReadingPatchCallbacks } from "./KanjiReadingsPopover";
 import {
+  DeckAttachedComponentSubrow,
   DeckAttachedVocabSubrow,
   DeckKanjiGroupRow,
   DeckRadicalRow,
@@ -145,7 +146,7 @@ export interface DeckAuthoringDndListProps {
   ) => void;
   onCommitGroupOrder: (nextEntryIds: string[]) => void;
   onAttachVocab: (vocabId: string, parentKanjiId: string) => void;
-  onDetachVocab: (vocabId: string) => void;
+  onDetachItem: (entryId: string) => void;
   onEditOverlay: (item: CollectionItemDTO) => void;
   onMoveToDeck: (item: CollectionItemDTO) => void;
   onRemoveItem: (item: CollectionItemDTO) => void;
@@ -172,7 +173,7 @@ export function DeckAuthoringDndList({
   onPatchReadings,
   onCommitGroupOrder,
   onAttachVocab,
-  onDetachVocab,
+  onDetachItem,
   onEditOverlay,
   onMoveToDeck,
   onRemoveItem,
@@ -337,6 +338,7 @@ export function DeckAuthoringDndList({
                   return (
                     <DeckKanjiGroupRow
                       item={node.item}
+                      attachedComponents={node.attachedComponents}
                       attachedVocab={node.attachedVocab}
                       collectionId={collectionId}
                       locale={locale}
@@ -358,6 +360,18 @@ export function DeckAuthoringDndList({
                       onEditOverlay={() => onEditOverlay(node.item)}
                       onMoveToDeck={() => onMoveToDeck(node.item)}
                       onRemove={() => onRemoveItem(node.item)}
+                      renderAttachedComponent={(componentItem) => (
+                        <DeckAttachedComponentSubrow
+                          item={componentItem}
+                          collectionId={collectionId}
+                          editable
+                          disabled={disabled}
+                          onEditOverlay={() => onEditOverlay(componentItem)}
+                          onDetach={() => onDetachItem(componentItem.entry.id)}
+                          onMoveToDeck={() => onMoveToDeck(componentItem)}
+                          onRemove={() => onRemoveItem(componentItem)}
+                        />
+                      )}
                       renderAttachedItem={(vocabItem) => {
                         const validParents = getValidKanjiParentsForVocab(vocabItem, kanjiItems);
                         return (
@@ -371,7 +385,7 @@ export function DeckAuthoringDndList({
                             onAttachUnder={(parentId) =>
                               onAttachVocab(vocabItem.entry.id, parentId)
                             }
-                            onDetach={() => onDetachVocab(vocabItem.entry.id)}
+                            onDetach={() => onDetachItem(vocabItem.entry.id)}
                             onMoveToDeck={() => onMoveToDeck(vocabItem)}
                             onRemove={() => onRemoveItem(vocabItem)}
                           />

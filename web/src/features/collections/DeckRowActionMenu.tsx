@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { Icon, Menu } from "../../ui";
 
-export type DeckRowMenuKind = "radical" | "kanji" | "attached" | "vocab";
+export type DeckRowMenuKind = "radical" | "kanji" | "attached" | "attached-component" | "vocab";
 
 export interface DeckRowActionMenuProps {
   kind: DeckRowMenuKind;
@@ -79,7 +79,7 @@ export function DeckRowActionMenu({
             );
           })}
 
-        {kind === "attached" && onDetach && (
+        {(kind === "attached" || kind === "attached-component") && onDetach && (
           <Menu.Item icon="unlink" onClick={onDetach}>
             <span>{t("row_menu.detach_to_top_level")}</span>
           </Menu.Item>

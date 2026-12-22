@@ -17,6 +17,7 @@ export interface DeckKanjiNode {
   kind: "kanji";
   id: string;
   item: CollectionItemDTO;
+  attachedComponents: CollectionItemDTO[];
   attachedVocab: CollectionItemDTO[];
 }
 
@@ -34,10 +35,18 @@ export interface FlattenedDeckVocabItem {
   parentKanjiChar: string | null;
 }
 
+export interface FlattenedDeckRadicalItem {
+  item: CollectionItemDTO;
+  parentEntryId: string | null;
+  parentKanjiChar: string | null;
+}
+
 /**
  * Groups flat `sort_order`-ordered collection items with nullable `parentEntryId`
- * into a unified ordered render tree. Attached vocab items missing their parent kanji
- * in the current list fall back cleanly to standalone top-level nodes so no item is lost.
+ * into a unified ordered render tree. Attached components (radicals/kanji) and
+ * attached vocabulary nest under their parent kanji; any attached item whose
+ * parent kanji is missing in the current list falls back cleanly to top-level
+ * at its own position so no item is ever lost.
  */
 export function buildUnifiedDeckEntries(items: readonly CollectionItemDTO[]): DeckEntryNode[] {
   const kanjiNodesById = new Map<string, DeckKanjiNode>();
@@ -45,46 +54,47 @@ export function buildUnifiedDeckEntries(items: readonly CollectionItemDTO[]): De
   const topLevelNodes: DeckEntryNode[] = [];
 
   for (const item of items) {
+    if (item.parentEntryId !== null) {
+      continue;
+    }
+
     if (item.entry.kind === "kanji") {
       const node: DeckKanjiNode = {
         kind: "kanji",
         id: item.entry.id,
         item,
+        attachedComponents: [],
         attachedVocab: [],
       };
       kanjiNodesById.set(item.entry.id, node);
       topLevelNodes.push(node);
-      continue;
-    }
-
-    if (item.entry.kind === "vocab" && item.parentEntryId !== null) {
-      continue;
-    }
-
-    if (item.entry.kind === "radical") {
+    } else if (item.entry.kind === "radical") {
       topLevelNodes.push({ kind: "radical", id: item.entry.id, item });
     } else {
       topLevelNodes.push({ kind: "vocab", id: item.entry.id, item });
     }
   }
 
-  // First pass attaches children whose parent kanji is present, preserving relative order.
+  // Attach children whose top-level parent kanji is present, preserving relative order.
   for (const item of items) {
-    if (item.entry.kind !== "vocab" || item.parentEntryId === null) {
+    if (item.parentEntryId === null) {
       continue;
     }
     const parentNode = kanjiNodesById.get(item.parentEntryId);
     if (!parentNode) {
       continue;
     }
-    parentNode.attachedVocab.push(item);
+    if (item.parentRole === "component" || item.entry.kind !== "vocab") {
+      parentNode.attachedComponents.push(item);
+    } else {
+      parentNode.attachedVocab.push(item);
+    }
     attachedIds.add(item.entry.id);
   }
 
-  // Orphan fallback: keep any attached vocab whose parent kanji isn't loaded at its own position.
+  // Orphan fallback: keep any attached item whose parent kanji isn't loaded at its own position.
   const hasOrphans = items.some(
-    (item) =>
-      item.entry.kind === "vocab" && item.parentEntryId !== null && !attachedIds.has(item.entry.id),
+    (item) => item.parentEntryId !== null && !attachedIds.has(item.entry.id),
   );
   if (!hasOrphans) {
     return topLevelNodes;
@@ -96,10 +106,16 @@ export function buildUnifiedDeckEntries(items: readonly CollectionItemDTO[]): De
       continue;
     }
     if (item.entry.kind === "kanji") {
-      const node = kanjiNodesById.get(item.entry.id);
-      if (node) {
-        ordered.push(node);
-      }
+      const existing = kanjiNodesById.get(item.entry.id);
+      ordered.push(
+        existing ?? {
+          kind: "kanji",
+          id: item.entry.id,
+          item,
+          attachedComponents: [],
+          attachedVocab: [],
+        },
+      );
       continue;
     }
     if (item.entry.kind === "radical") {
@@ -122,6 +138,15 @@ export function computeDeckKindCounts(nodes: readonly DeckEntryNode[]): DeckKind
       radicals += 1;
     } else if (node.kind === "kanji") {
       kanji += 1;
+      for (const component of node.attachedComponents) {
+        if (component.entry.kind === "radical") {
+          radicals += 1;
+        } else if (component.entry.kind === "kanji") {
+          kanji += 1;
+        } else {
+          vocab += 1;
+        }
+      }
       vocab += node.attachedVocab.length;
     } else {
       vocab += 1;
@@ -129,6 +154,32 @@ export function computeDeckKindCounts(nodes: readonly DeckEntryNode[]): DeckKind
   }
 
   return { radicals, kanji, vocab };
+}
+
+/** Flattens standalone and attached radicals in deck order for the Learner View Radicals tab. */
+export function flattenDeckRadicalsWithParent(
+  nodes: readonly DeckEntryNode[],
+): FlattenedDeckRadicalItem[] {
+  const result: FlattenedDeckRadicalItem[] = [];
+
+  for (const node of nodes) {
+    if (node.kind === "radical") {
+      result.push({ item: node.item, parentEntryId: null, parentKanjiChar: null });
+    } else if (node.kind === "kanji") {
+      const parentChar = node.item.entry.character?.trim() || null;
+      for (const component of node.attachedComponents) {
+        if (component.entry.kind === "radical") {
+          result.push({
+            item: component,
+            parentEntryId: node.item.entry.id,
+            parentKanjiChar: parentChar,
+          });
+        }
+      }
+    }
+  }
+
+  return result;
 }
 
 /** Flattens standalone and attached vocabulary in deck study order for the Learner View Vocab tab. */
@@ -156,7 +207,7 @@ export function flattenDeckVocabWithParent(
 }
 
 /**
- * Returns deck kanji items that contain the given vocab word, preserving deck order.
+ * Returns top-level deck kanji items that contain the given vocab word, preserving deck order.
  * Prefers server-supplied `entry.vocab.kanjiIds`, falling back to matching characters
  * extracted from `displayForm`.
  */
@@ -171,7 +222,9 @@ export function getValidKanjiParentsForVocab(
   const kanjiIds = vocabItem.entry.vocab?.kanjiIds;
   if (kanjiIds && kanjiIds.length > 0) {
     const idSet = new Set(kanjiIds);
-    return kanjiItems.filter((k) => k.entry.kind === "kanji" && idSet.has(k.entry.id));
+    return kanjiItems.filter(
+      (k) => k.entry.kind === "kanji" && k.parentEntryId === null && idSet.has(k.entry.id),
+    );
   }
 
   const form = vocabItem.entry.vocab?.displayForm ?? vocabItem.entry.character ?? "";
@@ -181,7 +234,7 @@ export function getValidKanjiParentsForVocab(
   }
 
   return kanjiItems.filter((k) => {
-    if (k.entry.kind !== "kanji") {
+    if (k.entry.kind !== "kanji" || k.parentEntryId !== null) {
       return false;
     }
     const ch = k.entry.character?.trim();
@@ -194,7 +247,11 @@ export function isValidVocabDropTarget(
   vocabItem: CollectionItemDTO,
   targetKanjiItem: CollectionItemDTO,
 ): boolean {
-  if (vocabItem.entry.kind !== "vocab" || targetKanjiItem.entry.kind !== "kanji") {
+  if (
+    vocabItem.entry.kind !== "vocab" ||
+    targetKanjiItem.entry.kind !== "kanji" ||
+    targetKanjiItem.parentEntryId !== null
+  ) {
     return false;
   }
   if (vocabItem.entry.id === targetKanjiItem.entry.id) {
@@ -209,6 +266,9 @@ export function flattenDeckEntryIds(nodes: readonly DeckEntryNode[]): string[] {
   for (const node of nodes) {
     ids.push(node.id);
     if (node.kind === "kanji") {
+      for (const component of node.attachedComponents) {
+        ids.push(component.entry.id);
+      }
       for (const child of node.attachedVocab) {
         ids.push(child.entry.id);
       }
@@ -218,8 +278,9 @@ export function flattenDeckEntryIds(nodes: readonly DeckEntryNode[]): string[] {
 }
 
 /**
- * Reorders top-level deck entries (moving a kanji together with its attached vocab as one
- * contiguous group) and returns the full flat `entryIds` permutation for `PUT /items/order`.
+ * Reorders top-level deck entries (moving a kanji together with its attached components
+ * and attached vocab as one contiguous group) and returns the full flat `entryIds`
+ * permutation for `PUT /items/order`.
  */
 export function computeKanjiGroupReorderIds(
   nodes: readonly DeckEntryNode[],
@@ -240,33 +301,70 @@ export function computeKanjiGroupReorderIds(
 }
 
 /**
- * Computes the flat `entryIds` order when detaching a vocab item to top-level immediately
- * below its former parent kanji's remaining attached children.
+ * Computes the flat `entryIds` order when detaching an attached item to top-level:
+ * - Detached components (`parentRole === "component"` or `entry.kind !== "vocab"`)
+ *   land immediately **before** their former parent kanji (matching prerequisite/study order).
+ * - Detached vocabulary lands immediately **after** its former parent kanji's remaining children.
  */
 export function computeDetachOrderIds(
   items: readonly CollectionItemDTO[],
-  vocabEntryId: string,
+  entryId: string,
 ): string[] {
-  const target = items.find((item) => item.entry.id === vocabEntryId);
-  if (target?.entry.kind !== "vocab" || target.parentEntryId === null) {
+  const target = items.find((item) => item.entry.id === entryId);
+  if (!target || target.parentEntryId === null) {
     return items.map((item) => item.entry.id);
   }
 
+  const isComponent = target.parentRole === "component" || target.entry.kind !== "vocab";
   const nodes = buildUnifiedDeckEntries(items);
+  let detached = false;
   const nextNodes: DeckEntryNode[] = [];
 
   for (const node of nodes) {
     if (node.kind === "kanji" && node.id === target.parentEntryId) {
-      const remaining = node.attachedVocab.filter((v) => v.entry.id !== vocabEntryId);
-      nextNodes.push({ ...node, attachedVocab: remaining });
-      nextNodes.push({
-        kind: "vocab",
-        id: vocabEntryId,
-        item: { ...target, parentEntryId: null },
-      });
-    } else {
-      nextNodes.push(node);
+      const remainingComponents = node.attachedComponents.filter((c) => c.entry.id !== entryId);
+      const remainingVocab = node.attachedVocab.filter((v) => v.entry.id !== entryId);
+      const wasAttached =
+        remainingComponents.length !== node.attachedComponents.length ||
+        remainingVocab.length !== node.attachedVocab.length;
+      if (wasAttached) {
+        detached = true;
+        const updatedParent: DeckKanjiNode = {
+          ...node,
+          attachedComponents: remainingComponents,
+          attachedVocab: remainingVocab,
+        };
+        const detachedItem: CollectionItemDTO = {
+          ...target,
+          parentEntryId: null,
+          parentRole: null,
+        };
+        const detachedNode: DeckEntryNode =
+          target.entry.kind === "radical"
+            ? { kind: "radical", id: entryId, item: detachedItem }
+            : target.entry.kind === "kanji"
+              ? {
+                  kind: "kanji",
+                  id: entryId,
+                  item: detachedItem,
+                  attachedComponents: [],
+                  attachedVocab: [],
+                }
+              : { kind: "vocab", id: entryId, item: detachedItem };
+
+        if (isComponent) {
+          nextNodes.push(detachedNode, updatedParent);
+        } else {
+          nextNodes.push(updatedParent, detachedNode);
+        }
+        continue;
+      }
     }
+    nextNodes.push(node);
+  }
+
+  if (!detached) {
+    return items.map((item) => item.entry.id);
   }
 
   return flattenDeckEntryIds(nextNodes);
@@ -283,7 +381,8 @@ export function computeAttachOrderIds(
 ): string[] {
   const target = items.find((item) => item.entry.id === vocabEntryId);
   const parentExists = items.some(
-    (item) => item.entry.id === parentKanjiId && item.entry.kind === "kanji",
+    (item) =>
+      item.entry.id === parentKanjiId && item.entry.kind === "kanji" && item.parentEntryId === null,
   );
   if (target?.entry.kind !== "vocab" || !parentExists) {
     return items.map((item) => item.entry.id);
@@ -304,7 +403,10 @@ export function computeAttachOrderIds(
       if (node.id === parentKanjiId) {
         nextNodes.push({
           ...node,
-          attachedVocab: [...filtered, { ...target, parentEntryId: parentKanjiId }],
+          attachedVocab: [
+            ...filtered,
+            { ...target, parentEntryId: parentKanjiId, parentRole: "vocab" },
+          ],
         });
       } else {
         nextNodes.push({ ...node, attachedVocab: filtered });

@@ -32,6 +32,7 @@ export interface DeckRadicalRowProps {
   showSeal: boolean;
   editable?: boolean;
   leadingSlot?: ReactNode;
+  parentKanjiChar?: string | null;
   disabled?: boolean;
   onEditOverlay?: () => void;
   onMoveToDeck?: () => void;
@@ -44,21 +45,38 @@ export function DeckRadicalRow({
   showSeal,
   editable = false,
   leadingSlot,
+  parentKanjiChar,
   disabled = false,
   onEditOverlay,
   onMoveToDeck,
   onRemove,
 }: DeckRadicalRowProps) {
+  const { t } = useTranslation("collections");
   const radicalSlug =
     !item.entry.character?.trim() && (item.entry.slug || item.entry.id)
       ? (item.entry.slug ?? item.entry.id)
       : "";
   const entryLabel = getEntryLabel(item);
+  const specimen = showSeal ? (
+    <span className="deck-flat-lead">
+      <span className="deck-rail-spacer" aria-hidden="true" />
+      <EntitySpecimen kind="radical" character={item.entry.character} size="sm" />
+    </span>
+  ) : (
+    <EntitySpecimen kind="radical" character={item.entry.character} size="sm" />
+  );
   const inner = (
     <>
-      <EntitySpecimen kind="radical" character={item.entry.character} size="sm" />
+      {specimen}
       <div className="deck-row-text">
-        <span className="deck-row-title">{item.entry.displayName}</span>
+        <div className="deck-row-title-line">
+          <span className="deck-row-title">{item.entry.displayName}</span>
+          {parentKanjiChar && (
+            <span className="chip deck-entity-chip" data-entity="kanji">
+              {t("items.in_kanji", { kanji: parentKanjiChar })}
+            </span>
+          )}
+        </div>
         {radicalSlug && (
           <div className="deck-row-sub">
             <span className="collection-radical-slug">{radicalSlug}</span>
@@ -72,10 +90,7 @@ export function DeckRadicalRow({
     <div className="deck-flat-row" data-entity="radical">
       {leadingSlot}
       {editable ? (
-        <div className="deck-flat-row-main">
-          {!leadingSlot && showSeal && <span className="deck-rail-spacer" aria-hidden="true" />}
-          {inner}
-        </div>
+        <div className="deck-flat-row-main">{inner}</div>
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -139,9 +154,17 @@ export function DeckStandaloneVocabRow({
   const reading = formatDeckVocabReading(item);
   const gloss = getVocabGloss(item);
   const entryLabel = getEntryLabel(item);
+  const specimen = showSeal ? (
+    <span className="deck-flat-lead">
+      <span className="deck-rail-spacer" aria-hidden="true" />
+      <EntitySpecimen kind="vocab" character={getVocabSpecimenText(item)} size="sm" compact />
+    </span>
+  ) : (
+    <EntitySpecimen kind="vocab" character={getVocabSpecimenText(item)} size="sm" compact />
+  );
   const inner = (
     <>
-      <EntitySpecimen kind="vocab" character={getVocabSpecimenText(item)} size="sm" compact />
+      {specimen}
       <div className="deck-row-text">
         <div className="deck-row-title-line">
           <span className="deck-row-title">{gloss}</span>
@@ -166,10 +189,7 @@ export function DeckStandaloneVocabRow({
     <div className="deck-flat-row" data-entity="vocab">
       {leadingSlot}
       {editable ? (
-        <div className="deck-flat-row-main">
-          {!leadingSlot && showSeal && <span className="deck-rail-spacer" aria-hidden="true" />}
-          {inner}
-        </div>
+        <div className="deck-flat-row-main">{inner}</div>
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -196,6 +216,76 @@ export function DeckStandaloneVocabRow({
               <EntityStamp kind="vocab" size="sm" />
             </span>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface DeckAttachedComponentSubrowProps {
+  item: CollectionItemDTO;
+  collectionId: string;
+  editable?: boolean;
+  disabled?: boolean;
+  onEditOverlay?: () => void;
+  onDetach?: () => void;
+  onMoveToDeck?: () => void;
+  onRemove?: () => void;
+}
+
+export function DeckAttachedComponentSubrow({
+  item,
+  collectionId,
+  editable = false,
+  disabled = false,
+  onEditOverlay,
+  onDetach,
+  onMoveToDeck,
+  onRemove,
+}: DeckAttachedComponentSubrowProps) {
+  const radicalSlug =
+    item.entry.kind === "radical" &&
+    !item.entry.character?.trim() &&
+    (item.entry.slug || item.entry.id)
+      ? (item.entry.slug ?? item.entry.id)
+      : "";
+  const entryLabel = getEntryLabel(item);
+  const inner = (
+    <>
+      <EntitySpecimen kind={item.entry.kind} character={item.entry.character} size="sm" compact />
+      <div className="deck-row-text">
+        <span className="deck-row-title">{item.entry.displayName}</span>
+        {radicalSlug && (
+          <div className="deck-row-sub">
+            <span className="collection-radical-slug">{radicalSlug}</span>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="deck-component-subrow" data-entity={item.entry.kind}>
+      {editable ? (
+        <div className="deck-component-subrow-main">{inner}</div>
+      ) : (
+        <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
+          {inner}
+        </Link>
+      )}
+      {editable && onEditOverlay && onMoveToDeck && onRemove && (
+        <div className="deck-row-tail">
+          <DeckRowActionMenu
+            kind="attached-component"
+            item={item}
+            collectionId={collectionId}
+            entryLabel={entryLabel}
+            disabled={disabled}
+            onEditOverlay={onEditOverlay}
+            onDetach={onDetach}
+            onMoveToDeck={onMoveToDeck}
+            onRemove={onRemove}
+          />
         </div>
       )}
     </div>
@@ -281,6 +371,7 @@ export function DeckAttachedVocabSubrow({
 
 export interface DeckKanjiGroupRowProps {
   item: CollectionItemDTO;
+  attachedComponents?: readonly CollectionItemDTO[];
   attachedVocab: readonly CollectionItemDTO[];
   collectionId: string;
   locale: LocaleCode;
@@ -306,6 +397,7 @@ export interface DeckKanjiGroupRowProps {
   onEditOverlay?: () => void;
   onMoveToDeck?: () => void;
   onRemove?: () => void;
+  renderAttachedComponent?: (componentItem: CollectionItemDTO) => ReactNode;
   renderAttachedItem?: (vocabItem: CollectionItemDTO) => ReactNode;
 }
 
@@ -316,6 +408,7 @@ export interface DeckKanjiGroupRowProps {
  */
 export function DeckKanjiGroupRow({
   item,
+  attachedComponents = [],
   attachedVocab,
   collectionId,
   locale,
@@ -337,6 +430,7 @@ export function DeckKanjiGroupRow({
   onEditOverlay,
   onMoveToDeck,
   onRemove,
+  renderAttachedComponent,
   renderAttachedItem,
 }: DeckKanjiGroupRowProps) {
   const { t } = useTranslation("collections");
@@ -379,8 +473,13 @@ export function DeckKanjiGroupRow({
             onClick={onToggleOpen}
           >
             <span className="deck-row-title">{item.entry.displayName}</span>
+            {attachedComponents.length > 0 && (
+              <span className="chip deck-chip-mono deck-entity-chip" data-entity="radical">
+                {t("items.components_count", { count: attachedComponents.length })}
+              </span>
+            )}
             {attachedVocab.length > 0 && (
-              <span className="chip deck-chip-mono">
+              <span className="chip deck-chip-mono deck-entity-chip" data-entity="vocab">
                 {t("items.attached_count", { count: attachedVocab.length })}
               </span>
             )}
@@ -463,35 +562,57 @@ export function DeckKanjiGroupRow({
       </div>
 
       <div id={panelId} className="deck-kanji-panel" hidden={!isOpen}>
-        <ul className="deck-attached-list">
-          {attachedVocab.length === 0 ? (
-            <li className="deck-attached-empty">
-              <span>{t("items.attached_empty")}</span>
-              {editable && onOpenPicker && (
-                <Button
-                  variant="suggest"
-                  size="sm"
-                  data-entity="vocab"
-                  leadingIcon="plus"
-                  disabled={disabled}
-                  onClick={onOpenPicker}
-                >
-                  {t("items.add_vocab_for", { kanji: kanjiChar })}
-                </Button>
-              )}
-            </li>
-          ) : (
-            attachedVocab.map((vocabItem) => (
-              <li key={vocabItem.entry.id}>
-                {renderAttachedItem ? (
-                  renderAttachedItem(vocabItem)
-                ) : (
-                  <DeckAttachedVocabSubrow item={vocabItem} collectionId={collectionId} />
+        {attachedComponents.length > 0 && (
+          <div className="deck-subband" data-entity="radical">
+            <span className="deck-subband-label">{t("items.components_section_label")}</span>
+            <ul className="deck-attached-list deck-attached-list--components">
+              {attachedComponents.map((componentItem) => (
+                <li key={componentItem.entry.id}>
+                  {renderAttachedComponent ? (
+                    renderAttachedComponent(componentItem)
+                  ) : (
+                    <DeckAttachedComponentSubrow item={componentItem} collectionId={collectionId} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="deck-subband" data-entity="vocab">
+          {attachedComponents.length > 0 && (
+            <span className="deck-subband-label">{t("items.vocab_section_label")}</span>
+          )}
+          <ul className="deck-attached-list">
+            {attachedVocab.length === 0 ? (
+              <li className="deck-attached-empty">
+                <span>{t("items.attached_empty")}</span>
+                {editable && onOpenPicker && (
+                  <Button
+                    variant="suggest"
+                    size="sm"
+                    data-entity="vocab"
+                    leadingIcon="plus"
+                    disabled={disabled}
+                    onClick={onOpenPicker}
+                  >
+                    {t("items.add_vocab_for", { kanji: kanjiChar })}
+                  </Button>
                 )}
               </li>
-            ))
-          )}
-        </ul>
+            ) : (
+              attachedVocab.map((vocabItem) => (
+                <li key={vocabItem.entry.id}>
+                  {renderAttachedItem ? (
+                    renderAttachedItem(vocabItem)
+                  ) : (
+                    <DeckAttachedVocabSubrow item={vocabItem} collectionId={collectionId} />
+                  )}
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
       </div>
     </div>
   );

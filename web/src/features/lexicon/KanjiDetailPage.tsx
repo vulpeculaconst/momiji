@@ -91,6 +91,7 @@ export function KanjiDetailPage() {
     return {
       entry: effective.entry,
       parentEntryId: null,
+      parentRole: null,
       note: effective.deckNote,
       position: 0,
       overlaySummary: {

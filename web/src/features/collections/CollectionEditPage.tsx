@@ -13,6 +13,8 @@ import {
   canPublishCollections,
   collectionKeys,
   computeDeckKindCounts,
+  computeDetachOrderIds,
+  type DeckKanjiNode,
   moveIdByOffset,
   reorderIdsByIndex,
 } from "@momiji/core/collections";
@@ -314,16 +316,21 @@ function CollectionEditWorkbench({
     [itemsDraft],
   );
   const kanjiItems = useMemo(
-    () => itemsDraft.filter((item) => item.entry.kind === "kanji"),
-    [itemsDraft],
+    () =>
+      deckNodes
+        .filter((node): node is DeckKanjiNode => node.kind === "kanji")
+        .map((node) => node.item),
+    [deckNodes],
   );
   const kanjiCharById = useMemo(() => {
     const map = new Map<string, string>();
-    for (const k of kanjiItems) {
-      map.set(k.entry.id, k.entry.character?.trim() || k.entry.displayName);
+    for (const item of itemsDraft) {
+      if (item.entry.kind === "kanji") {
+        map.set(item.entry.id, item.entry.character?.trim() || item.entry.displayName);
+      }
     }
     return map;
-  }, [kanjiItems]);
+  }, [itemsDraft]);
 
   const allKanjiExpanded =
     kanjiItems.length > 0 && kanjiItems.every((k) => openKanjiIds.has(k.entry.id));
@@ -387,16 +394,43 @@ function CollectionEditWorkbench({
     );
   };
 
-  const handleDetachVocab = (vocabId: string) => {
-    const item = itemsById.get(vocabId);
-    const wordLabel = item?.entry.vocab?.displayForm ?? vocabId;
+  const handleDetachItem = (entryId: string) => {
+    const item = itemsById.get(entryId);
+    const entryLabel =
+      item?.entry.vocab?.displayForm ?? item?.entry.character ?? item?.entry.displayName ?? entryId;
     const kanjiLabel = item?.parentEntryId
       ? (kanjiCharById.get(item.parentEntryId) ?? item.parentEntryId)
       : "";
-    composition.detachItem.mutate(vocabId, {
+    const isComponent = Boolean(
+      item && (item.parentRole === "component" || item.entry.kind !== "vocab"),
+    );
+    const nextComponentOrder =
+      isComponent && allItemsLoaded ? computeDetachOrderIds(itemsDraft, entryId) : null;
+
+    composition.detachItem.mutate(entryId, {
       onSuccess: () => {
+        if (nextComponentOrder) {
+          const reordered = nextComponentOrder
+            .map((id, idx) => {
+              const found = itemsById.get(id);
+              if (!found) {
+                return null;
+              }
+              return id === entryId
+                ? { ...found, parentEntryId: null, parentRole: null, position: idx }
+                : { ...found, position: idx };
+            })
+            .filter((it): it is CollectionItemDTO => it !== null);
+          setItemsDraft(reordered);
+          reorderItemsMutation.mutate(nextComponentOrder);
+        }
         toast.show(
-          t("collections:items.detached_toast", { word: wordLabel, kanji: kanjiLabel }),
+          isComponent
+            ? t("collections:items.detached_component_toast", {
+                entry: entryLabel,
+                kanji: kanjiLabel,
+              })
+            : t("collections:items.detached_toast", { word: entryLabel, kanji: kanjiLabel }),
           "success",
         );
       },
@@ -797,7 +831,7 @@ function CollectionEditWorkbench({
                     onPatchReadings={handlePatchReadings}
                     onCommitGroupOrder={commitItemOrder}
                     onAttachVocab={handleAttachVocab}
-                    onDetachVocab={handleDetachVocab}
+                    onDetachItem={handleDetachItem}
                     onEditOverlay={(item) => {
                       setPendingQuickEditEntryId(null);
                       setOverlayItem(item);

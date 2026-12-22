@@ -7,6 +7,7 @@ import {
   computeDetachOrderIds,
   computeKanjiGroupReorderIds,
   flattenDeckEntryIds,
+  flattenDeckRadicalsWithParent,
   flattenDeckVocabWithParent,
   getValidKanjiParentsForVocab,
   isValidVocabDropTarget,
@@ -19,14 +20,25 @@ function makeItem(
     position?: number;
     character?: string | null;
     parentEntryId?: string | null;
+    parentRole?: "vocab" | "component" | null;
     displayForm?: string;
     kanjiIds?: string[];
   } = {},
 ): CollectionItemDTO {
+  const parentEntryId = opts.parentEntryId ?? null;
+  const parentRole =
+    opts.parentRole !== undefined
+      ? opts.parentRole
+      : parentEntryId !== null
+        ? kind === "vocab"
+          ? "vocab"
+          : "component"
+        : null;
   return {
     position: opts.position ?? 0,
     note: "",
-    parentEntryId: opts.parentEntryId ?? null,
+    parentEntryId,
+    parentRole,
     createdAt: "2026-12-21T00:00:00Z",
     updatedAt: "2026-12-21T00:00:00Z",
     entry: {
@@ -217,6 +229,146 @@ describe("@momiji/core/collections/deckTree", () => {
       "k_kou",
       "v_combo",
       "k_sei",
+    ]);
+  });
+
+  it("nests attached component radicals and kanji separately from attached vocab and preserves contiguous flatten order", () => {
+    const kSea = makeItem("k_umi", "kanji", { position: 1, character: "海" });
+    const rWaterLeft = makeItem("r_sanzui", "radical", {
+      position: 2,
+      character: "氵",
+      parentEntryId: "k_umi",
+      parentRole: "component",
+    });
+    const kEvery = makeItem("k_mai", "kanji", {
+      position: 3,
+      character: "毎",
+      parentEntryId: "k_umi",
+      parentRole: "component",
+    });
+    const vOverseas = makeItem("v_kaigai", "vocab", {
+      position: 4,
+      parentEntryId: "k_umi",
+      parentRole: "vocab",
+      displayForm: "海外",
+      kanjiIds: ["k_umi", "k_soto"],
+    });
+    const vEveryday = makeItem("v_mainichi", "vocab", {
+      position: 5,
+      displayForm: "毎日",
+      kanjiIds: ["k_mai", "k_nichi"],
+    });
+
+    const items = [rTree, kSea, rWaterLeft, kEvery, vOverseas, vEveryday];
+    const nodes = buildUnifiedDeckEntries(items);
+
+    expect(nodes.map((n) => `${n.kind}:${n.id}`)).toEqual([
+      "radical:r_ki",
+      "kanji:k_umi",
+      "vocab:v_mainichi",
+    ]);
+
+    const seaNode = nodes[1];
+    expect(seaNode?.kind).toBe("kanji");
+    if (seaNode?.kind === "kanji") {
+      expect(seaNode.attachedComponents.map((c) => c.entry.id)).toEqual(["r_sanzui", "k_mai"]);
+      expect(seaNode.attachedVocab.map((v) => v.entry.id)).toEqual(["v_kaigai"]);
+    }
+
+    // Counts include nested radical + nested kanji components accurately.
+    expect(computeDeckKindCounts(nodes)).toEqual({ radicals: 2, kanji: 2, vocab: 2 });
+
+    // Flatten order emits [kanji, ...attachedComponents, ...attachedVocab] contiguously.
+    expect(flattenDeckEntryIds(nodes)).toEqual([
+      "r_ki",
+      "k_umi",
+      "r_sanzui",
+      "k_mai",
+      "v_kaigai",
+      "v_mainichi",
+    ]);
+
+    // Group reorder moves [kanji, ...attachedComponents, ...attachedVocab] atomically.
+    expect(computeKanjiGroupReorderIds(nodes, 1, 0)).toEqual([
+      "k_umi",
+      "r_sanzui",
+      "k_mai",
+      "v_kaigai",
+      "r_ki",
+      "v_mainichi",
+    ]);
+
+    // Nested component kanji cannot act as a vocab parent (strict depth-1).
+    expect(getValidKanjiParentsForVocab(vEveryday, [kSea, kEvery])).toEqual([]);
+    expect(isValidVocabDropTarget(vEveryday, kEvery)).toBe(false);
+
+    // Flatten radicals includes standalone and nested radical components (excluding nested kanji components).
+    expect(
+      flattenDeckRadicalsWithParent(nodes).map((entry) => ({
+        id: entry.item.entry.id,
+        parentEntryId: entry.parentEntryId,
+        parentKanjiChar: entry.parentKanjiChar,
+      })),
+    ).toEqual([
+      { id: "r_ki", parentEntryId: null, parentKanjiChar: null },
+      { id: "r_sanzui", parentEntryId: "k_umi", parentKanjiChar: "海" },
+    ]);
+
+    // Detaching an attached radical or kanji component places it immediately before its former parent kanji,
+    // while detaching attached vocab places it immediately after its former parent kanji's remaining children.
+    expect(computeDetachOrderIds(items, "r_sanzui")).toEqual([
+      "r_ki",
+      "r_sanzui",
+      "k_umi",
+      "k_mai",
+      "v_kaigai",
+      "v_mainichi",
+    ]);
+    expect(computeDetachOrderIds(items, "k_mai")).toEqual([
+      "r_ki",
+      "k_mai",
+      "k_umi",
+      "r_sanzui",
+      "v_kaigai",
+      "v_mainichi",
+    ]);
+    expect(computeDetachOrderIds(items, "v_kaigai")).toEqual([
+      "r_ki",
+      "k_umi",
+      "r_sanzui",
+      "k_mai",
+      "v_kaigai",
+      "v_mainichi",
+    ]);
+  });
+
+  it("falls back orphan attached radical and kanji components to top-level when parent is missing", () => {
+    const orphanRad = makeItem("r_orphan", "radical", {
+      position: 0,
+      character: "氵",
+      parentEntryId: "k_missing",
+      parentRole: "component",
+    });
+    const orphanKanji = makeItem("k_orphan", "kanji", {
+      position: 1,
+      character: "毎",
+      parentEntryId: "k_missing",
+      parentRole: "component",
+    });
+    const nodes = buildUnifiedDeckEntries([orphanRad, orphanKanji, kSchool]);
+    expect(nodes.map((n) => `${n.kind}:${n.id}`)).toEqual([
+      "radical:r_orphan",
+      "kanji:k_orphan",
+      "kanji:k_kou",
+    ]);
+    expect(computeDeckKindCounts(nodes)).toEqual({ radicals: 1, kanji: 2, vocab: 0 });
+    expect(flattenDeckRadicalsWithParent(nodes)).toEqual([
+      { item: orphanRad, parentEntryId: null, parentKanjiChar: null },
+    ]);
+    expect(computeDetachOrderIds([orphanRad, orphanKanji, kSchool], "r_orphan")).toEqual([
+      "r_orphan",
+      "k_orphan",
+      "k_kou",
     ]);
   });
 });

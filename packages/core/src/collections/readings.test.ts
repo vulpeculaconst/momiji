@@ -9,6 +9,7 @@ function makeKanjiItem(
     position: 0,
     note: "",
     parentEntryId: null,
+    parentRole: null,
     createdAt: "2026-12-21T00:00:00Z",
     updatedAt: "2026-12-21T00:00:00Z",
     entry: {
@@ -78,6 +79,7 @@ function makeVocabItem(
     position: 0,
     note: "",
     parentEntryId: null,
+    parentRole: null,
     createdAt: "2026-12-21T00:00:00Z",
     updatedAt: "2026-12-21T00:00:00Z",
     entry: {

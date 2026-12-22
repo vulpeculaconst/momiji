@@ -140,6 +140,7 @@ describe("@momiji/core/collections", () => {
           displayName: "sea",
           position: 0,
           addedAsComponent: false,
+          parentRole: null,
         },
         {
           entryId: "rad_sanzui",
@@ -149,6 +150,7 @@ describe("@momiji/core/collections", () => {
           displayName: "Water",
           position: 1,
           addedAsComponent: true,
+          parentRole: "component",
         },
       ],
       skippedAlreadyPresent: [
@@ -315,6 +317,7 @@ describe("@momiji/core/collections", () => {
 
     const kanjiItem: CollectionItemDTO = {
       parentEntryId: null,
+      parentRole: null,
       position: 0,
       note: "Spring tree",
       createdAt: "2026-12-13T08:00:00Z",

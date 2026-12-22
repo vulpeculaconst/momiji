@@ -22,6 +22,7 @@ function makeSakuraVocab(parentEntryId: string | null = "k_sakura") {
   return makeItem({
     position: 1,
     parentEntryId,
+    parentRole: parentEntryId ? "vocab" : null,
     overlaySummary: {
       hasOverlay: false,
       readingSelectionMode: "all_except_hidden",
@@ -587,6 +588,111 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "No eligible practice cards could be generated from this source.",
     );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders Built from vs Vocabulary sub-bands in All tab and In <kanji> radical chips in Radicals tab", async () => {
+    const standaloneRad = makeItem({
+      position: 0,
+      parentEntryId: null,
+      parentRole: null,
+      entry: {
+        id: "r_ki",
+        kind: "radical",
+        character: "木",
+        slug: "tree",
+        displayName: "Tree",
+        strokeCount: 4,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Tree", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+    });
+    const parentKanji = makeItem({
+      position: 1,
+      parentEntryId: null,
+      parentRole: null,
+      entry: {
+        ...makeItem().entry,
+        id: "k_sakura",
+        character: "桜",
+        displayName: "cherry blossom",
+      },
+    });
+    const attachedRad = makeItem({
+      position: 2,
+      parentEntryId: "k_sakura",
+      parentRole: "component",
+      entry: {
+        id: "r_woman",
+        kind: "radical",
+        character: "女",
+        slug: "woman",
+        displayName: "Woman",
+        strokeCount: 3,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Woman", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+    });
+    const attachedVocab = makeSakuraVocab("k_sakura");
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_comp", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_comp",
+            title: "Component Nesting Deck",
+            itemCount: 4,
+            totalItemCount: 4,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_comp/items", () =>
+        HttpResponse.json({
+          items: [standaloneRad, parentKanji, attachedRad, attachedVocab],
+          total: 4,
+        }),
+      ),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_comp");
+    const expandBtn = await screen.findByRole("button", { name: "Expand 桜" });
+    expect(screen.getByText("1 component")).toBeInTheDocument();
+    expect(screen.getByText("1 vocab")).toBeInTheDocument();
+
+    fireEvent.click(expandBtn);
+    const panel = document.getElementById("learner-kanji-panel-k_sakura") as HTMLElement;
+    const subbands = panel.querySelectorAll<HTMLElement>(".deck-subband");
+    expect(subbands).toHaveLength(2);
+    expect(within(subbands[0] as HTMLElement).getByText("Built from")).toBeInTheDocument();
+    expect(within(subbands[0] as HTMLElement).getByRole("link", { name: /Woman/ })).toHaveAttribute(
+      "href",
+      "/lexicon/radicals/r_woman?deck=col_comp",
+    );
+    expect(within(subbands[1] as HTMLElement).getByText("Vocabulary")).toBeInTheDocument();
+    expect(
+      within(subbands[1] as HTMLElement).getByRole("link", { name: /cherry/ }),
+    ).toHaveAttribute("href", "/lexicon/vocab/voc_sakuranbo?deck=col_comp");
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Radicals tab shows standalone Tree (no badge) and nested Woman with "In 桜" badge, no trailing seals
+    const filterGroup = screen.getByRole("group", { name: "Filter deck items" });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Radicals" }));
+    const treeLink = await screen.findByRole("link", { name: /Tree/ });
+    expect(within(treeLink).queryByText(/In /)).not.toBeInTheDocument();
+    const womanLink = screen.getByRole("link", { name: /Woman/ });
+    expect(womanLink).toHaveAttribute("href", "/lexicon/radicals/r_woman?deck=col_comp");
+    expect(within(womanLink).getByText("In 桜")).toBeInTheDocument();
+    expect(container.querySelectorAll(".deck-trail-seal")).toHaveLength(0);
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

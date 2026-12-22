@@ -5,6 +5,7 @@ import {
   buildUnifiedDeckEntries,
   COLLECTION_VIEW_ITEMS_PAGE_SIZE,
   collectionKeys,
+  flattenDeckRadicalsWithParent,
   flattenDeckVocabWithParent,
 } from "@momiji/core/collections";
 import { useDebouncedSearch, useLocale } from "@momiji/react";
@@ -42,6 +43,7 @@ import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
 import {
+  DeckAttachedComponentSubrow,
   DeckAttachedVocabSubrow,
   DeckKanjiGroupRow,
   DeckLearnerKanjiFlatRow,
@@ -87,12 +89,12 @@ export function CollectionViewPage() {
       : t("collections:meta.hub_title"),
   );
 
-  // Load unified items unfiltered when showing All or Vocab so parent-kanji context
-  // stays intact for `Under <kanji>` chips and expandable Kanji groups.
+  // Load unified items unfiltered when showing All, Radicals, or Vocab so parent-kanji context
+  // stays intact for `In <kanji>` / `Under <kanji>` chips and expandable Kanji groups.
   const itemListParams = useMemo(
     () => ({
       locale,
-      ...(kindFilter && kindFilter !== "vocab" ? { kind: kindFilter } : {}),
+      ...(kindFilter === "kanji" ? { kind: kindFilter } : {}),
       ...(debouncedQuery ? { q: debouncedQuery } : {}),
       limit: COLLECTION_VIEW_ITEMS_PAGE_SIZE,
     }),
@@ -110,6 +112,7 @@ export function CollectionViewPage() {
   const itemTotal = itemsQuery.data?.pages[0]?.total ?? 0;
 
   const deckNodes = useMemo(() => buildUnifiedDeckEntries(items), [items]);
+  const flattenedRadicals = useMemo(() => flattenDeckRadicalsWithParent(deckNodes), [deckNodes]);
   const flattenedVocab = useMemo(() => flattenDeckVocabWithParent(deckNodes), [deckNodes]);
 
   const kindFilterOptions = useMemo<readonly SegmentedControlOption<"" | OverlayEntryKind>[]>(
@@ -173,8 +176,14 @@ export function CollectionViewPage() {
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
-  const displayedCount = kindFilter === "vocab" ? flattenedVocab.length : items.length;
-  const isPartialVocabFilter = kindFilter === "vocab" && itemsQuery.hasNextPage;
+  const displayedCount =
+    kindFilter === "vocab"
+      ? flattenedVocab.length
+      : kindFilter === "radical"
+        ? flattenedRadicals.length
+        : items.length;
+  const isPartialClientFilter =
+    (kindFilter === "vocab" || kindFilter === "radical") && itemsQuery.hasNextPage;
 
   return (
     <section className="collections-page" aria-labelledby={headingId}>
@@ -361,10 +370,15 @@ export function CollectionViewPage() {
           <div className="collection-section-head">
             <h2>{t("collections:items.heading")}</h2>
             <span className="collection-tabular-meta">
-              {isPartialVocabFilter
+              {isPartialClientFilter
                 ? t("collections:hub.showing", { shown: items.length, total: itemTotal })
                 : t("collections:counts.items", {
-                    count: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+                    count:
+                      kindFilter === "vocab"
+                        ? flattenedVocab.length
+                        : kindFilter === "radical"
+                          ? flattenedRadicals.length
+                          : itemTotal,
                   })}
             </span>
           </div>
@@ -409,7 +423,7 @@ export function CollectionViewPage() {
             <p className="loading-indicator" role="status">
               {t("collections:hub.loading")}
             </p>
-          ) : displayedCount === 0 && !isPartialVocabFilter ? (
+          ) : displayedCount === 0 && !isPartialClientFilter ? (
             <EmptyState
               density="compact"
               title={t("collections:items.empty_title")}
@@ -417,9 +431,14 @@ export function CollectionViewPage() {
             />
           ) : displayedCount === 0 ? null : kindFilter === "radical" ? (
             <ul className="deck-group-list">
-              {items.map((item) => (
+              {flattenedRadicals.map(({ item, parentKanjiChar }) => (
                 <li key={item.entry.id}>
-                  <DeckRadicalRow item={item} collectionId={collection.id} showSeal={false} />
+                  <DeckRadicalRow
+                    item={item}
+                    collectionId={collection.id}
+                    showSeal={false}
+                    parentKanjiChar={parentKanjiChar}
+                  />
                 </li>
               ))}
             </ul>
@@ -469,6 +488,7 @@ export function CollectionViewPage() {
                   <li key={node.id}>
                     <DeckKanjiGroupRow
                       item={node.item}
+                      attachedComponents={node.attachedComponents}
                       attachedVocab={node.attachedVocab}
                       collectionId={collection.id}
                       locale={locale}
@@ -476,6 +496,12 @@ export function CollectionViewPage() {
                       isOpen={openKanjiIds.has(node.id)}
                       showSeal
                       onToggleOpen={() => handleToggleKanji(node.id)}
+                      renderAttachedComponent={(componentItem) => (
+                        <DeckAttachedComponentSubrow
+                          item={componentItem}
+                          collectionId={collection.id}
+                        />
+                      )}
                       renderAttachedItem={(vocabItem) => (
                         <DeckAttachedVocabSubrow item={vocabItem} collectionId={collection.id} />
                       )}
@@ -486,18 +512,31 @@ export function CollectionViewPage() {
             </ul>
           )}
 
-          {(displayedCount > 0 || isPartialVocabFilter) && (
+          {(displayedCount > 0 || isPartialClientFilter) && (
             <ListPagination
               summary={
-                isPartialVocabFilter
-                  ? t("collections:items.vocab_showing_partial", {
-                      count: flattenedVocab.length,
-                      shown: items.length,
-                      total: itemTotal,
-                    })
+                isPartialClientFilter
+                  ? t(
+                      kindFilter === "radical"
+                        ? "collections:items.radicals_showing_partial"
+                        : "collections:items.vocab_showing_partial",
+                      {
+                        count:
+                          kindFilter === "radical"
+                            ? flattenedRadicals.length
+                            : flattenedVocab.length,
+                        shown: items.length,
+                        total: itemTotal,
+                      },
+                    )
                   : t("collections:hub.showing", {
                       shown: displayedCount,
-                      total: kindFilter === "vocab" ? flattenedVocab.length : itemTotal,
+                      total:
+                        kindFilter === "vocab"
+                          ? flattenedVocab.length
+                          : kindFilter === "radical"
+                            ? flattenedRadicals.length
+                            : itemTotal,
                     })
               }
               hasMore={itemsQuery.hasNextPage}

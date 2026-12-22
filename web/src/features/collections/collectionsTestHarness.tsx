@@ -255,6 +255,7 @@ export function makeItem(overrides: Partial<CollectionItemDTO> = {}): Collection
       ],
     },
     parentEntryId: null,
+    parentRole: null,
     overlaySummary: {
       hasOverlay: true,
       readingSelectionMode: "all_except_hidden",

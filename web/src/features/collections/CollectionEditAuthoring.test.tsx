@@ -114,6 +114,7 @@ function makeVocabItem(
   return makeItem({
     position,
     parentEntryId,
+    parentRole: parentEntryId ? "vocab" : null,
     overlaySummary: {
       hasOverlay: false,
       readingSelectionMode: "all_except_hidden",
@@ -683,5 +684,202 @@ describe("CollectionEditPage deck authoring flows", () => {
     expect(await within(dialog).findByText("raw")).toBeInTheDocument();
     expect(dialog.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(dialog)).toHaveNoViolations();
+  });
+
+  it("renders separate Built from and Vocabulary sub-bands under parent kanji and detaches components to top-level", async () => {
+    installCollectionsMatchMediaStub();
+    const patchCalls: Array<{ entryId: string; body: Record<string, unknown> }> = [];
+    const reorderCalls: string[][] = [];
+    const kSea = makeItem({
+      position: 0,
+      parentEntryId: null,
+      parentRole: null,
+      entry: {
+        id: "k_umi",
+        kind: "kanji",
+        character: "海",
+        slug: null,
+        displayName: "sea",
+        strokeCount: 9,
+        jlptLevel: 4,
+        positions: [],
+        meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
+        readings: [
+          {
+            type: "on",
+            reading: "カイ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+        ],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 1,
+        totalReadingCount: 1,
+        activeReadings: [
+          {
+            readingType: "on",
+            reading: "カイ",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+            source: "base",
+          },
+        ],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+    let rWaterLeft = makeItem({
+      position: 1,
+      parentEntryId: "k_umi",
+      parentRole: "component",
+      entry: {
+        id: "r_sanzui",
+        kind: "radical",
+        character: "氵",
+        slug: "water-left",
+        displayName: "Three-dot water",
+        strokeCount: 3,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Three-dot water", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+    const rEveryPart = makeItem({
+      position: 2,
+      parentEntryId: "k_umi",
+      parentRole: "component",
+      entry: {
+        id: "r_every",
+        kind: "radical",
+        character: null,
+        slug: "every-part",
+        displayName: "Every part",
+        strokeCount: 6,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Every part", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+    const vOverseas = makeVocabItem(
+      "v_kaigai",
+      "海外",
+      "かいがい",
+      "overseas",
+      "k_umi",
+      ["k_umi"],
+      3,
+    );
+
+    let serverOrder = [kSea, rWaterLeft, rEveryPart, vOverseas];
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_nest", () =>
+        HttpResponse.json(makeDetail({ id: "col_nest", title: "Nested Deck", children: [] })),
+      ),
+      http.get("*/api/v1/collections/col_nest/items", () =>
+        HttpResponse.json({ items: serverOrder, total: serverOrder.length }),
+      ),
+      http.patch("*/api/v1/collections/col_nest/items/:entryId", async ({ params, request }) => {
+        const entryId = String(params.entryId);
+        const body = (await request.json()) as { parentEntryId: string | null };
+        patchCalls.push({ entryId, body });
+        if (entryId === "r_sanzui") {
+          rWaterLeft = {
+            ...rWaterLeft,
+            parentEntryId: body.parentEntryId,
+            parentRole: body.parentEntryId ? "component" : null,
+          };
+          serverOrder = serverOrder.map((it) => (it.entry.id === "r_sanzui" ? rWaterLeft : it));
+          return HttpResponse.json(rWaterLeft);
+        }
+        return HttpResponse.json(rEveryPart);
+      }),
+      http.put("*/api/v1/collections/col_nest/items/order", async ({ request }) => {
+        const body = (await request.json()) as { entryIds: string[] };
+        reorderCalls.push(body.entryIds);
+        const byId = new Map(serverOrder.map((it) => [it.entry.id, it]));
+        serverOrder = body.entryIds
+          .map((id, idx) => {
+            const found = byId.get(id);
+            return found ? { ...found, position: idx } : null;
+          })
+          .filter((it): it is NonNullable<typeof it> => it !== null);
+        return HttpResponse.json({ total: serverOrder.length });
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_nest/edit");
+    expect(await screen.findByText("2 radicals · 1 kanji · 1 vocab")).toBeInTheDocument();
+    expect(screen.getByText("2 components")).toBeInTheDocument();
+    expect(screen.getByText("1 vocab")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand 海" }));
+    const panel = document.getElementById("deck-kanji-panel-k_umi") as HTMLElement;
+    expect(panel).not.toHaveAttribute("hidden");
+
+    const subbands = panel.querySelectorAll<HTMLElement>(".deck-subband");
+    expect(subbands).toHaveLength(2);
+    expect(subbands[0]).toHaveAttribute("data-entity", "radical");
+    expect(within(subbands[0] as HTMLElement).getByText("Built from")).toBeInTheDocument();
+    expect(within(subbands[0] as HTMLElement).getByText("Three-dot water")).toBeInTheDocument();
+    expect(within(subbands[0] as HTMLElement).getByText("every-part")).toBeInTheDocument();
+
+    expect(subbands[1]).toHaveAttribute("data-entity", "vocab");
+    expect(within(subbands[1] as HTMLElement).getByText("Vocabulary")).toBeInTheDocument();
+    expect(within(subbands[1] as HTMLElement).getByText("overseas")).toBeInTheDocument();
+
+    const listStyles = Array.from(
+      container.querySelectorAll(
+        '.deck-group-list [style]:not([style*="--dnd-transform"]):not([style*="--dnd-transition"])',
+      ),
+    ).filter((el) => Boolean(el.getAttribute("style")?.trim()));
+    expect(listStyles).toEqual([]);
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Detach component radical 氵 to top-level via row ⋮ menu -> placed immediately before parent 海
+    fireEvent.click(screen.getByRole("button", { name: "Actions for 氵" }));
+    const compMenu = await screen.findByRole("menu", { name: "Actions for 氵" });
+    fireEvent.click(within(compMenu).getByRole("menuitem", { name: "Detach to top-level" }));
+    await waitFor(() => {
+      expect(patchCalls).toContainEqual({
+        entryId: "r_sanzui",
+        body: { parentEntryId: null },
+      });
+      expect(reorderCalls).toContainEqual(["r_sanzui", "k_umi", "r_every", "v_kaigai"]);
+    });
+    expect(await screen.findByText("1 component")).toBeInTheDocument();
+    const topRadicalRow = container.querySelector('.deck-flat-row[data-entity="radical"]');
+    expect(topRadicalRow?.querySelector(".deck-flat-lead .deck-rail-spacer")).not.toBeNull();
   });
 });
