@@ -87,11 +87,7 @@
 
   @media (max-width: 66rem) {
     .toast[popover] {
-      inset-block-start: calc(
-        var(--space-4) +
-        env(safe-area-inset-top, 0px) +
-        var(--toast-offset, 0px)
-      );
+      inset-block-start: calc(4.5rem + env(safe-area-inset-top, 0px) + var(--toast-offset, 0px));
       inset-block-end: auto;
       inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px));
       inset-inline-start: auto;

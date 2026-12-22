@@ -147,15 +147,15 @@
     }
 
     .site-main {
-      padding-block: var(--space-6) var(--space-10);
+      padding-block: var(--space-6) var(--space-12);
     }
 
     html:has(.mobile-bottom-nav) {
-      scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+      scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
     }
 
     body:has(.mobile-bottom-nav) .site-footer {
-      padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
+      padding-block-end: calc(6.5rem + env(safe-area-inset-bottom, 0px));
     }
   }
 

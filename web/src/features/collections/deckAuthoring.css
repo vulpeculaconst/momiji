@@ -419,9 +419,16 @@
 
   /* Inline Readings Popover */
   .deck-readings-popover {
-    display: grid;
     gap: var(--space-3);
     padding: var(--space-4);
+  }
+
+  .deck-readings-popover.momiji-popover-panel:where(
+    :popover-open,
+    .\:popover-open,
+    [data-open="true"]
+  ) {
+    display: grid;
   }
 
   .deck-readings-pop-head {

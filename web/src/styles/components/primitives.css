@@ -208,7 +208,8 @@
     padding-block: var(--space-1);
     padding-inline: var(--space-3);
     border-radius: var(--radius-squircle-sm);
-    border: 1.5px dashed var(--color-border-strong);
+    border: 1.5px solid
+      color-mix(in srgb, var(--entity-border, var(--color-border-strong)) 85%, transparent);
     background-color: transparent;
     color: var(--color-text);
     box-shadow: none;

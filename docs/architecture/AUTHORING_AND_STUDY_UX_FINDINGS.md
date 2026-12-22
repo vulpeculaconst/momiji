@@ -119,3 +119,27 @@ Walked all 3 lessons in **EN** + **DE** and completed **all 8 Practice cards** o
 - Course-level **author-editable localized titles/descriptions** (`en`/`de`) so deck headers switch language seamlessly alongside item overlays (currently root/child titles & `deckNote` remain single-language).
 - **Subtle `"component"` / `"built from"` visual grouping** (or nesting under parent kanji per Section 3) plus Kangxi-only deduplication (`母` vs. `毋` on `海`).
 - Optional **unauthenticated top-header `Guides` link** if guests on private-lexicon instances should discover `/guides` before scrolling to the footer.
+
+---
+
+## 6. Senior Web Designer & Deck Creator Visual Audit (2026-12-22)
+
+Follow-up visual and interaction audit after landing hybrid KanjiVG component extraction (`81ba167`), backend `parent_role` nesting & preview contract (`0ac7235`), Quick Add preview chips (`3700acb`), and nested `Built from` / `Vocabulary` sub-bands (`92cd40c`).
+
+### Verified Alignment Wins
+- **Unified specimen rail & row centering**: Vertically centered `.reorder-controls` (`align-self: center; align-items: center`), tightened `.deck-kanji-main-col` / `.deck-kanji-title-btn`, and paired `.deck-flat-lead` + `.deck-rail-spacer` so Kanji, Radical, and standalone Vocab rows share a single vertical specimen rail in both Edit and mixed View modes.
+- **Calm sub-band separation**: Nested `Built from` (`Matsu-Ba` Forest Olive) and `Vocabulary` (`Aizome` Slate Blue) sub-bands read cleanly beneath their introducing kanji without losing study-order prerequisite semantics.
+
+### P1/P2 Fixes Landed in This Pass
+1. **P1 — Invisible closed `KanjiReadingsPopover` occluding clicks**: Removed unconditional `display: grid;` on `.deck-readings-popover` (which overrode `.momiji-popover-panel { display: none; }`) and scoped `display: grid;` strictly to `:where(:popover-open, .\:popover-open, [data-open="true"])`, matching `AppShell.css`. Added defense-in-depth `pointer-events: none;` on closed `.momiji-popover-panel` and `.momiji-combobox-popover` panels (enabled with `pointer-events: auto;` only when open).
+2. **P2 — Border semantics respecting `DESIGN.md`**: Kept `:disabled` controls (`Move up` / `Move down`, etc.) at `opacity: 1` with `1.5px dashed var(--color-border-strong)` per `DESIGN.md`. Updated interactive `.btn-suggest, .token-suggest-btn` rims from `1.5px dashed` to a solid subtle rim (`color-mix(in srgb, var(--entity-border, var(--color-border-strong)) 85%, transparent)` — clearing `>= 3.0:1` across all light/dark surfaces and entity tints, while keeping `1.5px dashed` exclusively for `:disabled`).
+3. **P2 — Mobile toast & bottom-nav clearance**: Nudged mobile `.toast[popover]` (`<= 66rem`) `inset-block-start` to `calc(4.5rem + env(safe-area-inset-top, 0px) + var(--toast-offset, 0px))` so toasts clear the sticky header controls. Increased mobile `.site-main` bottom padding (`var(--space-12)`), `scroll-padding-block-end` (`6rem` + safe area), and `.site-footer` bottom clearance (`6.5rem` + safe area) above the fixed `.mobile-bottom-nav`.
+4. **P2 — Guides prose polish**: Replaced raw `` `skipEarlierItems` `` in `en/deck-authoring.mdx` and `de/deck-authoring.mdx` with the creator-facing setting label (*Skip items from earlier decks* / *Einträge aus früheren Stapeln überspringen*) while preserving identical EN/DE heading anchor IDs.
+5. **Companion Quick Add UX fixes** (tracked separately on `@quickadd-ux-fix`): `All`-scope component preview for exact kanji matches, wider desktop popover bounds, responsive toolbar wrapping at `1056×800`, shorter EN/DE search placeholders, and comfortable mobile preview-chip tap heights.
+
+### Minor Follow-Up Notes
+- **Dark-mode muted monospace contrast**: Double-check muted monospace metadata (counts, slugs, version strings) against `--color-surface-elevated` / `--color-surface` under dark mode if any small-size glyphs appear visually soft.
+- **Guide `"Loading guide…"` flash**: Lazy-loaded MDX guide chunks briefly show `"Loading guide…"` on cold navigation; consider keeping the previous article visible or adding a quiet transition if users notice it during rapid switching.
+
+### P3 Creator Workflow Upgrades
+- **20+ kanji lesson organization**: Add lightweight section dividers or a quick *"Collapse others"* action inside `CollectionEditPage` so long lessons remain calm to scan and curate without excessive scrolling.

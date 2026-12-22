@@ -11,6 +11,7 @@
 
   .momiji-combobox-popover {
     display: none;
+    pointer-events: none;
     margin: 0;
     padding: var(--space-1);
     min-inline-size: min(14rem, calc(100vi - 2 * var(--space-4)));
@@ -29,6 +30,7 @@
 
   .momiji-combobox-popover:where(:popover-open, .\:popover-open, [data-open="true"]) {
     display: block;
+    pointer-events: auto;
   }
 
   /* Path B: Wrapper-positioned fallback when the Popover API is unavailable */
