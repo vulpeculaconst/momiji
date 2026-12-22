@@ -9,6 +9,7 @@
   };
 
   const SEAL_SM_SVGS = {
+    radical: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><g><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)" stroke="none"/></g><g transform="translate(12 12) scale(0.76) translate(-12 -12)"><path d="M12 19.8V9.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/><path d="M11.8 12.2C11.2 8.4 8.4 6.2 4.5 6.8C5.1 10.5 8.1 12.6 11.8 12.2Z" fill="var(--entity-on-seal, var(--color-bg))"/><path d="M12.2 9.8C12.8 6 15.6 3.8 19.5 4.4C18.9 8.1 15.9 10.2 12.2 9.8Z" fill="var(--entity-on-seal, var(--color-bg))"/><path d="M6.4 19.8C8.1 17.4 10 16.4 12 16.4C14 16.4 15.9 17.4 17.6 19.8" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.07" stroke-linecap="round"/></g></svg>`,
     kanji: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><g><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)" stroke="none"/></g><g transform="translate(12 12) scale(0.76) translate(-12 -12)"><path d="M11.6 3.7C12 4.6 12.2 5.4 12.3 6.2" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/><path d="M4.2 8.5C9 8.2 15 7.9 19.8 8.1" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/><path d="M15.6 8.3C14.5 13.4 10.6 17.5 4.6 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/><path d="M8.2 9.6C9.6 13.8 13.2 17.4 19.4 19.9" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.18" stroke-linecap="round"/></g></svg>`,
     vocab: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><g><path d="M12 1.75C18.65 1.75 22.25 5.35 22.25 12C22.25 18.65 18.65 22.25 12 22.25C5.35 22.25 1.75 18.65 1.75 12C1.75 5.35 5.35 1.75 12 1.75Z" fill="var(--entity-seal, currentColor)" stroke="none"/></g><g transform="translate(12 12) scale(0.76) translate(-12 -12)"><g transform="rotate(11 12 12)"><rect x="6.1" y="4.2" width="11.8" height="15.4" rx="2.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.02"/><circle cx="12" cy="7.4" r="1.35" fill="var(--entity-on-seal, var(--color-bg))"/><path d="M12 10.6V15.3" stroke="var(--entity-on-seal, var(--color-bg))" stroke-width="2.24" stroke-linecap="round"/></g></g></svg>`,
   };
@@ -52,7 +53,7 @@
           glosses: "student (esp. a university student)",
         },
       ],
-      activeSynonyms: "Active: student · university student",
+      extraDeckSynonyms: "college student",
       constituentKanji: [
         { glyph: "学", meaning: "Study", reading: "ガク", isParent: false },
         { glyph: "生", meaning: "Life", reading: "セイ", isParent: true },
@@ -113,7 +114,7 @@
           glosses: "to come into being; to arise; to originate",
         },
       ],
-      activeSynonyms: "Active: to be born · to come into being",
+      extraDeckSynonyms: null,
       constituentKanji: [
         { glyph: "生", meaning: "Life", reading: "う.まれる", isParent: true },
       ],
@@ -169,7 +170,7 @@
           glosses: "today; this day",
         },
       ],
-      activeSynonyms: "Active: today · this day",
+      extraDeckSynonyms: null,
       constituentKanji: [
         { glyph: "今", meaning: "Now", reading: "コン", isParent: false },
         { glyph: "日", meaning: "Day", reading: "ニチ", isParent: false },
@@ -227,7 +228,7 @@
           glosses: "vending machine; automatic dispenser",
         },
       ],
-      activeSynonyms: "Active: vending machine · automatic dispenser",
+      extraDeckSynonyms: null,
       constituentKanji: [
         { glyph: "自", meaning: "Self", reading: "ジ", isParent: false },
         { glyph: "動", meaning: "Move", reading: "ドウ", isParent: false },
@@ -287,7 +288,7 @@
           glosses: "thank you; thanks",
         },
       ],
-      activeSynonyms: "Active: thank you · thanks",
+      extraDeckSynonyms: null,
       constituentKanji: [],
       mnemonic:
         "Originally 有り難う (“hard to exist / rare”)—expressing gratitude for something precious and not to be taken for granted.",
@@ -311,14 +312,89 @@
         ],
       },
     },
+    "kanji-mei": {
+      id: "kanji-mei",
+      entity: "kanji",
+      shortLabel: "明 (Kanji)",
+      displayForm: "明",
+      lenClass: "short",
+      readingText: "メイ・ミョウ",
+      rubyHtml: null,
+      isKanjiPreview: true,
+      isJukujikun: false,
+      isPureKana: false,
+      facets: ["reading"],
+      progress: "06 / 18",
+      deckName: "JP-101 · Week 3",
+      coarsePos: ["8 strokes", "Grade 2"],
+      kanjiReadings: ["メイ", "ミョウ"],
+      kanjiMeanings: "Bright, Light",
+      senses: [
+        {
+          pos: ["On'yomi"],
+          glosses: "メイ · ミョウ",
+        },
+      ],
+      extraDeckSynonyms: null,
+      constituentKanji: [
+        { entity: "radical", glyph: "日", meaning: "Sun", reading: "", isParent: false },
+        { entity: "radical", glyph: "月", meaning: "Moon", reading: "", isParent: false },
+      ],
+      mnemonic:
+        "Sun (日) and moon (月) shining together make things bright as may (メイ) morning light—and bright like a cat’s meow (ミョウ).",
+      mnemonicSource: "Deck · JP-101 (EN)",
+      localeFallback: false,
+      deckNote:
+        "Anchor reading メイ is active by default; ミョウ enabled for compounds like 明日 (みょうにち).",
+      reading: {
+        answer: "メイ",
+        typedCorrect: "メイ・ミョウ",
+        typedWrong: "ミョ",
+        prefillGuard: "めい",
+        guardText: "Use Katakana for On'yomi (e.g., メイ)",
+        verdictCorrectDetail: "メイ · ミョウ",
+        verdictWrongDetail: "You entered: ミョ",
+        hardEntered: ["メイ"],
+        diffItems: [
+          { text: "メイ", status: "hit" },
+          { text: "ミョウ", status: "missing" },
+        ],
+      },
+      meaning: {
+        answer: "bright",
+        typedCorrect: "bright",
+        typedWrong: "clear",
+        prefillGuard: "bright",
+        guardText: "Already entered: “bright”",
+        verdictCorrectDetail: "bright",
+        verdictWrongDetail: "You entered: clear",
+        addSynonymText: "Add “clear” as deck synonym",
+        addSynonymHardText: "Add “clear” as deck synonym",
+        hardEntered: ["bright"],
+        diffItems: [
+          { text: "bright", status: "hit" },
+          { text: "light", status: "missing" },
+        ],
+      },
+    },
   };
 
   // =========================================================================
   // Shared Rendering Helpers
   // =========================================================================
   function getEffectiveFacet(item, requestedFacet) {
+    if (item.isKanjiPreview) return "reading";
     if (item.isPureKana) return "meaning";
     return requestedFacet === "meaning" ? "meaning" : "reading";
+  }
+
+  function getEntityKind(item) {
+    return item.entity || "vocab";
+  }
+
+  function getPromptCueLabel(item, facet) {
+    if (item.isKanjiPreview) return "On'yomi";
+    return facet === "reading" ? "Reading" : "Meaning";
   }
 
   function renderTopbar(item, params) {
@@ -491,6 +567,9 @@
 
   function renderSenses(item, options = {}) {
     const heroPosKey = item.coarsePos.join("|");
+    const extraSynHtml = item.extraDeckSynonyms
+      ? `<p class="vocab-active-synonyms">Deck synonyms: ${item.extraDeckSynonyms}</p>`
+      : "";
     return `
       <ol class="vocab-senses-list">
         ${item.senses
@@ -516,28 +595,34 @@
           })
           .join("")}
       </ol>
-      <p class="vocab-active-synonyms">${item.activeSynonyms}</p>
+      ${extraSynHtml}
     `;
   }
 
-  function renderConstituentKanji(item) {
+  function renderConstituentKanji(item, options = {}) {
     if (!item.constituentKanji || item.constituentKanji.length === 0) return "";
+    const omitReading = Boolean(options.omitReading);
+    const listLabel = item.isKanjiPreview ? "Component radicals" : "Constituent kanji";
     return `
-      <div class="kanji-chip-rail" role="list" aria-label="Constituent kanji">
+      <div class="kanji-chip-rail" role="list" aria-label="${listLabel}">
         ${item.constituentKanji
-          .map(
-            (k) => `
-          <button type="button" class="kanji-chip" role="listitem" data-entity="kanji" aria-label="Kanji ${k.glyph}, ${k.meaning}, ${k.reading}${k.isParent ? ", parent kanji in deck" : ""}">
-            <span class="entity-seal-sm" aria-hidden="true">${SEAL_SM_SVGS.kanji}</span>
+          .map((k) => {
+            const chipEntity = k.entity || "kanji";
+            const sealSvg =
+              chipEntity === "radical" ? SEAL_SM_SVGS.radical : SEAL_SM_SVGS.kanji;
+            const showReading = !omitReading && k.reading;
+            return `
+          <button type="button" class="kanji-chip" role="listitem" data-entity="${chipEntity}" aria-label="${chipEntity === "radical" ? "Radical" : "Kanji"} ${k.glyph}, ${k.meaning}${showReading ? `, ${k.reading}` : ""}${k.isParent ? ", parent kanji in deck" : ""}">
+            <span class="entity-seal-sm" aria-hidden="true">${sealSvg}</span>
             <span class="kanji-chip-glyph" lang="ja">${k.glyph}</span>
             <span class="kanji-chip-meta">
               <span>${k.meaning}</span>
-              <span class="kanji-chip-reading" lang="ja">${k.reading}</span>
+              ${showReading ? `<span class="kanji-chip-reading" lang="ja">${k.reading}</span>` : ""}
             </span>
             ${k.isParent ? `<span class="kanji-parent-tag">Parent</span>` : ""}
           </button>
-        `,
-          )
+        `;
+          })
           .join("")}
       </div>
     `;
@@ -686,9 +771,9 @@
               <h2 id="va-reading-h" class="ref-label">${item.isPureKana ? "Word" : "Reading"}</h2>
               ${renderRubyHeadword(item)}
               ${
-                item.isPureKana
-                  ? ""
-                  : `<p class="vocab-reading-subline" lang="ja"><span>${item.readingText}</span></p>`
+                item.alternateReadings && item.alternateReadings.length > 0
+                  ? `<p class="vocab-reading-subline" lang="ja">Also: ${item.alternateReadings.join(" · ")}</p>`
+                  : ""
               }
             </section>
             <section class="ref-section" aria-labelledby="va-senses-h">
@@ -734,10 +819,15 @@
           <h1 class="sr-only">${facetLabel}: ${item.displayForm} (${item.readingText})</h1>
           ${renderRubyHeadword(item, "vb-cap-ruby")}
           <div class="vb-cap-meta">
-            ${item.isPureKana ? `<span class="vb-cap-chip">Pure kana</span>` : `<span class="vb-cap-reading" lang="ja">${item.readingText}</span>`}
+            ${item.isPureKana ? `<span class="vb-cap-chip">Pure kana</span>` : ""}
             ${item.isJukujikun ? `<span class="vb-cap-chip">Jukujikun</span>` : ""}
             ${item.coarsePos.map((p) => `<span class="vb-cap-chip">${p}</span>`).join("")}
           </div>
+          ${
+            item.alternateReadings && item.alternateReadings.length > 0
+              ? `<p class="vb-cap-reading" lang="ja">Also: ${item.alternateReadings.join(" · ")}</p>`
+              : ""
+          }
         </div>
 
         <div class="vb-back-desk">
@@ -777,10 +867,15 @@
               <h1 class="sr-only">${facetLabel}: ${item.displayForm} (${item.readingText})</h1>
               ${renderRubyHeadword(item, "vc-hero-ruby")}
               <div class="vc-hero-meta">
-                ${item.isPureKana ? `<span class="vocab-pos-chip">Pure kana</span>` : `<span class="vc-reading-inline" lang="ja">${item.readingText}</span>`}
+                ${item.isPureKana ? `<span class="vocab-pos-chip">Pure kana</span>` : ""}
                 ${item.isJukujikun ? `<span class="vocab-pos-chip">Jukujikun</span>` : ""}
                 ${item.coarsePos.map((p) => `<span class="vocab-pos-chip">${p}</span>`).join("")}
               </div>
+              ${
+                item.alternateReadings && item.alternateReadings.length > 0
+                  ? `<p class="vc-reading-inline" lang="ja">Also: ${item.alternateReadings.join(" · ")}</p>`
+                  : ""
+              }
             </div>
           </header>
 
@@ -812,6 +907,271 @@
   }
 
   // =========================================================================
+  // Variant D — Stationary Cap + In-Place Verdict Bar (Vocab & Kanji Unified)
+  // =========================================================================
+  function renderVariantDFront(item, facet, mode) {
+    const entity = getEntityKind(item);
+    const isReading = facet === "reading";
+    const cueLabel = getPromptCueLabel(item, facet);
+    const facetData = item[facet];
+    const hankoSvg = entity === "kanji" ? HANKO_SVGS.kanji : HANKO_SVGS.vocab;
+    const ariaLabel = item.isKanjiPreview
+      ? `Kanji On'yomi card: ${item.displayForm}`
+      : `Vocabulary ${cueLabel.toLowerCase()} card: ${item.displayForm}`;
+
+    let bodyContent = "";
+    if (mode === "flip") {
+      bodyContent = `
+        <div class="flip-row">
+          <button type="button" class="btn btn-ghost btn-dont-know" data-action="dont-know">I don't know</button>
+          <button type="button" class="btn btn-primary btn-submit-wide" data-action="reveal">Reveal Answer</button>
+        </div>
+      `;
+    } else {
+      let inputHtml = "";
+      if (mode === "hard") {
+        const chips = (facetData.hardEntered || [])
+          .map(
+            (val) => `
+            <span class="entered-chip">
+              <span${isReading ? ' lang="ja"' : ""}>${val}</span>
+              <button type="button" class="entered-chip-remove" aria-label="Remove ${val}">${ICONS.close}</button>
+            </span>
+          `,
+          )
+          .join("");
+        inputHtml = `
+          <div class="multi-input-box" role="group" aria-label="${cueLabel} answers">
+            ${chips}
+            <input type="text" class="multi-input-field" ${isReading ? 'data-script="kana" lang="ja"' : ""} placeholder="Add ${cueLabel.toLowerCase()}…" aria-label="Add ${cueLabel.toLowerCase()}" autocomplete="off" autocapitalize="none" spellcheck="false" />
+            <button type="button" class="btn btn-secondary multi-add-btn" aria-label="Add answer to list">Add</button>
+          </div>
+        `;
+      } else {
+        const prefill = mode === "guard" ? facetData.prefillGuard : "";
+        const placeholder = item.isKanjiPreview
+          ? "カタカナ"
+          : isReading
+            ? "かな"
+            : "Answer";
+        inputHtml = `
+          <input type="text" class="answer-input" ${isReading ? 'data-script="kana" lang="ja"' : ""} value="${prefill}" placeholder="${placeholder}" aria-label="${cueLabel}" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        `;
+      }
+
+      const guardHtml =
+        mode === "guard" && facetData.guardText
+          ? `<div class="input-guard" role="status" aria-live="polite">${ICONS.alert}<span>${facetData.guardText}</span></div>`
+          : "";
+
+      bodyContent = `
+        <form class="answer-form" data-mock-form="true">
+          ${inputHtml}
+          ${guardHtml}
+          <div class="action-row">
+            <button type="button" class="btn btn-ghost btn-dont-know" data-action="dont-know">I don't know</button>
+            <button type="submit" class="btn btn-primary btn-submit-wide" data-action="submit">Submit</button>
+          </div>
+        </form>
+      `;
+    }
+
+    const heroMarkup = item.isKanjiPreview
+      ? `<span class="vd-kanji-glyph" lang="ja">${item.displayForm}</span>`
+      : `<span class="vocab-headword" data-len="${item.lenClass}" lang="ja">${item.displayForm}</span>`;
+
+    return `
+      <article class="vd-card" aria-label="${ariaLabel}">
+        <div class="vd-cap">
+          <span class="vd-cap-hanko" aria-hidden="true">
+            <span class="entity-hanko-flat">${hankoSvg}</span>
+          </span>
+          <span class="vd-cap-cue">${cueLabel}</span>
+          ${heroMarkup}
+          <h1 class="sr-only">${ariaLabel}</h1>
+        </div>
+        <div class="vd-front-body">
+          ${bodyContent}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderVariantDBack(item, facet, state) {
+    const entity = getEntityKind(item);
+    const isReading = facet === "reading";
+    const cueLabel = getPromptCueLabel(item, facet);
+    const facetData = item[facet];
+    const hankoSvg = entity === "kanji" ? HANKO_SVGS.kanji : HANKO_SVGS.vocab;
+    const isFlip = state === "back-flip";
+    const isCorrect = state === "back-correct";
+    const isHardDiff = state === "back-hard-diff";
+
+    // Zone 1: Stationary Cap reveals <ruby> + POS in place (ZERO duplicate reading lines)
+    let capBody = "";
+    if (item.isKanjiPreview) {
+      capBody = `
+        <span class="vd-kanji-glyph" lang="ja">${item.displayForm}</span>
+        <div class="vd-cap-meta">
+          ${item.coarsePos.map((p) => `<span class="vd-cap-chip">${p}</span>`).join("")}
+        </div>
+      `;
+    } else {
+      const altReadingsHtml =
+        item.alternateReadings && item.alternateReadings.length > 0
+          ? `<p class="vd-cap-alt-readings" lang="ja">Also: ${item.alternateReadings.join(" · ")}</p>`
+          : "";
+      capBody = `
+        ${renderRubyHeadword(item, "vd-cap-ruby")}
+        <div class="vd-cap-meta">
+          ${item.isPureKana ? `<span class="vd-cap-chip">Pure kana</span>` : ""}
+          ${item.isJukujikun ? `<span class="vd-cap-chip">Jukujikun</span>` : ""}
+          ${item.coarsePos.map((p) => `<span class="vd-cap-chip">${p}</span>`).join("")}
+        </div>
+        ${altReadingsHtml}
+      `;
+    }
+
+    // Zone 2: In-Place Flush Verdict Bar + Quiet Escape Strip directly below cap
+    let gradedSection = "";
+    if (isFlip) {
+      gradedSection = `
+        <div class="vd-verdict-bar" data-verdict="flip" role="group" aria-label="Self-grade recall">
+          <div class="vd-flip-grade-row">
+            <button type="button" class="btn btn-secondary" data-action="next">${ICONS.xCircle}<span>Missed</span></button>
+            <button type="button" class="btn btn-primary" data-action="next">${ICONS.check}<span>Got it</span></button>
+          </div>
+        </div>
+      `;
+    } else if (isCorrect) {
+      const typedText = facetData.typedCorrect || facetData.answer;
+      const isCloseMatch =
+        facetData.verdictCorrectDetail &&
+        facetData.verdictCorrectDetail.toLowerCase().includes("close match");
+      gradedSection = `
+        <div class="vd-verdict-bar" data-verdict="correct" role="status" aria-live="polite">
+          <div class="vd-verdict-line">
+            <div class="vd-verdict-summary">
+              <span class="vd-verdict-answer"${isReading ? ' data-script="kana" lang="ja"' : ""}>${ICONS.check}<span>${typedText}</span></span>
+              ${isCloseMatch ? `<span class="vd-verdict-sub">Close match</span>` : ""}
+            </div>
+            <button type="button" class="btn btn-primary" data-action="next"><span>Next</span>${ICONS.next}</button>
+          </div>
+        </div>
+        <div class="vd-escape-strip">
+          <button type="button" class="btn btn-ghost">${ICONS.xCircle}<span>Mark incorrect</span></button>
+        </div>
+      `;
+    } else {
+      const wrongTyped =
+        facetData.typedWrong ||
+        (facetData.verdictWrongDetail || "").replace(/^You entered:\s*/i, "") ||
+        "Skipped";
+      const mainLabel = isHardDiff
+        ? isReading
+          ? "Incomplete reading"
+          : "Incomplete · 1 missing, 1 unmatched"
+        : wrongTyped;
+      const diffHtml =
+        isHardDiff && facetData.diffItems
+          ? `
+          <ul class="diff-list" aria-label="Answer comparison">
+            ${facetData.diffItems
+              .map((d) => {
+                const sym =
+                  d.status === "hit"
+                    ? ICONS.check
+                    : d.status === "wrong"
+                      ? ICONS.close
+                      : ICONS.minus;
+                return `<li class="diff-chip" data-diff="${d.status}">${sym}<span${isReading ? ' lang="ja"' : ""}>${d.text}</span></li>`;
+              })
+              .join("")}
+          </ul>
+        `
+          : "";
+      const synText = isHardDiff
+        ? facetData.addSynonymHardText || facetData.addSynonymText
+        : facetData.addSynonymText;
+
+      gradedSection = `
+        <div class="vd-verdict-bar" data-verdict="wrong" role="status" aria-live="polite">
+          <div class="vd-verdict-line">
+            <div class="vd-verdict-summary">
+              <span class="vd-verdict-answer"${!isHardDiff && isReading ? ' data-script="kana" lang="ja"' : ""}>${ICONS.xCircle}<span>${mainLabel}</span></span>
+              ${!isHardDiff && wrongTyped !== "Skipped" ? `<span class="vd-verdict-typed-label">Missed</span>` : ""}
+            </div>
+            <button type="button" class="btn btn-primary" data-action="next"><span>Next</span>${ICONS.next}</button>
+          </div>
+          ${diffHtml}
+        </div>
+        <div class="vd-escape-strip">
+          <button type="button" class="btn btn-secondary">${ICONS.undo}<span>Mark correct / Undo</span></button>
+          ${!isReading && synText ? `<button type="button" class="token-suggest-btn">${ICONS.plus}<span>${synText}</span></button>` : ""}
+        </div>
+      `;
+    }
+
+    // Zone 3: Clean 2-Column Reference Desk below graded bar
+    const hasChips = item.constituentKanji.length > 0;
+    const primaryCol = item.isKanjiPreview
+      ? `
+        <section class="ref-section" aria-labelledby="vd-readings-h">
+          <h2 id="vd-readings-h" class="ref-label">Active On'yomi</h2>
+          <ul class="vd-kanji-readings-list">
+            ${item.kanjiReadings.map((r) => `<li class="vd-kanji-reading-item" lang="ja">${r}</li>`).join("")}
+          </ul>
+        </section>
+        <section class="ref-section" aria-labelledby="vd-meanings-h">
+          <h2 id="vd-meanings-h" class="ref-label">Active Meanings</h2>
+          <p class="vd-kanji-meaning-text">${item.kanjiMeanings}</p>
+        </section>
+      `
+      : `
+        <section class="ref-section" aria-labelledby="vd-senses-h">
+          <h2 id="vd-senses-h" class="ref-label">Active Senses</h2>
+          ${renderSenses(item, { dedupeHeroPos: true })}
+        </section>
+      `;
+
+    const chipsHeading = item.isKanjiPreview ? "Components" : "Constituent Kanji";
+    const secondaryCol = `
+      ${
+        hasChips
+          ? `
+        <section class="ref-section" aria-labelledby="vd-chips-h">
+          <h2 id="vd-chips-h" class="ref-label">${chipsHeading}</h2>
+          ${renderConstituentKanji(item, { omitReading: true })}
+        </section>
+      `
+          : ""
+      }
+      <section class="ref-section" aria-labelledby="vd-notes-h">
+        <h2 id="vd-notes-h" class="ref-label">Mnemonic &amp; Notes</h2>
+        ${renderNotesWell(item)}
+      </section>
+    `;
+
+    return `
+      <article class="vd-card vd-card-back" aria-label="${cueLabel} answer for ${item.displayForm}">
+        <div class="vd-cap vd-cap-back">
+          <span class="vd-cap-hanko" aria-hidden="true">
+            <span class="entity-hanko-flat">${hankoSvg}</span>
+          </span>
+          <span class="vd-cap-cue">${cueLabel}</span>
+          <h1 class="sr-only">${cueLabel}: ${item.displayForm}</h1>
+          ${capBody}
+        </div>
+        ${gradedSection}
+        <div class="vd-desk">
+          <div class="vd-col-primary">${primaryCol}</div>
+          <div class="vd-col-secondary">${secondaryCol}</div>
+        </div>
+      </article>
+    `;
+  }
+
+  // =========================================================================
   // Standalone Mock Toolbar & URL State
   // =========================================================================
   function applyTheme(theme) {
@@ -831,6 +1191,7 @@
       "back-correct",
       "back-wrong",
       "back-hard-diff",
+      "back-flip",
       "summary",
     ].includes(sp.get("state"))
       ? sp.get("state")
@@ -891,6 +1252,7 @@
           ${varLink("variant-a.html", "A · 2-Pane", variantName === "A")}
           ${varLink("variant-b.html", "B · Ruby Cap", variantName === "B")}
           ${varLink("variant-c.html", "C · Editorial", variantName === "C")}
+          ${varLink("variant-d.html", "D · Stationary", variantName === "D")}
         </div>
         <div class="mock-toolbar-group">
           <span class="mock-toolbar-label">Word</span>
@@ -900,8 +1262,8 @@
         </div>
         <div class="mock-toolbar-group">
           <span class="mock-toolbar-label">Facet</span>
-          ${mkBtn("facet", "reading", "Reading", effectiveFacet === "reading", item.isPureKana)}
-          ${mkBtn("facet", "meaning", "Meaning", effectiveFacet === "meaning")}
+          ${mkBtn("facet", "reading", item.isKanjiPreview ? "On'yomi" : "Reading", effectiveFacet === "reading", item.isPureKana)}
+          ${mkBtn("facet", "meaning", "Meaning", effectiveFacet === "meaning", item.isKanjiPreview)}
         </div>
         <div class="mock-toolbar-group">
           <span class="mock-toolbar-label">State</span>
@@ -909,6 +1271,7 @@
           ${mkBtn("state", "back-correct", "Right", params.state === "back-correct")}
           ${mkBtn("state", "back-wrong", "Wrong", params.state === "back-wrong")}
           ${mkBtn("state", "back-hard-diff", "Hard Diff", params.state === "back-hard-diff")}
+          ${mkBtn("state", "back-flip", "Flip Back", params.state === "back-flip")}
           ${mkBtn("state", "summary", "Done", params.state === "summary")}
         </div>
         <div class="mock-toolbar-group">
@@ -940,9 +1303,14 @@
 
       let mainCard = "";
       if (params.state === "front") {
-        mainCard = renderFront(item, facet, params.mode);
+        mainCard =
+          variantName === "D"
+            ? renderVariantDFront(item, facet, params.mode)
+            : renderFront(item, facet, params.mode);
       } else if (params.state === "summary") {
         mainCard = renderSummaryCard(item);
+      } else if (variantName === "D") {
+        mainCard = renderVariantDBack(item, facet, params.state);
       } else if (variantName === "A") {
         mainCard = renderVariantABack(item, facet, params.state);
       } else if (variantName === "B") {
@@ -951,11 +1319,12 @@
         mainCard = renderVariantCBack(item, facet, params.state);
       }
 
+      const entity = getEntityKind(item);
       const root = document.getElementById("app");
       root.innerHTML =
         renderToolbar(variantName, params, item) +
         `
-        <div class="study-shell" data-entity="vocab">
+        <div class="study-shell" data-entity="${entity}">
           ${renderTopbar(item, params)}
           <main class="study-main">
             ${mainCard}
@@ -982,7 +1351,9 @@
       });
 
       root.querySelectorAll('[data-action="reveal"]').forEach((btn) => {
-        btn.addEventListener("click", () => update({ state: "back-correct" }));
+        btn.addEventListener("click", () =>
+          update({ state: variantName === "D" ? "back-flip" : "back-correct" }),
+        );
       });
       root.querySelectorAll('[data-action="dont-know"]').forEach((btn) => {
         btn.addEventListener("click", () => update({ state: "back-wrong" }));
@@ -1041,6 +1412,7 @@
       A: { file: "variant-a.html", label: "A · 2-Pane Desk" },
       B: { file: "variant-b.html", label: "B · Ruby Cap Back" },
       C: { file: "variant-c.html", label: "C · Editorial Sheet" },
+      D: { file: "variant-d.html", label: "D · Stationary Cap" },
     };
 
     const VIEWPORTS = {
@@ -1054,6 +1426,7 @@
       ["back-correct", "Right"],
       ["back-wrong", "Wrong"],
       ["back-hard-diff", "Hard Diff"],
+      ["back-flip", "Flip Back"],
       ["summary", "Done"],
     ];
 
@@ -1066,13 +1439,13 @@
 
     function readWbParams() {
       const sp = new URLSearchParams(window.location.search);
-      const rawVar = (sp.get("variant") || "A").toUpperCase();
+      const rawVar = (sp.get("variant") || "D").toUpperCase();
       const variant =
         rawVar === "COMPARE"
           ? "compare"
           : VARIANTS[rawVar]
             ? rawVar
-            : "A";
+            : "D";
       const rawVp = sp.get("vp") || "desktop";
       const vp = VIEWPORTS[rawVp] ? rawVp : "desktop";
       const card = VOCAB_ITEMS[sp.get("card")] ? sp.get("card") : "umareru";
@@ -1163,7 +1536,7 @@
 
       const availW = window.innerWidth - 48;
       const availH = Math.max(360, window.innerHeight - 170);
-      const variantKeys = isCompare ? ["A", "B", "C"] : [p.variant];
+      const variantKeys = isCompare ? ["B", "C", "D"] : [p.variant];
 
       let scale = 1;
       if (effectiveVpKey !== "desktop" && p.rawFit === "1") {
@@ -1216,10 +1589,11 @@
         <nav class="wb-toolbar" aria-label="Vocab study card workbench controls">
           <div class="mock-toolbar-group">
             <span class="mock-toolbar-label">Var</span>
-            ${mkPill("variant", "A", "A · 2-Pane Desk", p.variant === "A")}
+            ${mkPill("variant", "A", "A · 2-Pane", p.variant === "A")}
             ${mkPill("variant", "B", "B · Ruby Cap", p.variant === "B")}
             ${mkPill("variant", "C", "C · Editorial", p.variant === "C")}
-            ${mkPill("variant", "compare", "Compare A/B/C", p.variant === "compare")}
+            ${mkPill("variant", "D", "D · Stationary", p.variant === "D")}
+            ${mkPill("variant", "compare", "Compare B/C/D", p.variant === "compare")}
           </div>
           <div class="mock-toolbar-group">
             <span class="mock-toolbar-label">Device</span>
@@ -1235,8 +1609,8 @@
           </div>
           <div class="mock-toolbar-group">
             <span class="mock-toolbar-label">Facet</span>
-            ${mkPill("facet", "reading", "Reading", effectiveFacet === "reading", item.isPureKana)}
-            ${mkPill("facet", "meaning", "Meaning", effectiveFacet === "meaning")}
+            ${mkPill("facet", "reading", item.isKanjiPreview ? "On'yomi" : "Reading", effectiveFacet === "reading", item.isPureKana)}
+            ${mkPill("facet", "meaning", "Meaning", effectiveFacet === "meaning", item.isKanjiPreview)}
           </div>
           <div class="mock-toolbar-group">
             <span class="mock-toolbar-label">State</span>
@@ -1345,7 +1719,7 @@
     const headword = document.querySelector(".vocab-headword, .vocab-ruby-hero");
     const headwordRect = headword ? headword.getBoundingClientRect() : null;
     const cardEl = document.querySelector(
-      ".vocab-front-card, .va-card-back, .vb-card-back, .vc-card-back, .practice-summary-card",
+      ".vocab-front-card, .va-card-back, .vb-card-back, .vc-card-back, .vd-card, .practice-summary-card",
     );
     const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
     return {
