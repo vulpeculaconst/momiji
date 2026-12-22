@@ -1202,6 +1202,22 @@
     }
   }
 
+  .study-mnemonic-reference {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-end: var(--space-3);
+    border-block-end: var(--border-hairline) solid var(--color-border);
+  }
+
+  .study-mnemonic-reference-text {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+    white-space: pre-line;
+    overflow-wrap: break-word;
+  }
+
   .study-mnemonic-form {
     display: grid;
     gap: var(--space-3);
@@ -1915,6 +1931,10 @@
     .study-stat-item {
       border: 1px solid CanvasText;
       background-color: Canvas;
+    }
+
+    .study-mnemonic-reference {
+      border-color: CanvasText;
     }
 
     .study-ref-chip,

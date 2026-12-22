@@ -223,49 +223,71 @@ export function StudyMnemonicSection({
 
       <div className="study-notes-well">
         {editing ? (
-          <form className="study-mnemonic-form" onSubmit={handleSubmit}>
-            <FormField disabled={saving}>
-              <FormField.Label className="visually-hidden">{heading}</FormField.Label>
-              <FormField.Textarea
-                ref={textareaRef}
-                rows={3}
-                className="study-mnemonic-textarea"
-                maxLength={maxLength}
-                placeholder={placeholder}
-                value={draft}
-                onChange={(event) => {
-                  setSaveError(null);
-                  setDraft(event.target.value);
-                }}
-                onClear={() => {
-                  setSaveError(null);
-                  setDraft("");
-                }}
-                clearLabel={clearLabel}
-                onKeyDown={handleTextareaKeyDown}
-              />
-              <FormField.Hint className="study-mnemonic-hint">
-                {t("study:actions.mnemonic_shortcut_hint")}
-              </FormField.Hint>
-            </FormField>
+          <>
+            {hasRef && (
+              <div className="study-mnemonic-reference">
+                <div className="study-notes-meta">
+                  <span className="study-notes-source">{refSourceLabel}</span>
+                  {refIsFallback && (
+                    <span className="study-fallback-pill">
+                      {t("study:cards.locale_fallback", {
+                        locale: referenceLocale.toUpperCase(),
+                      })}
+                    </span>
+                  )}
+                </div>
+                <p
+                  className="study-mnemonic-reference-text"
+                  lang={refIsFallback ? referenceLocale : undefined}
+                >
+                  {referenceMnemonic}
+                </p>
+              </div>
+            )}
+            <form className="study-mnemonic-form" onSubmit={handleSubmit}>
+              <FormField disabled={saving}>
+                <FormField.Label className="visually-hidden">{heading}</FormField.Label>
+                <FormField.Textarea
+                  ref={textareaRef}
+                  rows={3}
+                  className="study-mnemonic-textarea"
+                  maxLength={maxLength}
+                  placeholder={placeholder}
+                  value={draft}
+                  onChange={(event) => {
+                    setSaveError(null);
+                    setDraft(event.target.value);
+                  }}
+                  onClear={() => {
+                    setSaveError(null);
+                    setDraft("");
+                  }}
+                  clearLabel={clearLabel}
+                  onKeyDown={handleTextareaKeyDown}
+                />
+                <FormField.Hint className="study-mnemonic-hint">
+                  {t("study:actions.mnemonic_shortcut_hint")}
+                </FormField.Hint>
+              </FormField>
 
-            {saveError !== null && <ApiErrorBanner error={saveError} namespace="overlays" />}
+              {saveError !== null && <ApiErrorBanner error={saveError} namespace="overlays" />}
 
-            <div className="study-mnemonic-actions">
-              <Button variant="ghost" size="sm" disabled={saving} onClick={cancelEdit}>
-                {t("study:actions.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                variant="secondary"
-                size="sm"
-                disabled={saving || !isDirty}
-                aria-busy={saving || undefined}
-              >
-                {t("study:actions.save")}
-              </Button>
-            </div>
-          </form>
+              <div className="study-mnemonic-actions">
+                <Button variant="ghost" size="sm" disabled={saving} onClick={cancelEdit}>
+                  {t("study:actions.cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  disabled={saving || !isDirty}
+                  aria-busy={saving || undefined}
+                >
+                  {t("study:actions.save")}
+                </Button>
+              </div>
+            </form>
+          </>
         ) : (
           <>
             <p

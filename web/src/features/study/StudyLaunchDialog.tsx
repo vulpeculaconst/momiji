@@ -210,7 +210,7 @@ export function StudyLaunchDialog({
       open={open}
       onClose={handleClose}
       busy={createMutation.isPending}
-      size="sm"
+      size="md"
       title={t("study:launcher.title")}
       description={t("study:launcher.description", { deck: collection.title })}
     >
@@ -273,30 +273,32 @@ export function StudyLaunchDialog({
             )}
           </fieldset>
 
-          <div className="study-launch-group">
-            <span id={orderLabelId} className="study-launch-group-label">
-              {t("study:launcher.order_label")}
-            </span>
-            <SegmentedControl
-              ariaLabelledBy={orderLabelId}
-              value={order}
-              options={orderOptions}
-              disabled={createMutation.isPending}
-              onChange={setOrder}
-            />
-          </div>
+          <div className="study-launch-pair">
+            <div className="study-launch-group">
+              <span id={orderLabelId} className="study-launch-group-label">
+                {t("study:launcher.order_label")}
+              </span>
+              <SegmentedControl
+                ariaLabelledBy={orderLabelId}
+                value={order}
+                options={orderOptions}
+                disabled={createMutation.isPending}
+                onChange={setOrder}
+              />
+            </div>
 
-          <div className="study-launch-group">
-            <span id={modalityLabelId} className="study-launch-group-label">
-              {t("study:settings.modality_label")}
-            </span>
-            <SegmentedControl
-              ariaLabelledBy={modalityLabelId}
-              value={modality}
-              options={modalityOptions}
-              disabled={createMutation.isPending}
-              onChange={setModality}
-            />
+            <div className="study-launch-group">
+              <span id={modalityLabelId} className="study-launch-group-label">
+                {t("study:settings.modality_label")}
+              </span>
+              <SegmentedControl
+                ariaLabelledBy={modalityLabelId}
+                value={modality}
+                options={modalityOptions}
+                disabled={createMutation.isPending}
+                onChange={setModality}
+              />
+            </div>
           </div>
 
           {modality === "typed" && (
@@ -312,7 +314,7 @@ export function StudyLaunchDialog({
                   </span>
                   <SegmentedControl
                     ariaLabelledBy={meaningStrictnessLabelId}
-                    size="sm"
+                    size="md"
                     value={meaningStrictness}
                     options={meaningStrictnessOptions}
                     disabled={createMutation.isPending}
@@ -326,7 +328,7 @@ export function StudyLaunchDialog({
                   </span>
                   <SegmentedControl
                     ariaLabelledBy={readingStrictnessLabelId}
-                    size="sm"
+                    size="md"
                     value={readingStrictness}
                     options={readingStrictnessOptions}
                     disabled={createMutation.isPending}
@@ -340,7 +342,7 @@ export function StudyLaunchDialog({
                   </span>
                   <SegmentedControl
                     ariaLabelledBy={okuriganaModeLabelId}
-                    size="sm"
+                    size="md"
                     value={okuriganaMode}
                     options={okuriganaModeOptions}
                     disabled={createMutation.isPending || readingStrictness === "count_hidden"}

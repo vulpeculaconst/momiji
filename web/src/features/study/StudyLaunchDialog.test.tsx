@@ -138,6 +138,11 @@ describe("StudyLaunchDialog", () => {
     });
 
     const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+    expect(dialog).toHaveAttribute("data-size", "md");
+    const pairRow = dialog.querySelector(".study-launch-pair") as HTMLElement;
+    expect(pairRow).not.toBeNull();
+    expect(within(pairRow).getByRole("radiogroup", { name: "Card order" })).toBeInTheDocument();
+    expect(within(pairRow).getByRole("radiogroup", { name: "Answer mode" })).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Radical name")).toBeChecked();
     expect(within(dialog).getByLabelText("Kanji meaning")).toBeChecked();
     expect(within(dialog).getByLabelText("Kanji reading")).toBeChecked();

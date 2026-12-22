@@ -208,7 +208,15 @@ describe("i18n catalog parity", () => {
     );
 
     expect(i18nEn.t("study:actions.practice_deck")).toBe("Practice deck");
-    expect(i18nDe.t("study:actions.practice_deck")).toBe("Deck üben");
+    expect(i18nDe.t("study:actions.practice_deck")).toBe("Stapel üben");
+    expect(i18nDe.t("study:actions.back_to_deck")).toBe("Zurück zum Stapel");
+    expect(i18nDe.t("study:actions.show_deck_mnemonic")).toBe("Stapel anzeigen");
+    expect(i18nDe.t("study:launcher.title")).toBe("Stapel üben");
+    expect(i18nDe.t("study:launcher.orders.deck_interleaved")).toBe("Stapel-Reihenfolge");
+    expect(i18nDe.t("study:launcher.include_subcollections")).toBe("Unterstapel einbeziehen");
+    expect(i18nDe.t("study:cards.deck_note")).toBe("Stapelnotiz");
+    expect(i18nDe.t("study:cards.deck_synonyms")).toBe("Stapel-Synonyme");
+    expect(i18nDe.t("study:cards.mnemonic_source_deck")).toBe("Stapel");
     expect(i18nEn.t("study:actions.resume_practice")).toBe("Resume practice");
     expect(i18nDe.t("study:actions.resume_practice")).toBe("Übung fortsetzen");
     expect(i18nEn.t("study:actions.practice_again")).toBe("Practice again");

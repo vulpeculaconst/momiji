@@ -1393,8 +1393,16 @@ describe("StudySessionPage", () => {
       "en",
     );
 
-    // Add personal reading mnemonic -> displays ONLY personal by default with footer Show deck toggle.
+    // Add personal reading mnemonic -> keeps curated deck mnemonic visible as calm reference while editing,
+    // then displays ONLY personal by default with footer Show deck toggle after saving.
     await user.click(screen.getByRole("button", { name: "Add yours" }));
+    const editingReference = refContainer.querySelector(".study-mnemonic-reference") as HTMLElement;
+    expect(editingReference).not.toBeNull();
+    expect(
+      within(editingReference).getByText("Automatically selling goods from a machine."),
+    ).toHaveAttribute("lang", "en");
+    expect(within(editingReference).getByText("Deck")).toBeInTheDocument();
+    expect(within(editingReference).getByText("Showing EN")).toBeInTheDocument();
     const readingTextarea = screen.getByRole("textbox", { name: "Reading mnemonic" });
     await user.type(readingTextarea, "My own jido story.");
     expect(await axe(refContainer)).toHaveNoViolations();
