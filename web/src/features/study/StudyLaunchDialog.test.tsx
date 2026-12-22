@@ -135,7 +135,9 @@ describe("StudyLaunchDialog", () => {
     expect(within(dialog).getByLabelText("Kanji reading")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab meaning")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab reading")).toBeChecked();
-    expect(within(dialog).getByRole("radio", { name: "Deck order" })).toHaveAttribute(
+    const orderRadios = within(dialog).getAllByRole("radio");
+    expect(orderRadios.map((radio) => radio.textContent)).toEqual(["Shuffled", "Deck order"]);
+    expect(within(dialog).getByRole("radio", { name: "Shuffled" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -185,7 +187,7 @@ describe("StudyLaunchDialog", () => {
 
     // Toggle options and submit.
     await user.click(within(dialog).getByLabelText("Vocab reading"));
-    await user.click(within(dialog).getByRole("radio", { name: "Shuffled" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Deck order" }));
     await user.click(within(dialog).getByLabelText("Retry missed cards until cleared"));
 
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
@@ -204,7 +206,7 @@ describe("StudyLaunchDialog", () => {
       },
       options: {
         cardTypes: ["kanji_meaning", "kanji_reading", "vocab_meaning"],
-        order: "shuffled_interleaved",
+        order: "deck_interleaved",
         retryMissed: false,
         locale: "en",
       },
@@ -224,7 +226,7 @@ describe("StudyLaunchDialog", () => {
         if (mode === "empty") {
           return HttpResponse.json(
             {
-              code: "validation_error",
+              code: "validation.failed",
               message: "Validation failed",
               issues: [{ field: "source", code: "study.session.empty_cards" }],
             },
@@ -233,7 +235,7 @@ describe("StudyLaunchDialog", () => {
         }
         return HttpResponse.json(
           {
-            code: "validation_error",
+            code: "validation.failed",
             message: "Validation failed",
             issues: [
               {
@@ -248,19 +250,24 @@ describe("StudyLaunchDialog", () => {
       }),
     );
 
-    const { container } = await renderDialog({ activeSessions: [] });
+    const onClose = vi.fn();
+    const { container } = await renderDialog({ activeSessions: [], onClose });
     const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
 
     await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "No eligible practice cards could be generated from this source.",
     );
+    expect(dialog).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
 
     mode = "too_large";
     await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "This source exceeds the maximum session size of 500 cards (620 generated).",
     );
+    expect(dialog).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
     expect(await axe(container)).toHaveNoViolations();
   });
 });

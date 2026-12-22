@@ -57,6 +57,10 @@ function buildKanjiHref(entryId: string, deckId?: string | null): string {
   return deckId ? `${base}?deck=${encodeURIComponent(deckId)}` : base;
 }
 
+function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((val, idx) => val === b[idx]);
+}
+
 function resolveUniquePosLabels(
   codes: readonly string[],
   translatePos: (key: string) => string,
@@ -272,12 +276,16 @@ export function StudyVocabCard({
                     <ol className="study-senses-list">
                       {payload.senses.map((sense, idx) => {
                         const posLabels = resolveUniquePosLabels(sense.pos, translatePos);
+                        const hideDuplicatePos =
+                          posLabels.length > 0 &&
+                          (payload.senses.length === 1 ||
+                            stringArraysEqual(posLabels, capPosLabels));
                         return (
                           <li key={sense.sortOrder} className="study-sense-item">
                             <span className="study-sense-index">{idx + 1}.</span>
                             <div className="study-sense-body">
                               <p className="study-sense-glosses">{sense.glosses.join("; ")}</p>
-                              {posLabels.length > 0 && (
+                              {posLabels.length > 0 && !hideDuplicatePos && (
                                 <div className="study-sense-badges">
                                   {posLabels.map((label) => (
                                     <span key={label} className="study-pos-chip">

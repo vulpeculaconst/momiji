@@ -565,7 +565,7 @@ describe("CollectionViewPage accessibility & security", () => {
       http.post("*/api/v1/study/sessions", () =>
         HttpResponse.json(
           {
-            code: "validation_error",
+            code: "validation.failed",
             message: "Validation failed",
             issues: [{ field: "source", code: "study.session.empty_cards" }],
           },

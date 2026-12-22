@@ -759,4 +759,30 @@ describe("Momiji React App", () => {
       expect(screen.getByTestId("app-location")).toHaveTextContent("/lexicon?kind=vocab");
     });
   });
+
+  it("redirects unauthenticated /study/:sessionId to /login", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({ code: "auth.unauthorized", message: "Unauthorized" }, 401);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    await renderApp(["/study/sess_private"], true);
+    await waitFor(() => {
+      expect(screen.getByTestId("app-location")).toHaveTextContent("/login");
+    });
+  });
 });

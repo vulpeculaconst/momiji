@@ -1,5 +1,6 @@
 import type { StudyCardOutcome, StudyModality } from "@momiji/core/api";
 import type { StudyGradedResult } from "@momiji/core/study";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Divider, Icon } from "../../ui";
 
@@ -33,8 +34,30 @@ export function StudyVerdictBand({
   onNextCard,
 }: StudyVerdictBandProps) {
   const { t } = useTranslation("study");
+  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
+  const prevStateRef = useRef<{
+    settledOutcome: StudyCardOutcome | null;
+    overridden: boolean;
+  } | null>(null);
 
-  if (modality === "flip" && settledOutcome === null) {
+  // Restore focus to Next card when override, add-synonym, or flip self-grade unmounts its trigger button.
+  useEffect(() => {
+    const prev = prevStateRef.current;
+    prevStateRef.current = { settledOutcome, overridden };
+    if (
+      prev === null ||
+      (prev.settledOutcome === settledOutcome && prev.overridden === overridden) ||
+      settledOutcome === null
+    ) {
+      return;
+    }
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement) {
+      nextButtonRef.current?.focus();
+    }
+  }, [settledOutcome, overridden]);
+
+  if (settledOutcome === null) {
     return (
       <div className="study-verdict-bar" data-verdict="flip">
         <div className="study-flip-grade-row">
@@ -57,7 +80,9 @@ export function StudyVerdictBand({
   const typedText = evaluation?.normalizedEntries.join(" · ") ?? "";
   const showDiffChips = Boolean(
     evaluation?.diff &&
-      (evaluation.diff.length > 1 ||
+      evaluation.diff.length > 0 &&
+      (settledOutcome === "dont_know" ||
+        evaluation.diff.length > 1 ||
         evaluation.diff.some((item) => item.status === "wrong" || item.status === "missing")),
   );
 
@@ -109,6 +134,7 @@ export function StudyVerdictBand({
             </Button>
           )}
           <Button
+            ref={nextButtonRef}
             variant="primary"
             trailingIcon="arrow-right"
             disabled={submitting}
@@ -200,7 +226,7 @@ export function StudyEscapeControls({
           >
             {synonymAdded
               ? t("actions.synonym_added", { synonym: synonymCandidate })
-              : `Add "${synonymCandidate}" as synonym`}
+              : t("actions.add_synonym", { text: synonymCandidate })}
           </Button>
         )}
       </div>

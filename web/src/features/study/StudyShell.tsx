@@ -50,17 +50,14 @@ export function StudyShell({
     : t("settings.modality.typed", { ns: "study" });
 
   const handleToggleModality = () => {
-    if (!settings || !onUpdateSettings) {
+    if (!settings || !onUpdateSettings || savingSettings) {
       return;
     }
     const next: StudyModality = settings.modality === "flip" ? "typed" : "flip";
     onUpdateSettings({ modality: next });
   };
 
-  const legendTitle = t("legend.title", {
-    ns: "study",
-    defaultValue: "Legend & shortcuts",
-  });
+  const legendTitle = t("legend.title", { ns: "study" });
 
   return (
     <div className="study-shell">
@@ -88,6 +85,7 @@ export function StudyShell({
               type="button"
               className="study-modality-btn"
               aria-pressed={isFlip}
+              disabled={savingSettings}
               aria-label={`${t("settings.modality_label", { ns: "study" })}: ${modalityLabel}`}
               onClick={handleToggleModality}
             >
@@ -132,6 +130,7 @@ export function StudyShell({
                         <SegmentedControl<StudyModality>
                           ariaLabel={t("settings.modality_label", { ns: "study" })}
                           size="sm"
+                          disabled={savingSettings}
                           value={settings.modality}
                           onChange={(value) => onUpdateSettings({ modality: value })}
                           options={[
@@ -156,6 +155,7 @@ export function StudyShell({
                         <SegmentedControl<StudyMeaningStrictness>
                           ariaLabel={t("settings.meaning_strictness_label", { ns: "study" })}
                           size="sm"
+                          disabled={savingSettings}
                           value={settings.meaningStrictness}
                           onChange={(value) => onUpdateSettings({ meaningStrictness: value })}
                           options={[
@@ -182,6 +182,7 @@ export function StudyShell({
                         <SegmentedControl<StudyReadingStrictness>
                           ariaLabel={t("settings.reading_strictness_label", { ns: "study" })}
                           size="sm"
+                          disabled={savingSettings}
                           value={settings.readingStrictness}
                           onChange={(value) => onUpdateSettings({ readingStrictness: value })}
                           options={[
@@ -206,6 +207,7 @@ export function StudyShell({
                         <SegmentedControl<StudyOkuriganaMode>
                           ariaLabel={t("settings.okurigana_mode_label", { ns: "study" })}
                           size="sm"
+                          disabled={savingSettings}
                           value={settings.okuriganaMode}
                           onChange={(value) => onUpdateSettings({ okuriganaMode: value })}
                           options={[
@@ -303,6 +305,12 @@ export function StudyShell({
                     {t("actions.submit", { ns: "study" })} /{" "}
                     {t("actions.next_card", { ns: "study" })}
                   </dd>
+                  <dt>
+                    <kbd className="study-kbd">Enter</kbd>
+                    <span aria-hidden="true">× 2</span>
+                    <span className="visually-hidden"> × 2</span>
+                  </dt>
+                  <dd>{t("actions.dont_know", { ns: "study" })}</dd>
                   <dt>
                     <kbd className="study-kbd">Space</kbd>
                   </dt>

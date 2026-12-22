@@ -34,6 +34,8 @@ export interface StudyAnswerInputProps {
   onRevealFlip: () => void;
 }
 
+const MAX_ANSWER_LENGTH = 256;
+
 interface KanaFieldProps {
   id?: string;
   inputRef?: (node: HTMLInputElement | null) => void;
@@ -79,6 +81,7 @@ function StudyKanaField({
       type="text"
       inputMode="text"
       enterKeyHint="go"
+      maxLength={MAX_ANSWER_LENGTH}
       data-script="kana"
       className={className}
       placeholder={placeholder}
@@ -103,7 +106,13 @@ function getScriptPlaceholder(
   if (!isReadingCard(card)) {
     return meaningPlaceholder;
   }
-  return kanaMode === "katakana" ? "カタカナ" : "ひらがな";
+  if (kanaMode === "katakana") {
+    return "カタカナ";
+  }
+  if (kanaMode === "auto") {
+    return "かな";
+  }
+  return "ひらがな";
 }
 
 function getOkuriganaSuffix(
@@ -189,8 +198,18 @@ export function StudyAnswerInput({
     onSubmitTyped();
   };
 
+  const handleSingleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" && isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
+    }
+  };
+
   const handleSlotKeyDown = (index: number, event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || isImeComposingEvent(event.nativeEvent)) {
+    if (event.key !== "Enter") {
+      return;
+    }
+    if (isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
       return;
     }
     if (multiSlot && index < slotValues.length - 1) {
@@ -204,7 +223,11 @@ export function StudyAnswerInput({
   };
 
   const handleChipDraftKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || isImeComposingEvent(event.nativeEvent)) {
+    if (event.key !== "Enter") {
+      return;
+    }
+    if (isImeComposingEvent(event.nativeEvent)) {
+      event.preventDefault();
       return;
     }
     if (chipDraft.trim().length > 0) {
@@ -265,6 +288,7 @@ export function StudyAnswerInput({
               type="text"
               inputMode="text"
               enterKeyHint="enter"
+              maxLength={MAX_ANSWER_LENGTH}
               className="study-multi-input-field"
               value={chipDraft}
               placeholder={placeholder}
@@ -325,6 +349,7 @@ export function StudyAnswerInput({
                     type="text"
                     inputMode="text"
                     enterKeyHint={idx === slotValues.length - 1 ? "go" : "next"}
+                    maxLength={MAX_ANSWER_LENGTH}
                     className="study-answer-input"
                     value={val}
                     placeholder={placeholder}
@@ -380,6 +405,7 @@ export function StudyAnswerInput({
                   describedBy={guardDescribedBy}
                   className="study-answer-input"
                   autoFocus
+                  onKeyDown={handleSingleKeyDown}
                 />
               ) : (
                 <input
@@ -393,6 +419,7 @@ export function StudyAnswerInput({
                   type="text"
                   inputMode="text"
                   enterKeyHint="go"
+                  maxLength={MAX_ANSWER_LENGTH}
                   className="study-answer-input"
                   value={activeValue}
                   placeholder={placeholder}
@@ -401,6 +428,7 @@ export function StudyAnswerInput({
                   // biome-ignore lint/a11y/noAutofocus: active recall study runner focuses answer input on card mount
                   autoFocus
                   onChange={(event) => handleChange(event.currentTarget.value)}
+                  onKeyDown={handleSingleKeyDown}
                 />
               )}
               {okurigana && (

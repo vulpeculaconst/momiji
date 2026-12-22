@@ -12,7 +12,15 @@ import type {
 import { createI18nInstance } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -442,7 +450,6 @@ async function renderStudyRoute(initialEntry = "/study/sess_1", useFullApp = fal
                         <Route path="/study/:sessionId" element={<StudySessionPage />} />
                       </Route>
                     </Route>
-                    <Route path="/study/:sessionId" element={<StudySessionPage />} />
                     <Route path="/" element={<div data-testid="home-route">Home</div>} />
                   </Routes>
                 </AuthProvider>
@@ -510,7 +517,7 @@ describe("StudySessionPage", () => {
       ),
     );
 
-    renderStudyRoute("/study/sess_1", true);
+    await renderStudyRoute("/study/sess_1", true);
 
     await screen.findByText("自動販売機");
     expect(document.querySelector(".site-header")).toBeNull();
@@ -568,8 +575,9 @@ describe("StudySessionPage", () => {
     expect(screen.getByRole("button", { name: "Mark incorrect" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next card" })).toBeInTheDocument();
 
-    // Deduplicated POS chips, zero inline entity seals, zero Parent badge
+    // Deduplicated POS chips, zero inline entity seals, zero Parent badge, zero alt readings
     expect(container.querySelectorAll(".study-cap-chip")).toHaveLength(2);
+    expect(container.querySelector(".study-cap-alt-readings")).toBeNull();
     expect(container.querySelector(".kanji-parent-tag")).toBeNull();
     const kanjiLink = screen.getByRole("link", { name: /自 self/i });
     expect(kanjiLink).toHaveAttribute("href", "/lexicon/kanji/k_self?deck=col_1");
@@ -632,11 +640,22 @@ describe("StudySessionPage", () => {
     expect(container.textContent).not.toContain("Active:");
     expect(screen.getByText(/college student/)).toBeInTheDocument();
     expect(screen.getByText("Showing EN")).toBeInTheDocument();
+    // Single-sense POS chips live strictly under the cap, not duplicated in the sense item
+    expect(container.querySelectorAll(".study-cap-chip").length).toBeGreaterThan(0);
+    expect(container.querySelector(".study-sense-badges")).toBeNull();
 
-    // Add synonym auto-flips to overridden correct
+    // Add synonym auto-flips to overridden correct & restores focus to Next card
     await user.click(screen.getByRole("button", { name: /Add "pupil" as synonym/i }));
     await waitFor(() => {
       expect(putPayload).not.toBeNull();
+    });
+    expect(putPayload).toMatchObject({
+      note: "Keep this note",
+      translations: {
+        en: {
+          synonyms: expect.arrayContaining(["pupil"]),
+        },
+      },
     });
     await waitFor(() => {
       expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
@@ -644,6 +663,7 @@ describe("StudySessionPage", () => {
         "correct",
       );
     });
+    expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus();
     expect(screen.getByText("Marked correct")).toBeInTheDocument();
     await waitFor(() => {
       expect(document.querySelector(".toast-message")).toHaveTextContent(
@@ -664,6 +684,7 @@ describe("StudySessionPage", () => {
     await screen.findByText("明");
     expect(container.querySelector(".study-cap-cue")?.textContent).toBe("On'yomi");
     expect(screen.getAllByPlaceholderText("カタカナ")).toHaveLength(2);
+    expect(await axe(container)).toHaveNoViolations();
 
     await user.click(screen.getByRole("button", { name: "I don't know" }));
     expect(screen.getByText("Shown answer")).toBeInTheDocument();
@@ -672,6 +693,7 @@ describe("StudySessionPage", () => {
     const phoneticChip = screen.getByRole("link", { name: /月 Moon/i });
     expect(phoneticChip).toHaveClass("study-ref-chip--phonetic");
     expect(phoneticChip.querySelector("svg")).not.toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("renders Kanji Meaning component chips without entity seals and with radical mark for characterless radical", async () => {
@@ -682,8 +704,9 @@ describe("StudySessionPage", () => {
       ),
     );
 
-    await renderStudyRoute();
+    const { container } = await renderStudyRoute();
     const input = await screen.findByPlaceholderText("Meaning");
+    expect(await axe(container)).toHaveNoViolations();
     await user.type(input, "brght"); // 1-char typo -> close match
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
@@ -692,6 +715,7 @@ describe("StudySessionPage", () => {
     expect(sunChip.querySelector("svg")).toBeNull();
     const noCharChip = screen.getByRole("link", { name: /Unknown/i });
     expect(noCharChip.querySelector("svg")).not.toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("supports Flip mode reveal and self-grade Missed/Got it", async () => {
@@ -711,10 +735,12 @@ describe("StudySessionPage", () => {
       ),
     );
 
-    await renderStudyRoute();
+    const { container } = await renderStudyRoute();
     await user.click(await screen.findByRole("button", { name: "Reveal answer" }));
     expect(screen.getByRole("button", { name: "Missed it" })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
     await user.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Next card" }));
     await screen.findByText("Practice complete");
   });
@@ -744,6 +770,7 @@ describe("StudySessionPage", () => {
     expect(container.querySelector('[data-diff="hit"]')?.textContent).toContain("bright");
     expect(container.querySelector('[data-diff="wrong"]')?.textContent).toContain("shiny");
     expect(container.querySelector('[data-diff="missing"]')?.textContent).toContain("light");
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("persists Settings PATCH, ignores IME keydown, and opens End practice ConfirmDialog -> Summary", async () => {
@@ -769,9 +796,16 @@ describe("StudySessionPage", () => {
     await renderStudyRoute();
     await screen.findByText("自動販売機");
 
-    // IME composing Enter does not submit
+    // IME composing Enter calls preventDefault() so native browsers never submit the form mid-composition
     const input = screen.getByPlaceholderText("ひらがな");
-    fireEvent.keyDown(input, { key: "Enter", keyCode: 229, isComposing: true });
+    const imeEvent = createEvent.keyDown(input, { key: "Enter", keyCode: 229, isComposing: true });
+    fireEvent(input, imeEvent);
+    expect(imeEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    const keyCodeOnlyIme = createEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    fireEvent(input, keyCodeOnlyIme);
+    expect(keyCodeOnlyIme.defaultPrevented).toBe(true);
     expect(screen.queryByRole("status")).toBeNull();
 
     // Open settings popover & toggle modality
@@ -805,6 +839,9 @@ describe("StudySessionPage", () => {
 
     const { container } = await renderStudyRoute();
     await screen.findByText("Practice complete");
+    // Settings & Modality controls are absent on completed Summary
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Answer mode:/i })).toBeNull();
     expect(container.querySelector(".study-summary-card")).not.toHaveAttribute("data-entity");
     expect(screen.getByText("67%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to deck" })).toHaveAttribute(
@@ -829,12 +866,13 @@ describe("StudySessionPage", () => {
       ),
     );
 
-    await renderStudyRoute("/study/missing");
+    const { container } = await renderStudyRoute("/study/missing");
     await screen.findByText("Practice session was not found.");
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/",
     );
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("toggles (i) legend popover with I hotkey only when focus is outside inputs", async () => {
@@ -923,5 +961,311 @@ describe("StudySessionPage", () => {
     const { container: guidedContainer } = await renderStudyRoute();
     await screen.findByPlaceholderText("ひらがな");
     expect(guidedContainer.querySelector(".study-okurigana-suffix")?.textContent).toBe("るい");
+  });
+
+  it("supports subcollection cards: resolves canEdit, ?deck= links, and synonym PUT URL from card.sourceCollectionId", async () => {
+    const user = userEvent.setup();
+    let synonymPutUrl = "";
+    const subCard = makeVocabMeaningCard({
+      sourceCollectionId: "col_sub",
+      payload: {
+        ...makeVocabMeaningCard().payload,
+        sourceCollectionId: "col_sub",
+        sourceCollectionTitle: "Nested Chapter",
+      },
+    });
+    server.use(
+      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(false))),
+      http.get("*/api/v1/collections/col_sub", () =>
+        HttpResponse.json({
+          ...makeDeckDetail(true),
+          id: "col_sub",
+          title: "Nested Chapter",
+        }),
+      ),
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(subCard))),
+      http.get("*/api/v1/collections/col_sub/items/voc_gakusei/effective", () =>
+        HttpResponse.json(makeEffectiveItem()),
+      ),
+      http.put("*/api/v1/collections/col_sub/items/voc_gakusei/overlay", async ({ request }) => {
+        synonymPutUrl = request.url;
+        return HttpResponse.json({
+          collectionId: "col_sub",
+          entryId: "voc_gakusei",
+          entryKind: "vocab",
+          note: "",
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [],
+          customReadings: [],
+          translations: {},
+          updatedAt: "2026-12-22T12:00:00Z",
+        });
+      }),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "pupil");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    // Constituent kanji link targets the subcollection deck ID
+    expect(screen.getByRole("link", { name: /生 life/i })).toHaveAttribute(
+      "href",
+      "/lexicon/kanji/k_life?deck=col_sub",
+    );
+
+    // Add synonym uses subcollection permissions & URL even though parent col_1 is read-only
+    await user.click(await screen.findByRole("button", { name: /Add "pupil" as synonym/i }));
+    await waitFor(() => {
+      expect(synonymPutUrl).toContain("/api/v1/collections/col_sub/items/voc_gakusei/overlay");
+    });
+  });
+
+  it("recovers silently on 409 card_not_current and surfaces ApiErrorBanner on 500", async () => {
+    const user = userEvent.setup();
+    let mode: "conflict" | "error" = "conflict";
+    let sessionCall = 0;
+
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => {
+        sessionCall += 1;
+        return HttpResponse.json(
+          makeSession(sessionCall === 1 ? makeVocabReadingCard() : makeKanjiMeaningCard()),
+        );
+      }),
+      http.post("*/api/v1/study/sessions/sess_1/cards/:cardId/result", () => {
+        if (mode === "conflict") {
+          return HttpResponse.json(
+            { code: "study.card_not_current", message: "Stale card" },
+            { status: 409 },
+          );
+        }
+        return HttpResponse.json({ code: "internal_error", message: "Boom" }, { status: 500 });
+      }),
+    );
+
+    await renderStudyRoute();
+    const readingInput = await screen.findByPlaceholderText("ひらがな");
+    fireEvent.change(readingInput, { target: { value: "じどうはんばいき" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await user.click(screen.getByRole("button", { name: "Next card" }));
+
+    // Conflict suppressed banner and refetched next card
+    await screen.findByText("明");
+    expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
+
+    mode = "error";
+    const meaningInput = await screen.findByPlaceholderText("Meaning");
+    await user.type(meaningInput, "bright");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await user.click(screen.getByRole("button", { name: "Next card" }));
+    expect(await within(screen.getByRole("main")).findByRole("alert")).toHaveTextContent(
+      "Server error. Please try again.",
+    );
+  });
+
+  it("prevents double-submit while card result request is pending", async () => {
+    const user = userEvent.setup();
+    let postCount = 0;
+    let resolvePost!: () => void;
+    const pendingPromise = new Promise<void>((resolve) => {
+      resolvePost = resolve;
+    });
+
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabReadingCard())),
+      ),
+      http.post("*/api/v1/study/sessions/sess_1/cards/card_vr_1/result", async () => {
+        postCount += 1;
+        await pendingPromise;
+        return HttpResponse.json(makeSession(makeKanjiMeaningCard()));
+      }),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("ひらがな");
+    fireEvent.change(input, { target: { value: "じどうはんばいき" } });
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    const nextBtn = screen.getByRole("button", { name: "Next card" });
+    await user.click(nextBtn);
+    await waitFor(() => {
+      expect(nextBtn).toBeDisabled();
+    });
+    await user.click(nextBtn);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(postCount).toBe(1);
+
+    resolvePost();
+    await screen.findByText("明");
+  });
+
+  it("keeps Flip self-grade controls when switching Flip -> Typed mid-reveal", async () => {
+    const user = userEvent.setup();
+    const session = makeSession(makeVocabReadingCard(), {
+      settings: {
+        modality: "flip",
+        meaningStrictness: "any_one",
+        readingStrictness: "count_shown",
+        okuriganaMode: "guided",
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(session)),
+      http.patch("*/api/v1/study/sessions/sess_1", async () =>
+        HttpResponse.json({
+          ...session,
+          settings: { ...session.settings, modality: "typed" },
+        }),
+      ),
+    );
+
+    await renderStudyRoute();
+    await user.click(await screen.findByRole("button", { name: "Reveal answer" }));
+    expect(screen.getByRole("button", { name: "Got it" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Answer mode: Flip/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Answer mode: Typed/i })).toBeInTheDocument();
+    });
+    // Still shows self-grade controls instead of dead Next card button
+    expect(screen.getByRole("button", { name: "Got it" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Missed it" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next card" })).toBeNull();
+  });
+
+  it("renders localized DeckSynonymError message when synonym cap (20) is reached", async () => {
+    const user = userEvent.setup();
+    const fullSynonyms = Array.from({ length: 20 }, (_, i) => `syn-${String(i)}`);
+    server.use(
+      http.get("*/api/v1/collections/col_1", () => HttpResponse.json(makeDeckDetail(true))),
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(makeVocabMeaningCard())),
+      ),
+      http.get("*/api/v1/collections/col_1/items/voc_gakusei/effective", () => {
+        const base = makeEffectiveItem();
+        return HttpResponse.json({
+          ...base,
+          deckOverlay: {
+            ...base.deckOverlay,
+            translations: {
+              en: {
+                meaningSelectionMode: "all_except_hidden",
+                meaningRules: [],
+                synonyms: fullSynonyms,
+                meaningMnemonic: "",
+                readingMnemonic: "",
+              },
+            },
+          },
+        });
+      }),
+    );
+
+    await renderStudyRoute();
+    const input = await screen.findByPlaceholderText("Meaning");
+    await user.type(input, "scholar");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await user.click(screen.getByRole("button", { name: /Add "scholar" as synonym/i }));
+    expect(await within(screen.getByRole("main")).findByRole("alert")).toHaveTextContent(
+      "This entry already has the maximum of 20 deck synonyms.",
+    );
+  });
+
+  it("supports double-Enter I don't know with partial multi-slot diff, IME guards, and dot-notation kanji readings", async () => {
+    const user = userEvent.setup();
+    const kunCard = makeKanjiReadingCard("kun", {
+      payload: {
+        ...makeKanjiReadingCard("kun").payload,
+        readings: [
+          { reading: "あか", okurigana: "るい", isPrimary: true, isJoyo: true, source: "base" },
+          { reading: "あき", okurigana: "らか", isPrimary: false, isJoyo: true, source: "base" },
+        ],
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () => HttpResponse.json(makeSession(kunCard))),
+    );
+
+    const { container } = await renderStudyRoute();
+    const slots = await screen.findAllByPlaceholderText("ひらがな");
+    expect(slots).toHaveLength(2);
+
+    // IME Enter on multi-slot calls preventDefault()
+    const slotIme = createEvent.keyDown(slots[0] as HTMLElement, {
+      key: "Enter",
+      keyCode: 229,
+      isComposing: true,
+    });
+    fireEvent(slots[0] as HTMLElement, slotIme);
+    expect(slotIme.defaultPrevented).toBe(true);
+
+    // Fill slot 0, press Enter -> advances focus to slot 1
+    fireEvent.change(slots[0] as HTMLElement, { target: { value: "あか" } });
+    fireEvent.keyDown(slots[0] as HTMLElement, { key: "Enter" });
+    expect(slots[1]).toHaveFocus();
+
+    // 1st Enter with slot 1 empty -> guard hint mentioning double-Enter
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Enter an answer, or press Enter again for I don't know.",
+    );
+
+    // 2nd Enter -> reveals Shown answer with partial diff & dot-notation back readings
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByText("Shown answer")).toBeInTheDocument();
+    expect(container.querySelector('[data-diff="hit"]')?.textContent).toContain("あか");
+    expect(container.querySelector('[data-diff="missing"]')?.textContent).toContain("あき.らか");
+    expect(container.querySelector(".study-kanji-readings-line")?.textContent).toBe(
+      "あか.るい·あき.らか",
+    );
+  });
+
+  it("supports Hard-mode chip Enter add, chip removal, IME preventDefault, and avoids duplicating collection-only kanji meanings", async () => {
+    const user = userEvent.setup();
+    const colOnlyKanji = makeKanjiMeaningCard({
+      payload: {
+        ...makeKanjiMeaningCard().payload,
+        meanings: [
+          { text: "radiant", isPrimary: true, source: "collection" },
+          { text: "luminous", isPrimary: false, source: "collection" },
+        ],
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(
+          makeSession(colOnlyKanji, {
+            settings: {
+              modality: "typed",
+              meaningStrictness: "all_hidden",
+              readingStrictness: "count_shown",
+              okuriganaMode: "guided",
+            },
+          }),
+        ),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    const field = await screen.findByPlaceholderText("Add a meaning");
+
+    const chipIme = createEvent.keyDown(field, { key: "Enter", keyCode: 229, isComposing: true });
+    fireEvent(field, chipIme);
+    expect(chipIme.defaultPrevented).toBe(true);
+
+    await user.type(field, "radiant{Enter}");
+    expect(screen.getByRole("button", { name: "Remove radiant" })).toBeInTheDocument();
+    await user.type(field, "mistake{Enter}");
+    await user.click(screen.getByRole("button", { name: "Remove mistake" }));
+    expect(screen.queryByRole("button", { name: "Remove mistake" })).toBeNull();
+
+    await user.type(field, "luminous");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(container.querySelector(".study-kanji-meaning-text")?.textContent).toBe(
+      "radiant, luminous",
+    );
+    expect(container.querySelector(".study-deck-synonyms")).toBeNull();
   });
 });

@@ -213,7 +213,7 @@
   .study-legend-item--phonetic {
     --icon-accent: currentColor;
     background-color: var(--color-indigo-soft);
-    border-color: var(--color-indigo-border);
+    border: var(--border-hairline) solid var(--color-indigo-border);
     color: var(--color-indigo-text);
   }
 
@@ -261,7 +261,7 @@
     inline-size: min(100%, 48rem);
     border-radius: var(--radius-squircle);
     border-style: solid;
-    border-color: light-dark(var(--color-border-strong), #6e6960);
+    border-color: var(--color-border-strong);
     border-width: var(--border-carved);
     background-color: var(--color-surface-elevated);
     overflow: hidden;
@@ -273,7 +273,7 @@
     position: relative;
     background-color: var(--entity-tint);
     color: var(--entity-ink);
-    padding-block: var(--space-7, 2.25rem) var(--space-5);
+    padding-block: var(--space-8) var(--space-5);
     padding-inline: var(--space-5);
     display: grid;
     justify-items: center;
@@ -1061,7 +1061,7 @@
     inline-size: min(100%, 34rem);
     border-radius: var(--radius-squircle);
     border-style: solid;
-    border-color: light-dark(var(--color-border-strong), #6e6960);
+    border-color: var(--color-border-strong);
     border-width: var(--border-carved);
     background-color: var(--color-surface-elevated);
     overflow: hidden;
@@ -1272,6 +1272,11 @@
 
   /* Forced Colors & Reduced Motion Safety */
   @media (forced-colors: active) {
+    .study-card,
+    .study-summary-card {
+      border: 2px solid CanvasText;
+    }
+
     .study-cap,
     .study-verdict-bar,
     .study-summary-cap {

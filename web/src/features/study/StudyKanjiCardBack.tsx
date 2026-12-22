@@ -1,11 +1,11 @@
 import type {
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
-  ReadingItemDTO,
   StudyCardOutcome,
   StudyModality,
   StudySessionSettingsDTO,
 } from "@momiji/core/api";
+import { formatReadingDisplay } from "@momiji/core/lexicon";
 import {
   normalizeMeaning,
   type StudyGradedResult,
@@ -62,10 +62,6 @@ function buildComponentHref(
   const segment = kind === "radical" ? "radicals" : "kanji";
   const base = `/lexicon/${segment}/${encodeURIComponent(componentId)}`;
   return deckId ? `${base}?deck=${encodeURIComponent(deckId)}` : base;
-}
-
-function formatKanjiReading(item: ReadingItemDTO): string {
-  return item.okurigana ? `${item.reading}・${item.okurigana}` : item.reading;
 }
 
 function getKanjiCueLabel(card: KanjiStudyCardDTO, meaningLabel: string): string {
@@ -164,21 +160,28 @@ export function StudyKanjiCardBack({
         }
       }
     }
-    const seenDeck = new Set<string>();
-    for (const m of card.payload.meanings) {
-      if (m.source !== "collection") {
-        continue;
-      }
-      const norm = normalizeMeaning(m.text);
-      if (!norm || baseNorms.has(norm) || seenDeck.has(norm)) {
-        continue;
-      }
-      seenDeck.add(norm);
-      deckSynonyms.push(m.text.trim());
-    }
     if (baseMeanings.length === 0) {
+      const seenAll = new Set<string>();
       for (const m of card.payload.meanings) {
+        const norm = normalizeMeaning(m.text);
+        if (!norm || seenAll.has(norm)) {
+          continue;
+        }
+        seenAll.add(norm);
         baseMeanings.push(m.text.trim());
+      }
+    } else {
+      const seenDeck = new Set<string>();
+      for (const m of card.payload.meanings) {
+        if (m.source !== "collection") {
+          continue;
+        }
+        const norm = normalizeMeaning(m.text);
+        if (!norm || baseNorms.has(norm) || seenDeck.has(norm)) {
+          continue;
+        }
+        seenDeck.add(norm);
+        deckSynonyms.push(m.text.trim());
       }
     }
   }
@@ -247,7 +250,7 @@ export function StudyKanjiCardBack({
                           ·
                         </span>
                       )}
-                      {formatKanjiReading(item)}
+                      {formatReadingDisplay(item)}
                     </span>
                   ))}
                 </p>

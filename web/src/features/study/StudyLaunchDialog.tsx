@@ -54,7 +54,7 @@ export function StudyLaunchDialog({
   const noCardTypesId = useId();
 
   const [cardTypes, setCardTypes] = useState<StudyCardType[]>([...ALL_CARD_TYPES]);
-  const [order, setOrder] = useState<StudyQueueOrder>("deck_interleaved");
+  const [order, setOrder] = useState<StudyQueueOrder>("shuffled_interleaved");
   const [retryMissed, setRetryMissed] = useState(true);
   const [includeSubcollections, setIncludeSubcollections] = useState(collection.childCount > 0);
 
@@ -82,7 +82,7 @@ export function StudyLaunchDialog({
     if (!wasOpen) {
       resetCreate();
       setCardTypes([...ALL_CARD_TYPES]);
-      setOrder("deck_interleaved");
+      setOrder("shuffled_interleaved");
       setRetryMissed(true);
       setIncludeSubcollections(collection.childCount > 0);
     }
@@ -90,8 +90,8 @@ export function StudyLaunchDialog({
 
   const orderOptions = useMemo<readonly SegmentedControlOption<StudyQueueOrder>[]>(
     () => [
-      { value: "deck_interleaved", label: t("study:launcher.orders.deck_interleaved") },
       { value: "shuffled_interleaved", label: t("study:launcher.orders.shuffled_interleaved") },
+      { value: "deck_interleaved", label: t("study:launcher.orders.deck_interleaved") },
     ],
     [t],
   );

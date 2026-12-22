@@ -1,8 +1,9 @@
 import "./study.css";
 import { ApiError, type PatchStudySessionSettingsDTO, type StudyCardDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
+import { validateOverlayToken } from "@momiji/core/overlays";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import { normalizeMeaning, type StudyGradedResult } from "@momiji/core/study";
+import { DeckSynonymError, normalizeMeaning, type StudyGradedResult } from "@momiji/core/study";
 import { useApiClient, useLocale } from "@momiji/react";
 import { collectionDetailQueryOptions } from "@momiji/react/collections";
 import {
@@ -43,6 +44,10 @@ function isInteractiveElement(target: EventTarget | null): boolean {
   );
 }
 
+function hasOpenOverlay(): boolean {
+  return Boolean(document.querySelector("[popover]:popover-open, dialog[open]"));
+}
+
 function getSynonymCandidate(
   card: StudyCardDTO | null,
   singleValue: string,
@@ -76,7 +81,10 @@ function getSynonymCandidate(
   const alreadyPresent = card.payload.meanings.some(
     (item) => normalizeMeaning(item.text) === normalized,
   );
-  return alreadyPresent ? null : candidate;
+  if (alreadyPresent) {
+    return null;
+  }
+  return validateOverlayToken(candidate, [], "synonym").ok ? candidate : null;
 }
 
 function resolveSessionLocale(raw: string | undefined, fallback: LocaleCode): LocaleCode {
@@ -130,7 +138,8 @@ export function StudySessionPage() {
       Boolean(cardSourceCollectionId && session?.status === "active"),
     ),
   );
-  const canEditDeck = Boolean(deckQuery.data?.permissions?.canEdit);
+  const canEditDeck =
+    deckQuery.data?.id === cardSourceCollectionId && Boolean(deckQuery.data?.permissions?.canEdit);
 
   const controller = useStudyCardController({
     card: currentCard,
@@ -279,7 +288,7 @@ export function StudySessionPage() {
         return;
       }
 
-      if (session?.status !== "active" || !currentCard) {
+      if (session?.status !== "active" || !currentCard || hasOpenOverlay()) {
         return;
       }
 
@@ -292,7 +301,7 @@ export function StudySessionPage() {
       }
 
       if (controller.phase === "revealed") {
-        const canAdvance = settings.modality === "typed" || controller.settledOutcome !== null;
+        const canAdvance = controller.settledOutcome !== null;
         if (canAdvance && event.key === "Enter" && !isInteractiveElement(event.target)) {
           event.preventDefault();
           void handleNextCard();
@@ -353,17 +362,23 @@ export function StudySessionPage() {
   return (
     <StudyShell
       progress={session.progress}
-      settings={session.settings}
+      settings={isSummary ? undefined : session.settings}
       savingSettings={updateSettingsMutation.isPending}
       showEndPractice={session.status === "active"}
       legendOpen={legendOpen}
       onLegendOpenChange={setLegendOpen}
-      onUpdateSettings={handleUpdateSettings}
+      onUpdateSettings={isSummary ? undefined : handleUpdateSettings}
       onRequestEndPractice={() => setConfirmEndOpen(true)}
     >
       {actionError !== null && (
         <div className="study-card">
-          <ApiErrorBanner error={actionError} namespace="study" />
+          {actionError instanceof DeckSynonymError ? (
+            <ApiErrorBanner
+              inlineMessage={t(`synonym_err.${actionError.reason}`, { ns: "study" })}
+            />
+          ) : (
+            <ApiErrorBanner error={actionError} namespace="study" />
+          )}
         </div>
       )}
 
