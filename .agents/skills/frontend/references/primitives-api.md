@@ -15,7 +15,8 @@
 | Accept `ref` as a normal React 19 prop and pass it to the root element. | Wrap primitives in `React.forwardRef`. |
 | Support both controlled and uncontrolled usage (`value`/`defaultValue`) on stateful controls. | Force only controlled or only uncontrolled state without a clear reason. |
 | Enforce required a11y props in TypeScript (e.g. icon-only buttons require `aria-label`). | Leave required labels optional and rely on runtime warnings alone. |
-| Compose multi-part widgets with compound subcomponents (`ModalDialog.Body`, `ModalDialog.Footer`). | Flatten sub-parts into prop bags or leak internal state/CSS class names in the public API. |
+| Compose multi-part widgets with compound subcomponents (`ModalDialog.Header`, `ModalDialog.Title`, `ModalDialog.Body`, `ModalDialog.Footer`), using a discriminated union when a default prop (`title`) is mutually exclusive with a header subcomponent. | Flatten sub-parts into `*Slot` `ReactNode` props (`headerSlot`) that force hidden duplicate headings for `aria-labelledby`, or leak internal state/CSS classes. |
+| Extract specialized ARIA primitives (`Menu` over `Popover`) into their own `web/src/ui/<Primitive>/` component rather than multiplexing unrelated roles into one base primitive. | Stuff `role="menu"`, roving keyboard logic, and `MenuItem` into a generic `Popover` disclosure primitive. |
 | Use Momiji primitives for selects, radio groups, dialogs, and buttons consistently. | Ship raw OS `<select>` or native radio groups when a Momiji primitive applies. |
 
 ### Polymorphism Tiers
@@ -59,7 +60,8 @@ type LabelProps =
 - [ ] React 19 `ref` prop passed directly (no `forwardRef`) and `className` merged, never overwritten.
 - [ ] Controlled + uncontrolled support (`value`/`defaultValue`) implemented where stateful.
 - [ ] Consistent prop vocabulary used (`variant`, `size`, `tone`) — no raw style props.
-- [ ] Compound subcomponents used for multi-part primitives (e.g. `ModalDialog.Body`, `ModalDialog.Footer`).
+- [ ] Compound subcomponents used for multi-part primitives (e.g. `ModalDialog.Header`, `ModalDialog.Title`, `ModalDialog.Body`, `ModalDialog.Footer`), with discriminated unions where default props and subcomponents are mutually exclusive.
+- [ ] Specialized ARIA primitives (`Menu` over `Popover`) live in their own `web/src/ui/<Primitive>/` component instead of multiplexing roles in one base primitive.
 - [ ] Required a11y props enforced by TypeScript (e.g. icon-only button requires `aria-label`).
 - [ ] No leaked internal state or CSS class details in the public API.
 - [ ] Brief JSDoc usage example on exported primitives.

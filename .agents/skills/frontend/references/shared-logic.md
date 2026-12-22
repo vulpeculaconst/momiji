@@ -8,7 +8,7 @@
 | Do | Don't |
 |---|---|
 | Put pure TS domain logic, validation, parsing, formatters, reducers/state machines, query-key factories, `openapi-fetch` fetchers, adapter interfaces, and i18n catalogs in `packages/core`. | Import React, `react-dom`, DOM globals (`window`, `document`), or CSS inside `packages/core`. |
-| Put DOM-free React hooks, context providers, `queryOptions` + TanStack Query hooks, and i18n hook glue in `@momiji/react` (until it exists, keep them DOM-free in `web/src/features/<f>/useX.ts`, ready to move). | Mix `fetch`, state machines, or storage calls directly inside presentational components. |
+| Put DOM-free React hooks, context providers, `queryOptions` + TanStack Query hooks, and i18n hook glue in `@momiji/react`. | Mix `fetch`, state machines, or storage calls directly inside presentational components. |
 | Hide platform services behind interfaces in `packages/core` (e.g. `KeyValueStorage`: IndexedDB on web, `expo-sqlite` on Expo) and inject implementations from each app shell. | Access `localStorage`, `IndexedDB`, or `expo-sqlite` directly inside shared hooks or domain modules. |
 | Store raw `.svg` sources and a typed DOM-free `IconName` union / custom glyph registry in `@momiji/icons`; bind renderers per platform. | Put React components, `vite-plugin-svgr` imports, or `react-native-svg` code inside `@momiji/icons`. |
 | Share prop contracts (same names/props) between web and Expo while writing platform-specific JSX per app. | Share DOM JSX implementations or rely on polymorphic `as` props (which do not share code with React Native). |
@@ -20,7 +20,7 @@
 | Package | Runtime | Owns |
 |---|---|---|
 | `packages/core` (`@momiji/core`) | Pure TS (`lib: ["ES2023"]`), no React, no DOM | Domain rules, validation, parsing, formatters, reducers/state machines, query-key factories, fetchers (`openapi-fetch`), platform adapter interfaces (`KeyValueStorage`), i18n catalogs |
-| `packages/react` (`@momiji/react`, **planned**) | React without DOM, no CSS, no `react-dom` | Shared hooks, context providers, `queryOptions` + TanStack Query hooks, i18n hook glue |
+| `packages/react` (`@momiji/react`) | React without DOM, no CSS, no `react-dom` | Shared hooks, context providers, `queryOptions` + TanStack Query hooks, i18n hook glue |
 | `packages/icons` (`@momiji/icons`) | Asset-only, no React, no platform code | Raw `.svg` sources + typed DOM-free `IconName` union / custom glyph registry; web renders with `vite-plugin-svgr`, Expo with `react-native-svg` |
 | `web` (`@momiji/web`) | Browser DOM + React | Thin DOM components, CSS, router, browser APIs behind adapters (e.g. IndexedDB for `KeyValueStorage`), icon renderer |
 
@@ -46,7 +46,7 @@ export const kanjiKeys = {
 ```
 
 ```ts
-// @momiji/react (or web/src/features/kanji/useKanji.ts until created)
+// @momiji/react
 export function kanjiDetailOptions(id: string) {
   return queryOptions({
     queryKey: kanjiKeys.detail(id),
@@ -59,7 +59,7 @@ export function kanjiDetailOptions(id: string) {
 - [ ] Passed both litmus questions ("Would Expo need this?" and "Does it touch the DOM, CSS, or `window`/`document`?").
 - [ ] Pure domain logic, validation, formatters, query-key factories, and `openapi-fetch` fetchers live in `packages/core` with no React or DOM imports.
 - [ ] Platform APIs sit behind interfaces in `packages/core` (e.g. `KeyValueStorage`), with concrete web (IndexedDB) and Expo (`expo-sqlite`) adapters in app shells.
-- [ ] Hooks are DOM-free (`@momiji/react`, or `web/src/features/<f>/useX.ts` until it exists) and avoid unstable `?? []` fallbacks.
+- [ ] Hooks are DOM-free (`@momiji/react`) and avoid unstable `?? []` fallbacks.
 - [ ] Components consume hooks, stay presentational, and share prop contracts—not JSX or `as` props—with future Expo views.
 - [ ] Raw `.svg` sources and `IconName` stay in `@momiji/icons`; renderers live in each platform app.
 

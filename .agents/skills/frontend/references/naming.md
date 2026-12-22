@@ -16,6 +16,7 @@
 | kebab-case for CSS classes (`.btn-primary`) and custom properties (`--surface-paper`) | `.btnPrimary`, `--surfacePaper` |
 | `namespace:area.key` for i18n keys | Flat keys or camelCase namespaces with mixed separators |
 | Leave existing kebab-case test setup/stub files alone (`pwa-register-stub.ts`) | Add new kebab-case `.ts`/`.tsx` files |
+| Name generic UI icons in `packages/icons/src/` by visual glyph/shape (`ellipsis-vertical`, `ellipsis-horizontal`, `unlink`, `pencil`); reserve prefixes (`entity-*`, `position-*`, `rikusho-*`, `bookmark-*`) for domain emblems | Name generic icons after UI intent (`more-vertical`, `more-horizontal`, `row-menu-icon`) |
 
 ### Role Suffixes
 | Do | Don't |
@@ -58,6 +59,7 @@ function handleSave() {
 ## Checklist
 - [ ] Filename matches its primary export and follows the casing rule for its role.
 - [ ] New TS/TSX modules use PascalCase (components) or camelCase (non-components) — never kebab-case.
+- [ ] Generic UI icons in `packages/icons/src/` are named by visual glyph/shape (not UI intent); domain emblems keep semantic prefixes.
 - [ ] Component names use canonical domain nouns (`Kanji`, `Radical`, `Collection`, `Deck`, `Overlay`) plus a standard role suffix.
 - [ ] No new `shared`, `utils`, `helpers`, or multi-dialog grab-bag files.
 - [ ] Booleans start with `is`/`has`/`can`/`should`; handlers use `onX` (props) and `handleX` (locals); functions start with clear verbs.

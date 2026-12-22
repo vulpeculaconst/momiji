@@ -10,7 +10,7 @@ How-to guide for Momiji's frontend. For locked architecture decisions and *why* 
 ## Principles
 
 - **Web platform first, minimal JS:** solve layout and state with HTML/CSS and native APIs before reaching for React state or libraries.
-- **Logic out of components:** keep pure logic in `packages/core` and DOM-free React hooks/query glue in `@momiji/react` (planned) so web and future Expo clients reuse them.
+- **Logic out of components:** keep pure logic in `packages/core` and DOM-free React hooks/query glue in `@momiji/react` so web and future Expo clients reuse them.
 - **Small, cohesive pieces:** one concept per file, one responsibility per component; split primitives out early and avoid grab-bag files.
 - **DX-first APIs:** predictable prop names, typed element polymorphism where appropriate, rest-prop pass-through, and sensible defaults.
 - **Accessible, localized, CSP-safe by default:** semantic HTML, en/de parity, zero inline `style=` or scripts, and edge-case-first tests.

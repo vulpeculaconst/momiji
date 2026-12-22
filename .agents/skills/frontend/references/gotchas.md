@@ -7,7 +7,7 @@
 | Do | Don't |
 |---|---|
 | Define module-level `EMPTY_*` constants (e.g. `const EMPTY_ITEMS: Item[] = []`) as fallbacks for query data passed into `useEffect` hooks that call `mutation.reset()`. | Pass inline `query.data?.items ?? []` into a `useEffect` calling `mutation.reset()`—TanStack Query v5 notifies observers on new refs, causing `Maximum update depth exceeded` and test hangs. |
-| Gate dialog resets on an `open: true -> false` transition ref (`wasOpenRef`), and guard editor/modal draft `useEffect` resets with dirty state or an explicit `resetKey`. | Reset modal/editor drafts unconditionally whenever query data changes—background TanStack Query window-focus refetches will wipe unsaved user edits. |
+| Gate dialog resets on an `open: true -> false` transition ref (`wasOpenRef`), guard draft `useEffect` syncs against dirty state or pending reorder/write mutations (`isPending`), and clear local optimistic overrides on mutation `onError`/`onSettled` (not only on close). | Reset drafts unconditionally on query refetches (clobbers unsaved edits or in-flight reorders), or leave failed optimistic overrides visible until a popover/dialog closes. |
 | Wrap `<ModalDialog.Body>` and `<ModalDialog.Footer>` inside the `<form>`, placing `Save`/`Cancel` in `<ModalDialog.Footer>` so actions stay sticky. | Put `Save`/`Cancel` at the bottom of scrollable modal body content where they fall below the fold. |
 | Wire field errors with `role="alert"` (`FormField.Error`, `FieldErrorText`, `CollectionFieldError`); omit or return `null` from top-level `"Please check the highlighted fields."` banners when every `422 validation.failed` issue is already highlighted inline. | Show a redundant top-level summary banner alongside inline field errors that already cover every `422 validation.failed` issue. |
 | Pin clear controls inside fields with zero layout shift (`FormField.Input`/`Textarea` inset `×`; trailing `Clear` text inside `TokenChipInput` to avoid duplicate-`×` ambiguity). | Shift field geometry when a clear control mounts/unmounts, or put an `×` clear icon inside chip inputs that already render `×` per chip. |
@@ -43,7 +43,7 @@ if (event.key === "Enter" && isImeComposingEvent(event)) {
 
 ## Checklist
 - [ ] No inline `?? []` fallback feeds a `useEffect` that calls `mutation.reset()`; `EMPTY_*` constants are module-level.
-- [ ] Dialog/editor draft resets are gated on `wasOpenRef` (`true -> false`), dirty state, or an explicit `resetKey`.
+- [ ] Dialog/editor draft resets are gated on `wasOpenRef` (`true -> false`), dirty state, pending mutations (`isPending`), or an explicit `resetKey`; local optimistic overrides clear on `onError`/`onSettled`.
 - [ ] Modal `<form>` wraps both `<ModalDialog.Body>` and `<ModalDialog.Footer>`.
 - [ ] Inline `422 validation.failed` errors use `role="alert"` and suppress duplicate top-level banners.
 - [ ] Clear controls cause zero reflow (`Clear` text inside `TokenChipInput`), and unmounting mode toggles restore focus via a ref guard.
