@@ -153,7 +153,7 @@
   },
   "quick_add": {
     "search_label": "Kanji, Radikale, Vokabeln oder Stapel hinzufügen",
-    "search_placeholder": "Kanji, Radikale, Vokabeln oder Stapel zum Hinzufügen suchen…",
+    "search_placeholder": "Kanji, Radikale, Vokabeln oder Stapel…",
     "scope_label": "Schnellsuche-Filter",
     "scope_all": "Alle",
     "scope_kanji": "Kanji",

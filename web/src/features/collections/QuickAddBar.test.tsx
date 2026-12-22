@@ -44,6 +44,31 @@ function makeRadicalSearchEntry(
   };
 }
 
+function makeVocabSearchEntry(
+  id: string,
+  displayForm: string,
+  primaryReading: string,
+  gloss: string,
+) {
+  return {
+    kind: "vocab",
+    id,
+    character: displayForm,
+    vocab: {
+      id,
+      displayForm,
+      primaryReading,
+      isCommon: true,
+      usuallyKana: false,
+      jlptLevel: 5,
+      frequencyRank: 120,
+      pos: ["n"],
+      primaryGlosses: [gloss],
+      kanjiForms: [displayForm],
+    },
+  };
+}
+
 async function renderQuickAddBar({
   existingEntryIds = [],
   collectionOverrides,
@@ -1173,5 +1198,89 @@ describe("QuickAddBar Combobox integration", () => {
     });
     expect(previewCalls).toHaveLength(0);
     expect(screen.queryByText("No new component dependencies needed")).not.toBeInTheDocument();
+  });
+
+  it("previews the exact kanji components under All scope and scopes excludeComponentIds strictly to that kanji", async () => {
+    const { addCalls, previewCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        休: [
+          makeVocabSearchEntry("v_yasumi", "休み", "やすみ", "holiday"),
+          makeKanjiSearchEntry("k_yasumu", "休", "rest"),
+        ],
+      },
+      previewComponents: [
+        {
+          entryId: "rad_ninben",
+          kind: "radical",
+          character: "亻",
+          displayName: "Leader",
+          parentEntryId: "k_yasumu",
+          slug: "leader",
+        },
+        {
+          entryId: "k_ki",
+          kind: "kanji",
+          character: "木",
+          displayName: "Tree",
+          parentEntryId: "k_yasumu",
+        },
+      ],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "recursive",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "休" } });
+
+    await screen.findByRole("option", { name: /\brest\b/ }, { timeout: 3000 });
+    expect(await screen.findByText("Also adding 2 components")).toBeInTheDocument();
+    expect(previewCalls).toHaveLength(1);
+    expect(previewCalls[0]).toMatchObject({
+      entries: [{ entryId: "k_yasumu" }],
+      includeComponents: "recursive",
+    });
+
+    // Exclude a previewed component and add the matching vocab row: excludeComponentIds must NOT leak.
+    const leaderChip = screen.getByRole("button", { name: /Leader/ });
+    fireEvent.pointerDown(leaderChip);
+    fireEvent.click(leaderChip);
+    expect(leaderChip).toHaveAttribute("aria-pressed", "false");
+
+    const vocabOption = screen.getByRole("option", { name: /holiday/ });
+    fireEvent.click(vocabOption);
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+    expect(addCalls[0]).toMatchObject({
+      entries: [{ entryId: "v_yasumi" }],
+      includeComponents: "recursive",
+    });
+    expect(addCalls[0]).not.toHaveProperty("excludeComponentIds");
+
+    // Reopen, exclude the component again, and add the previewed kanji row: excludeComponentIds MUST apply.
+    fireEvent.focus(input);
+    const reopenedLeaderChip = await screen.findByRole("button", { name: /Leader/ });
+    expect(reopenedLeaderChip).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerDown(reopenedLeaderChip);
+    fireEvent.click(reopenedLeaderChip);
+    expect(reopenedLeaderChip).toHaveAttribute("aria-pressed", "false");
+
+    const kanjiOption = await screen.findByRole("option", { name: /\brest\b/ });
+    fireEvent.click(kanjiOption);
+    await waitFor(() => expect(addCalls).toHaveLength(2));
+    expect(addCalls[1]).toMatchObject({
+      entries: [{ entryId: "k_yasumu" }],
+      includeComponents: "recursive",
+      excludeComponentIds: ["rad_ninben"],
+    });
   });
 });

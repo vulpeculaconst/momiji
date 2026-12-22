@@ -153,7 +153,7 @@
   },
   "quick_add": {
     "search_label": "Add kanji, radicals, vocabulary, or decks",
-    "search_placeholder": "Search kanji, radicals, vocabulary, or decks to add…",
+    "search_placeholder": "Search kanji, radicals, vocab, or decks…",
     "scope_label": "Quick-add scope",
     "scope_all": "All",
     "scope_kanji": "Kanji",

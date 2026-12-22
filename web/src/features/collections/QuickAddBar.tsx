@@ -184,14 +184,30 @@ export function QuickAddBar({
         .slice(0, COLLECTION_LIMITS.maxBatchAddEntries)
         .map((entry) => entry.id);
     }
-    if (addableKanjiOrVocabEntries.length === 1) {
-      const only = addableKanjiOrVocabEntries[0];
-      return only ? [only.id] : EMPTY_IDS;
+    if (addableKanjiOrVocabEntries.length >= 1) {
+      const exactKanji = addableKanjiOrVocabEntries.find(
+        (entry) => entry.kind === "kanji" && entry.character === activeQuery,
+      );
+      if (exactKanji) {
+        return [exactKanji.id];
+      }
+      if (extractedKanji.length === 1) {
+        const singleKanji = addableKanjiOrVocabEntries.find(
+          (entry) => entry.kind === "kanji" && entry.character === extractedKanji[0],
+        );
+        if (singleKanji) {
+          return [singleKanji.id];
+        }
+      }
+      const first = addableKanjiOrVocabEntries[0];
+      return first ? [first.id] : EMPTY_IDS;
     }
     return EMPTY_IDS;
   }, [
+    activeQuery,
     addableKanjiOrVocabEntries,
     entriesEnabled,
+    extractedKanji,
     includeComponents,
     isMultiKanjiQuery,
     showResults,

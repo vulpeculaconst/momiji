@@ -278,7 +278,7 @@
   }
 
   .collection-quick-add-search {
-    flex: 1 1 18rem;
+    flex: 1 1 24rem;
     min-inline-size: 0;
   }
 
@@ -305,7 +305,14 @@
 
   .momiji-combobox-popover.collection-quick-popover {
     padding: var(--space-2);
-    max-inline-size: min(28rem, calc(100vi - 2 * var(--space-4)));
+    min-inline-size: min(27rem, calc(100vi - 2 * var(--space-4)));
+    max-inline-size: min(30rem, calc(100vi - 2 * var(--space-4)));
+  }
+
+  .momiji-combobox-popover.collection-quick-popover:not([popover])[data-match-anchor="true"],
+  .momiji-combobox-popover.collection-quick-popover[popover][data-match-anchor="true"] {
+    min-inline-size: min(27rem, calc(100vi - 2 * var(--space-4)));
+    max-inline-size: min(30rem, calc(100vi - 2 * var(--space-4)));
   }
 
   .momiji-combobox-group.collection-quick-group {
@@ -716,6 +723,19 @@
       grid-row: 2;
       justify-self: end;
       margin-inline-start: 0;
+    }
+  }
+
+  @media (max-width: 72rem) {
+    .collection-quick-add-search {
+      flex-basis: 100%;
+    }
+  }
+
+  @media (max-width: 48rem), (pointer: coarse) {
+    .collection-quick-preview-chip {
+      min-block-size: 2.375rem;
+      padding-inline: var(--space-3);
     }
   }
 
