@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
+	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
 )
@@ -382,6 +383,112 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 	var rlErr apierr.APIError
 	if err := json.Unmarshal(rlRec.Body.Bytes(), &rlErr); err != nil || rlErr.Code != "rate_limited" {
 		t.Fatalf("unexpected 429 body: %s err=%v", rlRec.Body.String(), err)
+	}
+}
+
+func TestStudyHTTPKanjiWritingSession(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	srv := newHTTPTestServer(t, f, stubRateLimiter{}, nil)
+
+	kTen := f.seedKanji(t, seedKanjiSpec{
+		pub:       "kan_httpwri0001",
+		char:      "十",
+		meaningEn: "ten",
+		on:        "ジュウ",
+		kun:       "とお",
+	})
+	wantPaths := []string{"M10,50 L90,50", "M50,10 L50,90"}
+	wq := f.database.WriteQueries()
+	for idx, path := range wantPaths {
+		if err := wq.InsertKanjiStrokeIgnore(ctx, sqlcgen.InsertKanjiStrokeIgnoreParams{
+			KanjiID:     kTen,
+			StrokeIndex: int64(idx + 1),
+			SvgPath:     path,
+		}); err != nil {
+			t.Fatalf("InsertKanjiStrokeIgnore(%d): %v", idx+1, err)
+		}
+	}
+
+	col := f.seedRootCollection(t, f.alice, "col_httpwri0001", "Writing Deck", "private", "en", []string{"en"})
+	f.addItem(t, col, kTen, 0, f.alice, "", "")
+
+	createBody := `{"source":{"kind":"collection","collectionId":"col_httpwri0001"},"options":{"cardTypes":["kanji_writing"]}}`
+	createRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", createBody, "alice-tok", "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST kanji_writing session = %d %s, want 201", createRec.Code, createRec.Body.String())
+	}
+
+	var created StudySessionDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal kanji_writing session: %v\nbody=%s", err, createRec.Body.String())
+	}
+	if created.CurrentCard.Card == nil || created.CurrentCard.Card.CardType != string(CardKanjiWriting) || created.CurrentCard.Card.KanjiWriting == nil {
+		t.Fatalf("expected kanji_writing currentCard, got %+v", created.CurrentCard.Card)
+	}
+	kwCard := created.CurrentCard.Card.KanjiWriting
+	if kwCard.Payload.Character != "十" || kwCard.Payload.StrokeCount != 5 {
+		t.Fatalf("unexpected kanji_writing character/strokeCount: %+v", kwCard.Payload)
+	}
+	if len(kwCard.Payload.StrokePaths) != 2 || kwCard.Payload.StrokePaths[0] != wantPaths[0] || kwCard.Payload.StrokePaths[1] != wantPaths[1] {
+		t.Fatalf("unexpected strokePaths: %v, want %v", kwCard.Payload.StrokePaths, wantPaths)
+	}
+	if len(kwCard.Payload.Meanings) != 1 || kwCard.Payload.Meanings[0] != "ten" {
+		t.Fatalf("unexpected meanings: %v, want [ten]", kwCard.Payload.Meanings)
+	}
+	var sawOn, sawKun bool
+	for _, r := range kwCard.Payload.Readings {
+		if r.ReadingType == "on" && r.Reading == "ジュウ" {
+			sawOn = true
+		}
+		if r.ReadingType == "kun" && r.Reading == "とお" {
+			sawKun = true
+		}
+	}
+	if len(kwCard.Payload.Readings) != 2 || !sawOn || !sawKun {
+		t.Fatalf("unexpected readings: %+v", kwCard.Payload.Readings)
+	}
+
+	// Verify wire JSON exposes strokePaths, meanings, and readings arrays on payload.
+	var rawResp map[string]any
+	if err := json.Unmarshal(createRec.Body.Bytes(), &rawResp); err != nil {
+		t.Fatalf("unmarshal raw response: %v", err)
+	}
+	rawCard, ok := rawResp["currentCard"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing currentCard object in raw JSON: %v", rawResp)
+	}
+	rawPayload, ok := rawCard["payload"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing payload object in raw JSON: %v", rawCard)
+	}
+	for _, field := range []string{"strokePaths", "meanings", "readings"} {
+		arr, ok := rawPayload[field].([]any)
+		if !ok || len(arr) == 0 {
+			t.Fatalf("expected non-empty JSON array %q in kanji_writing payload, got %#v", field, rawPayload[field])
+		}
+	}
+
+	// Record a result on the kanji_writing card and verify session completion.
+	resRec := doJSONReq(
+		t,
+		srv,
+		http.MethodPost,
+		fmt.Sprintf("/api/v1/study/sessions/%s/cards/%s/result", created.ID, kwCard.ID),
+		`{"outcome":"correct","attemptKey":"kw-http-1"}`,
+		"alice-tok",
+		"",
+	)
+	if resRec.Code != http.StatusOK {
+		t.Fatalf("POST kanji_writing result = %d %s, want 200", resRec.Code, resRec.Body.String())
+	}
+	var completed StudySessionDetailDTO
+	if err := json.Unmarshal(resRec.Body.Bytes(), &completed); err != nil {
+		t.Fatalf("unmarshal kanji_writing result: %v", err)
+	}
+	if completed.Status != "completed" || completed.CurrentCard.Card != nil ||
+		completed.Progress.ClearedCards != 1 || completed.Progress.TotalAttempts != 1 {
+		t.Fatalf("expected completed kanji_writing session, got %+v", completed)
 	}
 }
 

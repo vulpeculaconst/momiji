@@ -307,8 +307,10 @@ describe("KanjiWriteSection", () => {
     const writeBtn = screen.getByRole("button", { name: "Write" });
     await user.click(writeBtn);
 
+    const closeBtn = screen.getByRole("button", { name: "Close" });
     const well = container.querySelector(".kanji-write-well") as HTMLElement;
     expect(well).not.toHaveAttribute("data-focus-canvas");
+    expect(well).not.toHaveAttribute("role");
 
     const focusBtn = screen.getByRole("button", { name: "Focus canvas" });
     expect(focusBtn.textContent).toBe("");
@@ -316,19 +318,40 @@ describe("KanjiWriteSection", () => {
     await user.click(focusBtn);
 
     expect(well).toHaveAttribute("data-focus-canvas", "true");
-    expect(screen.getByRole("button", { name: "Exit focus" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(well).toHaveAttribute("role", "dialog");
+    expect(well).toHaveAttribute("aria-modal", "true");
+    expect(well).toHaveAttribute("aria-label", "Write");
+    const exitBtn = screen.getByRole("button", { name: "Exit focus" });
+    expect(exitBtn).toHaveAttribute("aria-pressed", "true");
+    expect(exitBtn).toHaveFocus();
 
-    // First Escape exits Focus Canvas while keeping the Write well open
-    fireEvent.keyDown(well, { key: "Escape" });
+    // Window Escape with focus on document.body exits Focus Canvas cleanly
+    exitBtn.blur();
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(well).not.toHaveAttribute("data-focus-canvas");
     expect(container.querySelector(".kanji-write-well")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Focus canvas" })).toHaveFocus();
 
-    // Second Escape closes the Write well and restores focus to Write
-    fireEvent.keyDown(well, { key: "Escape" });
+    // Closing the well while Focus Canvas is active resets Focus Canvas on reopen
+    await user.click(screen.getByRole("button", { name: "Focus canvas" }));
+    expect(well).toHaveAttribute("data-focus-canvas", "true");
+    fireEvent.click(closeBtn);
+    expect(container.querySelector(".kanji-write-well")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Write" }));
+    const reopenedWell = container.querySelector(".kanji-write-well") as HTMLElement;
+    expect(reopenedWell).not.toHaveAttribute("data-focus-canvas");
+
+    // Two-step Escape inside well exits Focus Canvas first, then closes well
+    await user.click(screen.getByRole("button", { name: "Focus canvas" }));
+    expect(reopenedWell).toHaveAttribute("data-focus-canvas", "true");
+
+    fireEvent.keyDown(reopenedWell, { key: "Escape" });
+    expect(reopenedWell).not.toHaveAttribute("data-focus-canvas");
+    expect(container.querySelector(".kanji-write-well")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Focus canvas" })).toHaveFocus();
+
+    fireEvent.keyDown(reopenedWell, { key: "Escape" });
     expect(container.querySelector(".kanji-write-well")).toBeNull();
     expect(screen.getByRole("button", { name: "Write" })).toHaveFocus();
   });

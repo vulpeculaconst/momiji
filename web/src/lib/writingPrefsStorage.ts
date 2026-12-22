@@ -1,4 +1,5 @@
 import type { KeyValueStorage } from "@momiji/core/storage";
+import { WRITING_PREFERENCES_STORAGE_KEY } from "@momiji/core/writing";
 
 /** Browser `localStorage` adapter for writing practice preferences with restricted-storage guards. */
 export const webWritingPrefsStorage: KeyValueStorage = {
@@ -25,7 +26,7 @@ export const webWritingPrefsStorage: KeyValueStorage = {
   },
   clear: async () => {
     try {
-      localStorage.clear();
+      localStorage.removeItem(WRITING_PREFERENCES_STORAGE_KEY);
     } catch {
       // Ignore storage errors when site data is restricted.
     }

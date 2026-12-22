@@ -134,13 +134,20 @@ func TestRadicalNamingBuilder(t *testing.T) {
 		t.Fatalf("expected 0 cards for non-radical, got %d", len(got))
 	}
 
-	// Nil positions becomes non-nil empty slice.
+	// Nil positions becomes non-nil empty slice; nil origin kanji stays nil.
 	noPos := subject
 	noPos.Positions = nil
 	noPos.OriginKanji = nil
 	gotNoPos := b.Build(noPos)
-	if len(gotNoPos) != 1 || gotNoPos[0].Payload.(RadicalNamingPayload).Positions == nil {
-		t.Fatalf("expected non-nil empty positions slice, got %+v", gotNoPos)
+	if len(gotNoPos) != 1 {
+		t.Fatalf("expected 1 card for noPos, got %+v", gotNoPos)
+	}
+	noPosPayload := gotNoPos[0].Payload.(RadicalNamingPayload)
+	if noPosPayload.Positions == nil || len(noPosPayload.Positions) != 0 {
+		t.Fatalf("expected non-nil empty positions slice, got %+v", noPosPayload.Positions)
+	}
+	if noPosPayload.OriginKanji != nil {
+		t.Fatalf("expected nil OriginKanji, got %+v", noPosPayload.OriginKanji)
 	}
 }
 
@@ -487,6 +494,42 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		t.Fatalf("unexpected kanji_writing payload: %+v", kw)
 	}
 
+	// Mixed deck with both kanji_meaning and kanji_writing: kNoStroke emits kanji_meaning while skipping kanji_writing.
+	mixedBatch, err := src.BuildCards(ctx, rq, f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_radwri00001"},
+		Locale:     "en",
+		CardTypes:  []CardType{CardKanjiMeaning, CardKanjiWriting},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards(kanji_meaning+kanji_writing): %v", err)
+	}
+	if mixedBatch.Stats.TotalEntries != 4 || mixedBatch.Stats.SkippedUnsupportedEntries != 0 || mixedBatch.Stats.SkippedNoMatchingFacetEntries != 2 {
+		t.Fatalf("unexpected mixed stats: %+v (want total=4 unsupported=0 noMatchingFacet=2)", mixedBatch.Stats)
+	}
+	if len(mixedBatch.Cards) != 3 {
+		t.Fatalf("len(mixedBatch.Cards) = %d, want 3 (kSun meaning+writing, kNoStroke meaning only)", len(mixedBatch.Cards))
+	}
+	var sunMeaning, sunWriting, noStrokeMeaning, noStrokeWriting int
+	for _, c := range mixedBatch.Cards {
+		switch {
+		case c.EntryPublicID == "kan_origsun0001" && c.CardType == CardKanjiMeaning:
+			sunMeaning++
+		case c.EntryPublicID == "kan_origsun0001" && c.CardType == CardKanjiWriting:
+			sunWriting++
+		case c.EntryPublicID == "kan_nostrk00001" && c.CardType == CardKanjiMeaning:
+			noStrokeMeaning++
+		case c.EntryPublicID == "kan_nostrk00001" && c.CardType == CardKanjiWriting:
+			noStrokeWriting++
+		default:
+			t.Fatalf("unexpected card in mixed kanji batch: entry=%s type=%s", c.EntryPublicID, c.CardType)
+		}
+	}
+	if sunMeaning != 1 || sunWriting != 1 || noStrokeMeaning != 1 || noStrokeWriting != 0 {
+		t.Fatalf("unexpected card breakdown: sun(meaning=%d writing=%d) noStroke(meaning=%d writing=%d), want 1/1/1/0",
+			sunMeaning, sunWriting, noStrokeMeaning, noStrokeWriting)
+	}
+
 	// Verify live user_overlays hydration + non-leak across users for radical_naming and kanji_writing.
 	svc := NewService(f.database, nil, WithRand(rand.New(rand.NewPCG(3, 4))))
 	detail, err := svc.CreateSession(ctx, f.alice, CreateSessionInput{
@@ -578,17 +621,23 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession(bob): %v", err)
 	}
+	var bobSeenRN, bobSeenKW bool
 	for _, c := range append([]Card{*bobDetail.CurrentCard}, bobDetail.UpcomingCards...) {
 		switch p := c.Payload.(type) {
 		case RadicalNamingPayload:
+			bobSeenRN = true
 			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
 				t.Fatalf("alice radical_naming overlay leaked to bob: %+v", p)
 			}
 		case KanjiWritingPayload:
+			bobSeenKW = true
 			if p.UserMeaningMnemonic != "" {
 				t.Fatalf("alice kanji_writing overlay leaked to bob: %+v", p)
 			}
 		}
+	}
+	if !bobSeenRN || !bobSeenKW {
+		t.Fatalf("expected bob session to contain both card types: rn=%v kw=%v", bobSeenRN, bobSeenKW)
 	}
 	// Deleting Alice's overlays resets live fields back to [] / "".
 	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
@@ -604,16 +653,22 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSession after delete: %v", err)
 	}
+	var clearedSeenRN, clearedSeenKW bool
 	for _, c := range append([]Card{*cleared.CurrentCard}, cleared.UpcomingCards...) {
 		switch p := c.Payload.(type) {
 		case RadicalNamingPayload:
+			clearedSeenRN = true
 			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
 				t.Fatalf("expected cleared radical_naming overlay, got %+v", p)
 			}
 		case KanjiWritingPayload:
+			clearedSeenKW = true
 			if p.UserMeaningMnemonic != "" {
 				t.Fatalf("expected cleared kanji_writing overlay, got %+v", p)
 			}
 		}
+	}
+	if !clearedSeenRN || !clearedSeenKW {
+		t.Fatalf("expected cleared alice session to contain both card types: rn=%v kw=%v", clearedSeenRN, clearedSeenKW)
 	}
 }

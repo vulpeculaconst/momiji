@@ -153,6 +153,7 @@ function Harness({
   initialFocusCanvas = false,
   initialHandedness = "right",
   onFocusCanvasSpy,
+  onDontKnowSpy,
 }: {
   initialCard: KanjiWritingCardDTO;
   modality?: StudySessionSettingsDTO["modality"];
@@ -160,6 +161,7 @@ function Harness({
   initialFocusCanvas?: boolean;
   initialHandedness?: WritingHandedness;
   onFocusCanvasSpy?: (next: boolean) => void;
+  onDontKnowSpy?: () => void;
 }) {
   const [card, setCard] = useState(initialCard);
   const [focusCanvas, setFocusCanvas] = useState(initialFocusCanvas);
@@ -208,7 +210,10 @@ function Harness({
           setFocusCanvas(next);
         }}
         onCompleteWriting={controller.completeWriting}
-        onDontKnow={controller.submitDontKnow}
+        onDontKnow={() => {
+          onDontKnowSpy?.();
+          controller.submitDontKnow();
+        }}
         onRevealFlip={controller.revealFlip}
         onGradeFlip={controller.gradeFlip}
         onToggleOverride={controller.toggleOverride}
@@ -389,6 +394,7 @@ describe("StudyWritingCard", () => {
       "aria-pressed",
       "true",
     );
+    expect(await axe(container)).toHaveNoViolations();
 
     // Completing disengages Focus Canvas overlay on revealed Back
     const svg = mockCanvasRect(container);
@@ -407,9 +413,11 @@ describe("StudyWritingCard", () => {
 
   it("supports Flip modality cue front, I don't know, and zero axe violations", async () => {
     const user = userEvent.setup();
-    const { container } = await renderHarness({
+    const onDontKnowSpy = vi.fn();
+    const { container, unmount } = await renderHarness({
       initialCard: makeWritingCard(),
       modality: "flip",
+      onDontKnowSpy,
     });
 
     expect(container.querySelector(".study-card")?.textContent).not.toContain("十");
@@ -418,10 +426,86 @@ describe("StudyWritingCard", () => {
     ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 
-    await user.click(screen.getByRole("button", { name: "Reveal answer" }));
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+    expect(onDontKnowSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Shown answer")).toBeInTheDocument();
     expect(container.querySelector(".study-kanji-glyph")?.textContent).toBe("十");
-    expect(container.querySelector(".stroke-order-grid")).not.toBeNull();
-    expect(await axe(container)).toHaveNoViolations();
+    unmount();
+
+    const revealed = await renderHarness({
+      initialCard: makeWritingCard(),
+      modality: "flip",
+    });
+    await user.click(screen.getByRole("button", { name: "Reveal answer" }));
+    expect(revealed.container.querySelector(".study-kanji-glyph")?.textContent).toBe("十");
+    expect(revealed.container.querySelector(".stroke-order-grid")).not.toBeNull();
+    expect(await axe(revealed.container)).toHaveNoViolations();
+  });
+
+  it("renders misses badge on unassisted completion after 1 rejected stroke", async () => {
+    const { container } = await renderHarness({
+      initialCard: makeWritingCard(),
+      evaluator: createScriptedEvaluator([false, true, true]),
+    });
+
+    const svg = mockCanvasRect(container);
+    drawOnSvg(svg);
+    drawOnSvg(svg);
+    drawOnSvg(svg);
+
+    expect(container.querySelector(".study-verdict-bar")).toHaveAttribute(
+      "data-verdict",
+      "correct",
+    );
+    expect(screen.getByText("1 miss")).toBeInTheDocument();
+  });
+
+  it("supports Undo button, H/Z/R hotkeys, and componentless 2-click hint progression", async () => {
+    const user = userEvent.setup();
+    const { container, unmount } = await renderHarness({
+      initialCard: makeWritingCard(),
+      evaluator: createScriptedEvaluator([true, true, true, true]),
+    });
+
+    expect(screen.getByRole("toolbar", { name: "Drawing controls" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "h" });
+    expect(screen.getByRole("button", { name: "Hint 1/3" })).toBeInTheDocument();
+    expect(container.querySelector(".study-write-hint-pill")?.textContent).toBe("2 strokes");
+
+    const svg = mockCanvasRect(container);
+    drawOnSvg(svg);
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("1 / 2");
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("0 / 2");
+
+    drawOnSvg(svg);
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("1 / 2");
+    fireEvent.keyDown(window, { key: "z" });
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("0 / 2");
+
+    drawOnSvg(svg);
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("1 / 2");
+    fireEvent.keyDown(window, { key: "r" });
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("0 / 2");
+    unmount();
+
+    const noComponentsCard = makeWritingCard({
+      payload: { ...makeWritingCard().payload, components: [] },
+    });
+    const noComp = await renderHarness({
+      initialCard: noComponentsCard,
+      evaluator: createScriptedEvaluator([true, true]),
+    });
+
+    await user.click(screen.getByRole("button", { name: "Hint 0/2" }));
+    expect(noComp.container.querySelector(".study-write-hint-pill")?.textContent).toBe("2 strokes");
+    expect(noComp.container.querySelector(".stroke-canvas-guide-next")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Hint 1/2" }));
+    expect(noComp.container.querySelector(".stroke-canvas-guide-next")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Hint 2/2" })).toBeDisabled();
   });
 
   it("reuses expandable KanjiWriteSection practice well (Try/Guided/Trace) on Back without mutating settled verdict", async () => {

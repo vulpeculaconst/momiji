@@ -165,7 +165,8 @@
     "verdict_misses_other": "{{count}} misses",
     "flip_cue_hint": "Draw in your mind, then flip to check stroke order.",
     "canvas_aria": "Kanji writing canvas for stroke {{current}} of {{total}}",
-    "stroke_counter_aria": "Stroke {{current}} of {{total}}"
+    "stroke_counter_aria": "Stroke {{current}} of {{total}}",
+    "controls_aria": "Drawing controls"
   },
   "guards": {
     "empty_input": "Enter an answer, or press Enter again for I don't know.",

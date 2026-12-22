@@ -129,6 +129,10 @@ export function useStudyWritingCard({
   }
 
   const assistedRef = useRef(activeMeta.assisted);
+  const hintLevelRef = useRef<{ cardKey: string; hintLevel: number }>({
+    cardKey,
+    hintLevel: activeMeta.hintLevel,
+  });
   const onCompleteRef = useRef(onComplete);
   useLayoutEffect(() => {
     onCompleteRef.current = onComplete;
@@ -163,6 +167,10 @@ export function useStudyWritingCard({
     assistedRef.current = assisted;
   }, [assisted]);
 
+  useLayoutEffect(() => {
+    hintLevelRef.current = { cardKey, hintLevel: activeMeta.hintLevel };
+  }, [cardKey, activeMeta.hintLevel]);
+
   // Persist sticky assisted latch once auto-ghost fires so undo/clear cannot erase it.
   useEffect(() => {
     if (
@@ -192,31 +200,22 @@ export function useStudyWritingCard({
       return;
     }
     assistedRef.current = true;
-    const currentLevel = meta.cardKey === cardKey ? meta.hintLevel : 0;
+    const currentLevel =
+      hintLevelRef.current.cardKey === cardKey ? hintLevelRef.current.hintLevel : 0;
     const nextLevel = Math.min(totalHintSteps, currentLevel + 1);
+    hintLevelRef.current = { cardKey, hintLevel: nextLevel };
     const shouldShowGhost = nextLevel > ghostStepIdx;
 
-    setMeta((prev) => {
-      const base = prev.cardKey === cardKey ? prev : { cardKey, hintLevel: 0, assisted: false };
-      return {
-        cardKey,
-        hintLevel: Math.min(totalHintSteps, base.hintLevel + 1),
-        assisted: true,
-      };
-    });
+    setMeta((prev) =>
+      prev.cardKey === cardKey && prev.hintLevel === nextLevel && prev.assisted
+        ? prev
+        : { cardKey, hintLevel: nextLevel, assisted: true },
+    );
 
     if (shouldShowGhost) {
       practice.requestHint();
     }
-  }, [
-    cardKey,
-    ghostStepIdx,
-    meta.cardKey,
-    meta.hintLevel,
-    practice.isCompleted,
-    practice.requestHint,
-    totalHintSteps,
-  ]);
+  }, [cardKey, ghostStepIdx, practice.isCompleted, practice.requestHint, totalHintSteps]);
 
   // Clear and undo intentionally preserve sticky `assisted` and `hintLevel`.
   const undo = useCallback(() => {

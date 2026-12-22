@@ -1,7 +1,8 @@
 import "./KanjiWriteSection.css";
+import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { resolveWritingGuideKnobs, type WritingPracticePreset } from "@momiji/core/study";
 import { useStrokePractice, useWritingPreferences } from "@momiji/react/writing";
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { webWritingPrefsStorage } from "../../lib/writingPrefsStorage";
 import {
@@ -49,6 +50,40 @@ export function KanjiWriteSection({
     setTrackedCharacter(character);
     setIsFocusCanvas(false);
   }
+
+  const prevFocusCanvasRef = useRef(isOpen && isFocusCanvas);
+  useEffect(() => {
+    const activeFocus = isOpen && isFocusCanvas;
+    const enteredFocus = !prevFocusCanvasRef.current && activeFocus;
+    prevFocusCanvasRef.current = activeFocus;
+    if (enteredFocus) {
+      focusButtonRef.current?.focus();
+    }
+  }, [isFocusCanvas, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isFocusCanvas) {
+      return;
+    }
+    const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        isInfoOpen ||
+        isImeComposingEvent(event)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setIsFocusCanvas(false);
+      focusButtonRef.current?.focus();
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onWindowKeyDown);
+    };
+  }, [isFocusCanvas, isInfoOpen, isOpen]);
 
   const cleanedPaths = useMemo(
     () => strokePaths.map((path) => path.trim()).filter((path) => path.length > 0),
@@ -213,6 +248,9 @@ export function KanjiWriteSection({
       radius="squircle"
       className="kanji-write-well"
       data-focus-canvas={isFocusCanvas ? "true" : undefined}
+      role={isFocusCanvas ? "dialog" : undefined}
+      aria-modal={isFocusCanvas ? true : undefined}
+      aria-label={isFocusCanvas ? t("kanji_detail.write_open") : undefined}
       onKeyDown={handleWellKeyDown}
     >
       <div className="kanji-write-studio">

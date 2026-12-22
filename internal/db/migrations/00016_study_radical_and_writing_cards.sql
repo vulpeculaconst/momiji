@@ -110,7 +110,13 @@ WHERE id IN (
 );
 
 DELETE FROM study_session_cards
-WHERE card_type IN ('radical_naming', 'kanji_writing');
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM study_sessions s
+    WHERE s.id = study_session_cards.session_id
+      AND s.user_id = study_session_cards.user_id
+)
+   OR card_type IN ('radical_naming', 'kanji_writing');
 
 CREATE TABLE study_session_cards_new (
     id INTEGER PRIMARY KEY,

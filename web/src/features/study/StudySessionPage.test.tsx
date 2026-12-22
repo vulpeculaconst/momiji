@@ -1642,18 +1642,35 @@ describe("StudySessionPage", () => {
     });
     await user.click(screen.getByRole("button", { name: "Close" }));
 
-    // F toggles Focus Canvas and marks topbar inert; Esc exits Focus Canvas
+    // F toggles Focus Canvas and marks topbar inert; I is ignored; Esc exits Focus Canvas
     fireEvent.keyDown(window, { key: "f" });
     await waitFor(() => {
       expect(container.querySelector(".study-writing--focus")).not.toBeNull();
     });
     expect(container.querySelector(".study-topbar")).toHaveAttribute("inert");
 
+    fireEvent.keyDown(window, { key: "i" });
+    expect(screen.queryByRole("dialog", { name: "Legend & shortcuts" })).toBeNull();
+
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => {
       expect(container.querySelector(".study-writing--focus")).toBeNull();
     });
     expect(container.querySelector(".study-topbar")).not.toHaveAttribute("inert");
+
+    // Pressing F while focus is inside the topbar moves focus into Focus Canvas (not document.body)
+    const legendBtn = screen.getByRole("button", { name: "Legend & shortcuts" });
+    legendBtn.focus();
+    expect(legendBtn).toHaveFocus();
+    fireEvent.keyDown(legendBtn, { key: "f" });
+    await waitFor(() => {
+      expect(container.querySelector(".study-writing--focus")).not.toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "Exit focus" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(container.querySelector(".study-writing--focus")).toBeNull();
+    });
 
     // Reveal via I don't know, expand Back Write practice well (inherits snap=false & suppresses Enter/ArrowRight advance)
     await user.click(screen.getByRole("button", { name: "I don't know" }));

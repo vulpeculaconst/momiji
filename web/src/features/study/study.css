@@ -403,6 +403,10 @@
     cursor: default;
   }
 
+  .study-cap-chip--mono {
+    font-family: var(--font-mono);
+  }
+
   .study-cap-alt-readings {
     margin: 0;
     font-family: var(--font-ja);
@@ -916,6 +920,10 @@
     cursor: default;
   }
 
+  .study-cap-chip--mono {
+    font-family: var(--font-mono);
+  }
+
   .study-deck-synonyms {
     margin: 0;
     font-size: var(--text-sm);
@@ -1266,13 +1274,12 @@
     max-inline-size: none;
     background-color: var(--color-bg);
     overscroll-behavior: none;
-    touch-action: none;
     padding: max(var(--space-3), env(safe-area-inset-top, 0px))
       max(var(--space-3), env(safe-area-inset-right, 0px))
       max(var(--space-3), env(safe-area-inset-bottom, 0px))
       max(var(--space-3), env(safe-area-inset-left, 0px));
     overflow-y: auto;
-    align-content: center;
+    align-content: safe center;
   }
 
   .study-write-cue {
@@ -1708,7 +1715,7 @@
     .study-writing--focus {
       padding-inline: max(var(--space-8), env(safe-area-inset-left, 0px))
         max(var(--space-8), env(safe-area-inset-right, 0px));
-      align-content: center;
+      align-content: safe center;
       align-items: start;
     }
 
@@ -1888,6 +1895,10 @@
 
   /* Forced Colors & Reduced Motion Safety */
   @media (forced-colors: active) {
+    .study-writing--focus {
+      background-color: Canvas;
+    }
+
     .study-card,
     .study-summary-card {
       border: 2px solid CanvasText;

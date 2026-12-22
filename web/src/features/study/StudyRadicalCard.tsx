@@ -156,7 +156,9 @@ export function StudyRadicalCard({
     <article className="study-card" data-entity="radical" data-phase={phase}>
       <header className="study-cap">
         <EntityStamp kind="radical" size="hero" decorative className="study-cap-hanko" />
-        <span className="study-cap-cue">{t("cards.radical_names", { ns: "study" })}</span>
+        <span className="study-cap-cue">
+          {t("cards.radical_name_placeholder", { ns: "study" })}
+        </span>
 
         <div className="study-cap-hero">
           {payload.character.trim() ? (
@@ -167,12 +169,15 @@ export function StudyRadicalCard({
             <Icon
               name="entity-radical-mark"
               className="study-radical-hero-mark"
-              label={payload.slug}
+              label={t("entity.radical", { ns: "common" })}
             />
           )}
         </div>
 
         <div className="study-cap-meta">
+          {isRevealed && !payload.character.trim() && payload.slug.trim() && (
+            <span className="study-cap-chip study-cap-chip--mono">{payload.slug.trim()}</span>
+          )}
           {isRevealed && payload.strokeCount > 0 && (
             <span className="study-cap-chip">
               {t("counts.strokes", { ns: "lexicon", count: payload.strokeCount })}

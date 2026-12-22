@@ -588,9 +588,10 @@ type StudySessionSummaryDTO struct {
 	ExpiresAt      time.Time               `json:"expiresAt" doc:"Expiry timestamp after which the session is pruned (UTC ISO-8601)."`
 }
 
-// NullableStudyCardDTO wraps *StudyCardDTO so OpenAPI 3.1 emits
-// oneOf: [KanjiMeaningCardDTO, KanjiReadingCardDTO, {type: "null"}] instead of
-// intersecting (object | null) & (A | B) in openapi-typescript.
+// NullableStudyCardDTO wraps *StudyCardDTO so OpenAPI 3.1 emits a 6-variant card union
+// plus null — oneOf: [RadicalNamingCardDTO, KanjiMeaningCardDTO, KanjiReadingCardDTO,
+// KanjiWritingCardDTO, VocabMeaningCardDTO, VocabReadingCardDTO, {type: "null"}] —
+// instead of intersecting (object | null) & (union) in openapi-typescript.
 type NullableStudyCardDTO struct {
 	Card *StudyCardDTO
 }

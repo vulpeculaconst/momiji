@@ -410,7 +410,11 @@ export function StudySessionPage() {
         return;
       }
 
-      if ((event.key === "i" || event.key === "I") && !isEditableElement(event.target)) {
+      if (
+        (event.key === "i" || event.key === "I") &&
+        !isFocusCanvasActive &&
+        !isEditableElement(event.target)
+      ) {
         event.preventDefault();
         setLegendOpen((prev) => !prev);
         return;

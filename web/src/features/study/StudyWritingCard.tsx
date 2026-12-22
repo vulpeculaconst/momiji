@@ -9,7 +9,7 @@ import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import type { StudyGradedResult } from "@momiji/core/study";
 import type { StrokeEvaluator, WritingHandedness } from "@momiji/core/writing";
 import { useStudyWritingCard } from "@momiji/react/study";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Divider, EntityStamp, Icon, StrokeCanvas } from "../../ui";
 import { KanjiWriteSection } from "../lexicon/KanjiWriteSection";
@@ -132,12 +132,31 @@ function StudyWritingCanvasFront({
   onDontKnow,
 }: StudyWritingCanvasFrontProps) {
   const { t } = useTranslation("study");
+  const focusButtonRef = useRef<HTMLButtonElement | null>(null);
+  const prevFocusCanvasRef = useRef(focusCanvas);
   const writing = useStudyWritingCard({
     card,
     evaluator,
     rejectedFlashMs,
     onComplete,
   });
+
+  useEffect(() => {
+    const enteredFocus = !prevFocusCanvasRef.current && focusCanvas;
+    prevFocusCanvasRef.current = focusCanvas;
+    if (!enteredFocus) {
+      return;
+    }
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      active === document.documentElement ||
+      active.closest(".study-topbar")
+    ) {
+      focusButtonRef.current?.focus();
+    }
+  }, [focusCanvas]);
 
   const acceptedStrokes = useMemo(
     () =>
@@ -170,12 +189,12 @@ function StudyWritingCanvasFront({
           writing.requestNextHint();
         }
       } else if (key === "z") {
-        if (writing.canUndo) {
+        if (!writing.isCompleted && writing.canUndo) {
           event.preventDefault();
           writing.undo();
         }
       } else if (key === "r") {
-        if (writing.canClear) {
+        if (!writing.isCompleted && writing.canClear) {
           event.preventDefault();
           writing.clear();
         }
@@ -308,6 +327,7 @@ function StudyWritingCanvasFront({
             )}
             {onFocusCanvasChange && (
               <button
+                ref={focusButtonRef}
                 type="button"
                 className="study-icon-btn"
                 aria-pressed={focusCanvas}
@@ -385,7 +405,7 @@ function StudyWritingCanvasFront({
       </div>
 
       <div className="study-write-controls">
-        <div className="study-canvas-tools" role="toolbar" aria-label={t("cards.writing_cue")}>
+        <div className="study-canvas-tools" role="toolbar" aria-label={t("writing.controls_aria")}>
           <Button
             variant="secondary"
             disabled={writing.isCompleted || writing.isGhostHintVisible}

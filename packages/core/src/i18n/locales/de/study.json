@@ -133,7 +133,7 @@
     "radical_name_placeholder": "Radikalname",
     "radical_names": "Radikalnamen",
     "radical_positions": "Positionen",
-    "origin_kanji": "Ursprungskanji",
+    "origin_kanji": "Ursprungs-Kanji",
     "japanese_name": "Japanischer Name",
     "kangxi_number": "Kangxi Nr. {{number}}",
     "writing_cue": "Schreibe das Kanji",
@@ -142,11 +142,11 @@
   "writing": {
     "hint_button": "Hinweis {{used}}/{{total}}",
     "undo": "Rückgängig",
-    "clear": "Löschen",
+    "clear": "Leeren",
     "swap_layout": "Layout spiegeln",
     "focus_canvas": "Zeichenfläche fokussieren",
     "exit_focus": "Fokus beenden",
-    "snap_strokes": "Striche glätten",
+    "snap_strokes": "Striche einrasten",
     "hint_stroke_count_one": "{{count}} Strich",
     "hint_stroke_count_other": "{{count}} Striche",
     "hint_components": "Bestandteile",
@@ -165,7 +165,8 @@
     "verdict_misses_other": "{{count}} Fehlversuche",
     "flip_cue_hint": "Stell dir die Striche vor und decke auf, um die Strichfolge zu prüfen.",
     "canvas_aria": "Kanji-Zeichenfläche für Strich {{current}} von {{total}}",
-    "stroke_counter_aria": "Strich {{current}} von {{total}}"
+    "stroke_counter_aria": "Strich {{current}} von {{total}}",
+    "controls_aria": "Zeichenwerkzeuge"
   },
   "guards": {
     "empty_input": "Gib eine Antwort ein oder drücke erneut Enter für Weiß ich nicht.",

@@ -240,6 +240,7 @@ describe("userOverlayPatch", () => {
 
   it("updates only user overlay fields across all 6 card types without touching deck data", () => {
     const rn = applyUserOverlayToStudyCard(makeRadicalNaming("r_1", "c_0"), overlay);
+    expect(rn.cardType).toBe("radical_naming");
     if (rn.cardType === "radical_naming") {
       expect(rn.payload.userSynonyms).toEqual(["ocean", "brine"]);
       expect(rn.payload.userMeaningMnemonic).toBe("my meaning story");
@@ -248,6 +249,7 @@ describe("userOverlayPatch", () => {
     }
 
     const kw = applyUserOverlayToStudyCard(makeKanjiWriting("k_1", "c_w"), overlay);
+    expect(kw.cardType).toBe("kanji_writing");
     if (kw.cardType === "kanji_writing") {
       expect(kw.payload.userMeaningMnemonic).toBe("my meaning story");
       expect(kw.payload.meaningMnemonic).toBe("deck writing meaning mnemonic");
@@ -265,12 +267,14 @@ describe("userOverlayPatch", () => {
     }
 
     const kr = applyUserOverlayToStudyCard(makeKanjiReading("k_1", "c_2"), overlay);
+    expect(kr.cardType).toBe("kanji_reading");
     if (kr.cardType === "kanji_reading") {
       expect(kr.payload.userReadingMnemonic).toBe("my reading story");
       expect(kr.payload.readingMnemonic).toBe("deck reading mnemonic");
     }
 
     const vm = applyUserOverlayToStudyCard(makeVocabMeaning("v_1", "c_3"), overlay);
+    expect(vm.cardType).toBe("vocab_meaning");
     if (vm.cardType === "vocab_meaning") {
       expect(vm.payload.userSynonyms).toEqual(["ocean", "brine"]);
       expect(vm.payload.userMeaningMnemonic).toBe("my meaning story");
@@ -278,6 +282,7 @@ describe("userOverlayPatch", () => {
     }
 
     const vr = applyUserOverlayToStudyCard(makeVocabReading("v_1", "c_4"), overlay);
+    expect(vr.cardType).toBe("vocab_reading");
     if (vr.cardType === "vocab_reading") {
       expect(vr.payload.userReadingMnemonic).toBe("my reading story");
       expect(vr.payload.readingMnemonic).toBe("base volcano reading");
@@ -287,6 +292,7 @@ describe("userOverlayPatch", () => {
     const mutable = { ...overlay, synonyms: ["mutable"] };
     const isolated = applyUserOverlayToStudyCard(makeKanjiMeaning("k_1", "c_5"), mutable);
     mutable.synonyms.push("leaked");
+    expect(isolated.cardType).toBe("kanji_meaning");
     if (isolated.cardType === "kanji_meaning") {
       expect(isolated.payload.userSynonyms).toEqual(["mutable"]);
     }

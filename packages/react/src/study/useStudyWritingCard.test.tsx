@@ -248,7 +248,7 @@ describe("useStudyWritingCard", () => {
 
   it("resets hintLevel, assisted, and strokes on attemptCount change or new card", () => {
     const onComplete = vi.fn();
-    const evaluator = createScriptedEvaluator([false, false, true, true, true]);
+    const evaluator = createScriptedEvaluator([true, false, false, true, true]);
     const cardA = makeWritingCard({ id: "card_a", attemptCount: 0 });
     const { result, rerender } = renderHook(
       ({ card }) =>
@@ -261,13 +261,15 @@ describe("useStudyWritingCard", () => {
       { initialProps: { card: cardA } },
     );
 
-    // Trigger both manual hint and auto-ghost on card A
+    // Trigger manual hint, an accepted stroke, and auto-ghost on stroke 1 on card A
     act(() => result.current.requestNextHint());
+    drawStroke(result);
     drawStroke(result);
     drawStroke(result);
     expect(result.current.assisted).toBe(true);
     expect(result.current.hintLevel).toBe(1);
-    expect(result.current.activeHintStrokeIndex).toBe(0);
+    expect(result.current.activeHintStrokeIndex).toBe(1);
+    expect(result.current.acceptedStrokes).toHaveLength(1);
 
     // Same card id + strokePaths, incremented attemptCount -> resets cleanly
     rerender({ card: makeWritingCard({ id: "card_a", attemptCount: 1 }) });
@@ -293,5 +295,62 @@ describe("useStudyWritingCard", () => {
     expect(result.current.assisted).toBe(false);
     expect(result.current.hintLevel).toBe(0);
     expect(result.current.totalStrokes).toBe(1);
+  });
+
+  it("advances hintLevel and triggers ghost stroke on rapid synchronous requestNextHint calls", () => {
+    const { result } = renderHook(() =>
+      useStudyWritingCard({
+        card: makeWritingCard(),
+        evaluator: createScriptedEvaluator([true, true]),
+        rejectedFlashMs: 0,
+      }),
+    );
+
+    act(() => result.current.requestNextHint());
+    expect(result.current.hintLevel).toBe(1);
+    expect(result.current.isGhostHintVisible).toBe(false);
+
+    act(() => {
+      result.current.requestNextHint();
+      result.current.requestNextHint();
+    });
+
+    expect(result.current.hintLevel).toBe(3);
+    expect(result.current.showComponentsHint).toBe(true);
+    expect(result.current.isGhostHintVisible).toBe(true);
+    expect(result.current.activeHintStrokeIndex).toBe(0);
+    expect(result.current.guidePaths).toHaveLength(1);
+  });
+
+  it("calls onComplete strictly once when extra strokes are drawn after final stroke", () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() =>
+      useStudyWritingCard({
+        card: makeWritingCard(),
+        evaluator: createScriptedEvaluator([true, true, true]),
+        rejectedFlashMs: 0,
+        onComplete,
+      }),
+    );
+
+    act(() => {
+      result.current.beginStroke({ x: 20, y: 40 });
+      result.current.appendPoint({ x: 86, y: 37 });
+      result.current.endStroke();
+
+      result.current.beginStroke({ x: 52, y: 11 });
+      result.current.appendPoint({ x: 54, y: 98 });
+      result.current.endStroke();
+
+      result.current.beginStroke({ x: 20, y: 40 });
+      result.current.appendPoint({ x: 86, y: 37 });
+      result.current.endStroke();
+    });
+
+    drawStroke(result);
+
+    expect(result.current.isCompleted).toBe(true);
+    expect(result.current.acceptedStrokes).toHaveLength(2);
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });

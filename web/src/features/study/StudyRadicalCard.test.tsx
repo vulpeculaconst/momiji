@@ -186,7 +186,7 @@ describe("StudyRadicalCard", () => {
     const cardEl = container.querySelector(".study-card");
     expect(cardEl).toHaveAttribute("data-entity", "radical");
     expect(cardEl).toHaveAttribute("data-phase", "front");
-    expect(container.querySelector(".study-cap-cue")?.textContent).toBe("Radical names");
+    expect(container.querySelector(".study-cap-cue")?.textContent).toBe("Radical name");
     expect(container.querySelectorAll(".study-cap-chip")).toHaveLength(0);
 
     const input = screen.getByPlaceholderText("Radical name");
@@ -257,12 +257,20 @@ describe("StudyRadicalCard", () => {
       onSaveUserMnemonic,
     });
 
-    // Characterless radical renders bare radical mark cleanly
-    expect(container.querySelector(".study-radical-hero-mark")).not.toBeNull();
+    // Characterless radical renders bare radical mark without leaking slug in Front aria-label or text
+    const heroMark = container.querySelector(".study-radical-hero-mark");
+    expect(heroMark).not.toBeNull();
+    expect(heroMark).toHaveAttribute("aria-label", "Radical");
+    expect(heroMark?.getAttribute("aria-label")).not.toContain("sanzui");
+    expect(container.textContent).not.toContain("sanzui");
 
     const input = screen.getByPlaceholderText("Radical name");
     await user.type(input, "droplets");
     await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(container.querySelector(".study-cap-meta .study-cap-chip--mono")?.textContent).toBe(
+      "sanzui",
+    );
 
     expect(container.querySelector(".study-verdict-bar")).toHaveAttribute("data-verdict", "wrong");
     expect(container.querySelector(".study-desk-grid")).toHaveClass("study-desk-grid--single");
