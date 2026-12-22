@@ -34,6 +34,7 @@ export interface StudyVocabCardProps {
   chipEntries: readonly string[];
   chipDraft: string;
   guard: StudyGuardResult["guard"] | null;
+  autoFocus?: boolean;
   evaluation: StudyGradedResult | null;
   settledOutcome: StudyCardOutcome | null;
   overridden: boolean;
@@ -105,6 +106,7 @@ export function StudyVocabCard({
   chipEntries,
   chipDraft,
   guard,
+  autoFocus = true,
   evaluation,
   settledOutcome,
   overridden,
@@ -242,6 +244,7 @@ export function StudyVocabCard({
             chipEntries={chipEntries}
             chipDraft={chipDraft}
             guard={guard}
+            autoFocus={autoFocus}
             onSingleValueChange={onSingleValueChange}
             onSlotValueChange={onSlotValueChange}
             onChipDraftChange={onChipDraftChange}

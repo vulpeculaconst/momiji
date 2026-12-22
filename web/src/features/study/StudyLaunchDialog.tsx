@@ -375,6 +375,15 @@ export function StudyLaunchDialog({
             )}
           </div>
 
+          <Link
+            to="/guides/study-and-practice"
+            className="study-launch-guide-link"
+            onClick={handleClose}
+          >
+            <Icon name="book-open" className="icon-sm" />
+            <span>{t("study:guides.practice_link")}</span>
+          </Link>
+
           {createMutation.isError && (
             <ApiErrorBanner error={createMutation.error} namespace="study" />
           )}

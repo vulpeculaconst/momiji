@@ -2,6 +2,7 @@ import "./SearchSyntaxHelp.css";
 import { appendSearchSnippet, type LexiconScope } from "@momiji/core/lexicon";
 import { Fragment, type ReactNode, useId, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { Link, useInRouterContext } from "react-router";
 import { Divider, Icon, Popover, type PopoverAlign, type PopoverPlacement } from "../../ui";
 
 export { appendSearchSnippet };
@@ -302,6 +303,7 @@ export function SearchSyntaxHelp({
 }: SearchSyntaxHelpProps) {
   const { t } = useTranslation("lexicon");
   const titleId = useId();
+  const inRouter = useInRouterContext();
 
   const groups = useMemo(() => buildGroupsForScope(scope), [scope]);
 
@@ -408,6 +410,28 @@ export function SearchSyntaxHelp({
                     </dl>
                   </section>
                 ))}
+              </div>
+              <Divider variant="inset" spacing="none" />
+              <div className="search-help-footer">
+                {inRouter ? (
+                  <Link
+                    to="/guides/lexicon-search"
+                    className="search-help-guide-link"
+                    onClick={close}
+                  >
+                    <Icon name="book-open" className="icon-sm" />
+                    <span>{t("search_help.full_guide_link")}</span>
+                  </Link>
+                ) : (
+                  <a
+                    href="/guides/lexicon-search"
+                    className="search-help-guide-link"
+                    onClick={close}
+                  >
+                    <Icon name="book-open" className="icon-sm" />
+                    <span>{t("search_help.full_guide_link")}</span>
+                  </a>
+                )}
               </div>
             </div>
           </div>

@@ -3,6 +3,7 @@ import deAuth from "./locales/de/auth.json" with { type: "json" };
 import deBookmarks from "./locales/de/bookmarks.json" with { type: "json" };
 import deCollections from "./locales/de/collections.json" with { type: "json" };
 import deCommon from "./locales/de/common.json" with { type: "json" };
+import deGuides from "./locales/de/guides.json" with { type: "json" };
 import deLexicon from "./locales/de/lexicon.json" with { type: "json" };
 import deOverlays from "./locales/de/overlays.json" with { type: "json" };
 import deStudy from "./locales/de/study.json" with { type: "json" };
@@ -10,6 +11,7 @@ import enAuth from "./locales/en/auth.json" with { type: "json" };
 import enBookmarks from "./locales/en/bookmarks.json" with { type: "json" };
 import enCollections from "./locales/en/collections.json" with { type: "json" };
 import enCommon from "./locales/en/common.json" with { type: "json" };
+import enGuides from "./locales/en/guides.json" with { type: "json" };
 import enLexicon from "./locales/en/lexicon.json" with { type: "json" };
 import enOverlays from "./locales/en/overlays.json" with { type: "json" };
 import enStudy from "./locales/en/study.json" with { type: "json" };
@@ -31,6 +33,7 @@ export const resources = {
     bookmarks: enBookmarks,
     collections: enCollections,
     common: enCommon,
+    guides: enGuides,
     lexicon: enLexicon,
     overlays: enOverlays,
     study: enStudy,
@@ -40,6 +43,7 @@ export const resources = {
     bookmarks: deBookmarks,
     collections: deCollections,
     common: deCommon,
+    guides: deGuides,
     lexicon: deLexicon,
     overlays: deOverlays,
     study: deStudy,
@@ -111,7 +115,7 @@ export async function createI18nInstance(options: CreateI18nOptions = {}): Promi
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: SUPPORTED_LOCALES.map((l) => l.code),
     defaultNS: "common",
-    ns: ["auth", "bookmarks", "collections", "common", "lexicon", "overlays", "study"],
+    ns: ["auth", "bookmarks", "collections", "common", "guides", "lexicon", "overlays", "study"],
     interpolation: {
       escapeValue: false,
     },

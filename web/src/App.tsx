@@ -21,6 +21,7 @@ import {
   useAuth,
 } from "./features/auth";
 import { CollectionEditPage, CollectionsHubPage, CollectionViewPage } from "./features/collections";
+import { GuideArticlePage, GuidesHubPage } from "./features/guides";
 import { HomePage } from "./features/home/HomePage";
 import {
   KanjiDetailPage,
@@ -103,6 +104,8 @@ function AppContent() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/guides" element={<GuidesHubPage />} />
+            <Route path="/guides/:slug" element={<GuideArticlePage />} />
             <Route path="/attributions" element={<AttributionsPage />} />
 
             <Route path="/account/password-required" element={<RequirePasswordChangeRoute />}>

@@ -243,6 +243,9 @@
     "readings_one": "{{count}} Lesung",
     "readings_other": "{{count}} Lesungen"
   },
+  "guides": {
+    "practice_link": "So funktionieren Lernkarten & Bewertung"
+  },
   "err": {
     "study": {
       "session_not_found": "Die Übungssitzung wurde nicht gefunden.",

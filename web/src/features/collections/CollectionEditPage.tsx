@@ -718,6 +718,15 @@ function CollectionEditWorkbench({
                   {kanjiItems.length > 0 && (
                     <div className="deck-toolbar-right">
                       <Button
+                        as={Link}
+                        to="/guides/deck-authoring"
+                        variant="ghost"
+                        size="sm"
+                        leadingIcon="book-open"
+                      >
+                        {t("collections:guides.authoring_link")}
+                      </Button>
+                      <Button
                         variant="secondary"
                         size="sm"
                         aria-expanded={allKanjiExpanded}
@@ -753,6 +762,16 @@ function CollectionEditWorkbench({
                     density="compact"
                     title={t("collections:items.empty_title")}
                     description={t("collections:items.empty_body")}
+                    action={
+                      <Button
+                        as={Link}
+                        to="/guides/deck-authoring"
+                        variant="secondary"
+                        leadingIcon="book-open"
+                      >
+                        {t("collections:guides.authoring_link")}
+                      </Button>
+                    }
                   />
                 ) : (
                   <DeckAuthoringDndList

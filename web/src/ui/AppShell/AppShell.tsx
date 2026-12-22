@@ -71,6 +71,7 @@ export function AppShell({
   const isLexicon = pathname.startsWith("/lexicon");
   const isCollections = pathname.startsWith("/decks");
   const isBookmarks = pathname.startsWith("/bookmarks");
+  const isGuides = pathname.startsWith("/guides");
   const showPersonalNav = showCollectionsNav ?? Boolean(account);
 
   const versionLabel = buildInfo ? formatVersion(buildInfo) : null;
@@ -184,6 +185,13 @@ export function AppShell({
                       </Link>
                     </>
                   )}
+                  <Link
+                    className="mode-tab"
+                    to="/guides"
+                    aria-current={isGuides ? "page" : undefined}
+                  >
+                    {t("nav.guides")}
+                  </Link>
                 </div>
               </nav>
             )}
@@ -216,15 +224,24 @@ export function AppShell({
                   className="header-prefs-popover"
                   ariaLabel={t("nav.preferences_menu_label")}
                 >
-                  <div className="header-prefs-row">
-                    <span className="field-kicker">{t("locale.switch_label")}</span>
-                    <LocaleSwitcher />
-                  </div>
-                  <Popover.Divider />
-                  <div className="header-prefs-row">
-                    <span className="field-kicker">{t("theme.label")}</span>
-                    <ThemeToggle />
-                  </div>
+                  {({ close }) => (
+                    <>
+                      <div className="header-prefs-row">
+                        <span className="field-kicker">{t("locale.switch_label")}</span>
+                        <LocaleSwitcher />
+                      </div>
+                      <Popover.Divider />
+                      <div className="header-prefs-row">
+                        <span className="field-kicker">{t("theme.label")}</span>
+                        <ThemeToggle />
+                      </div>
+                      <Popover.Divider />
+                      <Link className="account-popover-item" to="/guides" onClick={close}>
+                        <Icon name="book-open" className="icon-sm" />
+                        <span>{t("nav.guides")}</span>
+                      </Link>
+                    </>
+                  )}
                 </Popover.Content>
               </Popover>
             ) : (
@@ -268,6 +285,10 @@ export function AppShell({
                           )}
                         </div>
                       </div>
+                      <Link className="account-popover-item" to="/guides" onClick={close}>
+                        <Icon name="book-open" className="icon-sm" />
+                        <span>{t("nav.guides")}</span>
+                      </Link>
                       <Link className="account-popover-item" to="/settings" onClick={close}>
                         <Icon name="settings" className="icon-sm" />
                         <span>{t("nav.settings")}</span>
@@ -304,6 +325,9 @@ export function AppShell({
             <span>
               Momiji (<span lang="ja">紅葉</span>) · {t("footer.tagline")}
             </span>
+            <Link className="site-footer-link" to="/guides">
+              {t("footer.guides")}
+            </Link>
             <Link className="site-footer-link" to="/attributions">
               {t("footer.attributions")}
             </Link>

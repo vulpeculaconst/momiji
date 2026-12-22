@@ -243,6 +243,9 @@
     "readings_one": "{{count}} reading",
     "readings_other": "{{count}} readings"
   },
+  "guides": {
+    "practice_link": "How study cards & grading work"
+  },
   "err": {
     "study": {
       "session_not_found": "Practice session was not found.",

@@ -44,6 +44,7 @@ describe("i18n catalog parity", () => {
       "bookmarks",
       "collections",
       "common",
+      "guides",
       "lexicon",
       "overlays",
       "study",

@@ -1,0 +1,67 @@
+<GuideSection id="quick-basics" title="Grundlagen der Suche" />
+
+Momijis Lexikon-Suche und Spotlight (<Kbd>Mod+K</Kbd>) akzeptieren japanische Schriftzeichen, Lesungen in **Kana oder Romaji**, Bedeutungen auf Englisch oder Deutsch sowie strukturierte Filterpräfixe:
+
+- **Romaji wird automatisch umgewandelt** (z. B. findet `on:sei` <Ja>セイ</Ja> und `kun:ikiru` <Ja>い.きる</Ja>).
+- **Anführungszeichen suchen exakte Phrasen**: `meaning:"to live"`.
+- **Zahlenbereiche** funktionieren bei Strichzahlen: exakt (`strokes:4`), Bereich (`strokes:4..8`), Minimum (`strokes:>=4`) oder Maximum (`strokes:<=8`).
+- **Filter mit Leerzeichen kombinieren**, um Treffer gezielt einzugrenzen: `jlpt:n4 strokes:4..8 on:せい`.
+
+<GuideSection id="filter-prefixes" title="Übersicht der Filterpräfixe" />
+
+### Gemeinsame Filter
+
+| Präfix | Findet | Beispiel |
+| :--- | :--- | :--- |
+| `strokes:` | Exakte Strichzahl oder Bereich (`4`, `4..8`, `>=4`, `<=8`) | `strokes:4..8` |
+| `tag:` | Vergebenes Schlagwort | `tag:weather` |
+| `mnemonic:` | Text in Bedeutungs- oder Lesungs-Eselsbrücken | `mnemonic:sprout` |
+
+### Kanji-Filter
+
+| Präfix | Aliase | Findet | Beispiel |
+| :--- | :--- | :--- | :--- |
+| `on:` | — | *On-Lesung* (Kana oder Romaji) | `on:せい` |
+| `kun:` | — | *Kun-Lesung* (Kana oder Romaji) | `kun:い` |
+| `nanori:` | — | Namenslesungen (*Nanori*) | `nanori:あきら` |
+| `reading:` | `r:` | Alle Lesungen (*On*, *Kun* oder *Nanori*) | `r:sei` |
+| `meaning:` | `m:` | Kanji-Bedeutungen in der aktiven Sprache | `m:life` |
+| `etymology:` | `ety:` | Etymologie-Text | `ety:tree` |
+| `jlpt:` | — | JLPT-Stufe (`1–5` oder `n1–n5`) | `jlpt:n4` |
+| `grade:` | — | Jōyō-Schulstufe (`1–6`, `8`) | `grade:1` |
+| `type:` | `comp:` | Bildungstyp (`pictograph`, `ideograph`, `compound_ideograph`, `phono_semantic`, `derivative`, `borrowing`) | `type:phono_semantic` |
+
+### Radikal-Filter
+
+| Präfix | Aliase | Findet | Beispiel |
+| :--- | :--- | :--- | :--- |
+| `name:` | — | Radikalname | `name:water` |
+| `ja:` | `reading:`, `r:` | Japanischer Radikalname (Kana oder Romaji) | `ja:sanzui` |
+| `slug:` | — | Internes Radikal-Kürzel | `slug:sanzui` |
+| `kangxi:` | — | Kangxi-Nummer (`1–214`) | `kangxi:85` |
+| `pos:` | `position:` | Strukturposition (`hen`, `tsukuri`, `kanmuri`, `ashi`, `tare`, `nyou`, `kamae`, `standalone`) | `pos:hen` |
+
+### Vokabel-Filter
+
+| Präfix | Aliase | Findet | Beispiel |
+| :--- | :--- | :--- | :--- |
+| `reading:` | `r:` | Kana-Lesung des Wortes | `r:gakusei` |
+| `meaning:` | `m:` | Wortbedeutungen | `m:"to live"` |
+| `pos:` | — | Wortart (`noun`, `verb`, `i_adjective`, `na_adjective`, `adverb`, `expression`) | `pos:verb` |
+| `jlpt:` | — | JLPT-Stufe (`1–5` oder `n1–n5`) | `jlpt:n5` |
+
+<GuideCallout tone="tip" title="Klickbare Hilfe direkt in der Suche">
+  Klicke auf das <strong>?</strong>-Symbol neben jedem Suchfeld im Lexikon, um Filterpräfixe direkt in deine Anfrage einzufügen.
+</GuideCallout>
+
+<GuideSection id="spotlight-shortcuts" title="Spotlight-Tastenkürzel" />
+
+Drücke überall in Momiji <Kbd>Mod+K</Kbd> (`⌘K` unter macOS, `Ctrl+K` unter Windows/Linux), um direkt zu einem Kanji, Radikal oder einer Vokabel zu springen.
+
+- Nutze <Kbd>↑</Kbd> / <Kbd>↓</Kbd>, um zwischen gruppierten Treffern zu wechseln.
+- Drücke <Kbd>Enter</Kbd>, um den markierten Eintrag zu öffnen.
+- Drücke <Kbd>Esc</Kbd>, um Spotlight zu leeren oder zu schließen.
+
+<GuideSection id="try-queries" title="Interaktive Suchbeispiele" />
+
+<SearchQueryPlaygroundDemo />

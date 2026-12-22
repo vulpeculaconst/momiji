@@ -223,8 +223,17 @@ export function CollectionsHubPage() {
         {t("collections:hub.empty.clear_filters")}
       </Button>
     ) : activeScope === "mine" ? (
-      <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
-        {t("collections:hub.new_collection")}
+      <>
+        <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+          {t("collections:hub.new_collection")}
+        </Button>
+        <Button as={Link} to="/guides/deck-authoring" variant="ghost" leadingIcon="book-open">
+          {t("collections:guides.authoring_link")}
+        </Button>
+      </>
+    ) : activeScope === "accessible" ? (
+      <Button as={Link} to="/guides/deck-authoring" variant="secondary" leadingIcon="book-open">
+        {t("collections:guides.authoring_link")}
       </Button>
     ) : undefined;
 

@@ -1,0 +1,231 @@
+{
+  "meta": {
+    "hub_title": "Guides — Momiji",
+    "article_title": "{{title}} — Guides — Momiji"
+  },
+  "hub": {
+    "heading": "Guides",
+    "lead": "Practical handbooks for authoring decks, studying with all six card types, and searching the canonical lexicon.",
+    "read_guide": "Open guide",
+    "sections_label": "Inside this guide"
+  },
+  "toc": {
+    "heading": "On this page",
+    "toggle_mobile": "On this page"
+  },
+  "nav": {
+    "back_hub": "All guides",
+    "previous": "Previous guide",
+    "next": "Next guide",
+    "switcher_label": "Switch guide",
+    "pager_label": "Adjacent guides",
+    "section_link_aria": "Link to section {{title}}"
+  },
+  "not_found": {
+    "title": "Guide not found",
+    "body": "The guide you requested does not exist or may have moved.",
+    "back_hub": "Browse all guides"
+  },
+  "loading": "Loading guide…",
+  "table_region_aria": "Reference table",
+  "demo": {
+    "badge": "Interactive preview",
+    "reset": "Reset",
+    "caption_prefix": "Preview:"
+  },
+  "items": {
+    "deck_authoring": {
+      "category": "Authoring",
+      "title": "Deck Authoring Guide",
+      "short_title": "Deck Authoring",
+      "summary": "Build clean, reusable decks using anchor readings, vocab-carried readings, nested lesson trees, and layered overlays.",
+      "reading_time": "6 min read",
+      "sections": {
+        "why_momiji": "Why Momiji decks work differently",
+        "anchor_reading": "Anchor reading + vocab-carried readings",
+        "course_trees": "Course trees & equivalence",
+        "workbench_workflow": "Workbench workflow",
+        "overlays_and_locales": "Overlays & multi-language decks"
+      }
+    },
+    "study_and_practice": {
+      "category": "Learning",
+      "title": "Study & Practice Guide",
+      "short_title": "Study & Practice",
+      "summary": "Understand entity stamps, try all six live card types (including Kanji writing), and learn how grading and escape hatches stay fair.",
+      "reading_time": "5 min read",
+      "sections": {
+        "entity_system": "Entity colors & Hanko stamps",
+        "card_types": "The six card types",
+        "interactive_cards": "Try all six cards live",
+        "grading_and_strictness": "Grading & strictness presets",
+        "escape_hatches": "Guards & escape hatches",
+        "personal_aids": "Additive personal recall aids"
+      }
+    },
+    "lexicon_search": {
+      "category": "Reference",
+      "title": "Lexicon Search & Filters",
+      "short_title": "Search & Filters",
+      "summary": "Search with romaji or kana, combine structured filter prefixes, use Mod+K Spotlight, and launch ready-made queries.",
+      "reading_time": "4 min read",
+      "sections": {
+        "quick_basics": "Search basics",
+        "filter_prefixes": "Filter prefix reference",
+        "spotlight_shortcuts": "Spotlight shortcuts",
+        "try_queries": "Interactive query recipes"
+      }
+    }
+  },
+  "demos": {
+    "entity_legend": {
+      "title": "Entity color & Hanko stamp legend",
+      "caption": "Every entity keeps the same pigment and flat Hanko stamp across deck rows, lexicon chips, and study card caps.",
+      "context_label": "Preview context",
+      "mode_deck_rows": "Deck rows",
+      "mode_card_caps": "Card caps",
+      "radical_label": "Radical",
+      "radical_pigment": "Matsu-Ba Forest Olive",
+      "radical_name": "tree",
+      "radical_desc": "Component building blocks and Kangxi radicals.",
+      "kanji_label": "Kanji",
+      "kanji_pigment": "Kaki Persimmon Clay",
+      "kanji_name": "life, birth",
+      "kanji_desc": "Individual characters with meanings, readings, and stroke order.",
+      "vocab_label": "Vocabulary",
+      "vocab_pigment": "Aizome Slate Blue",
+      "vocab_name": "student",
+      "vocab_desc": "Words carrying contextual meanings and readings."
+    },
+    "anchor_reading": {
+      "title": "Kanji anchor reading vs. attached vocabulary",
+      "caption": "Toggle how isolated readings behave on 生. Keeping 1 anchor reading avoids memorizing long lists while attached vocabulary covers the rest.",
+      "strategy_label": "Reading strategy",
+      "mode_anchor": "1 Anchor (Recommended)",
+      "mode_multi": "Multi-reading",
+      "mode_vocab_only": "Via vocab only",
+      "kanji_meaning": "life, birth, genuine",
+      "via_vocab_only": "Via vocab only",
+      "add_readings": "+ Readings",
+      "expand_vocab": "Show attached vocab ({{count}})",
+      "collapse_vocab": "Hide attached vocab ({{count}})",
+      "standalone_label": "Standalone (unattached)",
+      "standalone_note": "Irregular jukujikun word — stays top-level instead of attaching under one kanji.",
+      "vocab_student": "student",
+      "vocab_student_note": "Reuses anchor reading セイ",
+      "vocab_live": "to live",
+      "vocab_live_note": "Teaches kun'yomi い.きる",
+      "vocab_born": "to be born",
+      "vocab_born_note": "Teaches kun'yomi う.まれる",
+      "vocab_today": "today"
+    },
+    "deck_tree": {
+      "title": "Layer 1 identical-glyph equivalence in course trees",
+      "caption": "Toggle skipEarlierItems to see how Lesson 1 kanji 木 satisfies the auto-expanded 木 radical in Lesson 2, while positional radical 氵 in 海 is never suppressed.",
+      "skip_label": "Skip items covered by earlier lessons (skipEarlierItems)",
+      "lesson_1": "Lesson 1",
+      "lesson_2": "Lesson 2 (adding 桜 and 海)",
+      "kanji_wood": "Kanji · tree",
+      "kanji_sakura": "Kanji · cherry blossom",
+      "kanji_sea": "Kanji · sea, ocean",
+      "rad_wood": "Auto-added radical · tree",
+      "rad_water": "Auto-added radical · three-dot water",
+      "status_added": "Added",
+      "status_skipped": "Skipped (covered by Lesson 1 木)",
+      "status_kept_variant": "Always kept (distinct glyph 氵 ≠ 水)"
+    },
+    "overlay_layers": {
+      "title": "How overlay layers resolve",
+      "caption": "Switch contexts to compare Deck Study (shared deck overlay plus strictly additive personal aids) against standalone Lexicon browsing (personal overlay only).",
+      "context_label": "Resolution context",
+      "mode_deck": "Deck Study",
+      "mode_lexicon": "Lexicon",
+      "layer_base": "Canonical base",
+      "layer_deck": "Deck overlay",
+      "layer_personal": "Personal overlay",
+      "deck_base_val": "Meanings: life, birth · All canonical readings",
+      "deck_author_val": "Active reading: セイ (1 anchor) · Deck mnemonic & note in deck locale",
+      "deck_personal_val": "Additive only: personal synonyms & personal mnemonic (never alters author content)",
+      "lexicon_base_val": "Meanings: life, birth · All canonical readings",
+      "lexicon_deck_val": "Not applied in standalone Lexicon",
+      "lexicon_personal_val": "Full personal control: custom readings, rules, bookmarks, tags & private note",
+      "badge_shared": "Visible to deck learners",
+      "badge_private": "Private to you",
+      "badge_inactive": "Skipped here"
+    },
+    "study_cards": {
+      "title": "Live study card sandbox (all 6 facets)",
+      "caption": "Real Momiji study cards running locally with zero API calls. Try typing Hiragana on the On'yomi card to see the non-penalizing script guard, or draw 十 on the Writing canvas.",
+      "facet_label": "Card type",
+      "modality_label": "Modality",
+      "modality_typed": "Typed",
+      "modality_flip": "Flip",
+      "facet_radical": "Radical",
+      "facet_kanji_meaning": "Meaning",
+      "facet_kanji_on": "On'yomi",
+      "facet_kanji_kun": "Kun'yomi",
+      "facet_kanji_writing": "Writing",
+      "facet_vocab_meaning": "Vocab meaning",
+      "facet_vocab_reading": "Vocab reading",
+      "hint_radical": "Hint: try typing \"tree\" or \"wood\".",
+      "hint_kanji_meaning": "Hint: try typing \"life\" or \"birth\".",
+      "hint_kanji_on": "Hint: type \"sei\" (auto-converts to Katakana), or test Hiragana \"せい\" to trigger the script guard.",
+      "hint_kanji_kun": "Hint: type \"i\" for い (the okurigana きる is guided).",
+      "hint_kanji_writing": "Hint: draw horizontal stroke first, then vertical stroke — or press Hint / Flip.",
+      "hint_vocab_meaning": "Hint: try typing \"student\" or \"pupil\".",
+      "hint_vocab_reading": "Hint: type \"gakusei\" to reveal furigana in place.",
+      "sample_rad_name": "tree",
+      "sample_rad_alt": "wood",
+      "sample_rad_mnemonic": "A vertical trunk with branches and roots spread wide like a tree.",
+      "sample_kanji_meanings": {
+        "life": "life",
+        "birth": "birth"
+      },
+      "sample_kanji_meaning_mnemonic": "Picture a young sprout pushing straight up from rich soil — new life emerging.",
+      "sample_kanji_on_mnemonic": "Every living seed says \"sei\" (セイ) as it wakes up in spring.",
+      "sample_kanji_kun_mnemonic": "To live is to keep breathing — い.きる.",
+      "sample_vocab_meaning": "student",
+      "sample_vocab_meaning_mnemonic": "A person studying (学) life (生) every day is a student.",
+      "sample_vocab_reading_mnemonic": "Combines the anchor readings がく and せい directly.",
+      "sample_writing_meaning": "ten"
+    },
+    "search_playground": {
+      "title": "Interactive search query recipes",
+      "caption": "Select a recipe to see what each filter token matches, then open it directly in the Lexicon.",
+      "open_lexicon": "Open in Lexicon",
+      "breakdown_label": "How this query works",
+      "recipes": {
+        "jlpt_strokes": {
+          "label": "JLPT N4 · 4–8 strokes",
+          "scope": "kanji",
+          "desc": "Finds mid-complexity JLPT N4 kanji using a numeric stroke range."
+        },
+        "on_reading": {
+          "label": "On'yomi セイ",
+          "scope": "kanji",
+          "desc": "Matches kanji whose On'yomi includes セイ (accepts kana or romaji)."
+        },
+        "kun_reading": {
+          "label": "Kun'yomi い",
+          "scope": "kanji",
+          "desc": "Finds kanji with a Kun'yomi reading matching い."
+        },
+        "phono_semantic": {
+          "label": "Phono-semantic kanji",
+          "scope": "kanji",
+          "desc": "Filters to kanji built from one semantic radical and one phonetic clue."
+        },
+        "left_radical": {
+          "label": "Left-side radicals",
+          "scope": "radicals",
+          "desc": "Lists radicals that appear in the hen (left) structural position."
+        },
+        "quoted_meaning": {
+          "label": "Quoted meaning",
+          "scope": "vocab",
+          "desc": "Uses double quotes for exact phrase matching on vocabulary meanings."
+        }
+      }
+    }
+  }
+}

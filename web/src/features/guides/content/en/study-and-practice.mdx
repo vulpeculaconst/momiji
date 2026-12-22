@@ -1,0 +1,53 @@
+<GuideSection id="entity-system" title="Entity colors & Hanko stamps" />
+
+Every entity kind keeps one unmistakable pigment and flat-pressed Hanko stamp everywhere in Momiji — in deck rows, lexicon chips, search results, and study card caps. That lets you recognize whether a card asks for a **radical**, **kanji**, or **vocabulary word** at a glance without noisy corner text labels.
+
+<EntityLegendDemo />
+
+<GuideSection id="card-types" title="The six card types" />
+
+Each card tests **one focused retrieval target** (Minimum Information Principle) rather than bundling meaning, readings, and writing into a single pass/fail prompt:
+
+| Card type | Entity | Prompt & target | Modality |
+| :--- | :--- | :--- | :--- |
+| **Radical naming** | Radical | Recall the radical's name (or personal synonym). Shows structural position and origin kanji on reveal. | Typed / Flip |
+| **Kanji meaning** | Kanji | Recall active kanji meaning(s) in the deck locale (or personal synonym). | Typed / Flip |
+| **Kanji reading** | Kanji | Recall *On'yomi* (**Katakana**), *Kun'yomi* (**Hiragana** + okurigana), or deck-activated *Nanori*. | Typed / Flip |
+| **Kanji writing** | Kanji | Draw stroke-by-stroke on a KanjiVG canvas with optional hints, Undo/Clear, and Focus Canvas (<Kbd>F</Kbd>). | Draw / Flip |
+| **Vocab meaning** | Vocabulary | Recall active word meaning(s). Reveals `<ruby>` furigana and learner-friendly POS labels. | Typed / Flip |
+| **Vocab reading** | Vocabulary | Recall the kana reading. Automatically skipped for pure-kana words whose headword already reveals it. | Typed / Flip |
+
+<GuideCallout tone="note" title="Writing cards and KanjiVG data">
+  Writing cards appear whenever KanjiVG stroke paths exist for a kanji. Toggle <strong>Writing</strong> off in the practice launcher when studying on desktop without a stylus, or drill Writing-only on a tablet.
+</GuideCallout>
+
+<GuideSection id="interactive-cards" title="Try all six cards live" />
+
+Test every implemented study card right here — including Katakana/Hiragana script checking, in-place `<ruby>` furigana reveal, and real stroke-order drawing on the **Writing** card. Nothing in this sandbox touches your decks or server state.
+
+<StudyCardMiniDemo />
+
+<GuideSection id="grading-and-strictness" title="Grading & strictness presets" />
+
+When launching a practice session from any deck, tailor the difficulty per session:
+
+- **Modality**: **Typed** active recall (default) or **Flip** self-grade (handy for one-handed commuting).
+- **Meaning strictness**:
+  - `Any 1` *(Default)* — any single active meaning or synonym passes.
+  - `All active, count shown` *(Strict)* — one input slot per active meaning.
+  - `All active, count hidden` *(Hard)* — multi-item chip input with an explicit **Add** button.
+- **Reading strictness**: `Count shown` *(Default)* or `Count hidden` *(Hard)*.
+- **Okurigana**: `Guided cue` *(Default)* shows the trailing kana suffix beside the stem input; `Hidden + '.'` *(Strict)* requires entering the boundary dot yourself.
+
+<GuideSection id="escape-hatches" title="Guards & escape hatches" />
+
+Auto-grading stays strict about scripts while remaining fair about human mistakes:
+
+- **Non-penalizing input guards**: Typing Hiragana on an *On'yomi* card, Katakana on a *Kun'yomi* card, forgetting the `.` boundary in strict okurigana mode, or submitting a duplicate chip nudges you to fix the input **without counting it as wrong**.
+- **`I don't know`**: Immediately reveals the answer and marks the card missed so you never have to type dummy text.
+- **`Mark correct` / `Undo`**: Overrides an accidental rejection (for example, a mobile typo, valid unlisted phrasing, or assisted writing stroke). On meaning and radical cards, you can also add your answer as a personal synonym in one tap.
+- **`Mark incorrect`**: Overrides an overly generous pass or lucky guess so the card re-enters the queue.
+
+<GuideSection id="personal-aids" title="Additive personal recall aids" />
+
+On every study card back — including shared and subscribed decks — you can add **personal synonyms** and **personal mnemonics** inline. Those aids live strictly in your private `user_overlays`, accept valid answers without inflating required counts, and never modify the deck author's original content.

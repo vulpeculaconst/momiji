@@ -1,0 +1,65 @@
+<GuideSection id="why-momiji" title="Warum Momiji-Stapel anders funktionieren" />
+
+Momiji-Stapel sind **Ansichten auf einen gemeinsamen kanonischen Wissensgraphen**, keine isolierten Karteikarten-Haufen. Jedes Radikal, jedes Kanji und jede Vokabel verweist überall auf denselben Lexikon-Eintrag.
+
+Dadurch funktionieren drei typische Lernabläufe ohne Duplikate:
+
+- **Uni- oder Lehrbuchkurse**: Ordne Lektionen in Reihenfolge (`Kurs → Kapitel → Lektion`), ohne bereits behandelte Zeichen manuell aussortieren zu müssen.
+- **Buch-, Manga- oder Medien-Mining**: Sammle Wörter und Kanji in Lesereihenfolge mit eigenen kontextbezogenen Notizen und Eselsbrücken.
+- **Geteilte oder veröffentlichte Stapel**: Teile einen in sich geschlossenen Stapel, ohne private Lernstände, Lesezeichen oder persönliche Notizen preiszugeben.
+
+<GuideCallout tone="tip" title="Bereits gelernte Einträge im Stapel behalten">
+  Lass alle Kanji und Radikale einer Lektion oder eines Kapitels im Stapel. So bleiben Vollständigkeit, Teilbarkeit und Abdeckungsstatistiken jederzeit ehrlich und nachvollziehbar.
+</GuideCallout>
+
+<GuideSection id="anchor-reading" title="Ankerlesung + vokabelgetragene Lesungen" />
+
+Fünf bis fünfzehn isolierte Lesungen auf einer einzelnen Kanji-Karte (<Ja>生</Ja>) zu pauken, erzeugt unnötige Verwechslungen. Momiji empfiehlt ein ruhigeres Muster:
+
+1. **Standardmäßig 1 Ankerlesung pro Kanji** — die primäre *On-Lesung*, oder die primäre *Kun-Lesung*, falls keine *On-Lesung* existiert.
+2. **Weitere Lesungen über angehängte Vokabeln lehren** — ordne echte Wörter direkt unter dem Kanji ein (<Ruby base="学生" rt="がくせい" />, <Ruby base="生きる" rt="いきる" />, <Ruby base="生まれる" rt="うまれる" />).
+3. **Mehrfachlesungen oder „Nur über Vokabeln“ gezielt einsetzen** — aktiviere zusätzliche Lesungen für Kurse mit isolierten Kanji-Abfragen oder reduziere auf `0`, wenn Lesen ausschließlich über Vokabeln trainiert wird.
+
+<AnchorReadingDemo />
+
+### Vokabeln anhängen vs. eigenständig lassen
+
+- **Unter einem Kanji anhängen**, wenn das Wort eine Lesung genau dieses Zeichens im Stapel festigt (z. B. <Ja>生きる</Ja> unter <Ja>生</Ja>).
+- **Eigenständig auf oberster Ebene lassen** bei reinen Kana-Wörtern, unregelmäßigen *Jukujikun*-Wörtern (wie <Ruby base="今日" rt="きょう" /> oder <Ruby base="大人" rt="おとな" />) oder lockeren Mining-Listen. Anhängen, Verschieben und Lösen behalten alle Notizen und Overlays.
+
+<GuideSection id="course-trees" title="Kursbäume & Gleichwertigkeit" />
+
+Für Kurse über mehrere Wochen legst du einen **Hauptstapel** an und verschachtelst Unterstapel darin (`Kurs → Kapitel → Lektion`). Der Hauptstapel verwaltet Sichtbarkeit (`privat` oder `veröffentlicht`) sowie die Sprachliste (`enabledLocales` und `primaryLocale`); Unterlektionen erben beides automatisch.
+
+Bei aktiver Komponenten-Erweiterung (`includeComponents`) greift Momijis **Ebene-1-Äquivalenz identischer Zeichen**:
+
+- **Nur exakt gleiche Zeichen**: Kanji <Ja>木</Ja> deckt das automatisch ergänzte Radikal <Ja>木</Ja> ab, weil beide dasselbe Unicode-Zeichen teilen.
+- **Nur in eine Richtung**: Kanji <Ja>木</Ja> deckt das Radikal <Ja>木</Ja> ab — niemals umgekehrt, da das Kanji zusätzlich Lesungen, Bedeutungen und Schreibübungen trägt.
+- **Formvarianten bleiben erhalten**: Positionsradikale wie <Ja>氵</Ja> unterscheiden sich von <Ja>水</Ja> und werden nie unterdrückt.
+- **Manuelle Ergänzungen haben Vorrang**: Wenn du ein Radikal bewusst selbst hinzufügst, bleibt es immer erhalten.
+
+<DeckTreeEquivalenceDemo />
+
+<GuideSection id="workbench-workflow" title="Workflow in der Werkbank" />
+
+In jedem bearbeitbaren Stapel (`/decks/:id/edit`) beschleunigen drei Werkzeuge die Pflege:
+
+1. **Schnellsuche (inkl. Mehrfach-Kanji-Einfügen)**: Suche nach Zeichen, Lesung (Kana oder Romaji), Bedeutung oder Stapeltitel. Füge mehrere Kanji auf einmal ein (z. B. <Ja>生学食</Ja>), optional mit `skipEarlierItems`.
+2. **Inline-Lesungs-Popover**: Klicke auf die Lesungszeile eines Kanji (oder kursives *Nur über Vokabeln*), um *On-* und *Kun-Lesungen* direkt umzuschalten.
+3. **Smarte Vokabelauswahl (`+ Vocab`)**: Filtere passende Wörter nach Lesung und Suchbereich:
+   - **`Deck` (Standard)**: Wörter mit Kanji aus dem aktuellen Stapel oder früheren Lektionen — hält geteilte Stapel eigenständig.
+   - **`Learned`**: Erweitert die Suche auf Kanji, die du bereits aus anderen Stapeln kennst (sobald SRS-Fortschritt vorliegt).
+   - **`All`**: Zeigt alle Treffer im Lexikon und warnt dezent, wenn ein Wort ein noch fehlendes Kanji enthält.
+
+<GuideSection id="overlays-and-locales" title="Overlays & mehrsprachige Stapel" />
+
+Momiji trennt **Stapel-Inhalte** und **persönliche Daten** strikt, damit geteilte und abonnierte Stapel verlässlich bleiben:
+
+- **Stapel-Lernen** löst `Basis → Stapel` auf und ergänzt nur **zwei rein additive persönliche Felder**: eigene Synonyme und eigene Eselsbrücken. Lesungsregeln, Lesezeichen, Tags und private Notizen bleiben getrennt.
+- **Eigenständiges Lexikon** löst `Basis → Persönlich` auf — dort hast du volle Kontrolle über eigene Lesungen, Regeln, Tags, Lesezeichen und private Notizen.
+
+<OverlayLayersDemo />
+
+### Mehrsprachige Stapel
+
+Hauptstapel legen eine oder mehrere **`enabledLocales`** sowie eine **`primaryLocale`** fest. Lernende sehen automatisch ihre aktive UI-Sprache, falls aktiviert, sonst `primaryLocale`. Wird eine Sprache deaktiviert, ruhen ihre gespeicherten Übersetzungen zerstörungsfrei und erscheinen beim erneuten Aktivieren wieder.

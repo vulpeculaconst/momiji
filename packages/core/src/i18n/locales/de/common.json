@@ -16,6 +16,7 @@
     "lexicon": "Lexikon",
     "collections": "Stapel",
     "bookmarks": "Lesezeichen",
+    "guides": "Leitfäden",
     "search": "Suche",
     "search_aria": "Schnellsuche öffnen ({{shortcut}})",
     "sign_in": "Anmelden",
@@ -37,6 +38,7 @@
   },
   "footer": {
     "tagline": "Kanji- & Radikal-SRS",
+    "guides": "Leitfäden",
     "attributions": "Quellen & Lizenzen",
     "version_aria": "Version {{version}}"
   },

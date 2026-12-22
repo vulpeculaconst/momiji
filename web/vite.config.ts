@@ -1,4 +1,7 @@
+import mdx from "@mdx-js/rollup";
 import react from "@vitejs/plugin-react";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
 import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import svgr from "vite-plugin-svgr";
@@ -29,7 +32,15 @@ export default defineConfig(async ({ mode }) => {
       __MOMIJI_BUILD_DATE__: JSON.stringify(appBuildDate),
     },
     plugins: [
-      react(),
+      {
+        enforce: "pre",
+        ...mdx({
+          providerImportSource: "@mdx-js/react",
+          remarkPlugins: [remarkGfm],
+          rehypePlugins: [rehypeSlug],
+        }),
+      },
+      react({ include: /\.(jsx|js|mdx|md|tsx|ts)$/ }),
       svgr(),
       VitePWA({
         registerType: "prompt",

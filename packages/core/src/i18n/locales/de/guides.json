@@ -1,0 +1,231 @@
+{
+  "meta": {
+    "hub_title": "Leitfäden — Momiji",
+    "article_title": "{{title}} — Leitfäden — Momiji"
+  },
+  "hub": {
+    "heading": "Leitfäden",
+    "lead": "Praktische Handbücher zum Erstellen von Stapeln, Lernen mit allen sechs Kartentypen und Suchen im kanonischen Lexikon.",
+    "read_guide": "Leitfaden öffnen",
+    "sections_label": "Inhalt dieses Leitfadens"
+  },
+  "toc": {
+    "heading": "Auf dieser Seite",
+    "toggle_mobile": "Auf dieser Seite"
+  },
+  "nav": {
+    "back_hub": "Alle Leitfäden",
+    "previous": "Vorheriger Leitfaden",
+    "next": "Nächster Leitfaden",
+    "switcher_label": "Leitfaden wechseln",
+    "pager_label": "Benachbarte Leitfäden",
+    "section_link_aria": "Link zum Abschnitt {{title}}"
+  },
+  "not_found": {
+    "title": "Leitfaden nicht gefunden",
+    "body": "Der gesuchte Leitfaden existiert nicht oder wurde verschoben.",
+    "back_hub": "Alle Leitfäden ansehen"
+  },
+  "loading": "Leitfaden wird geladen…",
+  "table_region_aria": "Referenztabelle",
+  "demo": {
+    "badge": "Interaktive Vorschau",
+    "reset": "Zurücksetzen",
+    "caption_prefix": "Vorschau:"
+  },
+  "items": {
+    "deck_authoring": {
+      "category": "Erstellung",
+      "title": "Leitfaden zur Deck-Erstellung",
+      "short_title": "Deck-Erstellung",
+      "summary": "Erstelle klare, wiederverwendbare Stapel mit Ankerlesungen, vokabelgetragenen Lesungen, Lektionsbäumen und sauberen Ebenen.",
+      "reading_time": "6 Min. Lesezeit",
+      "sections": {
+        "why_momiji": "Warum Momiji-Stapel anders funktionieren",
+        "anchor_reading": "Ankerlesung + vokabelgetragene Lesungen",
+        "course_trees": "Kursbäume & Gleichwertigkeit",
+        "workbench_workflow": "Workflow in der Werkbank",
+        "overlays_and_locales": "Overlays & mehrsprachige Stapel"
+      }
+    },
+    "study_and_practice": {
+      "category": "Lernen",
+      "title": "Lern- & Übungsleitfaden",
+      "short_title": "Lernen & Üben",
+      "summary": "Verstehe Entitätsstempel, teste alle sechs echten Kartentypen (inkl. Kanji-Schreiben) und erfahre, wie Bewertung und Korrekturen funktionieren.",
+      "reading_time": "5 Min. Lesezeit",
+      "sections": {
+        "entity_system": "Entitätsfarben & Hanko-Stempel",
+        "card_types": "Die sechs Kartentypen",
+        "interactive_cards": "Alle sechs Karten live testen",
+        "grading_and_strictness": "Bewertung & Strengegrade",
+        "escape_hatches": "Schutzregeln & Korrekturhilfen",
+        "personal_aids": "Additive persönliche Merkhilfen"
+      }
+    },
+    "lexicon_search": {
+      "category": "Referenz",
+      "title": "Lexikon-Suche & Filter",
+      "short_title": "Suche & Filter",
+      "summary": "Suche mit Romaji oder Kana, kombiniere Filterpräfixe, nutze Spotlight mit Mod+K und öffne fertige Suchbeispiele.",
+      "reading_time": "4 Min. Lesezeit",
+      "sections": {
+        "quick_basics": "Grundlagen der Suche",
+        "filter_prefixes": "Übersicht der Filterpräfixe",
+        "spotlight_shortcuts": "Spotlight-Tastenkürzel",
+        "try_queries": "Interaktive Suchbeispiele"
+      }
+    }
+  },
+  "demos": {
+    "entity_legend": {
+      "title": "Legende für Entitätsfarben & Hanko-Stempel",
+      "caption": "Jede Entität behält überall dieselbe Farbe und denselben flachen Hanko-Stempel — in Stapelzeilen, Lexikon-Chips und Kartenköpfen.",
+      "context_label": "Vorschaukontext",
+      "mode_deck_rows": "Stapelzeilen",
+      "mode_card_caps": "Kartenköpfe",
+      "radical_label": "Radikal",
+      "radical_pigment": "Matsu-Ba Kiefernoliv",
+      "radical_name": "Baum",
+      "radical_desc": "Bausteine und Kangxi-Radikale.",
+      "kanji_label": "Kanji",
+      "kanji_pigment": "Kaki Persimon-Ton",
+      "kanji_name": "Leben, Geburt",
+      "kanji_desc": "Einzelne Schriftzeichen mit Bedeutung, Lesungen und Strichfolge.",
+      "vocab_label": "Vokabel",
+      "vocab_pigment": "Aizome Schieferblau",
+      "vocab_name": "Schüler / Student",
+      "vocab_desc": "Wörter mit kontextuellen Bedeutungen und Lesungen."
+    },
+    "anchor_reading": {
+      "title": "Kanji-Ankerlesung vs. angehängte Vokabeln",
+      "caption": "Schalte um, wie isolierte Lesungen bei 生 behandelt werden. Eine einzelne Ankerlesung hält die Karte schlank, während Vokabeln den Rest tragen.",
+      "strategy_label": "Lesungsstrategie",
+      "mode_anchor": "1 Anker (Empfohlen)",
+      "mode_multi": "Mehrfachlesung",
+      "mode_vocab_only": "Nur über Vokabeln",
+      "kanji_meaning": "Leben, Geburt, echt",
+      "via_vocab_only": "Nur über Vokabeln",
+      "add_readings": "+ Lesungen",
+      "expand_vocab": "Angehängte Vokabeln zeigen ({{count}})",
+      "collapse_vocab": "Angehängte Vokabeln ausblenden ({{count}})",
+      "standalone_label": "Eigenständig (nicht angehängt)",
+      "standalone_note": "Unregelmäßiges Jukujikun-Wort — bleibt auf oberster Ebene statt unter einem einzelnen Kanji.",
+      "vocab_student": "Student / Schüler",
+      "vocab_student_note": "Nutzt die Ankerlesung セイ erneut",
+      "vocab_live": "leben",
+      "vocab_live_note": "Lehrt Kun-Lesung い.きる",
+      "vocab_born": "geboren werden",
+      "vocab_born_note": "Lehrt Kun-Lesung う.まれる",
+      "vocab_today": "heute"
+    },
+    "deck_tree": {
+      "title": "Ebene-1-Äquivalenz identischer Zeichen in Kursbäumen",
+      "caption": "Schalte skipEarlierItems um und sieh, wie Kanji 木 in Lektion 1 das automatisch ergänzte Radikal 木 in Lektion 2 abdeckt — während 氵 in 海 immer erhalten bleibt.",
+      "skip_label": "Bereits durch frühere Lektionen abgedeckte Einträge überspringen (skipEarlierItems)",
+      "lesson_1": "Lektion 1",
+      "lesson_2": "Lektion 2 (桜 und 海 werden ergänzt)",
+      "kanji_wood": "Kanji · Baum",
+      "kanji_sakura": "Kanji · Kirschblüte",
+      "kanji_sea": "Kanji · Meer, Ozean",
+      "rad_wood": "Auto-ergänztes Radikal · Baum",
+      "rad_water": "Auto-ergänztes Radikal · Drei-Punkte-Wasser",
+      "status_added": "Hinzugefügt",
+      "status_skipped": "Übersprungen (abgedeckt durch Lektion 1 木)",
+      "status_kept_variant": "Immer behalten (eigenes Zeichen 氵 ≠ 水)"
+    },
+    "overlay_layers": {
+      "title": "Wie sich Overlay-Ebenen auflösen",
+      "caption": "Wechsle den Kontext, um Stapel-Lernen (geteilter Stapel plus rein additive persönliche Hilfen) mit dem eigenständigen Lexikon zu vergleichen.",
+      "context_label": "Auflösungskontext",
+      "mode_deck": "Stapel-Lernen",
+      "mode_lexicon": "Lexikon",
+      "layer_base": "Kanonische Basis",
+      "layer_deck": "Stapel-Overlay",
+      "layer_personal": "Persönliches Overlay",
+      "deck_base_val": "Bedeutungen: Leben, Geburt · Alle kanonischen Lesungen",
+      "deck_author_val": "Aktive Lesung: セイ (1 Anker) · Eselsbrücke & Notiz in Stapelsprache",
+      "deck_personal_val": "Nur additiv: eigene Synonyme & eigene Eselsbrücke (verändert nie Autorinhalte)",
+      "lexicon_base_val": "Bedeutungen: Leben, Geburt · Alle kanonischen Lesungen",
+      "lexicon_deck_val": "Im eigenständigen Lexikon nicht aktiv",
+      "lexicon_personal_val": "Volle Kontrolle: eigene Lesungen, Regeln, Lesezeichen, Tags & private Notiz",
+      "badge_shared": "Für Lernende sichtbar",
+      "badge_private": "Nur für dich sichtbar",
+      "badge_inactive": "Hier übersprungen"
+    },
+    "study_cards": {
+      "title": "Live-Sandbox für Lernkarten (alle 6 Facetten)",
+      "caption": "Echte Momiji-Lernkarten, lokal ohne Server-Aufrufe. Tippe auf der On'yomi-Karte Hiragana ein, um die straffreie Schriftprüfung zu testen, oder zeichne 十.",
+      "facet_label": "Kartentyp",
+      "modality_label": "Modus",
+      "modality_typed": "Eingabe",
+      "modality_flip": "Aufdecken",
+      "facet_radical": "Radikal",
+      "facet_kanji_meaning": "Bedeutung",
+      "facet_kanji_on": "On'yomi",
+      "facet_kanji_kun": "Kun'yomi",
+      "facet_kanji_writing": "Schreiben",
+      "facet_vocab_meaning": "Vokabelbedeutung",
+      "facet_vocab_reading": "Vokabellesung",
+      "hint_radical": "Tipp: Gib „Baum“ oder „Holz“ ein.",
+      "hint_kanji_meaning": "Tipp: Gib „Leben“ oder „Geburt“ ein.",
+      "hint_kanji_on": "Tipp: Gib „sei“ ein (wird Katakana), oder teste Hiragana „せい“ für den Schrift-Hinweis.",
+      "hint_kanji_kun": "Tipp: Gib „i“ für い ein (das Okurigana きる wird vorgegeben).",
+      "hint_kanji_writing": "Tipp: Zeichne zuerst den waagerechten, dann den senkrechten Strich — oder nutze Hinweis / Aufdecken.",
+      "hint_vocab_meaning": "Tipp: Gib „Student“ oder „Schüler“ ein.",
+      "hint_vocab_reading": "Tipp: Gib „gakusei“ ein, um Furigana direkt einzublenden.",
+      "sample_rad_name": "Baum",
+      "sample_rad_alt": "Holz",
+      "sample_rad_mnemonic": "Ein senkrechter Stamm mit ausgebreiteten Ästen und Wurzeln — wie ein Baum.",
+      "sample_kanji_meanings": {
+        "life": "Leben",
+        "birth": "Geburt"
+      },
+      "sample_kanji_meaning_mnemonic": "Ein junger Spross wächst kraftvoll aus der Erde — neues Leben entsteht.",
+      "sample_kanji_on_mnemonic": "Jeder lebende Samen ruft „sei“ (セイ), wenn er im Frühling aufwacht.",
+      "sample_kanji_kun_mnemonic": "Leben heißt weiteratmen — い.きる.",
+      "sample_vocab_meaning": "Student",
+      "sample_vocab_meaning_mnemonic": "Wer jeden Tag das Leben (生) studiert (学), ist Student.",
+      "sample_vocab_reading_mnemonic": "Setzt direkt die Ankerlesungen がく und せい zusammen.",
+      "sample_writing_meaning": "zehn"
+    },
+    "search_playground": {
+      "title": "Interaktive Suchbeispiele",
+      "caption": "Wähle ein Beispiel, um die einzelnen Filter zu sehen, und öffne es direkt im Lexikon.",
+      "open_lexicon": "Im Lexikon öffnen",
+      "breakdown_label": "So funktioniert diese Suche",
+      "recipes": {
+        "jlpt_strokes": {
+          "label": "JLPT N4 · 4–8 Striche",
+          "scope": "kanji",
+          "desc": "Findet mittelschwere JLPT-N4-Kanji über einen Strichzahl-Bereich."
+        },
+        "on_reading": {
+          "label": "On'yomi セイ",
+          "scope": "kanji",
+          "desc": "Findet Kanji mit der On-Lesung セイ (Kana oder Romaji erlaubt)."
+        },
+        "kun_reading": {
+          "label": "Kun'yomi い",
+          "scope": "kanji",
+          "desc": "Findet Kanji, deren Kun-Lesung い enthält."
+        },
+        "phono_semantic": {
+          "label": "Phonetisch-semantische Kanji",
+          "scope": "kanji",
+          "desc": "Filtert nach Kanji aus einem Bedeutungs- und einem Laut-Bestandteil."
+        },
+        "left_radical": {
+          "label": "Linke Radikale (hen)",
+          "scope": "radicals",
+          "desc": "Zeigt Radikale, die links (Position hen) stehen."
+        },
+        "quoted_meaning": {
+          "label": "Bedeutung in Anführungszeichen",
+          "scope": "vocab",
+          "desc": "Nutzt Anführungszeichen für genaue Phrasentreffer bei Vokabelbedeutungen."
+        }
+      }
+    }
+  }
+}

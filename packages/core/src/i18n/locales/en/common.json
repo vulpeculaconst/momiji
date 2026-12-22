@@ -16,6 +16,7 @@
     "lexicon": "Lexicon",
     "collections": "Decks",
     "bookmarks": "Bookmarks",
+    "guides": "Guides",
     "search": "Search",
     "search_aria": "Open quick search ({{shortcut}})",
     "sign_in": "Sign in",
@@ -37,6 +38,7 @@
   },
   "footer": {
     "tagline": "Kanji & Radical SRS",
+    "guides": "Guides",
     "attributions": "Sources & Licenses",
     "version_aria": "Version {{version}}"
   },

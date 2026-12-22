@@ -31,6 +31,7 @@ export interface StudyRadicalCardProps {
   chipEntries: readonly string[];
   chipDraft: string;
   guard: StudyGuardResult["guard"] | null;
+  autoFocus?: boolean;
   evaluation: StudyGradedResult | null;
   settledOutcome: StudyCardOutcome | null;
   overridden: boolean;
@@ -77,6 +78,7 @@ export function StudyRadicalCard({
   chipEntries,
   chipDraft,
   guard,
+  autoFocus = true,
   evaluation,
   settledOutcome,
   overridden,
@@ -208,6 +210,7 @@ export function StudyRadicalCard({
             chipEntries={chipEntries}
             chipDraft={chipDraft}
             guard={guard}
+            autoFocus={autoFocus}
             onSingleValueChange={onSingleValueChange}
             onSlotValueChange={onSlotValueChange}
             onChipDraftChange={onChipDraftChange}

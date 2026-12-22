@@ -370,6 +370,9 @@
     "confirm": "Löschen",
     "deleted_toast": "„{{title}}“ gelöscht."
   },
+  "guides": {
+    "authoring_link": "Leitfaden zur Deck-Erstellung"
+  },
   "err": {
     "collection": {
       "not_found": "Stapel wurde nicht gefunden.",

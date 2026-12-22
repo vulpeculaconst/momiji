@@ -50,6 +50,7 @@ export interface StudyKanjiCardProps extends StudyKanjiCardBackProps {
   chipEntries: readonly string[];
   chipDraft: string;
   guard: StudyGuardResult["guard"] | null;
+  autoFocus?: boolean;
   onSingleValueChange: (value: string) => void;
   onSlotValueChange: (index: number, value: string) => void;
   onChipDraftChange: (value: string) => void;
@@ -370,6 +371,7 @@ export function StudyKanjiCard({
   chipEntries,
   chipDraft,
   guard,
+  autoFocus = true,
   evaluation,
   settledOutcome,
   overridden,
@@ -410,6 +412,7 @@ export function StudyKanjiCard({
             chipEntries={chipEntries}
             chipDraft={chipDraft}
             guard={guard}
+            autoFocus={autoFocus}
             onSingleValueChange={onSingleValueChange}
             onSlotValueChange={onSlotValueChange}
             onChipDraftChange={onChipDraftChange}

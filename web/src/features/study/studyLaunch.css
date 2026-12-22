@@ -191,6 +191,34 @@
     gap: 0;
   }
 
+  .study-launch-guide-link {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    margin-inline: calc(-1 * var(--space-2));
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+      color: var(--color-accent);
+    }
+
+    &:focus-visible {
+      outline: 2.5px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .study-active-row,
     .study-launch-advanced-summary,

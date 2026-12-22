@@ -65,6 +65,7 @@ describe("AppShell", () => {
       "Lexicon",
       "Decks",
       "Bookmarks",
+      "Guides",
     ]);
     expect(primaryNav.querySelector("svg")).toBeNull();
     expect(within(primaryNav).getByRole("link", { name: "Lexicon" })).toHaveAttribute(
@@ -86,6 +87,10 @@ describe("AppShell", () => {
     const popover = container.querySelector(".account-popover") as HTMLElement;
     expect(within(popover).getByText("Hana Sato")).toBeInTheDocument();
     expect(within(popover).getByText("@hana")).toBeInTheDocument();
+    expect(within(popover).getByRole("link", { name: "Guides" })).toHaveAttribute(
+      "href",
+      "/guides",
+    );
     expect(within(popover).getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
       "/settings",

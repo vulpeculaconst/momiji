@@ -370,6 +370,9 @@
     "confirm": "Delete",
     "deleted_toast": "Deleted \"{{title}}\"."
   },
+  "guides": {
+    "authoring_link": "Deck authoring guide"
+  },
   "err": {
     "collection": {
       "not_found": "Deck was not found.",

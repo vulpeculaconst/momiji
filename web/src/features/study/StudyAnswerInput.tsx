@@ -24,6 +24,7 @@ export interface StudyAnswerInputProps {
   chipEntries: readonly string[];
   chipDraft: string;
   guard: StudyGuardResult["guard"] | null;
+  autoFocus?: boolean;
   onSingleValueChange: (value: string) => void;
   onSlotValueChange: (index: number, value: string) => void;
   onChipDraftChange: (value: string) => void;
@@ -143,6 +144,7 @@ export function StudyAnswerInput({
   chipEntries,
   chipDraft,
   guard,
+  autoFocus = true,
   onSingleValueChange,
   onSlotValueChange,
   onChipDraftChange,
@@ -179,13 +181,13 @@ export function StudyAnswerInput({
   const guardDescribedBy = guard ? guardId : undefined;
 
   useEffect(() => {
-    if (modality !== "typed" || lastFocusedKeyRef.current === cardKey) {
+    if (!autoFocus || modality !== "typed" || lastFocusedKeyRef.current === cardKey) {
       return;
     }
     lastFocusedKeyRef.current = cardKey;
     const target = hardMode ? chipInputRef.current : slotRefs.current.get(0);
     target?.focus();
-  }, [cardKey, hardMode, modality]);
+  }, [autoFocus, cardKey, hardMode, modality]);
 
   if (modality === "flip") {
     return (
@@ -283,7 +285,7 @@ export function StudyAnswerInput({
               ariaLabel={placeholder}
               describedBy={guardDescribedBy}
               className="study-multi-input-field"
-              autoFocus
+              autoFocus={autoFocus}
               onKeyDown={handleChipDraftKeyDown}
             />
           ) : (
@@ -299,7 +301,7 @@ export function StudyAnswerInput({
               aria-label={placeholder}
               aria-describedby={guardDescribedBy}
               // biome-ignore lint/a11y/noAutofocus: active recall study runner focuses answer input on card mount
-              autoFocus
+              autoFocus={autoFocus}
               onChange={(event) => onChipDraftChange(event.currentTarget.value)}
               onKeyDown={handleChipDraftKeyDown}
             />
@@ -338,7 +340,7 @@ export function StudyAnswerInput({
                     ariaLabel={label}
                     describedBy={describedBy}
                     className="study-answer-input"
-                    autoFocus={idx === 0}
+                    autoFocus={autoFocus && idx === 0}
                     onKeyDown={(event) => handleSlotKeyDown(idx, event)}
                   />
                 ) : (
@@ -360,7 +362,7 @@ export function StudyAnswerInput({
                     aria-label={label}
                     aria-describedby={describedBy}
                     // biome-ignore lint/a11y/noAutofocus: active recall study runner focuses first slot on mount
-                    autoFocus={idx === 0}
+                    autoFocus={autoFocus && idx === 0}
                     onChange={(event) => onSlotValueChange(idx, event.currentTarget.value)}
                     onKeyDown={(event) => handleSlotKeyDown(idx, event)}
                   />
@@ -408,7 +410,7 @@ export function StudyAnswerInput({
                   ariaLabel={placeholder}
                   describedBy={guardDescribedBy}
                   className="study-answer-input"
-                  autoFocus
+                  autoFocus={autoFocus}
                   onKeyDown={handleSingleKeyDown}
                 />
               ) : (
@@ -430,7 +432,7 @@ export function StudyAnswerInput({
                   aria-label={placeholder}
                   aria-describedby={guardDescribedBy}
                   // biome-ignore lint/a11y/noAutofocus: active recall study runner focuses answer input on card mount
-                  autoFocus
+                  autoFocus={autoFocus}
                   onChange={(event) => handleChange(event.currentTarget.value)}
                   onKeyDown={handleSingleKeyDown}
                 />
