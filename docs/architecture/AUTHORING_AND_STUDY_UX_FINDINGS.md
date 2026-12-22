@@ -1,0 +1,119 @@
+# Authoring & Study UX Findings — Reference Course Evaluation
+
+> **Status: Active backlog / design notes (2026-12-22)**
+>
+> Captures concrete findings from building Momiji's interactive `/guides`, seeding a representative 3-lesson bilingual (`en` + `de`) reference course + compact subset deck on the local dev setup, auditing auto-added radicals, and evaluating how decks and study sessions feel for real authors and learners.
+
+Related specs: [LEARNING_MODEL.md](LEARNING_MODEL.md), [CARD_DESIGN.md](CARD_DESIGN.md), [DESIGN.md](../design/DESIGN.md).
+
+---
+
+## 1. Reference Decks Used for Evaluation
+
+Both decks live on the local dev instance (`http://127.0.0.1:5173`), authored by the local `momiji_curator` account (`curator` role, credentials stored strictly in gitignored `.env.local`), **published**, and shared with `admin` (`editor`):
+
+| Deck | ID | Structure & Purpose |
+| :--- | :--- | :--- |
+| **Everyday Nature & Campus — Bilingual Reference Course** | `gP8h80ZGp34tupap` | 3 nested bilingual lessons (`en` + `de`, `primaryLocale: "en"`, `defaultIncludeComponents: "direct"`, `defaultSkipEarlierItems: true`):<br>• **Lesson 1 (`qktM6D7YvzNy2mHP`)**: `木`, `水`, `火`, `日` (multi-reading `ニチ` + `ひ`) + attached vocab + standalone *jukujikun* `今日`<br>• **Lesson 2 (`RWaKvgAMiloTw3ih`)**: `林`, `森`, `海`, `生` (1 anchor reading `セイ` + attached `学生`, `生きる`, `生まれる`, `先生`)<br>• **Lesson 3 (`xrEA3xmx7thPwB3Y`)**: `学`, `校`, `食` (*Via vocab only*, `0` isolated readings + `食べる`, `食事`, `食堂`), `飲` + standalone *jukujikun* `大人` |
+| **Quick Study Subset: 氵・生・学生 (EN/DE)** | `JgpDIgES0h10bzzi` | Compact 4-item deck (`氵`, `生`, attached `学生`, standalone `今日`) covering **all 6 v1.5 study card facets** in one short practice session |
+
+---
+
+## 2. Auto-Added Radicals Audit (`includeComponents: "direct"`, `skipEarlierItems: true`)
+
+Exact component-expansion output from seeding Lessons 1–3:
+
+| Lesson | Submitted Kanji | Auto-Added Radicals | Skipped by Layer 1 Equivalence | Assessment |
+| :--- | :--- | :--- | :--- | :--- |
+| **Lesson 1** | `木`, `水`, `火`, `日` | *(none)* | *(none)* | **Good** — primitive characters have no redundant dependencies. |
+| **Lesson 2** | `林`, `森`, `海`, `生` | `氵` (*Three-Dot Water*), `母` (*Mother*), `毋` (*Do Not*), `乙` (*Second*) | `木` (*Tree*), `水` (*Water*) | **Mixed** — Layer 1 correctly skipped `木` & `水` (already kanji in Lesson 1) and kept distinct variant `氵`. **Noise:** `海` pulled in **both** visual component `母` **and** historical Kangxi classifier `毋`, plus sub-stroke artifact `乙`. |
+| **Lesson 3** | `学`, `校`, `食`, `飲` | `子` (*Child*), `⺌` (*Small Top*), `冖` (*Cover*), `父` (*Father*), `亠` (*Lid*), `欠` (*Lack*) | `木` (*Tree*) | **Good** — clean mnemonic building blocks; same-batch equivalence kept kanji `食` instead of adding a duplicate radical `食`. |
+
+> [!NOTE]
+> `CoveredCollectionItemDTO` returns the covering lesson as a nested `coveredByCollection` object (`CollectionNavRefDTO`), so there is no missing title bug in the backend DTO.
+
+---
+
+## 3. Design Direction: Nesting Auto-Pulled Radicals Under Kanji (Like Vocab)
+
+**Proposal (user feedback):** When a radical is auto-added as a component dependency of a kanji, **nest it under that kanji in the deck view/editor** — parallel to how vocabulary attaches under a parent kanji — instead of dumping flat top-level radical rows above the kanji.
+
+### Why This Helps
+1. **Immediate causal clarity**: Seeing `子`, `⺌`, and `冖` grouped right beneath `学` explains *why* those radicals exist in the lesson.
+2. **Cleaner scanning & representative decks**: Top-level lesson rows read cleanly as the author's curriculum (`学 → 校 → 食 → 飲`) instead of interleaving 6–10 auto-added radical rows between them.
+3. **Easier cleanup & curation**: Removing a kanji can clearly surface/offer cleanup of its auto-pulled radicals that aren't used elsewhere in the lesson.
+
+### Key Differences from Kanji → Vocab to Design Carefully
+
+| Concern | Kanji → Vocab | Kanji → Auto-Pulled Radical (Component) |
+| :--- | :--- | :--- |
+| **Cardinal relationship** | 1 parent kanji per word (optional attachment). | **Many-to-many**: one radical (e.g. `氵`) can be shared across multiple kanji in a single lesson (`海`, `泳`). Keep **one canonical `collection_items` row per deck**, nested under the **first** kanji that introduced it (later kanji link to it quietly via component chip / Layer 1 coverage). |
+| **Visual separation inside an expanded kanji** | Single indented list of vocab rows (`Aizome` Slate Blue). | Keep two unmistakably separate sub-groups inside the expanded kanji: **Components** (`Matsu-Ba` Forest Olive, e.g., compact `"Built from"` sub-band) vs. **Vocabulary** (`Aizome` Slate Blue) so prerequisites never blur with reinforcing words. |
+| **Manual overrides** | Attach / move / detach non-destructively. | Allow detaching an auto-pulled radical to top-level (for radical-first decks) or removing unwanted historical/sub-stroke radicals cleanly without deleting the parent kanji. |
+| **Study & Intro order** | `Kanji → Attached Vocab` (kanji introduced before words). | **Inverted from visual authoring list**: even when nested visually beneath the parent kanji for calm curation, study/intro queues **MUST introduce attached radicals *before* their parent kanji** (`Radical → Kanji → Vocab`). |
+| **Backend schema & API** | Currently enforced strictly by `collection.item.parent_vocab_only` (`internal/collections/service_items.go:308,1119`). | Relax `parent_vocab_only` to allow `kind = 'radical'` (and potentially `kind = 'kanji'` sub-components) with an explicit `parent_role` (`'vocab' | 'component'`) or rely on child `kind` + `added_as_component`. Keep `parentEntryId` strictly acyclic and same-collection. |
+
+### Companion Authoring Improvements
+1. **Batch-add component preview checklist (P1)**: Before committing `includeComponents`, show a lightweight toggleable chip strip (*"Also adding 4 components: `[x] 氵`, `[x] 母`, `[ ] 毋`, `[ ] 乙`"*) so authors drop noisy radicals in one click instead of deleting them row by row afterward.
+2. **Separate visual components from historical Kangxi classifiers (P1)**: In `expandComponentClosure` (`internal/collections/components.go`), distinguish `kanji_components` (modern visual pieces like `母`) from `kangxi_radical_id` (historical classifiers like `毋`). Default `direct` to visual components (making Kangxi-only fallback opt-in or only added when `kanji_components` is empty) so `海` no longer drags in both `母` and `毋`.
+3. **Calm "no new components" feedback (P2)**: When adding primitive kanji like Lesson 1 (`木`, `水`, `火`, `日`) with component expansion on, show a quiet confirmation note (*"No new component dependencies needed"*).
+4. **Guided first-deck onboarding (P2 — evaluated during `/guides` plan)**:
+   - **Option A**: Goal-based presets in the Create Deck modal (`Course / Textbook`, `Book / Media Mining`, `Custom List`).
+   - **Option B**: Inline dismissible starter checklist inside empty `CollectionEditPage` (add kanji with sample chip → review anchor reading → attach vocab → practice).
+   - **Option C**: Optional one-click *"Create example deck"* on empty `/decks`.
+   - Avoid multi-step wizard modals that duplicate `QuickAddBar` / `SmartVocabPicker`.
+
+---
+
+## 4. Guides Verification Findings (Already Implemented & Fixed)
+
+- Built `/guides` and `/guides/:slug` with `@mdx-js/rollup`, 6 lazy-loaded Workbox-precached EN/DE chunks, zero inline `style` attributes, exact EN/DE anchor parity, 12/12 passing Guides/Demo tests, and zero console/CSP errors in Chromium.
+- **Polish caught during live Chromium verification (fixed)**:
+  - Switched desktop sticky TOC active highlight purely to `.guide-toc-link[aria-current="true"]` via `IntersectionObserver` — fixed duplicate adjacent highlights in Chrome and eliminated the `lightningcss` `:target-current` build warning.
+  - Added `white-space: nowrap` to `.guide-study-card-host .btn` so `Hint 0/2` stays single-line inside the Writing card sandbox.
+- **Minor follow-up note**: On unauthenticated instances where `publicLexiconRead` is `false`, `Guides` sits in the footer (not the top header, since `<nav className="site-header-nav">` hides when `showLexiconNav` is `false`). Revisit if guests should also see a top-header `Guides` link before signing in.
+
+---
+
+## 5. Live Learner-Flow Review (`gP8h80ZGp34tupap` & `JgpDIgES0h10bzzi`)
+
+Walked all 3 lessons in **EN** + **DE** and completed **all 8 Practice cards** on `JgpDIgES0h10bzzi` to the Session Summary screen (`50` network requests, **0** console errors, **0** CSP violations, **0** `>=400` responses).
+
+### What Works Well
+- **Visual calm & entity recognition**: Warm parchment palette, distinct per-entity tints & Hanko stamps (`Matsu-Ba` Radical, `Kaki` Kanji, `Aizome` Vocab), and minimal card fronts make switching between all 6 card types effortless.
+- **Non-penalizing Katakana guard & WanaKana conversion**: Typing hiragana `せい` on `生` *On'yomi* showed `"Please use Katakana."` without failing or advancing; typing `sei` converted cleanly to `セイ` and graded Correct.
+- **In-place `<ruby>` furigana & constituent chips**: Vocab card backs (`今日`, `学生`) reveal furigana directly above each kanji alongside clickable constituent Kanji chips, mnemonics, and author Deck Notes.
+- **Kanji Writing (`生`) scaffolding**: Progressive `Hint 0/3 → 3/3` (stroke dots + count → component pill → ghost stroke + start dot), `Focus canvas`, and post-grade KanjiVG step-by-step diagrams feel calm and supportive.
+- **Escape hatches & additive personal aids**: `I don't know` → `Mark correct` (with `Undo`), one-tap synonym add, and inline `Add yours` personal mnemonic editors are forgiving and unobtrusive.
+- **Layer 1 equivalence & *Via vocab only* clarity**: Lesson 2 cleanly skipped redundant radical `木` before `林`/`森`; Lesson 3 clearly showed `食`'s `Via vocab only` state with attached `食べる`, `食事`, and `食堂`.
+
+### High-Impact Bugs & Learning-UX Improvements (P1)
+1. **Vocab Senses mix EN & DE into the same list** *(Bug)*:
+   - On `今日` and `学生` card backs, English and German senses appear in the same numbered list: **EN** shows blank numbered lines (`3.`, `4.` on `今日`; `2.`, `3.` on `学生`), while **DE** shows both languages together (`1. today; this day` … `3. heute`).
+   - *Fix*: Filter `senses` strictly by `activeLocale` (with explicit fallback only when `activeLocale` has zero glosses) when building vocab study card payloads.
+2. **Parenthetical glosses break fair grading (`学生` Meaning)** *(Bug)*:
+   - Typing `"student"` on `学生` was marked **Incorrect** because Sense 1 is `"student (esp. a university student)"` and deck synonyms only listed `"pupil"`.
+   - *Fix*: Strip/accept parenthetical qualifiers during meaning evaluation (e.g. `"student (esp. a university student)"` accepts both `"student"` and the full string).
+3. **Vocab reading defaults to ALL canonical readings (`今日` Reading)** *(UX)*:
+   - Even with a deck note saying *"read きょう as a whole word"*, the `今日` card front required **4 stacked `ひらがな` boxes** (`きょう`, `こんにち`, `こんち`, `こんじつ`) and refused submitting `きょう` alone.
+   - *Fix*: Apply the same `1` primary/common anchor reading default (or `any_one` option for multi-reading vocab!) that kanji already use, and avoid forcing archaic/rare alternate readings unless explicitly enabled.
+4. **DE `Guides` tab wraps at `1056px` (`66rem`)** *(Responsive Bug)*:
+   - In EN at `1280px` & `1056px` and DE at `1280px`, all 5 desktop tabs stay on one line. At **`1056px` in DE**, **`Leitfäden`** wraps onto a second row, expanding the header height.
+   - *Fix*: Slightly widen the desktop-to-mobile nav breakpoint in `AppShell.css` (e.g., `66rem` → `72rem`) or tighten `.mode-tab` horizontal padding around `66rem`.
+5. **Duplicate deck synonyms on kanji prompts** *(Bug)*:
+   - `生` displayed `"life, genuine, birth, genuine"` (`"genuine"` duplicated) on *On'yomi* and *Writing* prompts because a deck synonym matched an existing canonical meaning without deduplication.
+   - *Fix*: Deduplicate normalized meanings/synonyms when building card prompt strings.
+
+### Polish, Data Quality & Bilingual Rough Edges (P2)
+1. **DE Wadoku gloss ranking produces noisy/unusable prompts**:
+   - Examples observed live: `生` writing prompt showed **9 senses** starting with `"roh, frisch, unvermischt, live, aus erster Hand, Bargeld (Abk.)…"`; `木` = `"Schlaghölzer"`; `林` = `"Hayashi"` (surname); `森` = `"Mori"` (surname); `生きる` = `"Ikiru - Einmal wirklich leben…"`; `飲` untranslated (`"drink"`); `日本` = `"Japan (Inselstaat in Ostasien; ca. 127 Mio. Einwohner)"`.
+   - *Fix*: Cap prompt glosses cleanly (e.g., top 2–3 concise senses, strip encyclopedic parentheticals), prefer non-proper-noun/non-film-title senses in Wadoku import, and let authors quickly override primary gloss in deck overlays.
+2. **EN `校` primary gloss is `"exam"`** instead of `"school"` (despite attached `学校`/`高校`) — same core gloss-ranking/curation lesson.
+3. **DE terminology consistency**: Primary study button reads `"Deck üben"` while nav/breadcrumbs/placeholders read `"Stapel"` (`"Zurück zu Stapel"`, `"Stapeleinträge filtern"`). Align on one term.
+4. **Practice launch modal vertical scrolling at `800px` height**: `Grading & strictness` falls below the fold inside the modal. Tighten spacing or move secondary toggles into compact rows so the CTA + strictness fit calmly.
+5. **Inline `Add yours` mnemonic hides curated mnemonic**: Keep the deck/canonical mnemonic visible above or beside the textarea while writing a personal variation.
+
+### Backlog / Future Ideas (P3)
+- Course-level **author-editable localized titles/descriptions** (`en`/`de`) so deck headers switch language seamlessly alongside item overlays (currently root/child titles & `deckNote` remain single-language).
+- **Subtle `"component"` / `"built from"` visual grouping** (or nesting under parent kanji per Section 3) plus Kangxi-only deduplication (`母` vs. `毋` on `海`).
+- Optional **unauthenticated top-header `Guides` link** if guests on private-lexicon instances should discover `/guides` before scrolling to the footer.
