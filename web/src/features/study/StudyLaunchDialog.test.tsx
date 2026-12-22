@@ -135,12 +135,21 @@ describe("StudyLaunchDialog", () => {
     expect(within(dialog).getByLabelText("Kanji reading")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab meaning")).toBeChecked();
     expect(within(dialog).getByLabelText("Vocab reading")).toBeChecked();
-    const orderRadios = within(dialog).getAllByRole("radio");
+    const orderGroup = within(dialog).getByRole("radiogroup", { name: "Card order" });
+    const orderRadios = within(orderGroup).getAllByRole("radio");
     expect(orderRadios.map((radio) => radio.textContent)).toEqual(["Shuffled", "Deck order"]);
-    expect(within(dialog).getByRole("radio", { name: "Shuffled" })).toHaveAttribute(
+    expect(within(orderGroup).getByRole("radio", { name: "Shuffled" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
+    const modalityGroup = within(dialog).getByRole("radiogroup", { name: "Answer mode" });
+    expect(within(modalityGroup).getByRole("radio", { name: "Typed" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const disclosure = dialog.querySelector("details.study-launch-advanced") as HTMLDetailsElement;
+    expect(disclosure).not.toBeNull();
+    expect(disclosure.open).toBe(false);
     expect(within(dialog).getByLabelText("Retry missed cards until cleared")).toBeChecked();
     expect(within(dialog).queryByLabelText("Include nested decks")).not.toBeInTheDocument();
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
@@ -209,12 +218,136 @@ describe("StudyLaunchDialog", () => {
         order: "deck_interleaved",
         retryMissed: false,
         locale: "en",
+        settings: {
+          modality: "typed",
+          meaningStrictness: "any_one",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
       },
     });
     await waitFor(() => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByTestId("router-location")).toHaveTextContent("/study/ses_new");
+  });
+
+  it("sends default typed settings on unmodified submit", async () => {
+    const user = userEvent.setup();
+    const capturedBodies: unknown[] = [];
+
+    server.use(
+      http.post("*/api/v1/study/sessions", async ({ request }) => {
+        capturedBodies.push(await request.json());
+        return HttpResponse.json(makeSessionDetail({ id: "ses_defaults" }), { status: 201 });
+      }),
+    );
+
+    await renderDialog({ activeSessions: [] });
+    const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+    await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
+
+    await waitFor(() => {
+      expect(capturedBodies).toHaveLength(1);
+    });
+    expect(capturedBodies[0]).toMatchObject({
+      options: {
+        settings: {
+          modality: "typed",
+          meaningStrictness: "any_one",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+      },
+    });
+  });
+
+  it("hides grading disclosure and sends modality=flip when Flip is selected", async () => {
+    const user = userEvent.setup();
+    const capturedBodies: unknown[] = [];
+
+    server.use(
+      http.post("*/api/v1/study/sessions", async ({ request }) => {
+        capturedBodies.push(await request.json());
+        return HttpResponse.json(makeSessionDetail({ id: "ses_flip" }), { status: 201 });
+      }),
+    );
+
+    const { container } = await renderDialog({ activeSessions: [] });
+    const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+
+    expect(within(dialog).getByText("Grading & strictness")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("radio", { name: "Flip" }));
+    expect(within(dialog).queryByText("Grading & strictness")).not.toBeInTheDocument();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
+
+    await waitFor(() => {
+      expect(capturedBodies).toHaveLength(1);
+    });
+    expect(capturedBodies[0]).toMatchObject({
+      options: {
+        settings: {
+          modality: "flip",
+          meaningStrictness: "any_one",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+      },
+    });
+  });
+
+  it("expands grading settings, disables okurigana for count_hidden, passes axe, and submits chosen values", async () => {
+    const user = userEvent.setup();
+    const capturedBodies: unknown[] = [];
+
+    server.use(
+      http.post("*/api/v1/study/sessions", async ({ request }) => {
+        capturedBodies.push(await request.json());
+        return HttpResponse.json(makeSessionDetail({ id: "ses_hard" }), { status: 201 });
+      }),
+    );
+
+    const { container } = await renderDialog({ activeSessions: [] });
+    const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+
+    await user.click(within(dialog).getByText("Grading & strictness"));
+    const disclosure = dialog.querySelector("details.study-launch-advanced") as HTMLDetailsElement;
+    expect(disclosure.open).toBe(true);
+
+    const meaningGroup = within(dialog).getByRole("radiogroup", { name: "Meaning grading" });
+    const readingGroup = within(dialog).getByRole("radiogroup", { name: "Reading count" });
+    const okuriganaGroup = within(dialog).getByRole("radiogroup", { name: "Kun'yomi okurigana" });
+
+    await user.click(within(meaningGroup).getByRole("radio", { name: "All hidden (Hard)" }));
+    await user.click(within(okuriganaGroup).getByRole("radio", { name: "Strict" }));
+    expect(within(okuriganaGroup).getByRole("radio", { name: "Guided" })).toBeEnabled();
+
+    await user.click(within(readingGroup).getByRole("radio", { name: "Count hidden (Hard)" }));
+    expect(okuriganaGroup).toHaveAttribute("aria-disabled", "true");
+    expect(within(okuriganaGroup).getByRole("radio", { name: "Guided" })).toBeDisabled();
+    expect(within(okuriganaGroup).getByRole("radio", { name: "Strict" })).toBeDisabled();
+
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
+
+    await waitFor(() => {
+      expect(capturedBodies).toHaveLength(1);
+    });
+    expect(capturedBodies[0]).toMatchObject({
+      options: {
+        settings: {
+          modality: "typed",
+          meaningStrictness: "all_hidden",
+          readingStrictness: "count_hidden",
+          okuriganaMode: "strict",
+        },
+      },
+    });
   });
 
   it("renders inline localized ApiErrorBanner for empty_cards and too_large errors", async () => {

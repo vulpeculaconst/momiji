@@ -50,7 +50,8 @@
     "max_entries_all": "Alle Einträge",
     "max_entries_placeholder": "Optionales Limit (1–250)",
     "starting": "Übung wird gestartet…",
-    "no_card_types": "Wähle mindestens einen Kartentyp aus."
+    "no_card_types": "Wähle mindestens einen Kartentyp aus.",
+    "grading_settings": "Bewertung & Strenge"
   },
   "settings": {
     "title": "Übungseinstellungen",

@@ -134,13 +134,67 @@
     gap: var(--space-2);
   }
 
+  .study-launch-advanced {
+    border-block-start: var(--border-hairline) solid var(--color-border);
+    padding-block-start: var(--space-2);
+  }
+
+  .study-launch-advanced-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    margin-inline: calc(-1 * var(--space-2));
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+    cursor: pointer;
+    list-style: none;
+    transition: background-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+    }
+
+    &:focus-visible {
+      outline: 2.5px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .study-launch-chevron {
+    flex: none;
+    color: var(--color-text-secondary);
+    transform: rotate(0deg);
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .study-launch-advanced[open] > .study-launch-advanced-summary .study-launch-chevron {
+    transform: rotate(180deg);
+  }
+
+  .study-launch-advanced-body {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+
   .study-launch-options {
     display: grid;
     gap: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .study-active-row {
+    .study-active-row,
+    .study-launch-advanced-summary,
+    .study-launch-chevron {
       transition: none;
     }
   }
@@ -148,6 +202,18 @@
   @media (forced-colors: active) {
     .study-active-row {
       border-radius: var(--radius-squircle-sm);
+    }
+
+    .study-launch-advanced {
+      border-color: CanvasText;
+    }
+
+    .study-launch-advanced-summary:focus-visible {
+      outline-color: Highlight;
+    }
+
+    .study-launch-chevron {
+      color: CanvasText;
     }
 
     .study-launch-hint {

@@ -50,7 +50,8 @@
     "max_entries_all": "All entries",
     "max_entries_placeholder": "Optional cap (1–250)",
     "starting": "Starting practice…",
-    "no_card_types": "Select at least one card type."
+    "no_card_types": "Select at least one card type.",
+    "grading_settings": "Grading & strictness"
   },
   "settings": {
     "title": "Practice settings",

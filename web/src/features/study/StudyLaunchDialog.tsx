@@ -2,7 +2,11 @@ import "./studyLaunch.css";
 import type {
   CollectionDetailDTO,
   StudyCardType,
+  StudyMeaningStrictness,
+  StudyModality,
+  StudyOkuriganaMode,
   StudyQueueOrder,
+  StudyReadingStrictness,
   StudySessionSummaryDTO,
 } from "@momiji/core/api";
 import { formatStudyProgress } from "@momiji/core/study";
@@ -14,6 +18,7 @@ import { Link, useNavigate } from "react-router";
 import {
   ApiErrorBanner,
   Button,
+  Icon,
   ModalDialog,
   SegmentedControl,
   type SegmentedControlOption,
@@ -51,12 +56,20 @@ export function StudyLaunchDialog({
   const locale = useLocale();
   const navigate = useNavigate();
   const orderLabelId = useId();
+  const modalityLabelId = useId();
+  const meaningStrictnessLabelId = useId();
+  const readingStrictnessLabelId = useId();
+  const okuriganaModeLabelId = useId();
   const noCardTypesId = useId();
 
   const [cardTypes, setCardTypes] = useState<StudyCardType[]>([...ALL_CARD_TYPES]);
   const [order, setOrder] = useState<StudyQueueOrder>("shuffled_interleaved");
   const [retryMissed, setRetryMissed] = useState(true);
   const [includeSubcollections, setIncludeSubcollections] = useState(collection.childCount > 0);
+  const [modality, setModality] = useState<StudyModality>("typed");
+  const [meaningStrictness, setMeaningStrictness] = useState<StudyMeaningStrictness>("any_one");
+  const [readingStrictness, setReadingStrictness] = useState<StudyReadingStrictness>("count_shown");
+  const [okuriganaMode, setOkuriganaMode] = useState<StudyOkuriganaMode>("guided");
 
   const hasSubcollections = collection.childCount > 0;
   const activeQuery = useActiveStudySessionsQuery(
@@ -85,6 +98,10 @@ export function StudyLaunchDialog({
       setOrder("shuffled_interleaved");
       setRetryMissed(true);
       setIncludeSubcollections(collection.childCount > 0);
+      setModality("typed");
+      setMeaningStrictness("any_one");
+      setReadingStrictness("count_shown");
+      setOkuriganaMode("guided");
     }
   }, [collection.childCount, open, resetCreate]);
 
@@ -92,6 +109,43 @@ export function StudyLaunchDialog({
     () => [
       { value: "shuffled_interleaved", label: t("study:launcher.orders.shuffled_interleaved") },
       { value: "deck_interleaved", label: t("study:launcher.orders.deck_interleaved") },
+    ],
+    [t],
+  );
+
+  const modalityOptions = useMemo<readonly SegmentedControlOption<StudyModality>[]>(
+    () => [
+      { value: "typed", label: t("study:settings.modality.typed"), icon: "keyboard" },
+      { value: "flip", label: t("study:settings.modality.flip"), icon: "flip-card" },
+    ],
+    [t],
+  );
+
+  const meaningStrictnessOptions = useMemo<
+    readonly SegmentedControlOption<StudyMeaningStrictness>[]
+  >(
+    () => [
+      { value: "any_one", label: t("study:settings.meaning_strictness.any") },
+      { value: "all_shown", label: t("study:settings.meaning_strictness.all_shown") },
+      { value: "all_hidden", label: t("study:settings.meaning_strictness.all_hidden") },
+    ],
+    [t],
+  );
+
+  const readingStrictnessOptions = useMemo<
+    readonly SegmentedControlOption<StudyReadingStrictness>[]
+  >(
+    () => [
+      { value: "count_shown", label: t("study:settings.reading_strictness.count_shown") },
+      { value: "count_hidden", label: t("study:settings.reading_strictness.count_hidden") },
+    ],
+    [t],
+  );
+
+  const okuriganaModeOptions = useMemo<readonly SegmentedControlOption<StudyOkuriganaMode>[]>(
+    () => [
+      { value: "guided", label: t("study:settings.okurigana_mode.guided") },
+      { value: "strict", label: t("study:settings.okurigana_mode.strict") },
     ],
     [t],
   );
@@ -130,6 +184,12 @@ export function StudyLaunchDialog({
           order,
           retryMissed,
           locale,
+          settings: {
+            modality,
+            meaningStrictness,
+            readingStrictness,
+            okuriganaMode,
+          },
         },
       },
       {
@@ -223,6 +283,71 @@ export function StudyLaunchDialog({
               onChange={setOrder}
             />
           </div>
+
+          <div className="study-launch-group">
+            <span id={modalityLabelId} className="study-launch-group-label">
+              {t("study:settings.modality_label")}
+            </span>
+            <SegmentedControl
+              ariaLabelledBy={modalityLabelId}
+              value={modality}
+              options={modalityOptions}
+              disabled={createMutation.isPending}
+              onChange={setModality}
+            />
+          </div>
+
+          {modality === "typed" && (
+            <details className="study-launch-advanced">
+              <summary className="study-launch-advanced-summary">
+                <span>{t("study:launcher.grading_settings")}</span>
+                <Icon name="chevron-down" className="icon-sm study-launch-chevron" />
+              </summary>
+              <div className="study-launch-advanced-body">
+                <div className="study-launch-group">
+                  <span id={meaningStrictnessLabelId} className="study-launch-group-label">
+                    {t("study:settings.meaning_strictness_label")}
+                  </span>
+                  <SegmentedControl
+                    ariaLabelledBy={meaningStrictnessLabelId}
+                    size="sm"
+                    value={meaningStrictness}
+                    options={meaningStrictnessOptions}
+                    disabled={createMutation.isPending}
+                    onChange={setMeaningStrictness}
+                  />
+                </div>
+
+                <div className="study-launch-group">
+                  <span id={readingStrictnessLabelId} className="study-launch-group-label">
+                    {t("study:settings.reading_strictness_label")}
+                  </span>
+                  <SegmentedControl
+                    ariaLabelledBy={readingStrictnessLabelId}
+                    size="sm"
+                    value={readingStrictness}
+                    options={readingStrictnessOptions}
+                    disabled={createMutation.isPending}
+                    onChange={setReadingStrictness}
+                  />
+                </div>
+
+                <div className="study-launch-group">
+                  <span id={okuriganaModeLabelId} className="study-launch-group-label">
+                    {t("study:settings.okurigana_mode_label")}
+                  </span>
+                  <SegmentedControl
+                    ariaLabelledBy={okuriganaModeLabelId}
+                    size="sm"
+                    value={okuriganaMode}
+                    options={okuriganaModeOptions}
+                    disabled={createMutation.isPending || readingStrictness === "count_hidden"}
+                    onChange={setOkuriganaMode}
+                  />
+                </div>
+              </div>
+            </details>
+          )}
 
           <div className="study-launch-options">
             <label className="check-row">
