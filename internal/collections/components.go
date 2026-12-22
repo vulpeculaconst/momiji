@@ -192,13 +192,16 @@ func expandComponentClosure(
 				return nil
 			}
 
-			if radID, ok := kangxiByKanji[kID]; ok {
-				if err := addChild(radID, EntryKindRadical); err != nil {
-					return nil, err
+			if len(compsByKanji[kID]) > 0 {
+				for _, comp := range compsByKanji[kID] {
+					if err := addChild(comp.ComponentID, EntryKind(comp.ComponentKind)); err != nil {
+						return nil, err
+					}
 				}
-			}
-			for _, comp := range compsByKanji[kID] {
-				if err := addChild(comp.ComponentID, EntryKind(comp.ComponentKind)); err != nil {
+			} else if radID, ok := kangxiByKanji[kID]; ok {
+				// Fall back to the historical Kangxi classifier only when no visual
+				// kanji_components rows exist, avoiding redundant pairs (e.g. 母 + 毋 on 海).
+				if err := addChild(radID, EntryKindRadical); err != nil {
 					return nil, err
 				}
 			}

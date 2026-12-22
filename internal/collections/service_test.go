@@ -430,9 +430,9 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 	rad2ID, rad2Pub := seedRadical(t, f.database, "speech", "言", "speech")
 	rad3ID, rad3Pub := seedRadical(t, f.database, "sun", "日", "sun")
 	subKID, subKPub := seedKanji(t, f.database, "古", "old", &rad3ID)
-	linkKanjiComponent(t, f.database, subKID, rad2ID, 0)
 	topKID, topKPub := seedKanji(t, f.database, "語", "word", &rad2ID)
-	linkKanjiComponent(t, f.database, topKID, subKID, 0)
+	linkKanjiComponent(t, f.database, topKID, rad2ID, 0)
+	linkKanjiComponent(t, f.database, topKID, subKID, 1)
 
 	cycAID, cycAPub := seedKanji(t, f.database, "甲", "cycleA", nil)
 	cycBID, _ := seedKanji(t, f.database, "乙", "cycleB", nil)
@@ -2368,5 +2368,95 @@ func TestVocabDeckExpansionOverlaysAndEffectiveItem(t *testing.T) {
 	}
 	if eff.Entry.Kind != collections.EntryKindVocab || eff.Entry.StrokeCount != nil || eff.Entry.Vocab == nil || len(eff.VocabSenses) != 1 || eff.VocabSenses[0].Glosses[0] != "to eat" {
 		t.Fatalf("unexpected effective vocab item: %+v", eff)
+	}
+}
+
+func TestKangxiFallbackOnlyWhenNoVisualComponents(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	radSanzuiID, radSanzuiPub := seedRadical(t, f.database, "water-left", "氵", "Three-Dot Water")
+	radMotherID, radMotherPub := seedRadical(t, f.database, "mother", "母", "Mother")
+	radDoNotID, radDoNotPub := seedRadical(t, f.database, "do-not", "毋", "Do Not")
+	radCliffID, radCliffPub := seedRadical(t, f.database, "cliff", "厂", "Cliff")
+
+	// (a) Kanji with visual kanji_components AND a distinct kangxi_radical_id:
+	// visual components win; Kangxi classifier must NOT be redundantly added.
+	kanjiSeaID, kanjiSeaPub := seedKanji(t, f.database, "海", "sea", &radDoNotID)
+	linkKanjiComponent(t, f.database, kanjiSeaID, radSanzuiID, 0)
+	linkKanjiComponent(t, f.database, kanjiSeaID, radMotherID, 1)
+
+	// (b) Kanji with zero kanji_components AND a kangxi_radical_id:
+	// Kangxi classifier IS auto-added as fallback.
+	_, kanjiFallbackPub := seedKanji(t, f.database, "厄", "misfortune", &radCliffID)
+
+	// (c) Recursive parent with visual kanji child: parent suppresses its own Kangxi classifier,
+	// while child (which has zero visual components) falls back to its Kangxi classifier.
+	kanjiChildID, kanjiChildPub := seedKanji(t, f.database, "毎", "every", &radDoNotID)
+	kanjiParentID, kanjiParentPub := seedKanji(t, f.database, "梅", "plum", &radCliffID)
+	linkKanjiComponent(t, f.database, kanjiParentID, kanjiChildID, 0)
+
+	direct := collections.IncludeComponentsDirect
+	recursive := collections.IncludeComponentsRecursive
+
+	deckDirect, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Kangxi Direct"})
+	if err != nil {
+		t.Fatalf("Create deckDirect: %v", err)
+	}
+	resDirect, err := f.svc.AddItems(ctx, f.owner.principal, deckDirect.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kanjiSeaPub},
+			{EntryID: kanjiFallbackPub},
+		},
+		IncludeComponents: &direct,
+	})
+	if err != nil {
+		t.Fatalf("AddItems direct: %v", err)
+	}
+	wantDirect := []struct {
+		id   string
+		comp bool
+	}{
+		{radSanzuiPub, true},
+		{radMotherPub, true},
+		{kanjiSeaPub, false},
+		{radCliffPub, true},
+		{kanjiFallbackPub, false},
+	}
+	if len(resDirect.Added) != len(wantDirect) {
+		t.Fatalf("direct added len = %d, want %d; got %+v", len(resDirect.Added), len(wantDirect), resDirect.Added)
+	}
+	for i, w := range wantDirect {
+		if resDirect.Added[i].EntryID != w.id || resDirect.Added[i].AddedAsComponent != w.comp {
+			t.Fatalf("direct[%d] = %+v, want (%s, comp=%v)", i, resDirect.Added[i], w.id, w.comp)
+		}
+	}
+
+	deckRec, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Kangxi Recursive"})
+	if err != nil {
+		t.Fatalf("Create deckRec: %v", err)
+	}
+	resRec, err := f.svc.AddItems(ctx, f.owner.principal, deckRec.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kanjiParentPub}},
+		IncludeComponents: &recursive,
+	})
+	if err != nil {
+		t.Fatalf("AddItems recursive: %v", err)
+	}
+	wantRec := []struct {
+		id   string
+		comp bool
+	}{
+		{radDoNotPub, true},
+		{kanjiChildPub, true},
+		{kanjiParentPub, false},
+	}
+	if len(resRec.Added) != len(wantRec) {
+		t.Fatalf("recursive added len = %d, want %d; got %+v", len(resRec.Added), len(wantRec), resRec.Added)
+	}
+	for i, w := range wantRec {
+		if resRec.Added[i].EntryID != w.id || resRec.Added[i].AddedAsComponent != w.comp {
+			t.Fatalf("recursive[%d] = %+v, want (%s, comp=%v)", i, resRec.Added[i], w.id, w.comp)
+		}
 	}
 }
