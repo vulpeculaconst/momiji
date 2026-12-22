@@ -1,5 +1,77 @@
 # Changelog
 
+## [0.1.0-alpha.4](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-22)
+
+
+### Features
+
+* **collections,study:** add component preview, exclusion, parent_role nesting, and study order ([31c3f7d](https://github.com/vulpeculaconst/momiji/commit/31c3f7d4e9b103be3ba4bc0979f111b69a66c7ee))
+* **collections:** add kanji-vocab composition, anchor readings, and smart suggestions ([73b9589](https://github.com/vulpeculaconst/momiji/commit/73b9589aa66b99d889119d12e8ab018ec2a53a5a))
+* **collections:** add Practice CTA to deck hub rows ([1c5fc27](https://github.com/vulpeculaconst/momiji/commit/1c5fc27ea181a3f87ba851e65c84a0c556aa2687))
+* **core,react:** add vocabulary domain helpers, query hooks, and i18n catalogs ([5217dda](https://github.com/vulpeculaconst/momiji/commit/5217ddac30d17d528ae8d2290687a45db96a5f53))
+* **core:** add study API client, evaluator, synonym helper, and en/de catalogs ([c190919](https://github.com/vulpeculaconst/momiji/commit/c190919063aca4436633ec86c19477f9535f8ca7))
+* **db,lexiconsync:** add kanji-vocab nesting schema and furigana alignment ([f3f3552](https://github.com/vulpeculaconst/momiji/commit/f3f3552baa06f4261ac765fa0afebaf69802f21f))
+* **db:** add study sessions schema and sqlc queries ([e79bb42](https://github.com/vulpeculaconst/momiji/commit/e79bb427a9d04a4303ca4fed4210622f7404afb8))
+* **db:** add vocabulary schema, FTS5 index, and sqlc queries ([44bb7ca](https://github.com/vulpeculaconst/momiji/commit/44bb7ca0f6d781bbfe22662271dc128afb1ef81e))
+* **icons:** add study mono icons and deduplicate token-suggest-btn CSS ([cd71036](https://github.com/vulpeculaconst/momiji/commit/cd71036263a9def32598c5f19a1c08e1e5eb1bd5))
+* **lexiconsync:** add streaming JMdict vocab sync and vocab scope config ([d816638](https://github.com/vulpeculaconst/momiji/commit/d81663895748489e58481ed35e597b971f5e35c9))
+* **lexiconsync:** extract KanjiVG structural components with KRADFILE fallback ([6dd72c3](https://github.com/vulpeculaconst/momiji/commit/6dd72c3e969365cace1952a9d26b372f745054d1))
+* **overlays,collections:** integrate vocabulary into unified overlays and decks ([8a63b9b](https://github.com/vulpeculaconst/momiji/commit/8a63b9b1ff63861295129c620101fb960fc3c99a))
+* **react:** add study session hooks and card controller ([a7a5d8f](https://github.com/vulpeculaconst/momiji/commit/a7a5d8f87dac9ee4dd07e0531483f4d43d459cea))
+* **study:** add answer mode and grading settings to launch dialog ([3c613c3](https://github.com/vulpeculaconst/momiji/commit/3c613c3b0809db1e565e6b50bf0178dc2206da23))
+* **study:** add HTTP API, discriminated unions, and OpenAPI codegen ([952adfe](https://github.com/vulpeculaconst/momiji/commit/952adfe45d00a5f0702a04aae2c61fcccc336745))
+* **study:** add inline personal synonyms and mnemonics on card backs ([04705ae](https://github.com/vulpeculaconst/momiji/commit/04705aea8649079a79173d4824556f5bac98112a))
+* **study:** add radical_naming and kanji_writing backend, core, and hooks ([587ed47](https://github.com/vulpeculaconst/momiji/commit/587ed47dae938c4aa6665efe11c5e948cf17f22c))
+* **study:** add study domain, collection card source, and session service ([6bdd6cd](https://github.com/vulpeculaconst/momiji/commit/6bdd6cd8a95679d8ad534828009323d2cedf7a4a))
+* **study:** support draft vocab recall cards and parent-first deck order ([0c92511](https://github.com/vulpeculaconst/momiji/commit/0c92511455deb2e947ee84f993bbbd2bd20d2994))
+* **ui:** add EntitySpecimen, EntityStamp, entity tokens, and Hanko SVGs ([622a895](https://github.com/vulpeculaconst/momiji/commit/622a8950ee82d97051b3b62c0f58ec70ba4680ce))
+* **vocab:** add /api/v1/vocab slice and unified lexicon search ([508ca9b](https://github.com/vulpeculaconst/momiji/commit/508ca9b2952eb7c77e8ea766f0bfb1f3e13424f0))
+* **web:** add bilingual MDX guides with live interactive demos ([6e05b43](https://github.com/vulpeculaconst/momiji/commit/6e05b4311ca7fa661e373b6f44fbe206741f0d9d))
+* **web:** add study launch dialog, active resume bar, and collections wiring ([3b36345](https://github.com/vulpeculaconst/momiji/commit/3b363457125890d7003b6aaf4b6adce12801ad86))
+* **web:** add toggleable component preview chips in Quick Add ([40e3c2a](https://github.com/vulpeculaconst/momiji/commit/40e3c2af031c963fe1db6abdef17ab1ee7eb25c2))
+* **web:** add unified kanji-vocab deck workbench and smart picker ([e9c1b0d](https://github.com/vulpeculaconst/momiji/commit/e9c1b0dcd5d53d78b40d352ab543464dd6411ee3))
+* **web:** add vocabulary lexicon tab, detail monograph, and kanji cross-links ([4fa0e96](https://github.com/vulpeculaconst/momiji/commit/4fa0e963f99e67a613218edfb4e900ef1f80f5c1))
+* **web:** adopt EntitySpecimen and EntityStamp and remove legacy badges ([e60ac97](https://github.com/vulpeculaconst/momiji/commit/e60ac97db777474770b820c363ded435bce08dd7))
+* **web:** implement distraction-free study runner with Variant D cards ([b7481f7](https://github.com/vulpeculaconst/momiji/commit/b7481f7bc84772340db9f8ed1cb4e0aad11c83a0))
+* **web:** implement radical_naming and kanji_writing study cards with focus canvas ([3ece9f1](https://github.com/vulpeculaconst/momiji/commit/3ece9f13ba3e0e73356f783d64b1946e92a8971e))
+* **web:** integrate vocabulary into decks, overlay editor, and bookmarks ([fab0f5a](https://github.com/vulpeculaconst/momiji/commit/fab0f5a32317fadbdf34e323cbe1087af7c9639b))
+* **web:** render nested Built-from component sub-bands and update deck guides ([53eb5a9](https://github.com/vulpeculaconst/momiji/commit/53eb5a9c32a1efb09cc5fc6cd4a1e7592fd2acdb))
+
+
+### Bug Fixes
+
+* address milestone review gate findings ([e499497](https://github.com/vulpeculaconst/momiji/commit/e499497b52b2199668276ce027baedad9368ac7d))
+* **backend:** address Slice 3 review findings for KanjiVG, migration, and i18n ([d1aec84](https://github.com/vulpeculaconst/momiji/commit/d1aec84ba52cbfb466ffdab48593f18f5630ade5))
+* **collections:** unify deck hub row hover wash and align visibility badge ([632e43d](https://github.com/vulpeculaconst/momiji/commit/632e43d8737f43fb0a24275d1c57feff544f7966))
+* **collections:** use Kangxi radical only as fallback when visual components are absent ([aa22f9d](https://github.com/vulpeculaconst/momiji/commit/aa22f9d05b9d531f042d7ed8215553b164f66c7f))
+* **config:** use www.edrdg.org host for default JMdict HTTPS URL ([efb2029](https://github.com/vulpeculaconst/momiji/commit/efb2029b72f4e9491b2ce74354cc8b4ca3118317))
+* **core:** break circular ESM import between lexicon index and vocab ([ab5eab1](https://github.com/vulpeculaconst/momiji/commit/ab5eab12fe02eb6ab4e846dafc782037b7e210be))
+* **entity:** address review gate forced-colors, SVG id, and prop findings ([9a21666](https://github.com/vulpeculaconst/momiji/commit/9a21666f1457448ed31c58814ccf205363ea21f7))
+* **icons:** redesign flip-card as card-plane curved flip arrows ([7840c3a](https://github.com/vulpeculaconst/momiji/commit/7840c3a579b017122a96c66b11e568e5ea035b5b))
+* **icons:** widen flip-card gap for crisp 16px legibility ([4e58bb5](https://github.com/vulpeculaconst/momiji/commit/4e58bb5bd95739f6992fbecf93cc7e863e6e051e))
+* **lexiconsync:** detect V7 tar headers in JmdictFurigana archives ([f1fc27b](https://github.com/vulpeculaconst/momiji/commit/f1fc27b32a69cb5aed196643b0ee76299b379d45))
+* **study:** accept meaning glosses with parenthetical qualifiers omitted ([bdc03f3](https://github.com/vulpeculaconst/momiji/commit/bdc03f3299c0faae29610725d2a4bc8732a7c095))
+* **study:** address architect-review migration, focus canvas, and a11y findings ([877f317](https://github.com/vulpeculaconst/momiji/commit/877f317699314d20ac7b6c4d9e6ae0190cb3b4aa))
+* **study:** avoid repeating answers in verdict bar and all-hit diff chips ([f4e17c3](https://github.com/vulpeculaconst/momiji/commit/f4e17c3f008e014680b794f7f0c7bb8dabc6d4c7))
+* **study:** harden concurrency, bounds, ReBAC, codec purity, and tests ([4c3c867](https://github.com/vulpeculaconst/momiji/commit/4c3c86781a1032ae4e5e1e4eb4de72299dfa26c6))
+* **study:** harden evaluator, synonym overlay, double-Enter, and partial diff ([09b6a5b](https://github.com/vulpeculaconst/momiji/commit/09b6a5ba31c3e7e1bdc43a687dd8671e2fff817d))
+* **study:** scope vocab senses by locale, anchor default reading, and dedupe meanings ([4e070c2](https://github.com/vulpeculaconst/momiji/commit/4e070c2a96196b36be9a36eae552e115ddc4654d))
+* **ui:** fix closed popover hit-testing, suggest borders, mobile clearances, and guide copy ([c6f78b4](https://github.com/vulpeculaconst/momiji/commit/c6f78b4903f384e28fe52d6ace27a3d47c1bd8b2))
+* **ui:** keep DE nav single-row, tighten launch modal, preserve mnemonic reference, align DE Stapel ([d92e06e](https://github.com/vulpeculaconst/momiji/commit/d92e06e147c09c042615dccd9c9af110ffc3413a))
+* **vocab,lexicon:** harden pagination, cursors, FTS5, DTD caps, and API validation ([759aa69](https://github.com/vulpeculaconst/momiji/commit/759aa698acdfaa5cdcf1273caab63e96587f94ec))
+* **vocab,lexicon:** resolve separate per-locale JMdict senses cleanly ([a2f23f2](https://github.com/vulpeculaconst/momiji/commit/a2f23f23194dd40f6ad6c102b80f7411366b01b7))
+* **web,i18n:** fix vocab specimen overflow, add grid view, and polish UX ([627a4dc](https://github.com/vulpeculaconst/momiji/commit/627a4dc7eaccd6608f3508671b80497bb38cd383))
+* **web:** address Slice 3 review findings for Combobox, Guides, and a11y ([8cd2c3f](https://github.com/vulpeculaconst/momiji/commit/8cd2c3f164ba53a312b7f35654f7c92499691ede))
+* **web:** polish practice runner UX, IME guards, i18n, and accessibility ([d67f541](https://github.com/vulpeculaconst/momiji/commit/d67f541a5de2aded6aeca5ec771be059434fdc8d))
+* **web:** preserve fit-content width on compact vocab specimens ([be8b5c3](https://github.com/vulpeculaconst/momiji/commit/be8b5c30e851f81e5fd8d22a187550553fd3f589))
+* **web:** preview components in All scope and refine Quick Add layout ([7e9d403](https://github.com/vulpeculaconst/momiji/commit/7e9d403f62e49be5feec3ba66439078386e55014))
+
+
+### Refactoring
+
+* **vocab:** use switch in query validation ([e9e8253](https://github.com/vulpeculaconst/momiji/commit/e9e8253b3e63a613854fafc7c52a8a1220607030))
+* **web:** move vocab readings panel into hero column ([47da06e](https://github.com/vulpeculaconst/momiji/commit/47da06e8cf91e46ca027d1e3fc603cb502da0556))
+
 ## [0.1.0-alpha.3](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-19)
 
 
