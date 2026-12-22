@@ -113,6 +113,14 @@ export type SkippedCollectionItemDTO = components["schemas"]["SkippedCollectionI
 export type CoveredCollectionItemDTO = components["schemas"]["CoveredCollectionItemDTO"];
 export type AddCollectionItemsResultDTO = components["schemas"]["AddCollectionItemsResultDTO"];
 export type AddCollectionItemsResult = AddCollectionItemsResultDTO;
+export type PreviewCollectionComponentEntryDTO =
+  components["schemas"]["PreviewCollectionComponentEntryDTO"];
+export type PreviewCollectionComponentsInput =
+  components["schemas"]["PreviewCollectionComponentsBody"];
+export type PreviewCollectionComponentsBody = PreviewCollectionComponentsInput;
+export type PreviewComponentItemDTO = components["schemas"]["PreviewComponentItemDTO"];
+export type PreviewCollectionComponentsResultDTO =
+  components["schemas"]["PreviewCollectionComponentsResultDTO"];
 export type CollectionMemberDTO = components["schemas"]["CollectionMemberDTO"];
 export type CollectionMemberListDTO = components["schemas"]["CollectionMemberListDTO"];
 export type CollectionSubscriptionDTO = components["schemas"]["CollectionSubscriptionDTO"];
@@ -571,6 +579,12 @@ export interface MomijiApiClient {
       params?: { locale?: LocaleCode },
       opts?: RequestOptions,
     ) => Promise<AddCollectionItemsResultDTO>;
+    previewComponents: (
+      collectionId: string,
+      body: PreviewCollectionComponentsBody,
+      params?: { locale?: LocaleCode },
+      opts?: RequestOptions,
+    ) => Promise<PreviewCollectionComponentsResultDTO>;
     checkPresence: (
       collectionId: string,
       body: CheckCollectionItemPresenceInput,
@@ -1034,6 +1048,19 @@ export function createApiClient(
         const query = compactQuery(params);
         return execJson(
           raw.POST("/api/v1/collections/{collectionId}/items", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            body,
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      previewComponents: (collectionId, body, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.POST("/api/v1/collections/{collectionId}/items/preview-components", {
             params: {
               path: { collectionId },
               ...(query ? { query } : {}),

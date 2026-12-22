@@ -3,6 +3,7 @@ import type {
   CollectionSummaryDTO,
   IncludeComponentsMode,
   LexiconEntryListItem,
+  PreviewComponentItemDTO,
 } from "@momiji/core/api";
 import {
   COLLECTION_LIMITS,
@@ -40,6 +41,9 @@ import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
 
 const EMPTY_ENTRIES: readonly LexiconEntryListItem[] = [];
 const EMPTY_DECKS: readonly CollectionSummaryDTO[] = [];
+const EMPTY_IDS: readonly string[] = [];
+const EMPTY_ID_SET: ReadonlySet<string> = new Set();
+const EMPTY_PREVIEW_COMPONENTS: readonly PreviewComponentItemDTO[] = [];
 
 export interface QuickAddBarProps {
   collection: CollectionDetailDTO;
@@ -162,13 +166,142 @@ export function QuickAddBar({
 
   const coveredByEarlier = presenceQuery.data?.coveredByEarlier ?? {};
 
+  const addableBatchEntries = useMemo(
+    () => entryResults.filter((entry) => !presentIdsSet.has(entry.id)),
+    [entryResults, presentIdsSet],
+  );
+  const addableKanjiOrVocabEntries = useMemo(
+    () => addableBatchEntries.filter((entry) => entry.kind === "kanji" || entry.kind === "vocab"),
+    [addableBatchEntries],
+  );
+  const effectiveSkipEarlier = collection.earlierCollectionCount > 0 ? skipEarlierItems : undefined;
+  const previewTargetIds = useMemo(() => {
+    if (!showResults || !entriesEnabled || includeComponents === "none") {
+      return EMPTY_IDS;
+    }
+    if (isMultiKanjiQuery && addableKanjiOrVocabEntries.length >= 2) {
+      return addableKanjiOrVocabEntries
+        .slice(0, COLLECTION_LIMITS.maxBatchAddEntries)
+        .map((entry) => entry.id);
+    }
+    if (addableKanjiOrVocabEntries.length === 1) {
+      const only = addableKanjiOrVocabEntries[0];
+      return only ? [only.id] : EMPTY_IDS;
+    }
+    return EMPTY_IDS;
+  }, [
+    addableKanjiOrVocabEntries,
+    entriesEnabled,
+    includeComponents,
+    isMultiKanjiQuery,
+    showResults,
+  ]);
+  const previewTargetIdSet = useMemo(() => new Set(previewTargetIds), [previewTargetIds]);
+
+  const previewContextKey = `${open ? "1" : "0"}|${activeQuery}|${effectiveScope}|${includeComponents}|${effectiveSkipEarlier ? "1" : "0"}`;
+  const [excludedState, setExcludedState] = useState<{
+    contextKey: string;
+    ids: ReadonlySet<string>;
+  }>(() => ({ contextKey: previewContextKey, ids: new Set() }));
+
+  const clearExcludedComponents = useCallback(() => {
+    setExcludedState((prev) =>
+      prev.ids.size === 0 && prev.contextKey === previewContextKey
+        ? prev
+        : { contextKey: previewContextKey, ids: new Set() },
+    );
+  }, [previewContextKey]);
+
+  useEffect(() => {
+    setExcludedState((prev) =>
+      prev.contextKey === previewContextKey || prev.ids.size === 0
+        ? prev
+        : { contextKey: previewContextKey, ids: new Set() },
+    );
+  }, [previewContextKey]);
+
+  const excludedComponentIds = useMemo(
+    () => (excludedState.contextKey === previewContextKey ? excludedState.ids : EMPTY_ID_SET),
+    [excludedState, previewContextKey],
+  );
+
+  const togglePreviewComponent = useCallback(
+    (entryId: string) => {
+      setExcludedState((prev) => {
+        const base = prev.contextKey === previewContextKey ? prev.ids : new Set<string>();
+        const next = new Set(base);
+        if (next.has(entryId)) {
+          next.delete(entryId);
+        } else {
+          next.add(entryId);
+        }
+        return { contextKey: previewContextKey, ids: next };
+      });
+    },
+    [previewContextKey],
+  );
+
+  const previewQuery = useQuery({
+    queryKey: collectionKeys.previewComponents(
+      collection.id,
+      locale,
+      includeComponents,
+      effectiveSkipEarlier ?? false,
+      previewTargetIds,
+    ),
+    enabled:
+      open &&
+      showResults &&
+      entriesEnabled &&
+      includeComponents !== "none" &&
+      previewTargetIds.length > 0 &&
+      !entriesQuery.isFetching &&
+      !presenceQuery.isFetching,
+    queryFn: ({ signal }) =>
+      apiClient.collections.previewComponents(
+        collection.id,
+        {
+          entries: previewTargetIds.map((entryId) => ({ entryId })),
+          includeComponents,
+          ...(effectiveSkipEarlier !== undefined ? { skipEarlierItems: effectiveSkipEarlier } : {}),
+        },
+        { locale },
+        { signal },
+      ),
+  });
+
+  const previewComponents = previewQuery.data?.components ?? EMPTY_PREVIEW_COMPONENTS;
+  const activeExcludedIds = useMemo(() => {
+    if (
+      includeComponents === "none" ||
+      excludedComponentIds.size === 0 ||
+      previewComponents.length === 0
+    ) {
+      return EMPTY_IDS;
+    }
+    const previewIdSet = new Set(previewComponents.map((comp) => comp.entryId));
+    return [...excludedComponentIds].filter((id) => previewIdSet.has(id));
+  }, [excludedComponentIds, includeComponents, previewComponents]);
+
+  const excludeIdsForEntries = useCallback(
+    (entryIds: readonly string[]) => {
+      if (activeExcludedIds.length === 0) {
+        return undefined;
+      }
+      return entryIds.some((id) => previewTargetIdSet.has(id)) ? activeExcludedIds : undefined;
+    },
+    [activeExcludedIds, previewTargetIdSet],
+  );
+
   const addMutation = useMutation({
     mutationFn: ({
       entryIds,
+      excludeComponentIds,
       label: _label,
       fromKeyboard: _fromKeyboard,
     }: {
       entryIds: readonly string[];
+      excludeComponentIds?: readonly string[];
       label: string;
       fromKeyboard?: boolean;
     }) =>
@@ -177,7 +310,10 @@ export function QuickAddBar({
         {
           entries: entryIds.map((entryId) => ({ entryId })),
           includeComponents,
-          ...(collection.earlierCollectionCount > 0 ? { skipEarlierItems } : {}),
+          ...(effectiveSkipEarlier !== undefined ? { skipEarlierItems: effectiveSkipEarlier } : {}),
+          ...(excludeComponentIds && excludeComponentIds.length > 0
+            ? { excludeComponentIds: [...excludeComponentIds] }
+            : {}),
         },
         { locale },
       ),
@@ -200,6 +336,7 @@ export function QuickAddBar({
       });
     },
     onSuccess: async (result, vars) => {
+      clearExcludedComponents();
       setOpen(false);
       const summary = formatAddItemsOutcome(result);
       const feedback = formatAddItemsToast(summary, vars.label, t);
@@ -224,6 +361,9 @@ export function QuickAddBar({
         queryClient.invalidateQueries({ queryKey: collectionKeys.lists() }),
         queryClient.invalidateQueries({
           queryKey: collectionKeys.presencePrefix(collection.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: collectionKeys.previewComponentsPrefix(collection.id),
         }),
       ]);
       if (vars.fromKeyboard) {
@@ -284,10 +424,6 @@ export function QuickAddBar({
     },
   });
 
-  const addableBatchEntries = useMemo(
-    () => entryResults.filter((entry) => !presentIdsSet.has(entry.id)),
-    [entryResults, presentIdsSet],
-  );
   const showCreateDeckOption = showResults && canNestChild && decksScope;
   const hasPendingQuickAddMutation =
     addMutation.isPending ||
@@ -321,6 +457,14 @@ export function QuickAddBar({
 
   const resultCount = entryResults.length + deckResults.length;
   const showEmpty = showResults && !isSearching && !searchHasError && resultCount === 0;
+  const showPreviewStrip =
+    showResults &&
+    !isSearching &&
+    includeComponents !== "none" &&
+    previewTargetIds.length > 0 &&
+    previewQuery.isSuccess;
+  const excludedPreviewCount = activeExcludedIds.length;
+  const includedPreviewCount = previewComponents.length - excludedPreviewCount;
   let statusText = "";
   if (hasQuery) {
     if (isSearching) {
@@ -344,7 +488,12 @@ export function QuickAddBar({
             inputValue={search.inputValue}
             onInputValueChange={search.handleChange}
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) {
+                clearExcludedComponents();
+              }
+              setOpen(nextOpen);
+            }}
           >
             <Combobox.Input
               ref={inputRef}
@@ -381,8 +530,10 @@ export function QuickAddBar({
                         return;
                       }
                       const fromKeyboard = activationModalityRef.current === "keyboard";
+                      const batchEntryIds = addableBatchEntries.map((e) => e.id);
                       addMutation.mutate({
-                        entryIds: addableBatchEntries.map((e) => e.id),
+                        entryIds: batchEntryIds,
+                        excludeComponentIds: excludeIdsForEntries(batchEntryIds),
                         label: t("collections:counts.items", {
                           count: addableBatchEntries.length,
                         }),
@@ -488,6 +639,7 @@ export function QuickAddBar({
                             const fromKeyboard = activationModalityRef.current === "keyboard";
                             addMutation.mutate({
                               entryIds: [entry.id],
+                              excludeComponentIds: excludeIdsForEntries([entry.id]),
                               label: displayLabel,
                               fromKeyboard,
                             });
@@ -632,6 +784,59 @@ export function QuickAddBar({
                   </Option>
                 )}
               </Combobox.Listbox>
+              {showPreviewStrip &&
+                (previewComponents.length > 0 ? (
+                  <div className="collection-quick-preview">
+                    <div className="collection-quick-preview-header">
+                      <span>
+                        {t("collections:quick_add.preview_adding", {
+                          count: includedPreviewCount,
+                        })}
+                      </span>
+                      {excludedPreviewCount > 0 && (
+                        <span className="collection-quick-preview-excluded">
+                          {t("collections:quick_add.preview_excluded_count", {
+                            count: excludedPreviewCount,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <fieldset className="collection-quick-preview-chips">
+                      <legend className="visually-hidden">
+                        {t("collections:quick_add.preview_chips_label")}
+                      </legend>
+                      {previewComponents.map((comp) => {
+                        const isIncluded = !excludedComponentIds.has(comp.entryId);
+                        const specimen = comp.character?.trim() || "";
+                        return (
+                          <button
+                            key={comp.entryId}
+                            type="button"
+                            aria-pressed={isIncluded}
+                            data-entity={comp.kind}
+                            className="chip collection-quick-preview-chip"
+                            onPointerDown={(event) => event.preventDefault()}
+                            onClick={() => togglePreviewComponent(comp.entryId)}
+                          >
+                            {specimen && (
+                              <span className="collection-quick-preview-glyph" lang="ja">
+                                {specimen}
+                              </span>
+                            )}
+                            <span className="collection-quick-preview-name">
+                              {comp.displayName}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </fieldset>
+                  </div>
+                ) : (
+                  <div className="collection-quick-preview" data-empty="true">
+                    <Icon name="check" className="icon-sm" />
+                    <span>{t("collections:quick_add.preview_none_needed")}</span>
+                  </div>
+                ))}
               {showEmpty && (
                 <Combobox.Empty>{t("collections:quick_add.no_matches")}</Combobox.Empty>
               )}
@@ -648,6 +853,7 @@ export function QuickAddBar({
             value={effectiveScope}
             options={scopeOptions}
             onChange={(nextScope) => {
+              clearExcludedComponents();
               setScope(nextScope);
               if (search.inputValue.trim().length > 0) {
                 setOpen(true);
@@ -660,10 +866,16 @@ export function QuickAddBar({
             <IncludeComponentsPicker
               align="end"
               value={includeComponents}
-              onChange={setIncludeComponents}
+              onChange={(nextMode) => {
+                clearExcludedComponents();
+                setIncludeComponents(nextMode);
+              }}
               showSkipEarlier={collection.earlierCollectionCount > 0}
               skipEarlierItems={skipEarlierItems}
-              onSkipEarlierItemsChange={setSkipEarlierItems}
+              onSkipEarlierItemsChange={(nextSkip) => {
+                clearExcludedComponents();
+                setSkipEarlierItems(nextSkip);
+              }}
             />
           )}
 

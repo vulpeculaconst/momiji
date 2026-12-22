@@ -570,6 +570,24 @@ export const collectionKeys = {
     [...collectionKeys.all, "presence", collectionId] as const,
   presence: (collectionId: string, entryIds: readonly string[]) =>
     [...collectionKeys.all, "presence", collectionId, [...entryIds].sort()] as const,
+  previewComponentsPrefix: (collectionId: string) =>
+    [...collectionKeys.all, "previewComponents", collectionId] as const,
+  previewComponents: (
+    collectionId: string,
+    locale: LocaleCode,
+    includeComponents: string,
+    skipEarlierItems: boolean,
+    entryIds: readonly string[],
+  ) =>
+    [
+      ...collectionKeys.all,
+      "previewComponents",
+      collectionId,
+      locale,
+      includeComponents,
+      skipEarlierItems,
+      [...entryIds].sort(),
+    ] as const,
   members: (collectionId: string) => [...collectionKeys.all, "members", collectionId] as const,
   quickAddEntries: (locale: LocaleCode, scope: string, query: string) =>
     [...collectionKeys.all, "quickAdd", "entries", locale, scope, query] as const,

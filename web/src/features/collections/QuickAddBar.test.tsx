@@ -1,4 +1,8 @@
-import type { CollectionDetailDTO, CollectionSummaryDTO } from "@momiji/core/api";
+import type {
+  CollectionDetailDTO,
+  CollectionSummaryDTO,
+  PreviewComponentItemDTO,
+} from "@momiji/core/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -95,6 +99,7 @@ function stubQuickAddFetch({
   decksError = false,
   extraComponentAdded,
   skipDirectEntries = false,
+  previewComponents,
 }: {
   entriesByQuery?: Record<string, unknown[]>;
   presentIds?: Set<string>;
@@ -108,8 +113,10 @@ function stubQuickAddFetch({
   decksError?: boolean;
   extraComponentAdded?: Array<{ entryId: string; kind: "kanji" | "radical" }>;
   skipDirectEntries?: boolean;
+  previewComponents?: PreviewComponentItemDTO[];
 }) {
   const addCalls: Array<Record<string, unknown>> = [];
+  const previewCalls: Array<Record<string, unknown>> = [];
   const attachCalls: Array<Record<string, unknown>> = [];
   const createChildCalls: Array<Record<string, unknown>> = [];
   const entriesCalls: string[] = [];
@@ -154,6 +161,21 @@ function stubQuickAddFetch({
       }
       if (url.includes("/api/v1/collections/col_quick/items/presence") && method === "POST") {
         return jsonResponse({ presentIds: [...presentIds], coveredByEarlier });
+      }
+      if (
+        url.includes("/api/v1/collections/col_quick/items/preview-components") &&
+        method === "POST"
+      ) {
+        const body = await readBody();
+        previewCalls.push(body);
+        if (previewComponents === undefined) {
+          return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+        }
+        return jsonResponse({
+          components: previewComponents,
+          skippedAlreadyPresentCount: 0,
+          skippedCoveredByEarlierItems: [],
+        });
       }
       if (url.includes("/api/v1/collections/col_quick/items") && method === "POST") {
         const body = await readBody();
@@ -209,7 +231,7 @@ function stubQuickAddFetch({
     }),
   );
 
-  return { addCalls, attachCalls, createChildCalls, entriesCalls, presentIds };
+  return { addCalls, previewCalls, attachCalls, createChildCalls, entriesCalls, presentIds };
 }
 
 describe("QuickAddBar Combobox integration", () => {
@@ -943,5 +965,213 @@ describe("QuickAddBar Combobox integration", () => {
     await within(toastRegion).findByText(/Added 火 \(\+1 component, 1 skipped\)/);
     expect(within(toastRegion).queryByRole("button", { name: "Edit card" })).toBeNull();
     expect(onQuickEditEntry).not.toHaveBeenCalled();
+  });
+
+  it("renders toggleable component preview chips with entity tints and passes excluded IDs to addItems", async () => {
+    const { addCalls, previewCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        海: [makeKanjiSearchEntry("k_umi", "海", "sea")],
+      },
+      previewComponents: [
+        {
+          entryId: "rad_sanzui",
+          kind: "radical",
+          character: "氵",
+          displayName: "Three-Dot Water",
+          parentEntryId: "k_umi",
+          slug: "three-dot-water",
+        },
+        {
+          entryId: "k_mai",
+          kind: "kanji",
+          character: "毎",
+          displayName: "Every",
+          parentEntryId: "k_umi",
+        },
+      ],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "recursive",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "海" } });
+
+    await screen.findByRole("option", { name: /sea/ }, { timeout: 3000 });
+    expect(await screen.findByText("Also adding 2 components")).toBeInTheDocument();
+    expect(previewCalls).toHaveLength(1);
+    expect(previewCalls[0]).toMatchObject({
+      entries: [{ entryId: "k_umi" }],
+      includeComponents: "recursive",
+    });
+
+    const waterChip = screen.getByRole("button", { name: /Three-Dot Water/ });
+    const everyChip = screen.getByRole("button", { name: /Every/ });
+    expect(waterChip).toHaveAttribute("aria-pressed", "true");
+    expect(waterChip).toHaveAttribute("data-entity", "radical");
+    expect(everyChip).toHaveAttribute("aria-pressed", "true");
+    expect(everyChip).toHaveAttribute("data-entity", "kanji");
+
+    expect(fireEvent.pointerDown(waterChip)).toBe(false);
+    fireEvent.click(waterChip);
+    expect(waterChip).toHaveAttribute("aria-pressed", "false");
+    expect(everyChip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Also adding 1 component")).toBeInTheDocument();
+    expect(screen.getByText("1 excluded")).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    // Closing and reopening on the same query must reset excluded chips (no A->B->A key reuse).
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    fireEvent.focus(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    const reopenedWaterChip = await screen.findByRole("button", { name: /Three-Dot Water/ });
+    expect(reopenedWaterChip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Also adding 2 components")).toBeInTheDocument();
+    expect(screen.queryByText(/excluded/)).not.toBeInTheDocument();
+
+    // Toggling includeComponents away and back must also reset excluded chips.
+    fireEvent.click(reopenedWaterChip);
+    expect(reopenedWaterChip).toHaveAttribute("aria-pressed", "false");
+    const componentsTrigger = screen.getByRole("button", { name: /Components:/ });
+    fireEvent.pointerDown(componentsTrigger);
+    fireEvent.click(componentsTrigger);
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Direct components/ }));
+    fireEvent.focus(input);
+    expect(await screen.findByRole("button", { name: /Three-Dot Water/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.pointerDown(componentsTrigger);
+    fireEvent.click(componentsTrigger);
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /All nested components/ }));
+    fireEvent.focus(input);
+    const resetWaterChip = await screen.findByRole("button", { name: /Three-Dot Water/ });
+    expect(resetWaterChip).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(resetWaterChip);
+    expect(resetWaterChip).toHaveAttribute("aria-pressed", "false");
+
+    const activeSeaOption = await screen.findByRole("option", { name: /sea/ });
+    fireEvent.click(activeSeaOption);
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+    expect(addCalls[0]).toMatchObject({
+      entries: [{ entryId: "k_umi" }],
+      includeComponents: "recursive",
+      excludeComponentIds: ["rad_sanzui"],
+    });
+  });
+
+  it("shows a calm confirmation line when preview returns zero new component dependencies", async () => {
+    const { previewCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        一: [makeKanjiSearchEntry("k_ichi", "一", "one")],
+      },
+      previewComponents: [],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "recursive",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "一" } });
+
+    await screen.findByRole("option", { name: /\bone\b/ }, { timeout: 3000 });
+    expect(await screen.findByText("No new component dependencies needed")).toBeInTheDocument();
+    expect(previewCalls).toHaveLength(1);
+    expect(screen.queryByText(/Also adding/)).not.toBeInTheDocument();
+  });
+
+  it("skips the component preview request when includeComponents is none", async () => {
+    const { previewCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        海: [makeKanjiSearchEntry("k_umi", "海", "sea")],
+      },
+      previewComponents: [
+        {
+          entryId: "rad_sanzui",
+          kind: "radical",
+          character: "氵",
+          displayName: "Three-Dot Water",
+          parentEntryId: "k_umi",
+        },
+      ],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "none",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "海" } });
+
+    await screen.findByRole("option", { name: /sea/ }, { timeout: 3000 });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(previewCalls).toHaveLength(0);
+    expect(screen.queryByText(/Also adding/)).not.toBeInTheDocument();
+    expect(screen.queryByText("No new component dependencies needed")).not.toBeInTheDocument();
+  });
+
+  it("skips preview requests for pure radical results", async () => {
+    const { previewCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        氵: [makeRadicalSearchEntry("rad_sanzui", "氵", "Three-Dot Water", "さんずい")],
+      },
+      previewComponents: [],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "recursive",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "氵" } });
+
+    await screen.findByRole("option", { name: /Three-Dot Water/ }, { timeout: 3000 });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(previewCalls).toHaveLength(0);
+    expect(screen.queryByText("No new component dependencies needed")).not.toBeInTheDocument();
   });
 });

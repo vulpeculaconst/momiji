@@ -167,7 +167,12 @@
     "results_one": "{{count}} Treffer",
     "results_other": "{{count}} Treffer",
     "no_matches": "Keine passenden Kanji, Radikale, Vokabeln oder Stapel gefunden.",
-    "searching": "Wird gesucht…"
+    "searching": "Wird gesucht…",
+    "preview_adding_one": "Zusätzlich {{count}} Bestandteil",
+    "preview_adding_other": "Zusätzlich {{count}} Bestandteile",
+    "preview_excluded_count": "{{count}} ausgeschlossen",
+    "preview_none_needed": "Keine neuen Bestandteile erforderlich",
+    "preview_chips_label": "Einzubeziehende Bestandteile"
   },
   "items": {
     "heading": "Einträge",
