@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Momiji Vocab Study Cards — Design Loop Workbench</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-vocab-study.css">
+
+  <style>
+    @layer components {
+      .wb-shell {
+        min-block-size: 100dvb;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        background-color: var(--color-surface);
+      }
+
+      .wb-toolbar {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 40;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+        padding-block: var(--space-2);
+        padding-inline: var(--space-3);
+        background-color: var(--color-surface-elevated);
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .wb-stage {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: center;
+        gap: var(--space-6);
+        padding: var(--space-5);
+        overflow: auto;
+      }
+
+      .wb-stage[data-vp="desktop"] {
+        padding: 0;
+        align-items: stretch;
+      }
+
+      .wb-frame-group {
+        display: grid;
+        justify-items: center;
+        gap: var(--space-2);
+        flex: none;
+      }
+
+      .wb-frame-group[data-full="true"] {
+        inline-size: 100%;
+        block-size: 100%;
+        min-block-size: calc(100dvb - 6.5rem);
+        display: grid;
+        grid-template-rows: 1fr;
+      }
+
+      .wb-frame-caption {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--text-xs);
+        font-weight: 500;
+        color: var(--color-text-secondary);
+      }
+
+      .wb-frame-caption strong {
+        font-family: var(--font-sans);
+        font-weight: 600;
+        color: var(--color-text);
+      }
+
+      .wb-zoom-box {
+        position: relative;
+        overflow: hidden;
+      }
+
+      .wb-bezel {
+        transform-origin: top left;
+        border-radius: 26px;
+        border: 3px solid var(--color-border-strong);
+        background-color: light-dark(#e5ddd0, #1d1c1b);
+        padding: 10px;
+        box-shadow: var(--shadow-md);
+        display: grid;
+        gap: 0;
+      }
+
+      .wb-bezel[data-device="desktop"] {
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+        box-shadow: none;
+        inline-size: 100%;
+        block-size: 100%;
+      }
+
+      .wb-screen {
+        border: 0;
+        display: block;
+        border-radius: 16px;
+        background-color: var(--color-bg);
+      }
+
+      .wb-bezel[data-device="desktop"] .wb-screen {
+        border-radius: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        min-block-size: calc(100dvb - 6.5rem);
+      }
+
+      .wb-bezel[data-device="phone-kb"] .wb-screen {
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+      }
+
+      /* Realistic muted soft-keyboard graphic (non-interactive, 390x300) */
+      .wb-keyboard {
+        inline-size: 390px;
+        block-size: 300px;
+        background-color: light-dark(#d8d2c6, #1a1918);
+        border-block-start: 1px solid var(--color-border);
+        border-end-start-radius: 16px;
+        border-end-end-radius: 16px;
+        padding: 10px 8px 18px;
+        display: grid;
+        grid-template-rows: 28px repeat(4, 1fr);
+        gap: 7px;
+        user-select: none;
+        pointer-events: none;
+      }
+
+      .wb-kb-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-inline: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        color: var(--color-text-secondary);
+        letter-spacing: 0.03em;
+      }
+
+      .wb-kb-row {
+        display: flex;
+        align-items: stretch;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .wb-kb-key {
+        flex: 1 1 0;
+        border-radius: 7px;
+        background-color: light-dark(#faf7f0, #2b2927);
+        border-block-end: 2px solid light-dark(#b5afa4, #121211);
+        display: grid;
+        place-items: center;
+        font-family: var(--font-sans);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--color-text-secondary);
+      }
+
+      .wb-kb-key[data-kind="mod"] {
+        flex: 1.45 1 0;
+        background-color: light-dark(#cbc3b4, #22201f);
+        font-size: 0.75rem;
+      }
+
+      .wb-kb-key[data-kind="space"] {
+        flex: 4.5 1 0;
+        font-size: 0.75rem;
+      }
+
+      .wb-kb-key[data-kind="enter"] {
+        flex: 1.65 1 0;
+        background-color: light-dark(#cbc3b4, #22201f);
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+
+      .wb-open-link {
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+        min-block-size: 2.75rem;
+        display: inline-flex;
+        align-items: center;
+        padding-inline: 0.35rem;
+      }
+
+      .wb-open-link:hover {
+        color: var(--color-accent);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="wb-root" class="wb-shell"></div>
+  <script src="shared-vocab-mock.js" defer></script>
+</body>
+</html>

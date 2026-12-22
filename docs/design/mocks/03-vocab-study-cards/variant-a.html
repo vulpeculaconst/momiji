@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Variant A · 2-Pane Desk — Momiji Vocab Study Cards</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles (locked P2 · Autumn Nature tokens) -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-vocab-study.css">
+
+  <style>
+    @layer components {
+      /*
+       * Variant A — Variant D 2-Pane Desk
+       * Compact Aizome mini-specimen + full-width verdict/escape band above a
+       * 2-pane desktop reference desk (<ruby> reading + active senses left;
+       * Constituent Kanji with parent marker + Mnemonic & Deck Note right).
+       */
+      .va-card-back {
+        inline-size: min(100%, 64rem);
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        background-color: var(--color-surface-elevated);
+        overflow: hidden;
+        display: grid;
+      }
+
+      .va-back-head {
+        display: grid;
+        gap: var(--space-4);
+        padding: var(--space-4) var(--space-5);
+        background-color: var(--color-surface);
+      }
+
+      .va-back-head-top {
+        display: flex;
+        align-items: center;
+        gap: var(--space-4);
+        flex-wrap: wrap;
+      }
+
+      /* Hugs headword length per DESIGN.md Vocabulary Specimen rule */
+      .va-mini-specimen {
+        display: inline-grid;
+        place-items: center;
+        inline-size: fit-content;
+        min-inline-size: 4.75rem;
+        max-inline-size: 100%;
+        min-block-size: 4.25rem;
+        padding-block: var(--space-2);
+        padding-inline: var(--space-4);
+        flex: none;
+        border-radius: var(--radius-squircle-sm);
+        border-style: solid;
+        border-color: var(--entity-border);
+        border-width: var(--border-carved);
+        background-color: var(--entity-tint);
+        color: var(--entity-ink);
+      }
+
+      .va-mini-word {
+        font-family: var(--font-ja-display);
+        font-weight: 500;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+
+      .va-mini-word[data-len="short"] {
+        font-size: 2.125rem;
+      }
+
+      .va-mini-word[data-len="medium"] {
+        font-size: 1.65rem;
+      }
+
+      .va-mini-word[data-len="long"] {
+        font-size: 1.35rem;
+      }
+
+      .va-back-head-meta {
+        display: grid;
+        gap: var(--space-2);
+        min-inline-size: 0;
+      }
+
+      .va-head-title-row {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .va-facet-heading {
+        margin: 0;
+        font-family: var(--font-sans);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--entity-ink);
+        line-height: 1.3;
+      }
+
+      .va-back-desk {
+        padding: var(--space-5);
+        display: grid;
+        gap: var(--space-5);
+      }
+
+      .va-pane-primary,
+      .va-pane-secondary {
+        display: grid;
+        gap: var(--space-5);
+        align-content: start;
+        min-inline-size: 0;
+      }
+
+      @media (min-width: 56rem) {
+        .va-back-head {
+          padding: var(--space-5) var(--space-6);
+        }
+
+        .va-back-desk {
+          padding: var(--space-6);
+          grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+          gap: var(--space-6) var(--space-8);
+          align-items: start;
+        }
+      }
+
+      @media (max-width: 30rem) {
+        .va-back-head,
+        .va-back-desk {
+          padding: var(--space-4);
+        }
+      }
+
+      @media (forced-colors: active) {
+        .va-back-head {
+          border-block-end: 1.5px solid CanvasText;
+        }
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" data-variant="A"></div>
+  <script src="shared-vocab-mock.js" defer></script>
+</body>
+</html>

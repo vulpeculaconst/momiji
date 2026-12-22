@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Variant C · Single-Column Editorial Sheet — Momiji Vocab Study Cards</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <!-- Self-hosted @fontsource packages -->
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz-italic.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/zen-old-mincho/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/biz-udpgothic/700.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <!-- Production styles (locked P2 · Autumn Nature tokens) -->
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-vocab-study.css">
+
+  <style>
+    @layer components {
+      /*
+       * Variant C — Single-Column Editorial Sheet
+       * Calm single-column monograph rhythm inside the carved sheet (verdict/escape
+       * band → <ruby> hero line + inline POS chips → numbered active senses →
+       * Constituent Kanji rail → recessed Mnemonic/Deck Note well) for zero
+       * horizontal eye-jump parity between mobile and desktop.
+       */
+      .vc-card-back {
+        inline-size: min(100%, 42rem);
+        border-radius: var(--radius-squircle);
+        border-style: solid;
+        border-color: var(--color-border-strong);
+        border-width: var(--border-carved);
+        background-color: var(--color-surface-elevated);
+        overflow: hidden;
+        display: grid;
+      }
+
+      .vc-verdict-band {
+        padding: var(--space-4) var(--space-5);
+        background-color: var(--color-surface);
+      }
+
+      .vc-sheet-body {
+        padding: var(--space-5);
+        display: grid;
+        gap: var(--space-5);
+      }
+
+      .vc-hero-row {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-4);
+      }
+
+      .vc-hero-row > .entity-hanko-flat {
+        margin-block-start: 0.35rem;
+      }
+
+      .vc-hero-row:has(ruby) > .entity-hanko-flat {
+        margin-block-start: 1.25rem;
+      }
+
+      .vc-hero-content {
+        display: grid;
+        gap: var(--space-3);
+        min-inline-size: 0;
+        flex: 1 1 auto;
+      }
+
+      .vc-hero-ruby {
+        color: var(--entity-ink);
+      }
+
+      .vc-hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .vc-reading-inline {
+        font-family: var(--font-ja);
+        font-size: var(--text-base);
+        font-weight: 500;
+        color: var(--color-text-secondary);
+      }
+
+      @media (min-width: 40rem) {
+        .vc-verdict-band {
+          padding: var(--space-4) var(--space-6);
+        }
+
+        .vc-sheet-body {
+          padding: var(--space-6);
+        }
+      }
+
+      @media (max-width: 30rem) {
+        .vc-verdict-band,
+        .vc-sheet-body {
+          padding: var(--space-4);
+        }
+
+        .vc-hero-row {
+          gap: var(--space-3);
+        }
+      }
+
+      @media (forced-colors: active) {
+        .vc-verdict-band {
+          border-block-end: 1.5px solid CanvasText;
+        }
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" data-variant="C"></div>
+  <script src="shared-vocab-mock.js" defer></script>
+</body>
+</html>
