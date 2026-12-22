@@ -573,7 +573,7 @@ func TestResolveKanjiVGComponents(t *testing.T) {
 
 func TestParseKanjiVGWithStructure_RejectsExcessiveTreeDepth(t *testing.T) {
 	var b strings.Builder
-	b.WriteString(`<svg><g id="kvg:StrokePaths_06728">`)
+	b.WriteString(`<g id="kvg:StrokePaths_06728">`)
 	for range maxKanjiVGTreeDepth + 2 {
 		b.WriteString(`<g kvg:element="木">`)
 	}
@@ -581,20 +581,97 @@ func TestParseKanjiVGWithStructure_RejectsExcessiveTreeDepth(t *testing.T) {
 	for range maxKanjiVGTreeDepth + 2 {
 		b.WriteString(`</g>`)
 	}
-	b.WriteString(`</g></svg>`)
+	b.WriteString(`</g>`)
+	deepGroup := b.String()
 
 	zipMixed := buildTestZip(t, map[string][]byte{
-		"06728.svg": []byte(b.String()),
+		"06728.svg": []byte(`<svg>` + deepGroup + `</svg>`),
 		"04f11.svg": []byte(`<svg><g id="kvg:StrokePaths_04f11"><path d="M32.5,16.5L10,59"/></g></svg>`),
 	})
 	entries, err := ParseKanjiVGWithStructure(zipMixed)
 	if err != nil {
-		t.Fatalf("ParseKanjiVGWithStructure mixed depth test: %v", err)
+		t.Fatalf("ParseKanjiVGWithStructure mixed depth test (zip): %v", err)
 	}
 	if _, hasDeep := entries["木"]; hasDeep {
-		t.Fatalf("expected overly deep 木 entry to be skipped")
+		t.Fatalf("expected overly deep 木 entry to be skipped (zip)")
 	}
 	if _, hasValid := entries["休"]; !hasValid {
-		t.Fatalf("expected valid 休 entry to be kept")
+		t.Fatalf("expected valid 休 entry to be kept (zip)")
+	}
+
+	consolidated := `<kanjivg>
+		<kanji id="kvg:kanji_06728">` + deepGroup + `</kanji>
+		<kanji id="kvg:kanji_04f11"><g id="kvg:StrokePaths_04f11"><path d="M32.5,16.5L10,59"/></g></kanji>
+	</kanjivg>`
+	xmlEntries, err := ParseKanjiVGWithStructure([]byte(consolidated))
+	if err != nil {
+		t.Fatalf("ParseKanjiVGWithStructure mixed depth test (consolidated xml): %v", err)
+	}
+	if _, hasDeep := xmlEntries["木"]; hasDeep {
+		t.Fatalf("expected overly deep 木 entry to be skipped (consolidated xml)")
+	}
+	if _, hasValid := xmlEntries["休"]; !hasValid {
+		t.Fatalf("expected valid 休 entry to be kept (consolidated xml)")
+	}
+}
+
+func TestParseKanjiVGWithStructure_EnforcesNodeBudget(t *testing.T) {
+	buildGroup := func(childCount int) string {
+		var b strings.Builder
+		b.WriteString(`<g id="kvg:StrokePaths_06728">`)
+		for range childCount {
+			b.WriteString(`<g kvg:element="木"/>`)
+		}
+		b.WriteString(`<path d="M10,10L20,20"/></g>`)
+		return b.String()
+	}
+
+	// Exactly maxKanjiVGNodesPerKanji (root + max-1 children) is accepted in both formats.
+	atLimit := buildGroup(maxKanjiVGNodesPerKanji - 1)
+	zipAtLimit := buildTestZip(t, map[string][]byte{
+		"06728.svg": []byte(`<svg>` + atLimit + `</svg>`),
+	})
+	if entries, err := ParseKanjiVGWithStructure(zipAtLimit); err != nil {
+		t.Fatalf("zip at node budget failed: %v", err)
+	} else if _, ok := entries["木"]; !ok || len(entries["木"].Root.Children) != maxKanjiVGNodesPerKanji-1 {
+		t.Fatalf("unexpected zip entry at node budget: %+v", entries["木"])
+	}
+	xmlAtLimit := `<kanjivg><kanji id="kvg:kanji_06728">` + atLimit + `</kanji></kanjivg>`
+	if entries, err := ParseKanjiVGWithStructure([]byte(xmlAtLimit)); err != nil {
+		t.Fatalf("consolidated xml at node budget failed: %v", err)
+	} else if _, ok := entries["木"]; !ok || len(entries["木"].Root.Children) != maxKanjiVGNodesPerKanji-1 {
+		t.Fatalf("unexpected xml entry at node budget: %+v", entries["木"])
+	}
+
+	// Exceeding maxKanjiVGNodesPerKanji (root + max children) skips the entry while preserving valid siblings.
+	overLimit := buildGroup(maxKanjiVGNodesPerKanji)
+	zipMixed := buildTestZip(t, map[string][]byte{
+		"06728.svg": []byte(`<svg>` + overLimit + `</svg>`),
+		"04f11.svg": []byte(`<svg><g id="kvg:StrokePaths_04f11"><path d="M32.5,16.5L10,59"/></g></svg>`),
+	})
+	zipEntries, err := ParseKanjiVGWithStructure(zipMixed)
+	if err != nil {
+		t.Fatalf("zip mixed node budget failed: %v", err)
+	}
+	if _, hasOver := zipEntries["木"]; hasOver {
+		t.Fatalf("expected over-budget 木 entry to be skipped (zip)")
+	}
+	if _, hasValid := zipEntries["休"]; !hasValid {
+		t.Fatalf("expected valid 休 entry to be kept (zip)")
+	}
+
+	xmlMixed := `<kanjivg>
+		<kanji id="kvg:kanji_06728">` + overLimit + `</kanji>
+		<kanji id="kvg:kanji_04f11"><g id="kvg:StrokePaths_04f11"><path d="M32.5,16.5L10,59"/></g></kanji>
+	</kanjivg>`
+	xmlEntries, err := ParseKanjiVGWithStructure([]byte(xmlMixed))
+	if err != nil {
+		t.Fatalf("consolidated xml mixed node budget failed: %v", err)
+	}
+	if _, hasOver := xmlEntries["木"]; hasOver {
+		t.Fatalf("expected over-budget 木 entry to be skipped (consolidated xml)")
+	}
+	if _, hasValid := xmlEntries["休"]; !hasValid {
+		t.Fatalf("expected valid 休 entry to be kept (consolidated xml)")
 	}
 }

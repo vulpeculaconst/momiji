@@ -298,15 +298,54 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 3)`, colID, kDelID); err != nil {
 		t.Fatalf("insert item kDel: %v", err)
 	}
-	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic) VALUES (?, ?, 'en', 'across the sea')`, colID, vKaigaiID); err != nil {
-		t.Fatalf("seed overlay: %v", err)
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic)
+		VALUES (?, ?, 'en', 'across the sea')`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay translation: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_synonyms (collection_id, entry_id, locale, synonym_norm, synonym, sort_order)
+		VALUES (?, ?, 'en', 'abroad', 'abroad', 0)`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay synonym: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_reading_rules (collection_id, entry_id, reading_type, reading, okurigana)
+		VALUES (?, ?, 'vocab', 'かいがい', '')`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay reading rule: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_custom_readings (collection_id, entry_id, reading_type, reading, okurigana)
+		VALUES (?, ?, 'vocab', 'かいがい', '')`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay custom reading: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_item_overlay_meaning_rules (collection_id, entry_id, locale, meaning_norm)
+		VALUES (?, ?, 'en', 'overseas')`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay meaning rule: %v", err)
 	}
 
-	// 2. Migrate Up to 17 and verify backfilled parent_role + 0 FK violations.
+	assertAllOverlaysPresent := func(stage string) {
+		t.Helper()
+		for _, tbl := range []string{
+			"collection_item_overlay_translations",
+			"collection_item_overlay_synonyms",
+			"collection_item_overlay_reading_rules",
+			"collection_item_overlay_custom_readings",
+			"collection_item_overlay_meaning_rules",
+		} {
+			var cnt int
+			if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+tbl+` WHERE collection_id = ? AND entry_id = ?`, colID, vKaigaiID).Scan(&cnt); err != nil || cnt != 1 {
+				t.Fatalf("%s: overlay table %s count = (%d, %v), want (1, nil)", stage, tbl, cnt, err)
+			}
+		}
+	}
+
+	// 2. Migrate Up to 17 and verify backfilled parent_role, all 5 overlays, + 0 FK violations.
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("provider.Up(17): %v", err)
 	}
 	assertNoForeignKeyViolations(ctx, t, database.writer, "after Up(17)")
+	assertAllOverlaysPresent("after Up(17)")
 
 	wq := database.WriteQueries()
 	vItem, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: vKaigaiID})
@@ -359,18 +398,73 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 		t.Fatalf("expected radWater detached after canonical kanji delete, got parent=%v role=%v", radAfterDel.ParentEntryID, radAfterDel.ParentRole)
 	}
 
+	// Direct DELETE FROM kanji trigger clears BOTH parent_entry_id & parent_role atomically.
+	var kDirectDelID int64
+	if err := database.writer.QueryRowContext(ctx, `INSERT INTO lexicon_entries (public_id, kind) VALUES ('kanProleDirDel01', 'kanji') RETURNING id`).Scan(&kDirectDelID); err != nil {
+		t.Fatalf("seed kDirectDel entry: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO kanji (id, character, stroke_count) VALUES (?, '川', 3)`, kDirectDelID); err != nil {
+		t.Fatalf("insert kDirectDel: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, NULL, NULL, 4)`, colID, kDirectDelID); err != nil {
+		t.Fatalf("insert item kDirectDel: %v", err)
+	}
+	if _, err := wq.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
+		ParentEntryID: sql.NullInt64{Int64: kDirectDelID, Valid: true},
+		ParentRole:    sql.NullString{String: "component", Valid: true},
+		UpdatedAt:     1001,
+		CollectionID:  colID,
+		EntryID:       radWaterID,
+	}); err != nil {
+		t.Fatalf("attach radWater under kDirectDel: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `DELETE FROM kanji WHERE id = ?`, kDirectDelID); err != nil {
+		t.Fatalf("direct DELETE FROM kanji with attached component failed: %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after direct DELETE FROM kanji with component child")
+	radAfterDirectDel, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: radWaterID})
+	if err != nil {
+		t.Fatalf("GetCollectionItem(radWater) after direct DELETE FROM kanji: %v", err)
+	}
+	if radAfterDirectDel.ParentEntryID.Valid || radAfterDirectDel.ParentRole.Valid {
+		t.Fatalf("expected radWater detached after direct DELETE FROM kanji, got parent=%v role=%v", radAfterDirectDel.ParentEntryID, radAfterDirectDel.ParentRole)
+	}
+
+	// Collection cascade delete succeeds with parent_role='component' items present.
+	var tmpColID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (public_id, owner_user_id, visibility, title, primary_locale, default_include_components, default_skip_earlier_items)
+		VALUES ('colProleTmp00001', ?, 'private', 'Temp Deck', 'en', 'direct', 1)
+		RETURNING id`, userID).Scan(&tmpColID); err != nil {
+		t.Fatalf("seed tmp collection: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, NULL, NULL, 0)`, tmpColID, kSeaID); err != nil {
+		t.Fatalf("insert tmp parent kSea: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, ?, 'component', 1)`, tmpColID, radWaterID, kSeaID); err != nil {
+		t.Fatalf("insert tmp component child radWater: %v", err)
+	}
+	if _, err := wq.DeleteCollectionByID(ctx, tmpColID); err != nil {
+		t.Fatalf("DeleteCollectionByID with component child failed: %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after collection cascade delete with component child")
+	var tmpItemCnt int
+	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collection_items WHERE collection_id = ?`, tmpColID).Scan(&tmpItemCnt); err != nil || tmpItemCnt != 0 {
+		t.Fatalf("expected 0 collection_items after cascade delete, got (%d, %v)", tmpItemCnt, err)
+	}
+
 	// Re-attach radWater under kSea as 'component' before DownTo(16).
 	if _, err := wq.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
 		ParentEntryID: sql.NullInt64{Int64: kSeaID, Valid: true},
 		ParentRole:    sql.NullString{String: "component", Valid: true},
-		UpdatedAt:     1001,
+		UpdatedAt:     1002,
 		CollectionID:  colID,
 		EntryID:       radWaterID,
 	}); err != nil {
 		t.Fatalf("attach radWater under kSea: %v", err)
 	}
 
-	// 4. DownTo(16): detaches component child, preserves vocab parent_entry_id + overlays, 0 FK violations.
+	// 4. DownTo(16): detaches component child, preserves vocab parent_entry_id + all 5 overlays, 0 FK violations.
 	if _, err := provider.DownTo(ctx, 16); err != nil {
 		t.Fatalf("provider.DownTo(16): %v", err)
 	}
@@ -385,16 +479,14 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 	if err := database.writer.QueryRowContext(ctx, `SELECT parent_entry_id FROM collection_items WHERE collection_id = ? AND entry_id = ?`, colID, radWaterID).Scan(&radParent); err != nil || radParent.Valid {
 		t.Fatalf("expected component parent_entry_id cleared on DownTo(16), got (%v, %v)", radParent, err)
 	}
-	var ovCnt int
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collection_item_overlay_translations WHERE collection_id = ? AND entry_id = ?`, colID, vKaigaiID).Scan(&ovCnt); err != nil || ovCnt != 1 {
-		t.Fatalf("expected overlay preserved on DownTo(16), got (%d, %v)", ovCnt, err)
-	}
+	assertAllOverlaysPresent("after DownTo(16)")
 
-	// 5. Re-Up to 17 and verify 0 FK violations + column restored.
+	// 5. Re-Up to 17 and verify 0 FK violations, all 5 overlays, + column restored.
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("provider.Up(17) retry: %v", err)
 	}
 	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-Up(17)")
+	assertAllOverlaysPresent("after re-Up(17)")
 	if !tableHasColumn(ctx, t, database.writer, "collection_items", "parent_role") {
 		t.Fatal("expected parent_role column restored on re-Up(17)")
 	}

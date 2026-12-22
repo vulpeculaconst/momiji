@@ -168,6 +168,7 @@ func TestOpenAPIExportNilSafe(t *testing.T) {
 		"/api/v1/collections/{collectionId}/children/order:",
 		"/api/v1/collections/{collectionId}/items:",
 		"/api/v1/collections/{collectionId}/items/presence:",
+		"/api/v1/collections/{collectionId}/items/preview-components:",
 		"/api/v1/collections/{collectionId}/items/{entryId}:",
 		"/api/v1/collections/{collectionId}/items/{entryId}/move:",
 		"/api/v1/collections/{collectionId}/items/{entryId}/overlay:",
@@ -849,6 +850,28 @@ func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
 		t.Fatalf("expected 0 items after preview, got %d", list0.Total)
 	}
 
+	// 422 on invalid excludeComponentIds entry ID.
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q}],"excludeComponentIds":["bad!"]}`, kSeaPub),
+		"owner-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "collection.item.invalid_entry_id") {
+		t.Fatalf("add with invalid excludeComponentIds = %d %s, want 422 collection.item.invalid_entry_id", rec.Code, rec.Body.String())
+	}
+
+	// 422 on >100 excludeComponentIds.
+	tooManyEx := make([]string, collections.MaxExcludeComponentIDs+1)
+	for i := range tooManyEx {
+		id, err := publicid.New()
+		if err != nil {
+			t.Fatalf("publicid.New: %v", err)
+		}
+		tooManyEx[i] = fmt.Sprintf("%q", id)
+	}
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q}],"excludeComponentIds":[%s]}`, kSeaPub, strings.Join(tooManyEx, ",")),
+		"owner-tok", ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("add with >100 excludeComponentIds = %d %s, want 422", rec.Code, rec.Body.String())
+	}
+
 	// Add 海 excluding 母 -> inserts 氵 (nested component) + 海 (top-level).
 	addRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
 		fmt.Sprintf(`{"entries":[{"entryId":%q}],"excludeComponentIds":[%q]}`, kSeaPub, radMotherPub),
@@ -890,5 +913,27 @@ func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
 	_ = json.Unmarshal(detachRec.Body.Bytes(), &detachedDTO)
 	if detachedDTO.ParentEntryID != nil || detachedDTO.ParentRole != nil {
 		t.Fatalf("detachedDTO expected nil parent & role, got %+v", detachedDTO)
+	}
+
+	// Re-attach 氵 under 海 as component, then PATCH with explicit {"parentEntryId":null,"parentRole":null}.
+	reattachRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+radWaterPub,
+		fmt.Sprintf(`{"parentEntryId":%q,"parentRole":"component"}`, kSeaPub), "owner-tok", "")
+	if reattachRec.Code != http.StatusOK {
+		t.Fatalf("PATCH reattach 氵 = %d %s", reattachRec.Code, reattachRec.Body.String())
+	}
+	var reattachedDTO collections.CollectionItemDTO
+	_ = json.Unmarshal(reattachRec.Body.Bytes(), &reattachedDTO)
+	if reattachedDTO.ParentEntryID == nil || *reattachedDTO.ParentEntryID != kSeaPub || reattachedDTO.ParentRole == nil || *reattachedDTO.ParentRole != "component" {
+		t.Fatalf("reattachedDTO expected (%s, component), got %+v", kSeaPub, reattachedDTO)
+	}
+	explicitDetachRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+radWaterPub,
+		`{"parentEntryId":null,"parentRole":null}`, "owner-tok", "")
+	if explicitDetachRec.Code != http.StatusOK {
+		t.Fatalf("PATCH explicit null detach 氵 = %d %s", explicitDetachRec.Code, explicitDetachRec.Body.String())
+	}
+	var explicitDetachedDTO collections.CollectionItemDTO
+	_ = json.Unmarshal(explicitDetachRec.Body.Bytes(), &explicitDetachedDTO)
+	if explicitDetachedDTO.ParentEntryID != nil || explicitDetachedDTO.ParentRole != nil {
+		t.Fatalf("explicitDetachedDTO expected nil parent & role, got %+v", explicitDetachedDTO)
 	}
 }

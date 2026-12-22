@@ -452,7 +452,8 @@
         "kind_invalid": "Unknown lexicon entry kind.",
         "include_components_invalid": "Invalid component inclusion mode.",
         "empty": "Select at least one entry to add.",
-        "too_many": "Cannot add more than {{max}} entries at once."
+        "too_many": "Cannot add more than {{max}} entries at once.",
+        "exclude_components_too_many": "Cannot exclude more than {{max}} components at once."
       },
       "presence": {
         "empty": "Select at least one entry to check.",

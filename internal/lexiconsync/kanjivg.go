@@ -23,6 +23,7 @@ const (
 	maxKanjiVGTotalDecompressedBytes = 128 << 20
 	maxKanjiVGStrokesPerKanji        = 64
 	maxKanjiVGTreeDepth              = 64
+	maxKanjiVGNodesPerKanji          = 512
 	maxSVGPathBytes                  = 4096
 )
 
@@ -193,6 +194,7 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) (ParsedKanjiVGEntry, error) {
 	dec := newStrictXMLDecoder(bytes.NewReader(xmlBytes))
 	var (
 		strokePathsDepth int
+		nodeCount        int
 		rootBuilder      *kvgNodeBuilder
 		groupStack       []*kvgNodeBuilder
 		paths            []string
@@ -215,9 +217,10 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) (ParsedKanjiVGEntry, error) {
 				if strokePathsDepth > 0 {
 					strokePathsDepth++
 					if !invalid {
-						if len(groupStack) >= maxKanjiVGTreeDepth {
+						if len(groupStack) >= maxKanjiVGTreeDepth || nodeCount >= maxKanjiVGNodesPerKanji {
 							invalid = true
 						} else {
+							nodeCount++
 							child := newKVGNodeBuilder(el.Attr)
 							parent := groupStack[len(groupStack)-1]
 							parent.children = append(parent.children, child)
@@ -230,6 +233,7 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) (ParsedKanjiVGEntry, error) {
 					suffix := strings.TrimPrefix(id, "kvg:StrokePaths_")
 					if _, _, isCanonical := parseKanjiVGHexCodepoint(suffix); isCanonical {
 						strokePathsDepth = 1
+						nodeCount = 1
 						rootBuilder = newKVGNodeBuilder(el.Attr)
 						groupStack = []*kvgNodeBuilder{rootBuilder}
 					}
@@ -283,6 +287,7 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string]ParsedKanjiVGEnt
 		activeChar       string
 		activeCanonical  bool
 		strokePathsDepth int
+		nodeCount        int
 		currentRoot      *kvgNodeBuilder
 		groupStack       []*kvgNodeBuilder
 		currentPaths     []string
@@ -293,6 +298,7 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string]ParsedKanjiVGEnt
 		activeChar = ""
 		activeCanonical = false
 		strokePathsDepth = 0
+		nodeCount = 0
 		currentRoot = nil
 		groupStack = nil
 		currentPaths = nil
@@ -338,9 +344,10 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string]ParsedKanjiVGEnt
 				if strokePathsDepth > 0 {
 					strokePathsDepth++
 					if !invalidEntry {
-						if len(groupStack) >= maxKanjiVGTreeDepth {
+						if len(groupStack) >= maxKanjiVGTreeDepth || nodeCount >= maxKanjiVGNodesPerKanji {
 							invalidEntry = true
 						} else {
+							nodeCount++
 							child := newKVGNodeBuilder(el.Attr)
 							parent := groupStack[len(groupStack)-1]
 							parent.children = append(parent.children, child)
@@ -358,6 +365,7 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string]ParsedKanjiVGEnt
 						}
 						if activeChar != "" {
 							strokePathsDepth = 1
+							nodeCount = 1
 							currentRoot = newKVGNodeBuilder(el.Attr)
 							groupStack = []*kvgNodeBuilder{currentRoot}
 						}

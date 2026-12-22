@@ -452,7 +452,8 @@
         "kind_invalid": "Unbekannte Eintragsart.",
         "include_components_invalid": "Ungültiger Modus für Bestandteile.",
         "empty": "Wähle mindestens einen Eintrag zum Hinzufügen aus.",
-        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig hinzugefügt werden."
+        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig hinzugefügt werden.",
+        "exclude_components_too_many": "Es können höchstens {{max}} Bestandteile gleichzeitig ausgeschlossen werden."
       },
       "presence": {
         "empty": "Wähle mindestens einen Eintrag zum Prüfen aus.",
