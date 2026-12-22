@@ -1,5 +1,9 @@
 import "./collections.css";
-import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
+import type {
+  CollectionSummaryDTO,
+  CollectionVisibility,
+  IncludeComponentsMode,
+} from "@momiji/core/api";
 import {
   COLLECTION_HUB_TABS,
   type CollectionFilterState,
@@ -52,6 +56,7 @@ import {
 } from "../../ui";
 import { useAuth } from "../auth";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
+import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 
@@ -75,7 +80,7 @@ const EMPTY_ART_BY_SCOPE: Record<
 };
 
 export function CollectionsHubPage() {
-  const { t } = useTranslation(["collections", "common"]);
+  const { t } = useTranslation(["collections", "common", "study"]);
   const locale = useLocale();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -131,6 +136,7 @@ export function CollectionsHubPage() {
   const activeFilterCount = countActiveCollectionFilters(effectiveFilters);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [practiceTarget, setPracticeTarget] = useState<CollectionSummaryDTO | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
@@ -314,48 +320,68 @@ export function CollectionsHubPage() {
 
         {items.length > 0 && (
           <ul className="collections-list">
-            {items.map((col) => (
-              <li key={col.id} className="collection-card-row">
-                <Link className="collection-card-link" to={`/decks/${encodeURIComponent(col.id)}`}>
-                  <div className="collection-card-top">
-                    <span className="collection-card-title">{col.title}</span>
-                    <span className="collection-card-badges">
-                      <span className="badge">{t(`collections:visibility.${col.visibility}`)}</span>
-                      {col.isSubscribed && (
-                        <span className="chip">
-                          <Icon name="bookmark-shiori" className="icon-sm" />
-                          <span>{t("collections:actions.subscribed")}</span>
+            {items.map((col) => {
+              // CollectionSummaryDTO.itemCount is already the recursive subtree total.
+              const canPractice = col.itemCount > 0;
+              return (
+                <li key={col.id} className="collection-card-row">
+                  <Link
+                    className="collection-card-link"
+                    to={`/decks/${encodeURIComponent(col.id)}`}
+                  >
+                    <div className="collection-card-top">
+                      <span className="collection-card-title">{col.title}</span>
+                      <span className="collection-card-badges">
+                        <span className="badge">
+                          {t(`collections:visibility.${col.visibility}`)}
                         </span>
-                      )}
-                    </span>
-                  </div>
+                        {col.isSubscribed && (
+                          <span className="chip">
+                            <Icon name="bookmark-shiori" className="icon-sm" />
+                            <span>{t("collections:actions.subscribed")}</span>
+                          </span>
+                        )}
+                      </span>
+                    </div>
 
-                  {col.description.trim() && (
-                    <p className="collection-card-desc prose">{col.description}</p>
+                    {col.description.trim() && (
+                      <p className="collection-card-desc prose">{col.description}</p>
+                    )}
+
+                    <div className="collection-card-meta">
+                      <UserIdentity
+                        displayName={col.owner.displayName}
+                        username={col.owner.username}
+                        size="xs"
+                      />
+
+                      <span className="collection-tabular-meta">
+                        {col.childCount > 0
+                          ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
+                          : t("collections:counts.items", { count: col.itemCount })}
+                      </span>
+
+                      <FormattedTime
+                        value={col.updatedAt}
+                        mode="auto"
+                        className="collection-tabular-meta"
+                      />
+                    </div>
+                  </Link>
+
+                  {canPractice && (
+                    <Button
+                      variant="secondary"
+                      className="collection-card-practice-btn"
+                      aria-label={t("study:actions.practice_aria", { title: col.title })}
+                      onClick={() => setPracticeTarget(col)}
+                    >
+                      {t("study:actions.practice")}
+                    </Button>
                   )}
-
-                  <div className="collection-card-meta">
-                    <UserIdentity
-                      displayName={col.owner.displayName}
-                      username={col.owner.username}
-                      size="xs"
-                    />
-
-                    <span className="collection-tabular-meta">
-                      {col.childCount > 0
-                        ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
-                        : t("collections:counts.items", { count: col.itemCount })}
-                    </span>
-
-                    <FormattedTime
-                      value={col.updatedAt}
-                      mode="auto"
-                      className="collection-tabular-meta"
-                    />
-                  </div>
-                </Link>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
 
@@ -369,6 +395,15 @@ export function CollectionsHubPage() {
           />
         )}
       </div>
+
+      {practiceTarget && (
+        <StudyLaunchDialog
+          open
+          onClose={() => setPracticeTarget(null)}
+          collection={practiceTarget}
+          activeSessions={activeSessions.filter((s) => s.source.collectionId === practiceTarget.id)}
+        />
+      )}
 
       <ModalDialog
         open={createOpen}

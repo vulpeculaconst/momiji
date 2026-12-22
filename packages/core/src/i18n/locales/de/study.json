@@ -2,6 +2,8 @@
   "title": "Übung",
   "subtitle": "Aktive Abruf-Übungssitzung",
   "actions": {
+    "practice": "Üben",
+    "practice_aria": "{{title}} üben",
     "practice_deck": "Deck üben",
     "resume_practice": "Übung fortsetzen",
     "practice_again": "Erneut üben",

@@ -2,6 +2,8 @@
   "title": "Practice",
   "subtitle": "Active recall practice session",
   "actions": {
+    "practice": "Practice",
+    "practice_aria": "Practice {{title}}",
     "practice_deck": "Practice deck",
     "resume_practice": "Resume practice",
     "practice_again": "Practice again",

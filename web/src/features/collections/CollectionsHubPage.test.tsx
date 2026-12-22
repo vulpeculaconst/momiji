@@ -395,4 +395,143 @@ describe("CollectionsHubPage accessibility & security", () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it("shows trailing Practice button only on non-empty decks, opens StudyLaunchDialog without navigating the row link, and launches /study/:sessionId", async () => {
+    const user = userEvent.setup();
+    const createRequests: Array<Record<string, unknown>> = [];
+
+    const parentDeck = makeSummary({
+      id: "col_parent",
+      title: "Genki I",
+      childCount: 2,
+      itemCount: 24,
+    });
+    const leafDeck = makeSummary({
+      id: "col_leaf",
+      title: "Core Kana",
+      childCount: 0,
+      itemCount: 10,
+    });
+    const emptyDeck = makeSummary({
+      id: "col_empty",
+      title: "Scratchpad",
+      childCount: 0,
+      itemCount: 0,
+    });
+    const emptyParentDeck = makeSummary({
+      id: "col_empty_parent",
+      title: "Empty Course",
+      childCount: 1,
+      itemCount: 0,
+    });
+
+    const parentActiveSession = {
+      id: "ses_parent_1",
+      kind: "adhoc" as const,
+      status: "active" as const,
+      order: "shuffled_interleaved" as const,
+      retryMissed: true,
+      cardTypes: ["kanji_meaning" as const],
+      settings: {
+        modality: "typed" as const,
+        meaningStrictness: "any_one" as const,
+        readingStrictness: "count_shown" as const,
+        okuriganaMode: "guided" as const,
+      },
+      source: {
+        kind: "collection" as const,
+        collectionId: "col_parent",
+        collectionTitle: "Genki I",
+        includeSubcollections: true,
+        activeLocale: "en",
+      },
+      progress: {
+        totalCards: 10,
+        clearedCards: 3,
+        failedCards: 0,
+        remainingCards: 7,
+        firstTryCorrectCards: 3,
+        totalAttempts: 3,
+        accuracy: 1,
+      },
+      createdAt: "2026-12-22T10:00:00Z",
+      updatedAt: "2026-12-22T10:05:00Z",
+      lastActivityAt: "2026-12-22T10:05:00Z",
+      completedAt: null,
+      expiresAt: "2026-12-29T10:00:00Z",
+    };
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: [parentDeck, leafDeck, emptyDeck, emptyParentDeck],
+          total: 4,
+        }),
+      ),
+      http.get("*/api/v1/study/sessions", () =>
+        HttpResponse.json({
+          items: [parentActiveSession],
+          total: 1,
+        }),
+      ),
+      http.post("*/api/v1/study/sessions", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        createRequests.push(body);
+        return HttpResponse.json(
+          {
+            ...parentActiveSession,
+            id: "ses_new_hub",
+            currentCard: null,
+            upcomingCards: [],
+          },
+          { status: 201 },
+        );
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks");
+    const parentBtn = await screen.findByRole("button", { name: "Practice Genki I" });
+    const leafBtn = screen.getByRole("button", { name: "Practice Core Kana" });
+    expect(parentBtn).toHaveClass("btn", "btn-secondary");
+    expect(parentBtn.closest("a")).toBeNull();
+    expect(leafBtn).toHaveClass("btn", "btn-secondary");
+    expect(leafBtn.closest("a")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Practice Scratchpad" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Practice Empty Course" })).not.toBeInTheDocument();
+
+    // New deck remains the sole visible primary button on the hub.
+    const primaryButtons = screen
+      .getAllByRole("button")
+      .filter((btn) => btn.classList.contains("btn-primary"));
+    expect(primaryButtons).toHaveLength(1);
+    expect(primaryButtons[0]).toHaveTextContent("New deck");
+
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Clicking Practice opens StudyLaunchDialog without navigating via the row link.
+    await user.click(parentBtn);
+    const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/decks");
+    expect(within(dialog).getByText("03 / 10 completed")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Include nested decks")).toBeChecked();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Submitting creates the session and navigates to /study/:sessionId.
+    await user.click(within(dialog).getByRole("button", { name: "Start practice" }));
+    await waitFor(() => {
+      expect(createRequests).toHaveLength(1);
+    });
+    expect(createRequests[0]).toMatchObject({
+      source: {
+        kind: "collection",
+        collectionId: "col_parent",
+        includeSubcollections: true,
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("router-location")).toHaveTextContent("/study/ses_new_hub");
+    });
+  });
 });

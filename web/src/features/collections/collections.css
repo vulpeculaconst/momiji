@@ -30,7 +30,16 @@
     gap: var(--space-1);
   }
 
+  .collection-card-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
   .collection-card-link {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
     display: grid;
     gap: var(--space-2);
     padding-block: var(--space-4);
@@ -43,6 +52,14 @@
     &:hover {
       background-color: var(--color-wash-hover);
     }
+  }
+
+  .collection-card-practice-btn {
+    flex: none;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    margin-inline-start: auto;
+    white-space: nowrap;
   }
 
   .collection-card-top {
@@ -604,6 +621,17 @@
       grid-row: 2;
       justify-self: end;
       margin-inline-start: 0;
+    }
+  }
+
+  @media (max-width: 36rem) {
+    .collection-card-row {
+      gap: var(--space-2);
+      padding-block-end: var(--space-3);
+    }
+
+    .collection-card-row > .collection-card-link {
+      padding-block-end: var(--space-2);
     }
   }
 
