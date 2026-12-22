@@ -283,6 +283,7 @@ func buildKanjiVGAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 		Notice:     "Kanji stroke order diagrams are based on data from KanjiVG (Copyright © 2009–2022 Ulrich Apel, https://kanjivg.tagaini.net/), licensed under Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0).",
 		Adaptations: []string{
 			"Extracted ordered SVG path geometry (<path d=\"...\">) per Unicode codepoint on the original 109x109 viewBox",
+			"Extracted direct structural component links and positional roles from <g kvg:element> trees, with KRADFILE fallback",
 			"Excluded non-canonical calligraphic variant files (e.g. Kaisho variants)",
 			"Subsetting to synced lexicon kanji in Momiji SQLite tables",
 			"Runtime Tatsutagawa Folio stroke styling (ink colors, rounded caps/joins, start-point marker, and squircle guide frames) without altering underlying path geometry",
@@ -543,11 +544,18 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", fmt.Errorf("parse kradfile: %w", err)
 	}
 
-	var kanjivgMap map[string][]string
+	var kanjivgEntries map[string]ParsedKanjiVGEntry
+	var kanjivgStrokes map[string][]string
 	if kanjivgSrc, ok := fetched[SourceKeyKanjiVG]; ok {
-		kanjivgMap, err = ParseKanjiVG(kanjivgSrc.Data)
+		kanjivgEntries, err = ParseKanjiVGWithStructure(kanjivgSrc.Data)
 		if err != nil {
 			return "", fmt.Errorf("parse kanjivg: %w", err)
+		}
+		kanjivgStrokes = make(map[string][]string, len(kanjivgEntries))
+		for char, entry := range kanjivgEntries {
+			if len(entry.Strokes) > 0 {
+				kanjivgStrokes[char] = entry.Strokes
+			}
 		}
 	}
 
@@ -593,13 +601,17 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		}
 	}
 
-	kanjiIDByChar, err := s.syncKanjiBatches(ctx, parsedKanji, kradMap, radicalIDBySlug, radicalIDByKangxi, params.MergeMode, progress, &stats)
+	kanjiIDByChar, err := s.syncKanjiBatches(ctx, parsedKanji, radicalIDByKangxi, params.MergeMode, progress, &stats)
 	if err != nil {
 		return "", err
 	}
 
-	if len(kanjivgMap) > 0 {
-		if err := s.syncKanjiStrokesBatches(ctx, kanjiIDByChar, kanjivgMap, params.MergeMode, progress, &stats); err != nil {
+	if err := s.syncKanjiComponentsBatches(ctx, parsedKanji, kanjivgEntries, kradMap, kradAliases, radicalIDBySlug, kanjiIDByChar, params.MergeMode, progress, &stats); err != nil {
+		return "", err
+	}
+
+	if len(kanjivgStrokes) > 0 {
+		if err := s.syncKanjiStrokesBatches(ctx, kanjiIDByChar, kanjivgStrokes, params.MergeMode, progress, &stats); err != nil {
 			return "", err
 		}
 	}
@@ -932,8 +944,6 @@ func syncRadicalTranslations(
 func (s *Service) syncKanjiBatches(
 	ctx context.Context,
 	parsedKanji []ParsedKanji,
-	kradMap map[string][]string,
-	radicalIDBySlug map[string]int64,
 	radicalIDByKangxi map[int]int64,
 	mergeMode MergeMode,
 	progress pkgjobs.ProgressFunc,
@@ -961,23 +971,20 @@ func (s *Service) syncKanjiBatches(
 		end := min(start+kanjiSyncBatchSize, totalKanji)
 		batch := parsedKanji[start:end]
 
-		var batchCreated, batchUpdated, batchLinked int
+		var batchCreated, batchUpdated int
 		batchNewIDs := make(map[string]int64, len(batch))
 
 		err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 			batchCreated = 0
 			batchUpdated = 0
-			batchLinked = 0
 			clear(batchNewIDs)
 			syncedIDs := make([]int64, 0, len(batch))
 
 			for _, pk := range batch {
-				wasCreated, linked, err := upsertKanji(
+				wasCreated, err := upsertKanji(
 					ctx,
 					q,
 					pk,
-					kradMap[pk.Character],
-					radicalIDBySlug,
 					radicalIDByKangxi,
 					kanjiIDByChar,
 					batchNewIDs,
@@ -996,7 +1003,6 @@ func (s *Service) syncKanjiBatches(
 				} else {
 					batchUpdated++
 				}
-				batchLinked += linked
 			}
 			if err := search.SyncKanjiFTSBatch(ctx, q, syncedIDs); err != nil {
 				return fmt.Errorf("sync kanji batch fts: %w", err)
@@ -1010,7 +1016,6 @@ func (s *Service) syncKanjiBatches(
 		maps.Copy(kanjiIDByChar, batchNewIDs)
 		stats.KanjiCreated += batchCreated
 		stats.KanjiUpdated += batchUpdated
-		stats.ComponentsLinked += batchLinked
 
 		if err := reportProgress(ctx, progress, stageKanji, end, totalKanji); err != nil {
 			return nil, err
@@ -1024,13 +1029,11 @@ func upsertKanji(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	pk ParsedKanji,
-	componentSlugs []string,
-	radicalIDBySlug map[string]int64,
 	radicalIDByKangxi map[int]int64,
 	kanjiIDByChar map[string]int64,
 	batchNewIDs map[string]int64,
 	mergeMode MergeMode,
-) (created bool, linked int, err error) {
+) (created bool, err error) {
 	var kangxiRadID sql.NullInt64
 	if pk.KangxiNumber != nil {
 		if rid, ok := radicalIDByKangxi[*pk.KangxiNumber]; ok {
@@ -1050,14 +1053,14 @@ func upsertKanji(
 	if !exists {
 		pubID, idErr := publicid.New()
 		if idErr != nil {
-			return false, 0, fmt.Errorf("generate kanji public id (%s): %w", pk.Character, idErr)
+			return false, fmt.Errorf("generate kanji public id (%s): %w", pk.Character, idErr)
 		}
 		entry, entryErr := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
 			PublicID: pubID,
 			Kind:     lexiconKindKanji,
 		})
 		if entryErr != nil {
-			return false, 0, fmt.Errorf("create kanji lexicon entry (%s): %w", pk.Character, entryErr)
+			return false, fmt.Errorf("create kanji lexicon entry (%s): %w", pk.Character, entryErr)
 		}
 		if _, createErr := q.CreateKanji(ctx, sqlcgen.CreateKanjiParams{
 			ID:              entry.ID,
@@ -1068,7 +1071,7 @@ func upsertKanji(
 			JoyoGrade:       joyoParam,
 			FrequencyRank:   freqParam,
 		}); createErr != nil {
-			return false, 0, fmt.Errorf("create kanji (%s): %w", pk.Character, createErr)
+			return false, fmt.Errorf("create kanji (%s): %w", pk.Character, createErr)
 		}
 		kanjiID = entry.ID
 		batchNewIDs[pk.Character] = kanjiID
@@ -1081,18 +1084,18 @@ func upsertKanji(
 			FrequencyRank:   freqParam,
 			ID:              kanjiID,
 		}); updErr != nil {
-			return false, 0, fmt.Errorf("update kanji (%s): %w", pk.Character, updErr)
+			return false, fmt.Errorf("update kanji (%s): %w", pk.Character, updErr)
 		}
 		if _, touchErr := q.TouchLexiconEntry(ctx, kanjiID); touchErr != nil {
-			return false, 0, fmt.Errorf("touch kanji entry (%s): %w", pk.Character, touchErr)
+			return false, fmt.Errorf("touch kanji entry (%s): %w", pk.Character, touchErr)
 		}
 	}
 
 	if err := syncKanjiReadings(ctx, q, kanjiID, pk.Character, pk.Readings, mergeMode); err != nil {
-		return false, 0, err
+		return false, err
 	}
 	if err := syncKanjiMeanings(ctx, q, kanjiID, pk.Character, pk.Meanings, mergeMode); err != nil {
-		return false, 0, err
+		return false, err
 	}
 	if pk.IsJinmeiyo {
 		if err := q.InsertEntryTagIgnore(ctx, sqlcgen.InsertEntryTagIgnoreParams{
@@ -1100,16 +1103,11 @@ func upsertKanji(
 			Key:     tagKeyCategory,
 			Value:   tagValJinmeiyo,
 		}); err != nil {
-			return false, 0, fmt.Errorf("insert jinmeiyo tag (%s): %w", pk.Character, err)
+			return false, fmt.Errorf("insert jinmeiyo tag (%s): %w", pk.Character, err)
 		}
 	}
 
-	linked, err = syncKanjiComponents(ctx, q, kanjiID, pk.Character, componentSlugs, radicalIDBySlug, mergeMode)
-	if err != nil {
-		return false, 0, err
-	}
-
-	return !exists, linked, nil
+	return !exists, nil
 }
 
 func syncKanjiReadings(
@@ -1182,13 +1180,114 @@ func syncKanjiMeanings(
 	return nil
 }
 
+func (s *Service) syncKanjiComponentsBatches(
+	ctx context.Context,
+	parsedKanji []ParsedKanji,
+	kanjivgEntries map[string]ParsedKanjiVGEntry,
+	kradMap map[string][]string,
+	kradAliases *KRADFILEAliases,
+	radicalIDBySlug map[string]int64,
+	kanjiIDByChar map[string]int64,
+	mergeMode MergeMode,
+	progress pkgjobs.ProgressFunc,
+	stats *SyncResult,
+) error {
+	totalKanji := len(parsedKanji)
+	if err := reportProgress(ctx, progress, stageLinks, 0, totalKanji); err != nil {
+		return err
+	}
+
+	var kanjivgKanjiCount, kradFallbackCount int
+	for start := 0; start < totalKanji; start += kanjiSyncBatchSize {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		end := min(start+kanjiSyncBatchSize, totalKanji)
+		batch := parsedKanji[start:end]
+
+		var batchLinked, batchKVG, batchFallback int
+		err := s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			batchLinked = 0
+			batchKVG = 0
+			batchFallback = 0
+			for _, pk := range batch {
+				kanjiID, ok := kanjiIDByChar[pk.Character]
+				if !ok {
+					continue
+				}
+
+				var components []resolvedComponent
+				if entry, hasKVG := kanjivgEntries[pk.Character]; hasKVG && entry.Root != nil {
+					components = resolveKanjiVGComponents(pk.Character, kanjiID, entry.Root, kradAliases, radicalIDBySlug, kanjiIDByChar)
+				}
+				if len(components) > 0 {
+					batchKVG++
+				} else {
+					components = resolveKRADFILEComponents(kanjiID, kradMap[pk.Character], radicalIDBySlug)
+					if len(components) > 0 {
+						batchFallback++
+					}
+				}
+
+				linked, linkErr := syncKanjiComponents(ctx, q, kanjiID, pk.Character, components, mergeMode)
+				if linkErr != nil {
+					return linkErr
+				}
+				batchLinked += linked
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("sync kanji components batch [%d:%d]: %w", start, end, err)
+		}
+
+		kanjivgKanjiCount += batchKVG
+		kradFallbackCount += batchFallback
+		stats.ComponentsLinked += batchLinked
+
+		if err := reportProgress(ctx, progress, stageLinks, end, totalKanji); err != nil {
+			return err
+		}
+	}
+
+	if len(kanjivgEntries) > 0 {
+		s.logger.InfoContext(ctx, "linked kanji components from KanjiVG with KRADFILE fallback",
+			slog.Int("kanjivg_kanji", kanjivgKanjiCount),
+			slog.Int("kradfile_fallback_kanji", kradFallbackCount),
+			slog.Int("components_linked", stats.ComponentsLinked),
+		)
+	}
+
+	return nil
+}
+
+func resolveKRADFILEComponents(kanjiID int64, componentSlugs []string, radicalIDBySlug map[string]int64) []resolvedComponent {
+	if len(componentSlugs) == 0 {
+		return nil
+	}
+	out := make([]resolvedComponent, 0, len(componentSlugs))
+	seen := make(map[int64]struct{}, len(componentSlugs))
+	for _, slug := range componentSlugs {
+		compID, ok := radicalIDBySlug[slug]
+		if !ok || compID == kanjiID {
+			continue
+		}
+		if _, dup := seen[compID]; dup {
+			continue
+		}
+		seen[compID] = struct{}{}
+		out = append(out, resolvedComponent{ComponentID: compID})
+	}
+	return out
+}
+
 func syncKanjiComponents(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	kanjiID int64,
 	character string,
-	componentSlugs []string,
-	radicalIDBySlug map[string]int64,
+	components []resolvedComponent,
 	mergeMode MergeMode,
 ) (int, error) {
 	if mergeMode == MergeModeOverwrite {
@@ -1201,18 +1300,15 @@ func syncKanjiComponents(
 	}
 
 	linked := 0
-	for _, slug := range componentSlugs {
-		compID, ok := radicalIDBySlug[slug]
-		if !ok {
-			continue
-		}
+	for _, comp := range components {
 		if err := q.InsertKanjiComponentIgnore(ctx, sqlcgen.InsertKanjiComponentIgnoreParams{
 			KanjiID:     kanjiID,
-			ComponentID: compID,
+			ComponentID: comp.ComponentID,
 			Role:        componentRoleDefault,
+			Position:    comp.Position,
 			SortOrder:   int64(linked),
 		}); err != nil {
-			return 0, fmt.Errorf("insert kanji component (%s, %s): %w", character, slug, err)
+			return 0, fmt.Errorf("insert kanji component (%s, id=%d): %w", character, comp.ComponentID, err)
 		}
 		linked++
 	}

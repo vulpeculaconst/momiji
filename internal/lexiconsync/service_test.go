@@ -1425,3 +1425,180 @@ func TestService_SyncKanjiVGStrokesAndAttributions(t *testing.T) {
 		t.Fatalf("expected newly added kanjivg to invalidate short-circuit, got %+v", resReadded)
 	}
 }
+
+func TestService_HybridKanjiVGComponentsWithFKOrderAndKRADFILEFallback(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	// 海 deliberately appears BEFORE 毎 in KANJIDIC2 to verify the dedicated
+	// post-upsert component pass links kanji->kanji FKs regardless of order.
+	kanjidicXML := `<?xml version="1.0" encoding="UTF-8"?>
+<kanjidic2>
+  <character>
+    <literal>海</literal>
+    <radical><rad_value rad_type="classical">85</rad_value></radical>
+    <misc><grade>2</grade><stroke_count>9</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">カイ</reading><meaning>sea</meaning></rmgroup></reading_meaning>
+  </character>
+  <character>
+    <literal>中</literal>
+    <radical><rad_value rad_type="classical">2</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>4</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">チュウ</reading><meaning>middle</meaning></rmgroup></reading_meaning>
+  </character>
+  <character>
+    <literal>太</literal>
+    <radical><rad_value rad_type="classical">37</rad_value></radical>
+    <misc><grade>2</grade><stroke_count>4</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">タイ</reading><meaning>thick</meaning></rmgroup></reading_meaning>
+  </character>
+  <character>
+    <literal>休</literal>
+    <radical><rad_value rad_type="classical">9</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>6</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">キュウ</reading><meaning>rest</meaning></rmgroup></reading_meaning>
+  </character>
+  <character>
+    <literal>伊</literal>
+    <radical><rad_value rad_type="classical">9</rad_value></radical>
+    <misc><grade>9</grade><stroke_count>6</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">イ</reading><meaning>Italy</meaning></rmgroup></reading_meaning>
+  </character>
+  <character>
+    <literal>毎</literal>
+    <radical><rad_value rad_type="classical">80</rad_value></radical>
+    <misc><grade>2</grade><stroke_count>6</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_on">マイ</reading><meaning>every</meaning></rmgroup></reading_meaning>
+  </character>
+</kanjidic2>`
+
+	// KRADFILE provides fallback for 伊 (absent from KanjiVG) and intentionally
+	// contains legacy 汁/毋/母 for 海 so we verify KanjiVG takes precedence.
+	kradfile := strings.Join([]string{
+		"海 : 汁 毋 母",
+		"中 : 口 ｜",
+		"太 : 大 丶",
+		"休 : 化 木",
+		"伊 : 化 尹",
+		"毎 : 毋 母",
+	}, "\n") + "\n"
+
+	// KanjiVG zip covers 海, 中, 太, 休, and omits 伊 so 伊 falls back to KRADFILE.
+	kanjivgZip := buildTestZip(t, map[string][]byte{
+		"kanji/06d77.svg": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+<!ATTLIST g xmlns:kvg CDATA #FIXED "http://kanjivg.tagaini.net" kvg:element CDATA #IMPLIED kvg:original CDATA #IMPLIED kvg:position CDATA #IMPLIED kvg:part CDATA #IMPLIED kvg:variant CDATA #IMPLIED>
+]>
+<svg xmlns="http://www.w3.org/2000/svg" width="109" height="109" viewBox="0 0 109 109">
+<g id="kvg:StrokePaths_06d77">
+  <g id="kvg:06d77" kvg:element="海">
+    <g id="kvg:06d77-g1" kvg:element="氵" kvg:variant="true" kvg:original="水" kvg:position="left"><path d="M10,10L20,20"/></g>
+    <g id="kvg:06d77-g2" kvg:element="毎" kvg:position="right">
+      <g id="kvg:06d77-g3" kvg:position="top"><path d="M30,10L40,20"/></g>
+      <g id="kvg:06d77-g4" kvg:element="毋" kvg:original="母" kvg:position="bottom">
+        <g id="kvg:06d77-g5" kvg:element="乙"><path d="M50,10L60,20"/></g>
+      </g>
+    </g>
+  </g>
+</g>
+</svg>`),
+		"kanji/04e2d.svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:kvg="http://kanjivg.tagaini.net"><g id="kvg:StrokePaths_04e2d"><g kvg:element="中"><g kvg:element="口"><path d="M10,10L20,20"/></g><g kvg:element="丨"><path d="M50,10L50,90"/></g></g></g></svg>`),
+		"kanji/0592a.svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:kvg="http://kanjivg.tagaini.net"><g id="kvg:StrokePaths_0592a"><g kvg:element="太"><g kvg:element="大"><path d="M10,40L90,40"/></g><g kvg:element="丶"><path d="M45,75L55,85"/></g></g></g></svg>`),
+		"kanji/04f11.svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:kvg="http://kanjivg.tagaini.net"><g id="kvg:StrokePaths_04f11"><g kvg:element="休"><g kvg:element="亻" kvg:variant="true" kvg:original="人" kvg:position="left"><path d="M20,10L10,50"/></g><g kvg:element="木" kvg:position="right"><path d="M40,40L90,40"/></g></g></g></svg>`),
+	})
+
+	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{
+		kanjidic: []byte(kanjidicXML),
+		kradfile: encodeEUCJP(t, kradfile),
+		kanjivg:  kanjivgZip,
+	}, nil)
+
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:     ScopeStandard,
+		MergeMode: MergeModeMerge,
+	}); err != nil {
+		t.Fatalf("RunSync hybrid: %v", err)
+	}
+
+	rq := database.ReadQueries()
+	kanjiRows, err := rq.ListAllKanjiCharIDs(ctx)
+	if err != nil {
+		t.Fatalf("ListAllKanjiCharIDs: %v", err)
+	}
+	kanjiIDByChar := make(map[string]int64, len(kanjiRows))
+	for _, k := range kanjiRows {
+		kanjiIDByChar[k.Character] = k.ID
+	}
+
+	type compExpect struct {
+		kind string
+		key  string
+		pos  sql.NullString
+	}
+	assertComponents := func(char string, want []compExpect) {
+		t.Helper()
+		rows, err := rq.ListKanjiComponentsResolved(ctx, kanjiIDByChar[char])
+		if err != nil {
+			t.Fatalf("ListKanjiComponentsResolved(%s): %v", char, err)
+		}
+		got := make([]compExpect, 0, len(rows))
+		for _, r := range rows {
+			switch {
+			case r.RadicalSlug.Valid:
+				got = append(got, compExpect{kind: "radical", key: r.RadicalSlug.String, pos: r.Position})
+			case r.KanjiCharacter.Valid:
+				got = append(got, compExpect{kind: "kanji", key: r.KanjiCharacter.String, pos: r.Position})
+			default:
+				got = append(got, compExpect{kind: "unknown", pos: r.Position})
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s components = %+v, want %+v", char, got, want)
+		}
+	}
+
+	assertComponents("海", []compExpect{
+		{kind: "radical", key: "water-left", pos: sql.NullString{String: "hen", Valid: true}},
+		{kind: "kanji", key: "毎", pos: sql.NullString{String: "tsukuri", Valid: true}},
+	})
+	assertComponents("中", []compExpect{
+		{kind: "radical", key: "mouth"},
+		{kind: "radical", key: "line"},
+	})
+	assertComponents("太", []compExpect{
+		{kind: "radical", key: "big"},
+		{kind: "radical", key: "dot"},
+	})
+	assertComponents("休", []compExpect{
+		{kind: "radical", key: "person-left", pos: sql.NullString{String: "hen", Valid: true}},
+		{kind: "radical", key: "tree", pos: sql.NullString{String: "tsukuri", Valid: true}},
+	})
+	// 伊 was absent from KanjiVG, so fell back to KRADFILE with NULL positions.
+	assertComponents("伊", []compExpect{
+		{kind: "radical", key: "person-left"},
+	})
+	// 毎 was absent from KanjiVG, so fell back to KRADFILE with NULL positions.
+	assertComponents("毎", []compExpect{
+		{kind: "radical", key: "do-not"},
+		{kind: "radical", key: "mother-variant"},
+	})
+
+	attrs, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions: %v", err)
+	}
+	var foundAdapt bool
+	for _, a := range attrs {
+		if a.Key == SourceKeyKanjiVG {
+			for _, adapt := range a.Adaptations {
+				if strings.Contains(adapt, "structural component") && strings.Contains(adapt, "KRADFILE fallback") {
+					foundAdapt = true
+				}
+			}
+		}
+	}
+	if !foundAdapt {
+		t.Fatalf("expected KanjiVG attribution to mention structural component extraction with KRADFILE fallback")
+	}
+}

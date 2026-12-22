@@ -3,6 +3,7 @@ package lexiconsync
 import (
 	"archive/zip"
 	"bytes"
+	"database/sql"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -21,13 +22,91 @@ const (
 	maxKanjiVGEntryBytes             = 256 << 10
 	maxKanjiVGTotalDecompressedBytes = 128 << 20
 	maxKanjiVGStrokesPerKanji        = 64
+	maxKanjiVGTreeDepth              = 64
 	maxSVGPathBytes                  = 4096
 )
+
+// ParsedKanjiVGNode represents one <g> node inside a KanjiVG StrokePaths tree.
+type ParsedKanjiVGNode struct {
+	Element   string
+	Original  string
+	Position  string
+	Part      string
+	IsVariant bool
+	Children  []ParsedKanjiVGNode
+}
+
+// ParsedKanjiVGEntry holds ordered SVG stroke paths and the optional parsed
+// structural component tree rooted at the kanji's StrokePaths <g> element.
+type ParsedKanjiVGEntry struct {
+	Strokes []string
+	Root    *ParsedKanjiVGNode
+}
+
+type resolvedComponent struct {
+	ComponentID int64
+	Position    sql.NullString
+}
+
+type kvgNodeBuilder struct {
+	node     ParsedKanjiVGNode
+	children []*kvgNodeBuilder
+}
+
+func newKVGNodeBuilder(attrs []xml.Attr) *kvgNodeBuilder {
+	var node ParsedKanjiVGNode
+	if v, ok := kvgAttrValue(attrs, "element"); ok {
+		node.Element = norm.NFC.String(strings.TrimSpace(v))
+	}
+	if v, ok := kvgAttrValue(attrs, "original"); ok {
+		node.Original = norm.NFC.String(strings.TrimSpace(v))
+	}
+	if v, ok := kvgAttrValue(attrs, "position"); ok {
+		node.Position = strings.TrimSpace(v)
+	}
+	if v, ok := kvgAttrValue(attrs, "part"); ok {
+		node.Part = strings.TrimSpace(v)
+	}
+	if v, ok := kvgAttrValue(attrs, "variant"); ok {
+		node.IsVariant = strings.EqualFold(strings.TrimSpace(v), "true")
+	}
+	return &kvgNodeBuilder{node: node}
+}
+
+func (b *kvgNodeBuilder) build() *ParsedKanjiVGNode {
+	if b == nil {
+		return nil
+	}
+	out := b.node
+	if len(b.children) > 0 {
+		out.Children = make([]ParsedKanjiVGNode, len(b.children))
+		for i, child := range b.children {
+			out.Children[i] = *child.build()
+		}
+	}
+	return &out
+}
 
 // ParseKanjiVG parses KanjiVG stroke order data from either a release ZIP archive
 // (e.g., kanjivg-*-main.zip), a gzipped consolidated XML (kanjivg.xml.gz), or raw XML.
 // Canonical non-variant single-kanji entries are returned keyed by NFC-normalized character.
 func ParseKanjiVG(data []byte) (map[string][]string, error) {
+	entries, err := ParseKanjiVGWithStructure(data)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(entries))
+	for char, entry := range entries {
+		out[char] = entry.Strokes
+	}
+	return out, nil
+}
+
+// ParseKanjiVGWithStructure parses KanjiVG stroke paths and nested <g> structural
+// component metadata from either a release ZIP archive, a gzipped consolidated XML,
+// or raw XML. Canonical non-variant single-kanji entries are returned keyed by
+// NFC-normalized character.
+func ParseKanjiVGWithStructure(data []byte) (map[string]ParsedKanjiVGEntry, error) {
 	if len(data) == 0 {
 		return nil, errors.New("kanjivg payload is empty")
 	}
@@ -52,7 +131,7 @@ func parseKanjiVGZipWithLimits(
 	maxEntries int,
 	maxEntryBytes int64,
 	maxTotalBytes int64,
-) (map[string][]string, error) {
+) (map[string]ParsedKanjiVGEntry, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, fmt.Errorf("open kanjivg zip: %w", err)
@@ -61,7 +140,7 @@ func parseKanjiVGZipWithLimits(
 		return nil, fmt.Errorf("kanjivg zip exceeds %d entries limit", maxEntries)
 	}
 
-	out := make(map[string][]string, len(zr.File))
+	out := make(map[string]ParsedKanjiVGEntry, len(zr.File))
 	canonicalByChar := make(map[string]bool, len(zr.File))
 	var totalRead int64
 
@@ -92,13 +171,13 @@ func parseKanjiVGZipWithLimits(
 			return nil, fmt.Errorf("kanjivg zip exceeds %d bytes total decompressed limit", maxTotalBytes)
 		}
 
-		paths, parseErr := parseKanjiVGSingleSVG(entryBytes)
+		entry, parseErr := parseKanjiVGSingleSVG(entryBytes)
 		if parseErr != nil {
 			return nil, fmt.Errorf("parse kanjivg entry %q: %w", f.Name, parseErr)
 		}
-		if len(paths) > 0 && len(paths) <= maxKanjiVGStrokesPerKanji {
+		if len(entry.Strokes) > 0 && len(entry.Strokes) <= maxKanjiVGStrokesPerKanji {
 			if _, exists := out[char]; !exists || (isCanonical && !canonicalByChar[char]) {
-				out[char] = paths
+				out[char] = entry
 				canonicalByChar[char] = isCanonical
 			}
 		}
@@ -110,10 +189,12 @@ func parseKanjiVGZipWithLimits(
 	return out, nil
 }
 
-func parseKanjiVGSingleSVG(xmlBytes []byte) ([]string, error) {
+func parseKanjiVGSingleSVG(xmlBytes []byte) (ParsedKanjiVGEntry, error) {
 	dec := newStrictXMLDecoder(bytes.NewReader(xmlBytes))
 	var (
 		strokePathsDepth int
+		rootBuilder      *kvgNodeBuilder
+		groupStack       []*kvgNodeBuilder
 		paths            []string
 		invalid          bool
 	)
@@ -124,7 +205,7 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) ([]string, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return ParsedKanjiVGEntry{}, err
 		}
 
 		switch el := tok.(type) {
@@ -133,19 +214,28 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) ([]string, error) {
 			case "g":
 				if strokePathsDepth > 0 {
 					strokePathsDepth++
+					if !invalid {
+						if len(groupStack) >= maxKanjiVGTreeDepth {
+							invalid = true
+						} else {
+							child := newKVGNodeBuilder(el.Attr)
+							parent := groupStack[len(groupStack)-1]
+							parent.children = append(parent.children, child)
+							groupStack = append(groupStack, child)
+						}
+					}
 					continue
 				}
 				if id, ok := xmlAttrValue(el.Attr, "id"); ok && strings.HasPrefix(id, "kvg:StrokePaths_") {
 					suffix := strings.TrimPrefix(id, "kvg:StrokePaths_")
 					if _, _, isCanonical := parseKanjiVGHexCodepoint(suffix); isCanonical {
 						strokePathsDepth = 1
+						rootBuilder = newKVGNodeBuilder(el.Attr)
+						groupStack = []*kvgNodeBuilder{rootBuilder}
 					}
 				}
 			case "path":
-				if strokePathsDepth <= 0 {
-					continue
-				}
-				if invalid {
+				if strokePathsDepth <= 0 || invalid {
 					continue
 				}
 				if len(paths) >= maxKanjiVGStrokesPerKanji {
@@ -166,20 +256,26 @@ func parseKanjiVGSingleSVG(xmlBytes []byte) ([]string, error) {
 			}
 		case xml.EndElement:
 			if el.Name.Local == "g" && strokePathsDepth > 0 {
+				if strokePathsDepth == len(groupStack) {
+					groupStack = groupStack[:len(groupStack)-1]
+				}
 				strokePathsDepth--
 			}
 		}
 	}
 
-	if invalid {
-		return nil, nil
+	if invalid || len(paths) == 0 {
+		return ParsedKanjiVGEntry{}, nil
 	}
-	return paths, nil
+	return ParsedKanjiVGEntry{
+		Strokes: paths,
+		Root:    rootBuilder.build(),
+	}, nil
 }
 
-func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error) {
+func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string]ParsedKanjiVGEntry, error) {
 	dec := newStrictXMLDecoder(r)
-	out := make(map[string][]string)
+	out := make(map[string]ParsedKanjiVGEntry)
 	canonicalByChar := make(map[string]bool)
 
 	var (
@@ -187,14 +283,29 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error)
 		activeChar       string
 		activeCanonical  bool
 		strokePathsDepth int
+		currentRoot      *kvgNodeBuilder
+		groupStack       []*kvgNodeBuilder
 		currentPaths     []string
 		invalidEntry     bool
 	)
 
+	resetEntry := func() {
+		activeChar = ""
+		activeCanonical = false
+		strokePathsDepth = 0
+		currentRoot = nil
+		groupStack = nil
+		currentPaths = nil
+		invalidEntry = false
+	}
+
 	storeEntry := func() {
 		if !invalidEntry && activeChar != "" && len(currentPaths) > 0 && len(currentPaths) <= maxKanjiVGStrokesPerKanji {
 			if _, exists := out[activeChar]; !exists || (activeCanonical && !canonicalByChar[activeChar]) {
-				out[activeChar] = currentPaths
+				out[activeChar] = ParsedKanjiVGEntry{
+					Strokes: currentPaths,
+					Root:    currentRoot.build(),
+				}
 				canonicalByChar[activeChar] = activeCanonical
 			}
 		}
@@ -214,11 +325,7 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error)
 			switch el.Name.Local {
 			case "kanji":
 				inKanji = true
-				activeChar = ""
-				activeCanonical = false
-				strokePathsDepth = 0
-				currentPaths = nil
-				invalidEntry = false
+				resetEntry()
 				if id, ok := xmlAttrValue(el.Attr, "id"); ok {
 					if hexCode, hasPrefix := strings.CutPrefix(id, "kvg:kanji_"); hasPrefix {
 						if char, canonical, valid := parseKanjiVGHexCodepoint(hexCode); valid {
@@ -230,6 +337,16 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error)
 			case "g":
 				if strokePathsDepth > 0 {
 					strokePathsDepth++
+					if !invalidEntry {
+						if len(groupStack) >= maxKanjiVGTreeDepth {
+							invalidEntry = true
+						} else {
+							child := newKVGNodeBuilder(el.Attr)
+							parent := groupStack[len(groupStack)-1]
+							parent.children = append(parent.children, child)
+							groupStack = append(groupStack, child)
+						}
+					}
 					continue
 				}
 				if id, ok := xmlAttrValue(el.Attr, "id"); ok && strings.HasPrefix(id, "kvg:StrokePaths_") {
@@ -241,6 +358,8 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error)
 						}
 						if activeChar != "" {
 							strokePathsDepth = 1
+							currentRoot = newKVGNodeBuilder(el.Attr)
+							groupStack = []*kvgNodeBuilder{currentRoot}
 						}
 					}
 				}
@@ -268,24 +387,19 @@ func parseKanjiVGConsolidatedXMLReader(r io.Reader) (map[string][]string, error)
 			switch el.Name.Local {
 			case "g":
 				if strokePathsDepth > 0 {
+					if strokePathsDepth == len(groupStack) {
+						groupStack = groupStack[:len(groupStack)-1]
+					}
 					strokePathsDepth--
 				}
 			case "kanji":
 				storeEntry()
 				inKanji = false
-				activeChar = ""
-				activeCanonical = false
-				strokePathsDepth = 0
-				currentPaths = nil
-				invalidEntry = false
+				resetEntry()
 			case "svg":
 				if !inKanji {
 					storeEntry()
-					activeChar = ""
-					activeCanonical = false
-					strokePathsDepth = 0
-					currentPaths = nil
-					invalidEntry = false
+					resetEntry()
 				}
 			}
 		}
@@ -310,6 +424,128 @@ func xmlAttrValue(attrs []xml.Attr, localName string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func kvgAttrValue(attrs []xml.Attr, localName string) (string, bool) {
+	for _, attr := range attrs {
+		if attr.Name.Local == localName && (attr.Name.Space == "" || attr.Name.Space == "kvg" || attr.Name.Space == "http://kanjivg.tagaini.net") {
+			return attr.Value, true
+		}
+	}
+	return "", false
+}
+
+func mapKanjiVGPosition(raw string) sql.NullString {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "left":
+		return sql.NullString{String: "hen", Valid: true}
+	case "right":
+		return sql.NullString{String: "tsukuri", Valid: true}
+	case "top":
+		return sql.NullString{String: "kanmuri", Valid: true}
+	case "bottom":
+		return sql.NullString{String: "ashi", Valid: true}
+	case "tare":
+		return sql.NullString{String: "tare", Valid: true}
+	case "nyo":
+		return sql.NullString{String: "nyou", Valid: true}
+	case "kamae", "kamae1", "kamae2":
+		return sql.NullString{String: "kamae", Valid: true}
+	case "nyoc", "tarec", "kamaec", "inside":
+		return sql.NullString{String: "inside", Valid: true}
+	default:
+		return sql.NullString{}
+	}
+}
+
+func resolveKanjiVGComponents(
+	rootChar string,
+	kanjiID int64,
+	root *ParsedKanjiVGNode,
+	aliases *KRADFILEAliases,
+	radicalIDBySlug map[string]int64,
+	kanjiIDByChar map[string]int64,
+) []resolvedComponent {
+	if root == nil {
+		return nil
+	}
+	normRoot := norm.NFC.String(strings.TrimSpace(rootChar))
+	seen := make(map[int64]struct{})
+	var out []resolvedComponent
+
+	resolveToken := func(token string) (int64, bool) {
+		if token == "" || token == normRoot {
+			return 0, false
+		}
+		if aliases != nil {
+			if rad, ok := aliases.ResolveToken(token); ok {
+				if rad.Character == "" || rad.Character != normRoot {
+					if radID, exists := radicalIDBySlug[rad.Slug]; exists && radID != kanjiID {
+						return radID, true
+					}
+				}
+			}
+		}
+		if kID, ok := kanjiIDByChar[token]; ok && kID != kanjiID {
+			return kID, true
+		}
+		return 0, false
+	}
+
+	addComponent := func(compID int64, pos sql.NullString) {
+		if compID == 0 || compID == kanjiID {
+			return
+		}
+		if _, dup := seen[compID]; dup {
+			return
+		}
+		seen[compID] = struct{}{}
+		out = append(out, resolvedComponent{
+			ComponentID: compID,
+			Position:    pos,
+		})
+	}
+
+	var walk func(node ParsedKanjiVGNode, inheritedPos sql.NullString)
+	walk = func(node ParsedKanjiVGNode, inheritedPos sql.NullString) {
+		if node.Part != "" && node.Part != "1" {
+			return
+		}
+
+		pos := mapKanjiVGPosition(node.Position)
+		if !pos.Valid {
+			pos = inheritedPos
+		}
+
+		el := norm.NFC.String(strings.TrimSpace(node.Element))
+		orig := norm.NFC.String(strings.TrimSpace(node.Original))
+
+		if el == "" || el == normRoot {
+			for _, child := range node.Children {
+				walk(child, pos)
+			}
+			return
+		}
+
+		if compID, ok := resolveToken(el); ok {
+			addComponent(compID, pos)
+			return
+		}
+
+		if orig != "" && orig != normRoot {
+			if compID, ok := resolveToken(orig); ok {
+				addComponent(compID, pos)
+				return
+			}
+		}
+
+		for _, child := range node.Children {
+			walk(child, pos)
+		}
+	}
+
+	walk(*root, sql.NullString{})
+	return out
 }
 
 func parseCanonicalKanjiVGFilename(base string) (char string, isCanonical bool, ok bool) {
