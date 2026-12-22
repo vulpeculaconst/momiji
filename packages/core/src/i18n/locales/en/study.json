@@ -14,7 +14,7 @@
     "mark_correct": "Mark correct",
     "mark_incorrect": "Mark incorrect",
     "undo_override": "Undo",
-    "add_synonym": "Add as synonym",
+    "add_synonym": "Add \"{{text}}\" as synonym",
     "synonym_added": "Added \"{{synonym}}\" as a deck synonym.",
     "add_entry": "Add",
     "remove_entry": "Remove {{value}}",
@@ -108,12 +108,23 @@
     "draft_vocab_notice": "Draft vocab card"
   },
   "guards": {
-    "empty_input": "Enter an answer first.",
+    "empty_input": "Enter an answer, or press Enter again for I don't know.",
     "duplicate_entry": "Already entered.",
-    "wrong_script_katakana": "Type On'yomi in Katakana.",
+    "wrong_script_katakana": "Please use Katakana.",
     "wrong_script_hiragana": "Type in Hiragana.",
     "missing_okurigana_dot": "Use a dot to separate stem and okurigana (e.g. た.べる).",
     "invalid_vocab_kana": "Enter the reading in kana only."
+  },
+  "legend": {
+    "title": "Legend & shortcuts"
+  },
+  "synonym_err": {
+    "empty": "Synonym cannot be empty.",
+    "duplicate": "This synonym is already in the deck.",
+    "too_long": "This synonym is too long (maximum 80 characters).",
+    "too_many": "This entry already has the maximum of 20 deck synonyms.",
+    "invalid": "This synonym contains unsupported characters.",
+    "invalid_locale": "Synonyms cannot be added for this language on this deck."
   },
   "verdict": {
     "correct": "Correct",

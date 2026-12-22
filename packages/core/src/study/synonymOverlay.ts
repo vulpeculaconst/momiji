@@ -1,5 +1,8 @@
 import type { EffectiveCollectionItemDTO, PutCollectionItemOverlayInput } from "../api/client.js";
+import { isSupportedLocale } from "../i18n/index.js";
 import { validateOverlayToken } from "../overlays/index.js";
+
+const FORBIDDEN_TRANSLATION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export type DeckSynonymErrorReason =
   "invalid_locale" | "empty" | "invalid" | "too_long" | "too_many";
@@ -31,13 +34,24 @@ export function buildDeckOverlayWithAddedSynonym(
   rawSynonym: string,
 ): PutCollectionItemOverlayInput {
   const locale = activeLocale.trim().toLowerCase();
-  if (!locale) {
-    throw new DeckSynonymError("invalid_locale", "Active locale must not be empty.");
+  if (!isSupportedLocale(locale)) {
+    throw new DeckSynonymError("invalid_locale", "Active locale is not supported.");
+  }
+  if (
+    Array.isArray(effective.enabledLocales) &&
+    effective.enabledLocales.length > 0 &&
+    !effective.enabledLocales.some((code) => code.trim().toLowerCase() === locale)
+  ) {
+    throw new DeckSynonymError("invalid_locale", "Active locale is not enabled for this deck.");
   }
 
   const { deckOverlay } = effective;
-  const translations: NonNullable<PutCollectionItemOverlayInput["translations"]> = {};
-  for (const [key, value] of Object.entries(deckOverlay.translations)) {
+  const translations: NonNullable<PutCollectionItemOverlayInput["translations"]> =
+    Object.create(null);
+  for (const [key, value] of Object.entries(deckOverlay.translations ?? {})) {
+    if (FORBIDDEN_TRANSLATION_KEYS.has(key) || !value || typeof value !== "object") {
+      continue;
+    }
     translations[key] = {
       meaningSelectionMode: value.meaningSelectionMode,
       meaningRules: [...value.meaningRules],
@@ -47,19 +61,20 @@ export function buildDeckOverlayWithAddedSynonym(
     };
   }
 
-  const existingLocale = translations[locale] ?? {
+  const existingLocale = Object.hasOwn(translations, locale) ? translations[locale] : undefined;
+  const resolvedLocale = existingLocale ?? {
     meaningSelectionMode: "all_except_hidden" as const,
     meaningRules: [],
     synonyms: [],
     meaningMnemonic: "",
     readingMnemonic: "",
   };
-  const existingSynonyms = existingLocale.synonyms ?? [];
+  const existingSynonyms = resolvedLocale.synonyms ?? [];
 
   const validation = validateOverlayToken(rawSynonym, existingSynonyms, "synonym");
   if (!validation.ok) {
     if (validation.reason === "duplicate") {
-      translations[locale] = { ...existingLocale, synonyms: [...existingSynonyms] };
+      translations[locale] = { ...resolvedLocale, synonyms: [...existingSynonyms] };
       return {
         note: deckOverlay.note,
         readingSelectionMode: deckOverlay.readingSelectionMode,
@@ -78,7 +93,7 @@ export function buildDeckOverlayWithAddedSynonym(
   }
 
   translations[locale] = {
-    ...existingLocale,
+    ...resolvedLocale,
     synonyms: [...existingSynonyms, validation.display],
   };
 

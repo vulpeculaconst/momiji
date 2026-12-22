@@ -61,7 +61,7 @@ const MEANING_PUNCTUATION_RE = /[.,!?;:'"()[\]{}/\\–—-]/g;
 const HIRAGANA_RE = /[\u3041-\u3096\u309D-\u309F]/;
 const KATAKANA_RE = /[\u30A1-\u30FA\u30FD-\u30FF]/;
 const ASCII_LATIN_RE = /[A-Za-z]/;
-const VALID_VOCAB_KANA_RE = /^[\u3041-\u3096\u3099-\u309F\u30A1-\u30FA\u30FC-\u30FF]+$/;
+const VALID_VOCAB_KANA_RE = /^[\u3041-\u3096\u3099-\u309F\u30A1-\u30FA\u30FB-\u30FF]+$/;
 const OKURIGANA_DOT_VARIANT_RE = /[・．･]/g;
 const MIN_TYPO_LENGTH = 5;
 const MAX_TYPO_DISTANCE = 1;
@@ -119,16 +119,78 @@ export function levenshteinDistance(a: string, b: string): number {
   return prev[short.length] ?? 0;
 }
 
+function countCodePoints(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; ) {
+    const cp = text.codePointAt(i);
+    if (cp === undefined) {
+      break;
+    }
+    i += cp > 0xffff ? 2 : 1;
+    count += 1;
+  }
+  return count;
+}
+
+function nextCodePoint(text: string, index: number): { cp: number; next: number } | null {
+  if (index >= text.length) {
+    return null;
+  }
+  const cp = text.codePointAt(index);
+  if (cp === undefined) {
+    return null;
+  }
+  return { cp, next: index + (cp > 0xffff ? 2 : 1) };
+}
+
+function isWithinEditDistanceOne(a: string, b: string, lenA: number, lenB: number): boolean {
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    const ca = nextCodePoint(a, i);
+    const cb = nextCodePoint(b, j);
+    if (!ca || !cb) {
+      break;
+    }
+    if (ca.cp === cb.cp) {
+      i = ca.next;
+      j = cb.next;
+      continue;
+    }
+    edits += 1;
+    if (edits > MAX_TYPO_DISTANCE) {
+      return false;
+    }
+    if (lenA === lenB) {
+      i = ca.next;
+      j = cb.next;
+    } else if (lenA > lenB) {
+      i = ca.next;
+    } else {
+      j = cb.next;
+    }
+  }
+  if (i < a.length || j < b.length) {
+    edits += 1;
+  }
+  return edits <= MAX_TYPO_DISTANCE;
+}
+
 function isCloseMeaningMatch(input: string, target: string): boolean {
-  const inputLen = Array.from(input).length;
-  const targetLen = Array.from(target).length;
+  // UTF-16 length pre-guard avoids scanning when lengths already differ by > 2 code units.
+  if (Math.abs(input.length - target.length) > MAX_TYPO_DISTANCE * 2) {
+    return false;
+  }
+  const inputLen = countCodePoints(input);
+  const targetLen = countCodePoints(target);
   if (inputLen < MIN_TYPO_LENGTH || targetLen < MIN_TYPO_LENGTH) {
     return false;
   }
   if (Math.abs(inputLen - targetLen) > MAX_TYPO_DISTANCE) {
     return false;
   }
-  return levenshteinDistance(input, target) <= MAX_TYPO_DISTANCE;
+  return isWithinEditDistanceOne(input, target, inputLen, targetLen);
 }
 
 function deduplicateMeanings(items: readonly MeaningItemDTO[]): MeaningTarget[] {
@@ -507,34 +569,39 @@ function canPairReadings(
   card: ReadingCardDTO,
   allowGuidedForms: boolean,
 ): boolean {
-  const n = entries.length;
-  const used = new Array<boolean>(readings.length).fill(false);
+  // Kuhn's augmenting-path bipartite matching: O(n^3) worst case vs O(n!) DFS.
+  const matchRight = new Array<number>(readings.length).fill(-1);
 
-  const dfs = (entryIdx: number): boolean => {
-    if (entryIdx === n) {
-      return true;
-    }
+  const tryAugment = (entryIdx: number, visited: boolean[]): boolean => {
     const input = entries[entryIdx];
     if (input === undefined) {
       return false;
     }
     for (let rIdx = 0; rIdx < readings.length; rIdx++) {
-      if (used[rIdx]) {
+      if (visited[rIdx]) {
         continue;
       }
       const reading = readings[rIdx];
-      if (reading && matchesReadingItem(input, reading, card, allowGuidedForms)) {
-        used[rIdx] = true;
-        if (dfs(entryIdx + 1)) {
-          return true;
-        }
-        used[rIdx] = false;
+      if (!reading || !matchesReadingItem(input, reading, card, allowGuidedForms)) {
+        continue;
+      }
+      visited[rIdx] = true;
+      const prevOwner = matchRight[rIdx] ?? -1;
+      if (prevOwner === -1 || tryAugment(prevOwner, visited)) {
+        matchRight[rIdx] = entryIdx;
+        return true;
       }
     }
     return false;
   };
 
-  return dfs(0);
+  for (let i = 0; i < entries.length; i++) {
+    const visited = new Array<boolean>(readings.length).fill(false);
+    if (!tryAugment(i, visited)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -717,6 +784,130 @@ export function evaluateStudyCard(
     settings.readingStrictness,
     settings.okuriganaMode,
   );
+}
+
+/**
+ * Evaluates partial entered values on `I don't know` for multi-answer modes
+ * (`all_shown`, `all_hidden`, `count_shown` with >1 slot, `count_hidden`) without
+ * failing on empty slots or missing count. Returns `null` when not in a multi-answer
+ * mode or when no non-empty answer was entered.
+ */
+export function evaluateDontKnowPartial(
+  card: StudyCardDTO,
+  settings: Pick<
+    StudySessionSettingsDTO,
+    "meaningStrictness" | "readingStrictness" | "okuriganaMode"
+  >,
+  rawEntries: readonly string[],
+): StudyGradedResult | null {
+  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+    if (settings.meaningStrictness === "any_one") {
+      return null;
+    }
+    const displayEntries: string[] = [];
+    const normalizedEntries: string[] = [];
+    for (const raw of rawEntries) {
+      const norm = normalizeMeaning(raw);
+      if (!norm) {
+        continue;
+      }
+      displayEntries.push(raw.trim());
+      normalizedEntries.push(norm);
+    }
+    if (normalizedEntries.length === 0) {
+      return null;
+    }
+    const { required, optionalSynonyms } = splitMeaningPools(card.payload.meanings);
+    const graded = gradeMultiMeaningEntries(
+      displayEntries,
+      normalizedEntries,
+      required,
+      optionalSynonyms,
+      "all_hidden",
+    );
+    return {
+      ...graded,
+      outcome: "incorrect",
+    };
+  }
+
+  const readings = card.payload.readings;
+  const isMultiReading =
+    settings.readingStrictness === "count_hidden" ||
+    (settings.readingStrictness === "count_shown" && readings.length > 1);
+  if (!isMultiReading) {
+    return null;
+  }
+
+  const mode = resolveKanaInputMode(card);
+  const isKunKanji = card.cardType === "kanji_reading" && card.payload.readingType === "kun";
+  const requireDot =
+    isKunKanji &&
+    (settings.okuriganaMode === "strict" || settings.readingStrictness === "count_hidden");
+  const allowGuidedForms = isKunKanji && !requireDot;
+
+  const normalizedEntries: string[] = [];
+  for (const raw of rawEntries) {
+    const normalized = normalizeReadingRaw(raw, mode, isKunKanji);
+    if (!normalized) {
+      continue;
+    }
+    normalizedEntries.push(normalized);
+  }
+  if (normalizedEntries.length === 0) {
+    return null;
+  }
+
+  const usedReadings = new Set<number>();
+  const matchedEntries = new Array<boolean>(normalizedEntries.length).fill(false);
+
+  for (let i = 0; i < normalizedEntries.length; i++) {
+    const val = normalizedEntries[i] ?? "";
+    const exactIdx = readings.findIndex(
+      (r, rIdx) => !usedReadings.has(rIdx) && matchesReadingItem(val, r, card, false),
+    );
+    if (exactIdx !== -1) {
+      usedReadings.add(exactIdx);
+      matchedEntries[i] = true;
+    }
+  }
+  if (allowGuidedForms) {
+    for (let i = 0; i < normalizedEntries.length; i++) {
+      if (matchedEntries[i]) {
+        continue;
+      }
+      const val = normalizedEntries[i] ?? "";
+      const guidedIdx = readings.findIndex(
+        (r, rIdx) => !usedReadings.has(rIdx) && matchesReadingItem(val, r, card, true),
+      );
+      if (guidedIdx !== -1) {
+        usedReadings.add(guidedIdx);
+        matchedEntries[i] = true;
+      }
+    }
+  }
+
+  const diff: StudyDiffItem[] = normalizedEntries.map((val, i) => ({
+    text: val,
+    status: matchedEntries[i] ? "hit" : "wrong",
+  }));
+
+  for (let rIdx = 0; rIdx < readings.length; rIdx++) {
+    if (!usedReadings.has(rIdx)) {
+      const reading = readings[rIdx];
+      if (reading) {
+        diff.push({ text: formatReadingCanonical(reading), status: "missing" });
+      }
+    }
+  }
+
+  return {
+    status: "graded",
+    outcome: "incorrect",
+    closeMatch: false,
+    normalizedEntries,
+    diff,
+  };
 }
 
 /**

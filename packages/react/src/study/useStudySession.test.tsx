@@ -312,7 +312,10 @@ describe("@momiji/react/study session queries & mutations", () => {
       });
     });
     expect(queryClient.getQueryData(studyKeys.detail("sess_1"))).toEqual(midSession);
-    expect(invalidateSpy).not.toHaveBeenCalled();
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: studyKeys.lists(),
+      refetchType: "none",
+    });
 
     await act(async () => {
       await result.current.mutateAsync({
@@ -392,7 +395,7 @@ describe("@momiji/react/study session queries & mutations", () => {
 
   it("does not trigger conflict refetch on non-recoverable errors", async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ code: "study.session_not_active", message: "Not active" }, 409),
+      jsonResponse({ code: "internal_error", message: "Server boom" }, 500),
     );
     const { queryClient, wrapper } = setup(fetchMock);
     const refetchSpy = vi.spyOn(queryClient, "refetchQueries");
@@ -404,7 +407,7 @@ describe("@momiji/react/study session queries & mutations", () => {
           cardId: "card_1",
           input: { outcome: "incorrect" },
         }),
-      ).rejects.toThrow("Not active");
+      ).rejects.toThrow("Server boom");
     });
 
     expect(refetchSpy).not.toHaveBeenCalled();
@@ -558,5 +561,114 @@ describe("@momiji/react/study session queries & mutations", () => {
     });
 
     expect(putCalled).toBe(false);
+  });
+
+  it("uses effective.activeLocale when caller locale falls back on a subdeck", async () => {
+    let capturedPutBody: { translations?: Record<string, { synonyms?: string[] }> } | undefined;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestInfo(input, init);
+      if (url.includes("/effective") && method === "GET") {
+        return jsonResponse(
+          makeEffectiveItem({
+            activeLocale: "en",
+            enabledLocales: ["en"],
+          }),
+        );
+      }
+      if (url.endsWith("/overlay") && method === "PUT") {
+        const bodyText =
+          init?.body !== undefined
+            ? String(init.body)
+            : input instanceof Request
+              ? await input.clone().text()
+              : "";
+        capturedPutBody = JSON.parse(bodyText) as {
+          translations?: Record<string, { synonyms?: string[] }>;
+        };
+        return jsonResponse({
+          collectionId: "col_1",
+          entryId: "entry_1",
+          entryKind: "kanji",
+          note: "",
+          readingSelectionMode: "all_except_hidden",
+          readingRules: [],
+          customReadings: [],
+          translations: {},
+          updatedAt: "2026-12-01T10:00:00Z",
+        });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { wrapper } = setup(fetchMock);
+    const { result } = renderHook(() => useAddDeckStudySynonymMutation(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        collectionId: "col_1",
+        entryId: "entry_1",
+        locale: "de",
+        synonym: "origin",
+      });
+    });
+
+    expect(capturedPutBody?.translations?.en?.synonyms).toContain("origin");
+  });
+
+  it("marks study lists stale without refetching mid-session and refetches detail on 409 session_not_active", async () => {
+    let phase: "ok" | "not_active" = "ok";
+    const activeSession = makeSession({
+      progress: {
+        totalCards: 2,
+        clearedCards: 1,
+        failedCards: 0,
+        remainingCards: 1,
+        firstTryCorrectCards: 1,
+        totalAttempts: 1,
+        accuracy: 1,
+      },
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestInfo(input, init);
+      if (url.includes("/cards/c1/result") && method === "POST") {
+        if (phase === "ok") {
+          return jsonResponse(activeSession);
+        }
+        return jsonResponse({ code: "study.session_not_active", message: "Not active" }, 409);
+      }
+      if (url.endsWith("/api/v1/study/sessions/sess_1") && method === "GET") {
+        return jsonResponse(makeSession({ status: "abandoned" }));
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { queryClient, wrapper } = setup(fetchMock);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const refetchSpy = vi.spyOn(queryClient, "refetchQueries");
+
+    const { result } = renderHook(() => useRecordCardResultMutation("sess_1"), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        cardId: "c1",
+        input: { outcome: "correct", overridden: false, durationMs: 1200, attemptKey: "k1" },
+      });
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: studyKeys.lists(),
+      refetchType: "none",
+    });
+
+    phase = "not_active";
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          cardId: "c1",
+          input: { outcome: "correct", overridden: false, durationMs: 1200, attemptKey: "k2" },
+        }),
+      ).rejects.toBeInstanceOf(ApiError);
+    });
+    await waitFor(() => {
+      expect(refetchSpy).toHaveBeenCalledWith({
+        queryKey: studyKeys.detail("sess_1"),
+        exact: true,
+      });
+    });
   });
 });

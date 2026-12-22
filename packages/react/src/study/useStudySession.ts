@@ -92,10 +92,16 @@ export function useRecordCardResultMutation(sessionId: string) {
         (previous !== undefined && previous.status !== updated.status)
       ) {
         void queryClient.invalidateQueries({ queryKey: studyKeys.lists() });
+      } else {
+        void queryClient.invalidateQueries({ queryKey: studyKeys.lists(), refetchType: "none" });
       }
     },
     onError: async (error) => {
-      if (isStudyConflictError(error)) {
+      const isSessionNotActive =
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "study.session_not_active";
+      if (isStudyConflictError(error) || isSessionNotActive) {
         await queryClient.refetchQueries({
           queryKey: studyKeys.detail(sessionId),
           exact: true,
@@ -147,7 +153,7 @@ export function useAddDeckStudySynonymMutation() {
       const effective = await apiClient.collections.getEffectiveItem(collectionId, entryId, {
         locale,
       });
-      const payload = buildDeckOverlayWithAddedSynonym(effective, locale, synonym);
+      const payload = buildDeckOverlayWithAddedSynonym(effective, effective.activeLocale, synonym);
       return apiClient.collections.updateItemOverlay(collectionId, entryId, payload);
     },
     onSuccess: async (_data, { collectionId, entryId }) => {

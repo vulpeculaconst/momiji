@@ -332,6 +332,10 @@ describe("useStudyCardController", () => {
     clock = 4000;
     expect(result.current.buildCommitInput()?.durationMs).toBe(0);
 
+    // Extremely long idle time clamps durationMs to backend MaxDurationMs (86_400_000).
+    clock = 5000 + 99_999_999;
+    expect(result.current.buildCommitInput()?.durationMs).toBe(86_400_000);
+
     // Incrementing attemptCount fully resets state and generates a fresh attemptKey.
     clock = 9000;
     rerender({ card: makeMeaningCard({ id: "c1", attemptCount: 1 }) });
@@ -346,15 +350,118 @@ describe("useStudyCardController", () => {
     expect(result.current.attemptKey).not.toBe(firstKey);
   });
 
-  it("falls back cleanly when globalThis.crypto.randomUUID is unavailable", () => {
+  it("triggers I don't know on double-Enter across single, multi-slot, and empty Hard mode", () => {
+    const meaningCard = makeMeaningCard();
+
+    // Single input
+    const single = renderHook(() =>
+      useStudyCardController({ card: meaningCard, settings: DEFAULT_SETTINGS }),
+    );
+    act(() => {
+      expect(single.result.current.submitTyped()).toEqual({
+        status: "guard",
+        guard: { code: "empty_input", index: 0 },
+      });
+    });
+    expect(single.result.current.phase).toBe("front");
+    act(() => {
+      expect(single.result.current.submitTyped()).toBeNull();
+    });
+    expect(single.result.current.phase).toBe("revealed");
+    expect(single.result.current.settledOutcome).toBe("dont_know");
+    expect(single.result.current.evaluation).toBeNull();
+
+    // Multi-slot reading with slot 0 filled and slot 1 empty -> partial diff on 2nd Enter
+    const kunCard = makeKunReadingCard();
+    const multi = renderHook(() =>
+      useStudyCardController({
+        card: kunCard,
+        settings: { ...DEFAULT_SETTINGS, readingStrictness: "count_shown" },
+      }),
+    );
+    act(() => multi.result.current.setSlotValue(0, "ta.beru"));
+    act(() => {
+      expect(multi.result.current.submitTyped()).toEqual({
+        status: "guard",
+        guard: { code: "empty_input", index: 1 },
+      });
+    });
+    act(() => {
+      multi.result.current.submitTyped();
+    });
+    expect(multi.result.current.phase).toBe("revealed");
+    expect(multi.result.current.settledOutcome).toBe("dont_know");
+    expect(multi.result.current.evaluation?.diff).toEqual([
+      { text: "た.べる", status: "hit" },
+      { text: "く.う", status: "missing" },
+    ]);
+
+    // Empty Hard mode (0 chips + empty draft) -> 2nd Enter triggers dont_know with null eval
+    const hard = renderHook(() =>
+      useStudyCardController({
+        card: meaningCard,
+        settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_hidden" },
+      }),
+    );
+    act(() => {
+      expect(hard.result.current.submitTyped()).toEqual({
+        status: "guard",
+        guard: { code: "empty_input", index: 0 },
+      });
+    });
+    act(() => {
+      hard.result.current.submitTyped();
+    });
+    expect(hard.result.current.phase).toBe("revealed");
+    expect(hard.result.current.settledOutcome).toBe("dont_know");
+    expect(hard.result.current.evaluation).toBeNull();
+  });
+
+  it("scores partial non-empty chipDraft on Hard-mode I don't know and skips punctuation-only draft on submit", () => {
+    const card = makeMeaningCard();
+    const { result } = renderHook(() =>
+      useStudyCardController({
+        card,
+        settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_hidden" },
+      }),
+    );
+
+    act(() => expect(result.current.addChipEntry("life")).toBe(true));
+    act(() => result.current.setChipDraft("wrongword"));
+    act(() => result.current.submitDontKnow());
+    expect(result.current.settledOutcome).toBe("dont_know");
+    expect(result.current.evaluation?.diff).toEqual([
+      { text: "life", status: "hit" },
+      { text: "wrongword", status: "wrong" },
+      { text: "birth", status: "missing" },
+    ]);
+
+    // Punctuation-only chipDraft is skipped when submitting with valid chip
+    const punc = renderHook(() =>
+      useStudyCardController({
+        card,
+        settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_hidden" },
+      }),
+    );
+    act(() => expect(punc.result.current.addChipEntry("life")).toBe(true));
+    act(() => punc.result.current.setChipDraft("!!!"));
+    act(() => {
+      punc.result.current.submitTyped();
+    });
+    expect(punc.result.current.chipEntries).toEqual(["life"]);
+    expect(punc.result.current.chipDraft).toBe("");
+  });
+
+  it("falls back cleanly when globalThis.crypto.randomUUID is unavailable and caps key length at 64", () => {
     const originalCrypto = globalThis.crypto;
     Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
     try {
-      const card = makeMeaningCard({ id: "fallback_card", attemptCount: 2 });
+      const card = makeMeaningCard({ id: "fallback_card_".repeat(6), attemptCount: 2 });
       const { result } = renderHook(() =>
         useStudyCardController({ card, settings: DEFAULT_SETTINGS }),
       );
-      expect(result.current.attemptKey).toContain("fallback_card-2-");
+      expect(result.current.attemptKey.length).toBeLessThanOrEqual(64);
+      expect(result.current.attemptKey).toContain("fallback_card_");
     } finally {
       Object.defineProperty(globalThis, "crypto", { value: originalCrypto, configurable: true });
     }

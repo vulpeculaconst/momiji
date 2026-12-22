@@ -8,6 +8,7 @@ import type {
   VocabReadingCardDTO,
 } from "../api/client.js";
 import {
+  evaluateDontKnowPartial,
   evaluateMeaningAnswer,
   evaluateReadingAnswer,
   evaluateStudyCard,
@@ -322,6 +323,31 @@ describe("evaluateMeaningAnswer", () => {
         { text: "brine", status: "hit" },
       ],
     });
+
+    // Close-match-only passes with closeMatch: true
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "oceans"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: true,
+      normalizedEntries: ["sea", "oceans"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "oceans", status: "hit", closeMatch: true },
+      ],
+    });
+
+    // Base+collection with missing 2nd base fails with missing diff item
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "brine"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["sea", "brine"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "brine", status: "hit" },
+        { text: "ocean", status: "missing" },
+      ],
+    });
   });
 });
 
@@ -553,6 +579,216 @@ describe("evaluateReadingAnswer", () => {
         okuriganaMode: "guided",
       }),
     ).toMatchObject({ status: "graded", outcome: "correct" });
+
+    // Middle dot ・ (\u30FB) is allowed in foreign-compound vocab readings
+    const middleDotVocab = makeVocabReadingCard([
+      {
+        reading: "サン・フランシスコ",
+        okurigana: "",
+        isPrimary: true,
+        isJoyo: true,
+        source: "base",
+      },
+    ]);
+    expect(
+      evaluateReadingAnswer(middleDotVocab, ["サン・フランシスコ"], "count_shown", "guided"),
+    ).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["サン・フランシスコ"],
+      diff: [{ text: "サン・フランシスコ", status: "hit" }],
+    });
+    // Halfwidth ･ normalizes via NFKC -> ・
+    expect(
+      evaluateReadingAnswer(middleDotVocab, ["サン･フランシスコ"], "count_shown", "guided"),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+
+    // Mixed Hiragana+Katakana vocab allows both scripts in auto mode
+    const mixedVocab = makeVocabReadingCard([
+      { reading: "けしゴム", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+    expect(evaluateReadingAnswer(mixedVocab, ["けしゴム"], "count_shown", "guided")).toMatchObject({
+      status: "graded",
+      outcome: "correct",
+    });
+
+    // Dual-script vocab (hiragana + katakana)
+    const dualScriptVocab = makeVocabReadingCard([
+      { reading: "らーめん", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+      { reading: "ラーメン", okurigana: "", isPrimary: false, isJoyo: true, source: "base" },
+    ]);
+    expect(
+      evaluateReadingAnswer(dualScriptVocab, ["らーめん", "ラーメン"], "count_shown", "guided"),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+
+    // Katakana loanword romaji + trailing 'n' finalization
+    expect(evaluateReadingAnswer(kataVocab, ["su-pa-"], "count_shown", "guided")).toMatchObject({
+      status: "graded",
+      outcome: "correct",
+    });
+    const honVocab = makeVocabReadingCard([
+      { reading: "ほん", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+    expect(evaluateReadingAnswer(honVocab, ["hon"], "count_shown", "guided")).toMatchObject({
+      status: "graded",
+      outcome: "correct",
+    });
+  });
+
+  it("handles kun strict/guided edge cases and Kuhn bipartite matching across shared stems", () => {
+    // Guided dotted + duplicate romaji dot triggers duplicate_entry guard
+    expect(evaluateReadingAnswer(kunCard, ["た.べる", "ta.beru"], "count_shown", "guided")).toEqual(
+      {
+        status: "guard",
+        guard: { code: "duplicate_entry", index: 1 },
+      },
+    );
+    expect(
+      evaluateReadingAnswer(kunCard, ["ta.beru", "ku.u"], "count_shown", "guided"),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+
+    // Fullwidth ． and halfwidth ･ normalize to .
+    expect(
+      evaluateReadingAnswer(kunCard, ["た．べる", "く･う"], "count_shown", "strict"),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+
+    // Strict mode: stem-only is incorrect, wrong dot position is incorrect
+    expect(evaluateReadingAnswer(kunCard, ["た", "く.う"], "count_shown", "strict")).toMatchObject({
+      status: "graded",
+      outcome: "incorrect",
+    });
+    expect(
+      evaluateReadingAnswer(kunCard, ["たべ.る", "く.う"], "count_shown", "strict"),
+    ).toMatchObject({ status: "graded", outcome: "incorrect" });
+
+    // Okurigana-less kun in strict mode passes without dot
+    const plainKun = makeKanjiReadingCard("kun", [
+      { reading: "ひと", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+    expect(evaluateReadingAnswer(plainKun, ["ひと"], "count_shown", "strict")).toMatchObject({
+      status: "graded",
+      outcome: "correct",
+    });
+
+    // Kuhn bipartite matching matches complex shared-stem assignments in polynomial time
+    const complexKun = makeKanjiReadingCard("kun", [
+      { reading: "い", okurigana: "きる", isPrimary: true, isJoyo: true, source: "base" },
+      { reading: "い", okurigana: "かす", isPrimary: false, isJoyo: true, source: "base" },
+      { reading: "い", okurigana: "ける", isPrimary: false, isJoyo: true, source: "base" },
+      { reading: "う", okurigana: "まれる", isPrimary: false, isJoyo: true, source: "base" },
+      { reading: "う", okurigana: "む", isPrimary: false, isJoyo: true, source: "base" },
+    ]);
+    expect(
+      evaluateReadingAnswer(
+        complexKun,
+        ["い", "い.かす", "い.きる", "う", "う.まれる"],
+        "count_shown",
+        "guided",
+      ),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+  });
+
+  it("computes partial diffs via evaluateDontKnowPartial without failing on empty/missing count", () => {
+    const seaCard = makeKanjiMeaningCard([
+      { text: "sea", isPrimary: true, source: "base" },
+      { text: "ocean", isPrimary: false, source: "base" },
+      { text: "brine", isPrimary: false, source: "collection" },
+    ]);
+
+    // Single-answer modes return null
+    expect(
+      evaluateDontKnowPartial(
+        seaCard,
+        { meaningStrictness: "any_one", readingStrictness: "count_shown", okuriganaMode: "guided" },
+        ["sea"],
+      ),
+    ).toBeNull();
+
+    // Empty / punctuation-only entries return null
+    expect(
+      evaluateDontKnowPartial(
+        seaCard,
+        {
+          meaningStrictness: "all_hidden",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+        ["", "!!!"],
+      ),
+    ).toBeNull();
+
+    // Partial meaning diff with hit + wrong + closeMatch + missing
+    expect(
+      evaluateDontKnowPartial(
+        seaCard,
+        {
+          meaningStrictness: "all_hidden",
+          readingStrictness: "count_shown",
+          okuriganaMode: "guided",
+        },
+        ["oceans", "river", ""],
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: true,
+      normalizedEntries: ["oceans", "river"],
+      diff: [
+        { text: "oceans", status: "hit", closeMatch: true },
+        { text: "river", status: "wrong" },
+        { text: "sea", status: "missing" },
+      ],
+    });
+
+    // Partial multi-slot reading diff finalizes romaji kana
+    expect(
+      evaluateDontKnowPartial(
+        kunCard,
+        { meaningStrictness: "any_one", readingStrictness: "count_shown", okuriganaMode: "guided" },
+        ["ta.beru", ""],
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["た.べる"],
+      diff: [
+        { text: "た.べる", status: "hit" },
+        { text: "く.う", status: "missing" },
+      ],
+    });
+
+    // Single-slot count_shown reading returns null
+    const singleReading = makeVocabReadingCard([
+      { reading: "がくせい", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+    expect(
+      evaluateDontKnowPartial(
+        singleReading,
+        { meaningStrictness: "any_one", readingStrictness: "count_shown", okuriganaMode: "guided" },
+        ["がくせい"],
+      ),
+    ).toBeNull();
+
+    // count_hidden single reading IS a multi-answer mode
+    expect(
+      evaluateDontKnowPartial(
+        singleReading,
+        {
+          meaningStrictness: "any_one",
+          readingStrictness: "count_hidden",
+          okuriganaMode: "guided",
+        },
+        ["gakusei"],
+      ),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["がくせい"],
+      diff: [{ text: "がくせい", status: "hit" }],
+    });
   });
 });
 

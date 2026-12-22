@@ -166,5 +166,52 @@ describe("buildDeckOverlayWithAddedSynonym", () => {
       expect(err).toBeInstanceOf(DeckSynonymError);
       expect((err as DeckSynonymError).reason).toBe("too_many");
     }
+
+    // Duplicate at 20-cap stays idempotent
+    const dedupedAtCap = buildDeckOverlayWithAddedSynonym(fullItem, "en", "SYN-0");
+    expect(dedupedAtCap.translations?.en?.synonyms).toHaveLength(20);
+
+    // Invalid control/bidi characters rejected
+    try {
+      buildDeckOverlayWithAddedSynonym(item, "en", "ocean\u202E");
+      expect.unreachable("should have thrown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(DeckSynonymError);
+      expect((err as DeckSynonymError).reason).toBe("invalid");
+    }
+  });
+
+  it("rejects prototype-pollution locale keys and disabled locales", () => {
+    const item = makeEffectiveItem();
+    for (const badLocale of ["__proto__", "constructor", "prototype", "toString", "fr"]) {
+      try {
+        buildDeckOverlayWithAddedSynonym(item, badLocale, "ocean");
+        expect.unreachable(`expected invalid_locale for ${badLocale}`);
+      } catch (err) {
+        expect(err).toBeInstanceOf(DeckSynonymError);
+        expect((err as DeckSynonymError).reason).toBe("invalid_locale");
+      }
+    }
+
+    // Filters __proto__/constructor/prototype keys inherited from parsed JSON
+    const pollutedTranslations = JSON.parse(
+      '{"__proto__":{"meaningSelectionMode":"all_except_hidden","meaningRules":[],"synonyms":["x"],"meaningMnemonic":"","readingMnemonic":""},"en":{"meaningSelectionMode":"all_except_hidden","meaningRules":[],"synonyms":["brine"],"meaningMnemonic":"","readingMnemonic":""}}',
+    ) as EffectiveCollectionItemDTO["deckOverlay"]["translations"];
+    const pollutedItem = makeEffectiveItem({ translations: pollutedTranslations });
+    const sanitized = buildDeckOverlayWithAddedSynonym(pollutedItem, "en", "ocean");
+    expect(Object.getPrototypeOf(sanitized.translations)).toBeNull();
+    expect(Object.hasOwn(sanitized.translations ?? {}, "__proto__")).toBe(false);
+    expect(sanitized.translations?.en?.synonyms).toEqual(["brine", "ocean"]);
+
+    // Rejects locale not present in enabledLocales
+    const enOnlyItem = makeEffectiveItem();
+    enOnlyItem.enabledLocales = ["en"];
+    try {
+      buildDeckOverlayWithAddedSynonym(enOnlyItem, "de", "Meer");
+      expect.unreachable("should reject disabled locale");
+    } catch (err) {
+      expect(err).toBeInstanceOf(DeckSynonymError);
+      expect((err as DeckSynonymError).reason).toBe("invalid_locale");
+    }
   });
 });

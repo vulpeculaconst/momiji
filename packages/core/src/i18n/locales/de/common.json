@@ -256,18 +256,18 @@
       "not_found": "Die Sammlung wurde nicht gefunden."
     },
     "study": {
-      "session_not_found": "Die Lernsitzung wurde nicht gefunden.",
-      "session_not_active": "Die Lernsitzung ist nicht mehr aktiv.",
-      "card_not_found": "Die Lernkarte wurde nicht gefunden.",
+      "session_not_found": "Die Übungssitzung wurde nicht gefunden.",
+      "session_not_active": "Diese Übungssitzung ist nicht mehr aktiv.",
+      "card_not_found": "Die Übungskarte wurde nicht gefunden.",
       "card_not_current": "Diese Karte ist nicht die aktuelle Karte der Sitzung.",
       "card_already_resolved": "Diese Karte wurde bereits beantwortet.",
-      "session_incompatible": "Diese Lernsitzung ist nicht mehr mit der aktuellen Version kompatibel.",
+      "session_incompatible": "Diese Übungssitzung ist nicht mehr mit der aktuellen Version kompatibel.",
       "session": {
-        "empty_cards": "Aus dieser Quelle konnten keine passenden Lernkarten erzeugt werden.",
+        "empty_cards": "Aus dieser Quelle konnten keine passenden Übungskarten erzeugt werden.",
         "too_large": "Diese Quelle überschreitet das Limit von {{maxCards}} Karten pro Sitzung ({{cardCount}} erzeugt)."
       },
       "source": {
-        "unsupported": "Die gewählte Lernquelle wird nicht unterstützt."
+        "unsupported": "Die gewählte Übungsquelle wird nicht unterstützt."
       }
     },
     "rate_limited": "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",

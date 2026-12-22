@@ -1,4 +1,5 @@
 export {
+  evaluateDontKnowPartial,
   evaluateMeaningAnswer,
   evaluateReadingAnswer,
   evaluateStudyCard,

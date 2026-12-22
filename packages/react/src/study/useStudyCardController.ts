@@ -6,6 +6,7 @@ import type {
 } from "@momiji/core/api";
 import { finalizeKanaInput } from "@momiji/core/kana";
 import {
+  evaluateDontKnowPartial,
   evaluateReadingAnswer,
   evaluateStudyCard,
   getRequiredMeaningTargets,
@@ -84,6 +85,7 @@ interface CryptoHost {
 }
 
 const OKURIGANA_DOT_VARIANT_RE = /[・．･]/g;
+const MAX_DURATION_MS = 86_400_000;
 let fallbackAttemptCounter = 0;
 
 function createAttemptKey(card: StudyCardDTO | null): string {
@@ -96,7 +98,10 @@ function createAttemptKey(card: StudyCardDTO | null): string {
   }
   fallbackAttemptCounter += 1;
   const entropy = Math.random().toString(36).slice(2, 10);
-  return `${card.id}-${String(card.attemptCount)}-${Date.now().toString(36)}-${fallbackAttemptCounter.toString(36)}-${entropy}`;
+  return `${card.id}-${String(card.attemptCount)}-${Date.now().toString(36)}-${fallbackAttemptCounter.toString(36)}-${entropy}`.slice(
+    0,
+    64,
+  );
 }
 
 function getCardKey(card: StudyCardDTO | null): string | null {
@@ -324,6 +329,34 @@ export function useStudyCardController({
     });
   }, []);
 
+  const submitDontKnow = useCallback(() => {
+    if (!card) {
+      return;
+    }
+    setState((prev) => {
+      if (prev.phase !== "front") {
+        return prev;
+      }
+      const hardMode = isHardChipMode(card, settings);
+      const trimmedDraft = prev.chipDraft.trim();
+      const rawEntries: string[] = hardMode
+        ? [...prev.chipEntries, ...(trimmedDraft ? [trimmedDraft] : [])]
+        : requiredSlotCount > 0
+          ? resizeSlots(prev.slotValues, requiredSlotCount)
+          : [prev.singleValue];
+      const partialEvaluation = evaluateDontKnowPartial(card, settings, rawEntries);
+      return {
+        ...prev,
+        phase: "revealed",
+        guard: null,
+        evaluation: partialEvaluation,
+        baseOutcome: "dont_know",
+        settledOutcome: "dont_know",
+        overridden: false,
+      };
+    });
+  }, [card, requiredSlotCount, settings]);
+
   const submitTyped = useCallback((): StudyEvaluationResult | null => {
     if (!card || activeState.phase !== "front") {
       return null;
@@ -339,6 +372,10 @@ export function useStudyCardController({
 
     const result = evaluateStudyCard(card, rawEntries, settings);
     if (result.status === "guard") {
+      if (result.guard.code === "empty_input" && activeState.guard?.code === "empty_input") {
+        submitDontKnow();
+        return null;
+      }
       setState((prev) => (prev.phase === "front" ? { ...prev, guard: result.guard } : prev));
       return result;
     }
@@ -347,19 +384,21 @@ export function useStudyCardController({
       if (prev.phase !== "front") {
         return prev;
       }
-      const committedDraft =
-        hardMode && trimmedDraft
-          ? card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning"
-            ? trimmedDraft
-            : (result.normalizedEntries[result.normalizedEntries.length - 1] ?? trimmedDraft)
-          : null;
+      let committedDraft: string | null = null;
+      if (hardMode && trimmedDraft) {
+        if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+          committedDraft = normalizeMeaning(trimmedDraft) ? trimmedDraft : null;
+        } else if (result.normalizedEntries.length > prev.chipEntries.length) {
+          committedDraft = result.normalizedEntries[result.normalizedEntries.length - 1] ?? null;
+        }
+      }
       const nextChips =
         committedDraft !== null ? [...prev.chipEntries, committedDraft] : prev.chipEntries;
       return {
         ...prev,
         phase: "revealed",
         chipEntries: nextChips,
-        chipDraft: committedDraft !== null ? "" : prev.chipDraft,
+        chipDraft: hardMode && trimmedDraft ? "" : prev.chipDraft,
         guard: null,
         evaluation: result,
         baseOutcome: result.outcome,
@@ -371,33 +410,15 @@ export function useStudyCardController({
   }, [
     activeState.chipDraft,
     activeState.chipEntries,
+    activeState.guard?.code,
     activeState.phase,
     activeState.singleValue,
     card,
     requiredSlotCount,
     settings,
     slotValues,
+    submitDontKnow,
   ]);
-
-  const submitDontKnow = useCallback(() => {
-    if (!card) {
-      return;
-    }
-    setState((prev) => {
-      if (prev.phase !== "front") {
-        return prev;
-      }
-      return {
-        ...prev,
-        phase: "revealed",
-        guard: null,
-        evaluation: null,
-        baseOutcome: "dont_know",
-        settledOutcome: "dont_know",
-        overridden: false,
-      };
-    });
-  }, [card]);
 
   const revealFlip = useCallback(() => {
     if (!card) {
@@ -478,7 +499,10 @@ export function useStudyCardController({
     return {
       outcome: activeState.settledOutcome,
       overridden: activeState.overridden,
-      durationMs: Math.max(0, Math.round(nowRef.current() - activeState.startedAtMs)),
+      durationMs: Math.min(
+        MAX_DURATION_MS,
+        Math.max(0, Math.round(nowRef.current() - activeState.startedAtMs)),
+      ),
       attemptKey: activeState.attemptKey,
     };
   }, [
