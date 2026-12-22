@@ -38,7 +38,7 @@ export interface KanjiReadingsPopoverProps {
 }
 
 /**
- * Displays locked `Plain 、` kanji active readings (or italic `Via vocab only` + dashed
+ * Displays locked `Plain 、` kanji active readings (or italic `Via vocab only` + subtle
  * `+ Readings`) with an inline Top-Layer `role="dialog"` popover to toggle `On'yomi` /
  * `Kun'yomi` readings or clear to 0 isolated readings while preserving `nanori`,
  * `customReadings`, `translations`, and `note`.

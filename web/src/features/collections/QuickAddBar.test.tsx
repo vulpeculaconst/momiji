@@ -4,6 +4,7 @@ import type {
   PreviewComponentItemDTO,
 } from "@momiji/core/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   jsonResponse,
@@ -1245,6 +1246,7 @@ describe("QuickAddBar Combobox integration", () => {
 
     await screen.findByRole("option", { name: /\brest\b/ }, { timeout: 3000 });
     expect(await screen.findByText("Also adding 2 components")).toBeInTheDocument();
+    expect(document.querySelector(".collection-quick-preview-target")).toHaveTextContent("休");
     expect(previewCalls).toHaveLength(1);
     expect(previewCalls[0]).toMatchObject({
       entries: [{ entryId: "k_yasumu" }],
@@ -1281,6 +1283,110 @@ describe("QuickAddBar Combobox integration", () => {
       entries: [{ entryId: "k_yasumu" }],
       includeComponents: "recursive",
       excludeComponentIds: ["rad_ninben"],
+    });
+  });
+
+  it("allows keyboard Tab traversal into component preview chips, Space/Enter toggling, Escape return, and closes when focus leaves", async () => {
+    const user = userEvent.setup();
+    const { addCalls } = stubQuickAddFetch({
+      entriesByQuery: {
+        海: [makeKanjiSearchEntry("k_umi", "海", "sea")],
+      },
+      previewComponents: [
+        {
+          entryId: "rad_sanzui",
+          kind: "radical",
+          character: "氵",
+          displayName: "Three-Dot Water",
+          parentEntryId: "k_umi",
+          slug: "three-dot-water",
+        },
+        {
+          entryId: "k_mai",
+          kind: "kanji",
+          character: "毎",
+          displayName: "Every",
+          parentEntryId: "k_umi",
+        },
+      ],
+    });
+
+    await renderQuickAddBar({
+      collectionOverrides: {
+        effectiveSettings: {
+          defaultIncludeComponents: "recursive",
+          defaultSkipEarlierItems: false,
+          enabledLocales: ["en"],
+          primaryLocale: "en",
+        },
+      },
+    });
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    await user.click(input);
+    await user.type(input, "海");
+
+    const waterChip = await screen.findByRole("button", { name: /Three-Dot Water/ });
+    const everyChip = await screen.findByRole("button", { name: /Every/ });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    // Tab moves from input through Clear search into preview chips without closing or clearing popup state.
+    const clearButton = screen.getByRole("button", { name: "Clear search" });
+    await user.tab();
+    expect(clearButton).toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await user.tab();
+    expect(waterChip).toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    // Space toggles chip exclusion.
+    await user.keyboard(" ");
+    expect(waterChip).toHaveAttribute("aria-pressed", "false");
+    expect(everyChip).toHaveAttribute("aria-pressed", "true");
+
+    // Tab to next chip and toggle off + back on with Enter.
+    await user.tab();
+    expect(everyChip).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(everyChip).toHaveAttribute("aria-pressed", "false");
+    await user.keyboard("{Enter}");
+    expect(everyChip).toHaveAttribute("aria-pressed", "true");
+
+    // Tab past the last chip -> closes popup when focus leaves combobox.
+    await user.tab();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+
+    // Reopen, tab into preview chip, press Escape -> closes and returns focus to input.
+    input.focus();
+    const reopenedWaterChip = await screen.findByRole("button", { name: /Three-Dot Water/ });
+    await user.tab();
+    await user.tab();
+    expect(reopenedWaterChip).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveFocus();
+
+    // Reopen via keyboard, exclude Water via Space, Shift+Tab back to input, Enter submits with excludeComponentIds.
+    await user.keyboard("{ArrowDown}");
+    const submitWaterChip = await screen.findByRole("button", { name: /Three-Dot Water/ });
+    await user.tab();
+    await user.tab();
+    expect(submitWaterChip).toHaveFocus();
+    await user.keyboard(" ");
+    expect(submitWaterChip).toHaveAttribute("aria-pressed", "false");
+    await user.tab({ shift: true });
+    expect(clearButton).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+    expect(addCalls[0]).toMatchObject({
+      entries: [{ entryId: "k_umi" }],
+      includeComponents: "recursive",
+      excludeComponentIds: ["rad_sanzui"],
     });
   });
 });

@@ -6,7 +6,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { apiClient } from "../../lib/api";
 import { AuthProvider } from "../auth";
@@ -24,6 +24,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 afterAll(() => {
@@ -124,6 +126,54 @@ describe("Guides pages & bilingual MDX parity", () => {
       const deIds = collectHeadingIds(deView.container);
       expect(deIds).toEqual(expectedIds);
       expect(deView.container.querySelectorAll("[style]")).toHaveLength(0);
+      expect(await axe(deView.container)).toHaveNoViolations();
     },
   );
+
+  it("observes lazy MDX section headings and scrolls initial hash deep-links once mounted", async () => {
+    const observedElements: Element[] = [];
+    class MockIntersectionObserver {
+      observe(target: Element) {
+        observedElements.push(target);
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+
+    const scrollSpy = vi.fn();
+    const originalScroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+
+    try {
+      const guide = GUIDES.find((item) => item.slug === "deck-authoring");
+      const expectedIds = guide?.sections.map((section) => section.id) ?? [];
+      const { container } = await renderGuidesRoute("/guides/deck-authoring#course-trees", "en");
+
+      await waitFor(() => {
+        expect(container.querySelectorAll("article.guide-prose h2[id]").length).toBe(
+          expectedIds.length,
+        );
+      });
+
+      await waitFor(() => {
+        expect(observedElements.map((el) => el.id)).toEqual(expectedIds);
+      });
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(scrollSpy.mock.contexts[0]).toHaveAttribute("id", "course-trees");
+    } finally {
+      if (originalScroll) {
+        Object.defineProperty(Element.prototype, "scrollIntoView", originalScroll);
+      } else {
+        Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      }
+    }
+  });
 });

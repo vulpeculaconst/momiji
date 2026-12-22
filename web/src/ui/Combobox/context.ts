@@ -36,6 +36,8 @@ export interface ComboboxContextValue {
   setOpen: (open: boolean) => void;
   openPopup: (initialActiveValue?: string) => void;
   closePopup: () => void;
+  dismissAndFocusInput: () => void;
+  consumeFocusOpenSuppression: () => boolean;
   clearInput: () => void;
   setInputValueFromInput: (value: string) => void;
   setActiveValue: (value: string | null, source?: ComboboxActiveSource) => void;

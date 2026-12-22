@@ -277,7 +277,7 @@ function createFixtureCard(
           {
             entryId: "guide-entry-k-study",
             character: "学",
-            primaryMeaning: locale === "de" ? "lernen" : "study",
+            primaryMeaning: t("demos.study_cards.sample_kanji_meanings.study"),
           },
           {
             entryId: "guide-entry-k-life",
@@ -333,7 +333,7 @@ function createFixtureCard(
         {
           entryId: "guide-entry-k-study",
           character: "学",
-          primaryMeaning: locale === "de" ? "lernen" : "study",
+          primaryMeaning: t("demos.study_cards.sample_kanji_meanings.study"),
         },
         {
           entryId: "guide-entry-k-life",
@@ -468,6 +468,7 @@ function SandboxCardRunner({
     modality,
     settings,
     sourceCollectionId: null,
+    disableReferenceLinks: true,
     retryMissed: false,
     submitting: false,
     singleValue: controller.singleValue,

@@ -27,6 +27,7 @@ export interface StudyVocabCardProps {
   modality: StudyModality;
   settings: StudySessionSettingsDTO;
   sourceCollectionId?: string | null;
+  disableReferenceLinks?: boolean;
   retryMissed: boolean;
   submitting: boolean;
   singleValue: string;
@@ -99,6 +100,7 @@ export function StudyVocabCard({
   modality,
   settings,
   sourceCollectionId,
+  disableReferenceLinks = false,
   retryMissed,
   submitting,
   singleValue,
@@ -348,22 +350,31 @@ export function StudyVocabCard({
                     <ul className="study-chip-rail">
                       {payload.kanji.map((k) => (
                         <li key={k.entryId}>
-                          <a
-                            className="study-ref-chip"
-                            data-entity="kanji"
-                            href={buildKanjiHref(k.entryId, deckId)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <span className="study-ref-chip-glyph" lang="ja">
-                              {k.character}
+                          {disableReferenceLinks ? (
+                            <span className="study-ref-chip" data-entity="kanji">
+                              <span className="study-ref-chip-glyph" lang="ja">
+                                {k.character}
+                              </span>
+                              <span className="study-ref-chip-name">{k.primaryMeaning}</span>
                             </span>
-                            <span className="study-ref-chip-name">{k.primaryMeaning}</span>
-                            <span className="visually-hidden">
-                              {" "}
-                              {t("opens_in_new_tab", { ns: "common" })}
-                            </span>
-                          </a>
+                          ) : (
+                            <a
+                              className="study-ref-chip"
+                              data-entity="kanji"
+                              href={buildKanjiHref(k.entryId, deckId)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <span className="study-ref-chip-glyph" lang="ja">
+                                {k.character}
+                              </span>
+                              <span className="study-ref-chip-name">{k.primaryMeaning}</span>
+                              <span className="visually-hidden">
+                                {" "}
+                                {t("opens_in_new_tab", { ns: "common" })}
+                              </span>
+                            </a>
+                          )}
                         </li>
                       ))}
                     </ul>

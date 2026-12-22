@@ -292,7 +292,7 @@ describe("CollectionEditPage deck authoring flows", () => {
       ],
     });
 
-    // Click Via vocab only (0) -> PATCH selected_only preserving nanori rule -> dashed + Readings button
+    // Click Via vocab only (0) -> PATCH selected_only preserving nanori rule -> subtle + Readings button
     fireEvent.click(within(popover).getByRole("button", { name: "Via vocab only (0)" }));
     await waitFor(() => expect(patchPayloads).toHaveLength(2));
     expect(patchPayloads[1]).toEqual({

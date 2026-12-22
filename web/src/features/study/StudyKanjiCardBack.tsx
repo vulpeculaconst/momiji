@@ -24,6 +24,7 @@ export interface StudyKanjiCardBackProps {
   card: KanjiStudyCardDTO;
   modality: StudyModality;
   sourceCollectionId?: string | null;
+  disableReferenceLinks?: boolean;
   retryMissed: boolean;
   submitting: boolean;
   evaluation: StudyGradedResult | null;
@@ -136,6 +137,7 @@ export function StudyKanjiCardBack({
   card,
   modality,
   sourceCollectionId,
+  disableReferenceLinks = false,
   retryMissed,
   submitting,
   evaluation,
@@ -287,39 +289,49 @@ export function StudyKanjiCardBack({
                 <ul className="study-chip-rail">
                   {payload.components.map((comp) => {
                     const isPhonetic = comp.role === "phonetic";
+                    const chipClassName = isPhonetic
+                      ? "study-ref-chip study-ref-chip--phonetic"
+                      : "study-ref-chip";
+                    const chipContent = (
+                      <>
+                        {isPhonetic && (
+                          <Icon
+                            name="rikusho-phonetic"
+                            className="icon-sm"
+                            label={t("cards.phonetic_source", { ns: "study" })}
+                          />
+                        )}
+                        {comp.character ? (
+                          <span className="study-ref-chip-glyph" lang="ja">
+                            {comp.character}
+                          </span>
+                        ) : comp.kind === "radical" ? (
+                          <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
+                        ) : null}
+                        <span className="study-ref-chip-name">{comp.displayName}</span>
+                      </>
+                    );
                     return (
                       <li key={`${comp.kind}-${comp.componentId}-${String(comp.sortOrder)}`}>
-                        <a
-                          className={
-                            isPhonetic
-                              ? "study-ref-chip study-ref-chip--phonetic"
-                              : "study-ref-chip"
-                          }
-                          data-entity={comp.kind}
-                          href={buildComponentHref(comp.kind, comp.componentId, deckId)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {isPhonetic && (
-                            <Icon
-                              name="rikusho-phonetic"
-                              className="icon-sm"
-                              label={t("cards.phonetic_source", { ns: "study" })}
-                            />
-                          )}
-                          {comp.character ? (
-                            <span className="study-ref-chip-glyph" lang="ja">
-                              {comp.character}
-                            </span>
-                          ) : comp.kind === "radical" ? (
-                            <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
-                          ) : null}
-                          <span className="study-ref-chip-name">{comp.displayName}</span>
-                          <span className="visually-hidden">
-                            {" "}
-                            {t("opens_in_new_tab", { ns: "common" })}
+                        {disableReferenceLinks ? (
+                          <span className={chipClassName} data-entity={comp.kind}>
+                            {chipContent}
                           </span>
-                        </a>
+                        ) : (
+                          <a
+                            className={chipClassName}
+                            data-entity={comp.kind}
+                            href={buildComponentHref(comp.kind, comp.componentId, deckId)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {chipContent}
+                            <span className="visually-hidden">
+                              {" "}
+                              {t("opens_in_new_tab", { ns: "common" })}
+                            </span>
+                          </a>
+                        )}
                       </li>
                     );
                   })}
@@ -364,6 +376,7 @@ export function StudyKanjiCard({
   modality,
   settings,
   sourceCollectionId,
+  disableReferenceLinks = false,
   retryMissed,
   submitting,
   singleValue,
@@ -428,6 +441,7 @@ export function StudyKanjiCard({
           card={card}
           modality={modality}
           sourceCollectionId={sourceCollectionId}
+          disableReferenceLinks={disableReferenceLinks}
           retryMissed={retryMissed}
           submitting={submitting}
           evaluation={evaluation}

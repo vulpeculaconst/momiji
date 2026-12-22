@@ -27,6 +27,7 @@ import {
   ApiErrorBanner,
   Button,
   Combobox,
+  Divider,
   EntitySpecimen,
   EntryRow,
   FormField,
@@ -213,6 +214,16 @@ export function QuickAddBar({
     showResults,
   ]);
   const previewTargetIdSet = useMemo(() => new Set(previewTargetIds), [previewTargetIds]);
+  const previewTargetLabel = useMemo(() => {
+    if (previewTargetIdSet.size === 0) {
+      return "";
+    }
+    return addableKanjiOrVocabEntries
+      .filter((entry) => previewTargetIdSet.has(entry.id))
+      .map((entry) => (entry.kind === "vocab" ? entry.vocab.displayForm : entry.character?.trim()))
+      .filter((label): label is string => Boolean(label))
+      .join(" · ");
+  }, [addableKanjiOrVocabEntries, previewTargetIdSet]);
 
   const previewContextKey = `${open ? "1" : "0"}|${activeQuery}|${effectiveScope}|${includeComponents}|${effectiveSkipEarlier ? "1" : "0"}`;
   const [excludedState, setExcludedState] = useState<{
@@ -800,59 +811,77 @@ export function QuickAddBar({
                   </Option>
                 )}
               </Combobox.Listbox>
-              {showPreviewStrip &&
-                (previewComponents.length > 0 ? (
-                  <div className="collection-quick-preview">
-                    <div className="collection-quick-preview-header">
-                      <span>
-                        {t("collections:quick_add.preview_adding", {
-                          count: includedPreviewCount,
-                        })}
-                      </span>
-                      {excludedPreviewCount > 0 && (
-                        <span className="collection-quick-preview-excluded">
-                          {t("collections:quick_add.preview_excluded_count", {
-                            count: excludedPreviewCount,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    <fieldset className="collection-quick-preview-chips">
-                      <legend className="visually-hidden">
-                        {t("collections:quick_add.preview_chips_label")}
-                      </legend>
-                      {previewComponents.map((comp) => {
-                        const isIncluded = !excludedComponentIds.has(comp.entryId);
-                        const specimen = comp.character?.trim() || "";
-                        return (
-                          <button
-                            key={comp.entryId}
-                            type="button"
-                            aria-pressed={isIncluded}
-                            data-entity={comp.kind}
-                            className="chip collection-quick-preview-chip"
-                            onPointerDown={(event) => event.preventDefault()}
-                            onClick={() => togglePreviewComponent(comp.entryId)}
-                          >
-                            {specimen && (
-                              <span className="collection-quick-preview-glyph" lang="ja">
-                                {specimen}
+              {showPreviewStrip && (
+                <>
+                  <Divider
+                    variant="inset"
+                    spacing="none"
+                    className="collection-quick-preview-divider"
+                  />
+                  {previewComponents.length > 0 ? (
+                    <div className="collection-quick-preview">
+                      <div className="collection-quick-preview-header">
+                        <span className="collection-quick-preview-heading">
+                          <span>
+                            {t("collections:quick_add.preview_adding", {
+                              count: includedPreviewCount,
+                            })}
+                          </span>
+                          {previewTargetLabel && addableKanjiOrVocabEntries.length > 1 && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="collection-quick-preview-target" lang="ja">
+                                {previewTargetLabel}
                               </span>
-                            )}
-                            <span className="collection-quick-preview-name">
-                              {comp.displayName}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </fieldset>
-                  </div>
-                ) : (
-                  <div className="collection-quick-preview" data-empty="true">
-                    <Icon name="check" className="icon-sm" />
-                    <span>{t("collections:quick_add.preview_none_needed")}</span>
-                  </div>
-                ))}
+                            </>
+                          )}
+                        </span>
+                        {excludedPreviewCount > 0 && (
+                          <span className="collection-quick-preview-excluded">
+                            {t("collections:quick_add.preview_excluded_count", {
+                              count: excludedPreviewCount,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                      <fieldset className="collection-quick-preview-chips">
+                        <legend className="visually-hidden">
+                          {t("collections:quick_add.preview_chips_label")}
+                        </legend>
+                        {previewComponents.map((comp) => {
+                          const isIncluded = !excludedComponentIds.has(comp.entryId);
+                          const specimen = comp.character?.trim() || "";
+                          return (
+                            <button
+                              key={comp.entryId}
+                              type="button"
+                              aria-pressed={isIncluded}
+                              data-entity={comp.kind}
+                              className="chip collection-quick-preview-chip"
+                              onPointerDown={(event) => event.preventDefault()}
+                              onClick={() => togglePreviewComponent(comp.entryId)}
+                            >
+                              {specimen && (
+                                <span className="collection-quick-preview-glyph" lang="ja">
+                                  {specimen}
+                                </span>
+                              )}
+                              <span className="collection-quick-preview-name">
+                                {comp.displayName}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </fieldset>
+                    </div>
+                  ) : (
+                    <div className="collection-quick-preview" data-empty="true">
+                      <Icon name="check" className="icon-sm" />
+                      <span>{t("collections:quick_add.preview_none_needed")}</span>
+                    </div>
+                  )}
+                </>
+              )}
               {showEmpty && (
                 <Combobox.Empty>{t("collections:quick_add.no_matches")}</Combobox.Empty>
               )}

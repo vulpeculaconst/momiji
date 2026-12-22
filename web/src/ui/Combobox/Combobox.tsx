@@ -31,6 +31,28 @@ import {
   useComboboxContext,
 } from "./context";
 
+const TABBABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+function hasTabbableDescendant(container: HTMLElement | null): boolean {
+  if (!container) {
+    return false;
+  }
+  for (const el of container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)) {
+    if (el.hasAttribute("disabled") || el.closest("[hidden], [inert]")) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export type { ComboboxAlign, ComboboxPlacement } from "./context";
 
 export interface ComboboxProps {
@@ -150,6 +172,24 @@ function ComboboxRoot({
   );
 
   const closePopup = useCallback(() => setOpen(false), [setOpen]);
+  const suppressNextFocusOpenRef = useRef(false);
+  const consumeFocusOpenSuppression = useCallback(() => {
+    if (!suppressNextFocusOpenRef.current) {
+      return false;
+    }
+    suppressNextFocusOpenRef.current = false;
+    return true;
+  }, []);
+  const dismissAndFocusInput = useCallback(() => {
+    setOpen(false);
+    const inputEl = inputRef.current;
+    if (!inputEl) {
+      return;
+    }
+    suppressNextFocusOpenRef.current = true;
+    inputEl.focus();
+    suppressNextFocusOpenRef.current = false;
+  }, [setOpen]);
 
   const setInputValue = useCallback(
     (next: string) => {
@@ -456,6 +496,8 @@ function ComboboxRoot({
       setOpen,
       openPopup,
       closePopup,
+      dismissAndFocusInput,
+      consumeFocusOpenSuppression,
       clearInput,
       setInputValueFromInput,
       setActiveValue,
@@ -473,7 +515,9 @@ function ComboboxRoot({
       clearInput,
       closeOnSelect,
       closePopup,
+      consumeFocusOpenSuppression,
       disabled,
+      dismissAndFocusInput,
       enabledOptions,
       getInputValue,
       inputId,
@@ -496,9 +540,30 @@ function ComboboxRoot({
     ],
   );
 
+  const handleBlurCapture = (event: ReactFocusEvent<HTMLDivElement>) => {
+    if (!isOpenRef.current) {
+      return;
+    }
+    const nextFocused = event.relatedTarget;
+    if (!(nextFocused instanceof Node)) {
+      return;
+    }
+    if (
+      anchorRef.current?.contains(nextFocused) ||
+      inputRef.current?.contains(nextFocused) ||
+      panelRef.current?.contains(nextFocused)
+    ) {
+      return;
+    }
+    closePopup();
+  };
+
   return (
     <ComboboxContext.Provider value={contextValue}>
-      <div className={className ? `momiji-combobox ${className}` : "momiji-combobox"}>
+      <div
+        className={className ? `momiji-combobox ${className}` : "momiji-combobox"}
+        onBlurCapture={handleBlurCapture}
+      >
         {children}
       </div>
     </ComboboxContext.Provider>
@@ -554,6 +619,9 @@ function ComboboxInput({
   const handleFocus = (event: ReactFocusEvent<HTMLInputElement>) => {
     onFocus?.(event);
     if (event.defaultPrevented || resolvedDisabled) {
+      return;
+    }
+    if (ctx.consumeFocusOpenSuppression()) {
       return;
     }
     if (ctx.getInputValue().trim().length > 0) {
@@ -639,7 +707,9 @@ function ComboboxInput({
     }
 
     if (key === "Tab") {
-      ctx.closePopup();
+      if (event.shiftKey || !hasTabbableDescendant(ctx.panelRef.current)) {
+        ctx.closePopup();
+      }
     }
   };
 
@@ -691,6 +761,28 @@ function ComboboxPopover({ matchAnchorWidth = true, className, children }: Combo
     closeOnOutsidePointerDown: true,
     popoverMode: "manual",
   });
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const panel = panelRef.current;
+    if (!panel) {
+      return;
+    }
+    const onPanelKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposingEvent(event) || event.key !== "Escape") {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      ctx.dismissAndFocusInput();
+    };
+    panel.addEventListener("keydown", onPanelKeyDown);
+    return () => {
+      panel.removeEventListener("keydown", onPanelKeyDown);
+    };
+  }, [ctx, isOpen, panelRef]);
 
   return (
     <section

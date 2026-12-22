@@ -1,7 +1,7 @@
 import "./guides.css";
 import { MDXProvider } from "@mdx-js/react";
 import { useLocale } from "@momiji/react";
-import { Suspense, useId } from "react";
+import { Suspense, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -20,6 +20,7 @@ export function GuideArticlePage() {
   const { t } = useTranslation("guides");
   const locale = useLocale();
   const headingId = useId();
+  const articleRef = useRef<HTMLElement | null>(null);
 
   const guide = findGuideBySlug(slug);
   const title = guide ? t(`items.${guide.i18nKey}.title`) : t("not_found.title");
@@ -80,10 +81,10 @@ export function GuideArticlePage() {
       />
 
       <div className="guides-article-grid">
-        <GuideToc key={articleKey} sections={guide.sections} />
+        <GuideToc key={articleKey} sections={guide.sections} contentRef={articleRef} />
 
         <div className="guides-article-main">
-          <article className="guide-prose">
+          <article ref={articleRef} className="guide-prose">
             <MDXProvider components={guideMdxComponents}>
               <Suspense fallback={<p className="loading-indicator">{t("loading")}</p>}>
                 <GuideContent />

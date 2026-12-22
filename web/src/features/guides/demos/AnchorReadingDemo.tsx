@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
+  Divider,
   EntitySpecimen,
   EntityStamp,
   Icon,
@@ -140,6 +141,8 @@ export function AnchorReadingDemo() {
             </ul>
           )}
         </div>
+
+        <Divider variant="inset" spacing="none" />
 
         <div className="guide-anchor-standalone">
           <div className="deck-flat-row" data-entity="vocab">

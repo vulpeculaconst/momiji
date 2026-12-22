@@ -24,6 +24,7 @@ export interface StudyRadicalCardProps {
   modality: StudyModality;
   settings: StudySessionSettingsDTO;
   sourceCollectionId?: string | null;
+  disableReferenceLinks?: boolean;
   retryMissed: boolean;
   submitting: boolean;
   singleValue: string;
@@ -71,6 +72,7 @@ export function StudyRadicalCard({
   modality,
   settings,
   sourceCollectionId,
+  disableReferenceLinks = false,
   retryMissed,
   submitting,
   singleValue,
@@ -322,26 +324,39 @@ export function StudyRadicalCard({
                         {t("cards.origin_kanji", { ns: "study" })}
                       </h2>
                       <div className="study-chip-rail">
-                        <a
-                          className="study-ref-chip"
-                          data-entity="kanji"
-                          href={buildKanjiHref(originKanji.entryId, deckId)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <span className="study-ref-chip-glyph" lang="ja">
-                            {originKanji.character}
-                          </span>
-                          {originKanji.primaryMeaning && (
-                            <span className="study-ref-chip-name">
-                              {originKanji.primaryMeaning}
+                        {disableReferenceLinks ? (
+                          <span className="study-ref-chip" data-entity="kanji">
+                            <span className="study-ref-chip-glyph" lang="ja">
+                              {originKanji.character}
                             </span>
-                          )}
-                          <span className="visually-hidden">
-                            {" "}
-                            {t("opens_in_new_tab", { ns: "common" })}
+                            {originKanji.primaryMeaning && (
+                              <span className="study-ref-chip-name">
+                                {originKanji.primaryMeaning}
+                              </span>
+                            )}
                           </span>
-                        </a>
+                        ) : (
+                          <a
+                            className="study-ref-chip"
+                            data-entity="kanji"
+                            href={buildKanjiHref(originKanji.entryId, deckId)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <span className="study-ref-chip-glyph" lang="ja">
+                              {originKanji.character}
+                            </span>
+                            {originKanji.primaryMeaning && (
+                              <span className="study-ref-chip-name">
+                                {originKanji.primaryMeaning}
+                              </span>
+                            )}
+                            <span className="visually-hidden">
+                              {" "}
+                              {t("opens_in_new_tab", { ns: "common" })}
+                            </span>
+                          </a>
+                        )}
                       </div>
                     </section>
                   )}

@@ -121,8 +121,8 @@
     },
     "deck_tree": {
       "title": "Ebene-1-Äquivalenz identischer Zeichen in Kursbäumen",
-      "caption": "Schalte skipEarlierItems um und sieh, wie Kanji 木 in Lektion 1 das automatisch ergänzte Radikal 木 in Lektion 2 abdeckt — während 氵 in 海 immer erhalten bleibt.",
-      "skip_label": "Bereits durch frühere Lektionen abgedeckte Einträge überspringen (skipEarlierItems)",
+      "caption": "Schalte diese Option um und sieh, wie Kanji 木 in Lektion 1 das automatisch ergänzte Radikal 木 in Lektion 2 abdeckt — während 氵 in 海 immer erhalten bleibt.",
+      "skip_label": "Einträge überspringen, die bereits in früheren Lektionen vorkommen",
       "lesson_1": "Lektion 1",
       "lesson_2": "Lektion 2 (桜 und 海 werden ergänzt)",
       "kanji_wood": "Kanji · Baum",
@@ -179,7 +179,8 @@
       "sample_rad_mnemonic": "Ein senkrechter Stamm mit ausgebreiteten Ästen und Wurzeln — wie ein Baum.",
       "sample_kanji_meanings": {
         "life": "Leben",
-        "birth": "Geburt"
+        "birth": "Geburt",
+        "study": "lernen"
       },
       "sample_kanji_meaning_mnemonic": "Ein junger Spross wächst kraftvoll aus der Erde — neues Leben entsteht.",
       "sample_kanji_on_mnemonic": "Jeder lebende Samen ruft „sei“ (セイ), wenn er im Frühling aufwacht.",
