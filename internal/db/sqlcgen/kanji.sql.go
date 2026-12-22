@@ -1472,6 +1472,46 @@ func (q *Queries) ListKanjiStrokes(ctx context.Context, kanjiID int64) ([]ListKa
 	return items, nil
 }
 
+const listKanjiStrokesByKanjiIDs = `-- name: ListKanjiStrokesByKanjiIDs :many
+SELECT kanji_id, stroke_index, svg_path
+FROM kanji_strokes
+WHERE kanji_id IN (/*SLICE:kanji_ids*/?)
+ORDER BY kanji_id ASC, stroke_index ASC
+`
+
+func (q *Queries) ListKanjiStrokesByKanjiIDs(ctx context.Context, kanjiIds []int64) ([]KanjiStroke, error) {
+	query := listKanjiStrokesByKanjiIDs
+	var queryParams []interface{}
+	if len(kanjiIds) > 0 {
+		for _, v := range kanjiIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", strings.Repeat(",?", len(kanjiIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:kanji_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KanjiStroke{}
+	for rows.Next() {
+		var i KanjiStroke
+		if err := rows.Scan(&i.KanjiID, &i.StrokeIndex, &i.SvgPath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKanjiTranslations = `-- name: ListKanjiTranslations :many
 SELECT kanji_id, locale, meaning_mnemonic, reading_mnemonic, etymology_note
 FROM kanji_translations

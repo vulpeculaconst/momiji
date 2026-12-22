@@ -255,6 +255,35 @@ JOIN kanji k ON k.id = rok.kanji_id
 JOIN lexicon_entries le ON le.id = k.id AND le.kind = k.kind
 WHERE rok.radical_id = ?;
 
+-- name: ListRadicalOriginKanjiByRadicalIDs :many
+SELECT
+    rok.radical_id,
+    rok.kanji_id,
+    kle.public_id AS kanji_public_id,
+    k.character,
+    CAST(COALESCE(
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id AND km.locale = CAST(sqlc.arg('active_locale') AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id AND km.locale = 'en'
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        ''
+    ) AS TEXT) AS primary_meaning
+FROM radical_origin_kanji rok
+JOIN kanji k ON k.id = rok.kanji_id
+JOIN lexicon_entries kle ON kle.id = k.id AND kle.kind = k.kind
+WHERE rok.radical_id IN (sqlc.slice('radical_ids'))
+ORDER BY rok.radical_id ASC;
+
 -- name: UpsertRadicalOriginKanji :one
 INSERT INTO radical_origin_kanji (radical_id, kanji_id)
 VALUES (?, ?)

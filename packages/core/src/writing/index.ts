@@ -11,6 +11,7 @@ export {
   saveWritingPreferences,
   serializeWritingPreferences,
   WRITING_PREFERENCES_STORAGE_KEY,
+  type WritingHandedness,
   type WritingPreferences,
 } from "./preferences.js";
 export {

@@ -1,4 +1,10 @@
-import type { KanjiMeaningCardDTO, KanjiReadingCardDTO, StudyCardDTO } from "@momiji/core/api";
+import type {
+  KanjiMeaningCardDTO,
+  KanjiReadingCardDTO,
+  KanjiWritingCardDTO,
+  RadicalNamingCardDTO,
+  StudyCardDTO,
+} from "@momiji/core/api";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type StudyCardEvalSettings, useStudyCardController } from "./index.js";
@@ -453,6 +459,118 @@ describe("useStudyCardController", () => {
     });
     expect(punc.result.current.chipEntries).toEqual(["life"]);
     expect(punc.result.current.chipDraft).toBe("");
+  });
+
+  it("supports radical_naming typed/hard-chip/synonym flows and kanji_writing completion with override", () => {
+    let clock = 5000;
+    const radicalCard: RadicalNamingCardDTO = {
+      id: "card_rad_1",
+      cardType: "radical_naming",
+      entryId: "entry_water_rad",
+      entryKind: "radical",
+      facetKey: "name",
+      status: "pending",
+      attemptCount: 0,
+      wrongCount: 0,
+      lastOverridden: false,
+      payload: {
+        activeLocale: "en",
+        resolvedMeaningLocale: "en",
+        character: "氵",
+        slug: "water-left",
+        positions: ["hen"],
+        strokeCount: 3,
+        meaningMnemonic: "Three drops of water.",
+        meaningMnemonicLocale: "en",
+        meaningMnemonicSource: "base",
+        userMeaningMnemonic: "",
+        meanings: [
+          { text: "water", isPrimary: true, source: "base" },
+          { text: "liquid", isPrimary: false, source: "base" },
+        ],
+        userSynonyms: [],
+      },
+    };
+
+    const radHook = renderHook(() =>
+      useStudyCardController({
+        card: radicalCard,
+        settings: { ...DEFAULT_SETTINGS, meaningStrictness: "all_hidden" },
+        now: () => clock,
+      }),
+    );
+    act(() => expect(radHook.result.current.addChipEntry("water")).toBe(true));
+    act(() => expect(radHook.result.current.addChipEntry("water")).toBe(false));
+    expect(radHook.result.current.guard).toEqual({ code: "duplicate_entry", index: 1 });
+    act(() => expect(radHook.result.current.addChipEntry("liquid")).toBe(true));
+    act(() => {
+      clock = 6200;
+      const res = radHook.result.current.submitTyped();
+      expect(res?.status).toBe("graded");
+      if (res?.status === "graded") {
+        expect(res.outcome).toBe("correct");
+      }
+    });
+    expect(radHook.result.current.buildCommitInput()?.outcome).toBe("correct");
+
+    const writingCard: KanjiWritingCardDTO = {
+      id: "card_w_1",
+      cardType: "kanji_writing",
+      entryId: "entry_water",
+      entryKind: "kanji",
+      facetKey: "writing",
+      status: "pending",
+      attemptCount: 0,
+      wrongCount: 0,
+      lastOverridden: false,
+      payload: {
+        activeLocale: "en",
+        resolvedMeaningLocale: "en",
+        character: "水",
+        meanings: ["water"],
+        readings: [{ reading: "みず", okurigana: "", readingType: "kun" }],
+        meaningMnemonic: "",
+        meaningMnemonicLocale: "en",
+        meaningMnemonicSource: "base",
+        userMeaningMnemonic: "",
+        components: [],
+        strokeCount: 4,
+        strokePaths: ["M50,10L50,90"],
+      },
+    };
+
+    const writeHook = renderHook(() =>
+      useStudyCardController({ card: writingCard, settings: DEFAULT_SETTINGS, now: () => clock }),
+    );
+    expect(writeHook.result.current.slotValues).toEqual([]);
+    act(() => expect(writeHook.result.current.submitTyped()).toBeNull());
+    act(() => expect(writeHook.result.current.addChipEntry("water")).toBe(false));
+
+    act(() => {
+      clock = 8000;
+      writeHook.result.current.completeWriting("incorrect", {
+        status: "graded",
+        outcome: "incorrect",
+        closeMatch: false,
+        normalizedEntries: [],
+      });
+    });
+    expect(writeHook.result.current.phase).toBe("revealed");
+    expect(writeHook.result.current.settledOutcome).toBe("incorrect");
+    expect(writeHook.result.current.overridden).toBe(false);
+
+    // Second completeWriting call after reveal is ignored.
+    act(() => writeHook.result.current.completeWriting("correct"));
+    expect(writeHook.result.current.settledOutcome).toBe("incorrect");
+
+    act(() => writeHook.result.current.toggleOverride());
+    expect(writeHook.result.current.overridden).toBe(true);
+    expect(writeHook.result.current.settledOutcome).toBe("correct");
+    expect(writeHook.result.current.buildCommitInput()).toMatchObject({
+      outcome: "correct",
+      overridden: true,
+      durationMs: 1800,
+    });
   });
 
   it("falls back cleanly when globalThis.crypto.randomUUID is unavailable and caps key length at 64", () => {

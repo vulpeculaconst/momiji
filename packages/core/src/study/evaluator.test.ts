@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type {
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
+  KanjiWritingCardDTO,
   MeaningItemDTO,
+  RadicalNamingCardDTO,
   ReadingItemDTO,
   VocabMeaningCardDTO,
   VocabReadingCardDTO,
@@ -12,6 +14,7 @@ import {
   evaluateMeaningAnswer,
   evaluateReadingAnswer,
   evaluateStudyCard,
+  evaluateWritingCompletion,
   formatAccuracyPercent,
   formatStudyProgress,
   getRequiredMeaningTargets,
@@ -902,6 +905,172 @@ describe("evaluateReadingAnswer", () => {
         { text: "ocean", status: "missing" },
       ],
     });
+  });
+});
+
+function makeRadicalNamingCard(
+  meanings: MeaningItemDTO[],
+  userSynonyms: string[] = [],
+): RadicalNamingCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "radical_naming",
+    facetKey: "name",
+    entryKind: "radical",
+    payload: {
+      character: "氵",
+      slug: "water-left",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings,
+      userSynonyms,
+      meaningMnemonic: "",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
+      positions: ["hen"],
+      strokeCount: 3,
+      kangxiNumber: 85,
+      japaneseName: "さんずい",
+    },
+  };
+}
+
+function makeKanjiWritingCard(): KanjiWritingCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "kanji_writing",
+    facetKey: "writing",
+    entryKind: "kanji",
+    payload: {
+      character: "水",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings: ["water"],
+      readings: [{ reading: "みず", okurigana: "", readingType: "kun" }],
+      meaningMnemonic: "",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
+      components: [],
+      strokeCount: 4,
+      strokePaths: ["M50,10L50,90"],
+    },
+  };
+}
+
+describe("radical_naming and kanji_writing evaluation", () => {
+  const defaultSettings = {
+    meaningStrictness: "any_one" as const,
+    readingStrictness: "count_shown" as const,
+    okuriganaMode: "guided" as const,
+  };
+
+  it("evaluates radical_naming across any_one, typo, all_shown, all_hidden, duplicate, and dont_know partial", () => {
+    const card = makeRadicalNamingCard(
+      [
+        { text: "water", isPrimary: true, source: "base" },
+        { text: "liquid", isPrimary: false, source: "base" },
+        { text: "splash", isPrimary: false, source: "collection" },
+      ],
+      ["drops"],
+    );
+
+    expect(evaluateStudyCard(card, ["Water"], defaultSettings)).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["water"],
+    });
+    expect(evaluateStudyCard(card, ["watre"], defaultSettings)).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["watre"],
+    });
+    expect(evaluateStudyCard(card, ["watet"], defaultSettings)).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: true,
+      normalizedEntries: ["watet"],
+    });
+    expect(evaluateStudyCard(card, ["drops"], defaultSettings)).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["drops"],
+    });
+    expect(
+      evaluateStudyCard(card, ["water", "water"], {
+        ...defaultSettings,
+        meaningStrictness: "all_shown",
+      }),
+    ).toEqual({
+      status: "guard",
+      guard: { code: "duplicate_entry", index: 1 },
+    });
+    expect(
+      evaluateStudyCard(card, ["water"], {
+        ...defaultSettings,
+        meaningStrictness: "all_hidden",
+      }),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["water"],
+      diff: [
+        { text: "water", status: "hit" },
+        { text: "liquid", status: "missing" },
+      ],
+    });
+    expect(
+      evaluateDontKnowPartial(card, { ...defaultSettings, meaningStrictness: "all_hidden" }, [
+        "splash",
+      ]),
+    ).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["splash"],
+      diff: [
+        { text: "splash", status: "hit" },
+        { text: "water", status: "missing" },
+        { text: "liquid", status: "missing" },
+      ],
+    });
+  });
+
+  it("evaluates kanji_writing completion and guards non-writing evaluators cleanly", () => {
+    expect(evaluateWritingCompletion({ totalMisses: 0, assisted: false })).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: [],
+    });
+    expect(evaluateWritingCompletion({ totalMisses: 3, assisted: false })).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: [],
+    });
+    expect(evaluateWritingCompletion({ totalMisses: 0, assisted: true })).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: [],
+    });
+
+    const writingCard = makeKanjiWritingCard();
+    expect(resolveKanaInputMode(writingCard)).toBe("auto");
+    expect(resolveKanaInputMode(makeRadicalNamingCard([]))).toBe("auto");
+    expect(evaluateStudyCard(writingCard, ["water"], defaultSettings)).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: [],
+    });
+    expect(evaluateDontKnowPartial(writingCard, defaultSettings, ["water"])).toBeNull();
   });
 });
 

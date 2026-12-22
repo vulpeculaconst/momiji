@@ -10,6 +10,7 @@ import {
   evaluateReadingAnswer,
   evaluateStudyCard,
   getRequiredMeaningTargets,
+  type MeaningCardDTO,
   normalizeMeaning,
   resolveKanaInputMode,
   type StudyEvaluationResult,
@@ -53,6 +54,10 @@ export interface StudyCardController {
   readonly removeChipEntry: (index: number) => void;
   readonly submitTyped: () => StudyEvaluationResult | null;
   readonly submitDontKnow: () => void;
+  readonly completeWriting: (
+    outcome: Exclude<StudyCardOutcome, "dont_know">,
+    evaluation?: StudyGradedResult,
+  ) => void;
   readonly revealFlip: () => void;
   readonly gradeFlip: (outcome: StudyCardOutcome) => void;
   readonly toggleOverride: () => void;
@@ -108,11 +113,19 @@ function getCardKey(card: StudyCardDTO | null): string | null {
   return card ? `${card.id}:${String(card.attemptCount)}` : null;
 }
 
+function isMeaningCard(card: StudyCardDTO): card is MeaningCardDTO {
+  return (
+    card.cardType === "radical_naming" ||
+    card.cardType === "kanji_meaning" ||
+    card.cardType === "vocab_meaning"
+  );
+}
+
 function getRequiredSlotCount(card: StudyCardDTO | null, settings: StudyCardEvalSettings): number {
-  if (!card) {
+  if (!card || card.cardType === "kanji_writing") {
     return 0;
   }
-  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+  if (isMeaningCard(card)) {
     return settings.meaningStrictness === "all_shown"
       ? getRequiredMeaningTargets(card.payload.meanings).length
       : 0;
@@ -133,7 +146,10 @@ function resizeSlots(slots: readonly string[], targetLength: number): string[] {
 }
 
 function isHardChipMode(card: StudyCardDTO, settings: StudyCardEvalSettings): boolean {
-  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+  if (card.cardType === "kanji_writing") {
+    return false;
+  }
+  if (isMeaningCard(card)) {
     return settings.meaningStrictness === "all_hidden";
   }
   return settings.readingStrictness === "count_hidden";
@@ -178,10 +194,13 @@ function validateChipCandidate(
   existingEntries: readonly string[],
   settings: StudyCardEvalSettings,
 ): { ok: true; value: string } | { ok: false; guard: StudyGuardResult["guard"] } {
+  if (card.cardType === "kanji_writing") {
+    return { ok: false, guard: { code: "empty_input", index: 0 } };
+  }
   const trimmed = raw.trim();
   const nextIndex = existingEntries.length;
 
-  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+  if (isMeaningCard(card)) {
     const normalized = normalizeMeaning(trimmed);
     if (!normalized) {
       return { ok: false, guard: { code: "empty_input", index: 0 } };
@@ -358,7 +377,7 @@ export function useStudyCardController({
   }, [card, requiredSlotCount, settings]);
 
   const submitTyped = useCallback((): StudyEvaluationResult | null => {
-    if (!card || activeState.phase !== "front") {
+    if (!card || card.cardType === "kanji_writing" || activeState.phase !== "front") {
       return null;
     }
 
@@ -386,7 +405,7 @@ export function useStudyCardController({
       }
       let committedDraft: string | null = null;
       if (hardMode && trimmedDraft) {
-        if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+        if (isMeaningCard(card)) {
           committedDraft = normalizeMeaning(trimmedDraft) ? trimmedDraft : null;
         } else if (result.normalizedEntries.length > prev.chipEntries.length) {
           committedDraft = result.normalizedEntries[result.normalizedEntries.length - 1] ?? null;
@@ -419,6 +438,34 @@ export function useStudyCardController({
     slotValues,
     submitDontKnow,
   ]);
+
+  const completeWriting = useCallback(
+    (outcome: Exclude<StudyCardOutcome, "dont_know">, evaluation?: StudyGradedResult) => {
+      if (card?.cardType !== "kanji_writing") {
+        return;
+      }
+      setState((prev) => {
+        if (prev.phase !== "front") {
+          return prev;
+        }
+        return {
+          ...prev,
+          phase: "revealed",
+          guard: null,
+          evaluation: evaluation ?? {
+            status: "graded",
+            outcome,
+            closeMatch: false,
+            normalizedEntries: [],
+          },
+          baseOutcome: outcome,
+          settledOutcome: outcome,
+          overridden: false,
+        };
+      });
+    },
+    [card],
+  );
 
   const revealFlip = useCallback(() => {
     if (!card) {
@@ -534,6 +581,7 @@ export function useStudyCardController({
     removeChipEntry,
     submitTyped,
     submitDontKnow,
+    completeWriting,
     revealFlip,
     gradeFlip,
     toggleOverride,

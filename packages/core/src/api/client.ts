@@ -201,16 +201,27 @@ export type CollectionStudySourceSummaryDTO =
   components["schemas"]["CollectionStudySourceSummaryDTO"];
 export type UpdateStudySessionInput = components["schemas"]["UpdateStudySessionRequestDTO"];
 export type RecordCardResultInput = components["schemas"]["RecordCardResultRequestDTO"];
+export type RadicalNamingCardDTO = components["schemas"]["RadicalNamingCardDTO"];
 export type KanjiMeaningCardDTO = components["schemas"]["KanjiMeaningCardDTO"];
 export type KanjiReadingCardDTO = components["schemas"]["KanjiReadingCardDTO"];
+export type KanjiWritingCardDTO = components["schemas"]["KanjiWritingCardDTO"];
 export type VocabMeaningCardDTO = components["schemas"]["VocabMeaningCardDTO"];
 export type VocabReadingCardDTO = components["schemas"]["VocabReadingCardDTO"];
+export type RadicalNamingPayloadDTO = components["schemas"]["RadicalNamingPayloadDTO"];
 export type KanjiMeaningPayloadDTO = components["schemas"]["KanjiMeaningPayloadDTO"];
 export type KanjiReadingPayloadDTO = components["schemas"]["KanjiReadingPayloadDTO"];
+export type KanjiWritingPayloadDTO = components["schemas"]["KanjiWritingPayloadDTO"];
 export type VocabMeaningPayloadDTO = components["schemas"]["VocabMeaningPayloadDTO"];
 export type VocabReadingPayloadDTO = components["schemas"]["VocabReadingPayloadDTO"];
+export type StudyRadicalOriginKanjiRefDTO = components["schemas"]["StudyRadicalOriginKanjiRefDTO"];
+export type WritingReadingCueDTO = components["schemas"]["WritingReadingCueDTO"];
 export type StudyCardDTO =
-  KanjiMeaningCardDTO | KanjiReadingCardDTO | VocabMeaningCardDTO | VocabReadingCardDTO;
+  | RadicalNamingCardDTO
+  | KanjiMeaningCardDTO
+  | KanjiReadingCardDTO
+  | KanjiWritingCardDTO
+  | VocabMeaningCardDTO
+  | VocabReadingCardDTO;
 export type StudyCardType = StudyCardDTO["cardType"];
 export type StudyCardOutcome = RecordCardResultInput["outcome"];
 export type StudyQueueOrder = StudySessionSummaryDTO["order"];

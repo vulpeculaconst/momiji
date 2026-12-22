@@ -49,8 +49,10 @@
     "resume_progress": "{{progress}} completed",
     "card_types_label": "Card types",
     "card_types": {
+      "radical_naming": "Radical name",
       "kanji_meaning": "Kanji meaning",
       "kanji_reading": "Kanji reading",
+      "kanji_writing": "Kanji writing",
       "vocab_meaning": "Vocab meaning",
       "vocab_reading": "Vocab reading"
     },
@@ -127,7 +129,43 @@
     "mnemonic_source_base": "Base",
     "locale_fallback": "Showing {{locale}}",
     "parent_kanji": "Attached kanji",
-    "draft_vocab_notice": "Draft vocab card"
+    "draft_vocab_notice": "Draft vocab card",
+    "radical_name_placeholder": "Radical name",
+    "radical_names": "Radical names",
+    "radical_positions": "Positions",
+    "origin_kanji": "Origin kanji",
+    "japanese_name": "Japanese name",
+    "kangxi_number": "Kangxi #{{number}}",
+    "writing_cue": "Write the kanji",
+    "stroke_order": "Stroke order"
+  },
+  "writing": {
+    "hint_button": "Hint {{used}}/{{total}}",
+    "undo": "Undo",
+    "clear": "Clear",
+    "swap_layout": "Swap layout",
+    "focus_canvas": "Focus canvas",
+    "exit_focus": "Exit focus",
+    "snap_strokes": "Snap strokes",
+    "hint_stroke_count_one": "{{count}} stroke",
+    "hint_stroke_count_other": "{{count}} strokes",
+    "hint_components": "Components",
+    "hint_trace_shown": "Trace guide shown for this stroke.",
+    "status_ready": "Draw stroke {{current}} of {{total}}.",
+    "status_accepted": "Stroke accepted.",
+    "status_completed": "Character complete.",
+    "status_completed_unassisted": "Completed without hints.",
+    "status_completed_assisted": "Completed with hints.",
+    "status_rejected_too_short": "Stroke too short. Try again.",
+    "status_rejected_wrong_direction": "Wrong direction. Try again.",
+    "status_rejected_wrong_position": "Wrong position. Try again.",
+    "status_rejected_wrong_shape": "Shape didn't match. Try again.",
+    "verdict_assisted": "Hint used",
+    "verdict_misses_one": "{{count}} miss",
+    "verdict_misses_other": "{{count}} misses",
+    "flip_cue_hint": "Draw in your mind, then flip to check stroke order.",
+    "canvas_aria": "Kanji writing canvas for stroke {{current}} of {{total}}",
+    "stroke_counter_aria": "Stroke {{current}} of {{total}}"
   },
   "guards": {
     "empty_input": "Enter an answer, or press Enter again for I don't know.",
@@ -138,7 +176,18 @@
     "invalid_vocab_kana": "Enter the reading in kana only."
   },
   "legend": {
-    "title": "Legend & shortcuts"
+    "title": "Legend & shortcuts",
+    "entity_radical": "Radical",
+    "entity_kanji": "Kanji",
+    "entity_vocab": "Vocabulary",
+    "key_hint": "H",
+    "key_undo": "Z",
+    "key_clear": "R",
+    "key_focus": "F",
+    "shortcut_hint": "Show next hint",
+    "shortcut_undo": "Undo last stroke",
+    "shortcut_clear": "Clear canvas",
+    "shortcut_focus": "Toggle focus canvas"
   },
   "synonym_err": {
     "empty": "Synonym cannot be empty.",

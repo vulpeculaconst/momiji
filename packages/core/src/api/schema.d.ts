@@ -2353,7 +2353,7 @@ export interface components {
         };
         CreateStudySessionOptionsDTO: {
             /** @description Card types to generate (defaults to all supported types). */
-            cardTypes?: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
+            cardTypes?: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
             /** @description Requested study locale (falls back via root deck locales). */
             locale?: string;
             /**
@@ -2918,7 +2918,7 @@ export interface components {
              * @enum {string}
              */
             entryKind: "kanji" | "radical" | "vocab";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -3030,7 +3030,7 @@ export interface components {
              * @enum {string}
              */
             entryKind: "kanji" | "radical" | "vocab";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -3160,6 +3160,98 @@ export interface components {
             meanings: components["schemas"]["KanjiMeaningInputDTO"][];
             /** @description Optional reading mnemonic */
             readingMnemonic?: string;
+        };
+        KanjiWritingCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_writing";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Resolved kanji writing card payload. */
+            payload: components["schemas"]["KanjiWritingPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
+        };
+        KanjiWritingPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Target kanji character glyph. */
+            character: string;
+            /** @description Component chips for card back reference. */
+            components: components["schemas"]["CardComponentRefDTO"][];
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /**
+             * Format: int64
+             * @description JLPT level (5..1) if assigned.
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo grade (1..8) if assigned.
+             */
+            joyoGrade?: number | null;
+            /** @description Plain-text resolved meaning mnemonic. */
+            meaningMnemonic: string;
+            /** @description Locale that provided the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active meaning cue texts. */
+            meanings: string[];
+            /** @description Active reading cues with readingType and okurigana split. */
+            readings: components["schemas"]["WritingReadingCueDTO"][];
+            /** @description Locale that provided the active meanings (may differ when falling back). */
+            resolvedMeaningLocale: string;
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
+            /**
+             * Format: int64
+             * @description Canonical stroke count (falls back to stroke path count).
+             */
+            strokeCount: number;
+            /** @description Ordered KanjiVG SVG path data strings. */
+            strokePaths: string[];
+            /** @description Learner's personal meaning mnemonic (empty when unset). */
+            userMeaningMnemonic: string;
         };
         LexiconEntryListDTO: {
             /** @description Matching kanji, radical, and vocab entries */
@@ -4131,6 +4223,97 @@ export interface components {
              */
             updatedAt: string;
         };
+        RadicalNamingCardDTO: {
+            /**
+             * Format: int64
+             * @description Number of submitted attempts on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "radical_naming";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
+            facetKey: string;
+            /** @description Opaque study session card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Resolved radical naming card payload. */
+            payload: components["schemas"]["RadicalNamingPayloadDTO"];
+            /** @description Source collection public ID if resolved from a deck. */
+            sourceCollectionId?: string | null;
+            /**
+             * @description Card status inside the session.
+             * @enum {string}
+             */
+            status: "pending" | "cleared" | "failed";
+            /**
+             * Format: int64
+             * @description Number of incorrect or dont_know attempts on this card.
+             */
+            wrongCount: number;
+        };
+        RadicalNamingPayloadDTO: {
+            /** @description Active session locale. */
+            activeLocale: string;
+            /** @description Radical character glyph. */
+            character: string;
+            /** @description Optional deck item note. */
+            deckNote?: string;
+            /** @description Traditional Japanese radical name (if available). */
+            japaneseName?: string;
+            /**
+             * Format: int64
+             * @description Kangxi radical number (1..214) if applicable.
+             */
+            kangxiNumber?: number | null;
+            /** @description Plain-text resolved meaning mnemonic. */
+            meaningMnemonic: string;
+            /** @description Locale that provided the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active radical names and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Origin kanji from which this radical derives, if any. */
+            originKanji?: components["schemas"]["StudyRadicalOriginKanjiRefDTO"];
+            /** @description Typical structural positions inside kanji. */
+            positions: string[];
+            /** @description Locale that provided the active radical names (may differ when falling back). */
+            resolvedMeaningLocale: string;
+            /** @description Canonical radical slug identifier. */
+            slug: string;
+            /** @description Opaque source deck public ID. */
+            sourceCollectionId?: string;
+            /** @description Title snapshot of the source deck. */
+            sourceCollectionTitle?: string;
+            /**
+             * Format: int64
+             * @description Canonical stroke count.
+             */
+            strokeCount: number;
+            /** @description Learner's personal meaning mnemonic (empty when unset). */
+            userMeaningMnemonic: string;
+            /** @description Learner's additive personal synonyms for this radical. */
+            userSynonyms: string[];
+        };
         RadicalOriginKanjiRefDTO: {
             /** @description Origin kanji character */
             character: string;
@@ -4352,9 +4535,17 @@ export interface components {
             /** @description Surface text segment. */
             text: string;
         };
+        StudyRadicalOriginKanjiRefDTO: {
+            /** @description Origin kanji character glyph. */
+            character: string;
+            /** @description Opaque kanji entry public ID. */
+            entryId: string;
+            /** @description Locale-resolved primary meaning. */
+            primaryMeaning: string;
+        };
         StudySessionDetailDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
+            cardTypes: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).
@@ -4366,7 +4557,7 @@ export interface components {
              */
             createdAt: string;
             /** @description Current card to present, or null when session is complete or abandoned. */
-            currentCard: components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"] | null;
+            currentCard: components["schemas"]["RadicalNamingCardDTO"] | components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["KanjiWritingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"] | null;
             /**
              * Format: date-time
              * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
@@ -4403,7 +4594,7 @@ export interface components {
              */
             status: "active" | "completed" | "abandoned";
             /** @description Next up to 3 pending cards for instant transitions. */
-            upcomingCards: (components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"])[];
+            upcomingCards: (components["schemas"]["RadicalNamingCardDTO"] | components["schemas"]["KanjiMeaningCardDTO"] | components["schemas"]["KanjiReadingCardDTO"] | components["schemas"]["KanjiWritingCardDTO"] | components["schemas"]["VocabMeaningCardDTO"] | components["schemas"]["VocabReadingCardDTO"])[];
             /**
              * Format: date-time
              * @description Last update timestamp (UTC ISO-8601).
@@ -4471,7 +4662,7 @@ export interface components {
         };
         StudySessionSummaryDTO: {
             /** @description Enabled card types for this session. */
-            cardTypes: ("kanji_meaning" | "kanji_reading" | "vocab_meaning" | "vocab_reading")[];
+            cardTypes: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
             /**
              * Format: date-time
              * @description Completion or abandonment timestamp (UTC ISO-8601).
@@ -4797,7 +4988,7 @@ export interface components {
              * @enum {string}
              */
             entryKind: "kanji" | "radical" | "vocab";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -4882,7 +5073,7 @@ export interface components {
              * @enum {string}
              */
             entryKind: "kanji" | "radical" | "vocab";
-            /** @description Facet identifier (e.g. meaning, reading:on, reading:kun, reading:vocab). */
+            /** @description Facet identifier (e.g. name, meaning, reading:on, reading:kun, writing, reading:vocab). */
             facetKey: string;
             /** @description Opaque study session card public ID. */
             id: string;
@@ -5182,6 +5373,17 @@ export interface components {
             readingMnemonic?: string;
             /** @description Optional usage note */
             usageNote?: string;
+        };
+        WritingReadingCueDTO: {
+            /** @description Trailing okurigana (empty when none). */
+            okurigana: string;
+            /** @description Reading stem (kana). */
+            reading: string;
+            /**
+             * @description Reading classification.
+             * @enum {string}
+             */
+            readingType: "on" | "kun" | "nanori";
         };
     };
     responses: never;

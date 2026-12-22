@@ -1025,12 +1025,19 @@ func hydrateCardUserOverlays(
 			entryID = windowRows[i].EntryID.Int64
 		}
 		switch p := cards[i].Payload.(type) {
+		case RadicalNamingPayload:
+			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
+			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
+			cards[i].Payload = p
 		case KanjiMeaningPayload:
 			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
 			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
 			cards[i].Payload = p
 		case KanjiReadingPayload:
 			p.UserReadingMnemonic = readingMnemonicByEntry[entryID]
+			cards[i].Payload = p
+		case KanjiWritingPayload:
+			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
 			cards[i].Payload = p
 		case VocabMeaningPayload:
 			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])

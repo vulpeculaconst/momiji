@@ -14,6 +14,15 @@ export function applyUserOverlayToStudyCard(
   overlay: StudyCardUserOverlaySnapshot,
 ): StudyCardDTO {
   switch (card.cardType) {
+    case "radical_naming":
+      return {
+        ...card,
+        payload: {
+          ...card.payload,
+          userSynonyms: [...overlay.synonyms],
+          userMeaningMnemonic: overlay.meaningMnemonic,
+        },
+      };
     case "kanji_meaning":
       return {
         ...card,
@@ -29,6 +38,14 @@ export function applyUserOverlayToStudyCard(
         payload: {
           ...card.payload,
           userReadingMnemonic: overlay.readingMnemonic,
+        },
+      };
+    case "kanji_writing":
+      return {
+        ...card,
+        payload: {
+          ...card.payload,
+          userMeaningMnemonic: overlay.meaningMnemonic,
         },
       };
     case "vocab_meaning":

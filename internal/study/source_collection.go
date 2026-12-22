@@ -52,12 +52,20 @@ type collectionNodeInfo struct {
 	dfsIndex int
 }
 
+type radicalBundle struct {
+	row          sqlcgen.ListRadicalsByIDsRow
+	translations []sqlcgen.RadicalTranslation
+	positions    []sqlcgen.RadicalPosition
+	originKanji  *sqlcgen.ListRadicalOriginKanjiByRadicalIDsRow
+}
+
 type kanjiBundle struct {
 	row          sqlcgen.ListKanjiByIDsRow
 	readings     []sqlcgen.KanjiReading
 	meanings     []sqlcgen.KanjiMeaning
 	translations []sqlcgen.KanjiTranslation
 	components   []sqlcgen.ListKanjiComponentsResolvedByKanjiIDsRow
+	strokes      []string
 }
 
 type vocabBundle struct {
@@ -154,11 +162,12 @@ func (s *CollectionCardSource) BuildCards(
 		}
 		seenEntries[item.EntryID] = struct{}{}
 		stats.TotalEntries++
-		if item.EntryKind != string(entryoverlay.EntryKindKanji) && item.EntryKind != string(entryoverlay.EntryKindVocab) {
+		switch entryoverlay.EntryKind(item.EntryKind) {
+		case entryoverlay.EntryKindRadical, entryoverlay.EntryKindKanji, entryoverlay.EntryKindVocab:
+			studyItems = append(studyItems, item)
+		default:
 			stats.SkippedUnsupportedEntries++
-			continue
 		}
-		studyItems = append(studyItems, item)
 	}
 
 	if req.MaxEntries != nil && len(studyItems) > *req.MaxEntries {
@@ -201,15 +210,25 @@ func (s *CollectionCardSource) BuildCards(
 		})
 	}
 
+	enabledCardTypes := req.CardTypes
+	if len(enabledCardTypes) == 0 {
+		enabledCardTypes = DefaultCardTypes
+	}
+	includeKanjiStrokes := slices.Contains(enabledCardTypes, CardKanjiWriting)
+
 	allEntryIDs := make([]int64, len(studyItems))
+	radicalIDs := make([]int64, 0, len(studyItems))
 	kanjiIDs := make([]int64, 0, len(studyItems))
 	vocabIDs := make([]int64, 0, len(studyItems))
 	usedColSet := make(map[int64]struct{}, len(orderedCols))
 	for i, item := range studyItems {
 		allEntryIDs[i] = item.EntryID
-		if item.EntryKind == string(entryoverlay.EntryKindVocab) {
+		switch entryoverlay.EntryKind(item.EntryKind) {
+		case entryoverlay.EntryKindRadical:
+			radicalIDs = append(radicalIDs, item.EntryID)
+		case entryoverlay.EntryKindVocab:
 			vocabIDs = append(vocabIDs, item.EntryID)
-		} else {
+		case entryoverlay.EntryKindKanji:
 			kanjiIDs = append(kanjiIDs, item.EntryID)
 		}
 		usedColSet[item.CollectionID] = struct{}{}
@@ -219,9 +238,16 @@ func (s *CollectionCardSource) BuildCards(
 		usedColIDs = append(usedColIDs, cid)
 	}
 
+	var radicalBundles map[int64]*radicalBundle
+	if len(radicalIDs) > 0 {
+		radicalBundles, err = loadRadicalBundles(ctx, q, radicalIDs, activeLocale)
+		if err != nil {
+			return ResolvedCardBatch{}, err
+		}
+	}
 	var kanjiBundles map[int64]*kanjiBundle
 	if len(kanjiIDs) > 0 {
-		kanjiBundles, err = loadKanjiBundles(ctx, q, kanjiIDs)
+		kanjiBundles, err = loadKanjiBundles(ctx, q, kanjiIDs, includeKanjiStrokes)
 		if err != nil {
 			return ResolvedCardBatch{}, err
 		}
@@ -238,11 +264,6 @@ func (s *CollectionCardSource) BuildCards(
 		return ResolvedCardBatch{}, err
 	}
 
-	enabledCardTypes := req.CardTypes
-	if len(enabledCardTypes) == 0 {
-		enabledCardTypes = DefaultCardTypes
-	}
-
 	cards := make([]GeneratedCard, 0, len(studyItems)*2)
 	for _, item := range studyItems {
 		colInfo := colByID[item.CollectionID]
@@ -250,7 +271,44 @@ func (s *CollectionCardSource) BuildCards(
 		deckOv := buildDeckOverlayForItem(item, overlays[colEntryKey{collectionID: item.CollectionID, entryID: item.EntryID}], colCtx.enabledLocales)
 
 		var subj SubjectContext
-		if item.EntryKind == string(entryoverlay.EntryKindVocab) {
+		switch entryoverlay.EntryKind(item.EntryKind) {
+		case entryoverlay.EntryKindRadical:
+			rb, ok := radicalBundles[item.EntryID]
+			if !ok {
+				stats.SkippedNoMatchingFacetEntries++
+				continue
+			}
+			canonical := buildCanonicalRadicalEntry(rb)
+			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
+			positions := make([]string, 0, len(rb.positions))
+			for _, pos := range rb.positions {
+				positions = append(positions, pos.Position)
+			}
+			var originKanji *RadicalOriginKanjiRef
+			if rb.originKanji != nil {
+				originKanji = &RadicalOriginKanjiRef{
+					EntryID:        rb.originKanji.KanjiPublicID,
+					Character:      rb.originKanji.Character,
+					PrimaryMeaning: rb.originKanji.PrimaryMeaning,
+				}
+			}
+			subj = SubjectContext{
+				EntryID:                  rb.row.ID,
+				EntryPublicID:            rb.row.PublicID,
+				EntryKind:                entryoverlay.EntryKindRadical,
+				Character:                rb.row.Character.String,
+				Slug:                     rb.row.Slug,
+				JapaneseName:             rb.row.JapaneseName,
+				StrokeCount:              int(rb.row.StrokeCount),
+				KangxiNumber:             nullInt64ToPtr(rb.row.KangxiNumber),
+				Positions:                positions,
+				OriginKanji:              originKanji,
+				SourceCollectionID:       &srcColID,
+				SourceCollectionPublicID: colInfo.publicID,
+				SourceCollectionTitle:    colInfo.title,
+				Effective:                resolved,
+			}
+		case entryoverlay.EntryKindVocab:
 			vb, ok := vocabBundles[item.EntryID]
 			if !ok {
 				stats.SkippedNoMatchingFacetEntries++
@@ -274,7 +332,7 @@ func (s *CollectionCardSource) BuildCards(
 				SourceCollectionTitle:    colInfo.title,
 				Effective:                resolved,
 			}
-		} else {
+		case entryoverlay.EntryKindKanji:
 			kb, ok := kanjiBundles[item.EntryID]
 			if !ok {
 				stats.SkippedNoMatchingFacetEntries++
@@ -288,6 +346,7 @@ func (s *CollectionCardSource) BuildCards(
 				EntryKind:                entryoverlay.EntryKindKanji,
 				Character:                kb.row.Character,
 				StrokeCount:              int(kb.row.StrokeCount),
+				StrokePaths:              kb.strokes,
 				JLPTLevel:                nullInt64ToPtr(kb.row.JlptLevel),
 				JoyoGrade:                nullInt64ToPtr(kb.row.JoyoGrade),
 				SourceCollectionID:       &srcColID,
@@ -296,6 +355,9 @@ func (s *CollectionCardSource) BuildCards(
 				Effective:                resolved,
 				Components:               mapCardComponents(kb.components, activeLocale, colCtx.primaryLocale),
 			}
+		default:
+			stats.SkippedUnsupportedEntries++
+			continue
 		}
 
 		built := s.builders.BuildForSubject(subj, enabledCardTypes)
@@ -500,7 +562,76 @@ func collectOrderedCollections(
 	return ordered, nil
 }
 
-func loadKanjiBundles(ctx context.Context, q *sqlcgen.Queries, kanjiIDs []int64) (map[int64]*kanjiBundle, error) {
+func loadRadicalBundles(ctx context.Context, q *sqlcgen.Queries, radicalIDs []int64, activeLocale string) (map[int64]*radicalBundle, error) {
+	bundles := make(map[int64]*radicalBundle, len(radicalIDs))
+	for chunk := range slices.Chunk(radicalIDs, sqlBatchChunkSize) {
+		radRows, err := q.ListRadicalsByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list radicals: %w", err)
+		}
+		for _, r := range radRows {
+			bundles[r.ID] = &radicalBundle{row: r}
+		}
+		translations, err := q.ListRadicalTranslationsByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list radical translations: %w", err)
+		}
+		for _, tr := range translations {
+			if b, ok := bundles[tr.RadicalID]; ok {
+				b.translations = append(b.translations, tr)
+			}
+		}
+		positions, err := q.ListRadicalPositionsByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("study: list radical positions: %w", err)
+		}
+		for _, pos := range positions {
+			if b, ok := bundles[pos.RadicalID]; ok {
+				b.positions = append(b.positions, pos)
+			}
+		}
+		origins, err := q.ListRadicalOriginKanjiByRadicalIDs(ctx, sqlcgen.ListRadicalOriginKanjiByRadicalIDsParams{
+			ActiveLocale: activeLocale,
+			RadicalIds:   chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("study: list radical origin kanji: %w", err)
+		}
+		for _, orig := range origins {
+			if b, ok := bundles[orig.RadicalID]; ok {
+				origCopy := orig
+				b.originKanji = &origCopy
+			}
+		}
+	}
+	return bundles, nil
+}
+
+func buildCanonicalRadicalEntry(rb *radicalBundle) entryoverlay.CanonicalEntry {
+	meanings := make([]entryoverlay.CanonicalMeaning, 0, len(rb.translations))
+	mmByLoc := make(map[string]string, len(rb.translations))
+	for i, tr := range rb.translations {
+		if tr.Mnemonic != "" {
+			mmByLoc[tr.Locale] = tr.Mnemonic
+		}
+		if tr.Name == "" {
+			continue
+		}
+		meanings = append(meanings, entryoverlay.CanonicalMeaning{
+			Locale:    tr.Locale,
+			Meaning:   tr.Name,
+			IsPrimary: true,
+			SortOrder: i,
+		})
+	}
+	return entryoverlay.CanonicalEntry{
+		Kind:             entryoverlay.EntryKindRadical,
+		Meanings:         meanings,
+		MeaningMnemonics: mmByLoc,
+	}
+}
+
+func loadKanjiBundles(ctx context.Context, q *sqlcgen.Queries, kanjiIDs []int64, includeStrokes bool) (map[int64]*kanjiBundle, error) {
 	bundles := make(map[int64]*kanjiBundle, len(kanjiIDs))
 	for chunk := range slices.Chunk(kanjiIDs, sqlBatchChunkSize) {
 		kanjiRows, err := q.ListKanjiByIDs(ctx, chunk)
@@ -544,6 +675,17 @@ func loadKanjiBundles(ctx context.Context, q *sqlcgen.Queries, kanjiIDs []int64)
 		for _, c := range components {
 			if b, ok := bundles[c.KanjiID]; ok {
 				b.components = append(b.components, c)
+			}
+		}
+		if includeStrokes {
+			strokes, err := q.ListKanjiStrokesByKanjiIDs(ctx, chunk)
+			if err != nil {
+				return nil, fmt.Errorf("study: list kanji strokes: %w", err)
+			}
+			for _, st := range strokes {
+				if b, ok := bundles[st.KanjiID]; ok {
+					b.strokes = append(b.strokes, st.SvgPath)
+				}
 			}
 		}
 	}

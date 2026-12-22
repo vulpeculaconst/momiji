@@ -279,7 +279,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 	}
 
 	// Put kEat in L1 with deck overlay activating nanori + synonym + custom note; also add kEat again in L3 (must dedupe).
-	f.addItem(t, l1, radMouth, 0, f.alice, "all_except_hidden", "") // Unsupported radical skipped.
+	f.addItem(t, l1, radMouth, 0, f.alice, "all_except_hidden", "") // Radical supported, filtered out by CardTypes below.
 	f.addItem(t, l1, kEat, 1, f.alice, "all_except_hidden", "First chapter note")
 	if err := wq.InsertCollectionItemOverlayReadingRule(ctx, sqlcgen.InsertCollectionItemOverlayReadingRuleParams{
 		CollectionID: l1, EntryID: kEat, ReadingType: "nanori", Reading: "ぐ", Okurigana: "",
@@ -317,7 +317,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("viewer BuildCards: %v", err)
 	}
-	if batch.Stats.TotalEntries != 5 || batch.Stats.SkippedUnsupportedEntries != 1 {
+	if batch.Stats.TotalEntries != 5 || batch.Stats.SkippedUnsupportedEntries != 0 || batch.Stats.SkippedNoMatchingFacetEntries != 1 {
 		t.Fatalf("unexpected stats: %+v", batch.Stats)
 	}
 	// Verify DFS order of distinct kanji encountered: kEat (L1), kSun (L2), kMoon (Ch2), kWater (L3).

@@ -3,6 +3,7 @@ import {
   DEFAULT_WRITING_PREFERENCES,
   loadWritingPreferences,
   saveWritingPreferences,
+  type WritingHandedness,
   type WritingPreferences,
 } from "@momiji/core/writing";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -20,6 +21,8 @@ export interface UseWritingPreferencesResult {
   readonly preferences: WritingPreferences;
   readonly isLoaded: boolean;
   readonly setSnapAcceptedStrokes: (enabled: boolean) => void;
+  readonly setHandedness: (handedness: WritingHandedness) => void;
+  readonly setFocusCanvas: (enabled: boolean) => void;
   readonly updatePreferences: (patch: Partial<WritingPreferences>) => void;
 }
 
@@ -71,6 +74,8 @@ export function useWritingPreferences({
     const prev = preferencesRef.current;
     const next: WritingPreferences = {
       snapAcceptedStrokes: patch.snapAcceptedStrokes ?? prev.snapAcceptedStrokes,
+      handedness: patch.handedness ?? prev.handedness,
+      focusCanvas: patch.focusCanvas ?? prev.focusCanvas,
     };
     preferencesRef.current = next;
     setPreferences(next);
@@ -89,10 +94,26 @@ export function useWritingPreferences({
     [updatePreferences],
   );
 
+  const setHandedness = useCallback(
+    (handedness: WritingHandedness) => {
+      updatePreferences({ handedness });
+    },
+    [updatePreferences],
+  );
+
+  const setFocusCanvas = useCallback(
+    (enabled: boolean) => {
+      updatePreferences({ focusCanvas: enabled });
+    },
+    [updatePreferences],
+  );
+
   return {
     preferences,
     isLoaded,
     setSnapAcceptedStrokes,
+    setHandedness,
+    setFocusCanvas,
     updatePreferences,
   };
 }

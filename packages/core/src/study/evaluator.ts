@@ -2,6 +2,7 @@ import type {
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
   MeaningItemDTO,
+  RadicalNamingCardDTO,
   ReadingItemDTO,
   StudyCardDTO,
   StudyCardOutcome,
@@ -15,8 +16,13 @@ import type {
 } from "../api/client.js";
 import { finalizeKanaInput, type KanaInputMode } from "../kana/index.js";
 
-export type MeaningCardDTO = KanjiMeaningCardDTO | VocabMeaningCardDTO;
+export type MeaningCardDTO = RadicalNamingCardDTO | KanjiMeaningCardDTO | VocabMeaningCardDTO;
 export type ReadingCardDTO = KanjiReadingCardDTO | VocabReadingCardDTO;
+
+export interface WritingCompletionEvaluationInput {
+  readonly totalMisses: number;
+  readonly assisted: boolean;
+}
 
 export type StudyGuardCode =
   | "empty_input"
@@ -288,7 +294,7 @@ function findMeaningMatchIndex(
 }
 
 /**
- * Evaluates a `kanji_meaning` or `vocab_meaning` card submission according to `strictness`.
+ * Evaluates a `radical_naming`, `kanji_meaning`, or `vocab_meaning` card submission according to `strictness`.
  */
 export function evaluateMeaningAnswer(
   card: MeaningCardDTO,
@@ -791,6 +797,21 @@ export function evaluateReadingAnswer(
 }
 
 /**
+ * Evaluates a completed `kanji_writing` card attempt.
+ * Any hint or auto-ghost assistance grades the attempt as `"incorrect"` (still reversible via override).
+ */
+export function evaluateWritingCompletion(
+  input: WritingCompletionEvaluationInput,
+): StudyGradedResult {
+  return {
+    status: "graded",
+    outcome: input.assisted ? "incorrect" : "correct",
+    closeMatch: false,
+    normalizedEntries: [],
+  };
+}
+
+/**
  * Evaluates any `StudyCardDTO` variant using the session's strictness and okurigana settings.
  */
 export function evaluateStudyCard(
@@ -801,8 +822,15 @@ export function evaluateStudyCard(
     "meaningStrictness" | "readingStrictness" | "okuriganaMode"
   >,
 ): StudyEvaluationResult {
-  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+  if (
+    card.cardType === "radical_naming" ||
+    card.cardType === "kanji_meaning" ||
+    card.cardType === "vocab_meaning"
+  ) {
     return evaluateMeaningAnswer(card, rawEntries, settings.meaningStrictness);
+  }
+  if (card.cardType === "kanji_writing") {
+    return evaluateWritingCompletion({ totalMisses: 0, assisted: true });
   }
   return evaluateReadingAnswer(
     card,
@@ -826,7 +854,11 @@ export function evaluateDontKnowPartial(
   >,
   rawEntries: readonly string[],
 ): StudyGradedResult | null {
-  if (card.cardType === "kanji_meaning" || card.cardType === "vocab_meaning") {
+  if (
+    card.cardType === "radical_naming" ||
+    card.cardType === "kanji_meaning" ||
+    card.cardType === "vocab_meaning"
+  ) {
     if (settings.meaningStrictness === "any_one") {
       return null;
     }
@@ -858,6 +890,9 @@ export function evaluateDontKnowPartial(
       ...graded,
       outcome: "incorrect",
     };
+  }
+  if (card.cardType === "kanji_writing") {
+    return null;
   }
 
   const readings = card.payload.readings;

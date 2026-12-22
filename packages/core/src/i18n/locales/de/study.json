@@ -49,8 +49,10 @@
     "resume_progress": "{{progress}} abgeschlossen",
     "card_types_label": "Kartentypen",
     "card_types": {
+      "radical_naming": "Radikalname",
       "kanji_meaning": "Kanji-Bedeutung",
       "kanji_reading": "Kanji-Lesung",
+      "kanji_writing": "Kanji schreiben",
       "vocab_meaning": "Vokabel-Bedeutung",
       "vocab_reading": "Vokabel-Lesung"
     },
@@ -127,7 +129,43 @@
     "mnemonic_source_base": "Standard",
     "locale_fallback": "Zeige {{locale}}",
     "parent_kanji": "Zugeordnetes Kanji",
-    "draft_vocab_notice": "Entwurf einer Vokabelkarte"
+    "draft_vocab_notice": "Entwurf einer Vokabelkarte",
+    "radical_name_placeholder": "Radikalname",
+    "radical_names": "Radikalnamen",
+    "radical_positions": "Positionen",
+    "origin_kanji": "Ursprungskanji",
+    "japanese_name": "Japanischer Name",
+    "kangxi_number": "Kangxi Nr. {{number}}",
+    "writing_cue": "Schreibe das Kanji",
+    "stroke_order": "Strichfolge"
+  },
+  "writing": {
+    "hint_button": "Hinweis {{used}}/{{total}}",
+    "undo": "Rückgängig",
+    "clear": "Löschen",
+    "swap_layout": "Layout spiegeln",
+    "focus_canvas": "Zeichenfläche fokussieren",
+    "exit_focus": "Fokus beenden",
+    "snap_strokes": "Striche glätten",
+    "hint_stroke_count_one": "{{count}} Strich",
+    "hint_stroke_count_other": "{{count}} Striche",
+    "hint_components": "Bestandteile",
+    "hint_trace_shown": "Vorlage für diesen Strich eingeblendet.",
+    "status_ready": "Zeichne Strich {{current}} von {{total}}.",
+    "status_accepted": "Strich erkannt.",
+    "status_completed": "Zeichen vollständig.",
+    "status_completed_unassisted": "Ohne Hinweise abgeschlossen.",
+    "status_completed_assisted": "Mit Hinweisen abgeschlossen.",
+    "status_rejected_too_short": "Strich zu kurz. Nochmal versuchen.",
+    "status_rejected_wrong_direction": "Falsche Richtung. Nochmal versuchen.",
+    "status_rejected_wrong_position": "Falsche Position. Nochmal versuchen.",
+    "status_rejected_wrong_shape": "Form passt nicht. Nochmal versuchen.",
+    "verdict_assisted": "Hinweis genutzt",
+    "verdict_misses_one": "{{count}} Fehlversuch",
+    "verdict_misses_other": "{{count}} Fehlversuche",
+    "flip_cue_hint": "Stell dir die Striche vor und decke auf, um die Strichfolge zu prüfen.",
+    "canvas_aria": "Kanji-Zeichenfläche für Strich {{current}} von {{total}}",
+    "stroke_counter_aria": "Strich {{current}} von {{total}}"
   },
   "guards": {
     "empty_input": "Gib eine Antwort ein oder drücke erneut Enter für Weiß ich nicht.",
@@ -138,7 +176,18 @@
     "invalid_vocab_kana": "Gib die Lesung nur in Kana ein."
   },
   "legend": {
-    "title": "Legende & Kürzel"
+    "title": "Legende & Kürzel",
+    "entity_radical": "Radikal",
+    "entity_kanji": "Kanji",
+    "entity_vocab": "Vokabel",
+    "key_hint": "H",
+    "key_undo": "Z",
+    "key_clear": "R",
+    "key_focus": "F",
+    "shortcut_hint": "Nächsten Hinweis zeigen",
+    "shortcut_undo": "Letzten Strich rückgängig machen",
+    "shortcut_clear": "Zeichenfläche leeren",
+    "shortcut_focus": "Fokusmodus umschalten"
   },
   "synonym_err": {
     "empty": "Das Synonym darf nicht leer sein.",

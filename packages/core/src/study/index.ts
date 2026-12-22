@@ -3,6 +3,7 @@ export {
   evaluateMeaningAnswer,
   evaluateReadingAnswer,
   evaluateStudyCard,
+  evaluateWritingCompletion,
   formatAccuracyPercent,
   formatStudyProgress,
   getRequiredMeaningTargets,
@@ -17,6 +18,7 @@ export {
   type StudyGradedResult,
   type StudyGuardCode,
   type StudyGuardResult,
+  type WritingCompletionEvaluationInput,
 } from "./evaluator.js";
 export { studyKeys } from "./queryKeys.js";
 export {

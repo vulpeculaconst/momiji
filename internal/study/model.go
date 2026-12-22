@@ -67,22 +67,31 @@ func (k SourceKind) Valid() bool {
 type CardType string
 
 const (
-	CardKanjiMeaning CardType = "kanji_meaning"
-	CardKanjiReading CardType = "kanji_reading"
-	CardVocabMeaning CardType = "vocab_meaning"
-	CardVocabReading CardType = "vocab_reading"
+	CardRadicalNaming CardType = "radical_naming"
+	CardKanjiMeaning  CardType = "kanji_meaning"
+	CardKanjiReading  CardType = "kanji_reading"
+	CardKanjiWriting  CardType = "kanji_writing"
+	CardVocabMeaning  CardType = "vocab_meaning"
+	CardVocabReading  CardType = "vocab_reading"
 )
 
 func (t CardType) Valid() bool {
 	switch t {
-	case CardKanjiMeaning, CardKanjiReading, CardVocabMeaning, CardVocabReading:
+	case CardRadicalNaming, CardKanjiMeaning, CardKanjiReading, CardKanjiWriting, CardVocabMeaning, CardVocabReading:
 		return true
 	default:
 		return false
 	}
 }
 
-var DefaultCardTypes = []CardType{CardKanjiMeaning, CardKanjiReading, CardVocabMeaning, CardVocabReading}
+var DefaultCardTypes = []CardType{
+	CardRadicalNaming,
+	CardKanjiMeaning,
+	CardKanjiReading,
+	CardKanjiWriting,
+	CardVocabMeaning,
+	CardVocabReading,
+}
 
 type CardStatus string
 
@@ -323,6 +332,59 @@ type CardComponentRef struct {
 	Role        string
 	Position    *string
 	SortOrder   int
+}
+
+type RadicalOriginKanjiRef struct {
+	EntryID        string
+	Character      string
+	PrimaryMeaning string
+}
+
+type RadicalNamingPayload struct {
+	Character             string
+	Slug                  string
+	JapaneseName          string
+	StrokeCount           int
+	KangxiNumber          *int
+	Positions             []string
+	OriginKanji           *RadicalOriginKanjiRef
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []MeaningItem
+	UserSynonyms          []string
+	MeaningMnemonic       string
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   string
+	DeckNote              string
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type WritingReadingCue struct {
+	ReadingType entryoverlay.ReadingType
+	Reading     string
+	Okurigana   string
+}
+
+type KanjiWritingPayload struct {
+	Character             string
+	StrokeCount           int
+	StrokePaths           []string
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []string
+	Readings              []WritingReadingCue
+	MeaningMnemonic       string
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   string
+	DeckNote              string
+	Components            []CardComponentRef
+	JLPTLevel             *int
+	JoyoGrade             *int
+	SourceCollectionID    string
+	SourceCollectionTitle string
 }
 
 type KanjiMeaningPayload struct {

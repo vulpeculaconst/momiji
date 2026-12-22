@@ -56,6 +56,56 @@ type storedCardComponentRef struct {
 	SortOrder   int                    `json:"sortOrder"`
 }
 
+type storedRadicalOriginKanjiRef struct {
+	EntryID        string `json:"entryId"`
+	Character      string `json:"character"`
+	PrimaryMeaning string `json:"primaryMeaning"`
+}
+
+type storedRadicalNamingPayload struct {
+	Character             string                       `json:"character"`
+	Slug                  string                       `json:"slug"`
+	JapaneseName          string                       `json:"japaneseName,omitempty"`
+	StrokeCount           int                          `json:"strokeCount"`
+	KangxiNumber          *int                         `json:"kangxiNumber,omitempty"`
+	Positions             []string                     `json:"positions"`
+	OriginKanji           *storedRadicalOriginKanjiRef `json:"originKanji,omitempty"`
+	ActiveLocale          string                       `json:"activeLocale"`
+	ResolvedMeaningLocale string                       `json:"resolvedMeaningLocale"`
+	Meanings              []storedMeaningItem          `json:"meanings"`
+	MeaningMnemonic       string                       `json:"meaningMnemonic"`
+	MeaningMnemonicLocale string                       `json:"meaningMnemonicLocale"`
+	MeaningMnemonicSource entryoverlay.OverlaySource   `json:"meaningMnemonicSource"`
+	DeckNote              string                       `json:"deckNote,omitempty"`
+	SourceCollectionID    string                       `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                       `json:"sourceCollectionTitle,omitempty"`
+}
+
+type storedWritingReadingCue struct {
+	ReadingType entryoverlay.ReadingType `json:"readingType"`
+	Reading     string                   `json:"reading"`
+	Okurigana   string                   `json:"okurigana"`
+}
+
+type storedKanjiWritingPayload struct {
+	Character             string                     `json:"character"`
+	StrokeCount           int                        `json:"strokeCount"`
+	StrokePaths           []string                   `json:"strokePaths"`
+	ActiveLocale          string                     `json:"activeLocale"`
+	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
+	Meanings              []string                   `json:"meanings"`
+	Readings              []storedWritingReadingCue  `json:"readings"`
+	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
+	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
+	DeckNote              string                     `json:"deckNote,omitempty"`
+	Components            []storedCardComponentRef   `json:"components"`
+	JLPTLevel             *int                       `json:"jlptLevel,omitempty"`
+	JoyoGrade             *int                       `json:"joyoGrade,omitempty"`
+	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
+	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
+}
+
 type storedKanjiMeaningPayload struct {
 	Character             string                     `json:"character"`
 	ActiveLocale          string                     `json:"activeLocale"`
@@ -217,6 +267,73 @@ func decodeSessionConfig(raw string) (SessionConfig, error) {
 
 func encodeCardPayload(cardType CardType, payload any) (string, error) {
 	switch cardType {
+	case CardRadicalNaming:
+		p, ok := payload.(RadicalNamingPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid radical_naming payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
+		for _, m := range p.Meanings {
+			meanings = append(meanings, storedMeaningItem(m))
+		}
+		var origin *storedRadicalOriginKanjiRef
+		if p.OriginKanji != nil {
+			o := storedRadicalOriginKanjiRef(*p.OriginKanji)
+			origin = &o
+		}
+		raw, err := json.Marshal(storedRadicalNamingPayload{
+			Character:             p.Character,
+			Slug:                  p.Slug,
+			JapaneseName:          p.JapaneseName,
+			StrokeCount:           p.StrokeCount,
+			KangxiNumber:          p.KangxiNumber,
+			Positions:             nonNilStrings(p.Positions),
+			OriginKanji:           origin,
+			ActiveLocale:          p.ActiveLocale,
+			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
+			MeaningMnemonicSource: p.MeaningMnemonicSource,
+			DeckNote:              p.DeckNote,
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal radical_naming payload: %w", err)
+		}
+		return string(raw), nil
+	case CardKanjiWriting:
+		p, ok := payload.(KanjiWritingPayload)
+		if !ok {
+			return "", fmt.Errorf("%w: invalid kanji_writing payload type %T", ErrIncompatibleCardPayload, payload)
+		}
+		readings := make([]storedWritingReadingCue, 0, len(p.Readings))
+		for _, r := range p.Readings {
+			readings = append(readings, storedWritingReadingCue(r))
+		}
+		raw, err := json.Marshal(storedKanjiWritingPayload{
+			Character:             p.Character,
+			StrokeCount:           p.StrokeCount,
+			StrokePaths:           nonNilStrings(p.StrokePaths),
+			ActiveLocale:          p.ActiveLocale,
+			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
+			Meanings:              nonNilStrings(p.Meanings),
+			Readings:              readings,
+			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
+			MeaningMnemonicSource: p.MeaningMnemonicSource,
+			DeckNote:              p.DeckNote,
+			Components:            toStoredComponents(p.Components),
+			JLPTLevel:             p.JLPTLevel,
+			JoyoGrade:             p.JoyoGrade,
+			SourceCollectionID:    p.SourceCollectionID,
+			SourceCollectionTitle: p.SourceCollectionTitle,
+		})
+		if err != nil {
+			return "", fmt.Errorf("study: marshal kanji_writing payload: %w", err)
+		}
+		return string(raw), nil
 	case CardKanjiMeaning:
 		p, ok := payload.(KanjiMeaningPayload)
 		if !ok {
@@ -349,6 +466,65 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		return nil, fmt.Errorf("%w: unsupported payload version %d for %s", ErrIncompatibleCardPayload, version, cardType)
 	}
 	switch cardType {
+	case CardRadicalNaming:
+		var s storedRadicalNamingPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode radical_naming payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		meanings := make([]MeaningItem, 0, len(s.Meanings))
+		for _, m := range s.Meanings {
+			meanings = append(meanings, MeaningItem(m))
+		}
+		var origin *RadicalOriginKanjiRef
+		if s.OriginKanji != nil {
+			o := RadicalOriginKanjiRef(*s.OriginKanji)
+			origin = &o
+		}
+		return RadicalNamingPayload{
+			Character:             s.Character,
+			Slug:                  s.Slug,
+			JapaneseName:          s.JapaneseName,
+			StrokeCount:           s.StrokeCount,
+			KangxiNumber:          s.KangxiNumber,
+			Positions:             nonNilStrings(s.Positions),
+			OriginKanji:           origin,
+			ActiveLocale:          s.ActiveLocale,
+			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
+			Meanings:              meanings,
+			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
+			MeaningMnemonicSource: s.MeaningMnemonicSource,
+			DeckNote:              s.DeckNote,
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
+	case CardKanjiWriting:
+		var s storedKanjiWritingPayload
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("%w: decode kanji_writing payload: %w", ErrIncompatibleCardPayload, err)
+		}
+		readings := make([]WritingReadingCue, 0, len(s.Readings))
+		for _, r := range s.Readings {
+			readings = append(readings, WritingReadingCue(r))
+		}
+		return KanjiWritingPayload{
+			Character:             s.Character,
+			StrokeCount:           s.StrokeCount,
+			StrokePaths:           nonNilStrings(s.StrokePaths),
+			ActiveLocale:          s.ActiveLocale,
+			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
+			Meanings:              nonNilStrings(s.Meanings),
+			Readings:              readings,
+			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
+			MeaningMnemonicSource: s.MeaningMnemonicSource,
+			DeckNote:              s.DeckNote,
+			Components:            fromStoredComponents(s.Components),
+			JLPTLevel:             s.JLPTLevel,
+			JoyoGrade:             s.JoyoGrade,
+			SourceCollectionID:    s.SourceCollectionID,
+			SourceCollectionTitle: s.SourceCollectionTitle,
+		}, nil
 	case CardKanjiMeaning:
 		var s storedKanjiMeaningPayload
 		if err := json.Unmarshal(raw, &s); err != nil {

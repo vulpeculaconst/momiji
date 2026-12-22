@@ -105,6 +105,9 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 	rad := f.seedRadical(t, "rad_http0000001", "drop", "丶", "Drop", "")
 	radCol := f.seedRootCollection(t, f.alice, "col_httprad0001", "Radicals", "private", "en", []string{"en"})
 	f.addItem(t, radCol, rad, 0, f.alice, "", "")
+	glyphlessRad := f.seedRadical(t, "rad_httplss0001", "no-glyph", "", "No Glyph", "")
+	emptyRadCol := f.seedRootCollection(t, f.alice, "col_httprad0002", "Glyphless Radicals", "private", "en", []string{"en"})
+	f.addItem(t, emptyRadCol, glyphlessRad, 0, f.alice, "", "")
 
 	// 401 unauthenticated.
 	if rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/study/sessions", "", "", ""); rec.Code != http.StatusUnauthorized {
@@ -150,10 +153,24 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 		}
 	}
 
-	// 422 radical-only deck -> study.session.empty_cards.
-	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httprad0001"}}`, "alice-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "study.session.empty_cards") {
-		t.Fatalf("radical-only POST = %d %s, want 422 study.session.empty_cards", rec.Code, rec.Body.String())
+	// 422 glyphless radical-only deck -> study.session.empty_cards.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httprad0002"}}`, "alice-tok", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "study.session.empty_cards") {
+		t.Fatalf("glyphless radical-only POST = %d %s, want 422 study.session.empty_cards", rec.Code, rec.Body.String())
 	}
+
+	// 201 Created for glyph-bearing radical-only deck -> radical_naming card.
+	radCreateRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httprad0001"}}`, "alice-tok", "")
+	if radCreateRec.Code != http.StatusCreated {
+		t.Fatalf("radical POST = %d %s, want 201", radCreateRec.Code, radCreateRec.Body.String())
+	}
+	var radCreated StudySessionDetailDTO
+	if err := json.Unmarshal(radCreateRec.Body.Bytes(), &radCreated); err != nil {
+		t.Fatalf("unmarshal radical session: %v", err)
+	}
+	if radCreated.CurrentCard.Card == nil || radCreated.CurrentCard.Card.CardType != string(CardRadicalNaming) {
+		t.Fatalf("expected radical_naming card, got %+v", radCreated.CurrentCard.Card)
+	}
+	_ = doJSONReq(t, srv, http.MethodDelete, "/api/v1/study/sessions/"+radCreated.ID, "", "alice-tok", "")
 
 	// 404 private collection concealment for bob.
 	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/study/sessions", `{"source":{"kind":"collection","collectionId":"col_httpdeck001"}}`, "bob-tok", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "collection.not_found") {
@@ -370,10 +387,18 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 
 func (c StudyCardDTO) ID() string {
 	switch {
+	case c.RadicalNaming != nil:
+		return c.RadicalNaming.ID
 	case c.KanjiMeaning != nil:
 		return c.KanjiMeaning.ID
 	case c.KanjiReading != nil:
 		return c.KanjiReading.ID
+	case c.KanjiWriting != nil:
+		return c.KanjiWriting.ID
+	case c.VocabMeaning != nil:
+		return c.VocabMeaning.ID
+	case c.VocabReading != nil:
+		return c.VocabReading.ID
 	default:
 		return ""
 	}
@@ -434,7 +459,7 @@ func TestOpenAPIDiscriminatorRefsResolve(t *testing.T) {
 			}
 		}
 	}
-	if checked < 6 {
-		t.Fatalf("expected >= 6 verified discriminator mapping refs across study API, got %d", checked)
+	if checked < 14 {
+		t.Fatalf("expected >= 14 verified discriminator mapping refs across study API, got %d", checked)
 	}
 }

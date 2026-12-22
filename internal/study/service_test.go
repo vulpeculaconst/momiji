@@ -311,7 +311,7 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 	f := newStudyFixture(t)
 	ctx := t.Context()
 
-	rad := f.seedRadical(t, "rad_only0000001", "sun", "日", "Sun", "")
+	rad := f.seedRadical(t, "rad_only0000001", "sun-glyphless", "", "Sun", "")
 	radCol := f.seedRootCollection(t, f.alice, "col_radonly0001", "Radicals Only", "private", "en", []string{"en"})
 	f.addItem(t, radCol, rad, 0, f.alice, "", "")
 
@@ -322,7 +322,7 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
 
-	// Radical-only deck -> ValidationError study.session.empty_cards with skipped stats.
+	// Glyphless radical-only deck -> ValidationError study.session.empty_cards with skippedNoMatchingFacetEntries=1.
 	_, err := svc.CreateSession(ctx, f.alice, CreateSessionInput{
 		SourceKind: SourceCollection,
 		Collection: &CollectionSourceRequest{CollectionID: "col_radonly0001"},
@@ -331,8 +331,8 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 	if !errors.As(err, &valErr) || len(valErr.Issues) != 1 || valErr.Issues[0].Code != "study.session.empty_cards" {
 		t.Fatalf("expected study.session.empty_cards ValidationError, got %v", err)
 	}
-	if valErr.Issues[0].Params["skippedUnsupportedEntries"] != 1 {
-		t.Fatalf("expected skippedUnsupportedEntries=1, got %+v", valErr.Issues[0].Params)
+	if valErr.Issues[0].Params["skippedUnsupportedEntries"] != 0 || valErr.Issues[0].Params["skippedNoMatchingFacetEntries"] != 1 {
+		t.Fatalf("expected skippedUnsupportedEntries=0 skippedNoMatchingFacetEntries=1, got %+v", valErr.Issues[0].Params)
 	}
 
 	// Single-pass (retryMissed=false): miss marks card as failed.

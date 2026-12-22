@@ -1027,3 +1027,9 @@ SELECT stroke_index, svg_path
 FROM kanji_strokes
 WHERE kanji_id = ?
 ORDER BY stroke_index ASC;
+
+-- name: ListKanjiStrokesByKanjiIDs :many
+SELECT kanji_id, stroke_index, svg_path
+FROM kanji_strokes
+WHERE kanji_id IN (sqlc.slice('kanji_ids'))
+ORDER BY kanji_id ASC, stroke_index ASC;

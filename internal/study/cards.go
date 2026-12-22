@@ -2,6 +2,7 @@ package study
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
@@ -14,8 +15,14 @@ type SubjectContext struct {
 	EntryKind                entryoverlay.EntryKind
 	Character                string
 	StrokeCount              int
+	StrokePaths              []string
 	JLPTLevel                *int
 	JoyoGrade                *int
+	Slug                     string
+	JapaneseName             string
+	KangxiNumber             *int
+	Positions                []string
+	OriginKanji              *RadicalOriginKanjiRef
 	DisplayForm              string
 	PrimaryReading           string
 	UsuallyKana              bool
@@ -55,8 +62,10 @@ func NewBuilderRegistry(builders ...CardBuilder) *BuilderRegistry {
 
 func DefaultBuilderRegistry() *BuilderRegistry {
 	return NewBuilderRegistry(
+		RadicalNamingBuilder{},
 		KanjiMeaningBuilder{},
 		KanjiReadingBuilder{},
+		KanjiWritingBuilder{},
 		VocabMeaningBuilder{},
 		VocabReadingBuilder{},
 	)
@@ -90,6 +99,135 @@ func (r *BuilderRegistry) BuildForSubject(subject SubjectContext, enabled []Card
 		out = append(out, b.Build(subject)...)
 	}
 	return out
+}
+
+// RadicalNamingBuilder emits one Naming card per glyph-bearing radical with at least one active name.
+type RadicalNamingBuilder struct{}
+
+func (RadicalNamingBuilder) CardType() CardType {
+	return CardRadicalNaming
+}
+
+func (RadicalNamingBuilder) Build(subject SubjectContext) []GeneratedCard {
+	if subject.EntryKind != entryoverlay.EntryKindRadical ||
+		strings.TrimSpace(subject.Character) == "" ||
+		len(subject.Effective.Meanings) == 0 {
+		return nil
+	}
+	meanings := make([]MeaningItem, 0, len(subject.Effective.Meanings))
+	for _, m := range subject.Effective.Meanings {
+		meanings = append(meanings, MeaningItem{
+			Text:      m.Meaning,
+			IsPrimary: m.IsPrimary,
+			Source:    m.Source,
+		})
+	}
+	positions := slices.Clone(subject.Positions)
+	if positions == nil {
+		positions = make([]string, 0)
+	}
+	var originKanji *RadicalOriginKanjiRef
+	if subject.OriginKanji != nil {
+		okCopy := *subject.OriginKanji
+		originKanji = &okCopy
+	}
+	payload := RadicalNamingPayload{
+		Character:             subject.Character,
+		Slug:                  subject.Slug,
+		JapaneseName:          subject.JapaneseName,
+		StrokeCount:           subject.StrokeCount,
+		KangxiNumber:          cloneIntPtr(subject.KangxiNumber),
+		Positions:             positions,
+		OriginKanji:           originKanji,
+		ActiveLocale:          subject.Effective.ActiveLocale,
+		ResolvedMeaningLocale: subject.Effective.ResolvedMeaningLocale,
+		Meanings:              meanings,
+		MeaningMnemonic:       subject.Effective.MeaningMnemonic,
+		MeaningMnemonicLocale: subject.Effective.MeaningMnemonicLocale,
+		MeaningMnemonicSource: subject.Effective.MeaningMnemonicSource,
+		DeckNote:              subject.Effective.DeckNote,
+		SourceCollectionID:    subject.SourceCollectionPublicID,
+		SourceCollectionTitle: subject.SourceCollectionTitle,
+	}
+	return []GeneratedCard{
+		{
+			CardType:                 CardRadicalNaming,
+			FacetKey:                 "name",
+			EntryID:                  subject.EntryID,
+			EntryPublicID:            subject.EntryPublicID,
+			EntryKind:                subject.EntryKind,
+			SourceCollectionID:       cloneInt64Ptr(subject.SourceCollectionID),
+			SourceCollectionPublicID: subject.SourceCollectionPublicID,
+			PayloadVersion:           PayloadVersionV1,
+			Payload:                  payload,
+		},
+	}
+}
+
+// KanjiWritingBuilder emits one Writing card per kanji with KanjiVG stroke paths.
+// Strokeless kanji are skipped (no freehand fallback).
+type KanjiWritingBuilder struct{}
+
+func (KanjiWritingBuilder) CardType() CardType {
+	return CardKanjiWriting
+}
+
+func (KanjiWritingBuilder) Build(subject SubjectContext) []GeneratedCard {
+	if subject.EntryKind != entryoverlay.EntryKindKanji || len(subject.StrokePaths) == 0 {
+		return nil
+	}
+	strokePaths := slices.Clone(subject.StrokePaths)
+	strokeCount := subject.StrokeCount
+	if strokeCount <= 0 {
+		strokeCount = len(strokePaths)
+	}
+	meanings := make([]string, 0, len(subject.Effective.Meanings))
+	for _, m := range subject.Effective.Meanings {
+		meanings = append(meanings, m.Meaning)
+	}
+	readings := make([]WritingReadingCue, 0, len(subject.Effective.Readings))
+	for _, r := range subject.Effective.Readings {
+		readings = append(readings, WritingReadingCue{
+			ReadingType: r.ReadingType,
+			Reading:     r.Reading,
+			Okurigana:   r.Okurigana,
+		})
+	}
+	components := slices.Clone(subject.Components)
+	if components == nil {
+		components = make([]CardComponentRef, 0)
+	}
+	payload := KanjiWritingPayload{
+		Character:             subject.Character,
+		StrokeCount:           strokeCount,
+		StrokePaths:           strokePaths,
+		ActiveLocale:          subject.Effective.ActiveLocale,
+		ResolvedMeaningLocale: subject.Effective.ResolvedMeaningLocale,
+		Meanings:              meanings,
+		Readings:              readings,
+		MeaningMnemonic:       subject.Effective.MeaningMnemonic,
+		MeaningMnemonicLocale: subject.Effective.MeaningMnemonicLocale,
+		MeaningMnemonicSource: subject.Effective.MeaningMnemonicSource,
+		DeckNote:              subject.Effective.DeckNote,
+		Components:            components,
+		JLPTLevel:             cloneIntPtr(subject.JLPTLevel),
+		JoyoGrade:             cloneIntPtr(subject.JoyoGrade),
+		SourceCollectionID:    subject.SourceCollectionPublicID,
+		SourceCollectionTitle: subject.SourceCollectionTitle,
+	}
+	return []GeneratedCard{
+		{
+			CardType:                 CardKanjiWriting,
+			FacetKey:                 "writing",
+			EntryID:                  subject.EntryID,
+			EntryPublicID:            subject.EntryPublicID,
+			EntryKind:                subject.EntryKind,
+			SourceCollectionID:       cloneInt64Ptr(subject.SourceCollectionID),
+			SourceCollectionPublicID: subject.SourceCollectionPublicID,
+			PayloadVersion:           PayloadVersionV1,
+			Payload:                  payload,
+		},
+	}
 }
 
 // KanjiMeaningBuilder emits one Meaning card per kanji with at least one active meaning.

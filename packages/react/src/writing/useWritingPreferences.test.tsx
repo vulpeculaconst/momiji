@@ -54,7 +54,25 @@ describe("useWritingPreferences", () => {
       result.current.setSnapAcceptedStrokes(true);
     });
     expect(result.current.preferences.snapAcceptedStrokes).toBe(true);
-    expect(store.get(WRITING_PREFERENCES_STORAGE_KEY)).toBe('{"snapAcceptedStrokes":true}');
+    expect(store.get(WRITING_PREFERENCES_STORAGE_KEY)).toBe(
+      '{"snapAcceptedStrokes":true,"handedness":"right","focusCanvas":false}',
+    );
+
+    act(() => {
+      result.current.setHandedness("left");
+    });
+    expect(result.current.preferences.handedness).toBe("left");
+    expect(store.get(WRITING_PREFERENCES_STORAGE_KEY)).toBe(
+      '{"snapAcceptedStrokes":true,"handedness":"left","focusCanvas":false}',
+    );
+
+    act(() => {
+      result.current.setFocusCanvas(true);
+    });
+    expect(result.current.preferences.focusCanvas).toBe(true);
+    expect(store.get(WRITING_PREFERENCES_STORAGE_KEY)).toBe(
+      '{"snapAcceptedStrokes":true,"handedness":"left","focusCanvas":true}',
+    );
   });
 
   it("does not overwrite a user toggle made before async hydration resolves", async () => {

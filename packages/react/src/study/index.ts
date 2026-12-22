@@ -23,3 +23,9 @@ export {
   useStudySessionQuery,
   useUpdateStudySettingsMutation,
 } from "./useStudySession.js";
+export {
+  type StudyWritingHintStep,
+  type UseStudyWritingCardOptions,
+  type UseStudyWritingCardResult,
+  useStudyWritingCard,
+} from "./useStudyWritingCard.js";

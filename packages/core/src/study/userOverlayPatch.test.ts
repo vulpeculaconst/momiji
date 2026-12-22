@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type {
   KanjiMeaningCardDTO,
   KanjiReadingCardDTO,
+  KanjiWritingCardDTO,
+  RadicalNamingCardDTO,
   StudySessionDetailDTO,
   VocabMeaningCardDTO,
   VocabReadingCardDTO,
@@ -126,6 +128,66 @@ function makeVocabReading(entryId: string, id: string): VocabReadingCardDTO {
   };
 }
 
+function makeRadicalNaming(entryId: string, id: string): RadicalNamingCardDTO {
+  return {
+    id,
+    cardType: "radical_naming",
+    facetKey: "name",
+    entryId,
+    entryKind: "radical",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      character: "氵",
+      slug: "water-left",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings: [{ text: "water", isPrimary: true, source: "base" }],
+      userSynonyms: ["old"],
+      meaningMnemonic: "deck radical mnemonic",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "collection",
+      userMeaningMnemonic: "",
+      deckNote: "keep radical note",
+      positions: ["hen"],
+      strokeCount: 3,
+    },
+  };
+}
+
+function makeKanjiWriting(entryId: string, id: string): KanjiWritingCardDTO {
+  return {
+    id,
+    cardType: "kanji_writing",
+    facetKey: "writing",
+    entryId,
+    entryKind: "kanji",
+    status: "pending",
+    attemptCount: 0,
+    wrongCount: 0,
+    lastOutcome: null,
+    lastOverridden: false,
+    payload: {
+      character: "海",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings: ["sea"],
+      readings: [{ reading: "カイ", okurigana: "", readingType: "on" }],
+      meaningMnemonic: "deck writing meaning mnemonic",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      userMeaningMnemonic: "",
+      deckNote: "keep writing note",
+      components: [],
+      strokeCount: 9,
+      strokePaths: ["M10,10L90,10"],
+    },
+  };
+}
+
 function makeSession(
   currentCard: StudySessionDetailDTO["currentCard"],
   upcomingCards: StudySessionDetailDTO["upcomingCards"],
@@ -176,7 +238,22 @@ describe("userOverlayPatch", () => {
     readingMnemonic: "my reading story",
   };
 
-  it("updates only user overlay fields across all 4 card types without touching deck data", () => {
+  it("updates only user overlay fields across all 6 card types without touching deck data", () => {
+    const rn = applyUserOverlayToStudyCard(makeRadicalNaming("r_1", "c_0"), overlay);
+    if (rn.cardType === "radical_naming") {
+      expect(rn.payload.userSynonyms).toEqual(["ocean", "brine"]);
+      expect(rn.payload.userMeaningMnemonic).toBe("my meaning story");
+      expect(rn.payload.meaningMnemonic).toBe("deck radical mnemonic");
+      expect(rn.payload.deckNote).toBe("keep radical note");
+    }
+
+    const kw = applyUserOverlayToStudyCard(makeKanjiWriting("k_1", "c_w"), overlay);
+    if (kw.cardType === "kanji_writing") {
+      expect(kw.payload.userMeaningMnemonic).toBe("my meaning story");
+      expect(kw.payload.meaningMnemonic).toBe("deck writing meaning mnemonic");
+      expect(kw.payload.deckNote).toBe("keep writing note");
+    }
+
     const km = applyUserOverlayToStudyCard(makeKanjiMeaning("k_1", "c_1"), overlay);
     expect(km.cardType).toBe("kanji_meaning");
     if (km.cardType === "kanji_meaning") {

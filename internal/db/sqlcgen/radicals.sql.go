@@ -424,6 +424,89 @@ func (q *Queries) InsertRadicalPosition(ctx context.Context, arg InsertRadicalPo
 	return err
 }
 
+const listRadicalOriginKanjiByRadicalIDs = `-- name: ListRadicalOriginKanjiByRadicalIDs :many
+SELECT
+    rok.radical_id,
+    rok.kanji_id,
+    kle.public_id AS kanji_public_id,
+    k.character,
+    CAST(COALESCE(
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id AND km.locale = CAST(?1 AS TEXT)
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        (
+            SELECT km.meaning
+            FROM kanji_meanings km
+            WHERE km.kanji_id = k.id AND km.locale = 'en'
+            ORDER BY km.is_primary DESC, km.sort_order ASC, km.id ASC
+            LIMIT 1
+        ),
+        ''
+    ) AS TEXT) AS primary_meaning
+FROM radical_origin_kanji rok
+JOIN kanji k ON k.id = rok.kanji_id
+JOIN lexicon_entries kle ON kle.id = k.id AND kle.kind = k.kind
+WHERE rok.radical_id IN (/*SLICE:radical_ids*/?)
+ORDER BY rok.radical_id ASC
+`
+
+type ListRadicalOriginKanjiByRadicalIDsParams struct {
+	ActiveLocale string
+	RadicalIds   []int64
+}
+
+type ListRadicalOriginKanjiByRadicalIDsRow struct {
+	RadicalID      int64
+	KanjiID        int64
+	KanjiPublicID  string
+	Character      string
+	PrimaryMeaning string
+}
+
+func (q *Queries) ListRadicalOriginKanjiByRadicalIDs(ctx context.Context, arg ListRadicalOriginKanjiByRadicalIDsParams) ([]ListRadicalOriginKanjiByRadicalIDsRow, error) {
+	query := listRadicalOriginKanjiByRadicalIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ActiveLocale)
+	if len(arg.RadicalIds) > 0 {
+		for _, v := range arg.RadicalIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:radical_ids*/?", strings.Repeat(",?", len(arg.RadicalIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:radical_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRadicalOriginKanjiByRadicalIDsRow{}
+	for rows.Next() {
+		var i ListRadicalOriginKanjiByRadicalIDsRow
+		if err := rows.Scan(
+			&i.RadicalID,
+			&i.KanjiID,
+			&i.KanjiPublicID,
+			&i.Character,
+			&i.PrimaryMeaning,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRadicalPositions = `-- name: ListRadicalPositions :many
 SELECT radical_id, position
 FROM radical_positions
