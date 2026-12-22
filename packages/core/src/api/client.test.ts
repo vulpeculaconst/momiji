@@ -20,6 +20,7 @@ import {
   type KanjiList,
   type KanjiListItem,
   type LexiconEntryList,
+  type ListStudySessionsResponseDTO,
   type OverlayBadgeListDTO,
   type OverlayDTO,
   type OverlayListDTO,
@@ -30,6 +31,7 @@ import {
   type RadicalListItem,
   type ReorderResultDTO,
   type RequestSignal,
+  type StudySessionDetailDTO,
   toNetworkApiError,
   type VocabSuggestionsDTO,
 } from "./client.js";
@@ -1079,5 +1081,227 @@ describe("createApiClient", () => {
         readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
       },
     });
+  });
+
+  it("calls all 7 study session endpoints with compacted query params and bodies", async () => {
+    const sampleSession: StudySessionDetailDTO = {
+      id: "ses_12345678",
+      kind: "adhoc",
+      status: "active",
+      source: {
+        kind: "collection",
+        collectionId: "col_12345678",
+        collectionTitle: "Genki I",
+        includeSubcollections: true,
+        activeLocale: "en",
+      },
+      order: "deck_interleaved",
+      retryMissed: true,
+      cardTypes: ["kanji_meaning", "kanji_reading", "vocab_meaning", "vocab_reading"],
+      settings: {
+        modality: "typed",
+        meaningStrictness: "any_one",
+        readingStrictness: "count_shown",
+        okuriganaMode: "guided",
+      },
+      progress: {
+        totalCards: 4,
+        clearedCards: 0,
+        failedCards: 0,
+        remainingCards: 4,
+        firstTryCorrectCards: 0,
+        totalAttempts: 0,
+        accuracy: null,
+      },
+      currentCard: {
+        id: "crd_12345678",
+        cardType: "kanji_meaning",
+        facetKey: "meaning",
+        entryId: "k_umi",
+        entryKind: "kanji",
+        status: "pending",
+        attemptCount: 0,
+        wrongCount: 0,
+        lastOutcome: null,
+        lastOverridden: false,
+        payload: {
+          character: "海",
+          activeLocale: "en",
+          resolvedMeaningLocale: "en",
+          meanings: [{ text: "sea", isPrimary: true, source: "base" }],
+          meaningMnemonic: "Water every day.",
+          meaningMnemonicLocale: "en",
+          meaningMnemonicSource: "base",
+          components: [],
+          strokeCount: 9,
+          jlptLevel: 4,
+          joyoGrade: 2,
+        },
+      },
+      upcomingCards: [],
+      createdAt: "2026-12-22T10:00:00Z",
+      updatedAt: "2026-12-22T10:00:00Z",
+      lastActivityAt: "2026-12-22T10:00:00Z",
+      completedAt: null,
+      expiresAt: "2027-01-21T10:00:00Z",
+    };
+
+    const sampleList: ListStudySessionsResponseDTO = {
+      items: [
+        {
+          id: sampleSession.id,
+          kind: sampleSession.kind,
+          status: sampleSession.status,
+          source: sampleSession.source,
+          order: sampleSession.order,
+          retryMissed: sampleSession.retryMissed,
+          cardTypes: sampleSession.cardTypes,
+          settings: sampleSession.settings,
+          progress: sampleSession.progress,
+          createdAt: sampleSession.createdAt,
+          updatedAt: sampleSession.updatedAt,
+          lastActivityAt: sampleSession.lastActivityAt,
+          completedAt: sampleSession.completedAt,
+          expiresAt: sampleSession.expiresAt,
+        },
+      ],
+      total: 1,
+    };
+
+    const calls: Array<{ method: string; url: string; body: unknown; aborted?: boolean }> = [];
+    const fetchMock = vi.fn(async (req: MockRequest & { text?: () => Promise<string> }) => {
+      const rawBody = typeof req.text === "function" ? await req.text() : "";
+      const body = rawBody ? JSON.parse(rawBody) : undefined;
+      calls.push({ method: req.method, url: req.url, body, aborted: req.signal?.aborted });
+
+      if (req.method === "DELETE") {
+        return fakeResponse(204);
+      }
+      const path = req.url.replace(/^http:\/\/localhost/, "").split("?")[0] ?? "";
+      if (req.method === "GET" && path === "/api/v1/study/sessions") {
+        return fakeResponse(200, sampleList);
+      }
+      return fakeResponse(
+        req.method === "POST" && path === "/api/v1/study/sessions" ? 201 : 200,
+        sampleSession,
+      );
+    });
+
+    const controller = createRuntimeAbortController();
+    const client = createApiClient({
+      baseUrl: "http://localhost",
+      fetch: fetchMock as never,
+    });
+
+    expect(
+      await client.study.create(
+        {
+          source: {
+            kind: "collection",
+            collectionId: "col_12345678",
+            includeSubcollections: true,
+          },
+          options: {
+            cardTypes: ["kanji_meaning"],
+            order: "shuffled_interleaved",
+            retryMissed: false,
+            maxEntries: 50,
+            settings: { meaningStrictness: "all_shown" },
+          },
+        },
+        { signal: controller.signal },
+      ),
+    ).toEqual(sampleSession);
+
+    expect(
+      await client.study.list({
+        status: "active",
+        sourceCollectionId: undefined,
+        limit: 10,
+      }),
+    ).toEqual(sampleList);
+
+    expect(await client.study.get("ses_12345678")).toEqual(sampleSession);
+
+    expect(
+      await client.study.updateSettings("ses_12345678", {
+        settings: { modality: "flip", okuriganaMode: "strict" },
+      }),
+    ).toEqual(sampleSession);
+
+    expect(
+      await client.study.recordResult("ses_12345678", "crd_12345678", {
+        outcome: "correct",
+        overridden: false,
+        durationMs: 2400,
+        attemptKey: "attempt-1",
+      }),
+    ).toEqual(sampleSession);
+
+    expect(await client.study.abandon("ses_12345678")).toEqual(sampleSession);
+    await expect(client.study.delete("ses_12345678")).resolves.toBeUndefined();
+
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        url: "http://localhost/api/v1/study/sessions",
+        body: {
+          source: {
+            kind: "collection",
+            collectionId: "col_12345678",
+            includeSubcollections: true,
+          },
+          options: {
+            cardTypes: ["kanji_meaning"],
+            order: "shuffled_interleaved",
+            retryMissed: false,
+            maxEntries: 50,
+            settings: { meaningStrictness: "all_shown" },
+          },
+        },
+        aborted: false,
+      },
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/study/sessions?status=active&limit=10",
+        body: undefined,
+        aborted: false,
+      },
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/study/sessions/ses_12345678",
+        body: undefined,
+        aborted: false,
+      },
+      {
+        method: "PATCH",
+        url: "http://localhost/api/v1/study/sessions/ses_12345678",
+        body: { settings: { modality: "flip", okuriganaMode: "strict" } },
+        aborted: false,
+      },
+      {
+        method: "POST",
+        url: "http://localhost/api/v1/study/sessions/ses_12345678/cards/crd_12345678/result",
+        body: {
+          outcome: "correct",
+          overridden: false,
+          durationMs: 2400,
+          attemptKey: "attempt-1",
+        },
+        aborted: false,
+      },
+      {
+        method: "POST",
+        url: "http://localhost/api/v1/study/sessions/ses_12345678/abandon",
+        body: undefined,
+        aborted: false,
+      },
+      {
+        method: "DELETE",
+        url: "http://localhost/api/v1/study/sessions/ses_12345678",
+        body: undefined,
+        aborted: false,
+      },
+    ]);
   });
 });

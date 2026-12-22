@@ -1,0 +1,180 @@
+{
+  "title": "Practice",
+  "subtitle": "Active recall practice session",
+  "actions": {
+    "practice_deck": "Practice deck",
+    "resume_practice": "Resume practice",
+    "practice_again": "Practice again",
+    "start_practice": "Start practice",
+    "end_practice": "End practice",
+    "submit": "Submit",
+    "reveal_answer": "Reveal answer",
+    "dont_know": "I don't know",
+    "next_card": "Next card",
+    "mark_correct": "Mark correct",
+    "mark_incorrect": "Mark incorrect",
+    "undo_override": "Undo",
+    "add_synonym": "Add as synonym",
+    "synonym_added": "Added \"{{synonym}}\" as a deck synonym.",
+    "add_entry": "Add",
+    "remove_entry": "Remove {{value}}",
+    "back_to_deck": "Back to deck",
+    "keep_practicing": "Keep practicing",
+    "discard_session": "Discard session",
+    "settings": "Settings",
+    "close": "Close",
+    "got_it": "Got it",
+    "missed_it": "Missed it"
+  },
+  "launcher": {
+    "title": "Practice deck",
+    "description": "Configure an ad-hoc recall session from {{deck}}.",
+    "resume_title": "Practice session in progress",
+    "resume_progress": "{{progress}} completed",
+    "card_types_label": "Card types",
+    "card_types": {
+      "kanji_meaning": "Kanji meaning",
+      "kanji_reading": "Kanji reading",
+      "vocab_meaning": "Vocab meaning",
+      "vocab_reading": "Vocab reading"
+    },
+    "order_label": "Card order",
+    "orders": {
+      "deck_interleaved": "Deck order",
+      "shuffled_interleaved": "Shuffled"
+    },
+    "locale_label": "Language",
+    "include_subcollections": "Include nested decks",
+    "retry_missed": "Retry missed cards until cleared",
+    "max_entries_label": "Limit entries",
+    "max_entries_all": "All entries",
+    "max_entries_placeholder": "Optional cap (1–250)",
+    "starting": "Starting practice…",
+    "no_card_types": "Select at least one card type."
+  },
+  "settings": {
+    "title": "Practice settings",
+    "modality_label": "Answer mode",
+    "modality": {
+      "typed": "Typed",
+      "flip": "Flip"
+    },
+    "meaning_strictness_label": "Meaning grading",
+    "meaning_strictness": {
+      "any": "Any 1",
+      "all_shown": "All shown",
+      "all_hidden": "All hidden (Hard)"
+    },
+    "reading_strictness_label": "Reading count",
+    "reading_strictness": {
+      "count_shown": "Count shown",
+      "count_hidden": "Count hidden (Hard)"
+    },
+    "okurigana_mode_label": "Kun'yomi okurigana",
+    "okurigana_mode": {
+      "guided": "Guided",
+      "strict": "Strict"
+    },
+    "saving": "Saving settings…",
+    "saved": "Settings saved."
+  },
+  "cards": {
+    "reading_type": {
+      "on": "On",
+      "kun": "Kun",
+      "nanori": "Nanori",
+      "vocab": "Reading"
+    },
+    "meaning_placeholder": "Meaning",
+    "reading_placeholder": "Reading",
+    "strict_placeholder": "…",
+    "add_meaning_placeholder": "Add a meaning",
+    "add_reading_placeholder": "Add a reading",
+    "slot_label": "Answer {{index}} of {{total}}",
+    "entry_list_label": "Entered answers",
+    "active_meanings": "Active meanings",
+    "active_readings": "Active readings",
+    "meaning_mnemonic": "Meaning mnemonic",
+    "reading_mnemonic": "Reading mnemonic",
+    "deck_note": "Deck note",
+    "components": "Components",
+    "phonetic_source": "Phonetic",
+    "constituent_kanji": "Kanji",
+    "senses": "Senses",
+    "primary_badge": "Primary",
+    "synonym_badge": "Synonym",
+    "locale_fallback": "Showing {{locale}}",
+    "parent_kanji": "Attached kanji",
+    "draft_vocab_notice": "Draft vocab card"
+  },
+  "guards": {
+    "empty_input": "Enter an answer first.",
+    "duplicate_entry": "Already entered.",
+    "wrong_script_katakana": "Type On'yomi in Katakana.",
+    "wrong_script_hiragana": "Type in Hiragana.",
+    "missing_okurigana_dot": "Use a dot to separate stem and okurigana (e.g. た.べる).",
+    "invalid_vocab_kana": "Enter the reading in kana only."
+  },
+  "verdict": {
+    "correct": "Correct",
+    "close_match": "Close enough",
+    "incorrect": "Not quite",
+    "dont_know": "Shown answer",
+    "overridden_correct": "Marked correct",
+    "overridden_incorrect": "Marked incorrect",
+    "diff_hit": "Matched",
+    "diff_wrong": "Extra",
+    "diff_missing": "Missing"
+  },
+  "session": {
+    "progress_label": "Progress",
+    "accuracy_label": "Accuracy",
+    "requeued_hint": "Missed — will return soon",
+    "confirm_end_title": "End this practice session?",
+    "confirm_end_body": "You still have cards remaining. You can end this session now or keep practicing.",
+    "loading": "Loading practice session…"
+  },
+  "summary": {
+    "completed_title": "Practice complete",
+    "abandoned_title": "Practice ended",
+    "completed_subtitle": "Finished practicing {{deck}}.",
+    "abandoned_subtitle": "Ended session for {{deck}}.",
+    "accuracy": "First-try accuracy",
+    "cleared": "Cleared",
+    "failed": "Missed",
+    "total_attempts": "Total attempts",
+    "first_try": "First try",
+    "empty_accuracy": "—"
+  },
+  "counts": {
+    "cards_one": "{{count}} card",
+    "cards_other": "{{count}} cards",
+    "entries_one": "{{count}} entry",
+    "entries_other": "{{count}} entries",
+    "remaining_one": "{{count}} remaining",
+    "remaining_other": "{{count}} remaining",
+    "attempts_one": "{{count}} attempt",
+    "attempts_other": "{{count}} attempts",
+    "meanings_one": "{{count}} meaning",
+    "meanings_other": "{{count}} meanings",
+    "readings_one": "{{count}} reading",
+    "readings_other": "{{count}} readings"
+  },
+  "err": {
+    "study": {
+      "session_not_found": "Practice session was not found.",
+      "card_not_found": "Practice card was not found.",
+      "session_not_active": "This practice session is no longer active.",
+      "card_not_current": "This card is not the current card in the session.",
+      "card_already_resolved": "This card has already been answered.",
+      "session_incompatible": "This practice session is no longer compatible with the current version.",
+      "source": {
+        "unsupported": "Selected practice source is not supported."
+      },
+      "session": {
+        "empty_cards": "No eligible practice cards could be generated from this source.",
+        "too_large": "This source exceeds the maximum session size of {{maxCards}} cards ({{cardCount}} generated)."
+      }
+    }
+  }
+}

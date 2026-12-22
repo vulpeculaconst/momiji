@@ -46,6 +46,7 @@ describe("i18n catalog parity", () => {
       "common",
       "lexicon",
       "overlays",
+      "study",
     ]);
 
     for (const { code } of SUPPORTED_LOCALES) {
@@ -203,6 +204,80 @@ describe("i18n catalog parity", () => {
     );
     expect(i18nDe.t("lexicon:radical_detail.slug_colophon", { slug: "water-left" })).toBe(
       "Kürzel water-left",
+    );
+
+    expect(i18nEn.t("study:actions.practice_deck")).toBe("Practice deck");
+    expect(i18nDe.t("study:actions.practice_deck")).toBe("Deck üben");
+    expect(i18nEn.t("study:actions.resume_practice")).toBe("Resume practice");
+    expect(i18nDe.t("study:actions.resume_practice")).toBe("Übung fortsetzen");
+    expect(i18nEn.t("study:actions.practice_again")).toBe("Practice again");
+    expect(i18nDe.t("study:actions.practice_again")).toBe("Erneut üben");
+    expect(i18nEn.t("study:actions.start_practice")).toBe("Start practice");
+    expect(i18nDe.t("study:actions.start_practice")).toBe("Übung starten");
+    expect(i18nEn.t("study:actions.end_practice")).toBe("End practice");
+    expect(i18nDe.t("study:actions.end_practice")).toBe("Übung beenden");
+
+    expect(i18nEn.t("study:counts.cards", { count: 1 })).toBe("1 card");
+    expect(i18nEn.t("study:counts.cards", { count: 12 })).toBe("12 cards");
+    expect(i18nDe.t("study:counts.cards", { count: 1 })).toBe("1 Karte");
+    expect(i18nDe.t("study:counts.cards", { count: 12 })).toBe("12 Karten");
+    expect(i18nEn.t("study:counts.entries", { count: 1 })).toBe("1 entry");
+    expect(i18nDe.t("study:counts.entries", { count: 3 })).toBe("3 Einträge");
+    expect(i18nEn.t("study:counts.attempts", { count: 1 })).toBe("1 attempt");
+    expect(i18nDe.t("study:counts.attempts", { count: 4 })).toBe("4 Versuche");
+
+    const studyCodes = [
+      "study.session_not_found",
+      "study.card_not_found",
+      "study.session_not_active",
+      "study.card_not_current",
+      "study.card_already_resolved",
+      "study.session_incompatible",
+    ] as const;
+    for (const code of studyCodes) {
+      const lookup = resolveApiErrorTranslation(
+        new ApiError({ status: 409, code, message: code }),
+        "study",
+      );
+      expect(i18nEn.t(lookup.keys, lookup.params)).toBe(i18nEn.t(`study:err.${code}`));
+      expect(i18nDe.t(lookup.keys, lookup.params)).toBe(i18nDe.t(`study:err.${code}`));
+    }
+
+    const emptyCardsIssue = resolveValidationIssueTranslation(
+      { field: "source", code: "study.session.empty_cards" },
+      "study",
+    );
+    expect(i18nEn.t(emptyCardsIssue.keys, emptyCardsIssue.params)).toBe(
+      "No eligible practice cards could be generated from this source.",
+    );
+    expect(i18nDe.t(emptyCardsIssue.keys, emptyCardsIssue.params)).toBe(
+      "Aus dieser Quelle konnten keine passenden Übungskarten erzeugt werden.",
+    );
+
+    const unsupportedSourceIssue = resolveValidationIssueTranslation(
+      { field: "source.kind", code: "study.source.unsupported" },
+      "study",
+    );
+    expect(i18nEn.t(unsupportedSourceIssue.keys, unsupportedSourceIssue.params)).toBe(
+      "Selected practice source is not supported.",
+    );
+    expect(i18nDe.t(unsupportedSourceIssue.keys, unsupportedSourceIssue.params)).toBe(
+      "Die gewählte Übungsquelle wird nicht unterstützt.",
+    );
+
+    const tooLargeIssue = resolveValidationIssueTranslation(
+      {
+        field: "source",
+        code: "study.session.too_large",
+        params: { cardCount: 612, maxCards: 500 },
+      },
+      "study",
+    );
+    expect(i18nEn.t(tooLargeIssue.keys, tooLargeIssue.params)).toBe(
+      "This source exceeds the maximum session size of 500 cards (612 generated).",
+    );
+    expect(i18nDe.t(tooLargeIssue.keys, tooLargeIssue.params)).toBe(
+      "Diese Quelle überschreitet das Limit von 500 Karten pro Sitzung (612 erzeugt).",
     );
   });
 });

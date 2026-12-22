@@ -1,0 +1,581 @@
+import { describe, expect, it } from "vitest";
+import type {
+  KanjiMeaningCardDTO,
+  KanjiReadingCardDTO,
+  MeaningItemDTO,
+  ReadingItemDTO,
+  VocabMeaningCardDTO,
+  VocabReadingCardDTO,
+} from "../api/client.js";
+import {
+  evaluateMeaningAnswer,
+  evaluateReadingAnswer,
+  evaluateStudyCard,
+  formatAccuracyPercent,
+  formatStudyProgress,
+  getRequiredMeaningTargets,
+  levenshteinDistance,
+  normalizeMeaning,
+  resolveKanaInputMode,
+} from "./evaluator.js";
+
+const BASE_CARD_FIELDS = {
+  id: "crd_1",
+  entryId: "ent_1",
+  status: "pending" as const,
+  attemptCount: 0,
+  wrongCount: 0,
+  lastOutcome: null,
+  lastOverridden: false,
+};
+
+function makeKanjiMeaningCard(meanings: MeaningItemDTO[]): KanjiMeaningCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "kanji_meaning",
+    facetKey: "meaning",
+    entryKind: "kanji",
+    payload: {
+      character: "海",
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings,
+      meaningMnemonic: "",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      components: [],
+      strokeCount: 9,
+      jlptLevel: 4,
+      joyoGrade: 2,
+    },
+  };
+}
+
+function makeVocabMeaningCard(meanings: MeaningItemDTO[]): VocabMeaningCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "vocab_meaning",
+    facetKey: "meaning",
+    entryKind: "vocab",
+    payload: {
+      displayForm: "学生",
+      primaryReading: "がくせい",
+      furiganaSegments: [
+        { text: "学", ruby: "がく" },
+        { text: "生", ruby: "せい" },
+      ],
+      usuallyKana: false,
+      activeLocale: "en",
+      resolvedMeaningLocale: "en",
+      meanings,
+      senses: [],
+      meaningMnemonic: "",
+      meaningMnemonicLocale: "en",
+      meaningMnemonicSource: "base",
+      kanji: [],
+    },
+  };
+}
+
+function makeKanjiReadingCard(
+  readingType: "on" | "kun" | "nanori",
+  readings: ReadingItemDTO[],
+): KanjiReadingCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "kanji_reading",
+    facetKey: `reading:${readingType}`,
+    entryKind: "kanji",
+    payload: {
+      character: "食",
+      readingType,
+      activeLocale: "en",
+      readings,
+      readingMnemonic: "",
+      readingMnemonicLocale: "en",
+      readingMnemonicSource: "base",
+      meanings: ["eat"],
+      components: [],
+    },
+  };
+}
+
+function makeVocabReadingCard(readings: ReadingItemDTO[]): VocabReadingCardDTO {
+  return {
+    ...BASE_CARD_FIELDS,
+    cardType: "vocab_reading",
+    facetKey: "reading:vocab",
+    entryKind: "vocab",
+    payload: {
+      displayForm: "学生",
+      primaryReading: readings[0]?.reading ?? "",
+      furiganaSegments: [],
+      activeLocale: "en",
+      readings,
+      readingMnemonic: "",
+      readingMnemonicLocale: "en",
+      readingMnemonicSource: "base",
+      meanings: ["student"],
+      senses: [],
+      kanji: [],
+    },
+  };
+}
+
+describe("meaning normalization and Levenshtein", () => {
+  it("normalizes NFKC, case, punctuation, and whitespace", () => {
+    expect(normalizeMeaning("  Ｆｏｏ,   (bar) — baz!  ")).toBe("foo bar baz");
+    expect(normalizeMeaning("well-known / classic;")).toBe("wellknown classic");
+    expect(normalizeMeaning("   ...---   ")).toBe("");
+  });
+
+  it("computes Levenshtein distances accurately", () => {
+    expect(levenshteinDistance("", "")).toBe(0);
+    expect(levenshteinDistance("ocean", "ocean")).toBe(0);
+    expect(levenshteinDistance("ocean", "ocena")).toBe(2);
+    expect(levenshteinDistance("ocean", "ocen")).toBe(1);
+    expect(levenshteinDistance("water", "watre")).toBe(2);
+    expect(levenshteinDistance("water", "watar")).toBe(1);
+    expect(levenshteinDistance("student", "studnt")).toBe(1);
+  });
+
+  it("deduplicates base targets and falls back to collection meanings when no base exists", () => {
+    expect(
+      getRequiredMeaningTargets([
+        { text: "Sea", isPrimary: true, source: "base" },
+        { text: "sea!", isPrimary: false, source: "base" },
+        { text: "Ocean", isPrimary: false, source: "base" },
+        { text: "Brine", isPrimary: false, source: "collection" },
+      ]).map((t) => t.normalized),
+    ).toEqual(["sea", "ocean"]);
+
+    expect(
+      getRequiredMeaningTargets([
+        { text: "Brine", isPrimary: false, source: "collection" },
+        { text: "brine", isPrimary: false, source: "collection" },
+        { text: "Saltwater", isPrimary: false, source: "collection" },
+      ]).map((t) => t.normalized),
+    ).toEqual(["brine", "saltwater"]);
+  });
+});
+
+describe("evaluateMeaningAnswer", () => {
+  const seaCard = makeKanjiMeaningCard([
+    { text: "sea", isPrimary: true, source: "base" },
+    { text: "ocean", isPrimary: false, source: "base" },
+    { text: "brine", isPrimary: false, source: "collection" },
+  ]);
+
+  it("guards empty input and handles typo tolerance in any_one mode", () => {
+    expect(evaluateMeaningAnswer(seaCard, ["   "], "any_one")).toEqual({
+      status: "guard",
+      guard: { code: "empty_input", index: 0 },
+    });
+
+    expect(evaluateMeaningAnswer(seaCard, ["Sea!"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["sea"],
+    });
+
+    expect(evaluateMeaningAnswer(seaCard, ["BRINE"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["brine"],
+    });
+
+    // Length >= 5 and distance === 1 -> close match
+    expect(evaluateMeaningAnswer(seaCard, ["ocen"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["ocen"],
+    });
+    expect(evaluateMeaningAnswer(seaCard, ["oceans"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: true,
+      normalizedEntries: ["oceans"],
+    });
+
+    // Short words (< 5) have zero typo tolerance
+    expect(evaluateMeaningAnswer(seaCard, ["see"], "any_one")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["see"],
+    });
+  });
+
+  it("handles all_shown with base slot count, synonym hits, duplicates, and empty guards", () => {
+    expect(evaluateMeaningAnswer(seaCard, ["sea", ""], "all_shown")).toEqual({
+      status: "guard",
+      guard: { code: "empty_input", index: 1 },
+    });
+
+    expect(evaluateMeaningAnswer(seaCard, ["Sea", "sea!"], "all_shown")).toEqual({
+      status: "guard",
+      guard: { code: "duplicate_entry", index: 1 },
+    });
+
+    // Order-independent exact match
+    expect(evaluateMeaningAnswer(seaCard, ["ocean", "sea"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["ocean", "sea"],
+      diff: [
+        { text: "ocean", status: "hit" },
+        { text: "sea", status: "hit" },
+      ],
+    });
+
+    // Deck collection synonym counts as a valid hit in slot count without requiring all 3
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "brine"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["sea", "brine"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "brine", status: "hit" },
+      ],
+    });
+
+    // Wrong entry surfaces unmatched required target as missing
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "mountain"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["sea", "mountain"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "mountain", status: "wrong" },
+        { text: "ocean", status: "missing" },
+      ],
+    });
+
+    // Prefer exact matches before fuzzy matches so earlier typo cannot steal a later exact target
+    const studentCard = makeVocabMeaningCard([
+      { text: "student", isPrimary: true, source: "base" },
+      { text: "students", isPrimary: false, source: "base" },
+    ]);
+    expect(evaluateMeaningAnswer(studentCard, ["student", "students"], "all_shown")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["student", "students"],
+      diff: [
+        { text: "student", status: "hit" },
+        { text: "students", status: "hit" },
+      ],
+    });
+  });
+
+  it("handles all_hidden (Hard) strictly on submit with hit/wrong/missing diff", () => {
+    expect(evaluateMeaningAnswer(seaCard, [], "all_hidden")).toEqual({
+      status: "guard",
+      guard: { code: "empty_input", index: 0 },
+    });
+
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "SEA"], "all_hidden")).toEqual({
+      status: "guard",
+      guard: { code: "duplicate_entry", index: 1 },
+    });
+
+    // Missing one required meaning fails strictly
+    expect(evaluateMeaningAnswer(seaCard, ["sea"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["sea"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "ocean", status: "missing" },
+      ],
+    });
+
+    // Optional synonym is not required, but extra wrong entry fails
+    expect(evaluateMeaningAnswer(seaCard, ["sea", "oceans", "river"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: true,
+      normalizedEntries: ["sea", "oceans", "river"],
+      diff: [
+        { text: "sea", status: "hit" },
+        { text: "oceans", status: "hit", closeMatch: true },
+        { text: "river", status: "wrong" },
+      ],
+    });
+
+    // All required meanings present with optional synonym passes
+    expect(evaluateMeaningAnswer(seaCard, ["ocean", "sea", "brine"], "all_hidden")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["ocean", "sea", "brine"],
+      diff: [
+        { text: "ocean", status: "hit" },
+        { text: "sea", status: "hit" },
+        { text: "brine", status: "hit" },
+      ],
+    });
+  });
+});
+
+describe("resolveKanaInputMode", () => {
+  it("resolves mode for kanji and vocab cards", () => {
+    expect(
+      resolveKanaInputMode(
+        makeKanjiReadingCard("on", [
+          { reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+        ]),
+      ),
+    ).toBe("katakana");
+    expect(
+      resolveKanaInputMode(
+        makeKanjiReadingCard("kun", [
+          { reading: "た", okurigana: "べる", isPrimary: true, isJoyo: true, source: "base" },
+        ]),
+      ),
+    ).toBe("hiragana");
+    expect(
+      resolveKanaInputMode(
+        makeKanjiReadingCard("nanori", [
+          { reading: "じき", okurigana: "", isPrimary: true, isJoyo: false, source: "collection" },
+        ]),
+      ),
+    ).toBe("hiragana");
+    expect(
+      resolveKanaInputMode(
+        makeVocabReadingCard([
+          { reading: "コーヒー", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+        ]),
+      ),
+    ).toBe("katakana");
+    expect(
+      resolveKanaInputMode(
+        makeVocabReadingCard([
+          { reading: "がくせい", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+        ]),
+      ),
+    ).toBe("hiragana");
+    expect(
+      resolveKanaInputMode(
+        makeVocabReadingCard([
+          { reading: "らーめん", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+          {
+            reading: "ラーメン",
+            okurigana: "",
+            isPrimary: false,
+            isJoyo: true,
+            source: "collection",
+          },
+        ]),
+      ),
+    ).toBe("auto");
+    expect(resolveKanaInputMode(makeKanjiMeaningCard([]))).toBe("auto");
+  });
+});
+
+describe("evaluateReadingAnswer", () => {
+  const onCard = makeKanjiReadingCard("on", [
+    { reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    { reading: "ジキ", okurigana: "", isPrimary: false, isJoyo: false, source: "base" },
+  ]);
+
+  const kunCard = makeKanjiReadingCard("kun", [
+    { reading: "た", okurigana: "べる", isPrimary: true, isJoyo: true, source: "base" },
+    { reading: "く", okurigana: "う", isPrimary: false, isJoyo: true, source: "base" },
+  ]);
+
+  it("finalizes romaji and enforces katakana script guards on on'yomi cards", () => {
+    // Valid romaji converts via finalizeKanaInput to Katakana
+    expect(evaluateReadingAnswer(onCard, ["jiki", "shoku"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["ジキ", "ショク"],
+      diff: [
+        { text: "ジキ", status: "hit" },
+        { text: "ショク", status: "hit" },
+      ],
+    });
+
+    // Actual hiragana triggers guard
+    expect(evaluateReadingAnswer(onCard, ["しょく", "ジキ"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "wrong_script_katakana", index: 0 },
+    });
+
+    // Unconverted ASCII triggers guard
+    expect(evaluateReadingAnswer(onCard, ["shokx", "ジキ"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "wrong_script_katakana", index: 0 },
+    });
+
+    // Duplicate guard
+    expect(evaluateReadingAnswer(onCard, ["ショク", "ショク"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "duplicate_entry", index: 1 },
+    });
+
+    // No typo tolerance on kana
+    expect(evaluateReadingAnswer(onCard, ["ショク", "ジク"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "incorrect",
+      closeMatch: false,
+      normalizedEntries: ["ショク", "ジク"],
+      diff: [
+        { text: "ショク", status: "hit" },
+        { text: "ジク", status: "wrong" },
+        { text: "ジキ", status: "missing" },
+      ],
+    });
+  });
+
+  it("enforces hiragana script and okurigana dot rules on kun'yomi cards", () => {
+    // Guided mode accepts stem, full word, or dotted
+    expect(evaluateReadingAnswer(kunCard, ["ta", "kuu"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["た", "くう"],
+      diff: [
+        { text: "た", status: "hit" },
+        { text: "くう", status: "hit" },
+      ],
+    });
+
+    // Katakana triggers hiragana guard
+    expect(evaluateReadingAnswer(kunCard, ["タ.ベル", "く.う"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "wrong_script_hiragana", index: 0 },
+    });
+
+    // Strict mode rejects missing dot when input matches stem+okurigana
+    expect(evaluateReadingAnswer(kunCard, ["たべる", "く.う"], "count_shown", "strict")).toEqual({
+      status: "guard",
+      guard: { code: "missing_okurigana_dot", index: 0 },
+    });
+
+    // Hard mode (count_hidden) implies strict dot even if okuriganaMode is guided
+    expect(evaluateReadingAnswer(kunCard, ["たべる", "く.う"], "count_hidden", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "missing_okurigana_dot", index: 0 },
+    });
+
+    // Normalizes middle dot ・ -> .
+    expect(evaluateReadingAnswer(kunCard, ["た・べる", "く・う"], "count_shown", "strict")).toEqual(
+      {
+        status: "graded",
+        outcome: "correct",
+        closeMatch: false,
+        normalizedEntries: ["た.べる", "く.う"],
+        diff: [
+          { text: "た.べる", status: "hit" },
+          { text: "く.う", status: "hit" },
+        ],
+      },
+    );
+
+    // Guided mode allows shared stem across distinct readings with different okurigana
+    const sharedStemCard = makeKanjiReadingCard("kun", [
+      { reading: "い", okurigana: "きる", isPrimary: true, isJoyo: true, source: "base" },
+      { reading: "い", okurigana: "かす", isPrimary: false, isJoyo: true, source: "base" },
+    ]);
+    expect(evaluateReadingAnswer(sharedStemCard, ["い", "い"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["い", "い"],
+      diff: [
+        { text: "い", status: "hit" },
+        { text: "い", status: "hit" },
+      ],
+    });
+  });
+
+  it("enforces vocab_reading kana guards without okurigana dots", () => {
+    const hiraVocab = makeVocabReadingCard([
+      { reading: "がくせい", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+    const kataVocab = makeVocabReadingCard([
+      { reading: "スーパー", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
+    ]);
+
+    expect(evaluateReadingAnswer(hiraVocab, ["gakusei"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["がくせい"],
+      diff: [{ text: "がくせい", status: "hit" }],
+    });
+
+    // Okurigana dot rejected on vocab reading
+    expect(evaluateReadingAnswer(hiraVocab, ["がく.せい"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "invalid_vocab_kana", index: 0 },
+    });
+
+    // Unconverted ASCII rejected on vocab reading
+    expect(evaluateReadingAnswer(hiraVocab, ["gakux"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "invalid_vocab_kana", index: 0 },
+    });
+
+    // Wrong script guards when all target readings share one script
+    expect(evaluateReadingAnswer(hiraVocab, ["ガクセイ"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "wrong_script_hiragana", index: 0 },
+    });
+    expect(evaluateReadingAnswer(kataVocab, ["すーぱー"], "count_shown", "guided")).toEqual({
+      status: "guard",
+      guard: { code: "wrong_script_katakana", index: 0 },
+    });
+
+    // Prolongation mark ー is valid in Katakana vocab readings
+    expect(evaluateReadingAnswer(kataVocab, ["スーパー"], "count_shown", "guided")).toEqual({
+      status: "graded",
+      outcome: "correct",
+      closeMatch: false,
+      normalizedEntries: ["スーパー"],
+      diff: [{ text: "スーパー", status: "hit" }],
+    });
+
+    // Dispatcher works seamlessly
+    expect(
+      evaluateStudyCard(hiraVocab, ["がくせい"], {
+        meaningStrictness: "any_one",
+        readingStrictness: "count_shown",
+        okuriganaMode: "guided",
+      }),
+    ).toMatchObject({ status: "graded", outcome: "correct" });
+  });
+});
+
+describe("formatStudyProgress and formatAccuracyPercent", () => {
+  it("zero-pads progress to at least 2 digits or total digit count", () => {
+    expect(formatStudyProgress({ clearedCards: 7, failedCards: 0, totalCards: 32 })).toBe(
+      "07 / 32",
+    );
+    expect(formatStudyProgress({ clearedCards: 2, failedCards: 1, totalCards: 5 })).toBe("03 / 05");
+    expect(formatStudyProgress({ clearedCards: 7, failedCards: 0, totalCards: 120 })).toBe(
+      "007 / 120",
+    );
+    expect(formatStudyProgress({ clearedCards: 15, failedCards: 0, totalCards: 10 })).toBe(
+      "10 / 10",
+    );
+  });
+
+  it("formats accuracy ratios safely", () => {
+    expect(formatAccuracyPercent(null)).toBe("—");
+    expect(formatAccuracyPercent(Number.NaN)).toBe("—");
+    expect(formatAccuracyPercent(0)).toBe("0%");
+    expect(formatAccuracyPercent(0.836)).toBe("84%");
+    expect(formatAccuracyPercent(1)).toBe("100%");
+    expect(formatAccuracyPercent(1.4)).toBe("100%");
+  });
+});

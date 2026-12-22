@@ -1,0 +1,180 @@
+{
+  "title": "Übung",
+  "subtitle": "Aktive Abruf-Übungssitzung",
+  "actions": {
+    "practice_deck": "Deck üben",
+    "resume_practice": "Übung fortsetzen",
+    "practice_again": "Erneut üben",
+    "start_practice": "Übung starten",
+    "end_practice": "Übung beenden",
+    "submit": "Prüfen",
+    "reveal_answer": "Antwort zeigen",
+    "dont_know": "Weiß ich nicht",
+    "next_card": "Nächste Karte",
+    "mark_correct": "Als richtig werten",
+    "mark_incorrect": "Als falsch werten",
+    "undo_override": "Rückgängig",
+    "add_synonym": "Als Synonym hinzufügen",
+    "synonym_added": "„{{synonym}}“ als Deck-Synonym hinzugefügt.",
+    "add_entry": "Hinzufügen",
+    "remove_entry": "{{value}} entfernen",
+    "back_to_deck": "Zurück zum Deck",
+    "keep_practicing": "Weiter üben",
+    "discard_session": "Sitzung verwerfen",
+    "settings": "Einstellungen",
+    "close": "Schließen",
+    "got_it": "Gewusst",
+    "missed_it": "Nicht gewusst"
+  },
+  "launcher": {
+    "title": "Deck üben",
+    "description": "Konfiguriere eine freie Übungssitzung für {{deck}}.",
+    "resume_title": "Laufende Übungssitzung",
+    "resume_progress": "{{progress}} abgeschlossen",
+    "card_types_label": "Kartentypen",
+    "card_types": {
+      "kanji_meaning": "Kanji-Bedeutung",
+      "kanji_reading": "Kanji-Lesung",
+      "vocab_meaning": "Vokabel-Bedeutung",
+      "vocab_reading": "Vokabel-Lesung"
+    },
+    "order_label": "Kartenreihenfolge",
+    "orders": {
+      "deck_interleaved": "Deck-Reihenfolge",
+      "shuffled_interleaved": "Gemischt"
+    },
+    "locale_label": "Sprache",
+    "include_subcollections": "Unterdecks einbeziehen",
+    "retry_missed": "Verfehlte Karten wiederholen, bis sie sitzen",
+    "max_entries_label": "Einträge begrenzen",
+    "max_entries_all": "Alle Einträge",
+    "max_entries_placeholder": "Optionales Limit (1–250)",
+    "starting": "Übung wird gestartet…",
+    "no_card_types": "Wähle mindestens einen Kartentyp aus."
+  },
+  "settings": {
+    "title": "Übungseinstellungen",
+    "modality_label": "Antwortmodus",
+    "modality": {
+      "typed": "Tippen",
+      "flip": "Aufdecken"
+    },
+    "meaning_strictness_label": "Bedeutungsprüfung",
+    "meaning_strictness": {
+      "any": "Beliebig 1",
+      "all_shown": "Alle (Anzahl sichtbar)",
+      "all_hidden": "Alle (Schwer)"
+    },
+    "reading_strictness_label": "Lesungsanzahl",
+    "reading_strictness": {
+      "count_shown": "Anzahl sichtbar",
+      "count_hidden": "Anzahl verborgen (Schwer)"
+    },
+    "okurigana_mode_label": "Kun'yomi-Okurigana",
+    "okurigana_mode": {
+      "guided": "Geführt",
+      "strict": "Strikt"
+    },
+    "saving": "Einstellungen werden gespeichert…",
+    "saved": "Einstellungen gespeichert."
+  },
+  "cards": {
+    "reading_type": {
+      "on": "On",
+      "kun": "Kun",
+      "nanori": "Nanori",
+      "vocab": "Lesung"
+    },
+    "meaning_placeholder": "Bedeutung",
+    "reading_placeholder": "Lesung",
+    "strict_placeholder": "…",
+    "add_meaning_placeholder": "Bedeutung hinzufügen",
+    "add_reading_placeholder": "Lesung hinzufügen",
+    "slot_label": "Antwort {{index}} von {{total}}",
+    "entry_list_label": "Eingegebene Antworten",
+    "active_meanings": "Aktive Bedeutungen",
+    "active_readings": "Aktive Lesungen",
+    "meaning_mnemonic": "Bedeutungs-Eselsbrücke",
+    "reading_mnemonic": "Lesungs-Eselsbrücke",
+    "deck_note": "Deck-Notiz",
+    "components": "Bestandteile",
+    "phonetic_source": "Phonetisch",
+    "constituent_kanji": "Kanji",
+    "senses": "Bedeutungen",
+    "primary_badge": "Primär",
+    "synonym_badge": "Synonym",
+    "locale_fallback": "Zeige {{locale}}",
+    "parent_kanji": "Zugeordnetes Kanji",
+    "draft_vocab_notice": "Entwurf einer Vokabelkarte"
+  },
+  "guards": {
+    "empty_input": "Gib zuerst eine Antwort ein.",
+    "duplicate_entry": "Bereits eingegeben.",
+    "wrong_script_katakana": "Gib On'yomi in Katakana ein.",
+    "wrong_script_hiragana": "Gib die Lesung in Hiragana ein.",
+    "missing_okurigana_dot": "Trenne Stamm und Okurigana mit einem Punkt (z. B. た.べる).",
+    "invalid_vocab_kana": "Gib die Lesung nur in Kana ein."
+  },
+  "verdict": {
+    "correct": "Richtig",
+    "close_match": "Fast richtig",
+    "incorrect": "Nicht ganz",
+    "dont_know": "Antwort gezeigt",
+    "overridden_correct": "Als richtig gewertet",
+    "overridden_incorrect": "Als falsch gewertet",
+    "diff_hit": "Getroffen",
+    "diff_wrong": "Zusätzlich",
+    "diff_missing": "Fehlt"
+  },
+  "session": {
+    "progress_label": "Fortschritt",
+    "accuracy_label": "Genauigkeit",
+    "requeued_hint": "Verfehlt – kommt bald wieder",
+    "confirm_end_title": "Diese Übungssitzung beenden?",
+    "confirm_end_body": "Es sind noch Karten übrig. Du kannst die Sitzung jetzt beenden oder weiter üben.",
+    "loading": "Übungssitzung wird geladen…"
+  },
+  "summary": {
+    "completed_title": "Übung abgeschlossen",
+    "abandoned_title": "Übung beendet",
+    "completed_subtitle": "Übung für {{deck}} abgeschlossen.",
+    "abandoned_subtitle": "Sitzung für {{deck}} beendet.",
+    "accuracy": "Erstversuch-Genauigkeit",
+    "cleared": "Gelöst",
+    "failed": "Verfehlt",
+    "total_attempts": "Versuche gesamt",
+    "first_try": "Erster Versuch",
+    "empty_accuracy": "—"
+  },
+  "counts": {
+    "cards_one": "{{count}} Karte",
+    "cards_other": "{{count}} Karten",
+    "entries_one": "{{count}} Eintrag",
+    "entries_other": "{{count}} Einträge",
+    "remaining_one": "{{count}} übrig",
+    "remaining_other": "{{count}} übrig",
+    "attempts_one": "{{count}} Versuch",
+    "attempts_other": "{{count}} Versuche",
+    "meanings_one": "{{count}} Bedeutung",
+    "meanings_other": "{{count}} Bedeutungen",
+    "readings_one": "{{count}} Lesung",
+    "readings_other": "{{count}} Lesungen"
+  },
+  "err": {
+    "study": {
+      "session_not_found": "Die Übungssitzung wurde nicht gefunden.",
+      "card_not_found": "Die Übungskarte wurde nicht gefunden.",
+      "session_not_active": "Diese Übungssitzung ist nicht mehr aktiv.",
+      "card_not_current": "Diese Karte ist nicht die aktuelle Karte der Sitzung.",
+      "card_already_resolved": "Diese Karte wurde bereits beantwortet.",
+      "session_incompatible": "Diese Übungssitzung ist nicht mehr mit der aktuellen Version kompatibel.",
+      "source": {
+        "unsupported": "Die gewählte Übungsquelle wird nicht unterstützt."
+      },
+      "session": {
+        "empty_cards": "Aus dieser Quelle konnten keine passenden Übungskarten erzeugt werden.",
+        "too_large": "Diese Quelle überschreitet das Limit von {{maxCards}} Karten pro Sitzung ({{cardCount}} erzeugt)."
+      }
+    }
+  }
+}

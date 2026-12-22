@@ -185,6 +185,46 @@ export type ExternalKanjiParams = NonNullable<
   paths["/api/v1/collections/{collectionId}/external-kanji"]["get"]["parameters"]["query"]
 >;
 
+export type StudySessionDetailDTO = components["schemas"]["StudySessionDetailDTO"];
+export type StudySessionSummaryDTO = components["schemas"]["StudySessionSummaryDTO"];
+export type StudySessionProgressDTO = components["schemas"]["StudySessionProgressDTO"];
+export type StudySessionSettingsDTO = components["schemas"]["StudySessionSettingsDTO"];
+export type PatchStudySessionSettingsDTO = components["schemas"]["PatchStudySessionSettingsDTO"];
+export type ListStudySessionsResponseDTO = components["schemas"]["ListStudySessionsResponseDTO"];
+export type ListStudySessionsParams = NonNullable<
+  paths["/api/v1/study/sessions"]["get"]["parameters"]["query"]
+>;
+export type CreateStudySessionInput = components["schemas"]["CreateStudySessionRequestDTO"];
+export type CreateStudySessionOptionsDTO = components["schemas"]["CreateStudySessionOptionsDTO"];
+export type CollectionStudySourceDTO = components["schemas"]["CollectionStudySourceDTO"];
+export type CollectionStudySourceSummaryDTO =
+  components["schemas"]["CollectionStudySourceSummaryDTO"];
+export type UpdateStudySessionInput = components["schemas"]["UpdateStudySessionRequestDTO"];
+export type RecordCardResultInput = components["schemas"]["RecordCardResultRequestDTO"];
+export type KanjiMeaningCardDTO = components["schemas"]["KanjiMeaningCardDTO"];
+export type KanjiReadingCardDTO = components["schemas"]["KanjiReadingCardDTO"];
+export type VocabMeaningCardDTO = components["schemas"]["VocabMeaningCardDTO"];
+export type VocabReadingCardDTO = components["schemas"]["VocabReadingCardDTO"];
+export type KanjiMeaningPayloadDTO = components["schemas"]["KanjiMeaningPayloadDTO"];
+export type KanjiReadingPayloadDTO = components["schemas"]["KanjiReadingPayloadDTO"];
+export type VocabMeaningPayloadDTO = components["schemas"]["VocabMeaningPayloadDTO"];
+export type VocabReadingPayloadDTO = components["schemas"]["VocabReadingPayloadDTO"];
+export type StudyCardDTO =
+  KanjiMeaningCardDTO | KanjiReadingCardDTO | VocabMeaningCardDTO | VocabReadingCardDTO;
+export type StudyCardType = StudyCardDTO["cardType"];
+export type StudyCardOutcome = RecordCardResultInput["outcome"];
+export type StudyQueueOrder = StudySessionSummaryDTO["order"];
+export type StudyModality = StudySessionSettingsDTO["modality"];
+export type StudyMeaningStrictness = StudySessionSettingsDTO["meaningStrictness"];
+export type StudyReadingStrictness = StudySessionSettingsDTO["readingStrictness"];
+export type StudyOkuriganaMode = StudySessionSettingsDTO["okuriganaMode"];
+export type StudyFuriganaSegmentDTO = components["schemas"]["StudyFuriganaSegmentDTO"];
+export type VocabSenseRefDTO = components["schemas"]["VocabSenseRefDTO"];
+export type VocabKanjiChipRefDTO = components["schemas"]["VocabKanjiChipRefDTO"];
+export type CardComponentRefDTO = components["schemas"]["CardComponentRefDTO"];
+export type MeaningItemDTO = components["schemas"]["MeaningItemDTO"];
+export type ReadingItemDTO = components["schemas"]["ReadingItemDTO"];
+
 export type SetupInput = components["schemas"]["SetupInputDTOBody"];
 export type LoginInput = components["schemas"]["LoginInputDTOBody"];
 export type RegisterInput = components["schemas"]["RegisterInputDTOBody"];
@@ -594,6 +634,30 @@ export interface MomijiApiClient {
       opts?: RequestOptions,
     ) => Promise<CollectionMemberDTO>;
     removeMember: (collectionId: string, userId: string, opts?: RequestOptions) => Promise<void>;
+  };
+  study: {
+    create: (
+      body: CreateStudySessionInput,
+      opts?: RequestOptions,
+    ) => Promise<StudySessionDetailDTO>;
+    list: (
+      params?: ListStudySessionsParams,
+      opts?: RequestOptions,
+    ) => Promise<ListStudySessionsResponseDTO>;
+    get: (sessionId: string, opts?: RequestOptions) => Promise<StudySessionDetailDTO>;
+    updateSettings: (
+      sessionId: string,
+      body: UpdateStudySessionInput,
+      opts?: RequestOptions,
+    ) => Promise<StudySessionDetailDTO>;
+    recordResult: (
+      sessionId: string,
+      cardId: string,
+      body: RecordCardResultInput,
+      opts?: RequestOptions,
+    ) => Promise<StudySessionDetailDTO>;
+    abandon: (sessionId: string, opts?: RequestOptions) => Promise<StudySessionDetailDTO>;
+    delete: (sessionId: string, opts?: RequestOptions) => Promise<void>;
   };
 }
 
@@ -1118,6 +1182,57 @@ export function createApiClient(
         execEmpty(
           raw.DELETE("/api/v1/collections/{collectionId}/members/{userId}", {
             params: { path: { collectionId, userId } },
+            ...signalOpt(opts),
+          }),
+        ),
+    },
+
+    study: {
+      create: (body, opts) =>
+        execJson(raw.POST("/api/v1/study/sessions", { body, ...signalOpt(opts) })),
+      list: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/study/sessions", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      get: (sessionId, opts) =>
+        execJson(
+          raw.GET("/api/v1/study/sessions/{sessionId}", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      updateSettings: (sessionId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/study/sessions/{sessionId}", {
+            params: { path: { sessionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      recordResult: (sessionId, cardId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/study/sessions/{sessionId}/cards/{cardId}/result", {
+            params: { path: { sessionId, cardId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      abandon: (sessionId, opts) =>
+        execJson(
+          raw.POST("/api/v1/study/sessions/{sessionId}/abandon", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      delete: (sessionId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/study/sessions/{sessionId}", {
+            params: { path: { sessionId } },
             ...signalOpt(opts),
           }),
         ),

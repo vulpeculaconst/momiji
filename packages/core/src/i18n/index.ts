@@ -5,12 +5,14 @@ import deCollections from "./locales/de/collections.json" with { type: "json" };
 import deCommon from "./locales/de/common.json" with { type: "json" };
 import deLexicon from "./locales/de/lexicon.json" with { type: "json" };
 import deOverlays from "./locales/de/overlays.json" with { type: "json" };
+import deStudy from "./locales/de/study.json" with { type: "json" };
 import enAuth from "./locales/en/auth.json" with { type: "json" };
 import enBookmarks from "./locales/en/bookmarks.json" with { type: "json" };
 import enCollections from "./locales/en/collections.json" with { type: "json" };
 import enCommon from "./locales/en/common.json" with { type: "json" };
 import enLexicon from "./locales/en/lexicon.json" with { type: "json" };
 import enOverlays from "./locales/en/overlays.json" with { type: "json" };
+import enStudy from "./locales/en/study.json" with { type: "json" };
 
 export * from "./errors.js";
 
@@ -31,6 +33,7 @@ export const resources = {
     common: enCommon,
     lexicon: enLexicon,
     overlays: enOverlays,
+    study: enStudy,
   },
   de: {
     auth: deAuth,
@@ -39,6 +42,7 @@ export const resources = {
     common: deCommon,
     lexicon: deLexicon,
     overlays: deOverlays,
+    study: deStudy,
   },
 } as const;
 
@@ -107,7 +111,7 @@ export async function createI18nInstance(options: CreateI18nOptions = {}): Promi
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: SUPPORTED_LOCALES.map((l) => l.code),
     defaultNS: "common",
-    ns: ["auth", "bookmarks", "collections", "common", "lexicon", "overlays"],
+    ns: ["auth", "bookmarks", "collections", "common", "lexicon", "overlays", "study"],
     interpolation: {
       escapeValue: false,
     },
