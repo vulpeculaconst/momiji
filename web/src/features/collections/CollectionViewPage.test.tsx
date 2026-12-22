@@ -87,7 +87,7 @@ describe("CollectionViewPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders calm Learner View with breadcrumb, header Edit (.btn-primary), unified expandable All list, filter tabs, and sibling footer nav", async () => {
+  it("renders calm Learner View with breadcrumb, primary Practice deck, secondary Edit, unified expandable All list, filter tabs, and sibling footer nav", async () => {
     const childDetail = makeDetail({
       id: "col_ch4",
       title: "Chapter 4",
@@ -197,14 +197,17 @@ describe("CollectionViewPage", () => {
       "/decks/col_genki",
     );
 
-    // Header actions: Edit stays primary + Share + More actions (overflow popover), <= 3 direct controls.
+    // Header actions: Practice deck is primary, Edit is secondary with pencil icon, Share, plus More actions menu (<= 3 direct controls).
     const headerActions = container.querySelector(".collections-head-actions") as HTMLElement;
     expect(
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
     ).toBeLessThanOrEqual(3);
+    const practiceBtn = within(headerActions).getByRole("button", { name: "Practice deck" });
+    expect(practiceBtn).toHaveClass("btn-primary");
     const editLink = within(headerActions).getByRole("link", { name: "Edit" });
     expect(editLink).toHaveAttribute("href", "/decks/col_ch4/edit");
-    expect(editLink).toHaveClass("btn-primary");
+    expect(editLink).toHaveClass("btn-secondary");
+    expect(editLink.querySelector("svg")).not.toBeNull();
     expect(within(headerActions).getByRole("button", { name: "Share" })).toBeInTheDocument();
 
     // Learner View omits all per-row edit chrome.
@@ -283,6 +286,7 @@ describe("CollectionViewPage accessibility & security", () => {
   it("renders XSS title, description, and entry name strictly as text, withholds edit UI when canEdit=false, and passes axe", async () => {
     server.use(
       ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
       http.get("*/api/v1/collections/col_ro", () =>
         HttpResponse.json(
           makeDetail({
@@ -350,6 +354,7 @@ describe("CollectionViewPage accessibility & security", () => {
   it("renders kana-first vocab deck items with duplicate reading suppressed and passes axe", async () => {
     server.use(
       ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
       http.get("*/api/v1/collections/col_vocab", () =>
         HttpResponse.json(makeDetail({ id: "col_vocab", title: "Vocab Deck", itemCount: 1 })),
       ),
@@ -439,6 +444,7 @@ describe("CollectionViewPage accessibility & security", () => {
 
     server.use(
       ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
       http.get("*/api/v1/collections/col_paged", () =>
         HttpResponse.json(makeDetail({ id: "col_paged", title: "Paged Deck", itemCount: 2 })),
       ),
@@ -465,5 +471,122 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(within(vocabLink).getByText("Under 桜")).toBeInTheDocument();
     expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("hides Practice deck for empty decks, shows active resume bar without deck title, and opens StudyLaunchDialog with empty_cards error", async () => {
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_empty", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_empty",
+            title: "Empty Deck",
+            itemCount: 0,
+            totalItemCount: 0,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_empty/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+    );
+
+    await renderDecksRoutes("/decks/col_empty");
+    expect(await screen.findByRole("heading", { name: "Empty Deck" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Practice deck" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Practice session in progress" }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_rad", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_rad",
+            title: "Radicals Only",
+            itemCount: 1,
+            totalItemCount: 1,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_rad/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+      http.get("*/api/v1/study/sessions", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "ses_col_rad",
+              kind: "adhoc",
+              status: "active",
+              order: "deck_interleaved",
+              retryMissed: true,
+              cardTypes: ["kanji_meaning"],
+              settings: {
+                modality: "typed",
+                meaningStrictness: "any_one",
+                readingStrictness: "count_shown",
+                okuriganaMode: "guided",
+              },
+              source: {
+                kind: "collection",
+                collectionId: "col_rad",
+                collectionTitle: "Hidden Title On View",
+                includeSubcollections: false,
+                activeLocale: "en",
+              },
+              progress: {
+                totalCards: 8,
+                clearedCards: 2,
+                failedCards: 0,
+                remainingCards: 6,
+                firstTryCorrectCards: 2,
+                totalAttempts: 2,
+                accuracy: 1,
+              },
+              createdAt: "2026-12-22T10:00:00Z",
+              updatedAt: "2026-12-22T10:05:00Z",
+              lastActivityAt: "2026-12-22T10:05:00Z",
+              completedAt: null,
+              expiresAt: "2026-12-29T10:00:00Z",
+            },
+          ],
+          total: 1,
+        }),
+      ),
+      http.post("*/api/v1/study/sessions", () =>
+        HttpResponse.json(
+          {
+            code: "validation_error",
+            message: "Validation failed",
+            issues: [{ field: "source", code: "study.session.empty_cards" }],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+
+    const { container } = await renderDecksRoutes("/decks/col_rad");
+    expect(await screen.findByRole("heading", { name: "Radicals Only" })).toBeInTheDocument();
+    const resumeBar = await screen.findByRole("region", { name: "Practice session in progress" });
+    expect(within(resumeBar).getByText("02 / 08 completed")).toBeInTheDocument();
+    expect(within(resumeBar).queryByText("Hidden Title On View")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Practice deck" }));
+    const dialog = await screen.findByRole("dialog", { name: "Practice deck" });
+    expect(within(dialog).queryByLabelText("Include nested decks")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start practice" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "No eligible practice cards could be generated from this source.",
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

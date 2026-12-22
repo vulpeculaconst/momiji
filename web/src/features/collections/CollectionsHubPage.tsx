@@ -16,6 +16,7 @@ import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-em
 import CollectionWahonEmptySvg from "@momiji/icons/collection-wahon-empty.svg?react";
 import { useDebouncedSearch, useLocale } from "@momiji/react";
 import { collectionListInfiniteOptions } from "@momiji/react/collections";
+import { useActiveStudySessionsQuery } from "@momiji/react/study";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   type ComponentType,
@@ -50,6 +51,7 @@ import {
   useToast,
 } from "../../ui";
 import { useAuth } from "../auth";
+import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { CollectionMetaFields } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 
@@ -118,6 +120,8 @@ export function CollectionsHubPage() {
   const collectionsQuery = useInfiniteQuery(
     collectionListInfiniteOptions(apiClient, effectiveFilters),
   );
+  const activeSessionsQuery = useActiveStudySessionsQuery();
+  const activeSessions = activeSessionsQuery.data?.items ?? [];
 
   const items = useMemo(
     () => collectionsQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -231,6 +235,8 @@ export function CollectionsHubPage() {
           </Button>
         }
       />
+
+      <ActivePracticeSessionsBar sessions={activeSessions} showDeckTitle />
 
       <Tabs
         idBase={tabBaseId}

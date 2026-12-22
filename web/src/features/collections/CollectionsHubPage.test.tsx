@@ -246,6 +246,7 @@ describe("CollectionsHubPage accessibility & security", () => {
     const user = userEvent.setup();
     server.use(
       ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
       http.get("*/api/v1/collections", () =>
         HttpResponse.json({
           items: [makeSummary({ id: "col_xss", title: XSS.title, description: XSS.description })],
@@ -302,5 +303,96 @@ describe("CollectionsHubPage accessibility & security", () => {
     });
     expect(screen.queryByRole("heading", { name: "Decks" })).not.toBeInTheDocument();
     expect(screen.queryByText("JLPT N5 Foundation")).not.toBeInTheDocument();
+  });
+
+  it("renders top ActivePracticeSessionsBar with deck title above tabs and discards cleanly", async () => {
+    const user = userEvent.setup();
+    let abandoned = false;
+    const activeSession = {
+      id: "ses_hub_1",
+      kind: "adhoc" as const,
+      status: "active" as const,
+      order: "deck_interleaved" as const,
+      retryMissed: true,
+      cardTypes: ["kanji_meaning" as const, "kanji_reading" as const],
+      settings: {
+        modality: "typed" as const,
+        meaningStrictness: "any_one" as const,
+        readingStrictness: "count_shown" as const,
+        okuriganaMode: "guided" as const,
+      },
+      source: {
+        kind: "collection" as const,
+        collectionId: "col_root",
+        collectionTitle: "Genki I Chapter 3",
+        includeSubcollections: false,
+        activeLocale: "en",
+      },
+      progress: {
+        totalCards: 16,
+        clearedCards: 5,
+        failedCards: 0,
+        remainingCards: 11,
+        firstTryCorrectCards: 4,
+        totalAttempts: 6,
+        accuracy: 0.8,
+      },
+      createdAt: "2026-12-22T10:00:00Z",
+      updatedAt: "2026-12-22T10:05:00Z",
+      lastActivityAt: "2026-12-22T10:05:00Z",
+      completedAt: null,
+      expiresAt: "2026-12-29T10:00:00Z",
+    };
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: [makeSummary()],
+          total: 1,
+        }),
+      ),
+      http.get("*/api/v1/study/sessions", () =>
+        HttpResponse.json({
+          items: abandoned ? [] : [activeSession],
+          total: abandoned ? 0 : 1,
+        }),
+      ),
+      http.post("*/api/v1/study/sessions/ses_hub_1/abandon", () => {
+        abandoned = true;
+        return HttpResponse.json({
+          ...activeSession,
+          status: "abandoned",
+          completedAt: "2026-12-22T10:10:00Z",
+          currentCard: null,
+          upcomingCards: [],
+        });
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks");
+    const resumeHeading = await screen.findByRole("heading", {
+      name: "Practice session in progress",
+    });
+    const tablist = screen.getByRole("tablist");
+    expect(
+      resumeHeading.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(screen.getByText("Genki I Chapter 3")).toBeInTheDocument();
+    expect(screen.getByText("05 / 16 completed")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Resume practice" })).toHaveAttribute(
+      "href",
+      "/study/ses_hub_1",
+    );
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("button", { name: "Discard session" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Practice session in progress" }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

@@ -12,6 +12,7 @@ import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
 } from "@momiji/react/collections";
+import { useActiveStudySessionsQuery } from "@momiji/react/study";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,6 +35,8 @@ import {
   type SegmentedControlOption,
   UserIdentity,
 } from "../../ui";
+import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
+import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
@@ -51,7 +54,7 @@ const EMPTY_ITEMS: CollectionItemDTO[] = [];
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
-  const { t } = useTranslation(["collections", "lexicon", "common"]);
+  const { t } = useTranslation(["collections", "lexicon", "study", "common"]);
   const locale = useLocale();
   const queryClient = useQueryClient();
 
@@ -61,6 +64,7 @@ export function CollectionViewPage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const search = useDebouncedSearch(
@@ -73,6 +77,9 @@ export function CollectionViewPage() {
   const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
 
   const collection = detailQuery.data;
+
+  const activeSessionsQuery = useActiveStudySessionsQuery(collectionId, Boolean(collection));
+  const activeSessions = activeSessionsQuery.data?.items ?? [];
 
   useDocumentTitle(
     collection
@@ -162,6 +169,7 @@ export function CollectionViewPage() {
   }
 
   const hasChildren = collection.children.length > 0;
+  const canPractice = collection.totalItemCount > 0 || collection.itemCount > 0;
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
@@ -212,10 +220,16 @@ export function CollectionViewPage() {
         divider
         actions={
           <div className="collections-head-actions">
+            {canPractice && (
+              <Button variant="primary" onClick={() => setPracticeOpen(true)}>
+                {t("study:actions.practice_deck")}
+              </Button>
+            )}
             {collection.permissions.canEdit && (
               <Button
                 as={Link}
-                variant="primary"
+                variant="secondary"
+                leadingIcon="pencil"
                 to={`/decks/${encodeURIComponent(collection.id)}/edit`}
               >
                 {t("collections:actions.edit")}
@@ -298,6 +312,10 @@ export function CollectionViewPage() {
 
       {subscribeMutation.isError && (
         <ApiErrorBanner error={subscribeMutation.error} namespace="collections" />
+      )}
+
+      {activeSessions.length > 0 && (
+        <ActivePracticeSessionsBar sessions={activeSessions} showDeckTitle={false} />
       )}
 
       {hasChildren && (
@@ -524,6 +542,13 @@ export function CollectionViewPage() {
           </nav>
         </>
       )}
+
+      <StudyLaunchDialog
+        open={practiceOpen}
+        onClose={() => setPracticeOpen(false)}
+        collection={collection}
+        activeSessions={activeSessions}
+      />
 
       <ShareCollectionDialog
         open={shareOpen}
