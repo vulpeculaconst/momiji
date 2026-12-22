@@ -29,6 +29,7 @@ type CollectionItem struct {
 	CollectionID         int64
 	EntryID              int64
 	ParentEntryID        sql.NullInt64
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string

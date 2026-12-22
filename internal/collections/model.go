@@ -19,6 +19,7 @@ const (
 	MaxChildrenPerCollection     = 100
 	MaxCollectionItems           = 2500
 	MaxBatchAddEntries           = 100
+	MaxExcludeComponentIDs       = 100
 	MaxPresenceEntryIDs          = 500
 	MaxExpandedEntriesPerRequest = 1500
 	MaxComponentDepth            = 10
@@ -104,6 +105,19 @@ const (
 // Valid reports whether k is a supported lexicon entry kind.
 func (k EntryKind) Valid() bool {
 	return k == EntryKindRadical || k == EntryKindKanji || k == EntryKindVocab
+}
+
+// ParentRole classifies how an attached collection item relates to its parent kanji.
+type ParentRole string
+
+const (
+	ParentRoleVocab     ParentRole = "vocab"
+	ParentRoleComponent ParentRole = "component"
+)
+
+// Valid reports whether r is a supported collection item parent role.
+func (r ParentRole) Valid() bool {
+	return r == ParentRoleVocab || r == ParentRoleComponent
 }
 
 // OwnerSummary identifies a collection owner without exposing PII or admin attributes.
@@ -390,6 +404,7 @@ type ItemOverlaySummary struct {
 type CollectionItem struct {
 	Entry          LexiconEntrySummary
 	ParentEntryID  *string
+	ParentRole     *ParentRole
 	Note           string
 	Position       int
 	OverlaySummary ItemOverlaySummary
@@ -419,6 +434,7 @@ type AddItemEntryInput struct {
 	Note                 string
 	IncludeComponents    *IncludeComponentsMode
 	ParentEntryID        *string
+	ParentRole           *ParentRole
 	InsertBeforeEntryID  *string
 	ReadingSelectionMode *entryoverlay.SelectionMode
 	ReadingRules         []entryoverlay.ReadingKey
@@ -426,10 +442,42 @@ type AddItemEntryInput struct {
 
 // AddItemsInput specifies batch item addition options.
 type AddItemsInput struct {
+	Locale              string
+	Entries             []AddItemEntryInput
+	IncludeComponents   *IncludeComponentsMode
+	SkipEarlierItems    *bool
+	ExcludeComponentIDs []string
+}
+
+// PreviewComponentsEntryInput specifies a single target entry for dry-run component preview.
+type PreviewComponentsEntryInput struct {
+	EntryID           string
+	IncludeComponents *IncludeComponentsMode
+}
+
+// PreviewComponentsInput specifies dry-run component expansion preview options.
+type PreviewComponentsInput struct {
 	Locale            string
-	Entries           []AddItemEntryInput
+	Entries           []PreviewComponentsEntryInput
 	IncludeComponents *IncludeComponentsMode
 	SkipEarlierItems  *bool
+}
+
+// PreviewComponentItem describes an auto-expanded component that would be newly added.
+type PreviewComponentItem struct {
+	EntryID       string
+	Kind          EntryKind
+	Character     *string
+	Slug          *string
+	DisplayName   string
+	ParentEntryID *string
+}
+
+// PreviewComponentsResult summarizes the dry-run component expansion preview.
+type PreviewComponentsResult struct {
+	Components                   []PreviewComponentItem
+	SkippedAlreadyPresentCount   int
+	SkippedCoveredByEarlierItems []CoveredCollectionItem
 }
 
 // AddedCollectionItem describes a newly inserted item in AddItemsResult.
@@ -441,6 +489,7 @@ type AddedCollectionItem struct {
 	DisplayForm      string
 	DisplayName      string
 	ParentEntryID    *string
+	ParentRole       *ParentRole
 	Position         int
 	AddedAsComponent bool
 }
@@ -492,6 +541,9 @@ type PatchItemInput struct {
 	HasParentEntryID  bool
 	ParentEntryIDNull bool
 	ParentEntryID     string
+	HasParentRole     bool
+	ParentRoleNull    bool
+	ParentRole        ParentRole
 }
 
 // PatchItemOverlayInput holds partial updates for a collection item's deck overlay.
@@ -517,6 +569,7 @@ type PatchItemOverlayInput struct {
 type EffectiveCollectionItem struct {
 	Entry          LexiconEntrySummary
 	ParentEntryID  *string
+	ParentRole     *ParentRole
 	EnabledLocales []string
 	PrimaryLocale  string
 	Resolved       entryoverlay.EffectiveDeckResult

@@ -393,7 +393,8 @@ type CollectionItemOverlaySummaryDTO struct {
 // CollectionItemDTO represents a single ordered entry inside a collection.
 type CollectionItemDTO struct {
 	Entry          CollectionEntrySummaryDTO       `json:"entry" doc:"Resolved canonical lexicon entry summary"`
-	ParentEntryID  *string                         `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this vocab is attached under a kanji"`
+	ParentEntryID  *string                         `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this item is attached under a kanji"`
+	ParentRole     *string                         `json:"parentRole" nullable:"true" enum:"vocab,component" doc:"Relationship role under parentEntryId (vocab or component)"`
 	Note           string                          `json:"note" doc:"Shared collection-specific study note"`
 	Position       int                             `json:"position" doc:"Zero-based position in the collection"`
 	OverlaySummary CollectionItemOverlaySummaryDTO `json:"overlaySummary" doc:"Compact deck-item overlay summary"`
@@ -428,7 +429,8 @@ type AddCollectionItemEntryDTO struct {
 	EntryID              string                     `json:"entryId" doc:"Opaque lexicon entry public ID"`
 	Note                 string                     `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
 	IncludeComponents    *string                    `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
-	ParentEntryID        *string                    `json:"parentEntryId,omitempty" maxLength:"32" doc:"Optional parent kanji public ID to attach this vocab item under"`
+	ParentEntryID        *string                    `json:"parentEntryId,omitempty" maxLength:"32" doc:"Optional parent kanji public ID to attach this item under"`
+	ParentRole           *string                    `json:"parentRole,omitempty" enum:"vocab,component" doc:"Optional relationship role under parentEntryId (auto-inferred from entry kind when omitted)"`
 	InsertBeforeEntryID  *string                    `json:"insertBeforeEntryId,omitempty" maxLength:"32" doc:"Optional existing item public ID before which to insert this top-level entry"`
 	ReadingSelectionMode *string                    `json:"readingSelectionMode,omitempty" enum:"all_except_hidden,selected_only" doc:"Optional override for initial reading selection mode"`
 	ReadingRules         []CollectionReadingRuleDTO `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Optional initial reading rules (kanji and vocab only, max 50)"`
@@ -436,9 +438,10 @@ type AddCollectionItemEntryDTO struct {
 
 // AddCollectionItemsBody is the JSON request body for POST /api/v1/collections/{collectionId}/items.
 type AddCollectionItemsBody struct {
-	Entries           []AddCollectionItemEntryDTO `json:"entries" nullable:"false" minItems:"1" maxItems:"100" doc:"Target entries to add"`
-	IncludeComponents *string                     `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)"`
-	SkipEarlierItems  *bool                       `json:"skipEarlierItems,omitempty" doc:"Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)"`
+	Entries             []AddCollectionItemEntryDTO `json:"entries" nullable:"false" minItems:"1" maxItems:"100" doc:"Target entries to add"`
+	IncludeComponents   *string                     `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)"`
+	SkipEarlierItems    *bool                       `json:"skipEarlierItems,omitempty" doc:"Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)"`
+	ExcludeComponentIDs []string                    `json:"excludeComponentIds,omitempty" nullable:"false" maxItems:"100" doc:"Optional auto-expanded component entry public IDs to exclude from insertion (never excludes explicitly submitted entries)"`
 }
 
 // AddCollectionItemsInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items.
@@ -457,6 +460,7 @@ type AddedCollectionItemDTO struct {
 	DisplayForm      string  `json:"displayForm,omitempty" doc:"Vocab display headword (vocab only)"`
 	DisplayName      string  `json:"displayName" doc:"Locale-resolved display name, primary meaning, or headword"`
 	ParentEntryID    *string `json:"parentEntryId,omitempty" nullable:"true" doc:"Parent kanji entry public ID when attached"`
+	ParentRole       *string `json:"parentRole" nullable:"true" enum:"vocab,component" doc:"Relationship role under parentEntryId (vocab or component)"`
 	Position         int     `json:"position" doc:"Assigned zero-based position"`
 	AddedAsComponent bool    `json:"addedAsComponent" doc:"True when auto-added as a component dependency"`
 }
@@ -493,6 +497,48 @@ type AddCollectionItemsResultDTO struct {
 // AddCollectionItemsOutput is the Huma response for POST /api/v1/collections/{collectionId}/items.
 type AddCollectionItemsOutput struct {
 	Body AddCollectionItemsResultDTO
+}
+
+// PreviewCollectionComponentEntryDTO specifies a single entry for dry-run component preview.
+type PreviewCollectionComponentEntryDTO struct {
+	EntryID           string  `json:"entryId" doc:"Opaque lexicon entry public ID"`
+	IncludeComponents *string `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
+}
+
+// PreviewCollectionComponentsBody is the JSON request body for POST /api/v1/collections/{collectionId}/items/preview-components.
+type PreviewCollectionComponentsBody struct {
+	Entries           []PreviewCollectionComponentEntryDTO `json:"entries" nullable:"false" minItems:"1" maxItems:"100" doc:"Target entries to preview component expansion for"`
+	IncludeComponents *string                              `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)"`
+	SkipEarlierItems  *bool                                `json:"skipEarlierItems,omitempty" doc:"Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)"`
+}
+
+// PreviewCollectionComponentsInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/items/preview-components.
+type PreviewCollectionComponentsInput struct {
+	CollectionID string `path:"collectionId" doc:"Opaque collection public ID"`
+	Locale       string `query:"locale" default:"en" maxLength:"16" doc:"Display locale"`
+	Body         PreviewCollectionComponentsBody
+}
+
+// PreviewComponentItemDTO describes an auto-expanded component entry that would be newly added.
+type PreviewComponentItemDTO struct {
+	EntryID       string  `json:"entryId" doc:"Opaque lexicon entry public ID"`
+	Kind          string  `json:"kind" enum:"radical,kanji,vocab" doc:"Entry kind"`
+	Character     *string `json:"character,omitempty" nullable:"true" doc:"Unicode character if present"`
+	Slug          *string `json:"slug,omitempty" nullable:"true" doc:"Radical slug if radical"`
+	DisplayName   string  `json:"displayName" doc:"Locale-resolved display name, primary meaning, or headword"`
+	ParentEntryID *string `json:"parentEntryId" nullable:"true" doc:"Opaque public ID of the introducing top-level kanji when this component will auto-nest"`
+}
+
+// PreviewCollectionComponentsResultDTO summarizes a dry-run component expansion preview.
+type PreviewCollectionComponentsResultDTO struct {
+	Components                   []PreviewComponentItemDTO  `json:"components" nullable:"false" doc:"Auto-expanded component entries that would be newly added"`
+	SkippedAlreadyPresentCount   int                        `json:"skippedAlreadyPresentCount" doc:"Count of expanded component candidates already present in this collection"`
+	SkippedCoveredByEarlierItems []CoveredCollectionItemDTO `json:"skippedCoveredByEarlierItems" nullable:"false" doc:"Expanded component candidates skipped because an earlier collection in the tree covers them"`
+}
+
+// PreviewCollectionComponentsOutput is the Huma response for POST /api/v1/collections/{collectionId}/items/preview-components.
+type PreviewCollectionComponentsOutput struct {
+	Body PreviewCollectionComponentsResultDTO
 }
 
 // CheckCollectionItemPresenceBody is the JSON request body for POST /api/v1/collections/{collectionId}/items/presence.
@@ -540,6 +586,7 @@ type PatchCollectionItemBody struct {
 	Note          server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
 	Position      server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
 	ParentEntryID server.Optional[string]   `json:"parentEntryId,omitzero" maxLength:"32" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
+	ParentRole    server.Optional[string]   `json:"parentRole,omitzero" enum:"vocab,component" doc:"Optional relationship role under parentEntryId (auto-inferred when omitted; cleared when detaching)"`
 }
 
 // PatchCollectionItemInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
@@ -766,7 +813,8 @@ type CanonicalMeaningDTO struct {
 // EffectiveCollectionItemDTO holds the Base -> Deck resolved view plus deck language and raw deck overlay metadata.
 type EffectiveCollectionItemDTO struct {
 	Entry                    CollectionEntrySummaryDTO   `json:"entry" doc:"Canonical lexicon entry summary"`
-	ParentEntryID            *string                     `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this vocab is attached under a kanji"`
+	ParentEntryID            *string                     `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this item is attached under a kanji"`
+	ParentRole               *string                     `json:"parentRole" nullable:"true" enum:"vocab,component" doc:"Relationship role under parentEntryId (vocab or component)"`
 	EnabledLocales           []string                    `json:"enabledLocales" nullable:"false" doc:"Enabled content locales inherited from the root deck"`
 	PrimaryLocale            string                      `json:"primaryLocale" doc:"Primary content locale inherited from the root deck"`
 	ActiveLocale             string                      `json:"activeLocale" doc:"Resolved deck locale used for this request"`
@@ -1216,6 +1264,14 @@ func toEffectiveReadingDTOs(in []entryoverlay.EffectiveReading) []EffectiveReadi
 	return out
 }
 
+func parentRoleToStringPtr(r *ParentRole) *string {
+	if r == nil || *r == "" {
+		return nil
+	}
+	s := string(*r)
+	return &s
+}
+
 func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	rMode := it.OverlaySummary.ReadingSelectionMode
 	if rMode == "" {
@@ -1224,6 +1280,7 @@ func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	return CollectionItemDTO{
 		Entry:         toCollectionEntrySummaryDTO(it.Entry),
 		ParentEntryID: it.ParentEntryID,
+		ParentRole:    parentRoleToStringPtr(it.ParentRole),
 		Note:          it.Note,
 		Position:      it.Position,
 		OverlaySummary: CollectionItemOverlaySummaryDTO{
@@ -1252,6 +1309,7 @@ func toAddCollectionItemsResultDTO(r AddItemsResult) AddCollectionItemsResultDTO
 			DisplayForm:      a.DisplayForm,
 			DisplayName:      a.DisplayName,
 			ParentEntryID:    a.ParentEntryID,
+			ParentRole:       parentRoleToStringPtr(a.ParentRole),
 			Position:         a.Position,
 			AddedAsComponent: a.AddedAsComponent,
 		})
@@ -1284,6 +1342,37 @@ func toAddCollectionItemsResultDTO(r AddItemsResult) AddCollectionItemsResultDTO
 		SkippedAlreadyPresent:        present,
 		SkippedCoveredByEarlierItems: covered,
 		TotalItems:                   r.TotalItems,
+	}
+}
+
+func toPreviewCollectionComponentsResultDTO(r PreviewComponentsResult) PreviewCollectionComponentsResultDTO {
+	comps := make([]PreviewComponentItemDTO, 0, len(r.Components))
+	for _, c := range r.Components {
+		comps = append(comps, PreviewComponentItemDTO{
+			EntryID:       c.EntryID,
+			Kind:          string(c.Kind),
+			Character:     c.Character,
+			Slug:          c.Slug,
+			DisplayName:   c.DisplayName,
+			ParentEntryID: c.ParentEntryID,
+		})
+	}
+	covered := make([]CoveredCollectionItemDTO, 0, len(r.SkippedCoveredByEarlierItems))
+	for _, c := range r.SkippedCoveredByEarlierItems {
+		covered = append(covered, CoveredCollectionItemDTO{
+			EntryID:             c.EntryID,
+			Kind:                string(c.Kind),
+			Character:           c.Character,
+			Slug:                c.Slug,
+			DisplayForm:         c.DisplayForm,
+			DisplayName:         c.DisplayName,
+			CoveredByCollection: toCollectionNavRefDTO(c.CoveredByCollection),
+		})
+	}
+	return PreviewCollectionComponentsResultDTO{
+		Components:                   comps,
+		SkippedAlreadyPresentCount:   r.SkippedAlreadyPresentCount,
+		SkippedCoveredByEarlierItems: covered,
 	}
 }
 
@@ -1339,6 +1428,7 @@ func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollection
 	return EffectiveCollectionItemDTO{
 		Entry:                    toCollectionEntrySummaryDTO(e.Entry),
 		ParentEntryID:            e.ParentEntryID,
+		ParentRole:               parentRoleToStringPtr(e.ParentRole),
 		EnabledLocales:           enabledLocales,
 		PrimaryLocale:            e.PrimaryLocale,
 		ActiveLocale:             e.Resolved.ActiveLocale,

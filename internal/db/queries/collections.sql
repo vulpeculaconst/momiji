@@ -959,6 +959,7 @@ SELECT
     le.kind AS entry_kind,
     ci.parent_entry_id,
     ple.public_id AS parent_entry_public_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
@@ -1292,6 +1293,7 @@ SELECT
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1307,6 +1309,7 @@ SELECT
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1322,7 +1325,9 @@ ORDER BY sort_order ASC, entry_id ASC;
 SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
+    le.kind AS entry_kind,
     ci.parent_entry_id,
+    ci.parent_role,
     ci.sort_order
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
@@ -1340,6 +1345,7 @@ ORDER BY entry_id ASC;
 SELECT
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode
@@ -1373,6 +1379,7 @@ INSERT INTO collection_items (
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1384,6 +1391,11 @@ VALUES (
     sqlc.arg('collection_id'),
     sqlc.arg('entry_id'),
     sqlc.narg('parent_entry_id'),
+    CASE
+        WHEN CAST(sqlc.narg('parent_entry_id') AS INTEGER) IS NOT NULL
+        THEN COALESCE(CAST(sqlc.narg('parent_role') AS TEXT), 'vocab')
+        ELSE CAST(sqlc.narg('parent_role') AS TEXT)
+    END,
     sqlc.arg('sort_order'),
     sqlc.arg('note'),
     sqlc.arg('reading_selection_mode'),
@@ -1395,6 +1407,7 @@ RETURNING
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1405,6 +1418,11 @@ RETURNING
 -- name: UpdateCollectionItemParent :execrows
 UPDATE collection_items
 SET parent_entry_id = sqlc.narg('parent_entry_id'),
+    parent_role = CASE
+        WHEN CAST(sqlc.narg('parent_entry_id') AS INTEGER) IS NOT NULL
+        THEN COALESCE(CAST(sqlc.narg('parent_role') AS TEXT), 'vocab')
+        ELSE CAST(sqlc.narg('parent_role') AS TEXT)
+    END,
     updated_at = sqlc.arg('updated_at')
 WHERE collection_id = sqlc.arg('collection_id')
   AND entry_id = sqlc.arg('entry_id');
@@ -1412,6 +1430,7 @@ WHERE collection_id = sqlc.arg('collection_id')
 -- name: DetachCollectionItemChildren :execrows
 UPDATE collection_items
 SET parent_entry_id = NULL,
+    parent_role = NULL,
     updated_at = sqlc.arg('updated_at')
 WHERE collection_id = sqlc.arg('collection_id')
   AND parent_entry_id = sqlc.arg('parent_entry_id');
@@ -1423,6 +1442,7 @@ SELECT
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
     ci.parent_entry_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,

@@ -958,7 +958,9 @@ func nullStringToPtr(s sql.NullString) *string {
 }
 
 // groupCollectionItemsParentFirst performs a defensive per-collection grouping pass so
-// parent kanji always precede their attached vocab children in relative sort_order.
+// each top-level parent kanji emits its attached component children first (in sort_order),
+// then the parent kanji itself, then its attached vocab children (in sort_order):
+// Radical/Component -> Kanji -> Vocab.
 // Orphan children whose parent is absent from the same collection stay at their original slot.
 func groupCollectionItemsParentFirst(rows []sqlcgen.ListCollectionItemsByCollectionIDsRow) []sqlcgen.ListCollectionItemsByCollectionIDsRow {
 	if len(rows) <= 1 {
@@ -976,12 +978,17 @@ func groupCollectionItemsParentFirst(rows []sqlcgen.ListCollectionItemsByCollect
 		for _, r := range group {
 			present[r.EntryID] = true
 		}
-		childrenByParent := make(map[int64][]sqlcgen.ListCollectionItemsByCollectionIDsRow)
+		componentsByParent := make(map[int64][]sqlcgen.ListCollectionItemsByCollectionIDsRow)
+		vocabByParent := make(map[int64][]sqlcgen.ListCollectionItemsByCollectionIDsRow)
 		isAttached := make(map[int64]bool)
 		for _, r := range group {
 			if r.ParentEntryID.Valid && r.ParentEntryID.Int64 != r.EntryID && present[r.ParentEntryID.Int64] {
 				pid := r.ParentEntryID.Int64
-				childrenByParent[pid] = append(childrenByParent[pid], r)
+				if r.ParentRole.Valid && r.ParentRole.String == "component" {
+					componentsByParent[pid] = append(componentsByParent[pid], r)
+				} else {
+					vocabByParent[pid] = append(vocabByParent[pid], r)
+				}
 				isAttached[r.EntryID] = true
 			}
 		}
@@ -989,9 +996,12 @@ func groupCollectionItemsParentFirst(rows []sqlcgen.ListCollectionItemsByCollect
 			if isAttached[r.EntryID] {
 				continue
 			}
+			if comps := componentsByParent[r.EntryID]; len(comps) > 0 {
+				out = append(out, comps...)
+			}
 			out = append(out, r)
-			if kids := childrenByParent[r.EntryID]; len(kids) > 0 {
-				out = append(out, kids...)
+			if vocabs := vocabByParent[r.EntryID]; len(vocabs) > 0 {
+				out = append(out, vocabs...)
 			}
 		}
 		start = end

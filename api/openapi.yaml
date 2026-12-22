@@ -43,8 +43,14 @@ components:
           maxLength: 8000
           type: string
         parentEntryId:
-          description: Optional parent kanji public ID to attach this vocab item under
+          description: Optional parent kanji public ID to attach this item under
           maxLength: 32
+          type: string
+        parentRole:
+          description: Optional relationship role under parentEntryId (auto-inferred from entry kind when omitted)
+          enum:
+            - vocab
+            - component
           type: string
         readingRules:
           description: Optional initial reading rules (kanji and vocab only, max 50)
@@ -70,6 +76,12 @@ components:
             $ref: "#/components/schemas/AddCollectionItemEntryDTO"
           maxItems: 100
           minItems: 1
+          type: array
+        excludeComponentIds:
+          description: Optional auto-expanded component entry public IDs to exclude from insertion (never excludes explicitly submitted entries)
+          items:
+            type: string
+          maxItems: 100
           type: array
         includeComponents:
           description: Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
@@ -162,6 +174,14 @@ components:
           type:
             - string
             - "null"
+        parentRole:
+          description: Relationship role under parentEntryId (vocab or component)
+          enum:
+            - vocab
+            - component
+          type:
+            - string
+            - "null"
         position:
           description: Assigned zero-based position
           format: int64
@@ -175,6 +195,7 @@ components:
         - entryId
         - kind
         - displayName
+        - parentRole
         - position
         - addedAsComponent
       type: object
@@ -1024,7 +1045,15 @@ components:
           $ref: "#/components/schemas/CollectionItemOverlaySummaryDTO"
           description: Compact deck-item overlay summary
         parentEntryId:
-          description: Opaque parent kanji entry public ID when this vocab is attached under a kanji
+          description: Opaque parent kanji entry public ID when this item is attached under a kanji
+          type:
+            - string
+            - "null"
+        parentRole:
+          description: Relationship role under parentEntryId (vocab or component)
+          enum:
+            - vocab
+            - component
           type:
             - string
             - "null"
@@ -1039,6 +1068,7 @@ components:
       required:
         - entry
         - parentEntryId
+        - parentRole
         - note
         - position
         - overlaySummary
@@ -2164,7 +2194,15 @@ components:
             $ref: "#/components/schemas/EffectiveMeaningDTO"
           type: array
         parentEntryId:
-          description: Opaque parent kanji entry public ID when this vocab is attached under a kanji
+          description: Opaque parent kanji entry public ID when this item is attached under a kanji
+          type:
+            - string
+            - "null"
+        parentRole:
+          description: Relationship role under parentEntryId (vocab or component)
+          enum:
+            - vocab
+            - component
           type:
             - string
             - "null"
@@ -2199,6 +2237,7 @@ components:
       required:
         - entry
         - parentEntryId
+        - parentRole
         - enabledLocales
         - primaryLocale
         - activeLocale
@@ -4557,6 +4596,14 @@ components:
           type:
             - string
             - "null"
+        parentRole:
+          description: Optional relationship role under parentEntryId (auto-inferred when omitted; cleared when detaching)
+          enum:
+            - vocab
+            - component
+          type:
+            - string
+            - "null"
         position:
           description: Updated zero-based position
           format: int64
@@ -4906,6 +4953,104 @@ components:
         usuallyKana:
           description: Update usually-kana flag
           type: boolean
+      type: object
+    PreviewCollectionComponentEntryDTO:
+      additionalProperties: false
+      properties:
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        includeComponents:
+          description: Optional per-entry override for component expansion
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+      required:
+        - entryId
+      type: object
+    PreviewCollectionComponentsBody:
+      additionalProperties: false
+      properties:
+        entries:
+          description: Target entries to preview component expansion for
+          items:
+            $ref: "#/components/schemas/PreviewCollectionComponentEntryDTO"
+          maxItems: 100
+          minItems: 1
+          type: array
+        includeComponents:
+          description: Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+        skipEarlierItems:
+          description: Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems)
+          type: boolean
+      required:
+        - entries
+      type: object
+    PreviewCollectionComponentsResultDTO:
+      additionalProperties: false
+      properties:
+        components:
+          description: Auto-expanded component entries that would be newly added
+          items:
+            $ref: "#/components/schemas/PreviewComponentItemDTO"
+          type: array
+        skippedAlreadyPresentCount:
+          description: Count of expanded component candidates already present in this collection
+          format: int64
+          type: integer
+        skippedCoveredByEarlierItems:
+          description: Expanded component candidates skipped because an earlier collection in the tree covers them
+          items:
+            $ref: "#/components/schemas/CoveredCollectionItemDTO"
+          type: array
+      required:
+        - components
+        - skippedAlreadyPresentCount
+        - skippedCoveredByEarlierItems
+      type: object
+    PreviewComponentItemDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character if present
+          type:
+            - string
+            - "null"
+        displayName:
+          description: Locale-resolved display name, primary meaning, or headword
+          type: string
+        entryId:
+          description: Opaque lexicon entry public ID
+          type: string
+        kind:
+          description: Entry kind
+          enum:
+            - radical
+            - kanji
+            - vocab
+          type: string
+        parentEntryId:
+          description: Opaque public ID of the introducing top-level kanji when this component will auto-nest
+          type:
+            - string
+            - "null"
+        slug:
+          description: Radical slug if radical
+          type:
+            - string
+            - "null"
+      required:
+        - entryId
+        - kind
+        - displayName
+        - parentEntryId
       type: object
     PutCollectionItemOverlayBody:
       additionalProperties: false
@@ -9725,6 +9870,94 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Check item presence in deck and earlier tree
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/items/preview-components:
+    post:
+      description: Read-only dry-run preview of which component dependencies would be auto-added, already present, or covered by earlier collections.
+      operationId: previewCollectionComponents
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Display locale
+          explode: false
+          in: query
+          name: locale
+          schema:
+            default: en
+            description: Display locale
+            maxLength: 16
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreviewCollectionComponentsBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewCollectionComponentsResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Preview auto-expanded components for batch add
       tags:
         - collections
   /api/v1/collections/{collectionId}/items/{entryId}:

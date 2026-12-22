@@ -422,9 +422,16 @@ func TestVocabCompositionLifecycle(t *testing.T) {
 	})
 	assertValidationCode(t, err, "collection.item.parent_kanji_not_in_vocab")
 
-	// Reject attaching a kanji under a kanji.
+	// Reject attaching an unrelated kanji under a kanji (auto-infers parentRole=component -> component mismatch).
 	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
 		Entries: []collections.AddItemEntryInput{{EntryID: kSeiPub, ParentEntryID: new(kGakuPub)}},
+	})
+	assertValidationCode(t, err, "collection.item.parent_component_mismatch")
+
+	// Reject attaching a kanji with explicit parentRole=vocab.
+	vocabRole := collections.ParentRoleVocab
+	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kSeiPub, ParentEntryID: new(kGakuPub), ParentRole: &vocabRole}},
 	})
 	assertValidationCode(t, err, "collection.item.parent_vocab_only")
 

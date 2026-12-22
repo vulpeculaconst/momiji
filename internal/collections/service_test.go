@@ -2460,3 +2460,348 @@ func TestKangxiFallbackOnlyWhenNoVisualComponents(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewComponentsAndExcludeComponentIDs(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	radWaterID, radWaterPub := seedRadical(t, f.database, "water-drops", "氵", "Water Drops")
+	radMotherID, radMotherPub := seedRadical(t, f.database, "mother-rad", "毋", "Mother")
+	kEveryID, kEveryPub := seedKanji(t, f.database, "毎", "every", &radMotherID)
+	linkKanjiComponent(t, f.database, kEveryID, radMotherID, 0)
+	kSeaID, kSeaPub := seedKanji(t, f.database, "海", "sea", nil)
+	linkKanjiComponent(t, f.database, kSeaID, radWaterID, 0)
+	linkKanjiComponent(t, f.database, kSeaID, kEveryID, 1)
+
+	root, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Course Root"})
+	if err != nil {
+		t.Fatalf("Create root: %v", err)
+	}
+	l1, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{Title: "Lesson 1"})
+	if err != nil {
+		t.Fatalf("CreateChild L1: %v", err)
+	}
+	l2, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{Title: "Lesson 2"})
+	if err != nil {
+		t.Fatalf("CreateChild L2: %v", err)
+	}
+
+	// Put 毎 in L1 (earlier tree coverage) and 氵 in L2 (already present in target deck).
+	none := collections.IncludeComponentsNone
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, l1.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kEveryPub}},
+		IncludeComponents: &none,
+	}); err != nil {
+		t.Fatalf("seed L1: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, l2.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: radWaterPub}},
+		IncludeComponents: &none,
+	}); err != nil {
+		t.Fatalf("seed L2: %v", err)
+	}
+
+	rec := collections.IncludeComponentsRecursive
+	skipTrue := true
+	skipFalse := false
+
+	// 1. Preview on L2 with skipEarlierItems=true:
+	// 氵 is already present (count=1), 毎 is covered by L1, 毋 would be newly added under 海.
+	prev1, err := f.svc.PreviewComponents(ctx, f.owner.principal, l2.ID, collections.PreviewComponentsInput{
+		Locale:            "en",
+		Entries:           []collections.PreviewComponentsEntryInput{{EntryID: kSeaPub}},
+		IncludeComponents: &rec,
+		SkipEarlierItems:  &skipTrue,
+	})
+	if err != nil {
+		t.Fatalf("PreviewComponents(skip=true): %v", err)
+	}
+	if prev1.SkippedAlreadyPresentCount != 1 {
+		t.Fatalf("SkippedAlreadyPresentCount = %d, want 1", prev1.SkippedAlreadyPresentCount)
+	}
+	if len(prev1.SkippedCoveredByEarlierItems) != 1 || prev1.SkippedCoveredByEarlierItems[0].EntryID != kEveryPub || prev1.SkippedCoveredByEarlierItems[0].CoveredByCollection.ID != l1.ID {
+		t.Fatalf("SkippedCoveredByEarlierItems = %+v, want [毎 in L1]", prev1.SkippedCoveredByEarlierItems)
+	}
+	if len(prev1.Components) != 1 || prev1.Components[0].EntryID != radMotherPub {
+		t.Fatalf("Components = %+v, want [毋]", prev1.Components)
+	}
+	if prev1.Components[0].ParentEntryID == nil || *prev1.Components[0].ParentEntryID != kSeaPub {
+		t.Fatalf("Components[0].ParentEntryID = %v, want %s", prev1.Components[0].ParentEntryID, kSeaPub)
+	}
+
+	// Verify PreviewComponents mutated zero DB rows.
+	afterPreview, err := f.svc.ListItems(ctx, f.owner.principal, l2.ID, collections.ListItemsFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("ListItems after preview: %v", err)
+	}
+	if len(afterPreview.Items) != 1 || afterPreview.Items[0].Entry.ID != radWaterPub {
+		t.Fatalf("PreviewComponents mutated deck: %+v", afterPreview.Items)
+	}
+
+	// 2. Preview with skipEarlierItems=false returns both 毋 and 毎 under 海.
+	prev2, err := f.svc.PreviewComponents(ctx, f.owner.principal, l2.ID, collections.PreviewComponentsInput{
+		Locale:            "en",
+		Entries:           []collections.PreviewComponentsEntryInput{{EntryID: kSeaPub}},
+		IncludeComponents: &rec,
+		SkipEarlierItems:  &skipFalse,
+	})
+	if err != nil {
+		t.Fatalf("PreviewComponents(skip=false): %v", err)
+	}
+	if len(prev2.Components) != 2 || prev2.Components[0].EntryID != radMotherPub || prev2.Components[1].EntryID != kEveryPub {
+		t.Fatalf("prev2.Components = %+v, want [毋, 毎]", prev2.Components)
+	}
+	if len(prev2.SkippedCoveredByEarlierItems) != 0 {
+		t.Fatalf("prev2 covered = %+v, want empty", prev2.SkippedCoveredByEarlierItems)
+	}
+
+	// 3. AddItems with excludeComponentIds excludes 毋 (auto-expanded) but NEVER excludes explicit 海!
+	addRes, err := f.svc.AddItems(ctx, f.owner.principal, l2.ID, collections.AddItemsInput{
+		Locale:              "en",
+		Entries:             []collections.AddItemEntryInput{{EntryID: kSeaPub}},
+		IncludeComponents:   &rec,
+		SkipEarlierItems:    &skipFalse,
+		ExcludeComponentIDs: []string{radMotherPub, kSeaPub},
+	})
+	if err != nil {
+		t.Fatalf("AddItems with excludeComponentIds: %v", err)
+	}
+	// Expected added: 毎 (auto-nested component under 海) and 海 (explicit top-level); 毋 excluded, 氵 already present.
+	if len(addRes.Added) != 2 || addRes.Added[0].EntryID != kEveryPub || addRes.Added[1].EntryID != kSeaPub {
+		t.Fatalf("addRes.Added = %+v, want [毎, 海]", addRes.Added)
+	}
+	if addRes.Added[0].ParentEntryID == nil || *addRes.Added[0].ParentEntryID != kSeaPub ||
+		addRes.Added[0].ParentRole == nil || *addRes.Added[0].ParentRole != collections.ParentRoleComponent {
+		t.Fatalf("毎 expected parent=%s role=component, got %+v", kSeaPub, addRes.Added[0])
+	}
+	if addRes.Added[1].ParentEntryID != nil || addRes.Added[1].ParentRole != nil {
+		t.Fatalf("海 expected top-level, got %+v", addRes.Added[1])
+	}
+
+	// 4. Invalid excludeComponentIds rejected with 422 validation error.
+	_, err = f.svc.AddItems(ctx, f.owner.principal, l2.ID, collections.AddItemsInput{
+		Entries:             []collections.AddItemEntryInput{{EntryID: kSeaPub}},
+		ExcludeComponentIDs: []string{"bad id!"},
+	})
+	assertValidationCode(t, err, "collection.item.invalid_entry_id")
+}
+
+func TestComponentAutoNestingAndManualParentRoleLifecycle(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	radWaterID, radWaterPub := seedRadical(t, f.database, "water-sanzui", "氵", "Water")
+	radMotherID, radMotherPub := seedRadical(t, f.database, "mother-comp", "母", "Mother")
+	_, radTreePub := seedRadical(t, f.database, "tree-comp", "木", "Tree")
+	radKangxiID, radKangxiPub := seedRadical(t, f.database, "kangxi-only", "⺡", "Water Kangxi")
+
+	kEveryID, kEveryPub := seedKanji(t, f.database, "毎", "every", nil)
+	linkKanjiComponent(t, f.database, kEveryID, radMotherID, 0)
+
+	kSeaID, kSeaPub := seedKanji(t, f.database, "海", "sea", &radKangxiID)
+	linkKanjiComponent(t, f.database, kSeaID, radWaterID, 0)
+	linkKanjiComponent(t, f.database, kSeaID, kEveryID, 1)
+
+	// Second kanji sharing 氵 with 海.
+	kPondID, kPondPub := seedKanji(t, f.database, "池", "pond", nil)
+	linkKanjiComponent(t, f.database, kPondID, radWaterID, 0)
+
+	// Unrelated kanji for mismatch checks.
+	_, kSunPub := seedKanji(t, f.database, "日", "sun", nil)
+
+	// Vocab containing 海.
+	_, vSeaPub := seedVocabRich(t, f.database, vocabSeed{
+		displayForm:    "海外",
+		primaryReading: "かいがい",
+		glossEn:        "overseas",
+		isCommon:       true,
+		primaryKanji:   []int64{kSeaID},
+	})
+
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Nesting Deck"})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+
+	// 1. Auto-nesting: submitting [海, 池] recursively nests 氵, 母, 毎 ALL directly under 海 (depth-1, first introducing kanji only!).
+	rec := collections.IncludeComponentsRecursive
+	addRes, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kSeaPub},
+			{EntryID: kPondPub},
+			{EntryID: vSeaPub, ParentEntryID: &kSeaPub},
+		},
+		IncludeComponents: &rec,
+	})
+	if err != nil {
+		t.Fatalf("AddItems auto-nest: %v", err)
+	}
+	byID := make(map[string]collections.AddedCollectionItem, len(addRes.Added))
+	for _, a := range addRes.Added {
+		byID[a.EntryID] = a
+	}
+	for _, compPub := range []string{radWaterPub, radMotherPub, kEveryPub} {
+		a, ok := byID[compPub]
+		if !ok {
+			t.Fatalf("missing auto-added component %s", compPub)
+		}
+		if a.ParentEntryID == nil || *a.ParentEntryID != kSeaPub || a.ParentRole == nil || *a.ParentRole != collections.ParentRoleComponent {
+			t.Fatalf("component %s expected nested under 海 with role=component, got %+v", compPub, a)
+		}
+	}
+	if a := byID[vSeaPub]; a.ParentEntryID == nil || *a.ParentEntryID != kSeaPub || a.ParentRole == nil || *a.ParentRole != collections.ParentRoleVocab {
+		t.Fatalf("vocab 海外 expected nested under 海 with role=vocab, got %+v", a)
+	}
+	if a := byID[kSeaPub]; a.ParentEntryID != nil || a.ParentRole != nil {
+		t.Fatalf("海 expected top-level, got %+v", a)
+	}
+	if a := byID[kPondPub]; a.ParentEntryID != nil || a.ParentRole != nil {
+		t.Fatalf("池 expected top-level, got %+v", a)
+	}
+
+	// Verify ListItems keeps contiguous order beneath 海: [海, 氵, 母, 毎, 海外, 池]
+	listPage, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	gotIDs := make([]string, 0, len(listPage.Items))
+	for _, it := range listPage.Items {
+		gotIDs = append(gotIDs, it.Entry.ID)
+	}
+	wantIDs := []string{kSeaPub, radWaterPub, radMotherPub, kEveryPub, vSeaPub, kPondPub}
+	if strings.Join(gotIDs, ",") != strings.Join(wantIDs, ",") {
+		t.Fatalf("ListItems order = %v, want %v", gotIDs, wantIDs)
+	}
+
+	// 2. Depth-1 cycle & nesting rejections:
+	// (a) Cannot attach under an already-attached kanji (毎 is attached under 海).
+	none := collections.IncludeComponentsNone
+	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: radTreePub, ParentEntryID: &kEveryPub}},
+		IncludeComponents: &none,
+	})
+	assertValidationCode(t, err, "collection.item.parent_must_be_top_level")
+
+	// (b) Cannot attach unrelated component under 海 -> parent_component_mismatch.
+	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: radTreePub, ParentEntryID: &kSeaPub}},
+		IncludeComponents: &none,
+	})
+	assertValidationCode(t, err, "collection.item.parent_component_mismatch")
+
+	// (c) Kangxi radical of 海 IS accepted as a manual component attachment!
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: radKangxiPub, ParentEntryID: &kSeaPub}},
+		IncludeComponents: &none,
+	}); err != nil {
+		t.Fatalf("AddItems kangxi radical under 海: %v", err)
+	}
+
+	// (d) Add 日 top-level, then test PatchItem rejections:
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries:           []collections.AddItemEntryInput{{EntryID: kSunPub}, {EntryID: radTreePub}},
+		IncludeComponents: &none,
+	}); err != nil {
+		t.Fatalf("AddItems 日, 木: %v", err)
+	}
+	// Cannot nest 海 (which already has children) under anything -> parent_has_children.
+	_, err = f.svc.PatchItem(ctx, f.owner.principal, deck.ID, kSeaPub, collections.PatchItemInput{
+		HasParentEntryID: true,
+		ParentEntryID:    kSunPub,
+	})
+	assertValidationCode(t, err, "collection.item.parent_has_children")
+
+	// Cannot attach 木 under 海 via PatchItem -> parent_component_mismatch.
+	_, err = f.svc.PatchItem(ctx, f.owner.principal, deck.ID, radTreePub, collections.PatchItemInput{
+		HasParentEntryID: true,
+		ParentEntryID:    kSeaPub,
+	})
+	assertValidationCode(t, err, "collection.item.parent_component_mismatch")
+
+	// Cannot attach 氵 under 毎 (not top-level) via PatchItem -> parent_must_be_top_level.
+	_, err = f.svc.PatchItem(ctx, f.owner.principal, deck.ID, radWaterPub, collections.PatchItemInput{
+		HasParentEntryID: true,
+		ParentEntryID:    kEveryPub,
+	})
+	assertValidationCode(t, err, "collection.item.parent_must_be_top_level")
+
+	// 3. Re-parent 氵 from 海 to 池 (valid component of 池), then detach 氵!
+	reparented, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, radWaterPub, collections.PatchItemInput{
+		HasParentEntryID: true,
+		ParentEntryID:    kPondPub,
+	})
+	if err != nil {
+		t.Fatalf("PatchItem re-parent 氵 -> 池: %v", err)
+	}
+	if reparented.ParentEntryID == nil || *reparented.ParentEntryID != kPondPub ||
+		reparented.ParentRole == nil || *reparented.ParentRole != collections.ParentRoleComponent {
+		t.Fatalf("reparented 氵 unexpected: %+v", reparented)
+	}
+
+	detached, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, radWaterPub, collections.PatchItemInput{
+		HasParentEntryID:  true,
+		ParentEntryIDNull: true,
+	})
+	if err != nil {
+		t.Fatalf("PatchItem detach 氵: %v", err)
+	}
+	if detached.ParentEntryID != nil || detached.ParentRole != nil {
+		t.Fatalf("detached 氵 expected nil parent & role, got %+v", detached)
+	}
+
+	// 4. Clone preserves both parentRole=component and parentRole=vocab!
+	cloned, err := f.svc.Clone(ctx, f.owner.principal, deck.ID, collections.CloneInput{})
+	if err != nil {
+		t.Fatalf("Clone: %v", err)
+	}
+	clonedList, err := f.svc.ListItems(ctx, f.owner.principal, cloned.ID, collections.ListItemsFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("ListItems clone: %v", err)
+	}
+	clonedByID := make(map[string]collections.CollectionItem, len(clonedList.Items))
+	for _, it := range clonedList.Items {
+		clonedByID[it.Entry.ID] = it
+	}
+	if it := clonedByID[kEveryPub]; it.ParentEntryID == nil || *it.ParentEntryID != kSeaPub || it.ParentRole == nil || *it.ParentRole != collections.ParentRoleComponent {
+		t.Fatalf("cloned 毎 lost component role: %+v", it)
+	}
+	if it := clonedByID[vSeaPub]; it.ParentEntryID == nil || *it.ParentEntryID != kSeaPub || it.ParentRole == nil || *it.ParentRole != collections.ParentRoleVocab {
+		t.Fatalf("cloned 海外 lost vocab role: %+v", it)
+	}
+
+	// 5. RemoveItem(海) non-destructively detaches BOTH component children and vocab children (clearing parentRole too)!
+	if err := f.svc.RemoveItem(ctx, f.owner.principal, deck.ID, kSeaPub); err != nil {
+		t.Fatalf("RemoveItem(海): %v", err)
+	}
+	afterDel, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("ListItems after delete: %v", err)
+	}
+	afterByID := make(map[string]collections.CollectionItem, len(afterDel.Items))
+	for _, it := range afterDel.Items {
+		afterByID[it.Entry.ID] = it
+	}
+	for _, survivor := range []string{radMotherPub, kEveryPub, radKangxiPub, vSeaPub} {
+		it, ok := afterByID[survivor]
+		if !ok {
+			t.Fatalf("expected child %s to survive parent kanji delete", survivor)
+		}
+		if it.ParentEntryID != nil || it.ParentRole != nil {
+			t.Fatalf("expected child %s detached with nil role, got parent=%v role=%v", survivor, it.ParentEntryID, it.ParentRole)
+		}
+	}
+
+	// 6. Batch cycle [A->B, B->A] rejected with parent_must_be_top_level.
+	cycA, cycAPub := seedKanji(t, f.database, "甲", "first", nil)
+	cycB, cycBPub := seedKanji(t, f.database, "乙", "second", nil)
+	linkKanjiComponent(t, f.database, cycA, cycB, 0)
+	linkKanjiComponent(t, f.database, cycB, cycA, 0)
+	_, err = f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: cycAPub, ParentEntryID: &cycBPub},
+			{EntryID: cycBPub, ParentEntryID: &cycAPub},
+		},
+		IncludeComponents: &none,
+	})
+	assertValidationCode(t, err, "collection.item.parent_must_be_top_level")
+}

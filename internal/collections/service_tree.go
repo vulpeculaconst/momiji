@@ -515,6 +515,7 @@ func cloneCollectionItemsAndOverlays(
 				CollectionID:         dstCollectionID,
 				EntryID:              it.EntryID,
 				ParentEntryID:        it.ParentEntryID,
+				ParentRole:           it.ParentRole,
 				SortOrder:            int64(i),
 				Note:                 note,
 				ReadingSelectionMode: it.ReadingSelectionMode,

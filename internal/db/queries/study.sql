@@ -216,6 +216,7 @@ SELECT
     le.kind AS entry_kind,
     ci.parent_entry_id,
     ple.public_id AS parent_entry_public_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode

@@ -13,13 +13,15 @@ type resolvedTarget struct {
 	Kind              EntryKind
 	Note              string
 	IncludeComponents IncludeComponentsMode
+	HasExplicitParent bool
 }
 
 type expandedCandidate struct {
-	EntryID           int64
-	Note              string
-	AddedAsComponent  bool
-	EquivalentKanjiID int64
+	EntryID             int64
+	Note                string
+	AddedAsComponent    bool
+	EquivalentKanjiID   int64
+	IntroducedByEntryID int64
 }
 
 const sqlChunkSize = 400
@@ -40,6 +42,7 @@ func expandComponentClosure(
 	discovered := make(map[int64]struct{}, len(submitted))
 	entryKindByID := make(map[int64]EntryKind, len(submitted))
 	explicitSet := make(map[int64]bool, len(submitted))
+	topLevelSubmittedKanji := make(map[int64]bool, len(submitted))
 	maxBudget := make(map[int64]int, len(submitted))
 	var frontier []int64
 	var vocabFrontier []int64
@@ -49,6 +52,9 @@ func expandComponentClosure(
 		discovered[t.EntryID] = struct{}{}
 		entryKindByID[t.EntryID] = t.Kind
 		explicitSet[t.EntryID] = true
+		if t.Kind == EntryKindKanji && !t.HasExplicitParent {
+			topLevelSubmittedKanji[t.EntryID] = true
+		}
 		if len(discovered) > MaxExpandedEntriesPerRequest {
 			return nil, ErrExpansionLimitExceeded
 		}
@@ -263,8 +269,8 @@ func expandComponentClosure(
 	emittedIdx := make(map[int64]int, len(discovered))
 	ordered := make([]expandedCandidate, 0, len(discovered))
 
-	var visit func(id int64)
-	visit = func(id int64) {
+	var visit func(id int64, introducerID int64)
+	visit = func(id int64, introducerID int64) {
 		if _, ok := emittedIdx[id]; ok {
 			return
 		}
@@ -272,24 +278,34 @@ func expandComponentClosure(
 			return
 		}
 		inStack[id] = true
+		childIntroducer := introducerID
+		if topLevelSubmittedKanji[id] {
+			childIntroducer = id
+		}
 		for _, childID := range childrenOf[id] {
-			visit(childID)
+			visit(childID, childIntroducer)
 		}
 		delete(inStack, id)
 		emittedIdx[id] = len(ordered)
 		ordered = append(ordered, expandedCandidate{
-			EntryID:           id,
-			AddedAsComponent:  true,
-			EquivalentKanjiID: eqKanjiByRad[id],
+			EntryID:             id,
+			AddedAsComponent:    true,
+			EquivalentKanjiID:   eqKanjiByRad[id],
+			IntroducedByEntryID: introducerID,
 		})
 	}
 
 	for _, t := range submitted {
-		visit(t.EntryID)
+		introducer := int64(0)
+		if topLevelSubmittedKanji[t.EntryID] {
+			introducer = t.EntryID
+		}
+		visit(t.EntryID, introducer)
 		idx := emittedIdx[t.EntryID]
 		ordered[idx].AddedAsComponent = false
 		ordered[idx].Note = t.Note
 		ordered[idx].EquivalentKanjiID = 0
+		ordered[idx].IntroducedByEntryID = 0
 	}
 
 	return ordered, nil

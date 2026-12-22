@@ -462,3 +462,125 @@ func TestCollectionSourceSupportsVocabEntriesAndFiltersByCardTypes(t *testing.T)
 		t.Fatalf("stats = %+v, want unsupported=0 noMatchingFacet=1", batch.Stats)
 	}
 }
+
+func TestCollectionStudyOrderComponentKanjiVocab(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+
+	radSanzui := f.seedRadical(t, "rad_sanzui00001", "sanzui", "氵", "Water", "")
+	kEvery := f.seedKanji(t, seedKanjiSpec{pub: "kan_every000001", char: "毎", meaningEn: "every", on: "マイ"})
+	kSea := f.seedKanji(t, seedKanjiSpec{pub: "kan_sea00000001", char: "海", meaningEn: "sea", on: "カイ", kun: "うみ", compID: radSanzui})
+	kSun := f.seedKanji(t, seedKanjiSpec{pub: "kan_sun_ord0001", char: "日", meaningEn: "sun", on: "ニチ"})
+
+	seedVocabEntry := func(pub, form, reading, gloss string, kanjiID int64) int64 {
+		vEntry, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pub, Kind: "vocab"})
+		if err != nil {
+			t.Fatalf("CreateLexiconEntry(%s): %v", pub, err)
+		}
+		if _, err := wq.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: vEntry.ID, DisplayForm: form, PrimaryReading: reading, IsCommon: 1, FrequencySortKey: 1,
+		}); err != nil {
+			t.Fatalf("CreateVocab(%s): %v", pub, err)
+		}
+		if _, err := wq.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: vEntry.ID, Form: form, IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabForm(%s): %v", pub, err)
+		}
+		if _, err := wq.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: vEntry.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabReading(%s): %v", pub, err)
+		}
+		sense, err := wq.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: vEntry.ID, SortOrder: 0})
+		if err != nil {
+			t.Fatalf("InsertVocabSense(%s): %v", pub, err)
+		}
+		if err := wq.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+			SenseID: sense.ID, Locale: "en", Gloss: gloss, GlossNorm: gloss, SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabSenseGloss(%s): %v", pub, err)
+		}
+		if err := wq.InsertVocabKanji(ctx, sqlcgen.InsertVocabKanjiParams{
+			VocabID: vEntry.ID, KanjiID: kanjiID, InPrimaryForm: 1, SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabKanji(%s): %v", pub, err)
+		}
+		return vEntry.ID
+	}
+
+	vKaigai := seedVocabEntry("voc_kaigai00001", "海外", "かいがい", "overseas", kSea)
+	vNihon := seedVocabEntry("voc_nihon000001", "日本", "にほん", "japan", kSun)
+
+	colID := f.seedRootCollection(t, f.alice, "col_ped_ord0001", "Pedagogical Order", "private", "en", []string{"en"})
+
+	// Insert top-level kanji first, then attached children with vocab interleaved before components
+	// to verify groupCollectionItemsParentFirst strictly emits: component(s) -> kanji -> vocab(s)!
+	f.addItem(t, colID, kSea, 0, f.alice, "all_except_hidden", "")
+	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+		CollectionID: colID, EntryID: vKaigai,
+		ParentEntryID: sql.NullInt64{Int64: kSea, Valid: true},
+		ParentRole:    sql.NullString{String: "vocab", Valid: true},
+		SortOrder:     1, ReadingSelectionMode: "all_except_hidden",
+	}); err != nil {
+		t.Fatalf("insert 海外: %v", err)
+	}
+	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+		CollectionID: colID, EntryID: radSanzui,
+		ParentEntryID: sql.NullInt64{Int64: kSea, Valid: true},
+		ParentRole:    sql.NullString{String: "component", Valid: true},
+		SortOrder:     2, ReadingSelectionMode: "all_except_hidden",
+	}); err != nil {
+		t.Fatalf("insert 氵: %v", err)
+	}
+	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+		CollectionID: colID, EntryID: kEvery,
+		ParentEntryID: sql.NullInt64{Int64: kSea, Valid: true},
+		ParentRole:    sql.NullString{String: "component", Valid: true},
+		SortOrder:     3, ReadingSelectionMode: "all_except_hidden",
+	}); err != nil {
+		t.Fatalf("insert 毎: %v", err)
+	}
+	f.addItem(t, colID, kSun, 4, f.alice, "all_except_hidden", "")
+	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
+		CollectionID: colID, EntryID: vNihon,
+		ParentEntryID: sql.NullInt64{Int64: kSun, Valid: true},
+		ParentRole:    sql.NullString{String: "vocab", Valid: true},
+		SortOrder:     5, ReadingSelectionMode: "all_except_hidden",
+	}); err != nil {
+		t.Fatalf("insert 日本: %v", err)
+	}
+
+	src := NewCollectionCardSource(DefaultBuilderRegistry())
+	batch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_ped_ord0001"},
+		Order:      OrderDeckInterleaved,
+		CardTypes:  []CardType{CardRadicalNaming, CardKanjiMeaning, CardVocabMeaning},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards: %v", err)
+	}
+
+	gotOrder := make([]string, 0, len(batch.Cards))
+	for _, c := range batch.Cards {
+		gotOrder = append(gotOrder, c.EntryPublicID)
+	}
+	wantOrder := []string{
+		"rad_sanzui00001", // 氵 (component under 海)
+		"kan_every000001", // 毎 (component under 海)
+		"kan_sea00000001", // 海 (parent kanji)
+		"voc_kaigai00001", // 海外 (vocab under 海)
+		"kan_sun_ord0001", // 日 (next top-level kanji)
+		"voc_nihon000001", // 日本 (vocab under 日)
+	}
+	if len(gotOrder) != len(wantOrder) {
+		t.Fatalf("gotOrder = %v, want %v", gotOrder, wantOrder)
+	}
+	for i := range wantOrder {
+		if gotOrder[i] != wantOrder[i] {
+			t.Fatalf("gotOrder[%d] = %s, want %s (full=%v)", i, gotOrder[i], wantOrder[i], gotOrder)
+		}
+	}
+}

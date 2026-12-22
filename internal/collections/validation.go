@@ -145,6 +145,7 @@ type normalizedAddItemEntry struct {
 	note                 string
 	includeComponents    IncludeComponentsMode
 	parentEntryID        string
+	parentRole           ParentRole
 	insertBeforeEntryID  string
 	hasReadingMode       bool
 	readingSelectionMode entryoverlay.SelectionMode
@@ -153,9 +154,10 @@ type normalizedAddItemEntry struct {
 }
 
 type normalizedAddItemsInput struct {
-	locale           string
-	entries          []normalizedAddItemEntry
-	skipEarlierItems bool
+	locale              string
+	entries             []normalizedAddItemEntry
+	skipEarlierItems    bool
+	excludeComponentIDs []string
 }
 
 func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (normalizedAddItemsInput, []ValidationIssue) {
@@ -238,6 +240,24 @@ func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (n
 			}
 		}
 
+		var parentRole ParentRole
+		if e.ParentRole != nil && *e.ParentRole != "" {
+			switch {
+			case !e.ParentRole.Valid():
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("entries[%d].parentRole", i),
+					Code:  "collection.item.parent_role_invalid",
+				})
+			case parentID == "" && (e.ParentEntryID == nil || strings.TrimSpace(*e.ParentEntryID) == ""):
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("entries[%d].parentRole", i),
+					Code:  "collection.item.parent_role_invalid",
+				})
+			default:
+				parentRole = *e.ParentRole
+			}
+		}
+
 		insertBeforeID := ""
 		if e.InsertBeforeEntryID != nil {
 			b := strings.TrimSpace(*e.InsertBeforeEntryID)
@@ -287,6 +307,7 @@ func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (n
 			note:                 note,
 			includeComponents:    entryMode,
 			parentEntryID:        parentID,
+			parentRole:           parentRole,
 			insertBeforeEntryID:  insertBeforeID,
 			hasReadingMode:       hasReadingMode,
 			readingSelectionMode: readingMode,
@@ -295,7 +316,49 @@ func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (n
 		})
 	}
 
+	if len(in.ExcludeComponentIDs) > MaxExcludeComponentIDs {
+		issues = append(issues, ValidationIssue{
+			Field:  "excludeComponentIds",
+			Code:   "collection.items.exclude_components_too_many",
+			Params: map[string]any{"max": MaxExcludeComponentIDs},
+		})
+	} else if len(in.ExcludeComponentIDs) > 0 {
+		seenEx := make(map[string]struct{}, len(in.ExcludeComponentIDs))
+		out.excludeComponentIDs = make([]string, 0, len(in.ExcludeComponentIDs))
+		for i, raw := range in.ExcludeComponentIDs {
+			id := strings.TrimSpace(raw)
+			if !publicid.IsValid(id) {
+				issues = append(issues, ValidationIssue{
+					Field: fmt.Sprintf("excludeComponentIds[%d]", i),
+					Code:  "collection.item.invalid_entry_id",
+				})
+				continue
+			}
+			if _, dup := seenEx[id]; dup {
+				continue
+			}
+			seenEx[id] = struct{}{}
+			out.excludeComponentIDs = append(out.excludeComponentIDs, id)
+		}
+	}
+
 	return out, issues
+}
+
+func validatePreviewComponentsInput(in PreviewComponentsInput, eff EffectiveCollectionSettings) (normalizedAddItemsInput, []ValidationIssue) {
+	entries := make([]AddItemEntryInput, 0, len(in.Entries))
+	for _, e := range in.Entries {
+		entries = append(entries, AddItemEntryInput{
+			EntryID:           e.EntryID,
+			IncludeComponents: e.IncludeComponents,
+		})
+	}
+	return validateAddItemsInput(AddItemsInput{
+		Locale:            in.Locale,
+		Entries:           entries,
+		IncludeComponents: in.IncludeComponents,
+		SkipEarlierItems:  in.SkipEarlierItems,
+	}, eff)
 }
 
 func validateTitle(raw string) (string, []ValidationIssue) {
@@ -624,6 +687,14 @@ func nullStringPtr(ns sql.NullString) *string {
 	}
 	v := ns.String
 	return &v
+}
+
+func nullParentRolePtr(ns sql.NullString) *ParentRole {
+	if !ns.Valid || ns.String == "" {
+		return nil
+	}
+	r := ParentRole(ns.String)
+	return &r
 }
 
 func nullIntPtr(ni sql.NullInt64) *int {

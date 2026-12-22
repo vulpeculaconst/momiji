@@ -205,7 +205,7 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 15 ||
+	if len(applied) != 16 ||
 		applied[0] != "00002_init_lexicon.sql" ||
 		applied[1] != "00003_init_jobs.sql" ||
 		applied[2] != "00004_lexicon_sync_sources.sql" ||
@@ -220,8 +220,183 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 		applied[11] != "00013_init_vocab.sql" ||
 		applied[12] != "00014_kanji_vocab_authoring.sql" ||
 		applied[13] != "00015_study_vocab_cards.sql" ||
-		applied[14] != "00016_study_radical_and_writing_cards.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002..00016]", applied)
+		applied[14] != "00016_study_radical_and_writing_cards.sql" ||
+		applied[15] != "00017_collection_item_parent_role.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002..00017]", applied)
+	}
+}
+
+func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
+	ctx := t.Context()
+	database, err := Open(ctx, filepath.Join(t.TempDir(), "parent_role_mig.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	subFS, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatalf("fs.Sub: %v", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
+	if err != nil {
+		t.Fatalf("goose.NewProvider: %v", err)
+	}
+
+	// 1. Seed populated DB at v16 (kanji + attached vocab + standalone radical + overlay).
+	if _, err := provider.UpTo(ctx, 16); err != nil {
+		t.Fatalf("provider.UpTo(16): %v", err)
+	}
+
+	var userID, colID, kSeaID, kDelID, radWaterID, vKaigaiID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO users (public_id, username, username_norm, global_role, password_hash)
+		VALUES ('usrProle00000001', 'alice', 'alice', 'user', 'hash')
+		RETURNING id`).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO collections (public_id, owner_user_id, visibility, title, primary_locale, default_include_components, default_skip_earlier_items)
+		VALUES ('colProle00000001', ?, 'private', 'Deck', 'en', 'direct', 1)
+		RETURNING id`, userID).Scan(&colID); err != nil {
+		t.Fatalf("seed collection: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `INSERT INTO lexicon_entries (public_id, kind) VALUES ('kanProleSea00001', 'kanji') RETURNING id`).Scan(&kSeaID); err != nil {
+		t.Fatalf("seed kSea: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO kanji (id, character, stroke_count) VALUES (?, '海', 9)`, kSeaID); err != nil {
+		t.Fatalf("insert kSea: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `INSERT INTO lexicon_entries (public_id, kind) VALUES ('kanProleDel00001', 'kanji') RETURNING id`).Scan(&kDelID); err != nil {
+		t.Fatalf("seed kDel: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO kanji (id, character, stroke_count) VALUES (?, '池', 6)`, kDelID); err != nil {
+		t.Fatalf("insert kDel: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `INSERT INTO lexicon_entries (public_id, kind) VALUES ('radProleWater001', 'radical') RETURNING id`).Scan(&radWaterID); err != nil {
+		t.Fatalf("seed radWater: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO radicals (id, slug, character, stroke_count) VALUES (?, 'water-drops', '氵', 3)`, radWaterID); err != nil {
+		t.Fatalf("insert radWater: %v", err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `INSERT INTO lexicon_entries (public_id, kind) VALUES ('vocProleKaigai01', 'vocab') RETURNING id`).Scan(&vKaigaiID); err != nil {
+		t.Fatalf("seed vKaigai: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO vocab (id, display_form, primary_reading, is_common, frequency_sort_key) VALUES (?, '海外', 'かいがい', 1, 100)`, vKaigaiID); err != nil {
+		t.Fatalf("insert vKaigai: %v", err)
+	}
+
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 0)`, colID, kSeaID); err != nil {
+		t.Fatalf("insert item kSea: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, ?, 1)`, colID, vKaigaiID, kSeaID); err != nil {
+		t.Fatalf("insert item vKaigai: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 2)`, colID, radWaterID); err != nil {
+		t.Fatalf("insert item radWater: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 3)`, colID, kDelID); err != nil {
+		t.Fatalf("insert item kDel: %v", err)
+	}
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic) VALUES (?, ?, 'en', 'across the sea')`, colID, vKaigaiID); err != nil {
+		t.Fatalf("seed overlay: %v", err)
+	}
+
+	// 2. Migrate Up to 17 and verify backfilled parent_role + 0 FK violations.
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up(17): %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after Up(17)")
+
+	wq := database.WriteQueries()
+	vItem, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: vKaigaiID})
+	if err != nil {
+		t.Fatalf("GetCollectionItem(vKaigai): %v", err)
+	}
+	if !vItem.ParentRole.Valid || vItem.ParentRole.String != "vocab" {
+		t.Fatalf("expected backfilled parent_role='vocab', got %+v", vItem.ParentRole)
+	}
+	kItem, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: kSeaID})
+	if err != nil {
+		t.Fatalf("GetCollectionItem(kSea): %v", err)
+	}
+	if kItem.ParentRole.Valid {
+		t.Fatalf("expected NULL parent_role on top-level kanji, got %+v", kItem.ParentRole)
+	}
+
+	// 3. Verify CHECK constraint rejects mismatched (parent_entry_id, parent_role) pairs.
+	if _, err := database.writer.ExecContext(ctx, `UPDATE collection_items SET parent_entry_id = ?, parent_role = NULL WHERE collection_id = ? AND entry_id = ?`, kSeaID, colID, radWaterID); err == nil {
+		t.Fatal("expected CHECK failure for non-null parent_entry_id with NULL parent_role")
+	}
+	if _, err := database.writer.ExecContext(ctx, `UPDATE collection_items SET parent_entry_id = NULL, parent_role = 'component' WHERE collection_id = ? AND entry_id = ?`, colID, radWaterID); err == nil {
+		t.Fatal("expected CHECK failure for NULL parent_entry_id with non-null parent_role")
+	}
+	if _, err := database.writer.ExecContext(ctx, `UPDATE collection_items SET parent_entry_id = ?, parent_role = 'bogus' WHERE collection_id = ? AND entry_id = ?`, kSeaID, colID, radWaterID); err == nil {
+		t.Fatal("expected CHECK failure for invalid parent_role enum")
+	}
+
+	// Valid component attachment under kDel, then canonical kanji delete clears BOTH parent_entry_id & parent_role.
+	if _, err := wq.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
+		ParentEntryID: sql.NullInt64{Int64: kDelID, Valid: true},
+		ParentRole:    sql.NullString{String: "component", Valid: true},
+		UpdatedAt:     1000,
+		CollectionID:  colID,
+		EntryID:       radWaterID,
+	}); err != nil {
+		t.Fatalf("attach radWater under kDel: %v", err)
+	}
+	if _, err := wq.DeleteLexiconEntryByPublicID(ctx, sqlcgen.DeleteLexiconEntryByPublicIDParams{
+		PublicID: "kanProleDel00001", Kind: "kanji",
+	}); err != nil {
+		t.Fatalf("canonical kanji delete with attached component failed: %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after canonical kanji delete with component child")
+	radAfterDel, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: radWaterID})
+	if err != nil {
+		t.Fatalf("GetCollectionItem(radWater): %v", err)
+	}
+	if radAfterDel.ParentEntryID.Valid || radAfterDel.ParentRole.Valid {
+		t.Fatalf("expected radWater detached after canonical kanji delete, got parent=%v role=%v", radAfterDel.ParentEntryID, radAfterDel.ParentRole)
+	}
+
+	// Re-attach radWater under kSea as 'component' before DownTo(16).
+	if _, err := wq.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
+		ParentEntryID: sql.NullInt64{Int64: kSeaID, Valid: true},
+		ParentRole:    sql.NullString{String: "component", Valid: true},
+		UpdatedAt:     1001,
+		CollectionID:  colID,
+		EntryID:       radWaterID,
+	}); err != nil {
+		t.Fatalf("attach radWater under kSea: %v", err)
+	}
+
+	// 4. DownTo(16): detaches component child, preserves vocab parent_entry_id + overlays, 0 FK violations.
+	if _, err := provider.DownTo(ctx, 16); err != nil {
+		t.Fatalf("provider.DownTo(16): %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after DownTo(16)")
+	if tableHasColumn(ctx, t, database.writer, "collection_items", "parent_role") {
+		t.Fatal("expected parent_role column removed on DownTo(16)")
+	}
+	var vocabParent, radParent sql.NullInt64
+	if err := database.writer.QueryRowContext(ctx, `SELECT parent_entry_id FROM collection_items WHERE collection_id = ? AND entry_id = ?`, colID, vKaigaiID).Scan(&vocabParent); err != nil || !vocabParent.Valid || vocabParent.Int64 != kSeaID {
+		t.Fatalf("expected vocab parent_entry_id preserved on DownTo(16), got (%v, %v)", vocabParent, err)
+	}
+	if err := database.writer.QueryRowContext(ctx, `SELECT parent_entry_id FROM collection_items WHERE collection_id = ? AND entry_id = ?`, colID, radWaterID).Scan(&radParent); err != nil || radParent.Valid {
+		t.Fatalf("expected component parent_entry_id cleared on DownTo(16), got (%v, %v)", radParent, err)
+	}
+	var ovCnt int
+	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collection_item_overlay_translations WHERE collection_id = ? AND entry_id = ?`, colID, vKaigaiID).Scan(&ovCnt); err != nil || ovCnt != 1 {
+		t.Fatalf("expected overlay preserved on DownTo(16), got (%d, %v)", ovCnt, err)
+	}
+
+	// 5. Re-Up to 17 and verify 0 FK violations + column restored.
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("provider.Up(17) retry: %v", err)
+	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-Up(17)")
+	if !tableHasColumn(ctx, t, database.writer, "collection_items", "parent_role") {
+		t.Fatal("expected parent_role column restored on re-Up(17)")
 	}
 }
 

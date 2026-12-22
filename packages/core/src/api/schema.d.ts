@@ -492,6 +492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{collectionId}/items/preview-components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview auto-expanded components for batch add
+         * @description Read-only dry-run preview of which component dependencies would be auto-added, already present, or covered by earlier collections.
+         */
+        post: operations["previewCollectionComponents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{collectionId}/items/{entryId}": {
         parameters: {
             query?: never;
@@ -1262,8 +1282,13 @@ export interface components {
             insertBeforeEntryId?: string;
             /** @description Optional shared note (0-8000 characters) */
             note?: string;
-            /** @description Optional parent kanji public ID to attach this vocab item under */
+            /** @description Optional parent kanji public ID to attach this item under */
             parentEntryId?: string;
+            /**
+             * @description Optional relationship role under parentEntryId (auto-inferred from entry kind when omitted)
+             * @enum {string}
+             */
+            parentRole?: "vocab" | "component";
             /** @description Optional initial reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -1275,6 +1300,8 @@ export interface components {
         AddCollectionItemsBody: {
             /** @description Target entries to add */
             entries: components["schemas"]["AddCollectionItemEntryDTO"][];
+            /** @description Optional auto-expanded component entry public IDs to exclude from insertion (never excludes explicitly submitted entries) */
+            excludeComponentIds?: string[];
             /**
              * @description Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
              * @enum {string}
@@ -1323,6 +1350,11 @@ export interface components {
             kind: "radical" | "kanji" | "vocab";
             /** @description Parent kanji entry public ID when attached */
             parentEntryId?: string | null;
+            /**
+             * @description Relationship role under parentEntryId (vocab or component)
+             * @enum {string|null}
+             */
+            parentRole: "vocab" | "component" | null;
             /**
              * Format: int64
              * @description Assigned zero-based position
@@ -1843,8 +1875,13 @@ export interface components {
             note: string;
             /** @description Compact deck-item overlay summary */
             overlaySummary: components["schemas"]["CollectionItemOverlaySummaryDTO"];
-            /** @description Opaque parent kanji entry public ID when this vocab is attached under a kanji */
+            /** @description Opaque parent kanji entry public ID when this item is attached under a kanji */
             parentEntryId: string | null;
+            /**
+             * @description Relationship role under parentEntryId (vocab or component)
+             * @enum {string|null}
+             */
+            parentRole: "vocab" | "component" | null;
             /**
              * Format: int64
              * @description Zero-based position in the collection
@@ -2463,8 +2500,13 @@ export interface components {
             meaningMnemonicSource: "base" | "collection";
             /** @description Resolved visible meanings and deck synonyms */
             meanings: components["schemas"]["EffectiveMeaningDTO"][];
-            /** @description Opaque parent kanji entry public ID when this vocab is attached under a kanji */
+            /** @description Opaque parent kanji entry public ID when this item is attached under a kanji */
             parentEntryId: string | null;
+            /**
+             * @description Relationship role under parentEntryId (vocab or component)
+             * @enum {string|null}
+             */
+            parentRole: "vocab" | "component" | null;
             /** @description Primary content locale inherited from the root deck */
             primaryLocale: string;
             /** @description Resolved reading mnemonic */
@@ -3854,6 +3896,11 @@ export interface components {
             /** @description Attach to a kanji public ID, re-parent, or set null to detach */
             parentEntryId?: string | null;
             /**
+             * @description Optional relationship role under parentEntryId (auto-inferred when omitted; cleared when detaching)
+             * @enum {string|null}
+             */
+            parentRole?: "vocab" | "component" | null;
+            /**
              * Format: int64
              * @description Updated zero-based position
              */
@@ -4048,6 +4095,54 @@ export interface components {
             };
             /** @description Update usually-kana flag */
             usuallyKana?: boolean;
+        };
+        PreviewCollectionComponentEntryDTO: {
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /**
+             * @description Optional per-entry override for component expansion
+             * @enum {string}
+             */
+            includeComponents?: "none" | "direct" | "recursive";
+        };
+        PreviewCollectionComponentsBody: {
+            /** @description Target entries to preview component expansion for */
+            entries: components["schemas"]["PreviewCollectionComponentEntryDTO"][];
+            /**
+             * @description Optional request-level component expansion override (defaults to effectiveSettings.defaultIncludeComponents)
+             * @enum {string}
+             */
+            includeComponents?: "none" | "direct" | "recursive";
+            /** @description Optional override to skip entries already covered earlier in the tree (defaults to effectiveSettings.defaultSkipEarlierItems) */
+            skipEarlierItems?: boolean;
+        };
+        PreviewCollectionComponentsResultDTO: {
+            /** @description Auto-expanded component entries that would be newly added */
+            components: components["schemas"]["PreviewComponentItemDTO"][];
+            /**
+             * Format: int64
+             * @description Count of expanded component candidates already present in this collection
+             */
+            skippedAlreadyPresentCount: number;
+            /** @description Expanded component candidates skipped because an earlier collection in the tree covers them */
+            skippedCoveredByEarlierItems: components["schemas"]["CoveredCollectionItemDTO"][];
+        };
+        PreviewComponentItemDTO: {
+            /** @description Unicode character if present */
+            character?: string | null;
+            /** @description Locale-resolved display name, primary meaning, or headword */
+            displayName: string;
+            /** @description Opaque lexicon entry public ID */
+            entryId: string;
+            /**
+             * @description Entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji" | "vocab";
+            /** @description Opaque public ID of the introducing top-level kanji when this component will auto-nest */
+            parentEntryId: string | null;
+            /** @description Radical slug if radical */
+            slug?: string | null;
         };
         PutCollectionItemOverlayBody: {
             /** @description Custom readings (kanji and vocab only, max 20) */
@@ -8078,6 +8173,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionItemPresenceDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    previewCollectionComponents: {
+        parameters: {
+            query?: {
+                /** @description Display locale */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewCollectionComponentsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewCollectionComponentsResultDTO"];
                 };
             };
             /** @description Bad Request */

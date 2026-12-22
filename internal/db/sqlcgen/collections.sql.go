@@ -1383,6 +1383,7 @@ func (q *Queries) DeleteOwnCollectionSubscription(ctx context.Context, arg Delet
 const detachCollectionItemChildren = `-- name: DetachCollectionItemChildren :execrows
 UPDATE collection_items
 SET parent_entry_id = NULL,
+    parent_role = NULL,
     updated_at = ?1
 WHERE collection_id = ?2
   AND parent_entry_id = ?3
@@ -1545,6 +1546,7 @@ SELECT
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1568,6 +1570,7 @@ func (q *Queries) GetCollectionItem(ctx context.Context, arg GetCollectionItemPa
 		&i.CollectionID,
 		&i.EntryID,
 		&i.ParentEntryID,
+		&i.ParentRole,
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
@@ -1655,6 +1658,7 @@ INSERT INTO collection_items (
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1666,17 +1670,23 @@ VALUES (
     ?1,
     ?2,
     ?3,
-    ?4,
+    CASE
+        WHEN CAST(?3 AS INTEGER) IS NOT NULL
+        THEN COALESCE(CAST(?4 AS TEXT), 'vocab')
+        ELSE CAST(?4 AS TEXT)
+    END,
     ?5,
     ?6,
     ?7,
     ?8,
-    ?9
+    ?9,
+    ?10
 )
 RETURNING
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -1689,6 +1699,7 @@ type InsertCollectionItemParams struct {
 	CollectionID         int64
 	EntryID              int64
 	ParentEntryID        sql.NullInt64
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -1702,6 +1713,7 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		arg.CollectionID,
 		arg.EntryID,
 		arg.ParentEntryID,
+		arg.ParentRole,
 		arg.SortOrder,
 		arg.Note,
 		arg.ReadingSelectionMode,
@@ -1714,6 +1726,7 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		&i.CollectionID,
 		&i.EntryID,
 		&i.ParentEntryID,
+		&i.ParentRole,
 		&i.SortOrder,
 		&i.Note,
 		&i.ReadingSelectionMode,
@@ -2426,6 +2439,7 @@ SELECT
     le.public_id AS entry_public_id,
     le.kind AS entry_kind,
     ci.parent_entry_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
@@ -2450,6 +2464,7 @@ type ListCollectionItemChildrenRow struct {
 	EntryPublicID        string
 	EntryKind            string
 	ParentEntryID        sql.NullInt64
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -2473,6 +2488,7 @@ func (q *Queries) ListCollectionItemChildren(ctx context.Context, arg ListCollec
 			&i.EntryPublicID,
 			&i.EntryKind,
 			&i.ParentEntryID,
+			&i.ParentRole,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -2497,7 +2513,9 @@ const listCollectionItemEntryIDs = `-- name: ListCollectionItemEntryIDs :many
 SELECT
     ci.entry_id,
     le.public_id AS entry_public_id,
+    le.kind AS entry_kind,
     ci.parent_entry_id,
+    ci.parent_role,
     ci.sort_order
 FROM collection_items ci
 JOIN lexicon_entries le ON le.id = ci.entry_id
@@ -2508,7 +2526,9 @@ ORDER BY ci.sort_order ASC, le.public_id ASC
 type ListCollectionItemEntryIDsRow struct {
 	EntryID       int64
 	EntryPublicID string
+	EntryKind     string
 	ParentEntryID sql.NullInt64
+	ParentRole    sql.NullString
 	SortOrder     int64
 }
 
@@ -2524,7 +2544,9 @@ func (q *Queries) ListCollectionItemEntryIDs(ctx context.Context, collectionID i
 		if err := rows.Scan(
 			&i.EntryID,
 			&i.EntryPublicID,
+			&i.EntryKind,
 			&i.ParentEntryID,
+			&i.ParentRole,
 			&i.SortOrder,
 		); err != nil {
 			return nil, err
@@ -3259,6 +3281,7 @@ SELECT
     le.kind AS entry_kind,
     ci.parent_entry_id,
     ple.public_id AS parent_entry_public_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode,
@@ -3509,6 +3532,7 @@ type ListCollectionItemsRow struct {
 	EntryKind            string
 	ParentEntryID        sql.NullInt64
 	ParentEntryPublicID  sql.NullString
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -3571,6 +3595,7 @@ func (q *Queries) ListCollectionItems(ctx context.Context, arg ListCollectionIte
 			&i.EntryKind,
 			&i.ParentEntryID,
 			&i.ParentEntryPublicID,
+			&i.ParentRole,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -3621,6 +3646,7 @@ SELECT
     collection_id,
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode,
@@ -3662,6 +3688,7 @@ func (q *Queries) ListCollectionItemsByEntryIDs(ctx context.Context, arg ListCol
 			&i.CollectionID,
 			&i.EntryID,
 			&i.ParentEntryID,
+			&i.ParentRole,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -3686,6 +3713,7 @@ const listCollectionItemsForClone = `-- name: ListCollectionItemsForClone :many
 SELECT
     entry_id,
     parent_entry_id,
+    parent_role,
     sort_order,
     note,
     reading_selection_mode
@@ -3697,6 +3725,7 @@ ORDER BY sort_order ASC, entry_id ASC
 type ListCollectionItemsForCloneRow struct {
 	EntryID              int64
 	ParentEntryID        sql.NullInt64
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -3714,6 +3743,7 @@ func (q *Queries) ListCollectionItemsForClone(ctx context.Context, collectionID 
 		if err := rows.Scan(
 			&i.EntryID,
 			&i.ParentEntryID,
+			&i.ParentRole,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,
@@ -5598,13 +5628,19 @@ func (q *Queries) UpdateCollectionItemOverlay(ctx context.Context, arg UpdateCol
 const updateCollectionItemParent = `-- name: UpdateCollectionItemParent :execrows
 UPDATE collection_items
 SET parent_entry_id = ?1,
-    updated_at = ?2
-WHERE collection_id = ?3
-  AND entry_id = ?4
+    parent_role = CASE
+        WHEN CAST(?1 AS INTEGER) IS NOT NULL
+        THEN COALESCE(CAST(?2 AS TEXT), 'vocab')
+        ELSE CAST(?2 AS TEXT)
+    END,
+    updated_at = ?3
+WHERE collection_id = ?4
+  AND entry_id = ?5
 `
 
 type UpdateCollectionItemParentParams struct {
 	ParentEntryID sql.NullInt64
+	ParentRole    sql.NullString
 	UpdatedAt     int64
 	CollectionID  int64
 	EntryID       int64
@@ -5613,6 +5649,7 @@ type UpdateCollectionItemParentParams struct {
 func (q *Queries) UpdateCollectionItemParent(ctx context.Context, arg UpdateCollectionItemParentParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateCollectionItemParent,
 		arg.ParentEntryID,
+		arg.ParentRole,
 		arg.UpdatedAt,
 		arg.CollectionID,
 		arg.EntryID,

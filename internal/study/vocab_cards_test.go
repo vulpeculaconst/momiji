@@ -273,7 +273,7 @@ func TestCollectionSourceVocabCardsAndParentFirstOrdering(t *testing.T) {
 		t.Fatalf("InsertCollectionItemOverlayReadingRule: %v", err)
 	}
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-		CollectionID: col.ID, EntryID: vGakusei.ID, ParentEntryID: sql.NullInt64{Int64: kEntry.ID, Valid: true}, SortOrder: 0, ReadingSelectionMode: "all_except_hidden",
+		CollectionID: col.ID, EntryID: vGakusei.ID, ParentEntryID: sql.NullInt64{Int64: kEntry.ID, Valid: true}, ParentRole: sql.NullString{String: "vocab", Valid: true}, SortOrder: 0, ReadingSelectionMode: "all_except_hidden",
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem(gakusei): %v", err)
 	}

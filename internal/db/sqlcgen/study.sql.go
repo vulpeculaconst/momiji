@@ -722,6 +722,7 @@ SELECT
     le.kind AS entry_kind,
     ci.parent_entry_id,
     ple.public_id AS parent_entry_public_id,
+    ci.parent_role,
     ci.sort_order,
     ci.note,
     ci.reading_selection_mode
@@ -739,6 +740,7 @@ type ListCollectionItemsByCollectionIDsRow struct {
 	EntryKind            string
 	ParentEntryID        sql.NullInt64
 	ParentEntryPublicID  sql.NullString
+	ParentRole           sql.NullString
 	SortOrder            int64
 	Note                 string
 	ReadingSelectionMode string
@@ -770,6 +772,7 @@ func (q *Queries) ListCollectionItemsByCollectionIDs(ctx context.Context, collec
 			&i.EntryKind,
 			&i.ParentEntryID,
 			&i.ParentEntryPublicID,
+			&i.ParentRole,
 			&i.SortOrder,
 			&i.Note,
 			&i.ReadingSelectionMode,

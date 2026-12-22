@@ -775,3 +775,120 @@ func TestHTTPAttachChildStatusLocationAndSecurity(t *testing.T) {
 			listPriv.Code, listPriv.Body.String(), listMiss.Code, listMiss.Body.String())
 	}
 }
+
+func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+
+	radWaterID, radWaterPub := seedRadical(t, fx.database, "water-http", "氵", "Water")
+	radMotherID, radMotherPub := seedRadical(t, fx.database, "mother-http", "母", "Mother")
+	radUnrelID, radUnrelPub := seedRadical(t, fx.database, "tree-http", "木", "Tree")
+	_ = radUnrelID
+	kSeaID, kSeaPub := seedKanji(t, fx.database, "海", "sea", nil)
+	linkKanjiComponent(t, fx.database, kSeaID, radWaterID, 0)
+	linkKanjiComponent(t, fx.database, kSeaID, radMotherID, 1)
+
+	createRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{"title":"HTTP Preview Deck","settings":{"defaultIncludeComponents":"direct"}}`, "owner-tok", "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create deck = %d %s", createRec.Code, createRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	_ = json.Unmarshal(createRec.Body.Bytes(), &deck)
+
+	// Share with viewer so we can verify CanEditCollection enforcement on preview-components.
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/members", `{"username":"mika","role":"viewer"}`, "owner-tok", ""); rec.Code != http.StatusCreated {
+		t.Fatalf("add viewer = %d %s", rec.Code, rec.Body.String())
+	}
+
+	previewPath := "/api/v1/collections/" + deck.ID + "/items/preview-components?locale=en"
+	previewBody := fmt.Sprintf(`{"entries":[{"entryId":%q}]}`, kSeaPub)
+
+	// 401 unauthenticated.
+	if rec := doHTTP(t, srv, http.MethodPost, previewPath, previewBody, "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth preview = %d, want 401", rec.Code)
+	}
+	// 403 viewer (requires CanEditCollection).
+	if rec := doHTTP(t, srv, http.MethodPost, previewPath, previewBody, "viewer-tok", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer preview = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	// 404 stranger.
+	if rec := doHTTP(t, srv, http.MethodPost, previewPath, previewBody, "stranger-tok", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("stranger preview = %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	// 415 non-JSON.
+	req415 := httptest.NewRequest(http.MethodPost, previewPath, strings.NewReader(previewBody))
+	req415.Header.Set("Content-Type", "text/plain")
+	req415.Header.Set("Sec-Fetch-Site", "same-origin")
+	req415.Header.Set("Authorization", "Bearer owner-tok")
+	rec415 := httptest.NewRecorder()
+	srv.ServeHTTP(rec415, req415)
+	if rec415.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("preview text/plain = %d, want 415", rec415.Code)
+	}
+
+	// 200 OK owner dry-run preview.
+	prevRec := doHTTP(t, srv, http.MethodPost, previewPath, previewBody, "owner-tok", "")
+	if prevRec.Code != http.StatusOK {
+		t.Fatalf("owner preview = %d %s, want 200", prevRec.Code, prevRec.Body.String())
+	}
+	var prevDTO collections.PreviewCollectionComponentsResultDTO
+	if err := json.Unmarshal(prevRec.Body.Bytes(), &prevDTO); err != nil {
+		t.Fatalf("unmarshal preview: %v", err)
+	}
+	if len(prevDTO.Components) != 2 || prevDTO.Components[0].EntryID != radWaterPub || prevDTO.Components[1].EntryID != radMotherPub {
+		t.Fatalf("preview components = %+v, want [氵, 母]", prevDTO.Components)
+	}
+	if prevDTO.Components[0].ParentEntryID == nil || *prevDTO.Components[0].ParentEntryID != kSeaPub {
+		t.Fatalf("preview parentEntryId = %v, want %s", prevDTO.Components[0].ParentEntryID, kSeaPub)
+	}
+
+	// Confirm zero DB mutation after preview.
+	list0Rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items", "", "owner-tok", "")
+	var list0 collections.CollectionItemListDTO
+	_ = json.Unmarshal(list0Rec.Body.Bytes(), &list0)
+	if list0.Total != 0 {
+		t.Fatalf("expected 0 items after preview, got %d", list0.Total)
+	}
+
+	// Add 海 excluding 母 -> inserts 氵 (nested component) + 海 (top-level).
+	addRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q}],"excludeComponentIds":[%q]}`, kSeaPub, radMotherPub),
+		"owner-tok", "")
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("add with excludeComponentIds = %d %s", addRec.Code, addRec.Body.String())
+	}
+	var addDTO collections.AddCollectionItemsResultDTO
+	_ = json.Unmarshal(addRec.Body.Bytes(), &addDTO)
+	if len(addDTO.Added) != 2 || addDTO.Added[0].EntryID != radWaterPub || addDTO.Added[1].EntryID != kSeaPub {
+		t.Fatalf("addDTO.Added = %+v, want [氵, 海]", addDTO.Added)
+	}
+	if addDTO.Added[0].ParentRole == nil || *addDTO.Added[0].ParentRole != "component" {
+		t.Fatalf("added component parentRole = %v, want component", addDTO.Added[0].ParentRole)
+	}
+	if addDTO.Added[1].ParentRole != nil {
+		t.Fatalf("added top-level kanji parentRole = %v, want nil", addDTO.Added[1].ParentRole)
+	}
+
+	// Add 木 standalone, then PATCH to attach under 海 -> 422 collection.item.parent_component_mismatch.
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q}],"includeComponents":"none"}`, radUnrelPub),
+		"owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("add 木 = %d %s", rec.Code, rec.Body.String())
+	}
+	mismatchRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+radUnrelPub,
+		fmt.Sprintf(`{"parentEntryId":%q}`, kSeaPub), "owner-tok", "")
+	if mismatchRec.Code != http.StatusUnprocessableEntity || !strings.Contains(mismatchRec.Body.String(), "collection.item.parent_component_mismatch") {
+		t.Fatalf("PATCH unrelated component = %d %s, want 422 parent_component_mismatch", mismatchRec.Code, mismatchRec.Body.String())
+	}
+
+	// PATCH 氵 to detach -> parentEntryId=null, parentRole=null.
+	detachRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+radWaterPub,
+		`{"parentEntryId":null}`, "owner-tok", "")
+	if detachRec.Code != http.StatusOK {
+		t.Fatalf("PATCH detach 氵 = %d %s", detachRec.Code, detachRec.Body.String())
+	}
+	var detachedDTO collections.CollectionItemDTO
+	_ = json.Unmarshal(detachRec.Body.Bytes(), &detachedDTO)
+	if detachedDTO.ParentEntryID != nil || detachedDTO.ParentRole != nil {
+		t.Fatalf("detachedDTO expected nil parent & role, got %+v", detachedDTO)
+	}
+}

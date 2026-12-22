@@ -227,6 +227,18 @@ func (h *Handler) Register(api huma.API) {
 	}, h.addCollectionItems)
 
 	huma.Register(grp, huma.Operation{
+		OperationID:   "previewCollectionComponents",
+		Method:        http.MethodPost,
+		Path:          "/{collectionId}/items/preview-components",
+		Summary:       "Preview auto-expanded components for batch add",
+		Description:   "Read-only dry-run preview of which component dependencies would be auto-added, already present, or covered by earlier collections.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        jsonReadErrors,
+	}, h.previewCollectionComponents)
+
+	huma.Register(grp, huma.Operation{
 		OperationID:   "checkCollectionItemPresence",
 		Method:        http.MethodPost,
 		Path:          "/{collectionId}/items/presence",
@@ -646,27 +658,66 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 				})
 			}
 		}
+		var entryParentRole *ParentRole
+		if e.ParentRole != nil {
+			r := ParentRole(*e.ParentRole)
+			entryParentRole = &r
+		}
 		entries = append(entries, AddItemEntryInput{
 			EntryID:              e.EntryID,
 			Note:                 e.Note,
 			IncludeComponents:    entryInc,
 			ParentEntryID:        e.ParentEntryID,
+			ParentRole:           entryParentRole,
 			InsertBeforeEntryID:  e.InsertBeforeEntryID,
 			ReadingSelectionMode: readingMode,
 			ReadingRules:         readingRules,
 		})
 	}
 	res, err := h.service.AddItems(ctx, actor, input.CollectionID, AddItemsInput{
-		Locale:            input.Locale,
-		Entries:           entries,
-		IncludeComponents: reqInclude,
-		SkipEarlierItems:  input.Body.SkipEarlierItems,
+		Locale:              input.Locale,
+		Entries:             entries,
+		IncludeComponents:   reqInclude,
+		SkipEarlierItems:    input.Body.SkipEarlierItems,
+		ExcludeComponentIDs: input.Body.ExcludeComponentIDs,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "addCollectionItems", err)
 	}
 	return &AddCollectionItemsOutput{
 		Body: toAddCollectionItemsResultDTO(res),
+	}, nil
+}
+
+func (h *Handler) previewCollectionComponents(ctx context.Context, input *PreviewCollectionComponentsInput) (*PreviewCollectionComponentsOutput, error) {
+	var reqInclude *IncludeComponentsMode
+	if input.Body.IncludeComponents != nil {
+		m := IncludeComponentsMode(*input.Body.IncludeComponents)
+		reqInclude = &m
+	}
+	entries := make([]PreviewComponentsEntryInput, 0, len(input.Body.Entries))
+	for _, e := range input.Body.Entries {
+		var entryInc *IncludeComponentsMode
+		if e.IncludeComponents != nil {
+			m := IncludeComponentsMode(*e.IncludeComponents)
+			entryInc = &m
+		}
+		entries = append(entries, PreviewComponentsEntryInput{
+			EntryID:           e.EntryID,
+			IncludeComponents: entryInc,
+		})
+	}
+	res, err := h.service.PreviewComponents(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, PreviewComponentsInput{
+		Locale:            input.Locale,
+		Entries:           entries,
+		IncludeComponents: reqInclude,
+		SkipEarlierItems:  input.Body.SkipEarlierItems,
+	})
+	if err != nil {
+		return nil, h.mapError(ctx, "previewCollectionComponents", err)
+	}
+	return &PreviewCollectionComponentsOutput{
+		Body: toPreviewCollectionComponentsResultDTO(res),
 	}, nil
 }
 
@@ -719,6 +770,9 @@ func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectio
 		HasParentEntryID:  input.Body.ParentEntryID.Set,
 		ParentEntryIDNull: input.Body.ParentEntryID.Null,
 		ParentEntryID:     input.Body.ParentEntryID.Value,
+		HasParentRole:     input.Body.ParentRole.Set,
+		ParentRoleNull:    input.Body.ParentRole.Null,
+		ParentRole:        ParentRole(input.Body.ParentRole.Value),
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "patchCollectionItem", err)

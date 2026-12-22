@@ -160,13 +160,31 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		}
 		existingSet := make(map[int64]bool, len(existingRows))
 		existingByPubID := make(map[string]int64, len(existingRows))
+		existingPubByID := make(map[int64]string, len(existingRows))
 		existingKindByID := make(map[int64]EntryKind, len(existingRows))
+		existingParentByID := make(map[int64]sql.NullInt64, len(existingRows))
 		maxSort := int64(-1)
 		for _, er := range existingRows {
 			existingSet[er.EntryID] = true
 			existingByPubID[er.EntryPublicID] = er.EntryID
+			existingPubByID[er.EntryID] = er.EntryPublicID
+			existingKindByID[er.EntryID] = EntryKind(er.EntryKind)
+			existingParentByID[er.EntryID] = er.ParentEntryID
 			if er.SortOrder > maxSort {
 				maxSort = er.SortOrder
+			}
+		}
+
+		excludedSet := make(map[int64]bool, len(normIn.excludeComponentIDs))
+		if len(normIn.excludeComponentIDs) > 0 {
+			for chunk := range slices.Chunk(normIn.excludeComponentIDs, sqlChunkSize) {
+				exRows, err := q.ListLexiconEntriesByPublicIDs(ctx, chunk)
+				if err != nil {
+					return fmt.Errorf("collections: resolve excluded component ids: %w", err)
+				}
+				for _, er := range exRows {
+					excludedSet[er.ID] = true
+				}
 			}
 		}
 
@@ -184,6 +202,9 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		var skippedCovered []coveredItemPair
 
 		for _, cand := range ordered {
+			if cand.AddedAsComponent && excludedSet[cand.EntryID] {
+				continue
+			}
 			if existingSet[cand.EntryID] {
 				skippedPresentIDs = append(skippedPresentIDs, cand.EntryID)
 				continue
@@ -216,8 +237,10 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 
 		// Preload canonical entry metadata needed for reading defaults/overrides and parent checks.
 		toInsertIDs := make([]int64, 0, len(toInsert))
+		toInsertSet := make(map[int64]bool, len(toInsert))
 		for _, item := range toInsert {
 			toInsertIDs = append(toInsertIDs, item.EntryID)
+			toInsertSet[item.EntryID] = true
 		}
 		entryRowsByID := make(map[int64]sqlcgen.LexiconEntry, len(toInsertIDs))
 		for chunk := range slices.Chunk(toInsertIDs, sqlChunkSize) {
@@ -234,16 +257,28 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 			}
 		}
 
-		// Validate parent attachments (vocab -> kanji, in collection/batch, vocab_kanji membership).
+		// Validate explicit parent attachments (vocab -> kanji or component -> kanji, strict depth-1 acyclic).
 		parentByEntryID := make(map[int64]int64)
+		parentRoleByEntryID := make(map[int64]ParentRole)
 		parentPubByEntryID := make(map[int64]string)
 		insertBeforeByEntryID := make(map[int64]int64)
 		toInsertKanjiIDs := make(map[int64]bool)
+		explicitParentByEntryID := make(map[int64]int64)
 		var attachedVocabIDs []int64
+		type componentAttachCheck struct {
+			entryID   int64
+			childKind EntryKind
+			parentID  int64
+			origIndex int
+		}
+		var attachedCompChecks []componentAttachCheck
 		for _, item := range toInsert {
 			er := entryRowsByID[item.EntryID]
 			if EntryKind(er.Kind) == EntryKindKanji {
 				toInsertKanjiIDs[item.EntryID] = true
+			}
+			if meta, ok := submittedMetaByID[item.EntryID]; ok && !item.AddedAsComponent && meta.parentInternalID != 0 {
+				explicitParentByEntryID[item.EntryID] = meta.parentInternalID
 			}
 		}
 		// Collect internal IDs of all potential parents (existing or batch) to verify kind == kanji.
@@ -287,7 +322,8 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				continue
 			}
 			fieldPrefix := fmt.Sprintf("entries[%d].parentEntryId", meta.origIndex)
-			if meta.parentInternalID == 0 || (!existingSet[meta.parentInternalID] && !toInsertKanjiIDs[meta.parentInternalID]) {
+			roleField := fmt.Sprintf("entries[%d].parentRole", meta.origIndex)
+			if meta.parentInternalID == 0 || (!existingSet[meta.parentInternalID] && !toInsertSet[meta.parentInternalID]) {
 				attachIssues = append(attachIssues, ValidationIssue{
 					Field: fieldPrefix,
 					Code:  "collection.item.parent_not_in_collection",
@@ -301,14 +337,6 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				})
 				continue
 			}
-			childKind := EntryKind(entryRowsByID[item.EntryID].Kind)
-			if childKind != EntryKindVocab {
-				attachIssues = append(attachIssues, ValidationIssue{
-					Field: fieldPrefix,
-					Code:  "collection.item.parent_vocab_only",
-				})
-				continue
-			}
 			parentRow, pOK := parentEntryRows[meta.parentInternalID]
 			if !pOK || EntryKind(parentRow.Kind) != EntryKindKanji {
 				attachIssues = append(attachIssues, ValidationIssue{
@@ -317,22 +345,69 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				})
 				continue
 			}
+			if (existingSet[meta.parentInternalID] && existingParentByID[meta.parentInternalID].Valid) || explicitParentByEntryID[meta.parentInternalID] != 0 {
+				attachIssues = append(attachIssues, ValidationIssue{
+					Field: fieldPrefix,
+					Code:  "collection.item.parent_must_be_top_level",
+				})
+				continue
+			}
+			childKind := EntryKind(entryRowsByID[item.EntryID].Kind)
+			role := meta.parentRole
+			if role == "" {
+				if childKind == EntryKindVocab {
+					role = ParentRoleVocab
+				} else {
+					role = ParentRoleComponent
+				}
+			}
+			if childKind == EntryKindVocab {
+				if role != ParentRoleVocab {
+					attachIssues = append(attachIssues, ValidationIssue{
+						Field: roleField,
+						Code:  "collection.item.parent_role_invalid",
+					})
+					continue
+				}
+			} else {
+				if role == ParentRoleVocab {
+					attachIssues = append(attachIssues, ValidationIssue{
+						Field: roleField,
+						Code:  "collection.item.parent_vocab_only",
+					})
+					continue
+				}
+				if role != ParentRoleComponent {
+					attachIssues = append(attachIssues, ValidationIssue{
+						Field: roleField,
+						Code:  "collection.item.parent_role_invalid",
+					})
+					continue
+				}
+			}
 			parentByEntryID[item.EntryID] = meta.parentInternalID
+			parentRoleByEntryID[item.EntryID] = role
 			parentPubByEntryID[item.EntryID] = parentRow.PublicID
-			attachedVocabIDs = append(attachedVocabIDs, item.EntryID)
+			if role == ParentRoleVocab {
+				attachedVocabIDs = append(attachedVocabIDs, item.EntryID)
+			} else {
+				attachedCompChecks = append(attachedCompChecks, componentAttachCheck{
+					entryID:   item.EntryID,
+					childKind: childKind,
+					parentID:  meta.parentInternalID,
+					origIndex: meta.origIndex,
+				})
+			}
 		}
 		if len(attachedVocabIDs) > 0 {
 			vkSetByVocab, err := loadVocabKanjiIDSet(ctx, q, attachedVocabIDs)
 			if err != nil {
 				return err
 			}
-			for _, item := range toInsert {
-				pid, ok := parentByEntryID[item.EntryID]
-				if !ok {
-					continue
-				}
-				if !vkSetByVocab[item.EntryID][pid] {
-					meta := submittedMetaByID[item.EntryID]
+			for _, vID := range attachedVocabIDs {
+				pid := parentByEntryID[vID]
+				if !vkSetByVocab[vID][pid] {
+					meta := submittedMetaByID[vID]
 					attachIssues = append(attachIssues, ValidationIssue{
 						Field: fmt.Sprintf("entries[%d].parentEntryId", meta.origIndex),
 						Code:  "collection.item.parent_kanji_not_in_vocab",
@@ -340,8 +415,60 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				}
 			}
 		}
+		if len(attachedCompChecks) > 0 {
+			compParentIDs := make([]int64, 0, len(attachedCompChecks))
+			compRadicalChildIDs := make([]int64, 0, len(attachedCompChecks))
+			for _, chk := range attachedCompChecks {
+				compParentIDs = append(compParentIDs, chk.parentID)
+				if chk.childKind == EntryKindRadical {
+					compRadicalChildIDs = append(compRadicalChildIDs, chk.entryID)
+				}
+			}
+			validCompsByParent, eqKanjiByRad, err := loadKanjiValidComponentIDSet(ctx, q, compParentIDs, compRadicalChildIDs)
+			if err != nil {
+				return err
+			}
+			for _, chk := range attachedCompChecks {
+				if !isValidComponentOfKanji(chk.entryID, chk.childKind, chk.parentID, validCompsByParent, eqKanjiByRad) {
+					attachIssues = append(attachIssues, ValidationIssue{
+						Field: fmt.Sprintf("entries[%d].parentEntryId", chk.origIndex),
+						Code:  "collection.item.parent_component_mismatch",
+					})
+				}
+			}
+		}
 		if len(attachIssues) > 0 {
 			return &ValidationError{Issues: attachIssues}
+		}
+
+		// Auto-nest newly inserted AddedAsComponent entries under their first introducing
+		// top-level kanji when that kanji is top-level in the deck or batch and the component
+		// itself has no children in the batch (strict depth-1 acyclic).
+		hasChildInBatch := make(map[int64]bool, len(parentByEntryID))
+		for _, pid := range parentByEntryID {
+			hasChildInBatch[pid] = true
+		}
+		for _, item := range toInsert {
+			if !item.AddedAsComponent || item.IntroducedByEntryID == 0 {
+				continue
+			}
+			pid := item.IntroducedByEntryID
+			if pid == item.EntryID || hasChildInBatch[item.EntryID] {
+				continue
+			}
+			var parentPub string
+			switch {
+			case existingSet[pid] && !existingParentByID[pid].Valid && existingKindByID[pid] == EntryKindKanji:
+				parentPub = existingPubByID[pid]
+			case toInsertKanjiIDs[pid] && parentByEntryID[pid] == 0:
+				parentPub = entryRowsByID[pid].PublicID
+			default:
+				continue
+			}
+			parentByEntryID[item.EntryID] = pid
+			parentRoleByEntryID[item.EntryID] = ParentRoleComponent
+			parentPubByEntryID[item.EntryID] = parentPub
+			hasChildInBatch[pid] = true
 		}
 
 		// Resolve reading_selection_mode and initial reading_rules for every inserted item.
@@ -459,8 +586,10 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 					continue
 				}
 				var parentNull sql.NullInt64
+				var parentRoleNull sql.NullString
 				if isAttached {
 					parentNull = sql.NullInt64{Int64: parentInternalID, Valid: true}
+					parentRoleNull = sql.NullString{String: string(parentRoleByEntryID[item.EntryID]), Valid: true}
 					attachedCount++
 				}
 				rcfg := readingCfgByID[item.EntryID]
@@ -471,6 +600,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 					CollectionID:         res.target.ID,
 					EntryID:              item.EntryID,
 					ParentEntryID:        parentNull,
+					ParentRole:           parentRoleNull,
 					SortOrder:            nextTempSort,
 					Note:                 item.Note,
 					ReadingSelectionMode: string(rcfg.mode),
@@ -566,19 +696,26 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		type insertedRecord struct {
 			entryID          int64
 			parentEntryID    *string
+			parentRole       *ParentRole
 			position         int
 			addedAsComponent bool
 		}
 		inserted := make([]insertedRecord, 0, len(toInsert))
 		for _, item := range toInsert {
 			var pPtr *string
+			var rPtr *ParentRole
 			if pPub, ok := parentPubByEntryID[item.EntryID]; ok {
 				p := pPub
 				pPtr = &p
+				if r, rOK := parentRoleByEntryID[item.EntryID]; rOK && r != "" {
+					rv := r
+					rPtr = &rv
+				}
 			}
 			inserted = append(inserted, insertedRecord{
 				entryID:          item.EntryID,
 				parentEntryID:    pPtr,
+				parentRole:       rPtr,
 				position:         posByEntryID[item.EntryID],
 				addedAsComponent: item.AddedAsComponent,
 			})
@@ -618,6 +755,7 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 				DisplayForm:      displayForm,
 				DisplayName:      sm.DisplayName,
 				ParentEntryID:    ins.parentEntryID,
+				ParentRole:       ins.parentRole,
 				Position:         ins.position,
 				AddedAsComponent: ins.addedAsComponent,
 			})
@@ -680,6 +818,181 @@ func (s *Service) AddItems(ctx context.Context, actor authz.Principal, collectio
 		slog.Int("suppressed_equivalent_radicals_count", suppressedEquivalentCount),
 	)
 	return result, nil
+}
+
+// PreviewComponents runs a read-only dry-run of component expansion for a batch of entries
+// sharing the exact pipeline as AddItems (resolveSubmittedEntries -> expandComponentClosure ->
+// existingSet -> isSuppressedByExistingKanji -> loadEarlierTreeCoverage) with zero DB mutation.
+func (s *Service) PreviewComponents(ctx context.Context, actor authz.Principal, collectionID string, input PreviewComponentsInput) (PreviewComponentsResult, error) {
+	if err := authz.RequireAuthenticated(actor); err != nil {
+		return PreviewComponentsResult{}, err
+	}
+	if !publicid.IsValid(collectionID) {
+		return PreviewComponentsResult{}, ErrInvalidID
+	}
+
+	rq := s.db.ReadQueries()
+	res, err := resolveCollectionAccess(ctx, rq, actor, collectionID)
+	if err != nil {
+		return PreviewComponentsResult{}, err
+	}
+	if err := authz.CanEditCollection(actor, res.access); err != nil {
+		return PreviewComponentsResult{}, err
+	}
+
+	normIn, issues := validatePreviewComponentsInput(input, res.effective)
+	if len(issues) > 0 {
+		return PreviewComponentsResult{}, &ValidationError{Issues: issues}
+	}
+
+	submitted, missingIssues, err := resolveSubmittedEntries(ctx, rq, normIn.entries)
+	if err != nil {
+		return PreviewComponentsResult{}, err
+	}
+	if len(missingIssues) > 0 {
+		return PreviewComponentsResult{}, &ValidationError{Issues: missingIssues}
+	}
+
+	ordered, err := expandComponentClosure(ctx, rq, submitted)
+	if err != nil {
+		return PreviewComponentsResult{}, err
+	}
+
+	existingRows, err := rq.ListCollectionItemEntryIDs(ctx, res.target.ID)
+	if err != nil {
+		return PreviewComponentsResult{}, fmt.Errorf("collections: list existing item ids for preview: %w", err)
+	}
+	existingSet := make(map[int64]bool, len(existingRows))
+	existingPubByID := make(map[int64]string, len(existingRows))
+	existingKindByID := make(map[int64]EntryKind, len(existingRows))
+	existingParentByID := make(map[int64]sql.NullInt64, len(existingRows))
+	for _, er := range existingRows {
+		existingSet[er.EntryID] = true
+		existingPubByID[er.EntryID] = er.EntryPublicID
+		existingKindByID[er.EntryID] = EntryKind(er.EntryKind)
+		existingParentByID[er.EntryID] = er.ParentEntryID
+	}
+
+	coveredBy, err := loadEarlierTreeCoverage(ctx, rq, res.target.ID, ordered, existingSet, normIn.skipEarlierItems)
+	if err != nil {
+		return PreviewComponentsResult{}, err
+	}
+
+	submittedKindByID := make(map[int64]EntryKind, len(submitted))
+	for _, t := range submitted {
+		submittedKindByID[t.EntryID] = t.Kind
+	}
+
+	type coveredItemPair struct {
+		entryID int64
+		col     CollectionNavRef
+	}
+	willInsertTopLevelKanji := make(map[int64]bool)
+	var previewCands []expandedCandidate
+	skippedAlreadyPresentCount := 0
+	var skippedCovered []coveredItemPair
+
+	for _, cand := range ordered {
+		if existingSet[cand.EntryID] {
+			if cand.AddedAsComponent {
+				skippedAlreadyPresentCount++
+			}
+			continue
+		}
+		if isSuppressedByExistingKanji(cand, existingSet) {
+			continue
+		}
+		if colRef, covered := coveredBy[cand.EntryID]; covered {
+			if cand.AddedAsComponent {
+				skippedCovered = append(skippedCovered, coveredItemPair{entryID: cand.EntryID, col: colRef})
+			}
+			continue
+		}
+		if !cand.AddedAsComponent {
+			if submittedKindByID[cand.EntryID] == EntryKindKanji {
+				willInsertTopLevelKanji[cand.EntryID] = true
+			}
+			continue
+		}
+		previewCands = append(previewCands, cand)
+	}
+
+	summaryIDSet := make(map[int64]struct{}, len(previewCands)*2+len(skippedCovered))
+	summaryIDs := make([]int64, 0, len(previewCands)*2+len(skippedCovered))
+	addSummaryID := func(id int64) {
+		if id == 0 {
+			return
+		}
+		if _, dup := summaryIDSet[id]; dup {
+			return
+		}
+		summaryIDSet[id] = struct{}{}
+		summaryIDs = append(summaryIDs, id)
+	}
+	for _, c := range previewCands {
+		addSummaryID(c.EntryID)
+		if c.IntroducedByEntryID != 0 {
+			addSummaryID(c.IntroducedByEntryID)
+		}
+	}
+	for _, cov := range skippedCovered {
+		addSummaryID(cov.entryID)
+	}
+
+	summariesByID, err := loadLexiconSummariesByID(ctx, rq, summaryIDs, normIn.locale)
+	if err != nil {
+		return PreviewComponentsResult{}, err
+	}
+
+	components := make([]PreviewComponentItem, 0, len(previewCands))
+	for _, c := range previewCands {
+		sm := summariesByID[c.EntryID]
+		var parentPubPtr *string
+		if pid := c.IntroducedByEntryID; pid != 0 && pid != c.EntryID {
+			switch {
+			case existingSet[pid] && !existingParentByID[pid].Valid && existingKindByID[pid] == EntryKindKanji:
+				p := existingPubByID[pid]
+				parentPubPtr = &p
+			case willInsertTopLevelKanji[pid]:
+				if psm, ok := summariesByID[pid]; ok && psm.ID != "" {
+					p := psm.ID
+					parentPubPtr = &p
+				}
+			}
+		}
+		components = append(components, PreviewComponentItem{
+			EntryID:       sm.ID,
+			Kind:          sm.Kind,
+			Character:     sm.Character,
+			Slug:          sm.Slug,
+			DisplayName:   sm.DisplayName,
+			ParentEntryID: parentPubPtr,
+		})
+	}
+
+	coveredDTOs := make([]CoveredCollectionItem, 0, len(skippedCovered))
+	for _, cov := range skippedCovered {
+		sm := summariesByID[cov.entryID]
+		displayForm := ""
+		if sm.Vocab != nil {
+			displayForm = sm.Vocab.DisplayForm
+		}
+		coveredDTOs = append(coveredDTOs, CoveredCollectionItem{
+			EntryID:             sm.ID,
+			Kind:                sm.Kind,
+			Character:           sm.Character,
+			Slug:                sm.Slug,
+			DisplayForm:         displayForm,
+			DisplayName:         sm.DisplayName,
+			CoveredByCollection: cov.col,
+		})
+	}
+
+	return PreviewComponentsResult{
+		Components:                   components,
+		SkippedAlreadyPresentCount:   skippedAlreadyPresentCount,
+		SkippedCoveredByEarlierItems: coveredDTOs,
+	}, nil
 }
 
 // CheckItemPresence batch-checks which entryIDs are present in collectionID and which are covered
@@ -1096,9 +1409,15 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 		}
 
 		nextParent := itemRow.ParentEntryID
+		nextRole := itemRow.ParentRole
 		if input.HasParentEntryID {
 			if input.ParentEntryIDNull {
-				nextParent = sql.NullInt64{}
+				if input.HasParentRole && !input.ParentRoleNull {
+					issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+				} else {
+					nextParent = sql.NullInt64{}
+					nextRole = sql.NullString{}
+				}
 			} else {
 				parentPub := strings.TrimSpace(input.ParentEntryID)
 				if !publicid.IsValid(parentPub) {
@@ -1115,31 +1434,111 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 						switch {
 						case pRow.ID == entryRow.ID:
 							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
-						case EntryKind(entryRow.Kind) != EntryKindVocab:
-							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_vocab_only"})
 						case EntryKind(pRow.Kind) != EntryKindKanji:
 							issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_must_be_kanji"})
 						default:
-							if _, ciErr := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
+							parentItemRow, ciErr := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
 								CollectionID: res.target.ID, EntryID: pRow.ID,
-							}); ciErr != nil {
-								if errors.Is(ciErr, sql.ErrNoRows) {
-									issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
-								} else {
-									return fmt.Errorf("collections: check parent in collection: %w", ciErr)
+							})
+							switch {
+							case ciErr != nil && errors.Is(ciErr, sql.ErrNoRows):
+								issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_not_in_collection"})
+							case ciErr != nil:
+								return fmt.Errorf("collections: check parent in collection: %w", ciErr)
+							case parentItemRow.ParentEntryID.Valid:
+								issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_must_be_top_level"})
+							default:
+								childCounts, cntErr := q.CountCollectionItemChildrenByParentIDs(ctx, sqlcgen.CountCollectionItemChildrenByParentIDsParams{
+									CollectionID:   res.target.ID,
+									ParentEntryIds: []sql.NullInt64{{Int64: entryRow.ID, Valid: true}},
+								})
+								if cntErr != nil {
+									return fmt.Errorf("collections: count child items for depth check: %w", cntErr)
 								}
-							} else {
-								vkSets, vkErr := loadVocabKanjiIDSet(ctx, q, []int64{entryRow.ID})
-								if vkErr != nil {
-									return vkErr
-								}
-								if !vkSets[entryRow.ID][pRow.ID] {
-									issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_kanji_not_in_vocab"})
+								if len(childCounts) > 0 && childCounts[0].ChildCount > 0 {
+									issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_has_children"})
 								} else {
-									nextParent = sql.NullInt64{Int64: pRow.ID, Valid: true}
+									childKind := EntryKind(entryRow.Kind)
+									roleValid := true
+									var role ParentRole
+									switch {
+									case input.HasParentRole && (input.ParentRoleNull || !input.ParentRole.Valid()):
+										issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+										roleValid = false
+									case input.HasParentRole:
+										role = input.ParentRole
+									case childKind == EntryKindVocab:
+										role = ParentRoleVocab
+									default:
+										role = ParentRoleComponent
+									}
+									if roleValid {
+										switch {
+										case childKind == EntryKindVocab && role != ParentRoleVocab:
+											issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+											roleValid = false
+										case childKind != EntryKindVocab && role == ParentRoleVocab:
+											issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_vocab_only"})
+											roleValid = false
+										case childKind != EntryKindVocab && role != ParentRoleComponent:
+											issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+											roleValid = false
+										}
+									}
+									if roleValid {
+										if role == ParentRoleVocab {
+											vkSets, vkErr := loadVocabKanjiIDSet(ctx, q, []int64{entryRow.ID})
+											if vkErr != nil {
+												return vkErr
+											}
+											if !vkSets[entryRow.ID][pRow.ID] {
+												issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_kanji_not_in_vocab"})
+											} else {
+												nextParent = sql.NullInt64{Int64: pRow.ID, Valid: true}
+												nextRole = sql.NullString{String: string(role), Valid: true}
+											}
+										} else {
+											var radIDs []int64
+											if childKind == EntryKindRadical {
+												radIDs = []int64{entryRow.ID}
+											}
+											validComps, eqKanjiByRad, compErr := loadKanjiValidComponentIDSet(ctx, q, []int64{pRow.ID}, radIDs)
+											if compErr != nil {
+												return compErr
+											}
+											if !isValidComponentOfKanji(entryRow.ID, childKind, pRow.ID, validComps, eqKanjiByRad) {
+												issues = append(issues, ValidationIssue{Field: "parentEntryId", Code: "collection.item.parent_component_mismatch"})
+											} else {
+												nextParent = sql.NullInt64{Int64: pRow.ID, Valid: true}
+												nextRole = sql.NullString{String: string(role), Valid: true}
+											}
+										}
+									}
 								}
 							}
 						}
+					}
+				}
+			}
+		} else if input.HasParentRole {
+			if !itemRow.ParentEntryID.Valid {
+				if !input.ParentRoleNull {
+					issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+				}
+			} else {
+				if input.ParentRoleNull || !input.ParentRole.Valid() {
+					issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+				} else {
+					childKind := EntryKind(entryRow.Kind)
+					switch {
+					case childKind == EntryKindVocab && input.ParentRole != ParentRoleVocab:
+						issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+					case childKind != EntryKindVocab && input.ParentRole == ParentRoleVocab:
+						issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_vocab_only"})
+					case childKind != EntryKindVocab && input.ParentRole != ParentRoleComponent:
+						issues = append(issues, ValidationIssue{Field: "parentRole", Code: "collection.item.parent_role_invalid"})
+					default:
+						nextRole = sql.NullString{String: string(input.ParentRole), Valid: true}
 					}
 				}
 			}
@@ -1149,7 +1548,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 			return &ValidationError{Issues: issues}
 		}
 
-		parentChanged = itemRow.ParentEntryID != nextParent
+		parentChanged = itemRow.ParentEntryID != nextParent || itemRow.ParentRole != nextRole
 		nowUnix := s.nowFn().UTC().Unix()
 
 		if parentChanged || input.HasPosition {
@@ -1188,6 +1587,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 			if parentChanged {
 				if _, err := q.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
 					ParentEntryID: nextParent,
+					ParentRole:    nextRole,
 					UpdatedAt:     nowUnix,
 					CollectionID:  res.target.ID,
 					EntryID:       entryRow.ID,
@@ -1699,6 +2099,7 @@ func (s *Service) GetItemEffective(ctx context.Context, actor authz.Principal, c
 	return EffectiveCollectionItem{
 		Entry:          summaries[entryRow.ID],
 		ParentEntryID:  parentEntryID,
+		ParentRole:     nullParentRolePtr(itemRow.ParentRole),
 		EnabledLocales: res.effective.EnabledLocales,
 		PrimaryLocale:  res.effective.PrimaryLocale,
 		Resolved:       resolved,
@@ -1882,6 +2283,7 @@ func resolveSubmittedEntries(
 			Kind:              EntryKind(row.Kind),
 			Note:              e.note,
 			IncludeComponents: e.includeComponents,
+			HasExplicitParent: e.parentEntryID != "",
 		})
 	}
 	return deduped, nil, nil
@@ -2245,6 +2647,7 @@ func hydrateCollectionItemRows(
 		items = append(items, CollectionItem{
 			Entry:         entry,
 			ParentEntryID: nullStringPtr(r.ParentEntryPublicID),
+			ParentRole:    nullParentRolePtr(r.ParentRole),
 			Note:          r.Note,
 			Position:      int(r.SortOrder),
 			OverlaySummary: ItemOverlaySummary{
@@ -2304,6 +2707,7 @@ func loadCollectionItemByEntry(
 	return CollectionItem{
 		Entry:         summary,
 		ParentEntryID: parentEntryID,
+		ParentRole:    nullParentRolePtr(itemRow.ParentRole),
 		Note:          itemRow.Note,
 		Position:      int(itemRow.SortOrder),
 		OverlaySummary: ItemOverlaySummary{
@@ -3071,6 +3475,7 @@ func localeFallbackChain(locale string) []string {
 type addItemMeta struct {
 	origIndex              int
 	parentEntryID          string
+	parentRole             ParentRole
 	parentInternalID       int64
 	insertBeforeInternalID int64
 	hasReadingMode         bool
@@ -3156,6 +3561,7 @@ func resolveAddItemMeta(
 		out[entryID] = addItemMeta{
 			origIndex:              e.origIndex,
 			parentEntryID:          e.parentEntryID,
+			parentRole:             e.parentRole,
 			parentInternalID:       internalByPub[e.parentEntryID],
 			insertBeforeInternalID: insertBeforeID,
 			hasReadingMode:         e.hasReadingMode,
@@ -3190,6 +3596,152 @@ func loadVocabKanjiIDSet(ctx context.Context, q *sqlcgen.Queries, vocabIDs []int
 		}
 	}
 	return out, nil
+}
+
+// loadKanjiValidComponentIDSet resolves the set of valid direct/recursive component IDs
+// (via kanji_components up to MaxComponentDepth, Kangxi radicals, and identical-glyph
+// radical<->kanji equivalents) for every requested parent kanji ID.
+func loadKanjiValidComponentIDSet(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	parentKanjiIDs []int64,
+	extraRadicalIDs []int64,
+) (map[int64]map[int64]bool, map[int64]int64, error) {
+	validByParent := make(map[int64]map[int64]bool, len(parentKanjiIDs))
+	eqKanjiByRad := make(map[int64]int64)
+	if len(parentKanjiIDs) == 0 {
+		return validByParent, eqKanjiByRad, nil
+	}
+
+	uniqueParents := make([]int64, 0, len(parentKanjiIDs))
+	seenParent := make(map[int64]struct{}, len(parentKanjiIDs))
+	for _, id := range parentKanjiIDs {
+		if _, dup := seenParent[id]; dup {
+			continue
+		}
+		seenParent[id] = struct{}{}
+		uniqueParents = append(uniqueParents, id)
+	}
+
+	type compEdge struct {
+		id   int64
+		kind EntryKind
+	}
+	edges := make(map[int64][]compEdge)
+	expanded := make(map[int64]bool)
+	discoveredRadicals := make(map[int64]struct{})
+	for _, rID := range extraRadicalIDs {
+		discoveredRadicals[rID] = struct{}{}
+	}
+
+	frontier := uniqueParents
+	for depth := 0; depth < MaxComponentDepth && len(frontier) > 0; depth++ {
+		batch := make([]int64, 0, len(frontier))
+		for _, kID := range frontier {
+			if expanded[kID] {
+				continue
+			}
+			expanded[kID] = true
+			batch = append(batch, kID)
+		}
+		if len(batch) == 0 {
+			break
+		}
+
+		var nextFrontier []int64
+		for chunk := range slices.Chunk(batch, sqlChunkSize) {
+			kangxiRows, err := q.ListKanjiKangxiRadicalsByIDs(ctx, chunk)
+			if err != nil {
+				return nil, nil, fmt.Errorf("collections: list kanji kangxi radicals for component check: %w", err)
+			}
+			for _, kr := range kangxiRows {
+				if kr.KangxiRadicalID.Valid {
+					radID := kr.KangxiRadicalID.Int64
+					edges[kr.KanjiID] = append(edges[kr.KanjiID], compEdge{id: radID, kind: EntryKindRadical})
+					discoveredRadicals[radID] = struct{}{}
+				}
+			}
+
+			compRows, err := q.ListKanjiComponentsByKanjiIDs(ctx, chunk)
+			if err != nil {
+				return nil, nil, fmt.Errorf("collections: list kanji components for component check: %w", err)
+			}
+			for _, cr := range compRows {
+				cKind := EntryKind(cr.ComponentKind)
+				edges[cr.KanjiID] = append(edges[cr.KanjiID], compEdge{id: cr.ComponentID, kind: cKind})
+				if cKind == EntryKindRadical {
+					discoveredRadicals[cr.ComponentID] = struct{}{}
+				} else if cKind == EntryKindKanji && !expanded[cr.ComponentID] {
+					nextFrontier = append(nextFrontier, cr.ComponentID)
+				}
+			}
+		}
+		frontier = nextFrontier
+	}
+
+	if len(discoveredRadicals) > 0 {
+		radIDs := make([]int64, 0, len(discoveredRadicals))
+		for rID := range discoveredRadicals {
+			radIDs = append(radIDs, rID)
+		}
+		slices.Sort(radIDs)
+		for chunk := range slices.Chunk(radIDs, sqlChunkSize) {
+			eqRows, err := q.ListIdenticalGlyphKanjiByRadicalIDs(ctx, chunk)
+			if err != nil {
+				return nil, nil, fmt.Errorf("collections: list identical glyph kanji for component check: %w", err)
+			}
+			for _, eq := range eqRows {
+				eqKanjiByRad[eq.RadicalID] = eq.KanjiID
+			}
+		}
+	}
+
+	for _, rootID := range uniqueParents {
+		valid := make(map[int64]bool)
+		visitedKanji := map[int64]bool{rootID: true}
+		level := []int64{rootID}
+		for depth := 0; depth < MaxComponentDepth && len(level) > 0; depth++ {
+			var nextLevel []int64
+			for _, kID := range level {
+				for _, edge := range edges[kID] {
+					if edge.id != rootID {
+						valid[edge.id] = true
+					}
+					if edge.kind == EntryKindRadical {
+						if eqKanjiID := eqKanjiByRad[edge.id]; eqKanjiID != 0 && eqKanjiID != rootID {
+							valid[eqKanjiID] = true
+						}
+					} else if edge.kind == EntryKindKanji && !visitedKanji[edge.id] {
+						visitedKanji[edge.id] = true
+						nextLevel = append(nextLevel, edge.id)
+					}
+				}
+			}
+			level = nextLevel
+		}
+		validByParent[rootID] = valid
+	}
+
+	return validByParent, eqKanjiByRad, nil
+}
+
+func isValidComponentOfKanji(
+	childID int64,
+	childKind EntryKind,
+	parentID int64,
+	validByParent map[int64]map[int64]bool,
+	eqKanjiByRad map[int64]int64,
+) bool {
+	valid := validByParent[parentID]
+	if valid[childID] {
+		return true
+	}
+	if childKind == EntryKindRadical {
+		if eqKanjiID := eqKanjiByRad[childID]; eqKanjiID != 0 && eqKanjiID != parentID && valid[eqKanjiID] {
+			return true
+		}
+	}
+	return false
 }
 
 func lookupParentEntryPublicID(ctx context.Context, q *sqlcgen.Queries, parentID sql.NullInt64) (*string, error) {
