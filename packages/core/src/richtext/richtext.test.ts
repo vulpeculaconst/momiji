@@ -126,7 +126,7 @@ describe("richDocToPlainText and countRichDocRunes", () => {
         "Step two",
         "Remember the waves.",
         "fmt.Println(1)",
-        "On Kun\nカイ うみ",
+        "On Kun\n\nカイ うみ",
       ].join("\n\n"),
     );
     expect(plain).not.toContain("https://example.com/umi");

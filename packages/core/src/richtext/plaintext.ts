@@ -103,22 +103,8 @@ function renderBlockNode(node: RichDocNode): string {
     case "tableHeader":
     case "tableCell":
       return renderBlockNodes(node.content, "\n\n");
-    case "table": {
-      if (!node.content || node.content.length === 0) {
-        return "";
-      }
-      const rows: string[] = [];
-      for (const row of node.content) {
-        if (!row || typeof row !== "object") {
-          continue;
-        }
-        const rendered = row.type === "tableRow" ? renderTableRow(row) : renderBlockNode(row);
-        if (rendered.length > 0) {
-          rows.push(rendered);
-        }
-      }
-      return rows.join("\n");
-    }
+    case "table":
+      return renderBlockNodes(node.content, "\n\n");
     case "tableRow":
       return renderTableRow(node);
     case "text":
