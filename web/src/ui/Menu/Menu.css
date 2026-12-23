@@ -31,7 +31,7 @@
       cursor: not-allowed;
     }
 
-    &[data-variant="danger"] {
+    &[data-variant="danger"]:not(:disabled) {
       color: var(--color-danger);
 
       &:hover:not(:disabled) {

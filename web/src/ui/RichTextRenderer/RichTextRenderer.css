@@ -41,8 +41,13 @@
       font-size: var(--text-lg);
     }
 
-    & :is(h4, h5, h6) {
+    & h4 {
       font-size: var(--text-base);
+    }
+
+    & :is(h5, h6) {
+      font-size: calc(var(--text-base) * 0.9375);
+      color: var(--color-text-secondary);
     }
 
     & :is(ul, ol) {
@@ -215,6 +220,11 @@
         margin-block-start: var(--space-1);
       }
     }
+  }
+
+  /* Light-mode quotes and code share the paper-well tone; lift them onto the elevated surface. */
+  .study-notes-well .rich-text :is(blockquote, :not(pre) > code, .rich-text-code-block) {
+    background-color: var(--color-surface-elevated);
   }
 
   .rich-text--compact {

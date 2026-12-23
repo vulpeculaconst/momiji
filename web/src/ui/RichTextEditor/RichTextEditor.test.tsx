@@ -261,6 +261,26 @@ describe("RichTextEditor component", () => {
     );
     const moreTrigger = screen.getByRole("button", { name: "More formatting" });
     expect(compactControls[compactControls.length - 1]).toBe(moreTrigger);
+
+    // The overflow trigger is pinned outside the horizontal scroll track so it never clips away.
+    const scrollTrack = toolbar.querySelector<HTMLElement>(".rte-toolbar-scroll");
+    expect(scrollTrack).toBeInTheDocument();
+    expect(scrollTrack).toContainElement(screen.getByRole("button", { name: "Bold" }));
+    expect(scrollTrack).toContainElement(screen.getByRole("button", { name: "Bullet list" }));
+    expect(scrollTrack).not.toContainElement(moreTrigger);
+    expect(moreTrigger.closest(".rte-toolbar-pin")).not.toBeNull();
+    expect(moreTrigger.closest(".rte-toolbar")).toBe(toolbar);
+
+    // Roving tabindex spans the scroll track and the pinned trigger.
+    const bulletBtn = screen.getByRole("button", { name: "Bullet list" });
+    bulletBtn.focus();
+    fireEvent.keyDown(toolbar, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(moreTrigger);
+    expect(moreTrigger).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(toolbar, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(bulletBtn);
+    fireEvent.keyDown(toolbar, { key: "End" });
+    expect(document.activeElement).toBe(moreTrigger);
     moreTrigger.focus();
     fireEvent.keyDown(toolbar, { key: "ArrowRight" });
     expect(document.activeElement).toBe(compactControls[0]);
@@ -278,11 +298,10 @@ describe("RichTextEditor component", () => {
     expect(screen.getByRole("menuitemcheckbox", { name: "Code block" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Horizontal rule" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Insert table" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Add row" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Delete row" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Add column" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Delete column" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Delete table" })).toBeInTheDocument();
+    // Table mutations only appear while the cursor is inside a table.
+    for (const name of ["Add row", "Delete row", "Add column", "Delete column", "Delete table"]) {
+      expect(screen.queryByRole("menuitem", { name })).toBeNull();
+    }
     expect(screen.getByRole("menuitem", { name: "Undo" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Redo" })).toBeInTheDocument();
 
@@ -296,6 +315,9 @@ describe("RichTextEditor component", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Insert table" }));
     expect(textbox.querySelectorAll("table tr")).toHaveLength(2);
     fireEvent.click(moreTrigger);
+    for (const name of ["Add row", "Delete row", "Add column", "Delete column", "Delete table"]) {
+      expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
+    }
     fireEvent.click(screen.getByRole("menuitem", { name: "Add row" }));
     expect(textbox.querySelectorAll("table tr")).toHaveLength(3);
     fireEvent.click(moreTrigger);
@@ -442,5 +464,141 @@ describe("RichTextEditor component", () => {
     expect(textbox.textContent?.trim()).toBe("");
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("closes a pointer-opened toolbar menu on Escape before cancelling the host edit", async () => {
+    const onCancel = vi.fn();
+    await renderWithI18n(
+      <RichTextEditor
+        value={sampleDoc}
+        onChange={vi.fn()}
+        variant="compact"
+        maxRunes={2000}
+        onCancelShortcut={onCancel}
+        ariaLabel="Menu escape"
+      />,
+    );
+    const textbox = await screen.findByRole("textbox", { name: "Menu escape" });
+    const moreTrigger = screen.getByRole("button", { name: "More formatting" });
+
+    fireEvent.click(moreTrigger);
+    expect(moreTrigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu", { name: "More formatting" })).toBeInTheDocument();
+
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(onCancel).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(moreTrigger).toHaveAttribute("aria-expanded", "false");
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Menu escape" })).toBeInTheDocument();
+
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("emits WYSIWYG classes for tables, code blocks, dividers, and links without inline styles", async () => {
+    const richDoc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Ext",
+              marks: [{ type: "link", attrs: { href: "https://example.com/a" } }],
+            },
+            {
+              type: "text",
+              text: "Int",
+              marks: [{ type: "link", attrs: { href: "/lexicon/kanji/k1" } }],
+            },
+          ],
+        },
+        { type: "codeBlock", content: [{ type: "text", text: "const x = 1;" }] },
+        { type: "horizontalRule" },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "H" }] }],
+                },
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "C" }] }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const { container } = await renderWithI18n(
+      <RichTextEditor value={richDoc} onChange={vi.fn()} maxRunes={2000} ariaLabel="Parity" />,
+    );
+    const textbox = await screen.findByRole("textbox", { name: "Parity" });
+    expect(textbox).toHaveClass("rich-text");
+    expect(textbox.querySelector("table")).toHaveClass("rich-text-table");
+    expect(textbox.querySelector("pre")).toHaveClass("rich-text-code-block");
+    expect(textbox.querySelector("hr")).toHaveClass("rich-text-divider");
+    const [external, internal] = Array.from(textbox.querySelectorAll("a"));
+    expect(external).toHaveClass("rich-text-link");
+    expect(external).toHaveAttribute("href", "https://example.com/a");
+    expect(external).toHaveAttribute("rel", "noopener noreferrer");
+    expect(internal).toHaveClass("rich-text-link");
+    expect(internal).toHaveAttribute("href", "/lexicon/kanji/k1");
+    expect(internal).not.toHaveAttribute("rel");
+    expect(textbox.querySelector("th, td")).not.toHaveAttribute("colwidth");
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("marks the full toolbar Table trigger pressed only while the cursor is in a table", async () => {
+    await renderWithI18n(
+      <RichTextEditor
+        value={sampleDoc}
+        onChange={vi.fn()}
+        maxRunes={2000}
+        ariaLabel="Table state"
+      />,
+    );
+    await screen.findByRole("textbox", { name: "Table state" });
+    const tableTrigger = screen.getByRole("button", { name: "Table" });
+    expect(tableTrigger).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(tableTrigger);
+    expect(screen.queryByRole("menuitem", { name: "Delete table" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Insert table" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    });
+  });
+
+  it("disables Clear while the editor is empty", async () => {
+    const onClear = vi.fn();
+    await renderWithI18n(
+      <RichTextEditor
+        value={null}
+        onChange={vi.fn()}
+        maxRunes={2000}
+        clearLabel="Reset note"
+        onClear={onClear}
+        ariaLabel="Empty"
+      />,
+    );
+    await screen.findByRole("textbox", { name: "Empty" });
+    const clearBtn = screen.getByRole("button", { name: "Reset note" });
+    expect(clearBtn).toBeDisabled();
+    fireEvent.click(clearBtn);
+    expect(onClear).not.toHaveBeenCalled();
   });
 });

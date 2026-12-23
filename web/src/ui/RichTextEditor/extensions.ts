@@ -211,13 +211,19 @@ const MomijiLink = Link.extend({
       return ["span", {}, 0];
     }
     const isExternal = /^https?:\/\//i.test(href);
-    return isExternal ? ["a", { href, rel: "noopener noreferrer" }, 0] : ["a", { href }, 0];
+    return isExternal
+      ? ["a", { class: "rich-text-link", href, rel: "noopener noreferrer" }, 0]
+      : ["a", { class: "rich-text-link", href }, 0];
   },
 });
 
 const MomijiTable = Table.extend({
   renderHTML() {
-    return ["div", { class: "rich-text-table-wrap" }, ["table", {}, ["tbody", 0]]];
+    return [
+      "div",
+      { class: "rich-text-table-wrap" },
+      ["table", { class: "rich-text-table" }, ["tbody", 0]],
+    ];
   },
 });
 
@@ -263,9 +269,9 @@ export function createRichTextExtensions(
     MomijiOrderedList,
     ListItem,
     Blockquote,
-    CodeBlock,
+    CodeBlock.configure({ HTMLAttributes: { class: "rich-text-code-block" } }),
     HardBreak,
-    HorizontalRule,
+    HorizontalRule.configure({ HTMLAttributes: { class: "rich-text-divider" } }),
     MomijiLink.configure({
       openOnClick: false,
       autolink: true,

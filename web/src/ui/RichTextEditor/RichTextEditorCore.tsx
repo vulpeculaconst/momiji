@@ -1,3 +1,4 @@
+import "../RichTextRenderer/RichTextRenderer.css";
 import "./RichTextEditor.css";
 import {
   areRichDocsEqual,
@@ -53,6 +54,41 @@ function syncToolbarTabIndex(controls: HTMLElement[], active: HTMLElement | unde
   for (const control of controls) {
     control.tabIndex = control === active ? 0 : -1;
   }
+}
+
+function isPanelOpen(panel: HTMLElement): boolean {
+  if (panel.getAttribute("data-open") === "true") {
+    return true;
+  }
+  try {
+    return panel.matches(":popover-open");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Closes a toolbar `Menu` popover that is currently open (pointer-opened menus keep focus in
+ * the editor, so Escape reaches ProseMirror first). Returns `true` when a menu was closed.
+ */
+function closeOpenToolbarMenu(toolbar: HTMLElement | null): boolean {
+  if (!toolbar) {
+    return false;
+  }
+  const panels = Array.from(toolbar.querySelectorAll<HTMLElement>(".momiji-popover-panel"));
+  const openPanel = panels.find(isPanelOpen);
+  if (!openPanel) {
+    return false;
+  }
+  if (typeof openPanel.hidePopover === "function" && openPanel.hasAttribute("popover")) {
+    openPanel.hidePopover();
+    return true;
+  }
+  const trigger = Array.from(toolbar.querySelectorAll<HTMLElement>("[aria-controls]")).find(
+    (el) => el.getAttribute("aria-controls") === openPanel.id,
+  );
+  trigger?.click();
+  return true;
 }
 
 function keepEditorFocus(event: ReactMouseEvent<HTMLButtonElement>) {
@@ -163,6 +199,10 @@ export function RichTextEditorCore({
           return true;
         }
         if (event.key === "Escape") {
+          if (closeOpenToolbarMenu(toolbarRef.current)) {
+            event.preventDefault();
+            return true;
+          }
           if (linkBarOpenRef.current) {
             event.preventDefault();
             setLinkBarOpen(false);
@@ -499,37 +539,86 @@ export function RichTextEditorCore({
         >
           {t("richtext_editor.table_insert", "Insert table")}
         </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item disabled={!inTable} onClick={() => editor?.chain().focus().addRowAfter().run()}>
-          {t("richtext_editor.table_add_row", "Add row")}
-        </Menu.Item>
-        <Menu.Item disabled={!inTable} onClick={() => editor?.chain().focus().deleteRow().run()}>
-          {t("richtext_editor.table_delete_row", "Delete row")}
-        </Menu.Item>
-        <Menu.Item
-          disabled={!inTable}
-          onClick={() => editor?.chain().focus().addColumnAfter().run()}
-        >
-          {t("richtext_editor.table_add_col", "Add column")}
-        </Menu.Item>
-        <Menu.Item disabled={!inTable} onClick={() => editor?.chain().focus().deleteColumn().run()}>
-          {t("richtext_editor.table_delete_col", "Delete column")}
-        </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item
-          variant="danger"
-          icon="trash"
-          disabled={!inTable}
-          onClick={() => editor?.chain().focus().deleteTable().run()}
-        >
-          {t("richtext_editor.table_delete", "Delete table")}
-        </Menu.Item>
+        {inTable && (
+          <>
+            <Menu.Divider />
+            <Menu.Item onClick={() => editor?.chain().focus().addRowAfter().run()}>
+              {t("richtext_editor.table_add_row", "Add row")}
+            </Menu.Item>
+            <Menu.Item onClick={() => editor?.chain().focus().deleteRow().run()}>
+              {t("richtext_editor.table_delete_row", "Delete row")}
+            </Menu.Item>
+            <Menu.Item onClick={() => editor?.chain().focus().addColumnAfter().run()}>
+              {t("richtext_editor.table_add_col", "Add column")}
+            </Menu.Item>
+            <Menu.Item onClick={() => editor?.chain().focus().deleteColumn().run()}>
+              {t("richtext_editor.table_delete_col", "Delete column")}
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              variant="danger"
+              icon="trash"
+              onClick={() => editor?.chain().focus().deleteTable().run()}
+            >
+              {t("richtext_editor.table_delete", "Delete table")}
+            </Menu.Item>
+          </>
+        )}
       </>
     );
   };
 
   const canUndo = Boolean(editorState?.canUndo) && !disabled;
   const canRedo = Boolean(editorState?.canRedo) && !disabled;
+
+  const inlineGroup = (
+    <fieldset
+      className="rte-tool-group"
+      aria-label={t("richtext_editor.group_inline", "Inline formatting")}
+    >
+      <ToolbarButton
+        icon="bold"
+        label={t("richtext_editor.bold", "Bold")}
+        pressed={Boolean(editorState?.bold)}
+        disabled={disabled}
+        onClick={() => editor?.chain().focus().toggleBold().run()}
+      />
+      <ToolbarButton
+        icon="italic"
+        label={t("richtext_editor.italic", "Italic")}
+        pressed={Boolean(editorState?.italic)}
+        disabled={disabled}
+        onClick={() => editor?.chain().focus().toggleItalic().run()}
+      />
+      <ToolbarButton
+        icon="strikethrough"
+        label={t("richtext_editor.strike", "Strikethrough")}
+        pressed={Boolean(editorState?.strike)}
+        disabled={disabled}
+        onClick={() => editor?.chain().focus().toggleStrike().run()}
+      />
+      <ToolbarButton
+        icon="code"
+        label={t("richtext_editor.code", "Inline code")}
+        pressed={Boolean(editorState?.code)}
+        disabled={disabled}
+        onClick={() => editor?.chain().focus().toggleCode().run()}
+      />
+      <button
+        type="button"
+        className="rte-tool-btn"
+        aria-label={t("richtext_editor.link", "Add link")}
+        title={t("richtext_editor.link", "Add link")}
+        aria-pressed={Boolean(editorState?.link) || linkBarOpen}
+        aria-expanded={linkBarOpen}
+        aria-disabled={disabled ? "true" : undefined}
+        onMouseDown={keepEditorFocus}
+        onClick={openLinkBar}
+      >
+        <Icon name="link" className="icon-sm" />
+      </button>
+    </fieldset>
+  );
 
   return (
     <div
@@ -575,54 +664,9 @@ export function RichTextEditorCore({
           </>
         )}
 
-        <fieldset
-          className="rte-tool-group"
-          aria-label={t("richtext_editor.group_inline", "Inline formatting")}
-        >
-          <ToolbarButton
-            icon="bold"
-            label={t("richtext_editor.bold", "Bold")}
-            pressed={Boolean(editorState?.bold)}
-            disabled={disabled}
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-          />
-          <ToolbarButton
-            icon="italic"
-            label={t("richtext_editor.italic", "Italic")}
-            pressed={Boolean(editorState?.italic)}
-            disabled={disabled}
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-          />
-          <ToolbarButton
-            icon="strikethrough"
-            label={t("richtext_editor.strike", "Strikethrough")}
-            pressed={Boolean(editorState?.strike)}
-            disabled={disabled}
-            onClick={() => editor?.chain().focus().toggleStrike().run()}
-          />
-          <ToolbarButton
-            icon="code"
-            label={t("richtext_editor.code", "Inline code")}
-            pressed={Boolean(editorState?.code)}
-            disabled={disabled}
-            onClick={() => editor?.chain().focus().toggleCode().run()}
-          />
-          <button
-            type="button"
-            className="rte-tool-btn"
-            aria-label={t("richtext_editor.link", "Add link")}
-            title={t("richtext_editor.link", "Add link")}
-            aria-pressed={Boolean(editorState?.link) || linkBarOpen}
-            aria-expanded={linkBarOpen}
-            aria-disabled={disabled ? "true" : undefined}
-            onMouseDown={keepEditorFocus}
-            onClick={openLinkBar}
-          >
-            <Icon name="link" className="icon-sm" />
-          </button>
-        </fieldset>
+        {variant === "full" && inlineGroup}
 
-        <hr className="rte-separator" aria-orientation="vertical" />
+        {variant === "full" && <hr className="rte-separator" aria-orientation="vertical" />}
 
         {variant === "full" ? (
           <>
@@ -669,6 +713,7 @@ export function RichTextEditorCore({
                   className="rte-tool-btn"
                   aria-label={t("richtext_editor.table", "Table")}
                   title={t("richtext_editor.table", "Table")}
+                  aria-pressed={Boolean(editorState?.inTable)}
                   aria-disabled={disabled ? "true" : undefined}
                   onMouseDown={keepEditorFocus}
                   onClick={(event) => {
@@ -706,15 +751,19 @@ export function RichTextEditorCore({
             </fieldset>
           </>
         ) : (
-          <div className="rte-tool-group rte-tool-group--compact-end">
-            <ToolbarButton
-              icon="list"
-              label={t("richtext_editor.bullet_list", "Bullet list")}
-              pressed={Boolean(editorState?.bulletList)}
-              disabled={disabled}
-              onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            />
-            <Menu align="end" placement="bottom">
+          <>
+            <div className="rte-toolbar-scroll">
+              {inlineGroup}
+              <hr className="rte-separator" aria-orientation="vertical" />
+              <ToolbarButton
+                icon="list"
+                label={t("richtext_editor.bullet_list", "Bullet list")}
+                pressed={Boolean(editorState?.bulletList)}
+                disabled={disabled}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+              />
+            </div>
+            <Menu align="end" placement="bottom" className="rte-toolbar-pin">
               <Menu.Trigger
                 className="rte-tool-btn"
                 aria-label={t("richtext_editor.more_formatting", "More formatting")}
@@ -784,7 +833,7 @@ export function RichTextEditorCore({
                 </Menu.Item>
               </Menu.Content>
             </Menu>
-          </div>
+          </>
         )}
       </div>
 
@@ -865,7 +914,7 @@ export function RichTextEditorCore({
           <button
             type="button"
             className="btn btn-ghost rte-clear-btn"
-            disabled={disabled}
+            disabled={disabled || runeCount === 0}
             onClick={() => {
               if (!disabled) {
                 editor?.commands.clearContent(false);
