@@ -627,6 +627,93 @@ func validateScopedSynonyms(raw []string, fieldPrefix string) ([]string, []Valid
 	return out, issues
 }
 
+// PrimaryDisplayMeaning selects the single headline meaning for display from resolved
+// effective meanings: the first non-empty primary meaning, otherwise the first non-empty
+// remaining meaning (covering selected_only / synonym-only overlays), or "".
+func PrimaryDisplayMeaning(meanings []EffectiveMeaning) string {
+	firstFallback := ""
+	for _, m := range meanings {
+		text := strings.TrimSpace(m.Meaning)
+		if text == "" {
+			continue
+		}
+		if m.IsPrimary {
+			return text
+		}
+		if firstFallback == "" {
+			firstFallback = text
+		}
+	}
+	return firstFallback
+}
+
+// ConciseDisplayMeanings returns an ordered, NormalizeKey-deduplicated slice of up to
+// maxItems non-empty trimmed meanings for concise deck/card display. Always returns a
+// non-nil slice.
+//
+// For vocab, primary canonical meanings and collection-added synonyms come first (keeping
+// untouched vocab concise to primary-sense glosses); non-primary canonical meanings are
+// only used as a fallback when no primary/collection meaning remains. For kanji and
+// radicals, primary meanings come first followed by remaining meanings.
+func ConciseDisplayMeanings(kind EntryKind, meanings []EffectiveMeaning, maxItems int) []string {
+	if maxItems <= 0 || len(meanings) == 0 {
+		return make([]string, 0)
+	}
+	out := make([]string, 0, min(len(meanings), maxItems))
+	seen := make(map[string]struct{}, min(len(meanings), maxItems))
+	appendUnique := func(raw string) bool {
+		text := strings.TrimSpace(raw)
+		if text == "" {
+			return false
+		}
+		key := NormalizeKey(text)
+		if key == "" {
+			return false
+		}
+		if _, dup := seen[key]; dup {
+			return false
+		}
+		seen[key] = struct{}{}
+		out = append(out, text)
+		return len(out) >= maxItems
+	}
+
+	if kind == EntryKindVocab {
+		for _, m := range meanings {
+			if m.IsPrimary || m.Source == SourceCollection {
+				if appendUnique(m.Meaning) {
+					return out
+				}
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+		for _, m := range meanings {
+			if appendUnique(m.Meaning) {
+				return out
+			}
+		}
+		return out
+	}
+
+	for _, m := range meanings {
+		if m.IsPrimary {
+			if appendUnique(m.Meaning) {
+				return out
+			}
+		}
+	}
+	for _, m := range meanings {
+		if !m.IsPrimary {
+			if appendUnique(m.Meaning) {
+				return out
+			}
+		}
+	}
+	return out
+}
+
 func validateScopedMeaningRules(
 	raw []string,
 	validNorms map[string]struct{},
