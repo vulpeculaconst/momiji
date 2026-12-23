@@ -451,7 +451,19 @@ describe("CollectionEditPage deck authoring flows", () => {
     });
 
     // Attaching auto-expands 生 so attached 先生 is immediately accessible to detach to top-level
-    expect(await screen.findByRole("button", { name: "Collapse 生" })).toHaveAttribute(
+    const collapseSei = await screen.findByRole("button", { name: "Collapse 生" });
+    expect(collapseSei).toHaveAttribute("aria-expanded", "true");
+    const seiSpecimenLink = screen.getByRole("link", { name: "Open 生 in Lexicon" });
+    expect(seiSpecimenLink).toHaveAttribute("href", "/lexicon/kanji/k_sei?deck=col_attach");
+    expect(collapseSei.contains(seiSpecimenLink)).toBe(false);
+    // Clicking the title line collapses and clicking the chevron re-expands without navigating.
+    fireEvent.click(screen.getByText("life"));
+    expect(screen.getByRole("button", { name: "Expand 生" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Expand 生" }));
+    expect(screen.getByRole("button", { name: "Collapse 生" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -886,5 +898,145 @@ describe("CollectionEditPage deck authoring flows", () => {
     expect(await screen.findByText("1 component")).toBeInTheDocument();
     const topRadicalRow = container.querySelector('.deck-flat-row[data-entity="radical"]');
     expect(topRadicalRow?.querySelector(".deck-flat-lead .deck-rail-spacer")).not.toBeNull();
+  });
+
+  it("renders deck-resolved effectiveDisplayName and effectiveMeanings in rows and reorder labels", async () => {
+    installWideViewportMatchMedia(false);
+    const overriddenKanji = makeItem({
+      position: 0,
+      entry: {
+        id: "k_life",
+        kind: "kanji",
+        character: "生",
+        slug: null,
+        displayName: "canonical life",
+        strokeCount: 5,
+        jlptLevel: 5,
+        positions: [],
+        meanings: [{ text: "canonical life", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: true,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        effectiveDisplayName: "Leben",
+        effectiveMeanings: ["Leben", "Geburt"],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+    const overriddenRadical = makeItem({
+      position: 1,
+      entry: {
+        id: "r_hand",
+        kind: "radical",
+        character: "又",
+        slug: "again",
+        displayName: "canonical again",
+        strokeCount: 2,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "canonical again", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: true,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        effectiveDisplayName: "Rechte Hand",
+        effectiveMeanings: ["Rechte Hand"],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+    const overriddenVocab = makeItem({
+      position: 2,
+      entry: {
+        id: "v_live",
+        kind: "vocab",
+        character: "生きる",
+        slug: null,
+        displayName: "canonical to live",
+        strokeCount: null,
+        jlptLevel: 5,
+        positions: [],
+        meanings: [{ text: "canonical to live", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+        vocab: {
+          id: "v_live",
+          displayForm: "生きる",
+          primaryReading: "いきる",
+          isCommon: true,
+          usuallyKana: false,
+          jlptLevel: 5,
+          frequencyRank: 10,
+          pos: ["v1"],
+          primaryGlosses: ["canonical to live"],
+          kanjiForms: ["生きる"],
+        },
+      },
+      overlaySummary: {
+        hasOverlay: true,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        effectiveDisplayName: "am Leben bleiben",
+        effectiveMeanings: ["am Leben bleiben", "wohnen"],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections/col_eff", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_eff",
+            title: "Effective Deck",
+            itemCount: 3,
+            canEdit: true,
+            primaryLocale: "de",
+            enabledLocales: ["de"],
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: false,
+              lockedOverlayCategories: [],
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_eff/items", () =>
+        HttpResponse.json({
+          items: [overriddenKanji, overriddenRadical, overriddenVocab],
+          total: 3,
+          resolvedLocale: "de",
+        }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_eff/edit");
+
+    expect(await screen.findByText("Leben")).toBeInTheDocument();
+    expect(screen.getByText("Rechte Hand")).toBeInTheDocument();
+    expect(screen.getByText("am Leben bleiben; wohnen")).toBeInTheDocument();
+    expect(screen.queryByText("canonical life")).not.toBeInTheDocument();
+    expect(screen.queryByText("canonical again")).not.toBeInTheDocument();
+    expect(screen.queryByText("canonical to live")).not.toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: "Reorder Leben" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reorder Rechte Hand" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reorder am Leben bleiben; wohnen" }),
+    ).toBeInTheDocument();
   });
 });

@@ -202,6 +202,7 @@
     "collapse_all": "Alle zuklappen",
     "expand_kanji": "{{kanji}} aufklappen",
     "collapse_kanji": "{{kanji}} zuklappen",
+    "open_kanji_lexicon": "{{kanji}} im Lexikon öffnen",
     "attached_count_one": "{{count}} Vokabel",
     "attached_count_other": "{{count}} Vokabeln",
     "components_count_one": "{{count}} Bestandteil",

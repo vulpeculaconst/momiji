@@ -222,9 +222,12 @@ describe("CollectionViewPage", () => {
     expect(childDeckLink).not.toHaveAttribute("data-entity");
     expect(childDeckLink.querySelector(".entity-stamp")).toBeNull();
 
-    // All tab renders expandable kanji group with trailing seal and sibling disclosure buttons.
+    // All tab renders expandable kanji group with trailing seal, direct kanji specimen link, and sibling disclosure controls.
     const expandBtn = await screen.findByRole("button", { name: "Expand 桜" });
     expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    const kanjiSpecimenLink = screen.getByRole("link", { name: "Open 桜 in Lexicon" });
+    expect(kanjiSpecimenLink).toHaveAttribute("href", "/lexicon/kanji/k_sakura?deck=col_ch4");
+    expect(expandBtn.contains(kanjiSpecimenLink)).toBe(false);
     expect(screen.getByText("1 vocab")).toBeInTheDocument();
     expect(screen.getByText("オウ、はな.びら")).toBeInTheDocument();
     const radicalLink = screen.getByRole("link", { name: /Bottom water/ });
@@ -234,11 +237,15 @@ describe("CollectionViewPage", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
-    // Expanding reveals attached vocab subrow.
-    fireEvent.click(expandBtn);
+    // Clicking the line (readings/title area) expands the attached vocab subrow, and chevron collapses it.
+    fireEvent.click(screen.getByText("オウ、はな.びら"));
     expect(expandBtn).toHaveAttribute("aria-expanded", "true");
     const subLink = await screen.findByRole("link", { name: /cherry/ });
     expect(subLink).toHaveAttribute("href", "/lexicon/vocab/voc_sakuranbo?deck=col_ch4");
+    fireEvent.click(expandBtn);
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByText("cherry blossom"));
+    expect(expandBtn).toHaveAttribute("aria-expanded", "true");
 
     // Filter bar: homogeneous Kanji tab omits trailing seals and uses flat links.
     const filterGroup = screen.getByRole("group", { name: "Filter deck items" });

@@ -202,6 +202,7 @@
     "collapse_all": "Collapse all",
     "expand_kanji": "Expand {{kanji}}",
     "collapse_kanji": "Collapse {{kanji}}",
+    "open_kanji_lexicon": "Open {{kanji}} in Lexicon",
     "attached_count_one": "{{count}} vocab",
     "attached_count_other": "{{count}} vocab",
     "components_count_one": "{{count}} component",
