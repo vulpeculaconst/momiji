@@ -775,4 +775,20 @@ func TestConfigLoadAuthDefaultsAndValidation(t *testing.T) {
 			t.Errorf("expected formatted 365d range error, got %v", err)
 		}
 	})
+
+	t.Run("sync URL validation redacts query secrets and malformed raw URLs", func(t *testing.T) {
+		const secret = "supersecretquerytoken"
+		for _, bad := range []string{
+			"http://example.com/wadoku.tar.xz?token=" + secret,
+			"https://user:" + secret + "@example.com/wadoku.tar.xz?token=" + secret,
+			"https://example.com/bad\x7furl?token=" + secret,
+		} {
+			clearBaseEnv(t)
+			clearSyncEnv(t)
+			t.Setenv("MOMIJI_SYNC_WADOKU_URL", bad)
+			if _, err := config.Load(nil); err == nil || strings.Contains(err.Error(), secret) {
+				t.Errorf("config.Load(MOMIJI_SYNC_WADOKU_URL=%q) = %v, want error without secret", bad, err)
+			}
+		}
+	})
 }
