@@ -176,3 +176,134 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 		t.Fatalf("vocab count after downgrade overwrite = (%d, %v), want 2 (no deletion)", count, err)
 	}
 }
+
+func TestVocabSync_WaDokuPrecedenceAndJMdictFallback(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_wadoku.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	runner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, nil)
+	t.Cleanup(func() { _ = runner.Shutdown(ctx) })
+
+	kanjiPayload := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<kanjidic2>
+  <character>
+    <literal>食</literal>
+    <misc><grade>2</grade><stroke_count>9</stroke_count></misc>
+    <reading_meaning><rmgroup><reading r_type="ja_kun">た.べる</reading><meaning>eat</meaning></rmgroup></reading_meaning>
+  </character>
+</kanjidic2>`)
+
+	jmdictPayload := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun">
+<!ENTITY v1 "Ichidan verb">
+]>
+<JMdict>
+<entry>
+  <ent_seq>1358280</ent_seq>
+  <k_ele><keb>食べる</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>たべる</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense><pos>&v1;</pos><gloss>to eat</gloss><gloss xml:lang="ger">JMdict-essen</gloss></sense>
+</entry>
+<entry>
+  <ent_seq>2000001</ent_seq>
+  <k_ele><keb>稀語</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>まれご</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense><pos>&n;</pos><gloss>rare word</gloss><gloss xml:lang="ger">seltenes Wort</gloss></sense>
+</entry>
+</JMdict>`)
+
+	wadokuPayload := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<entries date="2026-07-05T13:00:01+02:00">
+  <entry id="10" version="1.6" HE="true" xmlns="http://www.wadoku.de/xml/entry">
+    <form><orth midashigo="true">食べる</orth><reading><hira>たべる</hira></reading></form>
+    <gramGrp><doushi/></gramGrp>
+    <sense><trans><tr>essen</tr></trans><trans><tr>speisen</tr></trans></sense>
+    <sense><trans><tr>leben von</tr></trans></sense>
+  </entry>
+</entries>`)
+
+	loader := &vocabMapLoader{
+		sources: map[string]FetchedSource{
+			SourceKeyKanjidic2: {Key: SourceKeyKanjidic2, URL: "https://example/k.gz", SHA256: "k1", Data: kanjiPayload},
+			SourceKeyKradfile:  {Key: SourceKeyKradfile, URL: "https://example/kr.gz", SHA256: "kr1", Data: []byte("食 : 食\n")},
+			SourceKeyJMdict:    {Key: SourceKeyJMdict, URL: "https://example/jm.gz", SHA256: "jm1", Data: jmdictPayload},
+			SourceKeyWaDoku:    {Key: SourceKeyWaDoku, URL: "https://example/wd.xml", SHA256: "wd1", Data: wadokuPayload},
+		},
+	}
+
+	svc := NewService(database, runner, SourceConfig{SourceDir: ""}, loader, nil)
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeJoyo,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeMerge,
+	}); err != nil {
+		t.Fatalf("RunSync with WaDoku: %v", err)
+	}
+
+	rq := database.ReadQueries()
+	getDEGlosses := func(extID string) []string {
+		t.Helper()
+		srcs, err := rq.ListEntrySourcesByExternalIDs(ctx, sqlcgen.ListEntrySourcesByExternalIDsParams{
+			SourceKey:   "jmdict",
+			ExternalIds: []string{extID},
+		})
+		if err != nil || len(srcs) != 1 {
+			t.Fatalf("ListEntrySourcesByExternalIDs(%s) = (%+v, %v)", extID, srcs, err)
+		}
+		glossRows, err := rq.ListVocabSenseGlossesByVocabIDs(ctx, []int64{srcs[0].EntryID})
+		if err != nil {
+			t.Fatalf("ListVocabSenseGlossesByVocabIDs(%s): %v", extID, err)
+		}
+		var out []string
+		for _, g := range glossRows {
+			if g.Locale == "de" {
+				out = append(out, g.Gloss)
+			}
+		}
+		return out
+	}
+
+	if got := getDEGlosses("1358280"); len(got) != 3 || got[0] != "essen" || got[1] != "speisen" || got[2] != "leben von" {
+		t.Fatalf("食べる DE glosses with WaDoku = %v, want [essen speisen leben von]", got)
+	}
+	if got := getDEGlosses("2000001"); len(got) != 1 || got[0] != "seltenes Wort" {
+		t.Fatalf("稀語 DE glosses (JMdict fallback) = %v, want [seltenes Wort]", got)
+	}
+
+	// Verify EN glosses were preserved alongside WaDoku DE senses.
+	srcs, _ := rq.ListEntrySourcesByExternalIDs(ctx, sqlcgen.ListEntrySourcesByExternalIDsParams{
+		SourceKey:   "jmdict",
+		ExternalIds: []string{"1358280"},
+	})
+	glossRows, _ := rq.ListVocabSenseGlossesByVocabIDs(ctx, []int64{srcs[0].EntryID})
+	var enGlosses []string
+	for _, g := range glossRows {
+		if g.Locale == "en" {
+			enGlosses = append(enGlosses, g.Gloss)
+		}
+	}
+	if len(enGlosses) != 1 || enGlosses[0] != "to eat" {
+		t.Fatalf("食べる EN glosses = %v, want [to eat]", enGlosses)
+	}
+
+	// Disable WaDoku and re-sync -> falls back to JMdict DE gloss.
+	delete(loader.sources, SourceKeyWaDoku)
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeJoyo,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeOverwrite,
+	}); err != nil {
+		t.Fatalf("RunSync without WaDoku: %v", err)
+	}
+	if got := getDEGlosses("1358280"); len(got) != 1 || got[0] != "JMdict-essen" {
+		t.Fatalf("食べる DE glosses without WaDoku = %v, want [JMdict-essen]", got)
+	}
+}

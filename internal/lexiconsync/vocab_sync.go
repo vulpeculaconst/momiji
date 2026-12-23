@@ -64,6 +64,7 @@ func vocabScopeCovers(prev, req VocabScope) bool {
 func (s *Service) syncJMdictVocabStream(
 	ctx context.Context,
 	jmdictData []byte,
+	wadokuVocab *WaDokuVocabIndex,
 	kanjiIDByChar map[string]int64,
 	vocabScope VocabScope,
 	progress pkgjobs.ProgressFunc,
@@ -80,6 +81,11 @@ func (s *Service) syncJMdictVocabStream(
 	_, err := ParseJMdictStream(jmdictData, nil, vocabScope, vocabSyncBatchSize, func(batch []ParsedVocab) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if wadokuVocab != nil {
+			for i := range batch {
+				applyWaDokuVocabGermanSenses(&batch[i], wadokuVocab)
+			}
 		}
 		if err := s.writeVocabBatch(ctx, batch, kanjiIDByChar, stats); err != nil {
 			return err
@@ -100,6 +106,54 @@ func (s *Service) syncJMdictVocabStream(
 		}
 	}
 	return nil
+}
+
+func applyWaDokuVocabGermanSenses(pv *ParsedVocab, wadokuVocab *WaDokuVocabIndex) {
+	if pv == nil || wadokuVocab == nil {
+		return
+	}
+	deSenses, ok := wadokuVocab.Lookup(*pv)
+	if !ok || len(deSenses) == 0 {
+		return
+	}
+
+	// Remove JMdict German fallback glosses, drop empty senses, and keep EN senses contiguous.
+	kept := make([]ParsedVocabSense, 0, len(pv.Senses)+len(deSenses))
+	for _, sense := range pv.Senses {
+		nonDE := make([]ParsedVocabGloss, 0, len(sense.Glosses))
+		for _, g := range sense.Glosses {
+			if g.Locale == "de" {
+				continue
+			}
+			g.SortOrder = len(nonDE)
+			nonDE = append(nonDE, g)
+		}
+		if len(nonDE) == 0 {
+			continue
+		}
+		sense.Glosses = nonDE
+		sense.SortOrder = len(kept)
+		kept = append(kept, sense)
+	}
+
+	// Append WaDoku German senses after EN senses with contiguous SortOrder.
+	for _, glosses := range deSenses {
+		gList := make([]ParsedVocabGloss, 0, len(glosses))
+		for _, text := range glosses {
+			gList = append(gList, ParsedVocabGloss{
+				Locale:    "de",
+				Gloss:     text,
+				GlossNorm: strings.ToLower(text),
+				IsExpl:    false,
+				SortOrder: len(gList),
+			})
+		}
+		kept = append(kept, ParsedVocabSense{
+			SortOrder: len(kept),
+			Glosses:   gList,
+		})
+	}
+	pv.Senses = kept
 }
 
 func (s *Service) writeVocabBatch(

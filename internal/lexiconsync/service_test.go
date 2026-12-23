@@ -576,7 +576,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	}
 
 	// Update KANJIDIC2 to replace 休's English meaning ("rest" -> "repose") and drop German meaning from XML
-	// so we also verify overwrite mode only deletes locales present in parsed meanings.
+	// so we also verify overwrite mode purges stale DE rows even when the updated sync set has 0 DE meanings.
 	updatedXML := strings.ReplaceAll(syncSampleKANJIDIC2XML, "<meaning>rest</meaning>\n        <meaning m_lang=\"de\">Ruhe</meaning>", "<meaning>repose</meaning>")
 	currentXML.Store(updatedXML)
 
@@ -604,7 +604,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 		t.Fatalf("expected 3 meanings after merge (de Ruhe + en rest + en repose), got %+v", meaningsAfterMerge)
 	}
 
-	// 2) Re-sync in OVERWRITE mode: updates EN kanji meaning to [repose], preserves DE meaning,
+	// 2) Re-sync in OVERWRITE mode: updates EN kanji meaning to [repose], purges stale DE meaning,
 	// preserves public_id, composition_type, mnemonics, etymology_note, phonetic component, and custom tags.
 	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
 		Scope:     ScopeStandard,
@@ -661,8 +661,8 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 			deTexts = append(deTexts, m.Meaning)
 		}
 	}
-	if !slices.Equal(enTexts, []string{"repose"}) || !slices.Equal(deTexts, []string{"Ruhe"}) {
-		t.Fatalf("unexpected meanings after overwrite: en=%v de=%v", enTexts, deTexts)
+	if !slices.Equal(enTexts, []string{"repose"}) || len(deTexts) != 0 {
+		t.Fatalf("unexpected meanings after overwrite: en=%v de=%v (want en=[repose] de=[])", enTexts, deTexts)
 	}
 }
 
@@ -1600,5 +1600,262 @@ func TestService_HybridKanjiVGComponentsWithFKOrderAndKRADFILEFallback(t *testin
 	}
 	if !foundAdapt {
 		t.Fatalf("expected KanjiVG attribution to mention structural component extraction with KRADFILE fallback")
+	}
+}
+
+func TestService_WaDokuPrecedenceFallbackOverwriteAndAttributions(t *testing.T) {
+	ctx := t.Context()
+	database := newTestDB(t)
+	runner := newTestRunner(t, database)
+
+	kanjidicXML := `<?xml version="1.0" encoding="UTF-8"?>
+<kanjidic2>
+  <character>
+    <literal>木</literal>
+    <radical><rad_value rad_type="classical">75</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>4</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_on">モク</reading>
+        <reading r_type="ja_kun">き</reading>
+        <meaning>tree</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+  <character>
+    <literal>学</literal>
+    <radical><rad_value rad_type="classical">39</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>8</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_on">ガク</reading>
+        <reading r_type="ja_kun">まな.ぶ</reading>
+        <meaning>study</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+  <character>
+    <literal>林</literal>
+    <radical><rad_value rad_type="classical">75</rad_value></radical>
+    <misc><grade>1</grade><stroke_count>8</stroke_count></misc>
+    <reading_meaning>
+      <rmgroup>
+        <reading r_type="ja_kun">はやし</reading>
+        <meaning>grove</meaning>
+      </rmgroup>
+    </reading_meaning>
+  </character>
+</kanjidic2>`
+
+	jmdictXML := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun (common)">
+]>
+<JMdict>
+<entry>
+  <ent_seq>100</ent_seq>
+  <k_ele><keb>木</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>き</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense><pos>&n;</pos><gloss>tree</gloss><gloss xml:lang="ger">JMdict-Baum</gloss></sense>
+</entry>
+<entry>
+  <ent_seq>101</ent_seq>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense><pos>&n;</pos><gloss>grove</gloss><gloss xml:lang="ger">JMdict-Wald</gloss></sense>
+</entry>
+</JMdict>`
+
+	wadokuV1 := `<?xml version="1.0" encoding="UTF-8"?>
+<entries date="2026-07-05T13:00:01+02:00">
+  <entry id="1" version="1.6" HE="true" xmlns="http://www.wadoku.de/xml/entry">
+    <form><orth midashigo="true">木</orth><reading><hira>き</hira></reading></form>
+    <gramGrp><meishi/></gramGrp>
+    <sense><trans><tr>Baum</tr></trans><trans><tr>Holz</tr></trans></sense>
+  </entry>
+</entries>`
+
+	wadokuV2 := `<?xml version="1.0" encoding="UTF-8"?>
+<entries date="2026-07-06T13:00:01+02:00">
+  <entry id="1" version="1.6" HE="true" xmlns="http://www.wadoku.de/xml/entry">
+    <form><orth midashigo="true">木</orth><reading><hira>き</hira></reading></form>
+    <gramGrp><meishi/></gramGrp>
+    <sense><trans><tr>Gehölz</tr></trans></sense>
+  </entry>
+</entries>`
+
+	overlayJSON := `{
+  "schemaVersion": 1,
+  "source": {
+    "name": "Curated DE",
+    "holder": "Test",
+    "license": "CC0 1.0",
+    "notice": "Test overlay."
+  },
+  "entries": [
+    {"character": "学", "meanings": ["Overlay-Lernen"], "origin": "human", "verified": true}
+  ]
+}`
+
+	srcDir := t.TempDir()
+	mustWrite := func(name string, content []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(srcDir, name), content, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	mustWrite("kanjidic2.xml.gz", gzipBytes(t, []byte(kanjidicXML)))
+	mustWrite("kradfile.gz", gzipBytes(t, []byte("木 : 木\n学 : 子\n林 : 木\n")))
+	mustWrite("JMdict.gz", gzipBytes(t, []byte(jmdictXML)))
+	mustWrite("kanji_glosses_de.json", []byte(overlayJSON))
+	mustWrite("wadoku-xml-20260705.tar.xz", buildTestTarXZ(t, map[string][]byte{
+		"wadoku-xml-20260705/wadoku.xml": []byte(wadokuV1),
+	}))
+
+	svc := NewService(database, runner, SourceConfig{SourceDir: srcDir}, &HTTPSourceLoader{}, nil)
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeStandard,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeMerge,
+	}); err != nil {
+		t.Fatalf("initial wadoku sync: %v", err)
+	}
+
+	rq := database.ReadQueries()
+	getDEMeanings := func(char string) []string {
+		t.Helper()
+		rows, err := rq.ListAllKanjiCharIDs(ctx)
+		if err != nil {
+			t.Fatalf("ListAllKanjiCharIDs: %v", err)
+		}
+		var id int64
+		for _, r := range rows {
+			if r.Character == char {
+				id = r.ID
+			}
+		}
+		ms, err := rq.ListKanjiMeanings(ctx, id)
+		if err != nil {
+			t.Fatalf("ListKanjiMeanings(%s): %v", char, err)
+		}
+		var out []string
+		for _, m := range ms {
+			if m.Locale == "de" {
+				out = append(out, m.Meaning)
+			}
+		}
+		return out
+	}
+
+	// Precedence: overlay > WaDoku > JMdict fallback.
+	if got := getDEMeanings("学"); !slices.Equal(got, []string{"Overlay-Lernen"}) {
+		t.Fatalf("学 de = %v, want [Overlay-Lernen]", got)
+	}
+	if got := getDEMeanings("木"); !slices.Equal(got, []string{"Baum", "Holz"}) {
+		t.Fatalf("木 de = %v, want [Baum Holz]", got)
+	}
+	if got := getDEMeanings("林"); !slices.Equal(got, []string{"JMdict-Wald"}) {
+		t.Fatalf("林 de = %v, want [JMdict-Wald] (JMdict fallback)", got)
+	}
+
+	// Active WaDoku attribution metadata.
+	attrs, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions: %v", err)
+	}
+	var foundWD bool
+	for _, a := range attrs {
+		if a.Key == SourceKeyWaDoku {
+			foundWD = true
+			if !a.Active || a.SyncedAt == nil ||
+				a.License != "Wadoku.de-Daten Lizenz 1.0" ||
+				a.LicenseURL != "https://www.wadoku.de/wiki/display/WAD/Wadoku.de-Daten+Lizenz" ||
+				a.Holder != "Ulrich Apel & WaDoku e.V. / WaDoku contributors" {
+				t.Fatalf("unexpected wadoku attribution: %+v", a)
+			}
+		}
+	}
+	if !foundWD {
+		t.Fatalf("missing wadoku attribution in %+v", attrs)
+	}
+
+	// Repeat sync short-circuits when WaDoku is unchanged.
+	runSkip, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeStandard,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeMerge,
+	})
+	if err != nil {
+		t.Fatalf("repeat sync: %v", err)
+	}
+	var skipRes syncResultWire
+	if err := json.Unmarshal([]byte(runSkip.ResultJSON), &skipRes); err != nil {
+		t.Fatalf("unmarshal skipRes: %v", err)
+	}
+	if !skipRes.SkippedUnchanged {
+		t.Fatalf("expected skippedUnchanged=true, got %+v", skipRes)
+	}
+
+	// Changing WaDoku invalidates short-circuit and updates kanji meanings on overwrite.
+	mustWrite("wadoku-xml-20260705.tar.xz", buildTestTarXZ(t, map[string][]byte{
+		"wadoku-xml-20260705/wadoku.xml": []byte(wadokuV2),
+	}))
+	runChg, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeStandard,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeOverwrite,
+	})
+	if err != nil {
+		t.Fatalf("changed wadoku sync: %v", err)
+	}
+	var chgRes syncResultWire
+	if err := json.Unmarshal([]byte(runChg.ResultJSON), &chgRes); err != nil {
+		t.Fatalf("unmarshal chgRes: %v", err)
+	}
+	if chgRes.SkippedUnchanged {
+		t.Fatalf("expected WaDoku change to invalidate short-circuit")
+	}
+	if got := getDEMeanings("木"); !slices.Equal(got, []string{"Gehölz"}) {
+		t.Fatalf("木 de after wadoku v2 overwrite = %v, want [Gehölz]", got)
+	}
+
+	// Removing WaDoku invalidates short-circuit and falls back to JMdict + clears active flag on overwrite.
+	if err := os.Remove(filepath.Join(srcDir, "wadoku-xml-20260705.tar.xz")); err != nil {
+		t.Fatalf("remove wadoku: %v", err)
+	}
+	runRemoved, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeStandard,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeMerge,
+	})
+	if err != nil {
+		t.Fatalf("removed wadoku merge sync: %v", err)
+	}
+	var remRes syncResultWire
+	if err := json.Unmarshal([]byte(runRemoved.ResultJSON), &remRes); err != nil {
+		t.Fatalf("unmarshal remRes: %v", err)
+	}
+	if remRes.SkippedUnchanged {
+		t.Fatalf("expected removing WaDoku to invalidate short-circuit")
+	}
+
+	if _, err := svc.RunSync(ctx, authz.System("test"), pkgjobs.TriggerCLI, SyncOptions{
+		Scope:      ScopeStandard,
+		VocabScope: VocabScopeCommon,
+		MergeMode:  MergeModeOverwrite,
+	}); err != nil {
+		t.Fatalf("removed wadoku overwrite sync: %v", err)
+	}
+	if got := getDEMeanings("木"); !slices.Equal(got, []string{"JMdict-Baum"}) {
+		t.Fatalf("木 de after WaDoku removal overwrite = %v, want [JMdict-Baum]", got)
+	}
+	attrsAfter, err := svc.ListAttributions(ctx)
+	if err != nil {
+		t.Fatalf("ListAttributions after removal: %v", err)
+	}
+	for _, a := range attrsAfter {
+		if a.Key == SourceKeyWaDoku && a.Active {
+			t.Fatalf("expected wadoku inactive after overwrite without archive: %+v", a)
+		}
 	}
 }
