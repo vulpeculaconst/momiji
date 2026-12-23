@@ -23,6 +23,8 @@ import type { CollectionItemDTO } from "@momiji/core/api";
 import {
   computeKanjiGroupReorderIds,
   type DeckEntryNode,
+  getDeckItemDisplayName,
+  getDeckVocabGloss,
   getValidKanjiParentsForVocab,
   isValidVocabDropTarget,
   moveIdByOffset,
@@ -190,8 +192,11 @@ export function DeckAuthoringDndList({
   const topIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
   const draggedItem = activeId !== null ? itemsById.get(String(activeId)) : undefined;
   const isDraggingVocab = draggedItem?.entry.kind === "vocab";
-  const draggedVocabLabel =
-    draggedItem?.entry.vocab?.displayForm ?? draggedItem?.entry.displayName ?? "";
+  const getItemTitle = (item: CollectionItemDTO): string =>
+    item.entry.kind === "vocab" ? getDeckVocabGloss(item) : getDeckItemDisplayName(item);
+  const draggedVocabLabel = draggedItem
+    ? (draggedItem.entry.vocab?.displayForm ?? getItemTitle(draggedItem))
+    : "";
 
   const announcements = useMemo<Announcements>(() => {
     const labelFor = (id: UniqueIdentifier | undefined): string => {
@@ -202,8 +207,10 @@ export function DeckAuthoringDndList({
       if (!match) {
         return String(id);
       }
+      const title =
+        match.entry.kind === "vocab" ? getDeckVocabGloss(match) : getDeckItemDisplayName(match);
       const glyph = match.entry.vocab?.displayForm ?? match.entry.character;
-      return glyph ? `${glyph} (${match.entry.displayName})` : match.entry.displayName;
+      return glyph ? `${glyph} (${title})` : title;
     };
     return {
       onDragStart: ({ active }) => t("decks_tree.dnd_picked_up", { item: labelFor(active.id) }),
@@ -283,7 +290,7 @@ export function DeckAuthoringDndList({
                       showDragHandle
                       index={index}
                       total={nodes.length}
-                      itemLabel={node.item.entry.displayName}
+                      itemLabel={getItemTitle(node.item)}
                       dragHandleRef={dragHandleRef}
                       dragHandleAttributes={dragHandleAttributes}
                       dragHandleListeners={dragHandleListeners}
@@ -413,7 +420,7 @@ export function DeckAuthoringDndList({
               size="sm"
               compact={draggedItem.entry.kind === "vocab"}
             />
-            <span className="deck-row-title">{draggedItem.entry.displayName}</span>
+            <span className="deck-row-title">{getItemTitle(draggedItem)}</span>
           </div>
         ) : null}
       </DragOverlay>

@@ -82,6 +82,7 @@ export function RadicalDetailPage() {
         totalReadingCount: 0,
         activeReadings: [],
         customReadings: [],
+        effectiveMeanings: [],
         hasMnemonic: Boolean(effective.meaningMnemonic),
         hasNote: Boolean(effective.deckNote),
       },
