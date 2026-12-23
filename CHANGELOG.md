@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.0-alpha.5](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-23)
+
+
+### Features
+
+* **collections:** expose effective deck-resolved meanings on item overlay summaries ([e18a267](https://github.com/vulpeculaconst/momiji/commit/e18a267772f77f7bc372fdb8c3a782bbb690f74d))
+* **entryoverlay:** add PrimaryDisplayMeaning and ConciseDisplayMeanings helpers ([26b6d0d](https://github.com/vulpeculaconst/momiji/commit/26b6d0d49534560aa556d26f35e7f588dd966181))
+* **lexiconsync:** add German gloss quality ranking and okurigana kanji fallback ([ca0bc70](https://github.com/vulpeculaconst/momiji/commit/ca0bc70fa169c673298a50f6aba6d5d517b75750))
+* **lexiconsync:** add WaDoku sync source migration, config, and XZ fetcher support ([ebd556d](https://github.com/vulpeculaconst/momiji/commit/ebd556dd7711d736d170c811c5a57b8469142f98))
+* **lexiconsync:** integrate streaming WaDoku XML parser, sync, and attribution ([b4e1dd2](https://github.com/vulpeculaconst/momiji/commit/b4e1dd25e63c58df8436a601073852548a63505e))
+* **study:** resolve deck-overridden meanings on card-back and writing-hint chips ([3939bf3](https://github.com/vulpeculaconst/momiji/commit/3939bf3fdac1fd94741c4fe23ec6960983edc3c8))
+* **web:** render deck-resolved meanings in deck rows and DnD labels ([a3b6c6f](https://github.com/vulpeculaconst/momiji/commit/a3b6c6f553ea5c127adb5df35e59a3ae7316ef72))
+
+
+### Bug Fixes
+
+* **collections:** open lexicon directly when clicking deck kanji specimen ([39d8bde](https://github.com/vulpeculaconst/momiji/commit/39d8bde7043af83d303b1570504f89a9f9238363))
+* **collections:** populate canonical radical meanings in deck item summaries ([4d845f6](https://github.com/vulpeculaconst/momiji/commit/4d845f6feaa9cf8fcb6ba651ab5b9b1f0d2f5f09))
+* **collections:** raise Quick Add multi-kanji paste cap to 100 with guards ([0c0d010](https://github.com/vulpeculaconst/momiji/commit/0c0d0105f3eaff0627ff4aa4bafe467a15b8718d))
+* **lexiconsync:** harden WaDoku nesting, gloss ranking, and URL redaction ([711a0dd](https://github.com/vulpeculaconst/momiji/commit/711a0dd4614dd3159e4ce9cbfd6b83d9074f05c9))
+* **overlays:** prevent inline composer Enter keys from submitting parent forms ([d854596](https://github.com/vulpeculaconst/momiji/commit/d854596a8ec2e4038f1acae9b0e49f57f95d208c))
+* **web:** polish Quick Add batch accessibility, subtitle cap, and review tests ([c4707a8](https://github.com/vulpeculaconst/momiji/commit/c4707a80cbe71d0d91a3dda4841c546f8bd284be))
+
 ## [0.1.0-alpha.4](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-22)
 
 
