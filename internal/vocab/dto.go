@@ -1,9 +1,12 @@
 package vocab
 
 import (
+	"errors"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
 
 // VocabTagDTO is the public HTTP JSON representation of a key-value lexicon tag.
@@ -98,17 +101,17 @@ type VocabSenseInputDTO struct {
 
 // VocabTranslationDTO holds localized mnemonics and usage notes.
 type VocabTranslationDTO struct {
-	Locale          string `json:"locale" doc:"Locale code"`
-	MeaningMnemonic string `json:"meaningMnemonic" doc:"Meaning mnemonic"`
-	ReadingMnemonic string `json:"readingMnemonic" doc:"Reading mnemonic"`
-	UsageNote       string `json:"usageNote" doc:"Usage note"`
+	Locale          string                      `json:"locale" doc:"Locale code"`
+	MeaningMnemonic humarichtext.NullableDocDTO `json:"meaningMnemonic" doc:"Meaning mnemonic (RichDoc v1 or null)"`
+	ReadingMnemonic humarichtext.NullableDocDTO `json:"readingMnemonic" doc:"Reading mnemonic (RichDoc v1 or null)"`
+	UsageNote       humarichtext.NullableDocDTO `json:"usageNote" doc:"Usage note (RichDoc v1 or null)"`
 }
 
 // VocabTranslationInputDTO is the write payload for a locale's mnemonics and usage note.
 type VocabTranslationInputDTO struct {
-	MeaningMnemonic string `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Optional meaning mnemonic"`
-	ReadingMnemonic string `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Optional reading mnemonic"`
-	UsageNote       string `json:"usageNote,omitempty" maxLength:"8000" doc:"Optional usage note"`
+	MeaningMnemonic humarichtext.OptionalInput `json:"meaningMnemonic,omitzero" doc:"Optional meaning mnemonic (RichDoc v1, plain string, or null)"`
+	ReadingMnemonic humarichtext.OptionalInput `json:"readingMnemonic,omitzero" doc:"Optional reading mnemonic (RichDoc v1, plain string, or null)"`
+	UsageNote       humarichtext.OptionalInput `json:"usageNote,omitzero" doc:"Optional usage note (RichDoc v1, plain string, or null)"`
 }
 
 // VocabKanjiRefDTO summarizes a constituent canonical kanji linked to a vocabulary entry.
@@ -155,9 +158,9 @@ type VocabDetailDTO struct {
 	Senses          []VocabSenseDTO                `json:"senses" nullable:"false" doc:"Ordered senses with grammar tags and glosses"`
 	Kanji           []VocabKanjiRefDTO             `json:"kanji" nullable:"false" doc:"Constituent canonical kanji"`
 	ResolvedLocale  string                         `json:"resolvedLocale" doc:"Locale resolved for top-level mnemonics and usageNote"`
-	MeaningMnemonic string                         `json:"meaningMnemonic" doc:"Locale-resolved meaning mnemonic"`
-	ReadingMnemonic string                         `json:"readingMnemonic" doc:"Locale-resolved reading mnemonic"`
-	UsageNote       string                         `json:"usageNote" doc:"Locale-resolved usage note"`
+	MeaningMnemonic humarichtext.NullableDocDTO    `json:"meaningMnemonic" doc:"Locale-resolved meaning mnemonic (RichDoc v1 or null)"`
+	ReadingMnemonic humarichtext.NullableDocDTO    `json:"readingMnemonic" doc:"Locale-resolved reading mnemonic (RichDoc v1 or null)"`
+	UsageNote       humarichtext.NullableDocDTO    `json:"usageNote" doc:"Locale-resolved usage note (RichDoc v1 or null)"`
 	Translations    map[string]VocabTranslationDTO `json:"translations" nullable:"false" doc:"All translations (mnemonics and usage notes) keyed by locale"`
 	Tags            []VocabTagDTO                  `json:"tags" nullable:"false" doc:"Key-value metadata tags"`
 	CreatedAt       time.Time                      `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
@@ -323,12 +326,45 @@ func toSenseInputs(in []VocabSenseInputDTO) []SenseInput {
 	return out
 }
 
-func toTranslationInputs(in map[string]VocabTranslationInputDTO) map[string]TranslationInput {
-	out := make(map[string]TranslationInput, len(in))
-	for loc, tr := range in {
-		out[loc] = TranslationInput(tr)
+func parseOptionalRichDoc(field string, in humarichtext.OptionalInput, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if !in.Set || in.Null {
+		return nil, nil
 	}
-	return out
+	doc, err := in.Parse(limits)
+	if err == nil {
+		return doc, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidJSON}}
+}
+
+func toTranslationInputs(in map[string]VocabTranslationInputDTO) (map[string]TranslationInput, []ValidationIssue) {
+	out := make(map[string]TranslationInput, len(in))
+	var issues []ValidationIssue
+	for loc, tr := range in {
+		mm, mmIssues := parseOptionalRichDoc("translations."+loc+".meaningMnemonic", tr.MeaningMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, mmIssues...)
+		rm, rmIssues := parseOptionalRichDoc("translations."+loc+".readingMnemonic", tr.ReadingMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, rmIssues...)
+		un, unIssues := parseOptionalRichDoc("translations."+loc+".usageNote", tr.UsageNote, richtext.LimitsNote)
+		issues = append(issues, unIssues...)
+		out[loc] = TranslationInput{
+			MeaningMnemonic: mm,
+			ReadingMnemonic: rm,
+			UsageNote:       un,
+		}
+	}
+	return out, issues
 }
 
 func toTagInputs(in []VocabTagDTO) []Tag {
@@ -339,18 +375,22 @@ func toTagInputs(in []VocabTagDTO) []Tag {
 	return out
 }
 
-func toCreateInput(body CreateVocabBody) CreateInput {
+func toCreateInput(body CreateVocabBody) (CreateInput, []ValidationIssue) {
+	translations, issues := toTranslationInputs(body.Translations)
+	if len(issues) > 0 {
+		return CreateInput{}, issues
+	}
 	return CreateInput{
 		Forms:         toFormInputs(body.Forms),
 		Readings:      toReadingInputs(body.Readings),
 		Senses:        toSenseInputs(body.Senses),
-		Translations:  toTranslationInputs(body.Translations),
+		Translations:  translations,
 		Tags:          toTagInputs(body.Tags),
 		IsCommon:      body.IsCommon,
 		UsuallyKana:   body.UsuallyKana,
 		FrequencyRank: body.FrequencyRank,
 		JLPTLevel:     body.JLPTLevel,
-	}
+	}, nil
 }
 
 func toPatchInput(body PatchVocabBody) (PatchInput, []ValidationIssue) {
@@ -384,7 +424,8 @@ func toPatchInput(body PatchVocabBody) (PatchInput, []ValidationIssue) {
 		if body.Translations.Null {
 			issues = append(issues, ValidationIssue{Field: "translations", Code: "validation.not_null"})
 		} else {
-			v := toTranslationInputs(body.Translations.Value)
+			v, trIssues := toTranslationInputs(body.Translations.Value)
+			issues = append(issues, trIssues...)
 			p.Translations = &v
 		}
 	}
@@ -548,7 +589,12 @@ func toVocabDetailDTO(v Vocab) VocabDetailDTO {
 	}
 	translations := make(map[string]VocabTranslationDTO, len(v.Translations))
 	for loc, tr := range v.Translations {
-		translations[loc] = VocabTranslationDTO(tr)
+		translations[loc] = VocabTranslationDTO{
+			Locale:          tr.Locale,
+			MeaningMnemonic: humarichtext.NewNullableDocDTO(tr.MeaningMnemonic),
+			ReadingMnemonic: humarichtext.NewNullableDocDTO(tr.ReadingMnemonic),
+			UsageNote:       humarichtext.NewNullableDocDTO(tr.UsageNote),
+		}
 	}
 	tags := make([]VocabTagDTO, 0, len(v.Tags))
 	for _, tg := range v.Tags {
@@ -567,9 +613,9 @@ func toVocabDetailDTO(v Vocab) VocabDetailDTO {
 		Senses:          senses,
 		Kanji:           kanjiRefs,
 		ResolvedLocale:  v.ResolvedLocale,
-		MeaningMnemonic: v.MeaningMnemonic,
-		ReadingMnemonic: v.ReadingMnemonic,
-		UsageNote:       v.UsageNote,
+		MeaningMnemonic: humarichtext.NewNullableDocDTO(v.MeaningMnemonic),
+		ReadingMnemonic: humarichtext.NewNullableDocDTO(v.ReadingMnemonic),
+		UsageNote:       humarichtext.NewNullableDocDTO(v.UsageNote),
 		Translations:    translations,
 		Tags:            tags,
 		CreatedAt:       v.CreatedAt.UTC(),

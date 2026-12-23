@@ -20,6 +20,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -264,6 +265,10 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 	}
 	translationsByID := make(map[int64]map[string]Translation, len(rows))
 	for _, tr := range trRows {
+		mnemonic, parseErr := richtext.ParseStored(tr.Mnemonic)
+		if parseErr != nil {
+			return ListResult{}, fmt.Errorf("radicals: parse stored mnemonic (%s): %w", tr.Locale, parseErr)
+		}
 		m, ok := translationsByID[tr.RadicalID]
 		if !ok {
 			m = make(map[string]Translation, 2)
@@ -272,7 +277,7 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		m[tr.Locale] = Translation{
 			Locale:   tr.Locale,
 			Name:     tr.Name,
-			Mnemonic: tr.Mnemonic,
+			Mnemonic: mnemonic,
 		}
 	}
 
@@ -428,7 +433,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 				RadicalID: entry.ID,
 				Locale:    tr.Locale,
 				Name:      tr.Name,
-				Mnemonic:  tr.Mnemonic,
+				Mnemonic:  tr.Mnemonic.MarshalCanonical(),
 			}); trErr != nil {
 				return fmt.Errorf("insert radical translation: %w", trErr)
 			}
@@ -591,7 +596,7 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, publicID str
 					RadicalID: existing.ID,
 					Locale:    tr.Locale,
 					Name:      tr.Name,
-					Mnemonic:  tr.Mnemonic,
+					Mnemonic:  tr.Mnemonic.MarshalCanonical(),
 				}); insErr != nil {
 					return fmt.Errorf("insert radical translation: %w", insErr)
 				}
@@ -771,10 +776,14 @@ func hydrateRadical(ctx context.Context, q *sqlcgen.Queries, row radicalRow, loc
 	}
 	translations := make(map[string]Translation, len(trRows))
 	for _, tr := range trRows {
+		mnemonic, parseErr := richtext.ParseStored(tr.Mnemonic)
+		if parseErr != nil {
+			return Radical{}, fmt.Errorf("radicals: parse stored mnemonic (%s): %w", tr.Locale, parseErr)
+		}
 		translations[tr.Locale] = Translation{
 			Locale:   tr.Locale,
 			Name:     tr.Name,
-			Mnemonic: tr.Mnemonic,
+			Mnemonic: mnemonic,
 		}
 	}
 	resolvedLoc, name, mnemonic := resolveTranslation(translations, locale)
@@ -826,9 +835,8 @@ func hydrateRadical(ctx context.Context, q *sqlcgen.Queries, row radicalRow, loc
 				varTrByID[tr.RadicalID] = m
 			}
 			m[tr.Locale] = Translation{
-				Locale:   tr.Locale,
-				Name:     tr.Name,
-				Mnemonic: tr.Mnemonic,
+				Locale: tr.Locale,
+				Name:   tr.Name,
 			}
 		}
 
@@ -1416,21 +1424,8 @@ func validateTranslations(raw map[string]Translation) ([]Translation, []Validati
 			})
 		}
 
-		if !utf8.ValidString(tr.Mnemonic) {
-			issues = append(issues, ValidationIssue{
-				Field: "translations." + locKey + ".mnemonic",
-				Code:  "radical.translation.invalid_utf8",
-			})
-			continue
-		}
-		mnemonic := normalizeNFC(tr.Mnemonic)
-		if utf8.RuneCountInString(mnemonic) > MaxMnemonicRunes {
-			issues = append(issues, ValidationIssue{
-				Field:  "translations." + locKey + ".mnemonic",
-				Code:   "radical.translation.mnemonic_too_long",
-				Params: map[string]any{"max": MaxMnemonicRunes},
-			})
-		}
+		mnemonic, mIssues := validateRichDoc(tr.Mnemonic, "translations."+locKey+".mnemonic", richtext.LimitsMnemonic)
+		issues = append(issues, mIssues...)
 
 		out = append(out, Translation{
 			Locale:   locKey,
@@ -1440,6 +1435,28 @@ func validateTranslations(raw map[string]Translation) ([]Translation, []Validati
 	}
 
 	return out, issues
+}
+
+func validateRichDoc(doc *richtext.Document, field string, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if doc == nil {
+		return nil, nil
+	}
+	clean, err := richtext.ValidateDoc(doc, limits)
+	if err == nil {
+		return clean, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidStructure}}
 }
 
 func validateTags(raw []Tag) ([]Tag, []ValidationIssue) {
@@ -1515,7 +1532,7 @@ func validateTags(raw []Tag) ([]Tag, []ValidationIssue) {
 	return deduped, issues
 }
 
-func resolveTranslation(byLocale map[string]Translation, requested string) (resolvedLocale, name, mnemonic string) {
+func resolveTranslation(byLocale map[string]Translation, requested string) (resolvedLocale, name string, mnemonic *richtext.Document) {
 	chain := []string{"en"}
 	if requested == "de" {
 		chain = []string{"de", "en"}
@@ -1530,7 +1547,7 @@ func resolveTranslation(byLocale map[string]Translation, requested string) (reso
 			return tr.Locale, tr.Name, tr.Mnemonic
 		}
 	}
-	return requested, "", ""
+	return requested, "", nil
 }
 
 func resolveRadicalSort(requested SortBy, hasFTS bool) SortBy {

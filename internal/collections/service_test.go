@@ -16,7 +16,24 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func testDoc(t *testing.T, s string) *richtext.Document {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	doc, err := richtext.FromPlainText(s, richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("richtext.FromPlainText(%q): %v", s, err)
+	}
+	return doc
+}
+
+func docText(d *richtext.Document) string {
+	return richtext.PlainText(d)
+}
 
 type testFixture struct {
 	database   *db.DB
@@ -223,7 +240,7 @@ func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
 	// Owner creates a private root deck and nested child deck.
 	root, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
 		Title:       "Core Kanji Deck",
-		Description: "Multi-level deck",
+		Description: testDoc(t, "Multi-level deck"),
 		Visibility:  authz.VisibilityPrivate,
 	})
 	if err != nil {
@@ -231,7 +248,7 @@ func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
 	}
 	child1, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{
 		Title:       "Chapter 1",
-		Description: "Foundations",
+		Description: testDoc(t, "Foundations"),
 	})
 	if err != nil {
 		t.Fatalf("CreateChild 1: %v", err)
@@ -454,9 +471,9 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 	res, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
 		Locale: "en",
 		Entries: []collections.AddItemEntryInput{
-			{EntryID: topKPub, Note: "main kanji"},
-			{EntryID: subKPub, Note: "explicit sub-kanji"},
-			{EntryID: cycAPub, Note: "cycle safe"},
+			{EntryID: topKPub, Note: testDoc(t, "main kanji")},
+			{EntryID: subKPub, Note: testDoc(t, "explicit sub-kanji")},
+			{EntryID: cycAPub, Note: testDoc(t, "cycle safe")},
 		},
 		IncludeComponents: &recursiveMode,
 	})
@@ -489,11 +506,11 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 		t.Fatalf("ListItems: %v", err)
 	}
 	for _, it := range itemsPage.Items {
-		if it.Entry.ID == subKPub && it.Note != "explicit sub-kanji" {
-			t.Fatalf("expected explicit subK note preserved, got %q", it.Note)
+		if it.Entry.ID == subKPub && docText(it.Note) != "explicit sub-kanji" {
+			t.Fatalf("expected explicit subK note preserved, got %q", docText(it.Note))
 		}
-		if it.Entry.ID == rad2Pub && it.Note != "" {
-			t.Fatalf("expected component rad2 note empty, got %q", it.Note)
+		if it.Entry.ID == rad2Pub && it.Note != nil {
+			t.Fatalf("expected component rad2 note empty, got %q", docText(it.Note))
 		}
 	}
 
@@ -514,8 +531,8 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 	deckDirectPair, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Direct Pair Deck"})
 	resDirectPair, err := f.svc.AddItems(ctx, f.owner.principal, deckDirectPair.ID, collections.AddItemsInput{
 		Entries: []collections.AddItemEntryInput{
-			{EntryID: topKPub, Note: "outer"},
-			{EntryID: subKPub, Note: "inner"},
+			{EntryID: topKPub, Note: testDoc(t, "outer")},
+			{EntryID: subKPub, Note: testDoc(t, "inner")},
 		},
 		IncludeComponents: &directMode,
 	})
@@ -837,7 +854,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 	su1, _ := f.svc.CreateChild(ctx, f.curator.principal, smallRoot.ID, collections.CreateChildInput{Title: "SU1"})
 	sgc1, _ := f.svc.CreateChild(ctx, f.curator.principal, su1.ID, collections.CreateChildInput{Title: "SGC1"})
 	_, _ = f.svc.AddItems(ctx, f.curator.principal, sgc1.ID, collections.AddItemsInput{
-		Entries: []collections.AddItemEntryInput{{EntryID: rootRadPub, Note: "secret author note"}},
+		Entries: []collections.AddItemEntryInput{{EntryID: rootRadPub, Note: testDoc(t, "secret author note")}},
 	})
 	cloned, err := f.svc.Clone(ctx, f.stranger.principal, smallRoot.ID, collections.CloneInput{IncludeNotes: false})
 	if err != nil {
@@ -851,7 +868,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 		t.Fatalf("expected cloned grandchild under clonedChild, got %+v / %v", clonedChild, err)
 	}
 	clonedItems, _ := f.svc.ListItems(ctx, f.stranger.principal, clonedChild.Children[0].ID, collections.ListItemsFilter{})
-	if len(clonedItems.Items) != 1 || clonedItems.Items[0].Note != "" {
+	if len(clonedItems.Items) != 1 || clonedItems.Items[0].Note != nil {
 		t.Fatalf("expected cloned item with stripped note, got %+v", clonedItems.Items)
 	}
 
@@ -864,7 +881,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 		t.Fatalf("unexpected cloned child promoted to root: %+v", clonedNode)
 	}
 	clonedNodeItems, _ := f.svc.ListItems(ctx, f.stranger.principal, clonedNode.Children[0].ID, collections.ListItemsFilter{})
-	if len(clonedNodeItems.Items) != 1 || clonedNodeItems.Items[0].Note != "secret author note" {
+	if len(clonedNodeItems.Items) != 1 || docText(clonedNodeItems.Items[0].Note) != "secret author note" {
 		t.Fatalf("expected cloned node grandchild item note preserved, got %+v", clonedNodeItems.Items)
 	}
 
@@ -954,13 +971,13 @@ func TestItemReorderCompactionAndCaps(t *testing.T) {
 
 	// PatchItem moves index 2 -> position 0 cleanly (auto-compacts gap first).
 	patched, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, entryPubs[3], collections.PatchItemInput{
-		HasNote: true, Note: "moved up",
+		HasNote: true, Note: testDoc(t, "moved up"),
 		HasPosition: true, Position: 0,
 	})
 	if err != nil {
 		t.Fatalf("PatchItem move up: %v", err)
 	}
-	if patched.Position != 0 || patched.Note != "moved up" {
+	if patched.Position != 0 || docText(patched.Note) != "moved up" {
 		t.Fatalf("unexpected patched item: %+v", patched)
 	}
 
@@ -1286,7 +1303,7 @@ func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
 	})
 	curChild, _ := f.svc.CreateChild(ctx, f.curator.principal, curRoot.ID, collections.CreateChildInput{Title: "CurChild"})
 	_, _ = f.svc.AddItems(ctx, f.curator.principal, curChild.ID, collections.AddItemsInput{
-		Entries: []collections.AddItemEntryInput{{EntryID: radID, Note: "curator note"}},
+		Entries: []collections.AddItemEntryInput{{EntryID: radID, Note: testDoc(t, "curator note")}},
 	})
 	// Grant owner editor role on curRoot so owner CAN edit curRoot, yet move still fails ErrMoveRequiresSameOwner.
 	if _, err := f.svc.AddMember(ctx, f.curator.principal, curRoot.ID, collections.AddMemberInput{
@@ -1442,12 +1459,12 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		ReadingSelectionMode: entryoverlay.SelectionAllExceptHidden,
 		ReadingRules:         []entryoverlay.ReadingKey{{ReadingType: "kun", Reading: "やす", Okurigana: "む"}},
 		CustomReadings:       []entryoverlay.CustomReading{{ReadingType: "on", Reading: "きゅう", Okurigana: "", IsPrimary: false, SortOrder: 0}},
-		Note:                 "Deck kanji note",
+		Note:                 testDoc(t, "Deck kanji note"),
 		Translations: map[string]entryoverlay.DeckLocaleOverlay{
 			"en": {
 				Synonyms:        []string{"relax"},
-				MeaningMnemonic: "Lean against a tree",
-				ReadingMnemonic: "Q-time rest",
+				MeaningMnemonic: testDoc(t, "Lean against a tree"),
+				ReadingMnemonic: testDoc(t, "Q-time rest"),
 			},
 			"de": {
 				Synonyms: []string{"ausruhen"},
@@ -1457,14 +1474,14 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	if err != nil {
 		t.Fatalf("PutItemOverlay kanji1: %v", err)
 	}
-	if deckOverlay.Note != "Deck kanji note" || len(deckOverlay.CustomReadings) != 1 {
+	if docText(deckOverlay.Note) != "Deck kanji note" || len(deckOverlay.CustomReadings) != 1 {
 		t.Fatalf("unexpected saved deckOverlay: %+v", deckOverlay)
 	}
 
 	// Radical overlay rejects readingRules / customReadings / readingMnemonic.
 	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, ch1.ID, rad2Pub, entryoverlay.DeckOverlay{
 		Translations: map[string]entryoverlay.DeckLocaleOverlay{
-			"en": {ReadingMnemonic: "Not allowed on radical"},
+			"en": {ReadingMnemonic: testDoc(t, "Not allowed on radical")},
 		},
 	}); err == nil {
 		t.Fatal("expected ValidationError for readingMnemonic on radical")
@@ -1505,8 +1522,8 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	if _, err := f.overlaySvc.Put(ctx, f.owner.principal, kanji1Pub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
 			Synonyms:        []string{"nap"},
-			MeaningMnemonic: "Personal override ignored in deck",
-			Note:            "Personal study note",
+			MeaningMnemonic: testDoc(t, "Personal override ignored in deck"),
+			Note:            testDoc(t, "Personal study note"),
 		},
 	}); err != nil {
 		t.Fatalf("PutKanjiOverlay personal: %v", err)
@@ -1516,7 +1533,7 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		t.Fatalf("GetItemEffective: %v", err)
 	}
 	if eff1.Resolved.ActiveLocale != "en" ||
-		eff1.Resolved.MeaningMnemonic != "Lean against a tree" ||
+		docText(eff1.Resolved.MeaningMnemonic) != "Lean against a tree" ||
 		eff1.Resolved.MeaningMnemonicSource != entryoverlay.SourceCollection ||
 		eff1.Resolved.MeaningMnemonicLocale != "en" {
 		t.Fatalf("unexpected GetItemEffective (en): %+v", eff1)
@@ -1534,7 +1551,7 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 	}
 	if effDe.Resolved.ActiveLocale != "de" ||
 		effDe.Resolved.ResolvedMeaningLocale != "de" ||
-		effDe.Resolved.MeaningMnemonic != "Lean against a tree" ||
+		docText(effDe.Resolved.MeaningMnemonic) != "Lean against a tree" ||
 		effDe.Resolved.MeaningMnemonicLocale != "en" {
 		t.Fatalf("unexpected GetItemEffective (de): %+v", effDe)
 	}
@@ -1625,7 +1642,7 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 		t.Fatalf("MoveItem ch2 -> ch1: %v", err)
 	}
 	if !movedItem.OverlaySummary.HasOverlay ||
-		movedItem.Note != "Deck kanji note" ||
+		docText(movedItem.Note) != "Deck kanji note" ||
 		len(movedItem.OverlaySummary.CustomReadings) != 1 ||
 		movedItem.OverlaySummary.ActiveReadingCount != 2 ||
 		movedItem.OverlaySummary.TotalReadingCount != 3 ||
@@ -1730,8 +1747,8 @@ func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
 	}
 	resBatchRev, err := f.svc.AddItems(ctx, f.owner.principal, batchReverseDeck.ID, collections.AddItemsInput{
 		Entries: []collections.AddItemEntryInput{
-			{EntryID: kanjiSakuraPub, Note: "a"},
-			{EntryID: kanjiTreePub, Note: "b"},
+			{EntryID: kanjiSakuraPub, Note: testDoc(t, "a")},
+			{EntryID: kanjiTreePub, Note: testDoc(t, "b")},
 		},
 		IncludeComponents: &direct,
 	})
@@ -1746,8 +1763,8 @@ func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
 	}
 	listedBatchRev, err := f.svc.ListItems(ctx, f.owner.principal, batchReverseDeck.ID, collections.ListItemsFilter{Locale: "en"})
 	if err != nil || len(listedBatchRev.Items) != 2 ||
-		listedBatchRev.Items[0].Entry.ID != kanjiTreePub || listedBatchRev.Items[0].Note != "b" ||
-		listedBatchRev.Items[1].Entry.ID != kanjiSakuraPub || listedBatchRev.Items[1].Note != "a" {
+		listedBatchRev.Items[0].Entry.ID != kanjiTreePub || docText(listedBatchRev.Items[0].Note) != "b" ||
+		listedBatchRev.Items[1].Entry.ID != kanjiSakuraPub || docText(listedBatchRev.Items[1].Note) != "a" {
 		t.Fatalf("expected kanjiTree note \"b\" and sakura note \"a\" preserved in order, got %+v / %v", listedBatchRev.Items, err)
 	}
 
@@ -2222,7 +2239,7 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 
 	// Verify single-item reload path (loadCollectionItemByEntry) matches ListItems.
 	k1Reloaded, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, k1Pub, collections.PatchItemInput{
-		HasNote: true, Note: "check summary",
+		HasNote: true, Note: testDoc(t, "check summary"),
 	})
 	if err != nil {
 		t.Fatalf("PatchItem k1: %v", err)
@@ -2231,7 +2248,7 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 		t.Fatalf("k1 reloaded summary = %+v, want active=0 total=2", k1Reloaded.OverlaySummary)
 	}
 	k2Reloaded, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, k2Pub, collections.PatchItemInput{
-		HasNote: true, Note: "check summary",
+		HasNote: true, Note: testDoc(t, "check summary"),
 	})
 	if err != nil {
 		t.Fatalf("PatchItem k2: %v", err)
@@ -2357,7 +2374,7 @@ func TestVocabDeckExpansionOverlaysAndEffectiveItem(t *testing.T) {
 	// 3. Put deck overlay on vocab and resolve effective item + VocabSenses.
 	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, directDeck.ID, taberuPub, entryoverlay.DeckOverlay{
 		Translations: map[string]entryoverlay.DeckLocaleOverlay{
-			"en": {Synonyms: []string{"to consume"}, MeaningMnemonic: "Custom eat story"},
+			"en": {Synonyms: []string{"to consume"}, MeaningMnemonic: testDoc(t, "Custom eat story")},
 		},
 	}); err != nil {
 		t.Fatalf("PutItemOverlay vocab: %v", err)
@@ -3154,7 +3171,7 @@ func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
 		t.Fatalf("PutItemOverlay vPlain synonym: %v", err)
 	}
 	patchedPlain, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, vPlainPub, collections.PatchItemInput{
-		HasNote: true, Note: "syn check", Locale: "en",
+		HasNote: true, Note: testDoc(t, "syn check"), Locale: "en",
 	})
 	if err != nil {
 		t.Fatalf("PatchItem vPlain: %v", err)
@@ -3166,7 +3183,7 @@ func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
 
 	// PatchItem (loadCollectionItemByEntry) matches ListItems for DE kanji and radical overlays.
 	patchedSelf, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, kSelfPub, collections.PatchItemInput{
-		HasNote: true, Note: "self note", Locale: "de",
+		HasNote: true, Note: testDoc(t, "self note"), Locale: "de",
 	})
 	if err != nil {
 		t.Fatalf("PatchItem kSelf: %v", err)

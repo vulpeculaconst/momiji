@@ -64,10 +64,10 @@ func TestRadicalNamingBuilder(t *testing.T) {
 				{Locale: "en", Meaning: "Sun", IsPrimary: true, Source: entryoverlay.SourceBase},
 				{Locale: "en", Meaning: "Day", IsPrimary: false, Source: entryoverlay.SourceCollection},
 			},
-			MeaningMnemonic:       "A window to the sun.",
+			MeaningMnemonic:       testDoc(t, "A window to the sun."),
 			MeaningMnemonicLocale: "en",
 			MeaningMnemonicSource: entryoverlay.SourceBase,
-			DeckNote:              "Watch narrow form.",
+			DeckNote:              testDoc(t, "Watch narrow form."),
 		},
 	}
 
@@ -99,7 +99,7 @@ func TestRadicalNamingBuilder(t *testing.T) {
 	if p.ActiveLocale != "de" || p.ResolvedMeaningLocale != "en" || len(p.Meanings) != 2 {
 		t.Fatalf("unexpected locale/meanings: %+v", p)
 	}
-	if p.DeckNote != "Watch narrow form." || p.SourceCollectionTitle != "Radicals 1" {
+	if docText(p.DeckNote) != "Watch narrow form." || p.SourceCollectionTitle != "Radicals 1" {
 		t.Fatalf("missing deck fields: %+v", p)
 	}
 
@@ -177,10 +177,10 @@ func TestKanjiWritingBuilder(t *testing.T) {
 				{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ジュウ", Okurigana: "", IsPrimary: true, Source: entryoverlay.SourceBase},
 				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "とお", Okurigana: "か", IsPrimary: true, Source: entryoverlay.SourceBase},
 			},
-			MeaningMnemonic:       "Cross two lines to make ten.",
+			MeaningMnemonic:       testDoc(t, "Cross two lines to make ten."),
 			MeaningMnemonicLocale: "en",
 			MeaningMnemonicSource: entryoverlay.SourceCollection,
-			DeckNote:              "Horizontal first.",
+			DeckNote:              testDoc(t, "Horizontal first."),
 		},
 		Components: []CardComponentRef{
 			{ComponentID: "rad_one00000001", Kind: entryoverlay.EntryKindRadical, Character: &radChar, DisplayName: "One", Role: "component", SortOrder: 0},
@@ -255,11 +255,11 @@ func TestRadicalAndWritingCodecAndDTORoundTrip(t *testing.T) {
 		ResolvedMeaningLocale: "en",
 		Meanings:              []MeaningItem{{Text: "Water", IsPrimary: true, Source: entryoverlay.SourceBase}},
 		UserSynonyms:          []string{"ShouldNotPersist"},
-		MeaningMnemonic:       "Splashing water.",
+		MeaningMnemonic:       testDoc(t, "Splashing water."),
 		MeaningMnemonicLocale: "en",
 		MeaningMnemonicSource: entryoverlay.SourceBase,
-		UserMeaningMnemonic:   "ShouldNotPersistEither",
-		DeckNote:              "Watch variant.",
+		UserMeaningMnemonic:   testDoc(t, "ShouldNotPersistEither"),
+		DeckNote:              testDoc(t, "Watch variant."),
 		SourceCollectionID:    "col_1",
 		SourceCollectionTitle: "Radicals",
 	}
@@ -281,7 +281,7 @@ func TestRadicalAndWritingCodecAndDTORoundTrip(t *testing.T) {
 	if gotRN.Character != "水" || gotRN.KangxiNumber == nil || *gotRN.KangxiNumber != 85 || gotRN.OriginKanji == nil || gotRN.OriginKanji.EntryID != "kan_water000001" {
 		t.Fatalf("unexpected decoded radical_naming: %+v", gotRN)
 	}
-	if gotRN.UserSynonyms != nil || gotRN.UserMeaningMnemonic != "" {
+	if gotRN.UserSynonyms != nil || gotRN.UserMeaningMnemonic != nil {
 		t.Fatalf("expected live user overlay fields empty after decode, got %+v", gotRN)
 	}
 
@@ -293,10 +293,10 @@ func TestRadicalAndWritingCodecAndDTORoundTrip(t *testing.T) {
 		ResolvedMeaningLocale: "en",
 		Meanings:              []string{"water"},
 		Readings:              []WritingReadingCue{{ReadingType: entryoverlay.ReadingTypeKun, Reading: "みず", Okurigana: ""}},
-		MeaningMnemonic:       "River flow.",
+		MeaningMnemonic:       testDoc(t, "River flow."),
 		MeaningMnemonicLocale: "en",
 		MeaningMnemonicSource: entryoverlay.SourceBase,
-		UserMeaningMnemonic:   "ShouldNotPersist",
+		UserMeaningMnemonic:   testDoc(t, "ShouldNotPersist"),
 		Components:            []CardComponentRef{},
 		JLPTLevel:             &jlpt,
 		SourceCollectionID:    "col_1",
@@ -393,7 +393,7 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		t.Fatalf("CreateRadical: %v", err)
 	}
 	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-		RadicalID: radEntry.ID, Locale: "en", Name: "Sun", Mnemonic: "Bright sun.",
+		RadicalID: radEntry.ID, Locale: "en", Name: "Sun", Mnemonic: testDoc(t, "Bright sun.").MarshalCanonical(),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation(en): %v", err)
 	}
@@ -475,7 +475,7 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 	if rn == nil || kw == nil {
 		t.Fatalf("expected both radical_naming and kanji_writing cards, got rn=%v kw=%v", rn, kw)
 	}
-	if rn.ActiveLocale != "de" || rn.ResolvedMeaningLocale != "en" || rn.DeckNote != "radical deck note" {
+	if rn.ActiveLocale != "de" || rn.ResolvedMeaningLocale != "en" || docText(rn.DeckNote) != "radical deck note" {
 		t.Fatalf("unexpected radical locale/note: %+v", rn)
 	}
 	if len(rn.Meanings) != 2 || rn.Meanings[1].Text != "daylight" || rn.Meanings[1].Source != entryoverlay.SourceCollection {
@@ -544,7 +544,7 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID: f.alice.UserID.Int64(), EntryID: radEntry.ID,
-			MeaningMnemonic: "alice sun rad story", ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
+			MeaningMnemonic: testDoc(t, "alice sun rad story").MarshalCanonical(), ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
 			CreatedAt: 100, UpdatedAt: 100,
 		}); err != nil {
 			return err
@@ -556,7 +556,7 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		}
 		_, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID: f.alice.UserID.Int64(), EntryID: kSun,
-			MeaningMnemonic: "alice write sun story", ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
+			MeaningMnemonic: testDoc(t, "alice write sun story").MarshalCanonical(), ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
 			CreatedAt: 100, UpdatedAt: 100,
 		})
 		return err
@@ -573,12 +573,12 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		switch p := c.Payload.(type) {
 		case RadicalNamingPayload:
 			seenRN = true
-			if !slices.Equal(p.UserSynonyms, []string{"Solar"}) || p.UserMeaningMnemonic != "alice sun rad story" {
+			if !slices.Equal(p.UserSynonyms, []string{"Solar"}) || docText(p.UserMeaningMnemonic) != "alice sun rad story" {
 				t.Fatalf("unexpected alice radical_naming overlay: %+v", p)
 			}
 		case KanjiWritingPayload:
 			seenKW = true
-			if p.UserMeaningMnemonic != "alice write sun story" {
+			if docText(p.UserMeaningMnemonic) != "alice write sun story" {
 				t.Fatalf("unexpected alice kanji_writing overlay: %+v", p)
 			}
 		}
@@ -626,12 +626,12 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		switch p := c.Payload.(type) {
 		case RadicalNamingPayload:
 			bobSeenRN = true
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("alice radical_naming overlay leaked to bob: %+v", p)
 			}
 		case KanjiWritingPayload:
 			bobSeenKW = true
-			if p.UserMeaningMnemonic != "" {
+			if p.UserMeaningMnemonic != nil {
 				t.Fatalf("alice kanji_writing overlay leaked to bob: %+v", p)
 			}
 		}
@@ -658,12 +658,12 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 		switch p := c.Payload.(type) {
 		case RadicalNamingPayload:
 			clearedSeenRN = true
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected cleared radical_naming overlay, got %+v", p)
 			}
 		case KanjiWritingPayload:
 			clearedSeenKW = true
-			if p.UserMeaningMnemonic != "" {
+			if p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected cleared kanji_writing overlay, got %+v", p)
 			}
 		}

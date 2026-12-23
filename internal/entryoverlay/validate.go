@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 var (
@@ -124,38 +126,35 @@ func NormalizeAndValidate(overlay ContentOverlay, canonical CanonicalEntry) (Con
 		})
 	}
 
-	meaningMnemonic, mmIss := validateMultilineText(
+	meaningMnemonic, mmIssues := validateRichDoc(
 		overlay.MeaningMnemonic,
 		"meaningMnemonic",
-		"overlay.meaning_mnemonic.too_long",
-		MaxMeaningMnemonicRunes,
+		richtext.LimitsMnemonic,
 	)
-	if mmIss != nil {
-		issues = append(issues, *mmIss)
+	if len(mmIssues) > 0 {
+		issues = append(issues, mmIssues...)
 	} else {
 		out.MeaningMnemonic = meaningMnemonic
 	}
 
-	readingMnemonic, rmIss := validateMultilineText(
+	readingMnemonic, rmIssues := validateRichDoc(
 		overlay.ReadingMnemonic,
 		"readingMnemonic",
-		"overlay.reading_mnemonic.too_long",
-		MaxReadingMnemonicRunes,
+		richtext.LimitsMnemonic,
 	)
-	if rmIss != nil {
-		issues = append(issues, *rmIss)
+	if len(rmIssues) > 0 {
+		issues = append(issues, rmIssues...)
 	} else {
 		out.ReadingMnemonic = readingMnemonic
 	}
 
-	note, noteIss := validateMultilineText(
+	note, noteIssues := validateRichDoc(
 		overlay.Note,
 		"note",
-		"overlay.note.too_long",
-		MaxNoteRunes,
+		richtext.LimitsNote,
 	)
-	if noteIss != nil {
-		issues = append(issues, *noteIss)
+	if len(noteIssues) > 0 {
+		issues = append(issues, noteIssues...)
 	} else {
 		out.Note = note
 	}
@@ -177,7 +176,7 @@ func NormalizeAndValidate(overlay ContentOverlay, canonical CanonicalEntry) (Con
 	out.MeaningRules = meaningRules
 
 	if canonical.Kind == EntryKindRadical {
-		if out.ReadingMnemonic != "" {
+		if out.ReadingMnemonic != nil {
 			issues = append(issues, ValidationIssue{
 				Field: "readingMnemonic",
 				Code:  "overlay.reading_mnemonic.kanji_only",
@@ -597,32 +596,29 @@ func validateSingleLineText(raw, field string) (string, *ValidationIssue) {
 	return norm.NFC.String(strings.TrimSpace(raw)), nil
 }
 
-func validateMultilineText(raw, field, tooLongCode string, maxRunes int) (string, *ValidationIssue) {
-	if !utf8.ValidString(raw) {
-		return "", &ValidationIssue{
-			Field: field,
-			Code:  "overlay.text.invalid_utf8",
-		}
+func validateRichDoc(doc *richtext.Document, field string, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if doc == nil {
+		return nil, nil
 	}
-	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
-	normalized = strings.ReplaceAll(normalized, "\r", "\n")
-	for _, r := range normalized {
-		if r == 0 || (unicode.IsControl(r) && r != '\n' && r != '\t') || isBidiFormatRune(r) {
-			return "", &ValidationIssue{
-				Field: field,
-				Code:  "overlay.text.control_characters",
-			}
-		}
+	clean, err := richtext.ValidateDoc(doc, limits)
+	if err == nil {
+		return clean, nil
 	}
-	clean := norm.NFC.String(strings.TrimSpace(normalized))
-	if utf8.RuneCountInString(clean) > maxRunes {
-		return "", &ValidationIssue{
-			Field:  field,
-			Code:   tooLongCode,
-			Params: map[string]any{"max": maxRunes},
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
 		}
+		return nil, issues
 	}
-	return clean, nil
+	return nil, []ValidationIssue{{
+		Field: field,
+		Code:  richtext.CodeInvalidStructure,
+	}}
 }
 
 func isBidiFormatRune(r rune) bool {

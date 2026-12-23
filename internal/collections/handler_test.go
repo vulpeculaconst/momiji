@@ -21,6 +21,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type tokenAuth map[string]authz.Principal
@@ -300,8 +301,8 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	}
 	if _, err := fx.overlaySvc.Put(t.Context(), fx.owner.principal, kanjiPub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
-			MeaningMnemonic: "Personal Secret Mnemonic",
-			Note:            "Personal Secret Note",
+			MeaningMnemonic: testDoc(t, "Personal Secret Mnemonic"),
+			Note:            testDoc(t, "Personal Secret Note"),
 		},
 	}); err != nil {
 		t.Fatalf("seed personal overlay: %v", err)
@@ -312,7 +313,7 @@ func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
 	}
 	var effOut collections.EffectiveCollectionItemDTO
 	_ = json.Unmarshal(effRec.Body.Bytes(), &effOut)
-	if effOut.MeaningMnemonic != "Deck Sensitive Mnemonic" || effOut.MeaningMnemonicSource != "collection" || effOut.MeaningMnemonicLocale != "en" || effOut.ActiveLocale != "en" {
+	if docText(effOut.MeaningMnemonic.ToDocument()) != "Deck Sensitive Mnemonic" || effOut.MeaningMnemonicSource != "collection" || effOut.MeaningMnemonicLocale != "en" || effOut.ActiveLocale != "en" {
 		t.Fatalf("unexpected effective view: %+v", effOut)
 	}
 
@@ -629,9 +630,9 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "め", Okurigana: "しあがる", SortOrder: 0},
 			},
 			Synonyms:        []string{"Dine"},
-			MeaningMnemonic: "User MM",
-			ReadingMnemonic: "User RM",
-			Note:            "User Note",
+			MeaningMnemonic: testDoc(t, "User MM"),
+			ReadingMnemonic: testDoc(t, "User RM"),
+			Note:            testDoc(t, "User Note"),
 		},
 	}); err != nil {
 		t.Fatalf("seed user overlay: %v", err)
@@ -652,7 +653,7 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 
 	// 1. Strictly Base -> Deck: deck readings, deck synonym "Café", deck mnemonics; zero user overlay bleed.
 	eff1 := getEffective("en")
-	if eff1.MeaningMnemonic != "Deck MM" || eff1.MeaningMnemonicSource != "collection" || eff1.MeaningMnemonicLocale != "en" || eff1.ReadingMnemonic != "Deck RM" {
+	if docText(eff1.MeaningMnemonic.ToDocument()) != "Deck MM" || eff1.MeaningMnemonicSource != "collection" || eff1.MeaningMnemonicLocale != "en" || docText(eff1.ReadingMnemonic.ToDocument()) != "Deck RM" {
 		t.Fatalf("eff1 unexpected deck mnemonics: %+v", eff1)
 	}
 	if len(eff1.Readings) != 3 {
@@ -679,7 +680,7 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 		t.Fatalf("PATCH root enabledLocales = %d %s", rec.Code, rec.Body.String())
 	}
 	effDe := getEffective("de")
-	if effDe.ActiveLocale != "de" || effDe.MeaningMnemonic != "Deck MM" || effDe.MeaningMnemonicLocale != "en" || effDe.MeaningMnemonicSource != "collection" {
+	if effDe.ActiveLocale != "de" || docText(effDe.MeaningMnemonic.ToDocument()) != "Deck MM" || effDe.MeaningMnemonicLocale != "en" || effDe.MeaningMnemonicSource != "collection" {
 		t.Fatalf("expected DE deck view to fall back to EN deck mnemonic, got %+v", effDe)
 	}
 }
@@ -1140,5 +1141,104 @@ func TestCollectionItemOverlaySummaryEffectiveMeaningsHTTP(t *testing.T) {
 	hiddenArr, ok := hiddenRaw.([]any)
 	if !ok || len(hiddenArr) != 0 {
 		t.Fatalf("effectiveMeanings = %#v, want non-null empty array []", hiddenRaw)
+	}
+}
+
+func TestCollectionsRichTextSecurityAndAutoWrap(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	_, kanjiPub := seedKanji(t, fx.database, "火", "fire", nil)
+
+	// 1. Plain-string auto-wrap on POST /collections description.
+	createRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections",
+		`{"title":"Fire Deck","description":"Plain deck description"}`, "owner-tok", "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", createRec.Code, createRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &deck); err != nil {
+		t.Fatalf("unmarshal deck: %v", err)
+	}
+	if docText(deck.Description.ToDocument()) != "Plain deck description" {
+		t.Fatalf("expected auto-wrapped description, got %+v", deck.Description)
+	}
+
+	// 2. PATCH description: null clears to nil.
+	clearDescRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID,
+		`{"description":null}`, "owner-tok", "")
+	if clearDescRec.Code != http.StatusOK {
+		t.Fatalf("PATCH description=null = %d %s", clearDescRec.Code, clearDescRec.Body.String())
+	}
+	var clearedDeck collections.CollectionDetailDTO
+	_ = json.Unmarshal(clearDescRec.Body.Bytes(), &clearedDeck)
+	if clearedDeck.Description.ToDocument() != nil {
+		t.Fatalf("expected cleared description nil, got %+v", clearedDeck.Description)
+	}
+
+	// 3. Plain-string auto-wrap on POST /items note and PATCH note: null.
+	addRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q,"note":"Auto note"}]}`, kanjiPub), "owner-tok", "")
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", addRec.Code, addRec.Body.String())
+	}
+	clearNoteRec := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+kanjiPub,
+		`{"note":null}`, "owner-tok", "")
+	if clearNoteRec.Code != http.StatusOK {
+		t.Fatalf("PATCH item note=null = %d %s", clearNoteRec.Code, clearNoteRec.Body.String())
+	}
+	var clearedItem collections.CollectionItemDTO
+	_ = json.Unmarshal(clearNoteRec.Body.Bytes(), &clearedItem)
+	if clearedItem.Note.ToDocument() != nil {
+		t.Fatalf("expected cleared item note nil, got %+v", clearedItem.Note)
+	}
+
+	// 4. Plain-string auto-wrap on PUT /items/{entryId}/overlay and PATCH note: null.
+	ovRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+kanjiPub+"/overlay",
+		`{"note":"Overlay note","translations":{"en":{"meaningMnemonic":"Flame","readingMnemonic":"Ka"}}}`, "owner-tok", "")
+	if ovRec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay = %d %s", ovRec.Code, ovRec.Body.String())
+	}
+	clearOvNote := doHTTP(t, srv, http.MethodPatch, "/api/v1/collections/"+deck.ID+"/items/"+kanjiPub+"/overlay",
+		`{"note":null}`, "owner-tok", "")
+	if clearOvNote.Code != http.StatusOK {
+		t.Fatalf("PATCH overlay note=null = %d %s", clearOvNote.Code, clearOvNote.Body.String())
+	}
+
+	// 5. Negative security and limit checks return 422 with exact richtext.* codes.
+	deep := `{"type":"paragraph","content":[{"type":"text","text":"x"}]}`
+	for range 16 {
+		deep = `{"type":"blockquote","content":[` + deep + `]}`
+	}
+	tooMany := make([]string, 2001)
+	for i := range tooMany {
+		tooMany[i] = `{"type":"horizontalRule"}`
+	}
+
+	cases := []struct {
+		name     string
+		path     string
+		body     string
+		wantCode string
+	}{
+		{"javascript_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}`, richtext.CodeInvalidURL},
+		{"protocol_relative_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"//evil.com"}}]}]}]}}`, richtext.CodeInvalidURL},
+		{"bidi_override", "/api/v1/collections/" + deck.ID, `{"description":"hello \u202e world"}`, richtext.CodeControlCharDisallowed},
+		{"unknown_node", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"script","content":[]}]}}`, richtext.CodeUnsupportedNode},
+		{"unknown_mark", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"blink"}]}]}]}}`, richtext.CodeUnsupportedMark},
+		{"unknown_attr", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}}`, richtext.CodeInvalidAttrs},
+		{"excessive_depth", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[` + deep + `]}}`, richtext.CodeNestingTooDeep},
+		{"excessive_nodes", "/api/v1/collections/" + deck.ID + "/items/" + kanjiPub, `{"note":{"type":"doc","version":1,"content":[` + strings.Join(tooMany, ",") + `]}}`, richtext.CodeTooManyNodes},
+		{"raw_byte_ceiling", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 33*1024) + `"}`, richtext.CodePayloadTooLarge},
+		{"visible_rune_cap", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 2001) + `"}`, richtext.CodeTooLong},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doHTTP(t, srv, http.MethodPatch, tc.path, tc.body, "owner-tok", "")
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d body = %s, want 422", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantCode) {
+				t.Fatalf("body = %s, want code %q", rec.Body.String(), tc.wantCode)
+			}
+		})
 	}
 }

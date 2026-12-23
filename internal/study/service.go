@@ -20,6 +20,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // Option configures optional dependencies for Service (primarily for deterministic testing).
@@ -984,8 +985,8 @@ func hydrateCardUserOverlays(
 		entryIDs = append(entryIDs, r.EntryID.Int64)
 	}
 
-	meaningMnemonicByEntry := make(map[int64]string, len(entryIDs))
-	readingMnemonicByEntry := make(map[int64]string, len(entryIDs))
+	meaningMnemonicByEntry := make(map[int64]*richtext.Document, len(entryIDs))
+	readingMnemonicByEntry := make(map[int64]*richtext.Document, len(entryIDs))
 	synonymsByEntry := make(map[int64][]string, len(entryIDs))
 
 	if len(entryIDs) > 0 {
@@ -997,8 +998,16 @@ func hydrateCardUserOverlays(
 			return fmt.Errorf("study: list own overlays: %w", err)
 		}
 		for _, ov := range overlays {
-			meaningMnemonicByEntry[ov.EntryID] = ov.MeaningMnemonic
-			readingMnemonicByEntry[ov.EntryID] = ov.ReadingMnemonic
+			mm, err := richtext.ParseStored(ov.MeaningMnemonic)
+			if err != nil {
+				return fmt.Errorf("study: parse own overlay meaning mnemonic: %w", err)
+			}
+			rm, err := richtext.ParseStored(ov.ReadingMnemonic)
+			if err != nil {
+				return fmt.Errorf("study: parse own overlay reading mnemonic: %w", err)
+			}
+			meaningMnemonicByEntry[ov.EntryID] = mm
+			readingMnemonicByEntry[ov.EntryID] = rm
 		}
 
 		// user_overlay_synonyms cascades from user_overlays, so skip the query when no rows exist.

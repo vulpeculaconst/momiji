@@ -137,7 +137,11 @@ func (h *Handler) listVocab(ctx context.Context, input *ListVocabInput) (*ListVo
 }
 
 func (h *Handler) createVocab(ctx context.Context, input *CreateVocabInput) (*CreateVocabOutput, error) {
-	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), toCreateInput(input.Body))
+	createIn, issues := toCreateInput(input.Body)
+	if len(issues) > 0 {
+		return nil, h.mapError(ctx, "createVocab", &ValidationError{Issues: issues})
+	}
+	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), createIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "createVocab", err)
 	}

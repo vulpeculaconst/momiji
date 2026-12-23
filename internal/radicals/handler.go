@@ -143,7 +143,11 @@ func (h *Handler) listRadicals(ctx context.Context, input *ListRadicalsInput) (*
 }
 
 func (h *Handler) createRadical(ctx context.Context, input *CreateRadicalInput) (*CreateRadicalOutput, error) {
-	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), toCreateInput(input.Body))
+	createIn, issues := toCreateInput(input.Body)
+	if len(issues) > 0 {
+		return nil, h.mapError(ctx, "createRadical", &ValidationError{Issues: issues})
+	}
+	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), createIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "createRadical", err)
 	}
@@ -168,7 +172,11 @@ func (h *Handler) getRadical(ctx context.Context, input *GetRadicalInput) (*GetR
 }
 
 func (h *Handler) patchRadical(ctx context.Context, input *PatchRadicalInput) (*PatchRadicalOutput, error) {
-	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.RadicalID, toPatchInput(input.Body))
+	patchIn, issues := toPatchInput(input.Body)
+	if len(issues) > 0 {
+		return nil, h.mapError(ctx, "patchRadical", &ValidationError{Issues: issues})
+	}
+	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.RadicalID, patchIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "patchRadical", err)
 	}

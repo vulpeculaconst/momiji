@@ -18,6 +18,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type apiErrorResp struct {
@@ -224,7 +225,7 @@ func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
 		t.Fatalf("Bob GET = %d, want 200", bobGet.Code)
 	}
 	var bobDTO overlays.OverlayDTO
-	if err := json.Unmarshal(bobGet.Body.Bytes(), &bobDTO); err != nil || bobDTO.Exists || bobDTO.Note != "" {
+	if err := json.Unmarshal(bobGet.Body.Bytes(), &bobDTO); err != nil || bobDTO.Exists || bobDTO.Note.Doc != nil {
 		t.Fatalf("Bob leaked Alice overlay: %+v (err=%v)", bobDTO, err)
 	}
 
@@ -235,7 +236,7 @@ func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
 
 	aliceGet := doReq(t, srv, http.MethodGet, "/api/v1/me/overlays/"+k.publicID, nil, "alice-token")
 	var aliceDTO overlays.OverlayDTO
-	if err := json.Unmarshal(aliceGet.Body.Bytes(), &aliceDTO); err != nil || !aliceDTO.Exists || aliceDTO.Note != "Alice secret note" {
+	if err := json.Unmarshal(aliceGet.Body.Bytes(), &aliceDTO); err != nil || !aliceDTO.Exists || richtext.PlainText(aliceDTO.Note.ToDocument()) != "Alice secret note" {
 		t.Fatalf("Alice overlay unexpectedly changed: %+v (err=%v)", aliceDTO, err)
 	}
 }
@@ -393,5 +394,157 @@ func TestHandlerListLookupAndTagsEndpoints(t *testing.T) {
 	}, "alice-token")
 	if emptyLookup.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("empty lookup = %d, want 422", emptyLookup.Code)
+	}
+}
+
+func TestHandlerRichTextSecurityAndAutoWrap(t *testing.T) {
+	srv, database, _, _ := newOverlayTestServer(t, false)
+	k := seedKanji(t, database, "星", "star", "Stern", []sqlcgen.InsertKanjiReadingParams{
+		{ReadingType: "on", Reading: "セイ", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},
+	})
+
+	// Plain string auto-wrap returns canonical RichDoc v1.
+	wrapRec := doReq(t, srv, http.MethodPut, "/api/v1/me/overlays/"+k.publicID, map[string]any{
+		"meaningMnemonic": "First paragraph\nline two\n\nSecond paragraph",
+		"note":            "Remember star",
+	}, "alice-token")
+	if wrapRec.Code != http.StatusOK {
+		t.Fatalf("plain-string PUT = %d, want 200; body=%s", wrapRec.Code, wrapRec.Body.String())
+	}
+	var dto overlays.OverlayDTO
+	if err := json.Unmarshal(wrapRec.Body.Bytes(), &dto); err != nil {
+		t.Fatalf("unmarshal wrapped DTO: %v", err)
+	}
+	if dto.MeaningMnemonic.Doc == nil || dto.MeaningMnemonic.Doc.Version != 1 || dto.MeaningMnemonic.Doc.Type != "doc" || len(dto.MeaningMnemonic.Doc.Content) != 2 {
+		t.Fatalf("expected canonical RichDoc v1 with 2 paragraphs, got %+v", dto.MeaningMnemonic.Doc)
+	}
+	if dto.ReadingMnemonic.Doc != nil {
+		t.Fatalf("expected null readingMnemonic, got %+v", dto.ReadingMnemonic.Doc)
+	}
+
+	// Null clears rich text fields cleanly on PATCH.
+	clearRec := doRawReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k.publicID, `{"meaningMnemonic":null,"note":null}`, "alice-token")
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("null clear PATCH = %d, want 200; body=%s", clearRec.Code, clearRec.Body.String())
+	}
+	var cleared overlays.OverlayDTO
+	if err := json.Unmarshal(clearRec.Body.Bytes(), &cleared); err != nil || cleared.Exists || cleared.Note.Doc != nil || cleared.MeaningMnemonic.Doc != nil {
+		t.Fatalf("expected cleared/pruned overlay, got %+v (err=%v)", cleared, err)
+	}
+
+	// Build depth-17 nested blockquote payload.
+	nested := `{"type":"paragraph","content":[{"type":"text","text":"deep"}]}`
+	for range 16 {
+		nested = `{"type":"blockquote","content":[` + nested + `]}`
+	}
+	depth17 := `{"version":1,"type":"doc","content":[` + nested + `]}`
+
+	// Build 2001-node payload.
+	var manyNodes strings.Builder
+	manyNodes.WriteString(`{"version":1,"type":"doc","content":[`)
+	for i := range 2001 {
+		if i > 0 {
+			manyNodes.WriteByte(',')
+		}
+		manyNodes.WriteString(`{"type":"horizontalRule"}`)
+	}
+	manyNodes.WriteString(`]}`)
+
+	// Build visible-rune overflow (>4000 runes for meaningMnemonic).
+	runeOverflow := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("a", 4001) + `"}]}]}`
+
+	// Build raw byte ceiling overflow (>65536 bytes for meaningMnemonic).
+	byteOverflow := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("a", 65537) + `"}]}]}`
+
+	secCases := []struct {
+		name     string
+		field    string
+		rawDoc   string
+		wantCode string
+	}{
+		{
+			name:     "javascript url",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,
+			wantCode: richtext.CodeInvalidURL,
+		},
+		{
+			name:     "protocol relative url",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"//evil.com/x"}}]}]}]}`,
+			wantCode: richtext.CodeInvalidURL,
+		},
+		{
+			name:     "bidi override",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"abc\u202Edef"}]}]}`,
+			wantCode: richtext.CodeControlCharDisallowed,
+		},
+		{
+			name:     "unknown node",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"script","text":"alert(1)"}]}`,
+			wantCode: richtext.CodeUnsupportedNode,
+		},
+		{
+			name:     "unknown mark",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"textStyle"}]}]}]}`,
+			wantCode: richtext.CodeUnsupportedMark,
+		},
+		{
+			name:     "unknown attr",
+			field:    "note",
+			rawDoc:   `{"version":1,"type":"doc","content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}`,
+			wantCode: richtext.CodeInvalidAttrs,
+		},
+		{
+			name:     "excessive depth",
+			field:    "note",
+			rawDoc:   depth17,
+			wantCode: richtext.CodeNestingTooDeep,
+		},
+		{
+			name:     "excessive nodes",
+			field:    "note",
+			rawDoc:   manyNodes.String(),
+			wantCode: richtext.CodeTooManyNodes,
+		},
+		{
+			name:     "raw byte ceiling",
+			field:    "meaningMnemonic",
+			rawDoc:   byteOverflow,
+			wantCode: richtext.CodePayloadTooLarge,
+		},
+		{
+			name:     "visible rune cap",
+			field:    "meaningMnemonic",
+			rawDoc:   runeOverflow,
+			wantCode: richtext.CodeTooLong,
+		},
+	}
+
+	for _, tc := range secCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rawBody := `{"` + tc.field + `":` + tc.rawDoc + `}`
+			rec := doRawReq(t, srv, http.MethodPatch, "/api/v1/me/overlays/"+k.publicID, rawBody, "alice-token")
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s = %d, want 422; body=%s", tc.name, rec.Code, rec.Body.String())
+			}
+			var errResp apiErrorResp
+			if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("%s unmarshal error: %v", tc.name, err)
+			}
+			found := false
+			for _, iss := range errResp.Issues {
+				if iss.Field == tc.field && iss.Code == tc.wantCode {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("%s issues = %+v, want field=%q code=%q", tc.name, errResp.Issues, tc.field, tc.wantCode)
+			}
+		})
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 func sampleCanonicalKanji() CanonicalEntry {
@@ -20,12 +22,12 @@ func sampleCanonicalKanji() CanonicalEntry {
 			{Locale: "de", Meaning: "essen", IsPrimary: true, SortOrder: 0},
 			{Locale: "de", Meaning: "nahrung", IsPrimary: false, SortOrder: 1},
 		},
-		MeaningMnemonics: map[string]string{
-			"en": "Canonical EN meaning mnemonic",
-			"de": "Canonical DE meaning mnemonic",
+		MeaningMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Canonical EN meaning mnemonic"),
+			"de": testDoc("Canonical DE meaning mnemonic"),
 		},
-		ReadingMnemonics: map[string]string{
-			"en": "Canonical EN reading mnemonic",
+		ReadingMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Canonical EN reading mnemonic"),
 		},
 	}
 }
@@ -35,13 +37,13 @@ func TestResolveDeck_SingleLanguagePinning(t *testing.T) {
 
 	canonical := sampleCanonicalKanji()
 	deck := &DeckOverlay{
-		Note: "Unit 1",
+		Note: testDoc("Unit 1"),
 		Translations: map[string]DeckLocaleOverlay{
 			"de": {
 				MeaningSelectionMode: SelectionSelectedOnly,
 				MeaningRules:         []string{"essen"},
 				Synonyms:             []string{"Speise"},
-				MeaningMnemonic:      "Deck DE Eselsbrücke",
+				MeaningMnemonic:      testDoc("Deck DE Eselsbrücke"),
 			},
 		},
 	}
@@ -63,12 +65,12 @@ func TestResolveDeck_SingleLanguagePinning(t *testing.T) {
 	if len(res.HiddenCanonicalMeanings) != 1 || res.HiddenCanonicalMeanings[0].Meaning != "nahrung" {
 		t.Fatalf("unexpected hidden meanings: %+v", res.HiddenCanonicalMeanings)
 	}
-	if res.MeaningMnemonic != "Deck DE Eselsbrücke" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "de" {
-		t.Fatalf("unexpected meaning mnemonic: %q (%s, %s)", res.MeaningMnemonic, res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
+	if richtext.PlainText(res.MeaningMnemonic) != "Deck DE Eselsbrücke" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "de" {
+		t.Fatalf("unexpected meaning mnemonic: %q (%s, %s)", richtext.PlainText(res.MeaningMnemonic), res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
 	}
 	// Reading mnemonic falls back to canonical EN since DE has none.
-	if res.ReadingMnemonic != "Canonical EN reading mnemonic" || res.ReadingMnemonicSource != SourceBase || res.ReadingMnemonicLocale != "en" {
-		t.Fatalf("unexpected reading mnemonic: %q (%s, %s)", res.ReadingMnemonic, res.ReadingMnemonicSource, res.ReadingMnemonicLocale)
+	if richtext.PlainText(res.ReadingMnemonic) != "Canonical EN reading mnemonic" || res.ReadingMnemonicSource != SourceBase || res.ReadingMnemonicLocale != "en" {
+		t.Fatalf("unexpected reading mnemonic: %q (%s, %s)", richtext.PlainText(res.ReadingMnemonic), res.ReadingMnemonicSource, res.ReadingMnemonicLocale)
 	}
 	// Nanori excluded by default.
 	if len(res.Readings) != 2 {
@@ -83,8 +85,8 @@ func TestResolveDeck_MultiLanguageDeckFirstMnemonicFallback(t *testing.T) {
 	deck := &DeckOverlay{
 		Translations: map[string]DeckLocaleOverlay{
 			"en": {
-				MeaningMnemonic: "Deck EN mnemonic",
-				ReadingMnemonic: "Deck EN reading",
+				MeaningMnemonic: testDoc("Deck EN mnemonic"),
+				ReadingMnemonic: testDoc("Deck EN reading"),
 			},
 			"de": {
 				// No DE deck mnemonic provided; DE meanings customized.
@@ -103,11 +105,11 @@ func TestResolveDeck_MultiLanguageDeckFirstMnemonicFallback(t *testing.T) {
 	if len(res.Meanings) != 1 || res.Meanings[0].Meaning != "essen" {
 		t.Fatalf("unexpected DE meanings: %+v", res.Meanings)
 	}
-	if res.MeaningMnemonic != "Deck EN mnemonic" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "en" {
-		t.Fatalf("expected Deck EN fallback before Canonical DE, got %q (%s, %s)", res.MeaningMnemonic, res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
+	if richtext.PlainText(res.MeaningMnemonic) != "Deck EN mnemonic" || res.MeaningMnemonicSource != SourceCollection || res.MeaningMnemonicLocale != "en" {
+		t.Fatalf("expected Deck EN fallback before Canonical DE, got %q (%s, %s)", richtext.PlainText(res.MeaningMnemonic), res.MeaningMnemonicSource, res.MeaningMnemonicLocale)
 	}
-	if res.CanonicalMeaningMnemonic != "Canonical DE meaning mnemonic" {
-		t.Fatalf("expected canonical DE mnemonic for peek, got %q", res.CanonicalMeaningMnemonic)
+	if richtext.PlainText(res.CanonicalMeaningMnemonic) != "Canonical DE meaning mnemonic" {
+		t.Fatalf("expected canonical DE mnemonic for peek, got %q", richtext.PlainText(res.CanonicalMeaningMnemonic))
 	}
 }
 
@@ -164,8 +166,8 @@ func TestResolveDeck_IgnoresDisabledLocaleTranslationsAndSupportsArbitraryLocale
 	}
 	deck := &DeckOverlay{
 		Translations: map[string]DeckLocaleOverlay{
-			"de": {MeaningMnemonic: "Dormant DE mnemonic"},
-			"fr": {MeaningMnemonic: "Deck FR mnemonic"},
+			"de": {MeaningMnemonic: testDoc("Dormant DE mnemonic")},
+			"fr": {MeaningMnemonic: testDoc("Deck FR mnemonic")},
 		},
 	}
 
@@ -174,8 +176,8 @@ func TestResolveDeck_IgnoresDisabledLocaleTranslationsAndSupportsArbitraryLocale
 	if res.ActiveLocale != "fr" || res.ResolvedMeaningLocale != "fr" {
 		t.Fatalf("expected fr, got (%q, %q)", res.ActiveLocale, res.ResolvedMeaningLocale)
 	}
-	if res.MeaningMnemonic != "Deck FR mnemonic" || res.MeaningMnemonicLocale != "fr" {
-		t.Fatalf("expected Deck FR mnemonic, got %q (%s)", res.MeaningMnemonic, res.MeaningMnemonicLocale)
+	if richtext.PlainText(res.MeaningMnemonic) != "Deck FR mnemonic" || res.MeaningMnemonicLocale != "fr" {
+		t.Fatalf("expected Deck FR mnemonic, got %q (%s)", richtext.PlainText(res.MeaningMnemonic), res.MeaningMnemonicLocale)
 	}
 	if !deck.HasMnemonic([]string{"en", "fr"}) {
 		t.Fatal("expected HasMnemonic true for enabled [en, fr]")
@@ -192,24 +194,24 @@ func TestNormalizeAndValidateDeck(t *testing.T) {
 
 	// Valid multi-locale overlay
 	clean, err := NormalizeAndValidateDeck(DeckOverlay{
-		Note: "  Deck note  ",
+		Note: testDoc("  Deck note  "),
 		Translations: map[string]DeckLocaleOverlay{
 			"en": {
 				MeaningSelectionMode: SelectionSelectedOnly,
 				MeaningRules:         []string{"  EAT "},
 				Synonyms:             []string{" Dine ", "dine"},
-				MeaningMnemonic:      "  EN story  ",
+				MeaningMnemonic:      testDoc("  EN story  "),
 			},
 			"de": {
-				MeaningMnemonic: "  DE Geschichte  ",
+				MeaningMnemonic: testDoc("  DE Geschichte  "),
 			},
 		},
 	}, canonical, []string{"en", "de"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if clean.Note != "Deck note" {
-		t.Fatalf("Note = %q", clean.Note)
+	if richtext.PlainText(clean.Note) != "Deck note" {
+		t.Fatalf("Note = %q", richtext.PlainText(clean.Note))
 	}
 	if len(clean.Translations["en"].Synonyms) != 1 || clean.Translations["en"].Synonyms[0] != "Dine" {
 		t.Fatalf("unexpected EN synonyms: %+v", clean.Translations["en"].Synonyms)
@@ -221,7 +223,7 @@ func TestNormalizeAndValidateDeck(t *testing.T) {
 	// Rejects disabled locale
 	_, err = NormalizeAndValidateDeck(DeckOverlay{
 		Translations: map[string]DeckLocaleOverlay{
-			"de": {MeaningMnemonic: "Not enabled"},
+			"de": {MeaningMnemonic: testDoc("Not enabled")},
 		},
 	}, canonical, []string{"en"})
 	var valErr *ValidationError
@@ -247,13 +249,13 @@ func TestResolveDeckArbitraryMultiLocaleFallback(t *testing.T) {
 			{Locale: "en", Meaning: "eat", IsPrimary: true, SortOrder: 0},
 			{Locale: "fr", Meaning: "manger", IsPrimary: true, SortOrder: 0},
 		},
-		MeaningMnemonics: map[string]string{
-			"en": "Base EN story",
-			"fr": "Base FR histoire",
+		MeaningMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Base EN story"),
+			"fr": testDoc("Base FR histoire"),
 		},
-		ReadingMnemonics: map[string]string{
-			"en": "Base EN reading",
-			"fr": "Base FR lecture",
+		ReadingMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Base EN reading"),
+			"fr": testDoc("Base FR lecture"),
 		},
 	}
 
@@ -261,8 +263,8 @@ func TestResolveDeckArbitraryMultiLocaleFallback(t *testing.T) {
 	// Deck has only "de" meaning mnemonic and "fr" reading mnemonic; "es" has 0 canonical meanings and 0 synonyms.
 	deck := &DeckOverlay{
 		Translations: map[string]DeckLocaleOverlay{
-			"de": {MeaningMnemonic: "Deck DE Geschichte"},
-			"fr": {ReadingMnemonic: "Deck FR lecture"},
+			"de": {MeaningMnemonic: testDoc("Deck DE Geschichte")},
+			"fr": {ReadingMnemonic: testDoc("Deck FR lecture")},
 		},
 	}
 
@@ -275,21 +277,21 @@ func TestResolveDeckArbitraryMultiLocaleFallback(t *testing.T) {
 		t.Fatalf("expected meaning fallback to primary locale fr, got locale=%q meanings=%+v", got.ResolvedMeaningLocale, got.Meanings)
 	}
 	// Meaning mnemonic falls back Deck[es] -> Deck[fr] -> Deck[de] (other enabled) before canonical.
-	if got.MeaningMnemonic != "Deck DE Geschichte" || got.MeaningMnemonicSource != SourceCollection || got.MeaningMnemonicLocale != "de" {
-		t.Fatalf("expected deck other-enabled fallback (de), got %q (%s/%s)", got.MeaningMnemonic, got.MeaningMnemonicSource, got.MeaningMnemonicLocale)
+	if richtext.PlainText(got.MeaningMnemonic) != "Deck DE Geschichte" || got.MeaningMnemonicSource != SourceCollection || got.MeaningMnemonicLocale != "de" {
+		t.Fatalf("expected deck other-enabled fallback (de), got %q (%s/%s)", richtext.PlainText(got.MeaningMnemonic), got.MeaningMnemonicSource, got.MeaningMnemonicLocale)
 	}
 	// Reading mnemonic falls back Deck[es] -> Deck[fr] (primary).
-	if got.ReadingMnemonic != "Deck FR lecture" || got.ReadingMnemonicSource != SourceCollection || got.ReadingMnemonicLocale != "fr" {
-		t.Fatalf("expected deck primary fallback (fr), got %q (%s/%s)", got.ReadingMnemonic, got.ReadingMnemonicSource, got.ReadingMnemonicLocale)
+	if richtext.PlainText(got.ReadingMnemonic) != "Deck FR lecture" || got.ReadingMnemonicSource != SourceCollection || got.ReadingMnemonicLocale != "fr" {
+		t.Fatalf("expected deck primary fallback (fr), got %q (%s/%s)", richtext.PlainText(got.ReadingMnemonic), got.ReadingMnemonicSource, got.ReadingMnemonicLocale)
 	}
 
 	// With no deck mnemonics at all, canonical falls back Canonical[es] -> Canonical[fr] (primary) before en.
 	gotCanonical := ResolveDeck(canonical, nil, "es", "fr", []string{"es", "fr", "de"})
-	if gotCanonical.MeaningMnemonic != "Base FR histoire" || gotCanonical.MeaningMnemonicLocale != "fr" {
-		t.Fatalf("expected canonical primary fallback (fr), got %q (%s)", gotCanonical.MeaningMnemonic, gotCanonical.MeaningMnemonicLocale)
+	if richtext.PlainText(gotCanonical.MeaningMnemonic) != "Base FR histoire" || gotCanonical.MeaningMnemonicLocale != "fr" {
+		t.Fatalf("expected canonical primary fallback (fr), got %q (%s)", richtext.PlainText(gotCanonical.MeaningMnemonic), gotCanonical.MeaningMnemonicLocale)
 	}
-	if gotCanonical.ReadingMnemonic != "Base FR lecture" || gotCanonical.ReadingMnemonicLocale != "fr" {
-		t.Fatalf("expected canonical reading primary fallback (fr), got %q (%s)", gotCanonical.ReadingMnemonic, gotCanonical.ReadingMnemonicLocale)
+	if richtext.PlainText(gotCanonical.ReadingMnemonic) != "Base FR lecture" || gotCanonical.ReadingMnemonicLocale != "fr" {
+		t.Fatalf("expected canonical reading primary fallback (fr), got %q (%s)", richtext.PlainText(gotCanonical.ReadingMnemonic), gotCanonical.ReadingMnemonicLocale)
 	}
 }
 

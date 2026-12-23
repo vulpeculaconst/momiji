@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -162,9 +164,9 @@ type Sense struct {
 // Translation holds locale-specific mnemonics and usage notes for a vocabulary word.
 type Translation struct {
 	Locale          string
-	MeaningMnemonic string
-	ReadingMnemonic string
-	UsageNote       string
+	MeaningMnemonic *richtext.Document
+	ReadingMnemonic *richtext.Document
+	UsageNote       *richtext.Document
 }
 
 // KanjiRef summarizes a constituent canonical kanji linked to a vocabulary word.
@@ -217,9 +219,9 @@ type Vocab struct {
 	Senses          []Sense
 	Kanji           []KanjiRef
 	ResolvedLocale  string
-	MeaningMnemonic string
-	ReadingMnemonic string
-	UsageNote       string
+	MeaningMnemonic *richtext.Document
+	ReadingMnemonic *richtext.Document
+	UsageNote       *richtext.Document
 	Translations    map[string]Translation
 	Tags            []Tag
 	CreatedAt       time.Time
@@ -290,9 +292,9 @@ type SenseInput struct {
 
 // TranslationInput is the write payload for a locale's mnemonics and usage note.
 type TranslationInput struct {
-	MeaningMnemonic string
-	ReadingMnemonic string
-	UsageNote       string
+	MeaningMnemonic *richtext.Document
+	ReadingMnemonic *richtext.Document
+	UsageNote       *richtext.Document
 }
 
 // CreateInput holds all inputs for creating a canonical vocabulary entry.

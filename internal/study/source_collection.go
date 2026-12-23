@@ -14,6 +14,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // CollectionCardSource builds ad-hoc study cards from a collection (and optionally its
@@ -287,7 +288,10 @@ func (s *CollectionCardSource) BuildCards(
 	for _, item := range studyItems {
 		colInfo := colByID[item.CollectionID]
 		srcColID := colInfo.id
-		deckOv := buildDeckOverlayForItem(item, overlays[colEntryKey{collectionID: item.CollectionID, entryID: item.EntryID}], colCtx.enabledLocales)
+		deckOv, err := buildDeckOverlayForItem(item, overlays[colEntryKey{collectionID: item.CollectionID, entryID: item.EntryID}], colCtx.enabledLocales)
+		if err != nil {
+			return ResolvedCardBatch{}, err
+		}
 
 		var subj SubjectContext
 		switch entryoverlay.EntryKind(item.EntryKind) {
@@ -297,7 +301,10 @@ func (s *CollectionCardSource) BuildCards(
 				stats.SkippedNoMatchingFacetEntries++
 				continue
 			}
-			canonical := buildCanonicalRadicalEntry(rb)
+			canonical, err := buildCanonicalRadicalEntry(rb)
+			if err != nil {
+				return ResolvedCardBatch{}, err
+			}
 			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
 			positions := make([]string, 0, len(rb.positions))
 			for _, pos := range rb.positions {
@@ -337,7 +344,10 @@ func (s *CollectionCardSource) BuildCards(
 				stats.SkippedNoMatchingFacetEntries++
 				continue
 			}
-			canonical := buildCanonicalVocabEntry(vb)
+			canonical, err := buildCanonicalVocabEntry(vb)
+			if err != nil {
+				return ResolvedCardBatch{}, err
+			}
 			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
 			if !hasExplicitVocabReadingOverlay(deckOv) {
 				resolved.Readings = selectVocabAnchorReading(vb, resolved.Readings)
@@ -364,7 +374,10 @@ func (s *CollectionCardSource) BuildCards(
 				stats.SkippedNoMatchingFacetEntries++
 				continue
 			}
-			canonical := buildCanonicalKanjiEntry(kb)
+			canonical, err := buildCanonicalKanjiEntry(kb)
+			if err != nil {
+				return ResolvedCardBatch{}, err
+			}
 			resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.primaryLocale, colCtx.enabledLocales)
 			subj = SubjectContext{
 				EntryID:                  kb.row.ID,
@@ -649,18 +662,22 @@ func buildCanonicalRadicalMeanings(rows []sqlcgen.RadicalTranslation) []entryove
 	return meanings
 }
 
-func buildCanonicalRadicalEntry(rb *radicalBundle) entryoverlay.CanonicalEntry {
-	mmByLoc := make(map[string]string, len(rb.translations))
+func buildCanonicalRadicalEntry(rb *radicalBundle) (entryoverlay.CanonicalEntry, error) {
+	mmByLoc := make(map[string]*richtext.Document, len(rb.translations))
 	for _, tr := range rb.translations {
-		if tr.Mnemonic != "" {
-			mmByLoc[tr.Locale] = tr.Mnemonic
+		mm, err := richtext.ParseStored(tr.Mnemonic)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("study: parse radical mnemonic: %w", err)
+		}
+		if mm != nil {
+			mmByLoc[tr.Locale] = mm
 		}
 	}
 	return entryoverlay.CanonicalEntry{
 		Kind:             entryoverlay.EntryKindRadical,
 		Meanings:         buildCanonicalRadicalMeanings(rb.translations),
 		MeaningMnemonics: mmByLoc,
-	}
+	}, nil
 }
 
 func loadKanjiBundles(ctx context.Context, q *sqlcgen.Queries, kanjiIDs []int64, includeStrokes bool) (map[int64]*kanjiBundle, error) {
@@ -838,7 +855,7 @@ func buildCanonicalKanjiMeanings(rows []sqlcgen.KanjiMeaning) []entryoverlay.Can
 	return meanings
 }
 
-func buildCanonicalKanjiEntry(kb *kanjiBundle) entryoverlay.CanonicalEntry {
+func buildCanonicalKanjiEntry(kb *kanjiBundle) (entryoverlay.CanonicalEntry, error) {
 	readings := make([]entryoverlay.CanonicalReading, 0, len(kb.readings))
 	for _, r := range kb.readings {
 		readings = append(readings, entryoverlay.CanonicalReading{
@@ -850,14 +867,22 @@ func buildCanonicalKanjiEntry(kb *kanjiBundle) entryoverlay.CanonicalEntry {
 			SortOrder:   int(r.SortOrder),
 		})
 	}
-	meaningMnemonics := make(map[string]string, len(kb.translations))
-	readingMnemonics := make(map[string]string, len(kb.translations))
+	meaningMnemonics := make(map[string]*richtext.Document, len(kb.translations))
+	readingMnemonics := make(map[string]*richtext.Document, len(kb.translations))
 	for _, tr := range kb.translations {
-		if tr.MeaningMnemonic != "" {
-			meaningMnemonics[tr.Locale] = tr.MeaningMnemonic
+		mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("study: parse kanji meaning mnemonic: %w", err)
 		}
-		if tr.ReadingMnemonic != "" {
-			readingMnemonics[tr.Locale] = tr.ReadingMnemonic
+		rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("study: parse kanji reading mnemonic: %w", err)
+		}
+		if mm != nil {
+			meaningMnemonics[tr.Locale] = mm
+		}
+		if rm != nil {
+			readingMnemonics[tr.Locale] = rm
 		}
 	}
 	return entryoverlay.CanonicalEntry{
@@ -866,24 +891,28 @@ func buildCanonicalKanjiEntry(kb *kanjiBundle) entryoverlay.CanonicalEntry {
 		Meanings:         buildCanonicalKanjiMeanings(kb.meanings),
 		MeaningMnemonics: meaningMnemonics,
 		ReadingMnemonics: readingMnemonics,
-	}
+	}, nil
 }
 
 func buildDeckOverlayForItem(
 	item sqlcgen.ListCollectionItemsByCollectionIDsRow,
 	ov *deckOverlayBundle,
 	enabledLocales []string,
-) *entryoverlay.DeckOverlay {
-	if ov == nil && item.Note == "" && item.ReadingSelectionMode == string(entryoverlay.SelectionAllExceptHidden) {
-		return nil
+) (*entryoverlay.DeckOverlay, error) {
+	noteDoc, err := richtext.ParseStored(item.Note)
+	if err != nil {
+		return nil, fmt.Errorf("study: parse item note: %w", err)
+	}
+	if ov == nil && noteDoc == nil && item.ReadingSelectionMode == string(entryoverlay.SelectionAllExceptHidden) {
+		return nil, nil
 	}
 	out := &entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionMode(item.ReadingSelectionMode),
-		Note:                 item.Note,
+		Note:                 noteDoc,
 		Translations:         make(map[string]entryoverlay.DeckLocaleOverlay, len(enabledLocales)),
 	}
 	if ov == nil {
-		return out
+		return out, nil
 	}
 
 	for _, r := range ov.readingRules {
@@ -914,9 +943,17 @@ func buildDeckOverlayForItem(
 			MeaningRules:         mRules,
 		}
 		if hasTr {
+			mm, err := richtext.ParseStored(trRow.MeaningMnemonic)
+			if err != nil {
+				return nil, fmt.Errorf("study: parse overlay meaning mnemonic: %w", err)
+			}
+			rm, err := richtext.ParseStored(trRow.ReadingMnemonic)
+			if err != nil {
+				return nil, fmt.Errorf("study: parse overlay reading mnemonic: %w", err)
+			}
 			locOv.MeaningSelectionMode = entryoverlay.SelectionMode(trRow.MeaningSelectionMode)
-			locOv.MeaningMnemonic = trRow.MeaningMnemonic
-			locOv.ReadingMnemonic = trRow.ReadingMnemonic
+			locOv.MeaningMnemonic = mm
+			locOv.ReadingMnemonic = rm
 		}
 		if len(synRows) > 0 {
 			locOv.Synonyms = make([]string, 0, len(synRows))
@@ -926,7 +963,7 @@ func buildDeckOverlayForItem(
 		}
 		out.Translations[loc] = locOv
 	}
-	return out
+	return out, nil
 }
 
 func resolveChipDisplayMeanings(
@@ -1358,7 +1395,7 @@ func loadVocabBundles(ctx context.Context, q *sqlcgen.Queries, vocabIDs []int64,
 	return bundles, nil
 }
 
-func buildCanonicalVocabEntry(vb *vocabBundle) entryoverlay.CanonicalEntry {
+func buildCanonicalVocabEntry(vb *vocabBundle) (entryoverlay.CanonicalEntry, error) {
 	usuallyKana := vb.row.UsuallyKana != 0
 	readings := make([]entryoverlay.CanonicalReading, 0, len(vb.readings))
 	for _, r := range vb.readings {
@@ -1400,14 +1437,22 @@ func buildCanonicalVocabEntry(vb *vocabBundle) entryoverlay.CanonicalEntry {
 			SortOrder: len(meanings),
 		})
 	}
-	meaningMnemonics := make(map[string]string, len(vb.translations))
-	readingMnemonics := make(map[string]string, len(vb.translations))
+	meaningMnemonics := make(map[string]*richtext.Document, len(vb.translations))
+	readingMnemonics := make(map[string]*richtext.Document, len(vb.translations))
 	for _, tr := range vb.translations {
-		if tr.MeaningMnemonic != "" {
-			meaningMnemonics[tr.Locale] = tr.MeaningMnemonic
+		mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("study: parse vocab meaning mnemonic: %w", err)
 		}
-		if tr.ReadingMnemonic != "" {
-			readingMnemonics[tr.Locale] = tr.ReadingMnemonic
+		rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+		if err != nil {
+			return entryoverlay.CanonicalEntry{}, fmt.Errorf("study: parse vocab reading mnemonic: %w", err)
+		}
+		if mm != nil {
+			meaningMnemonics[tr.Locale] = mm
+		}
+		if rm != nil {
+			readingMnemonics[tr.Locale] = rm
 		}
 	}
 	return entryoverlay.CanonicalEntry{
@@ -1416,7 +1461,7 @@ func buildCanonicalVocabEntry(vb *vocabBundle) entryoverlay.CanonicalEntry {
 		Meanings:         meanings,
 		MeaningMnemonics: meaningMnemonics,
 		ReadingMnemonics: readingMnemonics,
-	}
+	}, nil
 }
 
 func pickVocabFuriganaSegments(vb *vocabBundle) []FuriganaSegment {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -154,11 +155,11 @@ type PatchInput struct {
 	HasSynonyms             bool
 	Synonyms                []string
 	HasMeaningMnemonic      bool
-	MeaningMnemonic         string
+	MeaningMnemonic         *richtext.Document
 	HasReadingMnemonic      bool
-	ReadingMnemonic         string
+	ReadingMnemonic         *richtext.Document
 	HasNote                 bool
-	Note                    string
+	Note                    *richtext.Document
 	HasBookmarked           bool
 	Bookmarked              bool
 	HasTags                 bool

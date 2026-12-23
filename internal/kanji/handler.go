@@ -143,7 +143,11 @@ func (h *Handler) listKanji(ctx context.Context, input *ListKanjiInput) (*ListKa
 }
 
 func (h *Handler) createKanji(ctx context.Context, input *CreateKanjiInput) (*CreateKanjiOutput, error) {
-	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), toCreateInput(input.Body))
+	createIn, issues := toCreateInput(input.Body)
+	if len(issues) > 0 {
+		return nil, h.mapError(ctx, "createKanji", &ValidationError{Issues: issues})
+	}
+	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), createIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "createKanji", err)
 	}
@@ -167,7 +171,11 @@ func (h *Handler) getKanji(ctx context.Context, input *GetKanjiInput) (*GetKanji
 }
 
 func (h *Handler) patchKanji(ctx context.Context, input *PatchKanjiInput) (*PatchKanjiOutput, error) {
-	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.KanjiID, toPatchInput(input.Body))
+	patchIn, issues := toPatchInput(input.Body)
+	if len(issues) > 0 {
+		return nil, h.mapError(ctx, "patchKanji", &ValidationError{Issues: issues})
+	}
+	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.KanjiID, patchIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "patchKanji", err)
 	}

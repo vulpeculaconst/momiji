@@ -1,11 +1,14 @@
 package collections
 
 import (
+	"errors"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
 
 // CollectionOwnerDTO summarizes a collection owner without exposing PII or admin flags.
@@ -61,7 +64,7 @@ type CollectionNavRefDTO struct {
 type ChildCollectionSummaryDTO struct {
 	ID                string                         `json:"id" doc:"Opaque child collection public ID"`
 	Title             string                         `json:"title" doc:"Child collection title"`
-	Description       string                         `json:"description" doc:"Child collection description"`
+	Description       humarichtext.NullableDocDTO    `json:"description" doc:"Child collection description (RichDoc v1 or null)"`
 	Position          int                            `json:"position" doc:"Zero-based position within parent"`
 	ItemCount         int                            `json:"itemCount" doc:"Number of direct items in this child"`
 	TotalItemCount    int                            `json:"totalItemCount" doc:"Recursive item count across this child's subtree"`
@@ -75,7 +78,7 @@ type ChildCollectionSummaryDTO struct {
 type CollectionSummaryDTO struct {
 	ID                string                         `json:"id" doc:"Opaque collection public ID"`
 	Title             string                         `json:"title" doc:"Collection title"`
-	Description       string                         `json:"description" doc:"Collection description"`
+	Description       humarichtext.NullableDocDTO    `json:"description" doc:"Collection description (RichDoc v1 or null)"`
 	Visibility        string                         `json:"visibility" enum:"private,published" doc:"Collection visibility"`
 	PublishedAt       *time.Time                     `json:"publishedAt,omitempty" nullable:"true" doc:"Timestamp when published"`
 	Owner             CollectionOwnerDTO             `json:"owner" doc:"Collection owner"`
@@ -97,7 +100,7 @@ type CollectionDetailDTO struct {
 	ID                     string                         `json:"id" doc:"Opaque collection public ID"`
 	ParentID               *string                        `json:"parentId,omitempty" nullable:"true" doc:"Opaque parent collection public ID (null on root)"`
 	Title                  string                         `json:"title" doc:"Title"`
-	Description            string                         `json:"description" doc:"Description"`
+	Description            humarichtext.NullableDocDTO    `json:"description" doc:"Description (RichDoc v1 or null)"`
 	Visibility             string                         `json:"visibility" enum:"private,published" doc:"Effective visibility (inherited from root)"`
 	PublishedAt            *time.Time                     `json:"publishedAt,omitempty" nullable:"true" doc:"Publish timestamp of effective root"`
 	Owner                  CollectionOwnerDTO             `json:"owner" doc:"Owner of effective root"`
@@ -157,7 +160,7 @@ type CreateCollectionSettingsBody struct {
 type CreateCollectionBody struct {
 	ParentID    *string                       `json:"parentId,omitempty" doc:"Optional parent collection public ID to create a child collection"`
 	Title       string                        `json:"title" minLength:"1" maxLength:"120" doc:"Collection title (1-120 characters)"`
-	Description string                        `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
+	Description humarichtext.OptionalInput    `json:"description,omitzero" doc:"Optional description (RichDoc v1, plain string, or null; max 2000 visible characters)"`
 	Visibility  string                        `json:"visibility,omitempty" enum:"private,published" doc:"Initial visibility for root collections (defaults to private; publishing requires curator/admin)"`
 	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional study defaults and language settings"`
 }
@@ -195,7 +198,7 @@ type PatchCollectionSettingsBody struct {
 // PatchCollectionBody is the JSON request body for PATCH /api/v1/collections/{collectionId}.
 type PatchCollectionBody struct {
 	Title       server.PatchValue[string]    `json:"title,omitzero" maxLength:"120" doc:"Updated title (1-120 characters)"`
-	Description server.PatchValue[string]    `json:"description,omitzero" maxLength:"2000" doc:"Updated description (0-2000 characters)"`
+	Description humarichtext.OptionalInput   `json:"description,omitzero" doc:"Updated description (RichDoc v1, plain string, or null; max 2000 visible characters)"`
 	Visibility  server.PatchValue[string]    `json:"visibility,omitzero" enum:"private,published" doc:"Updated visibility (root collections only)"`
 	Position    server.PatchValue[int]       `json:"position,omitzero" minimum:"0" doc:"Updated zero-based sibling position (child collections only)"`
 	Settings    *PatchCollectionSettingsBody `json:"settings,omitempty" doc:"Partial updates to settings overrides"`
@@ -223,7 +226,7 @@ type DeleteCollectionOutput struct{}
 // CreateChildCollectionBody is the JSON request body for POST /api/v1/collections/{collectionId}/children.
 type CreateChildCollectionBody struct {
 	Title       string                        `json:"title" minLength:"1" maxLength:"120" doc:"Child collection title (1-120 characters)"`
-	Description string                        `json:"description,omitempty" maxLength:"2000" doc:"Optional description (0-2000 characters)"`
+	Description humarichtext.OptionalInput    `json:"description,omitzero" doc:"Optional description (RichDoc v1, plain string, or null; max 2000 visible characters)"`
 	Settings    *CreateCollectionSettingsBody `json:"settings,omitempty" doc:"Optional setting overrides (omitted fields inherit from parent)"`
 }
 
@@ -353,20 +356,20 @@ type CollectionCustomReadingDTO struct {
 
 // CollectionLocaleOverlayDTO holds per-locale deck-item overlay customizations in responses.
 type CollectionLocaleOverlayDTO struct {
-	MeaningSelectionMode string   `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
-	MeaningRules         []string `json:"meaningRules" nullable:"false" maxItems:"200" doc:"Normalized lowercase canonical meaning rules for this locale (max 200)"`
-	Synonyms             []string `json:"synonyms" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
-	MeaningMnemonic      string   `json:"meaningMnemonic" maxLength:"4000" doc:"Deck meaning mnemonic for this locale (max 4000 characters)"`
-	ReadingMnemonic      string   `json:"readingMnemonic" maxLength:"4000" doc:"Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)"`
+	MeaningSelectionMode string                      `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
+	MeaningRules         []string                    `json:"meaningRules" nullable:"false" maxItems:"200" doc:"Normalized lowercase canonical meaning rules for this locale (max 200)"`
+	Synonyms             []string                    `json:"synonyms" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
+	MeaningMnemonic      humarichtext.NullableDocDTO `json:"meaningMnemonic" doc:"Deck meaning mnemonic for this locale (RichDoc v1 or null)"`
+	ReadingMnemonic      humarichtext.NullableDocDTO `json:"readingMnemonic" doc:"Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1 or null)"`
 }
 
 // PutCollectionLocaleOverlayDTO holds per-locale deck-item overlay fields in PUT requests.
 type PutCollectionLocaleOverlayDTO struct {
-	MeaningSelectionMode string   `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
-	MeaningRules         []string `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Normalized lowercase canonical meaning rules for this locale (max 200)"`
-	Synonyms             []string `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
-	MeaningMnemonic      string   `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Deck meaning mnemonic for this locale (max 4000 characters)"`
-	ReadingMnemonic      string   `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)"`
+	MeaningSelectionMode string                     `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected for this locale"`
+	MeaningRules         []string                   `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Normalized lowercase canonical meaning rules for this locale (max 200)"`
+	Synonyms             []string                   `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Custom deck synonyms for this locale (max 20)"`
+	MeaningMnemonic      humarichtext.OptionalInput `json:"meaningMnemonic,omitzero" doc:"Deck meaning mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters)"`
+	ReadingMnemonic      humarichtext.OptionalInput `json:"readingMnemonic,omitzero" doc:"Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1, plain string, or null; max 4000 visible characters)"`
 }
 
 // CollectionContentOverlayDTO is the deck-item content overlay payload.
@@ -374,7 +377,7 @@ type CollectionContentOverlayDTO struct {
 	ReadingSelectionMode string                                `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
 	ReadingRules         []CollectionReadingRuleDTO            `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji and vocab only)"`
 	CustomReadings       []CollectionCustomReadingDTO          `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji and vocab only)"`
-	Note                 string                                `json:"note" doc:"Study note"`
+	Note                 humarichtext.NullableDocDTO           `json:"note" doc:"Study note (RichDoc v1 or null)"`
 	Translations         map[string]CollectionLocaleOverlayDTO `json:"translations" nullable:"false" doc:"Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag"`
 }
 
@@ -397,7 +400,7 @@ type CollectionItemDTO struct {
 	Entry          CollectionEntrySummaryDTO       `json:"entry" doc:"Resolved canonical lexicon entry summary"`
 	ParentEntryID  *string                         `json:"parentEntryId" nullable:"true" doc:"Opaque parent kanji entry public ID when this item is attached under a kanji"`
 	ParentRole     *string                         `json:"parentRole" nullable:"true" enum:"vocab,component" doc:"Relationship role under parentEntryId (vocab or component)"`
-	Note           string                          `json:"note" doc:"Shared collection-specific study note"`
+	Note           humarichtext.NullableDocDTO     `json:"note" doc:"Shared collection-specific study note (RichDoc v1 or null)"`
 	Position       int                             `json:"position" doc:"Zero-based position in the collection"`
 	OverlaySummary CollectionItemOverlaySummaryDTO `json:"overlaySummary" doc:"Compact deck-item overlay summary"`
 	CreatedAt      time.Time                       `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
@@ -429,7 +432,7 @@ type ListCollectionItemsOutput struct {
 // AddCollectionItemEntryDTO specifies a single entry, optional note, placement, expansion, and reading overlay override.
 type AddCollectionItemEntryDTO struct {
 	EntryID              string                     `json:"entryId" doc:"Opaque lexicon entry public ID"`
-	Note                 string                     `json:"note,omitempty" maxLength:"8000" doc:"Optional shared note (0-8000 characters)"`
+	Note                 humarichtext.OptionalInput `json:"note,omitzero" doc:"Optional shared note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
 	IncludeComponents    *string                    `json:"includeComponents,omitempty" enum:"none,direct,recursive" doc:"Optional per-entry override for component expansion"`
 	ParentEntryID        *string                    `json:"parentEntryId,omitempty" maxLength:"32" doc:"Optional parent kanji public ID to attach this item under"`
 	ParentRole           *string                    `json:"parentRole,omitempty" enum:"vocab,component" doc:"Optional relationship role under parentEntryId (auto-inferred from entry kind when omitted)"`
@@ -585,10 +588,10 @@ type MoveCollectionItemOutput struct {
 
 // PatchCollectionItemBody is the JSON request body for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
 type PatchCollectionItemBody struct {
-	Note          server.PatchValue[string] `json:"note,omitzero" maxLength:"8000" doc:"Updated shared note"`
-	Position      server.PatchValue[int]    `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
-	ParentEntryID server.Optional[string]   `json:"parentEntryId,omitzero" maxLength:"32" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
-	ParentRole    server.Optional[string]   `json:"parentRole,omitzero" enum:"vocab,component" doc:"Optional relationship role under parentEntryId (auto-inferred when omitted; cleared when detaching)"`
+	Note          humarichtext.OptionalInput `json:"note,omitzero" doc:"Updated shared note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
+	Position      server.PatchValue[int]     `json:"position,omitzero" minimum:"0" doc:"Updated zero-based position"`
+	ParentEntryID server.Optional[string]    `json:"parentEntryId,omitzero" maxLength:"32" doc:"Attach to a kanji public ID, re-parent, or set null to detach"`
+	ParentRole    server.Optional[string]    `json:"parentRole,omitzero" enum:"vocab,component" doc:"Optional relationship role under parentEntryId (auto-inferred when omitted; cleared when detaching)"`
 }
 
 // PatchCollectionItemInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}.
@@ -609,7 +612,7 @@ type PutCollectionItemOverlayBody struct {
 	ReadingSelectionMode string                                   `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
 	ReadingRules         []CollectionReadingRuleDTO               `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji and vocab only, max 50)"`
 	CustomReadings       []CollectionCustomReadingDTO             `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji and vocab only, max 20)"`
-	Note                 string                                   `json:"note,omitempty" maxLength:"8000" doc:"Deck-item study note (max 8000 characters)"`
+	Note                 humarichtext.OptionalInput               `json:"note,omitzero" doc:"Deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
 	Translations         map[string]PutCollectionLocaleOverlayDTO `json:"translations,omitempty" maxProperties:"32" doc:"Per-locale meaning, synonym, and mnemonic overlays for enabled deck locales"`
 }
 
@@ -630,7 +633,7 @@ type PatchCollectionItemOverlayBody struct {
 	ReadingSelectionMode server.PatchValue[string]                       `json:"readingSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Updated reading selection mode"`
 	ReadingRules         server.PatchValue[[]CollectionReadingRuleDTO]   `json:"readingRules,omitzero" maxItems:"50" doc:"Replacement canonical reading rules (kanji and vocab only, max 50)"`
 	CustomReadings       server.PatchValue[[]CollectionCustomReadingDTO] `json:"customReadings,omitzero" maxItems:"20" doc:"Replacement custom readings (kanji and vocab only, max 20)"`
-	Note                 server.PatchValue[string]                       `json:"note,omitzero" maxLength:"8000" doc:"Updated deck-item study note (max 8000 characters)"`
+	Note                 humarichtext.OptionalInput                      `json:"note,omitzero" doc:"Updated deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
 }
 
 // PatchCollectionItemOverlayInput is the Huma request wrapper for PATCH /api/v1/collections/{collectionId}/items/{entryId}/overlay.
@@ -825,15 +828,15 @@ type EffectiveCollectionItemDTO struct {
 	HiddenCanonicalReadings  []CanonicalReadingDTO       `json:"hiddenCanonicalReadings" nullable:"false" doc:"Canonical readings hidden by the deck overlay"`
 	Meanings                 []EffectiveMeaningDTO       `json:"meanings" nullable:"false" doc:"Resolved visible meanings and deck synonyms"`
 	HiddenCanonicalMeanings  []CanonicalMeaningDTO       `json:"hiddenCanonicalMeanings" nullable:"false" doc:"Canonical meanings hidden by the deck overlay"`
-	MeaningMnemonic          string                      `json:"meaningMnemonic" doc:"Resolved meaning mnemonic"`
+	MeaningMnemonic          humarichtext.NullableDocDTO `json:"meaningMnemonic" doc:"Resolved meaning mnemonic (RichDoc v1 or null)"`
 	MeaningMnemonicSource    string                      `json:"meaningMnemonicSource" enum:"base,collection" doc:"Originating layer of meaningMnemonic"`
 	MeaningMnemonicLocale    string                      `json:"meaningMnemonicLocale" doc:"Locale of resolved meaningMnemonic (empty when no mnemonic exists)"`
-	ReadingMnemonic          string                      `json:"readingMnemonic" doc:"Resolved reading mnemonic"`
+	ReadingMnemonic          humarichtext.NullableDocDTO `json:"readingMnemonic" doc:"Resolved reading mnemonic (RichDoc v1 or null)"`
 	ReadingMnemonicSource    string                      `json:"readingMnemonicSource" enum:"base,collection" doc:"Originating layer of readingMnemonic"`
 	ReadingMnemonicLocale    string                      `json:"readingMnemonicLocale" doc:"Locale of resolved readingMnemonic (empty when no mnemonic exists)"`
-	CanonicalMeaningMnemonic string                      `json:"canonicalMeaningMnemonic" doc:"Canonical lexicon meaning mnemonic for optional peek"`
-	CanonicalReadingMnemonic string                      `json:"canonicalReadingMnemonic" doc:"Canonical lexicon reading mnemonic for optional peek"`
-	DeckNote                 string                      `json:"deckNote" doc:"Deck-item study note"`
+	CanonicalMeaningMnemonic humarichtext.NullableDocDTO `json:"canonicalMeaningMnemonic" doc:"Canonical lexicon meaning mnemonic for optional peek (RichDoc v1 or null)"`
+	CanonicalReadingMnemonic humarichtext.NullableDocDTO `json:"canonicalReadingMnemonic" doc:"Canonical lexicon reading mnemonic for optional peek (RichDoc v1 or null)"`
+	DeckNote                 humarichtext.NullableDocDTO `json:"deckNote" doc:"Deck-item study note (RichDoc v1 or null)"`
 	DeckOverlay              CollectionContentOverlayDTO `json:"deckOverlay" doc:"Raw deck-item overlay"`
 	VocabSenses              []CollectionVocabSenseDTO   `json:"vocabSenses,omitempty" nullable:"false" doc:"Compact ordered vocab senses with POS and locale-resolved glosses (vocab only)"`
 }
@@ -862,9 +865,9 @@ type ReorderCollectionItemsInput struct {
 
 // CloneCollectionBody is the JSON request body for POST /api/v1/collections/{collectionId}/clone.
 type CloneCollectionBody struct {
-	Title        *string `json:"title,omitempty" maxLength:"120" doc:"Optional replacement title"`
-	Description  *string `json:"description,omitempty" maxLength:"2000" doc:"Optional replacement description"`
-	IncludeNotes *bool   `json:"includeNotes,omitempty" doc:"Copy shared item notes (defaults to true)"`
+	Title        *string                    `json:"title,omitempty" maxLength:"120" doc:"Optional replacement title"`
+	Description  humarichtext.OptionalInput `json:"description,omitzero" doc:"Optional replacement description (RichDoc v1, plain string, or null; max 2000 visible characters)"`
+	IncludeNotes *bool                      `json:"includeNotes,omitempty" doc:"Copy shared item notes (defaults to true)"`
 }
 
 // CloneCollectionInput is the Huma request wrapper for POST /api/v1/collections/{collectionId}/clone.
@@ -1032,7 +1035,7 @@ func toCollectionSummaryDTO(s CollectionSummary) CollectionSummaryDTO {
 	return CollectionSummaryDTO{
 		ID:                s.ID,
 		Title:             s.Title,
-		Description:       s.Description,
+		Description:       humarichtext.NewNullableDocDTO(s.Description),
 		Visibility:        string(s.Visibility),
 		PublishedAt:       s.PublishedAt,
 		Owner:             CollectionOwnerDTO(s.Owner),
@@ -1060,7 +1063,7 @@ func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
 		children = append(children, ChildCollectionSummaryDTO{
 			ID:                ch.ID,
 			Title:             ch.Title,
-			Description:       ch.Description,
+			Description:       humarichtext.NewNullableDocDTO(ch.Description),
 			Position:          ch.Position,
 			ItemCount:         ch.ItemCount,
 			TotalItemCount:    ch.TotalItemCount,
@@ -1083,7 +1086,7 @@ func toCollectionDetailDTO(d CollectionDetail) CollectionDetailDTO {
 		ID:                     d.ID,
 		ParentID:               d.ParentID,
 		Title:                  d.Title,
-		Description:            d.Description,
+		Description:            humarichtext.NewNullableDocDTO(d.Description),
 		Visibility:             string(d.Visibility),
 		PublishedAt:            d.PublishedAt,
 		Owner:                  CollectionOwnerDTO(d.Owner),
@@ -1199,20 +1202,46 @@ func toContentOverlayDTO(c entryoverlay.DeckOverlay) CollectionContentOverlayDTO
 			MeaningSelectionMode: string(mMode),
 			MeaningRules:         mRules,
 			Synonyms:             syns,
-			MeaningMnemonic:      tr.MeaningMnemonic,
-			ReadingMnemonic:      tr.ReadingMnemonic,
+			MeaningMnemonic:      humarichtext.NewNullableDocDTO(tr.MeaningMnemonic),
+			ReadingMnemonic:      humarichtext.NewNullableDocDTO(tr.ReadingMnemonic),
 		}
 	}
 	return CollectionContentOverlayDTO{
 		ReadingSelectionMode: string(rMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       toCustomReadingDTOs(c.CustomReadings),
-		Note:                 c.Note,
+		Note:                 humarichtext.NewNullableDocDTO(c.Note),
 		Translations:         translations,
 	}
 }
 
-func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.DeckOverlay {
+func parseOptionalRichDoc(field string, in humarichtext.OptionalInput, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if !in.Set || in.Null {
+		return nil, nil
+	}
+	doc, err := in.Parse(limits)
+	if err == nil {
+		return doc, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidJSON}}
+}
+
+func toDomainContentOverlay(b PutCollectionItemOverlayBody) (entryoverlay.DeckOverlay, []ValidationIssue) {
+	var issues []ValidationIssue
+	note, noteIssues := parseOptionalRichDoc("note", b.Note, richtext.LimitsNote)
+	issues = append(issues, noteIssues...)
+
 	readingRules := make([]entryoverlay.ReadingKey, 0, len(b.ReadingRules))
 	for _, rr := range b.ReadingRules {
 		readingRules = append(readingRules, entryoverlay.ReadingKey{
@@ -1233,21 +1262,25 @@ func toDomainContentOverlay(b PutCollectionItemOverlayBody) entryoverlay.DeckOve
 	}
 	translations := make(map[string]entryoverlay.DeckLocaleOverlay, len(b.Translations))
 	for loc, tr := range b.Translations {
+		mm, mmIssues := parseOptionalRichDoc("translations."+loc+".meaningMnemonic", tr.MeaningMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, mmIssues...)
+		rm, rmIssues := parseOptionalRichDoc("translations."+loc+".readingMnemonic", tr.ReadingMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, rmIssues...)
 		translations[loc] = entryoverlay.DeckLocaleOverlay{
 			MeaningSelectionMode: entryoverlay.SelectionMode(tr.MeaningSelectionMode),
 			MeaningRules:         tr.MeaningRules,
 			Synonyms:             tr.Synonyms,
-			MeaningMnemonic:      tr.MeaningMnemonic,
-			ReadingMnemonic:      tr.ReadingMnemonic,
+			MeaningMnemonic:      mm,
+			ReadingMnemonic:      rm,
 		}
 	}
 	return entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionMode(b.ReadingSelectionMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       customReadings,
-		Note:                 b.Note,
+		Note:                 note,
 		Translations:         translations,
-	}
+	}, issues
 }
 
 func toEffectiveReadingDTOs(in []entryoverlay.EffectiveReading) []EffectiveReadingDTO {
@@ -1287,7 +1320,7 @@ func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 		Entry:         toCollectionEntrySummaryDTO(it.Entry),
 		ParentEntryID: it.ParentEntryID,
 		ParentRole:    parentRoleToStringPtr(it.ParentRole),
-		Note:          it.Note,
+		Note:          humarichtext.NewNullableDocDTO(it.Note),
 		Position:      it.Position,
 		OverlaySummary: CollectionItemOverlaySummaryDTO{
 			HasOverlay:           it.OverlaySummary.HasOverlay,
@@ -1445,15 +1478,15 @@ func toEffectiveCollectionItemDTO(e EffectiveCollectionItem) EffectiveCollection
 		HiddenCanonicalReadings:  hiddenReadings,
 		Meanings:                 meanings,
 		HiddenCanonicalMeanings:  hiddenMeanings,
-		MeaningMnemonic:          e.Resolved.MeaningMnemonic,
+		MeaningMnemonic:          humarichtext.NewNullableDocDTO(e.Resolved.MeaningMnemonic),
 		MeaningMnemonicSource:    string(e.Resolved.MeaningMnemonicSource),
 		MeaningMnemonicLocale:    e.Resolved.MeaningMnemonicLocale,
-		ReadingMnemonic:          e.Resolved.ReadingMnemonic,
+		ReadingMnemonic:          humarichtext.NewNullableDocDTO(e.Resolved.ReadingMnemonic),
 		ReadingMnemonicSource:    string(e.Resolved.ReadingMnemonicSource),
 		ReadingMnemonicLocale:    e.Resolved.ReadingMnemonicLocale,
-		CanonicalMeaningMnemonic: e.Resolved.CanonicalMeaningMnemonic,
-		CanonicalReadingMnemonic: e.Resolved.CanonicalReadingMnemonic,
-		DeckNote:                 e.Resolved.DeckNote,
+		CanonicalMeaningMnemonic: humarichtext.NewNullableDocDTO(e.Resolved.CanonicalMeaningMnemonic),
+		CanonicalReadingMnemonic: humarichtext.NewNullableDocDTO(e.Resolved.CanonicalReadingMnemonic),
+		DeckNote:                 humarichtext.NewNullableDocDTO(e.Resolved.DeckNote),
 		DeckOverlay:              toContentOverlayDTO(e.DeckOverlay),
 		VocabSenses:              vocabSenses,
 	}

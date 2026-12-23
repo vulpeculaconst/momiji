@@ -81,13 +81,13 @@ func (f *studyFixture) seedRadical(t *testing.T, pub, slug, char, nameEn, nameDe
 		t.Fatalf("CreateRadical(%s): %v", pub, err)
 	}
 	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-		RadicalID: le.ID, Locale: "en", Name: nameEn, Mnemonic: "Rad en " + nameEn,
+		RadicalID: le.ID, Locale: "en", Name: nameEn, Mnemonic: testDoc(t, "Rad en "+nameEn).MarshalCanonical(),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation(en): %v", err)
 	}
 	if nameDe != "" {
 		if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: le.ID, Locale: "de", Name: nameDe, Mnemonic: "Rad de " + nameDe,
+			RadicalID: le.ID, Locale: "de", Name: nameDe, Mnemonic: testDoc(t, "Rad de "+nameDe).MarshalCanonical(),
 		}); err != nil {
 			t.Fatalf("UpsertRadicalTranslation(de): %v", err)
 		}
@@ -140,7 +140,7 @@ func (f *studyFixture) seedKanji(t *testing.T, spec seedKanjiSpec) int64 {
 		}
 	}
 	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
-		KanjiID: le.ID, Locale: "en", MeaningMnemonic: "EN meaning " + spec.char, ReadingMnemonic: "EN reading " + spec.char,
+		KanjiID: le.ID, Locale: "en", MeaningMnemonic: testDoc(t, "EN meaning "+spec.char).MarshalCanonical(), ReadingMnemonic: testDoc(t, "EN reading "+spec.char).MarshalCanonical(),
 	}); err != nil {
 		t.Fatalf("UpsertKanjiTranslation(en): %v", err)
 	}
@@ -242,7 +242,7 @@ func (f *studyFixture) addItem(t *testing.T, colID, entryID, sortOrder int64, ow
 		CollectionID:         colID,
 		EntryID:              entryID,
 		SortOrder:            sortOrder,
-		Note:                 note,
+		Note:                 testDoc(t, note).MarshalCanonical(),
 		ReadingSelectionMode: mode,
 		AddedByUserID:        sql.NullInt64{Int64: owner.UserID.Int64(), Valid: true},
 	}); err != nil {
@@ -359,7 +359,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 	if eatMeaning.ActiveLocale != "de" || eatMeaning.ResolvedMeaningLocale != "en" {
 		t.Fatalf("expected active=de fallback=en, got %+v", eatMeaning)
 	}
-	if eatMeaning.DeckNote != "First chapter note" || eatMeaning.SourceCollectionTitle != "Lesson 1" {
+	if docText(eatMeaning.DeckNote) != "First chapter note" || eatMeaning.SourceCollectionTitle != "Lesson 1" {
 		t.Fatalf("expected L1 note/title kept on dedupe, got %+v", eatMeaning)
 	}
 	if len(eatMeaning.Meanings) != 2 || eatMeaning.Meanings[1].Text != "consume" || eatMeaning.Meanings[1].Source != entryoverlay.SourceCollection {

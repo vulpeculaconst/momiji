@@ -16,6 +16,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/apierr"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // RateLimiter enforces per-user write and collection-share rate limits and resolves normalized client IPs.
@@ -474,10 +475,14 @@ func (h *Handler) createCollection(ctx context.Context, input *CreateCollectionI
 	if err := h.authorizeAndRateLimitWrite(ctx, "createCollection", actor); err != nil {
 		return nil, err
 	}
+	desc, descIssues := parseOptionalRichDoc("description", input.Body.Description, richtext.LimitsDescription)
+	if len(descIssues) > 0 {
+		return nil, h.mapError(ctx, "createCollection", &ValidationError{Issues: descIssues})
+	}
 	created, err := h.service.Create(ctx, actor, CreateInput{
 		ParentID:    input.Body.ParentID,
 		Title:       input.Body.Title,
-		Description: input.Body.Description,
+		Description: desc,
 		Visibility:  authz.CollectionVisibility(input.Body.Visibility),
 		Settings:    toCreateSettingsInput(input.Body.Settings),
 	})
@@ -505,13 +510,17 @@ func (h *Handler) patchCollection(ctx context.Context, input *PatchCollectionInp
 	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollection", actor); err != nil {
 		return nil, err
 	}
+	desc, descIssues := parseOptionalRichDoc("description", input.Body.Description, richtext.LimitsDescription)
+	if len(descIssues) > 0 {
+		return nil, h.mapError(ctx, "patchCollection", &ValidationError{Issues: descIssues})
+	}
 	updated, err := h.service.Patch(ctx, actor, input.CollectionID, PatchInput{
 		HasTitle:        input.Body.Title.Set,
 		TitleNull:       input.Body.Title.Null,
 		Title:           input.Body.Title.Value,
 		HasDescription:  input.Body.Description.Set,
 		DescriptionNull: input.Body.Description.Null,
-		Description:     input.Body.Description.Value,
+		Description:     desc,
 		HasVisibility:   input.Body.Visibility.Set,
 		VisibilityNull:  input.Body.Visibility.Null,
 		Visibility:      input.Body.Visibility.Value,
@@ -544,9 +553,13 @@ func (h *Handler) createChildCollection(ctx context.Context, input *CreateChildC
 	if err := h.authorizeAndRateLimitWrite(ctx, "createChildCollection", actor); err != nil {
 		return nil, err
 	}
+	desc, descIssues := parseOptionalRichDoc("description", input.Body.Description, richtext.LimitsDescription)
+	if len(descIssues) > 0 {
+		return nil, h.mapError(ctx, "createChildCollection", &ValidationError{Issues: descIssues})
+	}
 	created, err := h.service.CreateChild(ctx, actor, input.CollectionID, CreateChildInput{
 		Title:       input.Body.Title,
-		Description: input.Body.Description,
+		Description: desc,
 		Settings:    toCreateSettingsInput(input.Body.Settings),
 	})
 	if err != nil {
@@ -635,8 +648,11 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 		m := IncludeComponentsMode(*input.Body.IncludeComponents)
 		reqInclude = &m
 	}
+	var noteIssues []ValidationIssue
 	entries := make([]AddItemEntryInput, 0, len(input.Body.Entries))
-	for _, e := range input.Body.Entries {
+	for i, e := range input.Body.Entries {
+		noteDoc, nIssues := parseOptionalRichDoc(fmt.Sprintf("entries[%d].note", i), e.Note, richtext.LimitsNote)
+		noteIssues = append(noteIssues, nIssues...)
 		var entryInc *IncludeComponentsMode
 		if e.IncludeComponents != nil {
 			m := IncludeComponentsMode(*e.IncludeComponents)
@@ -665,7 +681,7 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 		}
 		entries = append(entries, AddItemEntryInput{
 			EntryID:              e.EntryID,
-			Note:                 e.Note,
+			Note:                 noteDoc,
 			IncludeComponents:    entryInc,
 			ParentEntryID:        e.ParentEntryID,
 			ParentRole:           entryParentRole,
@@ -673,6 +689,9 @@ func (h *Handler) addCollectionItems(ctx context.Context, input *AddCollectionIt
 			ReadingSelectionMode: readingMode,
 			ReadingRules:         readingRules,
 		})
+	}
+	if len(noteIssues) > 0 {
+		return nil, h.mapError(ctx, "addCollectionItems", &ValidationError{Issues: noteIssues})
 	}
 	res, err := h.service.AddItems(ctx, actor, input.CollectionID, AddItemsInput{
 		Locale:              input.Locale,
@@ -759,11 +778,15 @@ func (h *Handler) patchCollectionItem(ctx context.Context, input *PatchCollectio
 	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionItem", actor); err != nil {
 		return nil, err
 	}
+	noteDoc, noteIssues := parseOptionalRichDoc("note", input.Body.Note, richtext.LimitsNote)
+	if len(noteIssues) > 0 {
+		return nil, h.mapError(ctx, "patchCollectionItem", &ValidationError{Issues: noteIssues})
+	}
 	updated, err := h.service.PatchItem(ctx, actor, input.CollectionID, input.EntryID, PatchItemInput{
 		Locale:            input.Locale,
 		HasNote:           input.Body.Note.Set,
 		NoteNull:          input.Body.Note.Null,
-		Note:              input.Body.Note.Value,
+		Note:              noteDoc,
 		HasPosition:       input.Body.Position.Set,
 		PositionNull:      input.Body.Position.Null,
 		Position:          input.Body.Position.Value,
@@ -787,7 +810,11 @@ func (h *Handler) putCollectionItemOverlay(ctx context.Context, input *PutCollec
 	if err := h.authorizeAndRateLimitWrite(ctx, "putCollectionItemOverlay", actor); err != nil {
 		return nil, err
 	}
-	updated, err := h.service.PutItemOverlay(ctx, actor, input.CollectionID, input.EntryID, toDomainContentOverlay(input.Body))
+	overlayIn, ovIssues := toDomainContentOverlay(input.Body)
+	if len(ovIssues) > 0 {
+		return nil, h.mapError(ctx, "putCollectionItemOverlay", &ValidationError{Issues: ovIssues})
+	}
+	updated, err := h.service.PutItemOverlay(ctx, actor, input.CollectionID, input.EntryID, overlayIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "putCollectionItemOverlay", err)
 	}
@@ -801,6 +828,10 @@ func (h *Handler) patchCollectionItemOverlay(ctx context.Context, input *PatchCo
 	if err := h.authorizeAndRateLimitWrite(ctx, "patchCollectionItemOverlay", actor); err != nil {
 		return nil, err
 	}
+	noteDoc, noteIssues := parseOptionalRichDoc("note", input.Body.Note, richtext.LimitsNote)
+	if len(noteIssues) > 0 {
+		return nil, h.mapError(ctx, "patchCollectionItemOverlay", &ValidationError{Issues: noteIssues})
+	}
 	patch := PatchItemOverlayInput{
 		HasReadingSelectionMode:  input.Body.ReadingSelectionMode.Set,
 		ReadingSelectionModeNull: input.Body.ReadingSelectionMode.Null,
@@ -811,7 +842,7 @@ func (h *Handler) patchCollectionItemOverlay(ctx context.Context, input *PatchCo
 		CustomReadingsNull:       input.Body.CustomReadings.Null,
 		HasNote:                  input.Body.Note.Set,
 		NoteNull:                 input.Body.Note.Null,
-		Note:                     input.Body.Note.Value,
+		Note:                     noteDoc,
 	}
 	if input.Body.ReadingRules.Set && !input.Body.ReadingRules.Null {
 		rules := make([]entryoverlay.ReadingKey, 0, len(input.Body.ReadingRules.Value))
@@ -918,10 +949,15 @@ func (h *Handler) cloneCollection(ctx context.Context, input *CloneCollectionInp
 	if input.Body.IncludeNotes != nil {
 		includeNotes = *input.Body.IncludeNotes
 	}
+	descDoc, descIssues := parseOptionalRichDoc("description", input.Body.Description, richtext.LimitsDescription)
+	if len(descIssues) > 0 {
+		return nil, h.mapError(ctx, "cloneCollection", &ValidationError{Issues: descIssues})
+	}
 	cloned, err := h.service.Clone(ctx, actor, input.CollectionID, CloneInput{
-		Title:        input.Body.Title,
-		Description:  input.Body.Description,
-		IncludeNotes: includeNotes,
+		Title:          input.Body.Title,
+		HasDescription: input.Body.Description.Set,
+		Description:    descDoc,
+		IncludeNotes:   includeNotes,
 	})
 	if err != nil {
 		return nil, h.mapError(ctx, "cloneCollection", err)

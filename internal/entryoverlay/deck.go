@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // SupportedLocales lists the canonical content locales currently shipped in Momiji.
@@ -22,8 +24,8 @@ type DeckLocaleOverlay struct {
 	MeaningSelectionMode SelectionMode
 	MeaningRules         []string
 	Synonyms             []string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
+	MeaningMnemonic      *richtext.Document
+	ReadingMnemonic      *richtext.Document
 }
 
 // IsEmpty reports whether tr carries no customizations beyond defaults.
@@ -35,8 +37,8 @@ func (tr DeckLocaleOverlay) IsEmpty() bool {
 	return mode == SelectionAllExceptHidden &&
 		len(tr.MeaningRules) == 0 &&
 		len(tr.Synonyms) == 0 &&
-		tr.MeaningMnemonic == "" &&
-		tr.ReadingMnemonic == ""
+		tr.MeaningMnemonic == nil &&
+		tr.ReadingMnemonic == nil
 }
 
 // DeckOverlay holds a collection item's locale-agnostic reading/note overlay plus per-locale
@@ -45,7 +47,7 @@ type DeckOverlay struct {
 	ReadingSelectionMode SelectionMode
 	ReadingRules         []ReadingKey
 	CustomReadings       []CustomReading
-	Note                 string
+	Note                 *richtext.Document
 	Translations         map[string]DeckLocaleOverlay
 }
 
@@ -59,7 +61,7 @@ func (o DeckOverlay) IsEmpty(enabledLocales ...string) bool {
 	if rMode != SelectionAllExceptHidden ||
 		len(o.ReadingRules) > 0 ||
 		len(o.CustomReadings) > 0 ||
-		o.Note != "" {
+		o.Note != nil {
 		return false
 	}
 	if len(enabledLocales) > 0 {
@@ -82,7 +84,7 @@ func (o DeckOverlay) IsEmpty(enabledLocales ...string) bool {
 func (o DeckOverlay) HasMnemonic(enabledLocales []string) bool {
 	if len(enabledLocales) == 0 {
 		for _, tr := range o.Translations {
-			if cleanText(tr.MeaningMnemonic) != "" || cleanText(tr.ReadingMnemonic) != "" {
+			if tr.MeaningMnemonic != nil || tr.ReadingMnemonic != nil {
 				return true
 			}
 		}
@@ -90,7 +92,7 @@ func (o DeckOverlay) HasMnemonic(enabledLocales []string) bool {
 	}
 	for _, loc := range enabledLocales {
 		if tr, ok := o.Translations[loc]; ok {
-			if cleanText(tr.MeaningMnemonic) != "" || cleanText(tr.ReadingMnemonic) != "" {
+			if tr.MeaningMnemonic != nil || tr.ReadingMnemonic != nil {
 				return true
 			}
 		}
@@ -106,15 +108,15 @@ type EffectiveDeckResult struct {
 	HiddenCanonicalReadings  []CanonicalReading
 	Meanings                 []EffectiveMeaning
 	HiddenCanonicalMeanings  []CanonicalMeaning
-	MeaningMnemonic          string
+	MeaningMnemonic          *richtext.Document
 	MeaningMnemonicSource    OverlaySource
 	MeaningMnemonicLocale    string
-	ReadingMnemonic          string
+	ReadingMnemonic          *richtext.Document
 	ReadingMnemonicSource    OverlaySource
 	ReadingMnemonicLocale    string
-	CanonicalMeaningMnemonic string
-	CanonicalReadingMnemonic string
-	DeckNote                 string
+	CanonicalMeaningMnemonic *richtext.Document
+	CanonicalReadingMnemonic *richtext.Document
+	DeckNote                 *richtext.Document
 }
 
 // ResolveActiveDeckLocale returns requestedLocale when enabled on the deck, otherwise primaryLocale.
@@ -148,9 +150,9 @@ func ResolveDeck(
 	activeLocale := ResolveActiveDeckLocale(requestedLocale, enabledLocales, primaryLocale)
 
 	var readingOverlay *ContentOverlay
-	deckNote := ""
+	var deckNote *richtext.Document
 	if deckOverlay != nil {
-		deckNote = cleanText(deckOverlay.Note)
+		deckNote = deckOverlay.Note
 		if deckOverlay.ReadingSelectionMode != "" || len(deckOverlay.ReadingRules) > 0 || len(deckOverlay.CustomReadings) > 0 {
 			readingOverlay = &ContentOverlay{
 				ReadingSelectionMode: deckOverlay.ReadingSelectionMode,
@@ -181,7 +183,7 @@ func ResolveDeck(
 		canonical.MeaningMnemonics,
 		canonical.MeaningMnemonic,
 		canonicalLocaleOrder,
-		func(tr DeckLocaleOverlay) string { return tr.MeaningMnemonic },
+		func(tr DeckLocaleOverlay) *richtext.Document { return tr.MeaningMnemonic },
 	)
 	readingMnemonic, readingSrc, readingLoc := resolveDeckMnemonic(
 		deckOverlay,
@@ -189,7 +191,7 @@ func ResolveDeck(
 		canonical.ReadingMnemonics,
 		canonical.ReadingMnemonic,
 		canonicalLocaleOrder,
-		func(tr DeckLocaleOverlay) string { return tr.ReadingMnemonic },
+		func(tr DeckLocaleOverlay) *richtext.Document { return tr.ReadingMnemonic },
 	)
 
 	return EffectiveDeckResult{
@@ -340,36 +342,36 @@ func filterDeckLocaleMeanings(current []CanonicalMeaning, tr DeckLocaleOverlay) 
 func resolveDeckMnemonic(
 	deckOverlay *DeckOverlay,
 	deckLocaleOrder []string,
-	canonicalByLocale map[string]string,
-	legacyCanonical string,
+	canonicalByLocale map[string]*richtext.Document,
+	legacyCanonical *richtext.Document,
 	canonicalLocaleOrder []string,
-	extract func(DeckLocaleOverlay) string,
-) (string, OverlaySource, string) {
+	extract func(DeckLocaleOverlay) *richtext.Document,
+) (*richtext.Document, OverlaySource, string) {
 	if deckOverlay != nil {
 		for _, loc := range deckLocaleOrder {
 			if tr, ok := deckOverlay.Translations[loc]; ok {
-				if text := cleanText(extract(tr)); text != "" {
-					return text, SourceCollection, loc
+				if doc := extract(tr); doc != nil {
+					return doc, SourceCollection, loc
 				}
 			}
 		}
 	}
-	if text, loc := pickCanonicalMnemonic(canonicalByLocale, legacyCanonical, canonicalLocaleOrder); text != "" {
-		return text, SourceBase, loc
+	if doc, loc := pickCanonicalMnemonic(canonicalByLocale, legacyCanonical, canonicalLocaleOrder); doc != nil {
+		return doc, SourceBase, loc
 	}
-	return "", SourceBase, ""
+	return nil, SourceBase, ""
 }
 
-func pickCanonicalMnemonic(byLocale map[string]string, legacy string, order []string) (string, string) {
+func pickCanonicalMnemonic(byLocale map[string]*richtext.Document, legacy *richtext.Document, order []string) (*richtext.Document, string) {
 	for _, loc := range order {
-		if text := cleanText(byLocale[loc]); text != "" {
-			return text, loc
+		if doc := byLocale[loc]; doc != nil {
+			return doc, loc
 		}
 	}
-	if text := cleanText(legacy); text != "" {
-		return text, "en"
+	if legacy != nil {
+		return legacy, "en"
 	}
-	return "", ""
+	return nil, ""
 }
 
 func uniqueLocales(locales ...string) []string {
@@ -427,14 +429,13 @@ func NormalizeAndValidateDeck(
 		})
 	}
 
-	note, noteIss := validateMultilineText(
+	note, noteIssues := validateRichDoc(
 		overlay.Note,
 		"note",
-		"overlay.note.too_long",
-		MaxNoteRunes,
+		richtext.LimitsNote,
 	)
-	if noteIss != nil {
-		issues = append(issues, *noteIss)
+	if len(noteIssues) > 0 {
+		issues = append(issues, noteIssues...)
 	} else {
 		out.Note = note
 	}
@@ -514,30 +515,28 @@ func NormalizeAndValidateDeck(
 			})
 		}
 
-		mm, mmIss := validateMultilineText(
+		mm, mmIssues := validateRichDoc(
 			tr.MeaningMnemonic,
 			prefix+".meaningMnemonic",
-			"overlay.meaning_mnemonic.too_long",
-			MaxMeaningMnemonicRunes,
+			richtext.LimitsMnemonic,
 		)
-		if mmIss != nil {
-			issues = append(issues, *mmIss)
+		if len(mmIssues) > 0 {
+			issues = append(issues, mmIssues...)
 		} else {
 			cleanTr.MeaningMnemonic = mm
 		}
 
-		rm, rmIss := validateMultilineText(
+		rm, rmIssues := validateRichDoc(
 			tr.ReadingMnemonic,
 			prefix+".readingMnemonic",
-			"overlay.reading_mnemonic.too_long",
-			MaxReadingMnemonicRunes,
+			richtext.LimitsMnemonic,
 		)
-		if rmIss != nil {
-			issues = append(issues, *rmIss)
+		if len(rmIssues) > 0 {
+			issues = append(issues, rmIssues...)
 		} else {
 			cleanTr.ReadingMnemonic = rm
 		}
-		if canonical.Kind == EntryKindRadical && cleanTr.ReadingMnemonic != "" {
+		if canonical.Kind == EntryKindRadical && cleanTr.ReadingMnemonic != nil {
 			issues = append(issues, ValidationIssue{
 				Field: prefix + ".readingMnemonic",
 				Code:  "overlay.reading_mnemonic.kanji_only",

@@ -20,6 +20,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/furigana"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -1154,18 +1155,12 @@ func normalizeAndValidateWrite(input CreateInput) (normalizedVocabWrite, []Valid
 			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("translations.%s", rawLoc), Code: "vocab.translation.invalid_locale"})
 			continue
 		}
-		mm := norm.NFC.String(strings.TrimSpace(tr.MeaningMnemonic))
-		rm := norm.NFC.String(strings.TrimSpace(tr.ReadingMnemonic))
-		un := norm.NFC.String(strings.TrimSpace(tr.UsageNote))
-		if utf8.RuneCountInString(mm) > MaxMnemonicLen {
-			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("translations.%s.meaningMnemonic", loc), Code: "vocab.translation.mnemonic_too_long", Params: map[string]any{"max": MaxMnemonicLen}})
-		}
-		if utf8.RuneCountInString(rm) > MaxMnemonicLen {
-			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("translations.%s.readingMnemonic", loc), Code: "vocab.translation.mnemonic_too_long", Params: map[string]any{"max": MaxMnemonicLen}})
-		}
-		if utf8.RuneCountInString(un) > MaxUsageNoteLen {
-			issues = append(issues, ValidationIssue{Field: fmt.Sprintf("translations.%s.usageNote", loc), Code: "vocab.translation.usage_note_too_long", Params: map[string]any{"max": MaxUsageNoteLen}})
-		}
+		mm, mmIssues := validateRichDoc(tr.MeaningMnemonic, fmt.Sprintf("translations.%s.meaningMnemonic", loc), richtext.LimitsMnemonic)
+		issues = append(issues, mmIssues...)
+		rm, rmIssues := validateRichDoc(tr.ReadingMnemonic, fmt.Sprintf("translations.%s.readingMnemonic", loc), richtext.LimitsMnemonic)
+		issues = append(issues, rmIssues...)
+		un, unIssues := validateRichDoc(tr.UsageNote, fmt.Sprintf("translations.%s.usageNote", loc), richtext.LimitsNote)
+		issues = append(issues, unIssues...)
 		translations[loc] = Translation{Locale: loc, MeaningMnemonic: mm, ReadingMnemonic: rm, UsageNote: un}
 	}
 
@@ -1362,8 +1357,8 @@ func replaceVocabChildren(ctx context.Context, q *sqlcgen.Queries, vocabID int64
 
 	for _, tr := range data.translations {
 		if err := q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
-			VocabID: vocabID, Locale: tr.Locale, MeaningMnemonic: tr.MeaningMnemonic,
-			ReadingMnemonic: tr.ReadingMnemonic, UsageNote: tr.UsageNote,
+			VocabID: vocabID, Locale: tr.Locale, MeaningMnemonic: tr.MeaningMnemonic.MarshalCanonical(),
+			ReadingMnemonic: tr.ReadingMnemonic.MarshalCanonical(), UsageNote: tr.UsageNote.MarshalCanonical(),
 		}); err != nil {
 			return fmt.Errorf("upsert vocab translation: %w", err)
 		}
@@ -1726,9 +1721,21 @@ func hydrateVocabDetail(ctx context.Context, rq *sqlcgen.Queries, row sqlcgen.Ge
 
 	translations := make(map[string]Translation, len(trRows))
 	for _, tr := range trRows {
+		mm, parseErr := richtext.ParseStored(tr.MeaningMnemonic)
+		if parseErr != nil {
+			return Vocab{}, fmt.Errorf("vocab: parse stored meaning_mnemonic (%s): %w", tr.Locale, parseErr)
+		}
+		rm, parseErr := richtext.ParseStored(tr.ReadingMnemonic)
+		if parseErr != nil {
+			return Vocab{}, fmt.Errorf("vocab: parse stored reading_mnemonic (%s): %w", tr.Locale, parseErr)
+		}
+		un, parseErr := richtext.ParseStored(tr.UsageNote)
+		if parseErr != nil {
+			return Vocab{}, fmt.Errorf("vocab: parse stored usage_note (%s): %w", tr.Locale, parseErr)
+		}
 		translations[tr.Locale] = Translation{
-			Locale: tr.Locale, MeaningMnemonic: tr.MeaningMnemonic,
-			ReadingMnemonic: tr.ReadingMnemonic, UsageNote: tr.UsageNote,
+			Locale: tr.Locale, MeaningMnemonic: mm,
+			ReadingMnemonic: rm, UsageNote: un,
 		}
 	}
 	resolvedLoc := locale
@@ -2044,6 +2051,28 @@ func nullIntPtr64(v *int) sql.NullInt64 {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func validateRichDoc(doc *richtext.Document, field string, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if doc == nil {
+		return nil, nil
+	}
+	clean, err := richtext.ValidateDoc(doc, limits)
+	if err == nil {
+		return clean, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidStructure}}
 }
 
 func boolToInt64(v bool) int64 {

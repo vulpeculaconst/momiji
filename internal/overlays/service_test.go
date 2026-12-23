@@ -15,7 +15,27 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func testDoc(s string) *richtext.Document {
+	doc, err := richtext.FromPlainText(s, richtext.LimitsNote)
+	if err != nil {
+		panic(err)
+	}
+	return doc
+}
+
+func rawTextDoc(s string) *richtext.Document {
+	return &richtext.Document{
+		Version: richtext.Version,
+		Type:    "doc",
+		Content: []richtext.Node{{
+			Type:    richtext.NodeParagraph,
+			Content: []richtext.Node{{Type: richtext.NodeText, Text: s}},
+		}},
+	}
+}
 
 func openOverlayTestDB(t *testing.T) *db.DB {
 	t.Helper()
@@ -264,11 +284,11 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 			{Locale: "de", MeaningNorm: "sonne"},
 		},
 		HasMeaningMnemonic: true,
-		MeaningMnemonic:    "  Bright sun\r\nover the horizon  ",
+		MeaningMnemonic:    testDoc("  Bright sun\r\nover the horizon  "),
 		HasReadingMnemonic: true,
-		ReadingMnemonic:    "Hi!",
+		ReadingMnemonic:    testDoc("Hi!"),
 		HasNote:            true,
-		Note:               "Check stroke\torder",
+		Note:               testDoc("Check stroke\torder"),
 		HasBookmarked:      true,
 		Bookmarked:         true,
 		HasSynonyms:        true,
@@ -282,8 +302,8 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	if !patched.Exists || !patched.Bookmarked {
 		t.Fatalf("patched overlay expected Exists=true, Bookmarked=true, got %+v", patched)
 	}
-	if patched.Content.MeaningMnemonic != "Bright sun\nover the horizon" {
-		t.Fatalf("MeaningMnemonic = %q, want normalized LF", patched.Content.MeaningMnemonic)
+	if richtext.PlainText(patched.Content.MeaningMnemonic) != "Bright sun\nover the horizon" {
+		t.Fatalf("MeaningMnemonic = %q, want normalized LF", richtext.PlainText(patched.Content.MeaningMnemonic))
 	}
 	if patched.Content.ReadingSelectionMode != entryoverlay.SelectionSelectedOnly ||
 		patched.Content.MeaningSelectionMode != entryoverlay.SelectionSelectedOnly {
@@ -304,7 +324,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	if len(patched.Content.MeaningRules) != 2 {
 		t.Fatalf("MeaningRules = %+v, want 2", patched.Content.MeaningRules)
 	}
-	if contentPtr, err := svc.GetUserContentOverlay(ctx, alice, kSun.publicID); err != nil || contentPtr == nil || contentPtr.Note != "Check stroke\torder" {
+	if contentPtr, err := svc.GetUserContentOverlay(ctx, alice, kSun.publicID); err != nil || contentPtr == nil || richtext.PlainText(contentPtr.Note) != "Check stroke order" {
 		t.Fatalf("GetUserContentOverlay(saved) = (%+v, %v)", contentPtr, err)
 	}
 
@@ -340,7 +360,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 		HasReadingSelectionMode: true,
 		ReadingSelectionMode:    entryoverlay.SelectionSelectedOnly,
 		HasReadingMnemonic:      true,
-		ReadingMnemonic:         "not allowed",
+		ReadingMnemonic:         testDoc("not allowed"),
 		HasReadingRules:         true,
 		ReadingRules:            []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "カ"}},
 		HasCustomReadings:       true,
@@ -355,7 +375,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 
 	radOverlay, err := svc.Put(ctx, alice, radFirePub, overlays.PutInput{
 		Content: entryoverlay.ContentOverlay{
-			MeaningMnemonic: "Roaring flames",
+			MeaningMnemonic: testDoc("Roaring flames"),
 			MeaningRules:    []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "fire"}},
 		},
 		Bookmarked: false,
@@ -367,7 +387,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 	// Auto-prune when PATCH clears all remaining fields.
 	pruned, err := svc.Patch(ctx, alice, radFirePub, overlays.PatchInput{
 		HasMeaningMnemonic: true,
-		MeaningMnemonic:    "   ",
+		MeaningMnemonic:    testDoc("   "),
 		HasMeaningRules:    true,
 		MeaningRules:       nil,
 	})
@@ -454,12 +474,12 @@ func TestServiceReadingAndMeaningRulesReplaceSyncSurvival(t *testing.T) {
 		HasBookmarked: true,
 		Bookmarked:    true,
 		HasNote:       true,
-		Note:          "Still works after replace sync",
+		Note:          testDoc("Still works after replace sync"),
 	})
 	if err != nil {
 		t.Fatalf("Patch note/bookmark after replace sync failed: %v", err)
 	}
-	if !updated.Bookmarked || updated.Content.Note != "Still works after replace sync" ||
+	if !updated.Bookmarked || richtext.PlainText(updated.Content.Note) != "Still works after replace sync" ||
 		len(updated.Content.ReadingRules) != 1 || len(updated.Content.MeaningRules) != 1 {
 		t.Fatalf("unexpected overlay after replace sync patch: %+v", updated)
 	}
@@ -494,21 +514,21 @@ func TestServiceValidationCaps(t *testing.T) {
 	}{
 		{
 			name:  "meaningMnemonic too long",
-			in:    overlays.PatchInput{HasMeaningMnemonic: true, MeaningMnemonic: strings.Repeat("あ", 4001)},
+			in:    overlays.PatchInput{HasMeaningMnemonic: true, MeaningMnemonic: rawTextDoc(strings.Repeat("あ", 4001))},
 			field: "meaningMnemonic",
-			code:  "overlay.meaning_mnemonic.too_long",
+			code:  richtext.CodeTooLong,
 		},
 		{
 			name:  "readingMnemonic too long",
-			in:    overlays.PatchInput{HasReadingMnemonic: true, ReadingMnemonic: strings.Repeat("あ", 4001)},
+			in:    overlays.PatchInput{HasReadingMnemonic: true, ReadingMnemonic: rawTextDoc(strings.Repeat("あ", 4001))},
 			field: "readingMnemonic",
-			code:  "overlay.reading_mnemonic.too_long",
+			code:  richtext.CodeTooLong,
 		},
 		{
 			name:  "note too long",
-			in:    overlays.PatchInput{HasNote: true, Note: strings.Repeat("a", 8001)},
+			in:    overlays.PatchInput{HasNote: true, Note: rawTextDoc(strings.Repeat("a", 8001))},
 			field: "note",
-			code:  "overlay.note.too_long",
+			code:  richtext.CodeTooLong,
 		},
 		{
 			name:  "newline in synonym rejected",
@@ -609,7 +629,7 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 
 	if _, err := svc.Patch(ctx, alice, k1.publicID, overlays.PatchInput{
 		HasMeaningMnemonic: true,
-		MeaningMnemonic:    "100% flame_burst",
+		MeaningMnemonic:    testDoc("100% flame_burst"),
 		HasBookmarked:      true,
 		Bookmarked:         true,
 		HasTags:            true,
@@ -619,7 +639,7 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 	}
 	if _, err := svc.Patch(ctx, alice, k2.publicID, overlays.PatchInput{
 		HasNote:       true,
-		Note:          "Flows downhill",
+		Note:          testDoc("Flows downhill"),
 		HasBookmarked: true,
 		Bookmarked:    false,
 		HasTags:       true,
@@ -782,8 +802,8 @@ func TestVocabOverlayRoundTripAndCrossKindValidation(t *testing.T) {
 			CustomReadings:       []entryoverlay.CustomReading{{ReadingType: entryoverlay.ReadingTypeVocab, Reading: "たべ", IsPrimary: false, SortOrder: 0}},
 			MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
 			MeaningRules:         []entryoverlay.MeaningRule{{Locale: "en", MeaningNorm: "to eat"}},
-			MeaningMnemonic:      "Eat at the table",
-			ReadingMnemonic:      "Sounds like ta-bear",
+			MeaningMnemonic:      testDoc("Eat at the table"),
+			ReadingMnemonic:      testDoc("Sounds like ta-bear"),
 		},
 		Bookmarked: true,
 		Tags:       []string{"verbs"},

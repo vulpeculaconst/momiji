@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -352,11 +353,11 @@ type RadicalNamingPayload struct {
 	ResolvedMeaningLocale string
 	Meanings              []MeaningItem
 	UserSynonyms          []string
-	MeaningMnemonic       string
+	MeaningMnemonic       *richtext.Document
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   string
-	DeckNote              string
+	UserMeaningMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
 	SourceCollectionID    string
 	SourceCollectionTitle string
 }
@@ -375,11 +376,11 @@ type KanjiWritingPayload struct {
 	ResolvedMeaningLocale string
 	Meanings              []string
 	Readings              []WritingReadingCue
-	MeaningMnemonic       string
+	MeaningMnemonic       *richtext.Document
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   string
-	DeckNote              string
+	UserMeaningMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
 	Components            []CardComponentRef
 	JLPTLevel             *int
 	JoyoGrade             *int
@@ -393,11 +394,11 @@ type KanjiMeaningPayload struct {
 	ResolvedMeaningLocale string
 	Meanings              []MeaningItem
 	UserSynonyms          []string
-	MeaningMnemonic       string
+	MeaningMnemonic       *richtext.Document
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   string
-	DeckNote              string
+	UserMeaningMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
 	Components            []CardComponentRef
 	StrokeCount           int
 	JLPTLevel             *int
@@ -411,12 +412,12 @@ type KanjiReadingPayload struct {
 	ReadingType           entryoverlay.ReadingType
 	ActiveLocale          string
 	Readings              []ReadingItem
-	ReadingMnemonic       string
+	ReadingMnemonic       *richtext.Document
 	ReadingMnemonicLocale string
 	ReadingMnemonicSource entryoverlay.OverlaySource
-	UserReadingMnemonic   string
+	UserReadingMnemonic   *richtext.Document
 	Meanings              []string
-	DeckNote              string
+	DeckNote              *richtext.Document
 	Components            []CardComponentRef
 	SourceCollectionID    string
 	SourceCollectionTitle string
@@ -449,11 +450,11 @@ type VocabMeaningPayload struct {
 	Meanings              []MeaningItem
 	UserSynonyms          []string
 	Senses                []VocabSenseRef
-	MeaningMnemonic       string
+	MeaningMnemonic       *richtext.Document
 	MeaningMnemonicLocale string
 	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   string
-	DeckNote              string
+	UserMeaningMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
 	Kanji                 []VocabKanjiChipRef
 	ParentKanjiID         *string
 	SourceCollectionID    string
@@ -466,13 +467,13 @@ type VocabReadingPayload struct {
 	FuriganaSegments      []FuriganaSegment
 	ActiveLocale          string
 	Readings              []ReadingItem
-	ReadingMnemonic       string
+	ReadingMnemonic       *richtext.Document
 	ReadingMnemonicLocale string
 	ReadingMnemonicSource entryoverlay.OverlaySource
-	UserReadingMnemonic   string
+	UserReadingMnemonic   *richtext.Document
 	Meanings              []string
 	Senses                []VocabSenseRef
-	DeckNote              string
+	DeckNote              *richtext.Document
 	Kanji                 []VocabKanjiChipRef
 	ParentKanjiID         *string
 	SourceCollectionID    string

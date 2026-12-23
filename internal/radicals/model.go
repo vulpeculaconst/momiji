@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -162,7 +164,7 @@ func (e *ValidationError) Error() string {
 type Translation struct {
 	Locale   string
 	Name     string
-	Mnemonic string
+	Mnemonic *richtext.Document
 }
 
 // Tag holds a key/value metadata tag attached to a lexicon entry.
@@ -202,7 +204,7 @@ type RadicalSummary struct {
 	Positions          []Position
 	ResolvedLocale     string
 	Name               string
-	Mnemonic           string
+	Mnemonic           *richtext.Document
 	Tags               []Tag
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
@@ -220,7 +222,7 @@ type Radical struct {
 	Positions          []Position
 	ResolvedLocale     string
 	Name               string
-	Mnemonic           string
+	Mnemonic           *richtext.Document
 	Translations       map[string]Translation
 	OriginKanji        *OriginKanjiRef
 	Variants           []RadicalVariant

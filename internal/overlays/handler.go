@@ -215,7 +215,13 @@ func (h *Handler) putMyOverlay(ctx context.Context, input *PutOverlayInput) (*Ov
 	if err := h.authorizeAndRateLimitWrite(ctx, "putMyOverlay", actor); err != nil {
 		return nil, err
 	}
-	updated, err := h.service.Put(ctx, actor, input.EntryID, toPutInput(input.Body))
+	putIn, issues := toPutInput(input.Body)
+	if len(issues) > 0 {
+		apiErr := apierr.Validation(issues...).WithRequestID(server.RequestIDFromContext(ctx))
+		h.logRejection(ctx, "putMyOverlay", apiErr)
+		return nil, apiErr
+	}
+	updated, err := h.service.Put(ctx, actor, input.EntryID, putIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "putMyOverlay", err)
 	}
@@ -231,13 +237,16 @@ func (h *Handler) patchMyOverlay(ctx context.Context, input *PatchOverlayInput) 
 		return nil, err
 	}
 
-	if issues := validatePatchNonNullFields(input.Body); len(issues) > 0 {
+	issues := validatePatchNonNullFields(input.Body)
+	patchIn, rtIssues := toPatchInput(input.Body)
+	issues = append(issues, rtIssues...)
+	if len(issues) > 0 {
 		apiErr := apierr.Validation(issues...).WithRequestID(server.RequestIDFromContext(ctx))
 		h.logRejection(ctx, "patchMyOverlay", apiErr)
 		return nil, apiErr
 	}
 
-	updated, err := h.service.Patch(ctx, actor, input.EntryID, toPatchInput(input.Body))
+	updated, err := h.service.Patch(ctx, actor, input.EntryID, patchIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "patchMyOverlay", err)
 	}
@@ -325,9 +334,6 @@ func validatePatchNonNullFields(b PatchOverlayBody) []apierr.ValidationIssue {
 		{"meaningSelectionMode", b.MeaningSelectionMode.Set && b.MeaningSelectionMode.Null},
 		{"meaningRules", b.MeaningRules.Set && b.MeaningRules.Null},
 		{"synonyms", b.Synonyms.Set && b.Synonyms.Null},
-		{"meaningMnemonic", b.MeaningMnemonic.Set && b.MeaningMnemonic.Null},
-		{"readingMnemonic", b.ReadingMnemonic.Set && b.ReadingMnemonic.Null},
-		{"note", b.Note.Set && b.Note.Null},
 		{"bookmarked", b.Bookmarked.Set && b.Bookmarked.Null},
 		{"tags", b.Tags.Set && b.Tags.Null},
 	}

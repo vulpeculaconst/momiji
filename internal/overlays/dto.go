@@ -1,10 +1,14 @@
 package overlays
 
 import (
+	"errors"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/apierr"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
 
 // ReadingRuleDTO identifies a canonical kanji or vocab reading rule by its natural key.
@@ -31,15 +35,15 @@ type MeaningRuleDTO struct {
 
 // ContentOverlayDTO is the shared content overlay shape used across personal overlays.
 type ContentOverlayDTO struct {
-	ReadingSelectionMode string             `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
-	ReadingRules         []ReadingRuleDTO   `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji and vocab only)"`
-	CustomReadings       []CustomReadingDTO `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji and vocab only)"`
-	MeaningSelectionMode string             `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
-	MeaningRules         []MeaningRuleDTO   `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
-	Synonyms             []string           `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
-	MeaningMnemonic      string             `json:"meaningMnemonic" doc:"Meaning mnemonic"`
-	ReadingMnemonic      string             `json:"readingMnemonic" doc:"Reading mnemonic (kanji and vocab only)"`
-	Note                 string             `json:"note" doc:"Study note"`
+	ReadingSelectionMode string                      `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
+	ReadingRules         []ReadingRuleDTO            `json:"readingRules" nullable:"false" doc:"Canonical reading rules (kanji and vocab only)"`
+	CustomReadings       []CustomReadingDTO          `json:"customReadings" nullable:"false" doc:"Overlay-added custom readings (kanji and vocab only)"`
+	MeaningSelectionMode string                      `json:"meaningSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical meanings are selected"`
+	MeaningRules         []MeaningRuleDTO            `json:"meaningRules" nullable:"false" doc:"Canonical meaning rules"`
+	Synonyms             []string                    `json:"synonyms" nullable:"false" doc:"Custom synonyms"`
+	MeaningMnemonic      humarichtext.NullableDocDTO `json:"meaningMnemonic" doc:"Meaning mnemonic (RichDoc v1 or null)"`
+	ReadingMnemonic      humarichtext.NullableDocDTO `json:"readingMnemonic" doc:"Reading mnemonic (kanji and vocab only; RichDoc v1 or null)"`
+	Note                 humarichtext.NullableDocDTO `json:"note" doc:"Study note (RichDoc v1 or null)"`
 }
 
 // OverlayDTO is the public HTTP JSON representation of a user's private overlay for a lexicon entry.
@@ -159,17 +163,17 @@ type OverlayOutput struct {
 
 // PutOverlayBody is the JSON request payload for PUT /api/v1/me/overlays/{entryId}.
 type PutOverlayBody struct {
-	ReadingSelectionMode string             `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
-	ReadingRules         []ReadingRuleDTO   `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji and vocab only, max 50)"`
-	CustomReadings       []CustomReadingDTO `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji and vocab only, max 20)"`
-	MeaningSelectionMode string             `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
-	MeaningRules         []MeaningRuleDTO   `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Canonical meaning rules (max 200)"`
-	Synonyms             []string           `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Personal custom synonyms (max 20)"`
-	MeaningMnemonic      string             `json:"meaningMnemonic,omitempty" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      string             `json:"readingMnemonic,omitempty" maxLength:"4000" doc:"Personal reading mnemonic (kanji and vocab only, max 4000 characters)"`
-	Note                 string             `json:"note,omitempty" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
-	Bookmarked           bool               `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
-	Tags                 []string           `json:"tags,omitempty" nullable:"false" maxItems:"20" doc:"Personal organizational tags (max 20)"`
+	ReadingSelectionMode string                     `json:"readingSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical reading selection mode"`
+	ReadingRules         []ReadingRuleDTO           `json:"readingRules,omitempty" nullable:"false" maxItems:"50" doc:"Canonical reading rules (kanji and vocab only, max 50)"`
+	CustomReadings       []CustomReadingDTO         `json:"customReadings,omitempty" nullable:"false" maxItems:"20" doc:"Custom readings (kanji and vocab only, max 20)"`
+	MeaningSelectionMode string                     `json:"meaningSelectionMode,omitempty" default:"all_except_hidden" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
+	MeaningRules         []MeaningRuleDTO           `json:"meaningRules,omitempty" nullable:"false" maxItems:"200" doc:"Canonical meaning rules (max 200)"`
+	Synonyms             []string                   `json:"synonyms,omitempty" nullable:"false" maxItems:"20" doc:"Personal custom synonyms (max 20)"`
+	MeaningMnemonic      humarichtext.OptionalInput `json:"meaningMnemonic,omitzero" doc:"Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters)"`
+	ReadingMnemonic      humarichtext.OptionalInput `json:"readingMnemonic,omitzero" doc:"Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters)"`
+	Note                 humarichtext.OptionalInput `json:"note,omitzero" doc:"Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
+	Bookmarked           bool                       `json:"bookmarked,omitempty" doc:"Whether the entry is bookmarked"`
+	Tags                 []string                   `json:"tags,omitempty" nullable:"false" maxItems:"20" doc:"Personal organizational tags (max 20)"`
 }
 
 // PutOverlayInput is the Huma request wrapper for PUT /api/v1/me/overlays/{entryId}.
@@ -186,9 +190,9 @@ type PatchOverlayBody struct {
 	MeaningSelectionMode server.PatchValue[string]             `json:"meaningSelectionMode,omitzero" enum:"all_except_hidden,selected_only" doc:"Canonical meaning selection mode"`
 	MeaningRules         server.PatchValue[[]MeaningRuleDTO]   `json:"meaningRules,omitzero" maxItems:"200" doc:"Atomic replacement list of canonical meaning rules (max 200)"`
 	Synonyms             server.PatchValue[[]string]           `json:"synonyms,omitzero" maxItems:"20" doc:"Atomic replacement list of custom synonyms (max 20)"`
-	MeaningMnemonic      server.PatchValue[string]             `json:"meaningMnemonic,omitzero" maxLength:"4000" doc:"Personal meaning mnemonic (max 4000 characters)"`
-	ReadingMnemonic      server.PatchValue[string]             `json:"readingMnemonic,omitzero" maxLength:"4000" doc:"Personal reading mnemonic (kanji and vocab only, max 4000 characters)"`
-	Note                 server.PatchValue[string]             `json:"note,omitzero" maxLength:"8000" doc:"Personal study note (max 8000 characters)"`
+	MeaningMnemonic      humarichtext.OptionalInput            `json:"meaningMnemonic,omitzero" doc:"Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters)"`
+	ReadingMnemonic      humarichtext.OptionalInput            `json:"readingMnemonic,omitzero" doc:"Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters)"`
+	Note                 humarichtext.OptionalInput            `json:"note,omitzero" doc:"Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters)"`
 	Bookmarked           server.PatchValue[bool]               `json:"bookmarked,omitzero" doc:"Whether the entry is bookmarked"`
 	Tags                 server.PatchValue[[]string]           `json:"tags,omitzero" maxItems:"20" doc:"Atomic replacement list of personal tags (max 20)"`
 }
@@ -249,7 +253,42 @@ func toListFilter(in *ListOverlaysInput) ListFilter {
 	return f
 }
 
-func toPutInput(b PutOverlayBody) PutInput {
+func parseOptionalRichDoc(field string, in humarichtext.OptionalInput, limits richtext.Limits) (*richtext.Document, []apierr.ValidationIssue) {
+	if !in.Set || in.Null {
+		return nil, nil
+	}
+	doc, err := in.Parse(limits)
+	if err == nil {
+		return doc, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]apierr.ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, apierr.ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []apierr.ValidationIssue{{
+		Field: field,
+		Code:  richtext.CodeInvalidJSON,
+	}}
+}
+
+func toPutInput(b PutOverlayBody) (PutInput, []apierr.ValidationIssue) {
+	var issues []apierr.ValidationIssue
+	mm, mmIssues := parseOptionalRichDoc("meaningMnemonic", b.MeaningMnemonic, richtext.LimitsMnemonic)
+	issues = append(issues, mmIssues...)
+	rm, rmIssues := parseOptionalRichDoc("readingMnemonic", b.ReadingMnemonic, richtext.LimitsMnemonic)
+	issues = append(issues, rmIssues...)
+	note, noteIssues := parseOptionalRichDoc("note", b.Note, richtext.LimitsNote)
+	issues = append(issues, noteIssues...)
+	if len(issues) > 0 {
+		return PutInput{}, issues
+	}
 	return PutInput{
 		Content: entryoverlay.ContentOverlay{
 			ReadingSelectionMode: entryoverlay.SelectionMode(b.ReadingSelectionMode),
@@ -258,16 +297,26 @@ func toPutInput(b PutOverlayBody) PutInput {
 			MeaningSelectionMode: entryoverlay.SelectionMode(b.MeaningSelectionMode),
 			MeaningRules:         toDomainMeaningRules(b.MeaningRules),
 			Synonyms:             b.Synonyms,
-			MeaningMnemonic:      b.MeaningMnemonic,
-			ReadingMnemonic:      b.ReadingMnemonic,
-			Note:                 b.Note,
+			MeaningMnemonic:      mm,
+			ReadingMnemonic:      rm,
+			Note:                 note,
 		},
 		Bookmarked: b.Bookmarked,
 		Tags:       b.Tags,
-	}
+	}, nil
 }
 
-func toPatchInput(b PatchOverlayBody) PatchInput {
+func toPatchInput(b PatchOverlayBody) (PatchInput, []apierr.ValidationIssue) {
+	var issues []apierr.ValidationIssue
+	mm, mmIssues := parseOptionalRichDoc("meaningMnemonic", b.MeaningMnemonic, richtext.LimitsMnemonic)
+	issues = append(issues, mmIssues...)
+	rm, rmIssues := parseOptionalRichDoc("readingMnemonic", b.ReadingMnemonic, richtext.LimitsMnemonic)
+	issues = append(issues, rmIssues...)
+	note, noteIssues := parseOptionalRichDoc("note", b.Note, richtext.LimitsNote)
+	issues = append(issues, noteIssues...)
+	if len(issues) > 0 {
+		return PatchInput{}, issues
+	}
 	in := PatchInput{
 		HasReadingSelectionMode: b.ReadingSelectionMode.Set,
 		ReadingSelectionMode:    entryoverlay.SelectionMode(b.ReadingSelectionMode.Value),
@@ -279,11 +328,11 @@ func toPatchInput(b PatchOverlayBody) PatchInput {
 		HasSynonyms:             b.Synonyms.Set,
 		Synonyms:                b.Synonyms.Value,
 		HasMeaningMnemonic:      b.MeaningMnemonic.Set,
-		MeaningMnemonic:         b.MeaningMnemonic.Value,
+		MeaningMnemonic:         mm,
 		HasReadingMnemonic:      b.ReadingMnemonic.Set,
-		ReadingMnemonic:         b.ReadingMnemonic.Value,
+		ReadingMnemonic:         rm,
 		HasNote:                 b.Note.Set,
-		Note:                    b.Note.Value,
+		Note:                    note,
 		HasBookmarked:           b.Bookmarked.Set,
 		Bookmarked:              b.Bookmarked.Value,
 		HasTags:                 b.Tags.Set,
@@ -298,7 +347,7 @@ func toPatchInput(b PatchOverlayBody) PatchInput {
 	if b.MeaningRules.Set {
 		in.MeaningRules = toDomainMeaningRules(b.MeaningRules.Value)
 	}
-	return in
+	return in, nil
 }
 
 func toDomainReadingRules(raw []ReadingRuleDTO) []entryoverlay.ReadingKey {
@@ -381,9 +430,9 @@ func toContentOverlayDTO(c entryoverlay.ContentOverlay) ContentOverlayDTO {
 		MeaningSelectionMode: string(mMode),
 		MeaningRules:         meaningRules,
 		Synonyms:             syns,
-		MeaningMnemonic:      c.MeaningMnemonic,
-		ReadingMnemonic:      c.ReadingMnemonic,
-		Note:                 c.Note,
+		MeaningMnemonic:      humarichtext.NewNullableDocDTO(c.MeaningMnemonic),
+		ReadingMnemonic:      humarichtext.NewNullableDocDTO(c.ReadingMnemonic),
+		Note:                 humarichtext.NewNullableDocDTO(c.Note),
 	}
 }
 

@@ -1,9 +1,12 @@
 package radicals
 
 import (
+	"errors"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
 
 // RadicalTagDTO is the public HTTP JSON representation of a radical metadata tag.
@@ -20,14 +23,14 @@ type RadicalTagInputDTO struct {
 
 // RadicalTranslationDTO is the public HTTP JSON representation of localized radical text.
 type RadicalTranslationDTO struct {
-	Name     string `json:"name" doc:"Localized radical name"`
-	Mnemonic string `json:"mnemonic" doc:"Localized mnemonic"`
+	Name     string                      `json:"name" doc:"Localized radical name"`
+	Mnemonic humarichtext.NullableDocDTO `json:"mnemonic" doc:"Localized mnemonic (RichDoc v1 or null)"`
 }
 
 // RadicalTranslationInputDTO is the HTTP JSON input representation of localized radical text.
 type RadicalTranslationInputDTO struct {
-	Name     string `json:"name" doc:"Localized radical name (required, non-empty)"`
-	Mnemonic string `json:"mnemonic,omitempty" doc:"Optional localized mnemonic"`
+	Name     string                     `json:"name" doc:"Localized radical name (required, non-empty)"`
+	Mnemonic humarichtext.OptionalInput `json:"mnemonic,omitzero" doc:"Optional localized mnemonic (RichDoc v1, plain string, or null)"`
 }
 
 // RadicalOriginKanjiRefDTO summarizes the standalone kanji from which a radical derives.
@@ -51,20 +54,20 @@ type RadicalVariantDTO struct {
 
 // RadicalListItemDTO is the public HTTP JSON representation of a radical in list responses.
 type RadicalListItemDTO struct {
-	ID                 string          `json:"id" doc:"Radical public identifier"`
-	Slug               string          `json:"slug" doc:"Unique ASCII kebab-case slug"`
-	Character          *string         `json:"character" nullable:"true" doc:"Radical character, if any"`
-	KangxiNumber       *int            `json:"kangxiNumber" nullable:"true" doc:"Kangxi dictionary radical number (1-214), if applicable"`
-	CanonicalRadicalID *string         `json:"canonicalRadicalId" nullable:"true" doc:"Canonical radical public identifier for variants"`
-	StrokeCount        int             `json:"strokeCount" doc:"Stroke count (1-32)"`
-	JapaneseName       string          `json:"japaneseName" doc:"Japanese name"`
-	Positions          []string        `json:"positions" nullable:"false" doc:"Applicable structural positions"`
-	ResolvedLocale     string          `json:"resolvedLocale" doc:"Locale resolved for name and mnemonic"`
-	Name               string          `json:"name" doc:"Localized radical name"`
-	Mnemonic           string          `json:"mnemonic" doc:"Localized mnemonic"`
-	Tags               []RadicalTagDTO `json:"tags" nullable:"false" doc:"Metadata tags"`
-	CreatedAt          time.Time       `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
-	UpdatedAt          time.Time       `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
+	ID                 string                      `json:"id" doc:"Radical public identifier"`
+	Slug               string                      `json:"slug" doc:"Unique ASCII kebab-case slug"`
+	Character          *string                     `json:"character" nullable:"true" doc:"Radical character, if any"`
+	KangxiNumber       *int                        `json:"kangxiNumber" nullable:"true" doc:"Kangxi dictionary radical number (1-214), if applicable"`
+	CanonicalRadicalID *string                     `json:"canonicalRadicalId" nullable:"true" doc:"Canonical radical public identifier for variants"`
+	StrokeCount        int                         `json:"strokeCount" doc:"Stroke count (1-32)"`
+	JapaneseName       string                      `json:"japaneseName" doc:"Japanese name"`
+	Positions          []string                    `json:"positions" nullable:"false" doc:"Applicable structural positions"`
+	ResolvedLocale     string                      `json:"resolvedLocale" doc:"Locale resolved for name and mnemonic"`
+	Name               string                      `json:"name" doc:"Localized radical name"`
+	Mnemonic           humarichtext.NullableDocDTO `json:"mnemonic" doc:"Localized mnemonic (RichDoc v1 or null)"`
+	Tags               []RadicalTagDTO             `json:"tags" nullable:"false" doc:"Metadata tags"`
+	CreatedAt          time.Time                   `json:"createdAt" doc:"Creation timestamp in UTC ISO-8601 format"`
+	UpdatedAt          time.Time                   `json:"updatedAt" doc:"Last update timestamp in UTC ISO-8601 format"`
 }
 
 // RadicalDetailDTO is the full HTTP JSON representation of a single radical.
@@ -79,7 +82,7 @@ type RadicalDetailDTO struct {
 	Positions          []string                         `json:"positions" nullable:"false" doc:"Applicable structural positions"`
 	ResolvedLocale     string                           `json:"resolvedLocale" doc:"Locale resolved for name and mnemonic"`
 	Name               string                           `json:"name" doc:"Localized radical name"`
-	Mnemonic           string                           `json:"mnemonic" doc:"Localized mnemonic"`
+	Mnemonic           humarichtext.NullableDocDTO      `json:"mnemonic" doc:"Localized mnemonic (RichDoc v1 or null)"`
 	Translations       map[string]RadicalTranslationDTO `json:"translations" nullable:"false" doc:"All localized translations keyed by locale"`
 	OriginKanji        *RadicalOriginKanjiRefDTO        `json:"originKanji,omitempty" doc:"Origin kanji summary if this radical derives from a kanji"`
 	Variants           []RadicalVariantDTO              `json:"variants" nullable:"false" doc:"Variant radicals referencing this radical as canonical"`
@@ -224,7 +227,11 @@ func toListFilter(in *ListRadicalsInput) ListFilter {
 	return f
 }
 
-func toCreateInput(body CreateRadicalBody) CreateInput {
+func toCreateInput(body CreateRadicalBody) (CreateInput, []ValidationIssue) {
+	translations, issues := dtoMapToTranslations(body.Translations)
+	if len(issues) > 0 {
+		return CreateInput{}, issues
+	}
 	return CreateInput{
 		Slug:               body.Slug,
 		Character:          body.Character,
@@ -234,12 +241,12 @@ func toCreateInput(body CreateRadicalBody) CreateInput {
 		StrokeCount:        body.StrokeCount,
 		JapaneseName:       body.JapaneseName,
 		Positions:          stringsToPositions(body.Positions),
-		Translations:       dtoMapToTranslations(body.Translations),
+		Translations:       translations,
 		Tags:               dtoSliceToTags(body.Tags),
-	}
+	}, nil
 }
 
-func toPatchInput(body PatchRadicalBody) PatchInput {
+func toPatchInput(body PatchRadicalBody) (PatchInput, []ValidationIssue) {
 	in := PatchInput{
 		Slug:               PatchField[string]{Set: body.Slug.Set, Null: body.Slug.Null, Value: body.Slug.Value},
 		Character:          PatchField[string]{Set: body.Character.Set, Null: body.Character.Null, Value: body.Character.Value},
@@ -249,6 +256,7 @@ func toPatchInput(body PatchRadicalBody) PatchInput {
 		StrokeCount:        PatchField[int]{Set: body.StrokeCount.Set, Null: body.StrokeCount.Null, Value: body.StrokeCount.Value},
 		JapaneseName:       PatchField[string]{Set: body.JapaneseName.Set, Null: body.JapaneseName.Null, Value: body.JapaneseName.Value},
 	}
+	var issues []ValidationIssue
 	if body.Positions.Set {
 		in.Positions = PatchField[[]Position]{
 			Set:   true,
@@ -257,10 +265,12 @@ func toPatchInput(body PatchRadicalBody) PatchInput {
 		}
 	}
 	if body.Translations.Set {
+		trs, trIssues := dtoMapToTranslations(body.Translations.Value)
+		issues = append(issues, trIssues...)
 		in.Translations = PatchField[map[string]Translation]{
 			Set:   true,
 			Null:  body.Translations.Null,
-			Value: dtoMapToTranslations(body.Translations.Value),
+			Value: trs,
 		}
 	}
 	if body.Tags.Set {
@@ -270,7 +280,7 @@ func toPatchInput(body PatchRadicalBody) PatchInput {
 			Value: dtoSliceToTags(body.Tags.Value),
 		}
 	}
-	return in
+	return in, issues
 }
 
 func toRadicalListDTO(res ListResult) RadicalListDTO {
@@ -297,7 +307,7 @@ func toRadicalListItemDTO(r RadicalSummary) RadicalListItemDTO {
 		Positions:          positionsToStrings(r.Positions),
 		ResolvedLocale:     r.ResolvedLocale,
 		Name:               r.Name,
-		Mnemonic:           r.Mnemonic,
+		Mnemonic:           humarichtext.NewNullableDocDTO(r.Mnemonic),
 		Tags:               tagsToDTOs(r.Tags),
 		CreatedAt:          r.CreatedAt.UTC(),
 		UpdatedAt:          r.UpdatedAt.UTC(),
@@ -309,7 +319,7 @@ func toRadicalDetailDTO(r Radical) RadicalDetailDTO {
 	for loc, tr := range r.Translations {
 		translations[loc] = RadicalTranslationDTO{
 			Name:     tr.Name,
-			Mnemonic: tr.Mnemonic,
+			Mnemonic: humarichtext.NewNullableDocDTO(tr.Mnemonic),
 		}
 	}
 
@@ -347,7 +357,7 @@ func toRadicalDetailDTO(r Radical) RadicalDetailDTO {
 		Positions:          positionsToStrings(r.Positions),
 		ResolvedLocale:     r.ResolvedLocale,
 		Name:               r.Name,
-		Mnemonic:           r.Mnemonic,
+		Mnemonic:           humarichtext.NewNullableDocDTO(r.Mnemonic),
 		Translations:       translations,
 		OriginKanji:        originKanji,
 		Variants:           variants,
@@ -374,19 +384,44 @@ func stringsToPositions(raw []string) []Position {
 	return out
 }
 
-func dtoMapToTranslations(raw map[string]RadicalTranslationInputDTO) map[string]Translation {
+func parseOptionalRichDoc(field string, in humarichtext.OptionalInput, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if !in.Set || in.Null {
+		return nil, nil
+	}
+	doc, err := in.Parse(limits)
+	if err == nil {
+		return doc, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidJSON}}
+}
+
+func dtoMapToTranslations(raw map[string]RadicalTranslationInputDTO) (map[string]Translation, []ValidationIssue) {
 	if raw == nil {
-		return nil
+		return nil, nil
 	}
 	out := make(map[string]Translation, len(raw))
+	var issues []ValidationIssue
 	for loc, tr := range raw {
+		mnemonic, mIssues := parseOptionalRichDoc("translations."+loc+".mnemonic", tr.Mnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, mIssues...)
 		out[loc] = Translation{
 			Locale:   loc,
 			Name:     tr.Name,
-			Mnemonic: tr.Mnemonic,
+			Mnemonic: mnemonic,
 		}
 	}
-	return out
+	return out, issues
 }
 
 func dtoSliceToTags(raw []RadicalTagInputDTO) []Tag {

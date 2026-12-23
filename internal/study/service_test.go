@@ -538,8 +538,8 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 		if _, err := q.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
 			KanjiID:         k1,
 			Locale:          "en",
-			MeaningMnemonic: "deck fire meaning mnemonic",
-			ReadingMnemonic: "deck fire reading mnemonic",
+			MeaningMnemonic: testDoc(t, "deck fire meaning mnemonic").MarshalCanonical(),
+			ReadingMnemonic: testDoc(t, "deck fire reading mnemonic").MarshalCanonical(),
 		}); err != nil {
 			return err
 		}
@@ -583,7 +583,7 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 			return err
 		}
 		return q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
-			VocabID: v1, Locale: "en", MeaningMnemonic: "deck volcano meaning mnemonic", ReadingMnemonic: "deck volcano reading mnemonic",
+			VocabID: v1, Locale: "en", MeaningMnemonic: testDoc(t, "deck volcano meaning mnemonic").MarshalCanonical(), ReadingMnemonic: testDoc(t, "deck volcano reading mnemonic").MarshalCanonical(),
 		})
 	}); err != nil {
 		t.Fatalf("seed vocab: %v", err)
@@ -597,7 +597,7 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID: f.bob.UserID.Int64(), EntryID: k1,
-			MeaningMnemonic: "bob secret meaning", ReadingMnemonic: "bob secret reading",
+			MeaningMnemonic: testDoc(t, "bob secret meaning").MarshalCanonical(), ReadingMnemonic: testDoc(t, "bob secret reading").MarshalCanonical(),
 			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
 			CreatedAt: 100, UpdatedAt: 100,
 		}); err != nil {
@@ -627,20 +627,20 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	for _, c := range allCards {
 		switch p := c.Payload.(type) {
 		case KanjiMeaningPayload:
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected clean empty alice kanji_meaning overlay (non-nil slice), got %+v", p)
 			}
 		case KanjiReadingPayload:
-			if p.UserReadingMnemonic != "" {
-				t.Fatalf("expected empty alice kanji_reading mnemonic, got %q", p.UserReadingMnemonic)
+			if p.UserReadingMnemonic != nil {
+				t.Fatalf("expected empty alice kanji_reading mnemonic, got %q", docText(p.UserReadingMnemonic))
 			}
 		case VocabMeaningPayload:
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected clean empty alice vocab_meaning overlay (non-nil slice), got %+v", p)
 			}
 		case VocabReadingPayload:
-			if p.UserReadingMnemonic != "" {
-				t.Fatalf("expected empty alice vocab_reading mnemonic, got %q", p.UserReadingMnemonic)
+			if p.UserReadingMnemonic != nil {
+				t.Fatalf("expected empty alice vocab_reading mnemonic, got %q", docText(p.UserReadingMnemonic))
 			}
 		}
 	}
@@ -649,7 +649,7 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
 		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID: f.alice.UserID.Int64(), EntryID: k1,
-			MeaningMnemonic: "alice fire story", ReadingMnemonic: "alice ka story",
+			MeaningMnemonic: testDoc(t, "alice fire story").MarshalCanonical(), ReadingMnemonic: testDoc(t, "alice ka story").MarshalCanonical(),
 			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
 			CreatedAt: 200, UpdatedAt: 200,
 		}); err != nil {
@@ -662,7 +662,7 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 		}
 		if _, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID: f.alice.UserID.Int64(), EntryID: v1,
-			MeaningMnemonic: "alice volcano story", ReadingMnemonic: "alice kazan story",
+			MeaningMnemonic: testDoc(t, "alice volcano story").MarshalCanonical(), ReadingMnemonic: testDoc(t, "alice kazan story").MarshalCanonical(),
 			ReadingSelectionMode: "all_except_hidden", MeaningSelectionMode: "all_except_hidden",
 			CreatedAt: 200, UpdatedAt: 200,
 		}); err != nil {
@@ -685,28 +685,28 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 		switch p := c.Payload.(type) {
 		case KanjiMeaningPayload:
 			seenKM = true
-			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || p.UserMeaningMnemonic != "alice fire story" {
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || docText(p.UserMeaningMnemonic) != "alice fire story" {
 				t.Fatalf("unexpected kanji_meaning user overlay: %+v", p)
 			}
-			if p.MeaningMnemonic != "deck fire meaning mnemonic" || p.DeckNote != "deck note stays intact" {
+			if docText(p.MeaningMnemonic) != "deck fire meaning mnemonic" || docText(p.DeckNote) != "deck note stays intact" {
 				t.Fatalf("deck author fields mutated: %+v", p)
 			}
 		case KanjiReadingPayload:
 			seenKR = true
-			if p.UserReadingMnemonic != "alice ka story" || p.ReadingMnemonic != "deck fire reading mnemonic" {
+			if docText(p.UserReadingMnemonic) != "alice ka story" || docText(p.ReadingMnemonic) != "deck fire reading mnemonic" {
 				t.Fatalf("unexpected kanji_reading overlay: %+v", p)
 			}
 		case VocabMeaningPayload:
 			seenVM = true
-			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || p.UserMeaningMnemonic != "alice volcano story" {
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || docText(p.UserMeaningMnemonic) != "alice volcano story" {
 				t.Fatalf("unexpected vocab_meaning user overlay: %+v", p)
 			}
-			if p.MeaningMnemonic != "deck volcano meaning mnemonic" || p.DeckNote != "vocab deck note" {
+			if docText(p.MeaningMnemonic) != "deck volcano meaning mnemonic" || docText(p.DeckNote) != "vocab deck note" {
 				t.Fatalf("deck vocab fields mutated: %+v", p)
 			}
 		case VocabReadingPayload:
 			seenVR = true
-			if p.UserReadingMnemonic != "alice kazan story" || p.ReadingMnemonic != "deck volcano reading mnemonic" {
+			if docText(p.UserReadingMnemonic) != "alice kazan story" || docText(p.ReadingMnemonic) != "deck volcano reading mnemonic" {
 				t.Fatalf("unexpected vocab_reading overlay: %+v", p)
 			}
 		}
@@ -755,19 +755,19 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	for _, c := range append([]Card{*bobReloaded.CurrentCard}, bobReloaded.UpcomingCards...) {
 		switch p := c.Payload.(type) {
 		case KanjiMeaningPayload:
-			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "BobFlame" || p.UserMeaningMnemonic != "bob secret meaning" {
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "BobFlame" || docText(p.UserMeaningMnemonic) != "bob secret meaning" {
 				t.Fatalf("unexpected bob kanji_meaning overlay: %+v", p)
 			}
 		case KanjiReadingPayload:
-			if p.UserReadingMnemonic != "bob secret reading" {
+			if docText(p.UserReadingMnemonic) != "bob secret reading" {
 				t.Fatalf("unexpected bob kanji_reading overlay: %+v", p)
 			}
 		case VocabMeaningPayload:
-			if len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("alice vocab_meaning overlay leaked to bob: %+v", p)
 			}
 		case VocabReadingPayload:
-			if p.UserReadingMnemonic != "" {
+			if p.UserReadingMnemonic != nil {
 				t.Fatalf("alice vocab_reading overlay leaked to bob: %+v", p)
 			}
 		}
@@ -783,19 +783,19 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	if afterResult.CurrentCard != nil {
 		switch p := afterResult.CurrentCard.Payload.(type) {
 		case KanjiMeaningPayload:
-			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || p.UserMeaningMnemonic != "alice fire story" {
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Blaze" || docText(p.UserMeaningMnemonic) != "alice fire story" {
 				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
 			}
 		case KanjiReadingPayload:
-			if p.UserReadingMnemonic != "alice ka story" {
+			if docText(p.UserReadingMnemonic) != "alice ka story" {
 				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
 			}
 		case VocabMeaningPayload:
-			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || p.UserMeaningMnemonic != "alice volcano story" {
+			if len(p.UserSynonyms) != 1 || p.UserSynonyms[0] != "Mount Fire" || docText(p.UserMeaningMnemonic) != "alice volcano story" {
 				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
 			}
 		case VocabReadingPayload:
-			if p.UserReadingMnemonic != "alice kazan story" {
+			if docText(p.UserReadingMnemonic) != "alice kazan story" {
 				t.Fatalf("expected live hydration after RecordCardResult, got %+v", p)
 			}
 		}
@@ -818,20 +818,20 @@ func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
 	for _, c := range append([]Card{*cleared.CurrentCard}, cleared.UpcomingCards...) {
 		switch p := c.Payload.(type) {
 		case KanjiMeaningPayload:
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected cleared kanji_meaning overlay, got %+v", p)
 			}
 		case KanjiReadingPayload:
-			if p.UserReadingMnemonic != "" {
-				t.Fatalf("expected cleared kanji_reading overlay, got %q", p.UserReadingMnemonic)
+			if p.UserReadingMnemonic != nil {
+				t.Fatalf("expected cleared kanji_reading overlay, got %q", docText(p.UserReadingMnemonic))
 			}
 		case VocabMeaningPayload:
-			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != "" {
+			if p.UserSynonyms == nil || len(p.UserSynonyms) != 0 || p.UserMeaningMnemonic != nil {
 				t.Fatalf("expected cleared vocab_meaning overlay, got %+v", p)
 			}
 		case VocabReadingPayload:
-			if p.UserReadingMnemonic != "" {
-				t.Fatalf("expected cleared vocab_reading overlay, got %q", p.UserReadingMnemonic)
+			if p.UserReadingMnemonic != nil {
+				t.Fatalf("expected cleared vocab_reading overlay, got %q", docText(p.UserReadingMnemonic))
 			}
 		}
 	}

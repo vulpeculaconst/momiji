@@ -23,6 +23,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type radicalsTestAuthenticator struct{}
@@ -378,8 +379,8 @@ func TestRadicalsCRUDVariantsOriginKanjiAndLocaleFallback(t *testing.T) {
 	if err := json.Unmarshal(getMizuDE.Body.Bytes(), &mizuDE); err != nil {
 		t.Fatalf("unmarshal GET 水 de: %v", err)
 	}
-	if mizuDE.ResolvedLocale != "de" || mizuDE.Name != "Wasser" || mizuDE.Mnemonic != "Fließendes Wasser" {
-		t.Errorf("unexpected de resolution on 水: locale=%q name=%q mnemonic=%q", mizuDE.ResolvedLocale, mizuDE.Name, mizuDE.Mnemonic)
+	if mizuDE.ResolvedLocale != "de" || mizuDE.Name != "Wasser" || richtext.PlainText(mizuDE.Mnemonic.ToDocument()) != "Fließendes Wasser" {
+		t.Errorf("unexpected de resolution on 水: locale=%q name=%q mnemonic=%q", mizuDE.ResolvedLocale, mizuDE.Name, richtext.PlainText(mizuDE.Mnemonic.ToDocument()))
 	}
 	if len(mizuDE.Translations) != 2 || mizuDE.Translations["en"].Name != "Water" || mizuDE.Translations["de"].Name != "Wasser" {
 		t.Errorf("expected full translations map on detail, got %+v", mizuDE.Translations)
@@ -1612,4 +1613,54 @@ func TestRadicalsFTSSearchStructuredAndPagination(t *testing.T) {
 	}
 	_ = rPerson
 	_ = rWaterDrop
+}
+
+func TestRadicalsRichTextSecurityAndAutoWrap(t *testing.T) {
+	handler, _ := newRadicalsTestServer(t)
+
+	// Plain-string auto-wrap returns canonical RichDoc v1.
+	createRec := doJSON(t, handler, http.MethodPost, "/api/v1/radicals", `{
+		"slug": "rt-peak",
+		"character": "山",
+		"strokeCount": 3,
+		"translations": {"en": {"name": "Mountain", "mnemonic": "Three tall peaks."}}
+	}`)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/radicals = %d; body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created radicals.RadicalDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal created radical: %v", err)
+	}
+	if richtext.PlainText(created.Translations["en"].Mnemonic.ToDocument()) != "Three tall peaks." {
+		t.Fatalf("expected auto-wrapped RichDoc v1 mnemonic, got %+v", created.Translations["en"].Mnemonic)
+	}
+
+	// Negative security / limit checks return 422 with exact richtext.* codes.
+	badCases := []struct {
+		name     string
+		mnemonic string
+		wantCode string
+	}{
+		{"javascript_url", `{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`, "richtext.invalid_url"},
+		{"protocol_relative_url", `{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"//evil.com"}}]}]}]}`, "richtext.invalid_url"},
+		{"bidi_override", `"abc\u202edef"`, "richtext.control_char_disallowed"},
+		{"unknown_node", `{"type":"doc","version":1,"content":[{"type":"script"}]}`, "richtext.unsupported_node"},
+		{"unknown_mark", `{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"blink"}]}]}]}`, "richtext.unsupported_mark"},
+		{"unknown_attr", `{"type":"doc","version":1,"content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}`, "richtext.invalid_attrs"},
+		{"visible_rune_cap", `"` + strings.Repeat("a", 4001) + `"`, "richtext.too_long"},
+		{"raw_byte_ceiling", `"` + strings.Repeat("a", 65537) + `"`, "richtext.payload_too_large"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doJSON(t, handler, http.MethodPatch, "/api/v1/radicals/"+created.ID,
+				`{"translations":{"en":{"name":"Mountain","mnemonic":`+tc.mnemonic+`}}}`)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s status = %d body = %s, want 422", tc.name, rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantCode) {
+				t.Fatalf("%s body = %s, want code %q", tc.name, rec.Body.String(), tc.wantCode)
+			}
+		})
+	}
 }

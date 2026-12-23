@@ -23,6 +23,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const cursorVersion = "v1"
@@ -136,7 +137,7 @@ func loadOverlayChildren(
 		return Overlay{}, fmt.Errorf("overlays: list meaning rules: %w", err)
 	}
 
-	return overlayFromRows(entry, row, synRows, tagRows, readingRuleRows, customReadingRows, meaningRuleRows), nil
+	return overlayFromRows(entry, row, synRows, tagRows, readingRuleRows, customReadingRows, meaningRuleRows)
 }
 
 // Put performs an idempotent full replacement of the caller's overlay for entryPublicID.
@@ -292,9 +293,9 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, entryPublicI
 		upserted, err := q.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 			UserID:               userID,
 			EntryID:              entry.ID,
-			MeaningMnemonic:      validated.MeaningMnemonic,
-			ReadingMnemonic:      validated.ReadingMnemonic,
-			PersonalNote:         validated.Note,
+			MeaningMnemonic:      validated.MeaningMnemonic.MarshalCanonical(),
+			ReadingMnemonic:      validated.ReadingMnemonic.MarshalCanonical(),
+			PersonalNote:         validated.Note.MarshalCanonical(),
 			Bookmarked:           boolToInt64(bookmarked),
 			ReadingSelectionMode: string(validated.ReadingSelectionMode),
 			MeaningSelectionMode: string(validated.MeaningSelectionMode),
@@ -600,9 +601,21 @@ func buildMergedOverlay(
 	if existed {
 		merged.ReadingSelectionMode = entryoverlay.SelectionMode(existing.ReadingSelectionMode)
 		merged.MeaningSelectionMode = entryoverlay.SelectionMode(existing.MeaningSelectionMode)
-		merged.MeaningMnemonic = existing.MeaningMnemonic
-		merged.ReadingMnemonic = existing.ReadingMnemonic
-		merged.Note = existing.PersonalNote
+		mm, parseErr := richtext.ParseStored(existing.MeaningMnemonic)
+		if parseErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: parse stored meaning_mnemonic: %w", parseErr)
+		}
+		rm, parseErr := richtext.ParseStored(existing.ReadingMnemonic)
+		if parseErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: parse stored reading_mnemonic: %w", parseErr)
+		}
+		note, parseErr := richtext.ParseStored(existing.PersonalNote)
+		if parseErr != nil {
+			return entryoverlay.ContentOverlay{}, nil, nil, nil, fmt.Errorf("overlays: parse stored personal_note: %w", parseErr)
+		}
+		merged.MeaningMnemonic = mm
+		merged.ReadingMnemonic = rm
+		merged.Note = note
 	}
 
 	if input.HasReadingSelectionMode {
@@ -905,6 +918,19 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 		crs := nonNilSlice(crByID[row.EntryID])
 		mrs := nonNilSlice(mrByID[row.EntryID])
 
+		mm, parseErr := richtext.ParseStored(row.MeaningMnemonic)
+		if parseErr != nil {
+			return ListResult{}, fmt.Errorf("overlays: parse stored meaning_mnemonic: %w", parseErr)
+		}
+		rm, parseErr := richtext.ParseStored(row.ReadingMnemonic)
+		if parseErr != nil {
+			return ListResult{}, fmt.Errorf("overlays: parse stored reading_mnemonic: %w", parseErr)
+		}
+		note, parseErr := richtext.ParseStored(row.PersonalNote)
+		if parseErr != nil {
+			return ListResult{}, fmt.Errorf("overlays: parse stored personal_note: %w", parseErr)
+		}
+
 		items = append(items, OverlayListItem{
 			Entry: summary,
 			Content: entryoverlay.ContentOverlay{
@@ -914,9 +940,9 @@ func (s *Service) List(ctx context.Context, actor authz.Principal, filter ListFi
 				MeaningSelectionMode: entryoverlay.SelectionMode(row.MeaningSelectionMode),
 				MeaningRules:         mrs,
 				Synonyms:             syns,
-				MeaningMnemonic:      row.MeaningMnemonic,
-				ReadingMnemonic:      row.ReadingMnemonic,
-				Note:                 row.PersonalNote,
+				MeaningMnemonic:      mm,
+				ReadingMnemonic:      rm,
+				Note:                 note,
 			},
 			Bookmarked: row.Bookmarked != 0,
 			Tags:       tags,
@@ -1333,7 +1359,20 @@ func overlayFromRows(
 	readingRuleRows []sqlcgen.UserOverlayReadingRule,
 	customReadingRows []sqlcgen.UserOverlayCustomReading,
 	meaningRuleRows []sqlcgen.UserOverlayMeaningRule,
-) Overlay {
+) (Overlay, error) {
+	mm, err := richtext.ParseStored(row.MeaningMnemonic)
+	if err != nil {
+		return Overlay{}, fmt.Errorf("overlays: parse stored meaning_mnemonic: %w", err)
+	}
+	rm, err := richtext.ParseStored(row.ReadingMnemonic)
+	if err != nil {
+		return Overlay{}, fmt.Errorf("overlays: parse stored reading_mnemonic: %w", err)
+	}
+	note, err := richtext.ParseStored(row.PersonalNote)
+	if err != nil {
+		return Overlay{}, fmt.Errorf("overlays: parse stored personal_note: %w", err)
+	}
+
 	syns := make([]string, 0, len(synRows))
 	for _, sr := range synRows {
 		syns = append(syns, sr.Synonym)
@@ -1382,15 +1421,15 @@ func overlayFromRows(
 			MeaningSelectionMode: entryoverlay.SelectionMode(row.MeaningSelectionMode),
 			MeaningRules:         meaningRules,
 			Synonyms:             syns,
-			MeaningMnemonic:      row.MeaningMnemonic,
-			ReadingMnemonic:      row.ReadingMnemonic,
-			Note:                 row.PersonalNote,
+			MeaningMnemonic:      mm,
+			ReadingMnemonic:      rm,
+			Note:                 note,
 		},
 		Bookmarked: row.Bookmarked != 0,
 		Tags:       tags,
 		CreatedAt:  &createdAt,
 		UpdatedAt:  &updatedAt,
-	}
+	}, nil
 }
 
 func entrySummaryFromRow(row sqlcgen.ListLexiconEntrySummariesByIDsRow, locale string) EntrySummary {

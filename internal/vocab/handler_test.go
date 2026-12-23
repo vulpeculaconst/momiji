@@ -22,6 +22,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/internal/vocab"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type staticAuth struct {
@@ -556,5 +557,51 @@ func TestVocabSeparatePerLocaleSensesJMdictStyle(t *testing.T) {
 	}
 	if fbDetail.ResolvedLocale != "en" || len(fbDetail.Senses) != 1 || fbDetail.Senses[0].ResolvedLocale != "en" || fbDetail.Senses[0].Glosses[0].Text != "mountain" {
 		t.Fatalf("fallback detail = %+v, want resolvedLocale=en with [mountain]", fbDetail)
+	}
+}
+
+func TestVocabRichTextSecurityAndAutoWrap(t *testing.T) {
+	srv, _ := newVocabTestServer(t, true, authz.RoleAdmin)
+
+	rec := doJSON(t, srv, http.MethodPost, "/api/v1/vocab", `{
+		"readings": [{"text": "ほし", "isPrimary": true}],
+		"senses": [{"pos": ["n"], "glosses": {"en": [{"text": "star"}]}}],
+		"translations": {
+			"en": {
+				"meaningMnemonic": "Bright star",
+				"usageNote": "Line one\n\nLine two"
+			}
+		}
+	}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST vocab plain-string wrap = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+	var created vocab.VocabDetailDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal created vocab: %v", err)
+	}
+	if created.MeaningMnemonic.Doc == nil || created.MeaningMnemonic.Doc.Version != 1 || richtext.PlainText(created.MeaningMnemonic.ToDocument()) != "Bright star" {
+		t.Fatalf("expected canonical RichDoc v1 meaningMnemonic, got %+v", created.MeaningMnemonic.Doc)
+	}
+	if created.UsageNote.Doc == nil || len(created.UsageNote.Doc.Content) != 2 {
+		t.Fatalf("expected 2-paragraph usageNote, got %+v", created.UsageNote.Doc)
+	}
+	if created.ReadingMnemonic.Doc != nil {
+		t.Fatalf("expected null readingMnemonic, got %+v", created.ReadingMnemonic.Doc)
+	}
+
+	// Negative security check: javascript: URL in usageNote rejected with 422 richtext.invalid_url.
+	badRec := doJSON(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{
+		"translations": {
+			"en": {
+				"usageNote": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}
+			}
+		}
+	}`)
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("javascript URL PATCH = %d, want 422; body=%s", badRec.Code, badRec.Body.String())
+	}
+	if !strings.Contains(badRec.Body.String(), richtext.CodeInvalidURL) {
+		t.Fatalf("expected %s in error body, got %s", richtext.CodeInvalidURL, badRec.Body.String())
 	}
 }

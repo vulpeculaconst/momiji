@@ -8,6 +8,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -163,7 +164,7 @@ type CollectionNavRef struct {
 type ChildCollectionSummary struct {
 	ID                string
 	Title             string
-	Description       string
+	Description       *richtext.Document
 	Position          int
 	ItemCount         int
 	TotalItemCount    int
@@ -177,7 +178,7 @@ type ChildCollectionSummary struct {
 type CollectionSummary struct {
 	ID                string
 	Title             string
-	Description       string
+	Description       *richtext.Document
 	Visibility        authz.CollectionVisibility
 	PublishedAt       *time.Time
 	Owner             OwnerSummary
@@ -199,7 +200,7 @@ type CollectionDetail struct {
 	ID                     string
 	ParentID               *string
 	Title                  string
-	Description            string
+	Description            *richtext.Document
 	Visibility             authz.CollectionVisibility
 	PublishedAt            *time.Time
 	Owner                  OwnerSummary
@@ -254,7 +255,7 @@ type CreateSettingsInput struct {
 type CreateInput struct {
 	ParentID    *string
 	Title       string
-	Description string
+	Description *richtext.Document
 	Visibility  authz.CollectionVisibility
 	Settings    *CreateSettingsInput
 }
@@ -262,7 +263,7 @@ type CreateInput struct {
 // CreateChildInput holds parameters to create a direct child collection under a parent.
 type CreateChildInput struct {
 	Title       string
-	Description string
+	Description *richtext.Document
 	Settings    *CreateSettingsInput
 }
 
@@ -298,7 +299,7 @@ type PatchInput struct {
 	Title           string
 	HasDescription  bool
 	DescriptionNull bool
-	Description     string
+	Description     *richtext.Document
 	HasVisibility   bool
 	VisibilityNull  bool
 	Visibility      string
@@ -407,7 +408,7 @@ type CollectionItem struct {
 	Entry          LexiconEntrySummary
 	ParentEntryID  *string
 	ParentRole     *ParentRole
-	Note           string
+	Note           *richtext.Document
 	Position       int
 	OverlaySummary ItemOverlaySummary
 	CreatedAt      time.Time
@@ -433,7 +434,7 @@ type ListItemsResult struct {
 // AddItemEntryInput specifies a single entry, optional note, placement, expansion, and reading overlay override.
 type AddItemEntryInput struct {
 	EntryID              string
-	Note                 string
+	Note                 *richtext.Document
 	IncludeComponents    *IncludeComponentsMode
 	ParentEntryID        *string
 	ParentRole           *ParentRole
@@ -536,7 +537,7 @@ type PatchItemInput struct {
 	Locale            string
 	HasNote           bool
 	NoteNull          bool
-	Note              string
+	Note              *richtext.Document
 	HasPosition       bool
 	PositionNull      bool
 	Position          int
@@ -564,7 +565,7 @@ type PatchItemOverlayInput struct {
 
 	HasNote  bool
 	NoteNull bool
-	Note     string
+	Note     *richtext.Document
 }
 
 // EffectiveCollectionItem carries the Base -> Deck resolved view for a collection item.
@@ -678,9 +679,10 @@ type ExternalKanjiReport struct {
 
 // CloneInput holds options for cloning a collection subtree into a new private root collection.
 type CloneInput struct {
-	Title        *string
-	Description  *string
-	IncludeNotes bool
+	Title          *string
+	HasDescription bool
+	Description    *richtext.Document
+	IncludeNotes   bool
 }
 
 // Subscription represents a user's subscription to a root collection.

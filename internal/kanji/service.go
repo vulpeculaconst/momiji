@@ -18,6 +18,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -734,7 +735,10 @@ func (s *Service) getWithQueries(ctx context.Context, q *sqlcgen.Queries, public
 		return Kanji{}, fmt.Errorf("list kanji meanings: %w", err)
 	}
 
-	translations := mergeTranslations(transRows, meaningRows)
+	translations, err := mergeTranslations(transRows, meaningRows)
+	if err != nil {
+		return Kanji{}, err
+	}
 	chain := localeFallbackChain(locale)
 	resolvedLocale, resolvedMeanings, meaningMnemonic, readingMnemonic, etymologyNote := resolveDetailTranslation(translations, chain)
 
@@ -905,13 +909,13 @@ func insertTranslationsAndMeanings(ctx context.Context, q *sqlcgen.Queries, kanj
 		if !ok {
 			continue
 		}
-		if tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" || tr.EtymologyNote != "" {
+		if tr.MeaningMnemonic != nil || tr.ReadingMnemonic != nil || tr.EtymologyNote != nil {
 			if _, err := q.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
 				KanjiID:         kanjiID,
 				Locale:          loc,
-				MeaningMnemonic: tr.MeaningMnemonic,
-				ReadingMnemonic: tr.ReadingMnemonic,
-				EtymologyNote:   tr.EtymologyNote,
+				MeaningMnemonic: tr.MeaningMnemonic.MarshalCanonical(),
+				ReadingMnemonic: tr.ReadingMnemonic.MarshalCanonical(),
+				EtymologyNote:   tr.EtymologyNote.MarshalCanonical(),
 			}); err != nil {
 				return fmt.Errorf("upsert kanji translation (%s): %w", loc, err)
 			}
@@ -1608,24 +1612,12 @@ func validateTranslations(raw map[string]TranslationInput) (map[string]Translati
 			continue
 		}
 
-		if !utf8.ValidString(tr.MeaningMnemonic) {
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("translations.%s.meaningMnemonic", loc),
-				Code:  "kanji.translation.invalid_utf8",
-			})
-		}
-		if !utf8.ValidString(tr.ReadingMnemonic) {
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("translations.%s.readingMnemonic", loc),
-				Code:  "kanji.translation.invalid_utf8",
-			})
-		}
-		if !utf8.ValidString(tr.EtymologyNote) {
-			issues = append(issues, ValidationIssue{
-				Field: fmt.Sprintf("translations.%s.etymologyNote", loc),
-				Code:  "kanji.translation.invalid_utf8",
-			})
-		}
+		meaningMnemonic, mmIssues := validateRichDoc(tr.MeaningMnemonic, fmt.Sprintf("translations.%s.meaningMnemonic", loc), richtext.LimitsMnemonic)
+		issues = append(issues, mmIssues...)
+		readingMnemonic, rmIssues := validateRichDoc(tr.ReadingMnemonic, fmt.Sprintf("translations.%s.readingMnemonic", loc), richtext.LimitsMnemonic)
+		issues = append(issues, rmIssues...)
+		etymologyNote, enIssues := validateRichDoc(tr.EtymologyNote, fmt.Sprintf("translations.%s.etymologyNote", loc), richtext.LimitsNote)
+		issues = append(issues, enIssues...)
 
 		seenMeanings := make(map[string]struct{}, len(tr.Meanings))
 		normMeanings := make([]Meaning, 0, len(tr.Meanings))
@@ -1664,11 +1656,8 @@ func validateTranslations(raw map[string]TranslationInput) (map[string]Translati
 			})
 		}
 
-		meaningMnemonic := norm.NFC.String(strings.TrimSpace(tr.MeaningMnemonic))
-		readingMnemonic := norm.NFC.String(strings.TrimSpace(tr.ReadingMnemonic))
-		etymologyNote := norm.NFC.String(strings.TrimSpace(tr.EtymologyNote))
-
-		if len(normMeanings) == 0 && meaningMnemonic == "" && readingMnemonic == "" && etymologyNote == "" {
+		if len(normMeanings) == 0 && meaningMnemonic == nil && readingMnemonic == nil && etymologyNote == nil &&
+			len(mmIssues) == 0 && len(rmIssues) == 0 && len(enIssues) == 0 {
 			issues = append(issues, ValidationIssue{
 				Field: fmt.Sprintf("translations.%s.meanings", loc),
 				Code:  "kanji.meanings.required",
@@ -2007,15 +1996,49 @@ func resolveListMeanings(byLocale map[string][]Meaning, chain []string) (string,
 	return "", make([]Meaning, 0)
 }
 
-func mergeTranslations(transRows []sqlcgen.KanjiTranslation, meaningRows []sqlcgen.KanjiMeaning) map[string]Translation {
+func validateRichDoc(doc *richtext.Document, field string, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if doc == nil {
+		return nil, nil
+	}
+	clean, err := richtext.ValidateDoc(doc, limits)
+	if err == nil {
+		return clean, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidStructure}}
+}
+
+func mergeTranslations(transRows []sqlcgen.KanjiTranslation, meaningRows []sqlcgen.KanjiMeaning) (map[string]Translation, error) {
 	out := make(map[string]Translation, 2)
 	for _, tr := range transRows {
+		mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+		if err != nil {
+			return nil, fmt.Errorf("kanji: parse stored meaning_mnemonic (%s): %w", tr.Locale, err)
+		}
+		rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+		if err != nil {
+			return nil, fmt.Errorf("kanji: parse stored reading_mnemonic (%s): %w", tr.Locale, err)
+		}
+		en, err := richtext.ParseStored(tr.EtymologyNote)
+		if err != nil {
+			return nil, fmt.Errorf("kanji: parse stored etymology_note (%s): %w", tr.Locale, err)
+		}
 		out[tr.Locale] = Translation{
 			Locale:          tr.Locale,
 			Meanings:        make([]Meaning, 0),
-			MeaningMnemonic: tr.MeaningMnemonic,
-			ReadingMnemonic: tr.ReadingMnemonic,
-			EtymologyNote:   tr.EtymologyNote,
+			MeaningMnemonic: mm,
+			ReadingMnemonic: rm,
+			EtymologyNote:   en,
 		}
 	}
 	for _, mr := range meaningRows {
@@ -2029,10 +2052,10 @@ func mergeTranslations(transRows []sqlcgen.KanjiTranslation, meaningRows []sqlcg
 		t.Meanings = append(t.Meanings, meaningFromRow(mr))
 		out[mr.Locale] = t
 	}
-	return out
+	return out, nil
 }
 
-func resolveDetailTranslation(translations map[string]Translation, chain []string) (string, []Meaning, string, string, string) {
+func resolveDetailTranslation(translations map[string]Translation, chain []string) (string, []Meaning, *richtext.Document, *richtext.Document, *richtext.Document) {
 	for _, loc := range chain {
 		if tr, ok := translations[loc]; ok {
 			meanings := tr.Meanings
@@ -2042,7 +2065,7 @@ func resolveDetailTranslation(translations map[string]Translation, chain []strin
 			return loc, meanings, tr.MeaningMnemonic, tr.ReadingMnemonic, tr.EtymologyNote
 		}
 	}
-	return "", make([]Meaning, 0), "", "", ""
+	return "", make([]Meaning, 0), nil, nil, nil
 }
 
 func resolvePairName(locale string, de, en sql.NullString, fallback string) string {

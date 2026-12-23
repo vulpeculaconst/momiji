@@ -16,6 +16,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // LearnedKanjiProvider reports canonical kanji IDs already learned by a user.
@@ -415,7 +416,7 @@ func rootMatchesListFilter(
 	if f.query.Valid && f.query.String != "" {
 		needle := strings.ToLower(f.query.String)
 		if !strings.Contains(strings.ToLower(root.Title), needle) &&
-			!strings.Contains(strings.ToLower(root.Description), needle) {
+			!strings.Contains(strings.ToLower(richtext.PlainTextFromStored(root.Description)), needle) {
 			return false, nil
 		}
 	}
@@ -723,10 +724,15 @@ func (s *Service) hydrateRootSummaries(
 		settings := rec.toSettings(rootLocs)
 		effective := resolveEffectiveSettings([]collectionRecord{rec}, rootLocs)
 
+		descDoc, parseErr := richtext.ParseStored(r.Description)
+		if parseErr != nil {
+			return nil, fmt.Errorf("collections: parse stored description: %w", parseErr)
+		}
+
 		out = append(out, CollectionSummary{
 			ID:                r.PublicID,
 			Title:             r.Title,
-			Description:       r.Description,
+			Description:       descDoc,
 			Visibility:        vis,
 			PublishedAt:       nullUnixPtr(r.PublishedAt),
 			Owner:             OwnerSummary{ID: r.OwnerPublicID, Username: r.OwnerUsername, DisplayName: r.OwnerDisplayName},
@@ -823,7 +829,7 @@ func (s *Service) Create(ctx context.Context, actor authz.Principal, input Creat
 			PublicID:                 pubID,
 			OwnerUserID:              actor.UserID.Int64(),
 			Title:                    title,
-			Description:              desc,
+			Description:              desc.MarshalCanonical(),
 			Visibility:               sql.NullString{String: string(vis), Valid: true},
 			PublishedAt:              publishedAt,
 			DefaultIncludeComponents: rootSettings.defaultIncludeComponents,
@@ -1101,10 +1107,14 @@ func (s *Service) hydrateDetail(
 			}
 			chSettings := chRec.toSettings(nil)
 			chEffective := applyNodeSettings(res.effective, chSettings)
+			chDesc, parseErr := richtext.ParseStored(ch.Description)
+			if parseErr != nil {
+				return CollectionDetail{}, fmt.Errorf("collections: parse stored child description: %w", parseErr)
+			}
 			children = append(children, ChildCollectionSummary{
 				ID:                ch.PublicID,
 				Title:             ch.Title,
-				Description:       ch.Description,
+				Description:       chDesc,
 				Position:          int(ch.SortOrder),
 				ItemCount:         directItemCounts[ch.ID],
 				TotalItemCount:    subtreeItemCounts[ch.ID],
@@ -1175,11 +1185,16 @@ func (s *Service) hydrateDetail(
 		earlierCount = len(earlierRows)
 	}
 
+	targetDesc, parseErr := richtext.ParseStored(target.Description)
+	if parseErr != nil {
+		return CollectionDetail{}, fmt.Errorf("collections: parse stored description: %w", parseErr)
+	}
+
 	return CollectionDetail{
 		ID:                     target.PublicID,
 		ParentID:               parentID,
 		Title:                  target.Title,
-		Description:            target.Description,
+		Description:            targetDesc,
 		Visibility:             access.Visibility,
 		PublishedAt:            nullUnixPtr(root.PublishedAt),
 		Owner:                  OwnerSummary{ID: root.OwnerPublicID, Username: root.OwnerUsername, DisplayName: root.OwnerDisplayName},
@@ -1284,11 +1299,11 @@ func (s *Service) Patch(ctx context.Context, actor authz.Principal, collectionID
 		nextDesc := target.Description
 		if input.HasDescription {
 			if input.DescriptionNull {
-				issues = append(issues, ValidationIssue{Field: "description", Code: "collection.description.invalid"})
+				nextDesc = ""
 			} else {
 				cleanDesc, dIssues := validateDescription(input.Description)
 				issues = append(issues, dIssues...)
-				nextDesc = cleanDesc
+				nextDesc = cleanDesc.MarshalCanonical()
 			}
 		}
 
@@ -1605,10 +1620,10 @@ func (s *Service) Clone(ctx context.Context, actor authz.Principal, collectionID
 			title = cleanTitle
 		}
 		desc := res.target.Description
-		if input.Description != nil {
-			cleanDesc, dIssues := validateDescription(*input.Description)
+		if input.HasDescription {
+			cleanDesc, dIssues := validateDescription(input.Description)
 			issues = append(issues, dIssues...)
-			desc = cleanDesc
+			desc = cleanDesc.MarshalCanonical()
 		}
 		if len(issues) > 0 {
 			return &ValidationError{Issues: issues}

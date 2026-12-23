@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const cursorVersion = "v1"
@@ -304,7 +306,7 @@ func validateAddItemsInput(in AddItemsInput, eff EffectiveCollectionSettings) (n
 		out.entries = append(out.entries, normalizedAddItemEntry{
 			origIndex:            i,
 			entryID:              eid,
-			note:                 note,
+			note:                 note.MarshalCanonical(),
 			includeComponents:    entryMode,
 			parentEntryID:        parentID,
 			parentRole:           parentRole,
@@ -379,31 +381,34 @@ func validateTitle(raw string) (string, []ValidationIssue) {
 	return clean, nil
 }
 
-func validateDescription(raw string) (string, []ValidationIssue) {
-	return validateMultilineText("description", "collection.description.too_long", MaxDescriptionRunes, raw)
+func validateDescription(doc *richtext.Document) (*richtext.Document, []ValidationIssue) {
+	return validateRichDoc("description", doc, richtext.LimitsDescription)
 }
 
-func validateItemNote(field, raw string) (string, []ValidationIssue) {
-	return validateMultilineText(field, "collection.item.note_too_long", MaxItemNoteRunes, raw)
+func validateItemNote(field string, doc *richtext.Document) (*richtext.Document, []ValidationIssue) {
+	return validateRichDoc(field, doc, richtext.LimitsNote)
 }
 
-func validateMultilineText(field, tooLongCode string, maxRunes int, raw string) (string, []ValidationIssue) {
-	if !utf8.ValidString(raw) {
-		return "", []ValidationIssue{{Field: field, Code: "collection.text.invalid"}}
+func validateRichDoc(field string, doc *richtext.Document, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if doc == nil {
+		return nil, nil
 	}
-	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
-	if hasUnsafeTextRunes(normalized, true) {
-		return "", []ValidationIssue{{Field: field, Code: "collection.text.invalid"}}
+	clean, err := richtext.ValidateDoc(doc, limits)
+	if err == nil {
+		return clean, nil
 	}
-	clean := norm.NFC.String(strings.TrimSpace(normalized))
-	if utf8.RuneCountInString(clean) > maxRunes {
-		return "", []ValidationIssue{{
-			Field:  field,
-			Code:   tooLongCode,
-			Params: map[string]any{"max": maxRunes},
-		}}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
 	}
-	return clean, nil
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidStructure}}
 }
 
 func validateQueryString(raw string) (string, []ValidationIssue) {

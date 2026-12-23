@@ -23,6 +23,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type apiErrorResp struct {
@@ -544,8 +545,8 @@ func TestKanjiCRUDDecompositionBilingualAndFilters(t *testing.T) {
 	if echoDetail.ResolvedLocale != "en" || len(echoDetail.Meanings) != 2 || echoDetail.Meanings[0].Text != "echo" {
 		t.Fatalf("expected de->en fallback on 響 detail, got locale=%q meanings=%+v", echoDetail.ResolvedLocale, echoDetail.Meanings)
 	}
-	if echoDetail.MeaningMnemonic != "Sound echoing across your hometown." {
-		t.Fatalf("expected fallback meaningMnemonic on 響, got %q", echoDetail.MeaningMnemonic)
+	if richtext.PlainText(echoDetail.MeaningMnemonic.ToDocument()) != "Sound echoing across your hometown." {
+		t.Fatalf("expected fallback meaningMnemonic on 響, got %q", richtext.PlainText(echoDetail.MeaningMnemonic.ToDocument()))
 	}
 	if len(echoDetail.Components) != 2 {
 		t.Fatalf("expected 2 components on 響, got %+v", echoDetail.Components)
@@ -761,7 +762,7 @@ func TestKanjiPatchNullClearNestedReplacementAndCycles(t *testing.T) {
 	if patched.JoyoGrade == nil || *patched.JoyoGrade != 8 {
 		t.Fatalf("omitted joyoGrade should remain 8, got %v", patched.JoyoGrade)
 	}
-	if len(patched.Readings) != 1 || len(patched.Components) != 1 || len(patched.Tags) != 1 || patched.MeaningMnemonic != "Initial mnemonic" {
+	if len(patched.Readings) != 1 || len(patched.Components) != 1 || len(patched.Tags) != 1 || richtext.PlainText(patched.MeaningMnemonic.ToDocument()) != "Initial mnemonic" {
 		t.Fatalf("omitted nested collections should remain untouched: %+v", patched)
 	}
 
@@ -787,7 +788,7 @@ func TestKanjiPatchNullClearNestedReplacementAndCycles(t *testing.T) {
 	}
 	var nestPatched kanji.KanjiDetailDTO
 	_ = json.Unmarshal(nestRec.Body.Bytes(), &nestPatched)
-	if len(nestPatched.Readings) != 2 || len(nestPatched.Tags) != 0 || nestPatched.Meanings[0].Text != "village" || nestPatched.MeaningMnemonic != "Updated mnemonic" {
+	if len(nestPatched.Readings) != 2 || len(nestPatched.Tags) != 0 || nestPatched.Meanings[0].Text != "village" || richtext.PlainText(nestPatched.MeaningMnemonic.ToDocument()) != "Updated mnemonic" {
 		t.Fatalf("unexpected nested replacement result: %+v", nestPatched)
 	}
 	if _, hasDe := nestPatched.Translations["de"]; !hasDe {
@@ -2228,5 +2229,99 @@ func TestGetKanjiDetailStrokePaths(t *testing.T) {
 	delRec := doJSONWithToken(t, handler, http.MethodDelete, "/api/v1/kanji/"+created.ID, nil, "curator-token")
 	if delRec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /api/v1/kanji/%s = %d, want 204; body=%s", created.ID, delRec.Code, delRec.Body.String())
+	}
+}
+
+func TestKanjiRichTextSecurityAndAutoWrap(t *testing.T) {
+	handler, _ := newKanjiTestServer(t)
+
+	// Plain-string auto-wrap returns canonical RichDoc v1.
+	createRec := doJSON(t, handler, http.MethodPost, "/api/v1/kanji", map[string]any{
+		"character":   "山",
+		"strokeCount": 3,
+		"readings":    []map[string]any{{"type": "on", "reading": "サン"}},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "mountain"}},
+				"meaningMnemonic": "Three peaks rising.",
+				"readingMnemonic": "Sun on the peak.",
+				"etymologyNote":   "Pictograph of a mountain.",
+			},
+		},
+	})
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/kanji = %d; body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created kanji.KanjiDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("unmarshal created kanji: %v", err)
+	}
+	en := created.Translations["en"]
+	if richtext.PlainText(en.MeaningMnemonic.ToDocument()) != "Three peaks rising." ||
+		richtext.PlainText(en.ReadingMnemonic.ToDocument()) != "Sun on the peak." ||
+		richtext.PlainText(en.EtymologyNote.ToDocument()) != "Pictograph of a mountain." {
+		t.Fatalf("expected auto-wrapped RichDoc v1 fields, got %+v", en)
+	}
+
+	// Negative security / limit checks return 422 with exact richtext.* codes.
+	badCases := []struct {
+		name     string
+		field    string
+		value    any
+		wantCode string
+	}{
+		{"javascript_url", "meaningMnemonic", map[string]any{
+			"type": "doc", "version": 1,
+			"content": []any{map[string]any{"type": "paragraph", "content": []any{
+				map[string]any{"type": "text", "text": "bad", "marks": []any{
+					map[string]any{"type": "link", "attrs": map[string]any{"href": "javascript:alert(1)"}},
+				}},
+			}}},
+		}, "richtext.invalid_url"},
+		{"protocol_relative_url", "readingMnemonic", map[string]any{
+			"type": "doc", "version": 1,
+			"content": []any{map[string]any{"type": "paragraph", "content": []any{
+				map[string]any{"type": "text", "text": "bad", "marks": []any{
+					map[string]any{"type": "link", "attrs": map[string]any{"href": "//evil.com"}},
+				}},
+			}}},
+		}, "richtext.invalid_url"},
+		{"bidi_override", "etymologyNote", "abc\u202edef", "richtext.control_char_disallowed"},
+		{"unknown_node", "meaningMnemonic", map[string]any{
+			"type": "doc", "version": 1,
+			"content": []any{map[string]any{"type": "script"}},
+		}, "richtext.unsupported_node"},
+		{"unknown_mark", "meaningMnemonic", map[string]any{
+			"type": "doc", "version": 1,
+			"content": []any{map[string]any{"type": "paragraph", "content": []any{
+				map[string]any{"type": "text", "text": "x", "marks": []any{map[string]any{"type": "blink"}}},
+			}}},
+		}, "richtext.unsupported_mark"},
+		{"unknown_attr", "meaningMnemonic", map[string]any{
+			"type": "doc", "version": 1,
+			"content": []any{map[string]any{"type": "paragraph", "attrs": map[string]any{"style": "color:red"}, "content": []any{
+				map[string]any{"type": "text", "text": "x"},
+			}}},
+		}, "richtext.invalid_attrs"},
+		{"visible_rune_cap", "meaningMnemonic", strings.Repeat("a", 4001), "richtext.too_long"},
+		{"raw_byte_ceiling", "meaningMnemonic", strings.Repeat("a", 65537), "richtext.payload_too_large"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+created.ID, map[string]any{
+				"translations": map[string]any{
+					"en": map[string]any{
+						"meanings": []map[string]any{{"text": "mountain"}},
+						tc.field:   tc.value,
+					},
+				},
+			})
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s status = %d body = %s, want 422", tc.name, rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantCode) {
+				t.Fatalf("%s body = %s, want code %q", tc.name, rec.Body.String(), tc.wantCode)
+			}
+		})
 	}
 }

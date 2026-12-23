@@ -71,7 +71,7 @@ func (s *Service) CreateChild(ctx context.Context, actor authz.Principal, parent
 			ParentCollectionID:       parentRes.target.ID,
 			SortOrder:                maxSort + 1,
 			Title:                    title,
-			Description:              desc,
+			Description:              desc.MarshalCanonical(),
 			DefaultIncludeComponents: childSettings.defaultIncludeComponents,
 			DefaultSkipEarlierItems:  childSettings.defaultSkipEarlierItems,
 			CreatedAt:                nowUnix,

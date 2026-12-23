@@ -1,10 +1,13 @@
 package kanji
 
 import (
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
 
 // KanjiReadingDTO is the public HTTP JSON representation of a kanji reading.
@@ -43,19 +46,19 @@ type KanjiMeaningInputDTO struct {
 
 // KanjiTranslationDTO is the public HTTP JSON representation of a kanji's localized content.
 type KanjiTranslationDTO struct {
-	Locale          string            `json:"locale" enum:"en,de" doc:"Locale code"`
-	Meanings        []KanjiMeaningDTO `json:"meanings" nullable:"false" doc:"Localized meanings"`
-	MeaningMnemonic string            `json:"meaningMnemonic" doc:"Meaning mnemonic"`
-	ReadingMnemonic string            `json:"readingMnemonic" doc:"Reading mnemonic"`
-	EtymologyNote   string            `json:"etymologyNote" doc:"Etymology note"`
+	Locale          string                      `json:"locale" enum:"en,de" doc:"Locale code"`
+	Meanings        []KanjiMeaningDTO           `json:"meanings" nullable:"false" doc:"Localized meanings"`
+	MeaningMnemonic humarichtext.NullableDocDTO `json:"meaningMnemonic" doc:"Meaning mnemonic (RichDoc v1 or null)"`
+	ReadingMnemonic humarichtext.NullableDocDTO `json:"readingMnemonic" doc:"Reading mnemonic (RichDoc v1 or null)"`
+	EtymologyNote   humarichtext.NullableDocDTO `json:"etymologyNote" doc:"Etymology note (RichDoc v1 or null)"`
 }
 
 // KanjiTranslationInputDTO is the request payload for a single locale's meanings and notes.
 type KanjiTranslationInputDTO struct {
-	Meanings        []KanjiMeaningInputDTO `json:"meanings" nullable:"false" doc:"Localized meanings"`
-	MeaningMnemonic string                 `json:"meaningMnemonic,omitempty" doc:"Optional meaning mnemonic"`
-	ReadingMnemonic string                 `json:"readingMnemonic,omitempty" doc:"Optional reading mnemonic"`
-	EtymologyNote   string                 `json:"etymologyNote,omitempty" doc:"Optional etymology note"`
+	Meanings        []KanjiMeaningInputDTO     `json:"meanings" nullable:"false" doc:"Localized meanings"`
+	MeaningMnemonic humarichtext.OptionalInput `json:"meaningMnemonic,omitzero" doc:"Optional meaning mnemonic (RichDoc v1, plain string, or null)"`
+	ReadingMnemonic humarichtext.OptionalInput `json:"readingMnemonic,omitzero" doc:"Optional reading mnemonic (RichDoc v1, plain string, or null)"`
+	EtymologyNote   humarichtext.OptionalInput `json:"etymologyNote,omitzero" doc:"Optional etymology note (RichDoc v1, plain string, or null)"`
 }
 
 // KanjiTagDTO is the public HTTP JSON representation of a key-value lexicon tag.
@@ -136,9 +139,9 @@ type KanjiDetailDTO struct {
 	Components       []KanjiComponentRefDTO         `json:"components" nullable:"false" doc:"Structural components (radicals and kanji)"`
 	ResolvedLocale   string                         `json:"resolvedLocale" doc:"Locale resolved for top-level meanings and mnemonics"`
 	Meanings         []KanjiMeaningDTO              `json:"meanings" nullable:"false" doc:"Locale-resolved meanings"`
-	MeaningMnemonic  string                         `json:"meaningMnemonic" doc:"Locale-resolved meaning mnemonic"`
-	ReadingMnemonic  string                         `json:"readingMnemonic" doc:"Locale-resolved reading mnemonic"`
-	EtymologyNote    string                         `json:"etymologyNote" doc:"Locale-resolved etymology note"`
+	MeaningMnemonic  humarichtext.NullableDocDTO    `json:"meaningMnemonic" doc:"Locale-resolved meaning mnemonic (RichDoc v1 or null)"`
+	ReadingMnemonic  humarichtext.NullableDocDTO    `json:"readingMnemonic" doc:"Locale-resolved reading mnemonic (RichDoc v1 or null)"`
+	EtymologyNote    humarichtext.NullableDocDTO    `json:"etymologyNote" doc:"Locale-resolved etymology note (RichDoc v1 or null)"`
 	Translations     map[string]KanjiTranslationDTO `json:"translations" nullable:"false" doc:"All available translations keyed by locale"`
 	Tags             []KanjiTagDTO                  `json:"tags" nullable:"false" doc:"Key-value metadata tags"`
 	StrokePaths      []string                       `json:"strokePaths" nullable:"false" doc:"Ordered KanjiVG SVG stroke path definitions on a 109x109 viewBox (empty when unavailable)"`
@@ -297,11 +300,15 @@ func toListFilter(in *ListKanjiInput) ListFilter {
 	return f
 }
 
-func toCreateInput(b CreateKanjiBody) CreateInput {
+func toCreateInput(b CreateKanjiBody) (CreateInput, []ValidationIssue) {
 	var compType *CompositionType
 	if b.CompositionType != nil {
 		ct := CompositionType(*b.CompositionType)
 		compType = &ct
+	}
+	translations, issues := toDomainTranslations(b.Translations)
+	if len(issues) > 0 {
+		return CreateInput{}, issues
 	}
 	return CreateInput{
 		Character:       b.Character,
@@ -313,12 +320,12 @@ func toCreateInput(b CreateKanjiBody) CreateInput {
 		CompositionType: compType,
 		Readings:        toDomainReadings(b.Readings),
 		Components:      toDomainComponents(b.Components),
-		Translations:    toDomainTranslations(b.Translations),
+		Translations:    translations,
 		Tags:            toDomainTags(b.Tags),
-	}
+	}, nil
 }
 
-func toPatchInput(b PatchKanjiBody) PatchInput {
+func toPatchInput(b PatchKanjiBody) (PatchInput, []ValidationIssue) {
 	out := PatchInput{
 		Character:   b.Character,
 		StrokeCount: b.StrokeCount,
@@ -349,6 +356,7 @@ func toPatchInput(b PatchKanjiBody) PatchInput {
 		},
 	}
 
+	var issues []ValidationIssue
 	if b.Readings != nil {
 		rs := toDomainReadings(*b.Readings)
 		out.Readings = &rs
@@ -358,14 +366,15 @@ func toPatchInput(b PatchKanjiBody) PatchInput {
 		out.Components = &cs
 	}
 	if b.Translations != nil {
-		ts := toDomainTranslations(*b.Translations)
+		ts, trIssues := toDomainTranslations(*b.Translations)
+		issues = append(issues, trIssues...)
 		out.Translations = &ts
 	}
 	if b.Tags != nil {
 		tags := toDomainTags(*b.Tags)
 		out.Tags = &tags
 	}
-	return out
+	return out, issues
 }
 
 func toDomainReadings(in []KanjiReadingInputDTO) []Reading {
@@ -405,21 +414,50 @@ func toDomainComponents(in []KanjiComponentInputDTO) []ComponentInput {
 	return out
 }
 
-func toDomainTranslations(in map[string]KanjiTranslationInputDTO) map[string]TranslationInput {
+func parseOptionalRichDoc(field string, in humarichtext.OptionalInput, limits richtext.Limits) (*richtext.Document, []ValidationIssue) {
+	if !in.Set || in.Null {
+		return nil, nil
+	}
+	doc, err := in.Parse(limits)
+	if err == nil {
+		return doc, nil
+	}
+	if ve, ok := errors.AsType[*richtext.ValidationError](err); ok {
+		issues := make([]ValidationIssue, 0, len(ve.Issues))
+		for _, iss := range ve.Issues {
+			issues = append(issues, ValidationIssue{
+				Field:  field,
+				Code:   iss.Code,
+				Params: iss.Params,
+			})
+		}
+		return nil, issues
+	}
+	return nil, []ValidationIssue{{Field: field, Code: richtext.CodeInvalidJSON}}
+}
+
+func toDomainTranslations(in map[string]KanjiTranslationInputDTO) (map[string]TranslationInput, []ValidationIssue) {
 	out := make(map[string]TranslationInput, len(in))
+	var issues []ValidationIssue
 	for loc, tr := range in {
 		meanings := make([]Meaning, 0, len(tr.Meanings))
 		for _, m := range tr.Meanings {
 			meanings = append(meanings, Meaning(m))
 		}
+		mm, mmIssues := parseOptionalRichDoc("translations."+loc+".meaningMnemonic", tr.MeaningMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, mmIssues...)
+		rm, rmIssues := parseOptionalRichDoc("translations."+loc+".readingMnemonic", tr.ReadingMnemonic, richtext.LimitsMnemonic)
+		issues = append(issues, rmIssues...)
+		en, enIssues := parseOptionalRichDoc("translations."+loc+".etymologyNote", tr.EtymologyNote, richtext.LimitsNote)
+		issues = append(issues, enIssues...)
 		out[loc] = TranslationInput{
 			Meanings:        meanings,
-			MeaningMnemonic: tr.MeaningMnemonic,
-			ReadingMnemonic: tr.ReadingMnemonic,
-			EtymologyNote:   tr.EtymologyNote,
+			MeaningMnemonic: mm,
+			ReadingMnemonic: rm,
+			EtymologyNote:   en,
 		}
 	}
-	return out
+	return out, issues
 }
 
 func toDomainTags(in []KanjiTagDTO) []Tag {
@@ -498,9 +536,9 @@ func toKanjiDetailDTO(k Kanji) KanjiDetailDTO {
 		translations[loc] = KanjiTranslationDTO{
 			Locale:          tr.Locale,
 			Meanings:        toMeaningDTOs(tr.Meanings),
-			MeaningMnemonic: tr.MeaningMnemonic,
-			ReadingMnemonic: tr.ReadingMnemonic,
-			EtymologyNote:   tr.EtymologyNote,
+			MeaningMnemonic: humarichtext.NewNullableDocDTO(tr.MeaningMnemonic),
+			ReadingMnemonic: humarichtext.NewNullableDocDTO(tr.ReadingMnemonic),
+			EtymologyNote:   humarichtext.NewNullableDocDTO(tr.EtymologyNote),
 		}
 	}
 
@@ -522,9 +560,9 @@ func toKanjiDetailDTO(k Kanji) KanjiDetailDTO {
 		Components:       components,
 		ResolvedLocale:   k.ResolvedLocale,
 		Meanings:         toMeaningDTOs(k.Meanings),
-		MeaningMnemonic:  k.MeaningMnemonic,
-		ReadingMnemonic:  k.ReadingMnemonic,
-		EtymologyNote:    k.EtymologyNote,
+		MeaningMnemonic:  humarichtext.NewNullableDocDTO(k.MeaningMnemonic),
+		ReadingMnemonic:  humarichtext.NewNullableDocDTO(k.ReadingMnemonic),
+		EtymologyNote:    humarichtext.NewNullableDocDTO(k.EtymologyNote),
 		Translations:     translations,
 		Tags:             toTagDTOs(k.Tags),
 		StrokePaths:      strokePaths,

@@ -6,7 +6,24 @@ import (
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func testDoc(t *testing.T, s string) *richtext.Document {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	doc, err := richtext.FromPlainText(s, richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("richtext.FromPlainText(%q): %v", s, err)
+	}
+	return doc
+}
+
+func docText(d *richtext.Document) string {
+	return richtext.PlainText(d)
+}
 
 func TestKanjiMeaningBuilder(t *testing.T) {
 	jlpt := 5
@@ -32,10 +49,10 @@ func TestKanjiMeaningBuilder(t *testing.T) {
 				{Locale: "en", Meaning: "eat", IsPrimary: true, Source: entryoverlay.SourceBase},
 				{Locale: "en", Meaning: "consume", IsPrimary: false, Source: entryoverlay.SourceCollection},
 			},
-			MeaningMnemonic:       "A roof over good food.",
+			MeaningMnemonic:       testDoc(t, "A roof over good food."),
 			MeaningMnemonicLocale: "en",
 			MeaningMnemonicSource: entryoverlay.SourceBase,
-			DeckNote:              "Watch out for compound reading.",
+			DeckNote:              testDoc(t, "Watch out for compound reading."),
 		},
 		Components: []CardComponentRef{
 			{ComponentID: "rad_mouth000001", Kind: entryoverlay.EntryKindRadical, Character: &char, DisplayName: "Mouth", Role: "phonetic", Position: &pos, SortOrder: 0},
@@ -64,7 +81,7 @@ func TestKanjiMeaningBuilder(t *testing.T) {
 	if len(p.Components) != 1 || p.Components[0].Role != "phonetic" {
 		t.Fatalf("expected phonetic component preserved, got %+v", p.Components)
 	}
-	if p.DeckNote != "Watch out for compound reading." || p.SourceCollectionTitle != "Chapter 1" {
+	if docText(p.DeckNote) != "Watch out for compound reading." || p.SourceCollectionTitle != "Chapter 1" {
 		t.Fatalf("missing deck context fields: %+v", p)
 	}
 
@@ -103,7 +120,7 @@ func TestKanjiReadingBuilderGroupingAndOrder(t *testing.T) {
 				{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ニチ", Okurigana: "", IsPrimary: true, Source: entryoverlay.SourceBase},
 				{ReadingType: entryoverlay.ReadingTypeKun, Reading: "か", Okurigana: "る", IsPrimary: false, Source: entryoverlay.SourceCollection},
 			},
-			ReadingMnemonic:       "Bright as the sun.",
+			ReadingMnemonic:       testDoc(t, "Bright as the sun."),
 			ReadingMnemonicLocale: "en",
 			ReadingMnemonicSource: entryoverlay.SourceCollection,
 		},
@@ -298,5 +315,53 @@ func TestCardBuildersDeduplicateMeanings(t *testing.T) {
 		Effective:   entryoverlay.EffectiveDeckResult{Meanings: blank},
 	}); len(got) != 0 {
 		t.Fatalf("expected 0 vocab_meaning cards for blank meanings, got %d", len(got))
+	}
+}
+
+func TestCodecLegacyPlainTextAndRichDocRoundTrip(t *testing.T) {
+	// Pre-migration plain-text snapshot decodes cleanly into RichDoc v1.
+	legacyJSON := `{"character":"食","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[{"text":"eat","isPrimary":true,"source":"base"}],"meaningMnemonic":"Legacy plain text mnemonic.","meaningMnemonicLocale":"en","meaningMnemonicSource":"base","deckNote":"Legacy deck note.","components":[],"strokeCount":9}`
+	decLegacy, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(legacyJSON))
+	if err != nil {
+		t.Fatalf("DecodeCardPayload(legacy plain text): %v", err)
+	}
+	legacy := decLegacy.(KanjiMeaningPayload)
+	if docText(legacy.MeaningMnemonic) != "Legacy plain text mnemonic." || docText(legacy.DeckNote) != "Legacy deck note." {
+		t.Fatalf("unexpected decoded legacy prose: mm=%q note=%q", docText(legacy.MeaningMnemonic), docText(legacy.DeckNote))
+	}
+
+	// Re-encoding emits canonical RichDoc v1 JSON objects and decodes back cleanly.
+	encoded, err := encodeCardPayload(CardKanjiMeaning, legacy)
+	if err != nil {
+		t.Fatalf("encodeCardPayload: %v", err)
+	}
+	var rawMap map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(encoded), &rawMap); err != nil {
+		t.Fatalf("unmarshal encoded map: %v", err)
+	}
+	if len(rawMap["meaningMnemonic"]) == 0 || rawMap["meaningMnemonic"][0] != '{' {
+		t.Fatalf("expected RichDoc JSON object for meaningMnemonic, got %s", string(rawMap["meaningMnemonic"]))
+	}
+	if len(rawMap["deckNote"]) == 0 || rawMap["deckNote"][0] != '{' {
+		t.Fatalf("expected RichDoc JSON object for deckNote, got %s", string(rawMap["deckNote"]))
+	}
+	decRich, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(encoded))
+	if err != nil {
+		t.Fatalf("DecodeCardPayload(RichDoc v1): %v", err)
+	}
+	rich := decRich.(KanjiMeaningPayload)
+	if docText(rich.MeaningMnemonic) != "Legacy plain text mnemonic." || docText(rich.DeckNote) != "Legacy deck note." {
+		t.Fatalf("unexpected decoded rich prose: mm=%q note=%q", docText(rich.MeaningMnemonic), docText(rich.DeckNote))
+	}
+
+	// Stringified RichDoc JSON inside a string field also decodes cleanly.
+	stringified := `{"character":"食","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[{"text":"eat","isPrimary":true,"source":"base"}],"meaningMnemonic":"{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Wrapped\"}]}]}","meaningMnemonicLocale":"en","meaningMnemonicSource":"base","components":[],"strokeCount":9}`
+	decStr, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(stringified))
+	if err != nil {
+		t.Fatalf("DecodeCardPayload(stringified RichDoc): %v", err)
+	}
+	strPayload := decStr.(KanjiMeaningPayload)
+	if docText(strPayload.MeaningMnemonic) != "Wrapped" || strPayload.DeckNote != nil {
+		t.Fatalf("unexpected stringified RichDoc decode: mm=%q note=%v", docText(strPayload.MeaningMnemonic), strPayload.DeckNote)
 	}
 }

@@ -615,17 +615,17 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 		CustomReadings: []entryoverlay.CustomReading{
 			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "さと", Okurigana: "る", IsPrimary: false, SortOrder: 0},
 		},
-		Note: "Keep this note",
+		Note: testDoc(t, "Keep this note"),
 		Translations: map[string]entryoverlay.DeckLocaleOverlay{
 			"en": {
 				MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
 				Synonyms:             []string{"learning"},
-				MeaningMnemonic:      "EN mnemonic",
+				MeaningMnemonic:      testDoc(t, "EN mnemonic"),
 			},
 			"de": {
 				MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
 				Synonyms:             []string{"Studium"},
-				MeaningMnemonic:      "DE mnemonic",
+				MeaningMnemonic:      testDoc(t, "DE mnemonic"),
 			},
 		},
 	}); err != nil {
@@ -653,13 +653,13 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 	if patched.ReadingSelectionMode != entryoverlay.SelectionAllExceptHidden {
 		t.Fatalf("mode = %q, want all_except_hidden", patched.ReadingSelectionMode)
 	}
-	if patched.Note != "Keep this note" {
-		t.Fatalf("note = %q, want preserved", patched.Note)
+	if docText(patched.Note) != "Keep this note" {
+		t.Fatalf("note = %q, want preserved", docText(patched.Note))
 	}
 	if len(patched.CustomReadings) != 1 || patched.CustomReadings[0].Reading != "さと" {
 		t.Fatalf("customReadings lost: %+v", patched.CustomReadings)
 	}
-	if patched.Translations["en"].MeaningMnemonic != "EN mnemonic" {
+	if docText(patched.Translations["en"].MeaningMnemonic) != "EN mnemonic" {
 		t.Fatalf("en mnemonic lost: %+v", patched.Translations["en"])
 	}
 
@@ -676,7 +676,7 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetItemEffective(de): %v", err)
 	}
-	if eff.DeckOverlay.Translations["de"].MeaningMnemonic != "DE mnemonic" {
+	if docText(eff.DeckOverlay.Translations["de"].MeaningMnemonic) != "DE mnemonic" {
 		t.Fatalf("dormant de mnemonic lost: %+v", eff.DeckOverlay.Translations)
 	}
 	if len(eff.DeckOverlay.ReadingRules) != 2 {
@@ -724,10 +724,22 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 		t.Fatalf("expected empty readingRules after replace with [], got %+v", cleared.ReadingRules)
 	}
 
-	// Explicit null rejected with 422.
-	_, err = f.svc.PatchItemOverlay(ctx, f.owner.principal, deck.ID, kPub, collections.PatchItemOverlayInput{
+	// Explicit null note clears note under RichDoc v1.
+	clearedNote, err := f.svc.PatchItemOverlay(ctx, f.owner.principal, deck.ID, kPub, collections.PatchItemOverlayInput{
 		HasNote:  true,
 		NoteNull: true,
+	})
+	if err != nil {
+		t.Fatalf("PatchItemOverlay clear note: %v", err)
+	}
+	if clearedNote.Note != nil {
+		t.Fatalf("expected cleared note nil, got %+v", clearedNote.Note)
+	}
+
+	// Non-nullable overlay fields still reject explicit null with 422 validation.not_null.
+	_, err = f.svc.PatchItemOverlay(ctx, f.owner.principal, deck.ID, kPub, collections.PatchItemOverlayInput{
+		HasReadingRules:  true,
+		ReadingRulesNull: true,
 	})
 	assertValidationCode(t, err, "validation.not_null")
 }
@@ -1047,9 +1059,8 @@ func TestSlice2HTTPContract(t *testing.T) {
 		t.Fatalf("PATCH overlay status = %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Explicit HTTP JSON nulls on PATCH /overlay are rejected with 422.
+	// Explicit HTTP JSON nulls on non-nullable PATCH /overlay fields are rejected with 422.
 	for _, body := range []string{
-		`{"note":null}`,
 		`{"readingSelectionMode":null}`,
 		`{"readingRules":null}`,
 		`{"customReadings":null}`,

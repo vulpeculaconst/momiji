@@ -5,7 +5,60 @@ import (
 	"fmt"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+// storedRichDoc encodes canonical RichDoc v1 JSON (or null) and decodes both
+// legacy plain-text string snapshots and RichDoc v1 JSON objects/strings.
+type storedRichDoc struct {
+	doc *richtext.Document
+}
+
+func toStoredRichDoc(doc *richtext.Document) *storedRichDoc {
+	if doc == nil {
+		return nil
+	}
+	return &storedRichDoc{doc: doc}
+}
+
+func (s *storedRichDoc) toDoc() *richtext.Document {
+	if s == nil {
+		return nil
+	}
+	return s.doc
+}
+
+func (s *storedRichDoc) MarshalJSON() ([]byte, error) {
+	if s == nil || s.doc == nil {
+		return []byte("null"), nil
+	}
+	return []byte(s.doc.MarshalCanonical()), nil
+}
+
+func (s *storedRichDoc) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 || string(data) == "null" {
+		s.doc = nil
+		return nil
+	}
+	if data[0] == '"' {
+		var raw string
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return err
+		}
+		doc, err := richtext.ParseStoredLegacy(raw)
+		if err != nil {
+			return err
+		}
+		s.doc = doc
+		return nil
+	}
+	doc, err := richtext.ParseStored(string(data))
+	if err != nil {
+		return err
+	}
+	s.doc = doc
+	return nil
+}
 
 type storedSessionSettings struct {
 	Modality          Modality          `json:"modality"`
@@ -73,10 +126,10 @@ type storedRadicalNamingPayload struct {
 	ActiveLocale          string                       `json:"activeLocale"`
 	ResolvedMeaningLocale string                       `json:"resolvedMeaningLocale"`
 	Meanings              []storedMeaningItem          `json:"meanings"`
-	MeaningMnemonic       string                       `json:"meaningMnemonic"`
+	MeaningMnemonic       *storedRichDoc               `json:"meaningMnemonic"`
 	MeaningMnemonicLocale string                       `json:"meaningMnemonicLocale"`
 	MeaningMnemonicSource entryoverlay.OverlaySource   `json:"meaningMnemonicSource"`
-	DeckNote              string                       `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc               `json:"deckNote,omitempty"`
 	SourceCollectionID    string                       `json:"sourceCollectionId,omitempty"`
 	SourceCollectionTitle string                       `json:"sourceCollectionTitle,omitempty"`
 }
@@ -95,10 +148,10 @@ type storedKanjiWritingPayload struct {
 	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
 	Meanings              []string                   `json:"meanings"`
 	Readings              []storedWritingReadingCue  `json:"readings"`
-	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonic       *storedRichDoc             `json:"meaningMnemonic"`
 	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
 	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc             `json:"deckNote,omitempty"`
 	Components            []storedCardComponentRef   `json:"components"`
 	JLPTLevel             *int                       `json:"jlptLevel,omitempty"`
 	JoyoGrade             *int                       `json:"joyoGrade,omitempty"`
@@ -111,10 +164,10 @@ type storedKanjiMeaningPayload struct {
 	ActiveLocale          string                     `json:"activeLocale"`
 	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
 	Meanings              []storedMeaningItem        `json:"meanings"`
-	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonic       *storedRichDoc             `json:"meaningMnemonic"`
 	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
 	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc             `json:"deckNote,omitempty"`
 	Components            []storedCardComponentRef   `json:"components"`
 	StrokeCount           int                        `json:"strokeCount"`
 	JLPTLevel             *int                       `json:"jlptLevel,omitempty"`
@@ -128,11 +181,11 @@ type storedKanjiReadingPayload struct {
 	ReadingType           entryoverlay.ReadingType   `json:"readingType"`
 	ActiveLocale          string                     `json:"activeLocale"`
 	Readings              []storedReadingItem        `json:"readings"`
-	ReadingMnemonic       string                     `json:"readingMnemonic"`
+	ReadingMnemonic       *storedRichDoc             `json:"readingMnemonic"`
 	ReadingMnemonicLocale string                     `json:"readingMnemonicLocale"`
 	ReadingMnemonicSource entryoverlay.OverlaySource `json:"readingMnemonicSource"`
 	Meanings              []string                   `json:"meanings"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc             `json:"deckNote,omitempty"`
 	Components            []storedCardComponentRef   `json:"components"`
 	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
 	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
@@ -164,10 +217,10 @@ type storedVocabMeaningPayload struct {
 	ResolvedMeaningLocale string                     `json:"resolvedMeaningLocale"`
 	Meanings              []storedMeaningItem        `json:"meanings"`
 	Senses                []storedVocabSenseRef      `json:"senses"`
-	MeaningMnemonic       string                     `json:"meaningMnemonic"`
+	MeaningMnemonic       *storedRichDoc             `json:"meaningMnemonic"`
 	MeaningMnemonicLocale string                     `json:"meaningMnemonicLocale"`
 	MeaningMnemonicSource entryoverlay.OverlaySource `json:"meaningMnemonicSource"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc             `json:"deckNote,omitempty"`
 	Kanji                 []storedVocabKanjiChipRef  `json:"kanji"`
 	ParentKanjiID         *string                    `json:"parentKanjiId,omitempty"`
 	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
@@ -180,12 +233,12 @@ type storedVocabReadingPayload struct {
 	FuriganaSegments      []storedFuriganaSegment    `json:"furiganaSegments"`
 	ActiveLocale          string                     `json:"activeLocale"`
 	Readings              []storedReadingItem        `json:"readings"`
-	ReadingMnemonic       string                     `json:"readingMnemonic"`
+	ReadingMnemonic       *storedRichDoc             `json:"readingMnemonic"`
 	ReadingMnemonicLocale string                     `json:"readingMnemonicLocale"`
 	ReadingMnemonicSource entryoverlay.OverlaySource `json:"readingMnemonicSource"`
 	Meanings              []string                   `json:"meanings"`
 	Senses                []storedVocabSenseRef      `json:"senses"`
-	DeckNote              string                     `json:"deckNote,omitempty"`
+	DeckNote              *storedRichDoc             `json:"deckNote,omitempty"`
 	Kanji                 []storedVocabKanjiChipRef  `json:"kanji"`
 	ParentKanjiID         *string                    `json:"parentKanjiId,omitempty"`
 	SourceCollectionID    string                     `json:"sourceCollectionId,omitempty"`
@@ -292,10 +345,10 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			ActiveLocale:          p.ActiveLocale,
 			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 			Meanings:              meanings,
-			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
 			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			SourceCollectionID:    p.SourceCollectionID,
 			SourceCollectionTitle: p.SourceCollectionTitle,
 		})
@@ -320,10 +373,10 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 			Meanings:              nonNilStrings(p.Meanings),
 			Readings:              readings,
-			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
 			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			Components:            toStoredComponents(p.Components),
 			JLPTLevel:             p.JLPTLevel,
 			JoyoGrade:             p.JoyoGrade,
@@ -348,10 +401,10 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			ActiveLocale:          p.ActiveLocale,
 			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 			Meanings:              meanings,
-			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
 			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			Components:            toStoredComponents(p.Components),
 			StrokeCount:           p.StrokeCount,
 			JLPTLevel:             p.JLPTLevel,
@@ -379,11 +432,11 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			ReadingType:           p.ReadingType,
 			ActiveLocale:          p.ActiveLocale,
 			Readings:              readings,
-			ReadingMnemonic:       p.ReadingMnemonic,
+			ReadingMnemonic:       toStoredRichDoc(p.ReadingMnemonic),
 			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
 			ReadingMnemonicSource: p.ReadingMnemonicSource,
 			Meanings:              meanings,
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			Components:            toStoredComponents(p.Components),
 			SourceCollectionID:    p.SourceCollectionID,
 			SourceCollectionTitle: p.SourceCollectionTitle,
@@ -410,10 +463,10 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
 			Meanings:              meanings,
 			Senses:                toStoredVocabSenses(p.Senses),
-			MeaningMnemonic:       p.MeaningMnemonic,
+			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
 			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
 			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			Kanji:                 toStoredVocabKanji(p.Kanji),
 			ParentKanjiID:         p.ParentKanjiID,
 			SourceCollectionID:    p.SourceCollectionID,
@@ -440,12 +493,12 @@ func encodeCardPayload(cardType CardType, payload any) (string, error) {
 			FuriganaSegments:      toStoredFurigana(p.FuriganaSegments),
 			ActiveLocale:          p.ActiveLocale,
 			Readings:              readings,
-			ReadingMnemonic:       p.ReadingMnemonic,
+			ReadingMnemonic:       toStoredRichDoc(p.ReadingMnemonic),
 			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
 			ReadingMnemonicSource: p.ReadingMnemonicSource,
 			Meanings:              meanings,
 			Senses:                toStoredVocabSenses(p.Senses),
-			DeckNote:              p.DeckNote,
+			DeckNote:              toStoredRichDoc(p.DeckNote),
 			Kanji:                 toStoredVocabKanji(p.Kanji),
 			ParentKanjiID:         p.ParentKanjiID,
 			SourceCollectionID:    p.SourceCollectionID,
@@ -491,10 +544,10 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			ActiveLocale:          s.ActiveLocale,
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
 			Meanings:              meanings,
-			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonic:       s.MeaningMnemonic.toDoc(),
 			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
 			MeaningMnemonicSource: s.MeaningMnemonicSource,
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			SourceCollectionID:    s.SourceCollectionID,
 			SourceCollectionTitle: s.SourceCollectionTitle,
 		}, nil
@@ -515,10 +568,10 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
 			Meanings:              nonNilStrings(s.Meanings),
 			Readings:              readings,
-			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonic:       s.MeaningMnemonic.toDoc(),
 			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
 			MeaningMnemonicSource: s.MeaningMnemonicSource,
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			Components:            fromStoredComponents(s.Components),
 			JLPTLevel:             s.JLPTLevel,
 			JoyoGrade:             s.JoyoGrade,
@@ -539,10 +592,10 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			ActiveLocale:          s.ActiveLocale,
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
 			Meanings:              meanings,
-			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonic:       s.MeaningMnemonic.toDoc(),
 			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
 			MeaningMnemonicSource: s.MeaningMnemonicSource,
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			Components:            fromStoredComponents(s.Components),
 			StrokeCount:           s.StrokeCount,
 			JLPTLevel:             s.JLPTLevel,
@@ -566,11 +619,11 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			ReadingType:           s.ReadingType,
 			ActiveLocale:          s.ActiveLocale,
 			Readings:              readings,
-			ReadingMnemonic:       s.ReadingMnemonic,
+			ReadingMnemonic:       s.ReadingMnemonic.toDoc(),
 			ReadingMnemonicLocale: s.ReadingMnemonicLocale,
 			ReadingMnemonicSource: s.ReadingMnemonicSource,
 			Meanings:              meanings,
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			Components:            fromStoredComponents(s.Components),
 			SourceCollectionID:    s.SourceCollectionID,
 			SourceCollectionTitle: s.SourceCollectionTitle,
@@ -593,10 +646,10 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
 			Meanings:              meanings,
 			Senses:                fromStoredVocabSenses(s.Senses),
-			MeaningMnemonic:       s.MeaningMnemonic,
+			MeaningMnemonic:       s.MeaningMnemonic.toDoc(),
 			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
 			MeaningMnemonicSource: s.MeaningMnemonicSource,
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			Kanji:                 fromStoredVocabKanji(s.Kanji),
 			ParentKanjiID:         s.ParentKanjiID,
 			SourceCollectionID:    s.SourceCollectionID,
@@ -619,12 +672,12 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			FuriganaSegments:      fromStoredFurigana(s.FuriganaSegments),
 			ActiveLocale:          s.ActiveLocale,
 			Readings:              readings,
-			ReadingMnemonic:       s.ReadingMnemonic,
+			ReadingMnemonic:       s.ReadingMnemonic.toDoc(),
 			ReadingMnemonicLocale: s.ReadingMnemonicLocale,
 			ReadingMnemonicSource: s.ReadingMnemonicSource,
 			Meanings:              meanings,
 			Senses:                fromStoredVocabSenses(s.Senses),
-			DeckNote:              s.DeckNote,
+			DeckNote:              s.DeckNote.toDoc(),
 			Kanji:                 fromStoredVocabKanji(s.Kanji),
 			ParentKanjiID:         s.ParentKanjiID,
 			SourceCollectionID:    s.SourceCollectionID,

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -264,9 +266,9 @@ type Meaning struct {
 type Translation struct {
 	Locale          string
 	Meanings        []Meaning
-	MeaningMnemonic string
-	ReadingMnemonic string
-	EtymologyNote   string
+	MeaningMnemonic *richtext.Document
+	ReadingMnemonic *richtext.Document
+	EtymologyNote   *richtext.Document
 }
 
 // Tag is a key-value metadata tag attached to a lexicon entry.
@@ -339,9 +341,9 @@ type Kanji struct {
 	Components       []ComponentRef
 	ResolvedLocale   string
 	Meanings         []Meaning
-	MeaningMnemonic  string
-	ReadingMnemonic  string
-	EtymologyNote    string
+	MeaningMnemonic  *richtext.Document
+	ReadingMnemonic  *richtext.Document
+	EtymologyNote    *richtext.Document
 	Translations     map[string]Translation
 	Tags             []Tag
 	StrokePaths      []string
@@ -390,9 +392,9 @@ type ComponentInput struct {
 // TranslationInput specifies a locale's meanings and mnemonics when creating or patching a kanji.
 type TranslationInput struct {
 	Meanings        []Meaning
-	MeaningMnemonic string
-	ReadingMnemonic string
-	EtymologyNote   string
+	MeaningMnemonic *richtext.Document
+	ReadingMnemonic *richtext.Document
+	EtymologyNote   *richtext.Document
 }
 
 // CreateInput holds all domain inputs required to create a new kanji.

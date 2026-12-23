@@ -5,6 +5,8 @@ package entryoverlay
 import (
 	"fmt"
 	"strings"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -120,9 +122,9 @@ type ContentOverlay struct {
 	MeaningSelectionMode SelectionMode
 	MeaningRules         []MeaningRule
 	Synonyms             []string
-	MeaningMnemonic      string
-	ReadingMnemonic      string
-	Note                 string
+	MeaningMnemonic      *richtext.Document
+	ReadingMnemonic      *richtext.Document
+	Note                 *richtext.Document
 }
 
 // IsEmpty reports whether overlay carries no customizations beyond defaults.
@@ -141,9 +143,9 @@ func (o ContentOverlay) IsEmpty() bool {
 		len(o.CustomReadings) == 0 &&
 		len(o.MeaningRules) == 0 &&
 		len(o.Synonyms) == 0 &&
-		o.MeaningMnemonic == "" &&
-		o.ReadingMnemonic == "" &&
-		o.Note == ""
+		o.MeaningMnemonic == nil &&
+		o.ReadingMnemonic == nil &&
+		o.Note == nil
 }
 
 // CanonicalReading represents a base lexicon reading on a kanji entry.
@@ -169,10 +171,10 @@ type CanonicalEntry struct {
 	Kind             EntryKind
 	Readings         []CanonicalReading
 	Meanings         []CanonicalMeaning
-	MeaningMnemonic  string
-	ReadingMnemonic  string
-	MeaningMnemonics map[string]string
-	ReadingMnemonics map[string]string
+	MeaningMnemonic  *richtext.Document
+	ReadingMnemonic  *richtext.Document
+	MeaningMnemonics map[string]*richtext.Document
+	ReadingMnemonics map[string]*richtext.Document
 }
 
 // EffectiveReading represents a resolved reading with attribution of its originating layer.

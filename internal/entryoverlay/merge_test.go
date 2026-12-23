@@ -5,7 +5,28 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func testDoc(s string) *richtext.Document {
+	doc, err := richtext.FromPlainText(s, richtext.LimitsNote)
+	if err != nil {
+		panic(err)
+	}
+	return doc
+}
+
+func rawTextDoc(s string) *richtext.Document {
+	return &richtext.Document{
+		Version: richtext.Version,
+		Type:    "doc",
+		Content: []richtext.Node{{
+			Type:    richtext.NodeParagraph,
+			Content: []richtext.Node{{Type: richtext.NodeText, Text: s}},
+		}},
+	}
+}
 
 func sampleKanjiCanonical() CanonicalEntry {
 	return CanonicalEntry{
@@ -22,11 +43,11 @@ func sampleKanjiCanonical() CanonicalEntry {
 			{Locale: "en", Meaning: "Food", IsPrimary: false, SortOrder: 1},
 			{Locale: "de", Meaning: "essen", IsPrimary: true, SortOrder: 0},
 		},
-		MeaningMnemonics: map[string]string{
-			"en": "Base meaning mnemonic",
+		MeaningMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Base meaning mnemonic"),
 		},
-		ReadingMnemonics: map[string]string{
-			"en": "Base reading mnemonic",
+		ReadingMnemonics: map[string]*richtext.Document{
+			"en": testDoc("Base reading mnemonic"),
 		},
 	}
 }
@@ -102,9 +123,9 @@ func TestNormalizeAndValidate(t *testing.T) {
 				{Locale: "de", MeaningNorm: "essen"},
 			},
 			Synonyms:        []string{" Meal ", "meal", "Dine"},
-			MeaningMnemonic: "  Line 1\r\nLine 2  ",
-			ReadingMnemonic: "  Read it  ",
-			Note:            "  Study note  ",
+			MeaningMnemonic: testDoc("  Line 1\r\nLine 2  "),
+			ReadingMnemonic: testDoc("  Read it  "),
+			Note:            testDoc("  Study note  "),
 		}
 
 		got, err := NormalizeAndValidate(in, kanji)
@@ -126,8 +147,8 @@ func TestNormalizeAndValidate(t *testing.T) {
 		if !slices.Equal(got.Synonyms, []string{"Meal", "Dine"}) {
 			t.Fatalf("Synonyms = %v, want [Meal Dine]", got.Synonyms)
 		}
-		if got.MeaningMnemonic != "Line 1\nLine 2" || got.ReadingMnemonic != "Read it" || got.Note != "Study note" {
-			t.Fatalf("texts = (%q, %q, %q)", got.MeaningMnemonic, got.ReadingMnemonic, got.Note)
+		if richtext.PlainText(got.MeaningMnemonic) != "Line 1\nLine 2" || richtext.PlainText(got.ReadingMnemonic) != "Read it" || richtext.PlainText(got.Note) != "Study note" {
+			t.Fatalf("texts = (%q, %q, %q)", richtext.PlainText(got.MeaningMnemonic), richtext.PlainText(got.ReadingMnemonic), richtext.PlainText(got.Note))
 		}
 	})
 
@@ -140,7 +161,7 @@ func TestNormalizeAndValidate(t *testing.T) {
 		}
 		_, err := NormalizeAndValidate(ContentOverlay{
 			ReadingSelectionMode: SelectionSelectedOnly,
-			ReadingMnemonic:      "bad",
+			ReadingMnemonic:      testDoc("bad"),
 			CustomReadings:       []CustomReading{{ReadingType: ReadingTypeKun, Reading: "みず"}},
 		}, rad)
 		var ve *ValidationError
@@ -181,7 +202,7 @@ func TestNormalizeAndValidate(t *testing.T) {
 			MeaningRules:   []MeaningRule{{Locale: "en", MeaningNorm: "nonexistent"}},
 			CustomReadings: customs,
 			Synonyms:       syns,
-			Note:           strings.Repeat("x", MaxNoteRunes+1),
+			Note:           rawTextDoc(strings.Repeat("x", MaxNoteRunes+1)),
 		}, kanji)
 		var ve *ValidationError
 		if !errors.As(err, &ve) {
@@ -196,7 +217,7 @@ func TestNormalizeAndValidate(t *testing.T) {
 			"overlay.meaning_rule.not_found",
 			"overlay.custom_readings.too_many",
 			"overlay.synonyms.too_many",
-			"overlay.note.too_long",
+			richtext.CodeTooLong,
 		} {
 			if !slices.Contains(codes, want) {
 				t.Fatalf("expected code %q in %v", want, codes)
@@ -254,26 +275,31 @@ func TestNormalizeAndValidateRejectsBidiFormatRunes(t *testing.T) {
 		name string
 		in   ContentOverlay
 		want string
+		code string
 	}{
 		{
 			name: "synonym RLO",
 			in:   ContentOverlay{Synonyms: []string{"safe\u202Eevil"}},
 			want: "synonyms[0]",
+			code: "overlay.text.control_characters",
 		},
 		{
 			name: "meaningMnemonic LRI",
-			in:   ContentOverlay{MeaningMnemonic: "hello\u2066world"},
+			in:   ContentOverlay{MeaningMnemonic: rawTextDoc("hello\u2066world")},
 			want: "meaningMnemonic",
+			code: richtext.CodeControlCharDisallowed,
 		},
 		{
 			name: "readingMnemonic ALM",
-			in:   ContentOverlay{ReadingMnemonic: "hello\u061Cworld"},
+			in:   ContentOverlay{ReadingMnemonic: rawTextDoc("hello\u061Cworld")},
 			want: "readingMnemonic",
+			code: richtext.CodeControlCharDisallowed,
 		},
 		{
-			name: "note LRM",
-			in:   ContentOverlay{Note: "hello\u200Eworld"},
+			name: "note RLO",
+			in:   ContentOverlay{Note: rawTextDoc("hello\u202Eworld")},
 			want: "note",
+			code: richtext.CodeControlCharDisallowed,
 		},
 	}
 
@@ -286,13 +312,13 @@ func TestNormalizeAndValidateRejectsBidiFormatRunes(t *testing.T) {
 			}
 			found := false
 			for _, iss := range ve.Issues {
-				if iss.Field == tc.want && iss.Code == "overlay.text.control_characters" {
+				if iss.Field == tc.want && iss.Code == tc.code {
 					found = true
 					break
 				}
 			}
 			if !found {
-				t.Fatalf("expected field=%q code=overlay.text.control_characters, got %+v", tc.want, ve.Issues)
+				t.Fatalf("expected field=%q code=%q, got %+v", tc.want, tc.code, ve.Issues)
 			}
 		})
 	}

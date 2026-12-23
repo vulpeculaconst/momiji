@@ -15,6 +15,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // ListItems returns a filtered, cursor-paginated list of enriched items inside a collection.
@@ -1397,11 +1398,11 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 		nextNote := itemRow.Note
 		if input.HasNote {
 			if input.NoteNull {
-				issues = append(issues, ValidationIssue{Field: "note", Code: "collection.item.note_invalid"})
+				nextNote = ""
 			} else {
 				cleanNote, nIssues := validateItemNote("note", input.Note)
 				issues = append(issues, nIssues...)
-				nextNote = cleanNote
+				nextNote = cleanNote.MarshalCanonical()
 			}
 		}
 		if input.HasPosition && input.PositionNull {
@@ -1696,7 +1697,7 @@ func (s *Service) PutItemOverlay(
 
 		nowUnix := s.nowFn().UTC().Unix()
 		if _, err := q.UpdateCollectionItemOverlay(ctx, sqlcgen.UpdateCollectionItemOverlayParams{
-			Note:                 validated.Note,
+			Note:                 validated.Note.MarshalCanonical(),
 			ReadingSelectionMode: string(validated.ReadingSelectionMode),
 			UpdatedAt:            nowUnix,
 			CollectionID:         res.target.ID,
@@ -1771,14 +1772,14 @@ func (s *Service) PutItemOverlay(
 			if mode == "" {
 				mode = entryoverlay.SelectionAllExceptHidden
 			}
-			if mode != entryoverlay.SelectionAllExceptHidden || tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" {
+			if mode != entryoverlay.SelectionAllExceptHidden || tr.MeaningMnemonic != nil || tr.ReadingMnemonic != nil {
 				if err := q.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
 					CollectionID:         res.target.ID,
 					EntryID:              entryRow.ID,
 					Locale:               loc,
 					MeaningSelectionMode: string(mode),
-					MeaningMnemonic:      tr.MeaningMnemonic,
-					ReadingMnemonic:      tr.ReadingMnemonic,
+					MeaningMnemonic:      tr.MeaningMnemonic.MarshalCanonical(),
+					ReadingMnemonic:      tr.ReadingMnemonic.MarshalCanonical(),
 					CreatedAt:            nowUnix,
 					UpdatedAt:            nowUnix,
 				}); err != nil {
@@ -1877,9 +1878,6 @@ func (s *Service) PatchItemOverlay(
 		if input.HasCustomReadings && input.CustomReadingsNull {
 			nullIssues = append(nullIssues, ValidationIssue{Field: "customReadings", Code: "validation.not_null"})
 		}
-		if input.HasNote && input.NoteNull {
-			nullIssues = append(nullIssues, ValidationIssue{Field: "note", Code: "validation.not_null"})
-		}
 		if len(nullIssues) > 0 {
 			return &ValidationError{Issues: nullIssues}
 		}
@@ -1918,7 +1916,11 @@ func (s *Service) PatchItemOverlay(
 			merged.CustomReadings = input.CustomReadings
 		}
 		if input.HasNote {
-			merged.Note = input.Note
+			if input.NoteNull {
+				merged.Note = nil
+			} else {
+				merged.Note = input.Note
+			}
 		}
 
 		mutated = input.HasReadingSelectionMode || input.HasReadingRules || input.HasCustomReadings || input.HasNote
@@ -1948,7 +1950,7 @@ func (s *Service) PatchItemOverlay(
 		nowUnix := s.nowFn().UTC().Unix()
 		if input.HasNote || input.HasReadingSelectionMode {
 			if _, err := q.UpdateCollectionItemOverlay(ctx, sqlcgen.UpdateCollectionItemOverlayParams{
-				Note:                 validated.Note,
+				Note:                 validated.Note.MarshalCanonical(),
 				ReadingSelectionMode: string(validated.ReadingSelectionMode),
 				UpdatedAt:            nowUnix,
 				CollectionID:         res.target.ID,
@@ -2515,12 +2517,20 @@ func hydrateCollectionItemRows(
 			if !includeLocale(tr.Locale) {
 				continue
 			}
+			mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+			if err != nil {
+				return nil, fmt.Errorf("collections: parse item overlay meaning mnemonic: %w", err)
+			}
+			rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+			if err != nil {
+				return nil, fmt.Errorf("collections: parse item overlay reading mnemonic: %w", err)
+			}
 			locTr := getOrInitTr(tr.EntryID, tr.Locale)
 			locTr.MeaningSelectionMode = entryoverlay.SelectionMode(tr.MeaningSelectionMode)
-			locTr.MeaningMnemonic = tr.MeaningMnemonic
-			locTr.ReadingMnemonic = tr.ReadingMnemonic
+			locTr.MeaningMnemonic = mm
+			locTr.ReadingMnemonic = rm
 			trOverlayByID[tr.EntryID][tr.Locale] = locTr
-			if tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" {
+			if mm != nil || rm != nil {
 				hasEnabledMnemonic[tr.EntryID] = true
 				hasEnabledTrOverlay[tr.EntryID] = true
 			}
@@ -2734,11 +2744,15 @@ func hydrateCollectionItemRows(
 			hasNote ||
 			hasMnemonic
 
+		noteDoc, err := richtext.ParseStored(r.Note)
+		if err != nil {
+			return nil, fmt.Errorf("collections: parse item note: %w", err)
+		}
 		items = append(items, CollectionItem{
 			Entry:         entry,
 			ParentEntryID: nullStringPtr(r.ParentEntryPublicID),
 			ParentRole:    nullParentRolePtr(r.ParentRole),
-			Note:          r.Note,
+			Note:          noteDoc,
 			Position:      int(r.SortOrder),
 			OverlaySummary: ItemOverlaySummary{
 				HasOverlay:           hasOverlay,
@@ -2809,7 +2823,7 @@ func loadCollectionItemByEntry(
 		Entry:         summary,
 		ParentEntryID: parentEntryID,
 		ParentRole:    nullParentRolePtr(itemRow.ParentRole),
-		Note:          itemRow.Note,
+		Note:          deckOverlay.Note,
 		Position:      int(itemRow.SortOrder),
 		OverlaySummary: ItemOverlaySummary{
 			HasOverlay:           !deckOverlay.IsEmpty(enabledLocales...),
@@ -2820,7 +2834,7 @@ func loadCollectionItemByEntry(
 			TotalReadingCount:    totalReadingCount,
 			ActiveReadings:       activeReadings,
 			CustomReadings:       deckOverlay.CustomReadings,
-			HasNote:              itemRow.Note != "",
+			HasNote:              deckOverlay.Note != nil,
 			HasMnemonic:          deckOverlay.HasMnemonic(enabledLocales),
 		},
 		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
@@ -2972,10 +2986,18 @@ func loadDeckOverlay(
 		if !includeLocale(r.Locale) {
 			continue
 		}
+		mm, err := richtext.ParseStored(r.MeaningMnemonic)
+		if err != nil {
+			return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: parse overlay meaning mnemonic: %w", err)
+		}
+		rm, err := richtext.ParseStored(r.ReadingMnemonic)
+		if err != nil {
+			return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: parse overlay reading mnemonic: %w", err)
+		}
 		tr := getOrInit(r.Locale)
 		tr.MeaningSelectionMode = entryoverlay.SelectionMode(r.MeaningSelectionMode)
-		tr.MeaningMnemonic = r.MeaningMnemonic
-		tr.ReadingMnemonic = r.ReadingMnemonic
+		tr.MeaningMnemonic = mm
+		tr.ReadingMnemonic = rm
 		translations[r.Locale] = tr
 	}
 	for _, s := range synRows {
@@ -2995,11 +3017,15 @@ func loadDeckOverlay(
 		translations[mr.Locale] = tr
 	}
 
+	noteDoc, err := richtext.ParseStored(itemRow.Note)
+	if err != nil {
+		return entryoverlay.DeckOverlay{}, fmt.Errorf("collections: parse item overlay note: %w", err)
+	}
 	return entryoverlay.DeckOverlay{
 		ReadingSelectionMode: entryoverlay.SelectionMode(itemRow.ReadingSelectionMode),
 		ReadingRules:         readingRules,
 		CustomReadings:       customReadings,
-		Note:                 itemRow.Note,
+		Note:                 noteDoc,
 		Translations:         translations,
 	}, nil
 }
@@ -3013,10 +3039,14 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list radical translations: %w", err)
 		}
 		meanings := make([]entryoverlay.CanonicalMeaning, 0, len(trRows))
-		mmByLoc := make(map[string]string, len(trRows))
+		mmByLoc := make(map[string]*richtext.Document, len(trRows))
 		for i, tr := range trRows {
-			if tr.Mnemonic != "" {
-				mmByLoc[tr.Locale] = tr.Mnemonic
+			mm, err := richtext.ParseStored(tr.Mnemonic)
+			if err != nil {
+				return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: parse radical mnemonic: %w", err)
+			}
+			if mm != nil {
+				mmByLoc[tr.Locale] = mm
 			}
 			if tr.Name == "" {
 				continue
@@ -3095,14 +3125,22 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 		if err != nil {
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list vocab translations: %w", err)
 		}
-		mmByLoc := make(map[string]string, len(trRows))
-		rmByLoc := make(map[string]string, len(trRows))
+		mmByLoc := make(map[string]*richtext.Document, len(trRows))
+		rmByLoc := make(map[string]*richtext.Document, len(trRows))
 		for _, tr := range trRows {
-			if tr.MeaningMnemonic != "" {
-				mmByLoc[tr.Locale] = tr.MeaningMnemonic
+			mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+			if err != nil {
+				return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: parse vocab meaning mnemonic: %w", err)
 			}
-			if tr.ReadingMnemonic != "" {
-				rmByLoc[tr.Locale] = tr.ReadingMnemonic
+			rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+			if err != nil {
+				return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: parse vocab reading mnemonic: %w", err)
+			}
+			if mm != nil {
+				mmByLoc[tr.Locale] = mm
+			}
+			if rm != nil {
+				rmByLoc[tr.Locale] = rm
 			}
 		}
 		return entryoverlay.CanonicalEntry{
@@ -3148,14 +3186,22 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 		if err != nil {
 			return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: list kanji translations: %w", err)
 		}
-		mmByLoc := make(map[string]string, len(trRows))
-		rmByLoc := make(map[string]string, len(trRows))
+		mmByLoc := make(map[string]*richtext.Document, len(trRows))
+		rmByLoc := make(map[string]*richtext.Document, len(trRows))
 		for _, tr := range trRows {
-			if tr.MeaningMnemonic != "" {
-				mmByLoc[tr.Locale] = tr.MeaningMnemonic
+			mm, err := richtext.ParseStored(tr.MeaningMnemonic)
+			if err != nil {
+				return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: parse kanji meaning mnemonic: %w", err)
 			}
-			if tr.ReadingMnemonic != "" {
-				rmByLoc[tr.Locale] = tr.ReadingMnemonic
+			rm, err := richtext.ParseStored(tr.ReadingMnemonic)
+			if err != nil {
+				return entryoverlay.CanonicalEntry{}, fmt.Errorf("collections: parse kanji reading mnemonic: %w", err)
+			}
+			if mm != nil {
+				mmByLoc[tr.Locale] = mm
+			}
+			if rm != nil {
+				rmByLoc[tr.Locale] = rm
 			}
 		}
 
