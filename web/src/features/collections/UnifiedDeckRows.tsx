@@ -404,8 +404,9 @@ export interface DeckKanjiGroupRowProps {
 
 /**
  * Expandable Kanji group row with **zero nested interactive elements**:
- * sibling disclosure buttons (chevron+specimen, title+count), sibling reading trigger/text,
- * sibling `+ Vocab` / `Picking` + `⋮` menu + trailing `EntityStamp`.
+ * sibling chevron disclosure button, direct kanji specimen `<Link>` to the lexicon,
+ * sibling line disclosure button (title + counts, plus readings when read-only),
+ * sibling reading trigger (when editable), `+ Vocab` / `Picking` + `⋮` menu + trailing `EntityStamp`.
  */
 export function DeckKanjiGroupRow({
   item,
@@ -451,69 +452,100 @@ export function DeckKanjiGroupRow({
       <div className={isPicking ? "deck-kanji-head deck-kanji-head--active" : "deck-kanji-head"}>
         {leadingSlot}
 
-        <button
-          type="button"
-          className="deck-kanji-lead-btn"
-          aria-expanded={isOpen}
-          aria-controls={panelId}
-          aria-label={toggleLabel}
-          onClick={onToggleOpen}
-        >
-          <span className="deck-disclosure-chevron" aria-hidden="true">
-            <Icon name="chevron-down" className="icon-sm" />
-          </span>
-          <EntitySpecimen kind="kanji" character={item.entry.character} size="sm" />
-        </button>
-
-        <div className="deck-kanji-main-col">
+        <span className="deck-kanji-lead">
           <button
             type="button"
-            className="deck-kanji-title-btn"
+            className="deck-kanji-chevron-btn"
             aria-expanded={isOpen}
             aria-controls={panelId}
+            aria-label={toggleLabel}
             onClick={onToggleOpen}
           >
-            <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
-            {attachedComponents.length > 0 && (
-              <span className="chip deck-chip-mono deck-entity-chip" data-entity="radical">
-                {t("items.components_count", { count: attachedComponents.length })}
-              </span>
-            )}
-            {attachedVocab.length > 0 && (
-              <span className="chip deck-chip-mono deck-entity-chip" data-entity="vocab">
-                {t("items.attached_count", { count: attachedVocab.length })}
-              </span>
-            )}
+            <span className="deck-disclosure-chevron" aria-hidden="true">
+              <Icon name="chevron-down" className="icon-sm" />
+            </span>
           </button>
+          <Link
+            className="deck-kanji-specimen-link"
+            to={getEntryLexiconPath(item.entry, collectionId)}
+            aria-label={t("items.open_kanji_lexicon", { kanji: kanjiChar })}
+          >
+            <EntitySpecimen kind="kanji" character={item.entry.character} size="sm" />
+          </Link>
+        </span>
 
+        <div className="deck-kanji-main-col">
           {editable && onReadingsOpenChange && onPatchReadings && onEditOverlay ? (
-            <KanjiReadingsPopover
-              item={item}
-              collectionId={collectionId}
-              locale={locale}
-              open={readingsOpen}
-              onOpenChange={onReadingsOpenChange}
-              disabled={disabled}
-              onPatchReadings={onPatchReadings}
-              onOpenFullOverlay={onEditOverlay}
-            />
-          ) : (
-            <div className="deck-kanji-readings-line">
-              {readingSummary.isViaVocabOnly ? (
-                <span className="deck-reading-empty">{t("items.via_vocab_only")}</span>
-              ) : (
-                <>
-                  <span className="deck-kanji-reading-plain" lang="ja">
-                    {readingSummary.text}
+            <>
+              <button
+                type="button"
+                className="deck-kanji-title-btn"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={onToggleOpen}
+              >
+                <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
+                {attachedComponents.length > 0 && (
+                  <span className="chip deck-chip-mono deck-entity-chip" data-entity="radical">
+                    {t("items.components_count", { count: attachedComponents.length })}
                   </span>
-                  {readingSummary.overflowCount > 0 && (
-                    <span className="deck-counts">
-                      {t("items.readings_overflow", { count: readingSummary.overflowCount })}
+                )}
+                {attachedVocab.length > 0 && (
+                  <span className="chip deck-chip-mono deck-entity-chip" data-entity="vocab">
+                    {t("items.attached_count", { count: attachedVocab.length })}
+                  </span>
+                )}
+              </button>
+
+              <KanjiReadingsPopover
+                item={item}
+                collectionId={collectionId}
+                locale={locale}
+                open={readingsOpen}
+                onOpenChange={onReadingsOpenChange}
+                disabled={disabled}
+                onPatchReadings={onPatchReadings}
+                onOpenFullOverlay={onEditOverlay}
+              />
+            </>
+          ) : (
+            <button
+              type="button"
+              className="deck-kanji-title-btn deck-kanji-row-toggle"
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={onToggleOpen}
+            >
+              <span className="deck-kanji-title-line">
+                <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
+                {attachedComponents.length > 0 && (
+                  <span className="chip deck-chip-mono deck-entity-chip" data-entity="radical">
+                    {t("items.components_count", { count: attachedComponents.length })}
+                  </span>
+                )}
+                {attachedVocab.length > 0 && (
+                  <span className="chip deck-chip-mono deck-entity-chip" data-entity="vocab">
+                    {t("items.attached_count", { count: attachedVocab.length })}
+                  </span>
+                )}
+              </span>
+              <span className="deck-kanji-readings-line">
+                {readingSummary.isViaVocabOnly ? (
+                  <span className="deck-reading-empty">{t("items.via_vocab_only")}</span>
+                ) : (
+                  <>
+                    <span className="deck-kanji-reading-plain" lang="ja">
+                      {readingSummary.text}
                     </span>
-                  )}
-                </>
-              )}
-            </div>
+                    {readingSummary.overflowCount > 0 && (
+                      <span className="deck-counts">
+                        {t("items.readings_overflow", { count: readingSummary.overflowCount })}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
+            </button>
           )}
 
           {isDropValid && draggedVocabLabel && (
