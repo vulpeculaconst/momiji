@@ -1214,21 +1214,22 @@ func TestCollectionsRichTextSecurityAndAutoWrap(t *testing.T) {
 	}
 
 	cases := []struct {
-		name     string
-		path     string
-		body     string
-		wantCode string
+		name      string
+		path      string
+		body      string
+		wantField string
+		wantCode  string
 	}{
-		{"javascript_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}`, richtext.CodeInvalidURL},
-		{"protocol_relative_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"//evil.com"}}]}]}]}}`, richtext.CodeInvalidURL},
-		{"bidi_override", "/api/v1/collections/" + deck.ID, `{"description":"hello \u202e world"}`, richtext.CodeControlCharDisallowed},
-		{"unknown_node", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"script","content":[]}]}}`, richtext.CodeUnsupportedNode},
-		{"unknown_mark", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"blink"}]}]}]}}`, richtext.CodeUnsupportedMark},
-		{"unknown_attr", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}}`, richtext.CodeInvalidAttrs},
-		{"excessive_depth", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[` + deep + `]}}`, richtext.CodeNestingTooDeep},
-		{"excessive_nodes", "/api/v1/collections/" + deck.ID + "/items/" + kanjiPub, `{"note":{"type":"doc","version":1,"content":[` + strings.Join(tooMany, ",") + `]}}`, richtext.CodeTooManyNodes},
-		{"raw_byte_ceiling", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 33*1024) + `"}`, richtext.CodePayloadTooLarge},
-		{"visible_rune_cap", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 2001) + `"}`, richtext.CodeTooLong},
+		{"javascript_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}`, "description", richtext.CodeInvalidURL},
+		{"protocol_relative_url", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"//evil.com"}}]}]}]}}`, "description", richtext.CodeInvalidURL},
+		{"bidi_override", "/api/v1/collections/" + deck.ID, `{"description":"hello \u202e world"}`, "description", richtext.CodeControlCharDisallowed},
+		{"unknown_node", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"script","content":[]}]}}`, "description", richtext.CodeUnsupportedNode},
+		{"unknown_mark", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"blink"}]}]}]}}`, "description", richtext.CodeUnsupportedMark},
+		{"unknown_attr", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}}`, "description", richtext.CodeInvalidAttrs},
+		{"excessive_depth", "/api/v1/collections/" + deck.ID, `{"description":{"type":"doc","version":1,"content":[` + deep + `]}}`, "description", richtext.CodeNestingTooDeep},
+		{"excessive_nodes", "/api/v1/collections/" + deck.ID + "/items/" + kanjiPub, `{"note":{"type":"doc","version":1,"content":[` + strings.Join(tooMany, ",") + `]}}`, "note", richtext.CodeTooManyNodes},
+		{"raw_byte_ceiling", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 33*1024) + `"}`, "description", richtext.CodePayloadTooLarge},
+		{"visible_rune_cap", "/api/v1/collections/" + deck.ID, `{"description":"` + strings.Repeat("a", 2001) + `"}`, "description", richtext.CodeTooLong},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1236,9 +1237,123 @@ func TestCollectionsRichTextSecurityAndAutoWrap(t *testing.T) {
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("status = %d body = %s, want 422", rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), tc.wantCode) {
-				t.Fatalf("body = %s, want code %q", rec.Body.String(), tc.wantCode)
+			var errResp struct {
+				Issues []struct {
+					Field string `json:"field"`
+					Code  string `json:"code"`
+				} `json:"issues"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("unmarshal error body: %v (body=%s)", err, rec.Body.String())
+			}
+			found := false
+			for _, iss := range errResp.Issues {
+				if iss.Field == tc.wantField && iss.Code == tc.wantCode {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("issues = %+v, want field=%q code=%q", errResp.Issues, tc.wantField, tc.wantCode)
 			}
 		})
+	}
+}
+
+func TestCollectionsSearchMatchesPlainTextOnly(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	_, kanjiPub := seedKanji(t, fx.database, "河", "stream", nil)
+
+	createRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{
+		"title": "River Deck",
+		"description": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Study "},{"type":"text","text":"flowing","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://example.invalid/deck-secret"}}]},{"type":"text","text":" kanji"}]}]}
+	}`, "owner-tok", "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", createRec.Code, createRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	if err := json.Unmarshal(createRec.Body.Bytes(), &deck); err != nil {
+		t.Fatalf("unmarshal deck: %v", err)
+	}
+
+	// Second deck so excludeSubtreeOf returns a clean total delta.
+	otherRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections", `{
+		"title": "Other Deck",
+		"description": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Study flowing words"}]}]}
+	}`, "owner-tok", "")
+	if otherRec.Code != http.StatusCreated {
+		t.Fatalf("POST other /collections = %d %s", otherRec.Code, otherRec.Body.String())
+	}
+
+	addRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q,"note":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Recall "},{"type":"text","text":"calm","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://example.invalid/note-secret"}}]},{"type":"text","text":" water"}]}]}}]}`, kanjiPub),
+		"owner-tok", "")
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", addRec.Code, addRec.Body.String())
+	}
+	ovRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+kanjiPub+"/overlay",
+		`{"note":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Recall "},{"type":"text","text":"calm","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://example.invalid/note-secret"}}]},{"type":"text","text":" water"}]}]},"translations":{"en":{"meaningMnemonic":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Cur"},{"type":"text","text":"rent","marks":[{"type":"bold"}]}]}]},"readingMnemonic":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"ka"},{"type":"text","text":"wa","marks":[{"type":"bold"}]}]}]}}}}`,
+		"owner-tok", "")
+	if ovRec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay = %d %s", ovRec.Code, ovRec.Body.String())
+	}
+
+	listColsTotal := func(qs string) int {
+		t.Helper()
+		rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections?"+qs, "", "owner-tok", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /collections?%s = %d %s", qs, rec.Code, rec.Body.String())
+		}
+		var out collections.CollectionListDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal collection list: %v", err)
+		}
+		if out.Total != len(out.Items) {
+			t.Fatalf("GET /collections?%s total=%d != len(items)=%d", qs, out.Total, len(out.Items))
+		}
+		return out.Total
+	}
+
+	listItemsTotal := func(q string) int {
+		t.Helper()
+		rec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?q="+q, "", "owner-tok", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /items?q=%s = %d %s", q, rec.Code, rec.Body.String())
+		}
+		var out collections.CollectionItemListDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal item list: %v", err)
+		}
+		if out.Total != len(out.Items) {
+			t.Fatalf("GET /items?q=%s total=%d != len(items)=%d", q, out.Total, len(out.Items))
+		}
+		return out.Total
+	}
+
+	for _, meta := range []string{"paragraph", "marks", "href", "https", "secret", "bold"} {
+		if got := listColsTotal("scope=mine&q=" + meta); got != 0 {
+			t.Fatalf("GET /collections?q=%s = %d, want 0", meta, got)
+		}
+		if got := listColsTotal("scope=mine&q=" + meta + "&excludeSubtreeOf=" + deck.ID); got != 0 {
+			t.Fatalf("GET /collections?q=%s&excludeSubtreeOf = %d, want 0", meta, got)
+		}
+		if got := listItemsTotal(meta); got != 0 {
+			t.Fatalf("GET /items?q=%s = %d, want 0", meta, got)
+		}
+	}
+
+	if got := listColsTotal("scope=mine&q=Study%20flowing%20kanji"); got != 1 {
+		t.Fatalf("GET /collections?q=Study flowing kanji = %d, want 1", got)
+	}
+	if got := listColsTotal("scope=mine&q=Study%20flowing"); got != 2 {
+		t.Fatalf("GET /collections?q=Study flowing = %d, want 2", got)
+	}
+	if got := listColsTotal("scope=mine&q=Study%20flowing&excludeSubtreeOf=" + deck.ID); got != 1 {
+		t.Fatalf("GET /collections?q=Study flowing&excludeSubtreeOf = %d, want 1", got)
+	}
+	for _, prose := range []string{"Recall%20calm%20water", "Current", "kawa"} {
+		if got := listItemsTotal(prose); got != 1 {
+			t.Fatalf("GET /items?q=%s = %d, want 1", prose, got)
+		}
 	}
 }

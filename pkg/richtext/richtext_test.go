@@ -141,6 +141,13 @@ func TestParseAndValidateStrictDecoding(t *testing.T) {
 		{"alm_u061c", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a\u061cb"}]}]}`, richtext.CodeControlCharDisallowed},
 		{"horizontal_rule_with_content", `{"version":1,"type":"doc","content":[{"type":"horizontalRule","content":[{"type":"paragraph"}]}]}`, richtext.CodeInvalidStructure},
 		{"hard_break_with_content", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"hardBreak","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidStructure},
+		{"duplicate_top_level_key", `{"version":1,"type":"doc","type":"paragraph"}`, richtext.CodeInvalidJSON},
+		{"duplicate_node_type_key", `{"version":1,"type":"doc","content":[{"type":"script","type":"paragraph","content":[{"type":"text","text":"x"}]}]}`, richtext.CodeInvalidJSON},
+		{"duplicate_link_href_attr", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)","href":"https://example.com"}}]}]}]}`, richtext.CodeInvalidJSON},
+		{"uppercase_version_key", `{"VERSION":1,"type":"doc"}`, richtext.CodeInvalidJSON},
+		{"mixed_case_type_key", `{"version":1,"Type":"doc"}`, richtext.CodeInvalidJSON},
+		{"uppercase_node_type_key", `{"version":1,"type":"doc","content":[{"TYPE":"paragraph"}]}`, richtext.CodeInvalidJSON},
+		{"uppercase_marks_key", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","MARKS":[]}]}]}`, richtext.CodeInvalidJSON},
 	}
 
 	for _, tc := range tests {
@@ -164,7 +171,10 @@ func TestValidateURL(t *testing.T) {
 		{"mailto:user@example.com", "mailto:user@example.com"},
 		{"/", "/"},
 		{"/lexicon/kanji/日", "/lexicon/kanji/日"},
+		{"/lexicon/kanji/%E6%97%A5", "/lexicon/kanji/%E6%97%A5"},
 		{"/lexicon/kanji/か\u3099", "/lexicon/kanji/が"},
+		{"https://example.com:443/ok", "https://example.com:443/ok"},
+		{"https://example.com:65535/ok", "https://example.com:65535/ok"},
 	}
 	for _, tc := range valid {
 		got, iss := richtext.ValidateURL(tc.in)
@@ -191,6 +201,12 @@ func TestValidateURL(t *testing.T) {
 		"https://example.com/has space",
 		"https://example.com/\tfoo",
 		"https://example.com/\u202efoo",
+		"https://example.com/\uFEFFfoo",
+		"https://example.com:0/bad",
+		"https://example.com:65536/bad",
+		"https://example.com:99999/bad",
+		"mailto://evil.com",
+		"mailto:#frag",
 		"/" + strings.Repeat("a", richtext.MaxURLLen),
 		string([]byte{0xff, 0xfe}),
 	}
@@ -328,5 +344,38 @@ func TestTooLongParam(t *testing.T) {
 	}
 	if ve.Issues[0].Params["max"] != richtext.LimitsDescription.MaxVisibleRunes {
 		t.Fatalf("expected max=%d, got %+v", richtext.LimitsDescription.MaxVisibleRunes, ve.Issues[0].Params)
+	}
+}
+
+func TestCanonicalByteCeilingSelfEnforced(t *testing.T) {
+	// Newline-heavy plain text stays under raw byte and rune limits but expands
+	// past LimitsDescription.MaxBytes (32768) once wrapped into paragraph nodes.
+	expandedPlain := strings.Repeat("a\n\n", 666)
+	_, err := richtext.FromPlainText(expandedPlain, richtext.LimitsDescription)
+	var ve *richtext.ValidationError
+	if !errors.As(err, &ve) || len(ve.Issues) == 0 || ve.Issues[0].Code != richtext.CodePayloadTooLarge {
+		t.Fatalf("FromPlainText newline expansion: expected %s, got %v", richtext.CodePayloadTooLarge, err)
+	}
+
+	// NFC-expanding runes (U+0F73: 3 bytes UTF-8 -> U+0F71 U+0F72: 6 bytes UTF-8)
+	// can push ParseAndValidate canonical output past a tight MaxBytes ceiling.
+	tight := richtext.Limits{
+		MaxBytes:            160,
+		MaxVisibleRunes:     200,
+		MaxDepth:            16,
+		MaxNodes:            100,
+		MaxURLLen:           2048,
+		MaxOrderedListStart: 9999,
+		MaxCodeLanguageLen:  32,
+		MaxColSpan:          10,
+		MaxRowSpan:          10,
+	}
+	raw := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("\u0F73", 20) + `"}]}]}`
+	if len(raw) > tight.MaxBytes {
+		t.Fatalf("test setup error: raw len %d exceeds tight MaxBytes %d", len(raw), tight.MaxBytes)
+	}
+	_, err = richtext.ParseAndValidate([]byte(raw), tight)
+	if !errors.As(err, &ve) || len(ve.Issues) == 0 || ve.Issues[0].Code != richtext.CodePayloadTooLarge {
+		t.Fatalf("ParseAndValidate NFC expansion: expected %s, got %v", richtext.CodePayloadTooLarge, err)
 	}
 }

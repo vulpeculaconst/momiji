@@ -1658,9 +1658,54 @@ func TestRadicalsRichTextSecurityAndAutoWrap(t *testing.T) {
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("%s status = %d body = %s, want 422", tc.name, rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), tc.wantCode) {
-				t.Fatalf("%s body = %s, want code %q", tc.name, rec.Body.String(), tc.wantCode)
+			var errResp struct {
+				Issues []struct {
+					Field string `json:"field"`
+					Code  string `json:"code"`
+				} `json:"issues"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("%s unmarshal error body: %v (body=%s)", tc.name, err, rec.Body.String())
+			}
+			found := false
+			for _, iss := range errResp.Issues {
+				if iss.Field == "translations.en.mnemonic" && iss.Code == tc.wantCode {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("%s issues = %+v, want field=%q code=%q", tc.name, errResp.Issues, "translations.en.mnemonic", tc.wantCode)
 			}
 		})
+	}
+
+	// Authz must run before RichDoc validation: unauthenticated -> 401, non-curator -> 403 (never 422).
+	invalidRichBody := `{"slug":"rt-authz","character":"川","strokeCount":3,"translations":{"en":{"name":"River","mnemonic":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}}}`
+	if rec := doJSONWithToken(t, handler, http.MethodPost, "/api/v1/radicals", invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc POST = %d, want 401; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPost, "/api/v1/radicals", invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc POST = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPatch, "/api/v1/radicals/"+created.ID, invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc PATCH = %d, want 401; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPatch, "/api/v1/radicals/"+created.ID, invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc PATCH = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// PATCH null clears mnemonic cleanly.
+	clearRec := doJSON(t, handler, http.MethodPatch, "/api/v1/radicals/"+created.ID,
+		`{"translations":{"en":{"name":"Mountain","mnemonic":null}}}`)
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("PATCH null clear = %d; body=%s", clearRec.Code, clearRec.Body.String())
+	}
+	var cleared radicals.RadicalDetailDTO
+	if err := json.Unmarshal(clearRec.Body.Bytes(), &cleared); err != nil {
+		t.Fatalf("unmarshal cleared radical: %v", err)
+	}
+	if cleared.Translations["en"].Mnemonic.Doc != nil {
+		t.Fatalf("expected cleared radical mnemonic nil, got %+v", cleared.Translations["en"].Mnemonic.Doc)
 	}
 }

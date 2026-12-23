@@ -3,6 +3,7 @@ package study
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
@@ -47,7 +48,14 @@ func (s *storedRichDoc) UnmarshalJSON(data []byte) error {
 		}
 		doc, err := richtext.ParseStoredLegacy(raw)
 		if err != nil {
-			return err
+			if strings.HasPrefix(strings.TrimSpace(raw), "{") {
+				doc, err = richtext.FromPlainText(raw, richtext.LimitsNote)
+				if err != nil {
+					return err
+				}
+			} else {
+				return err
+			}
 		}
 		s.doc = doc
 		return nil

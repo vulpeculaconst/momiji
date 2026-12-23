@@ -196,27 +196,37 @@ export function countRichDocRunes(doc: RichDoc | null | undefined): number {
 
 /**
  * Converts plain text into a RichDoc v1 document. Normalizes CRLF/CR to LF,
- * NFC-normalizes text, trims outer whitespace, splits `\n\n+` into paragraphs,
- * and maps single `\n` to `hardBreak`. Empty/whitespace input returns `null`.
+ * replaces tabs with spaces, NFC-normalizes text, trims outer whitespace,
+ * splits whitespace-only blank lines into paragraphs, and maps single `\n`
+ * to `hardBreak`. Empty/whitespace input returns `null`.
  */
 export function plainTextToRichDoc(text: string): RichDoc | null {
   if (typeof text !== "string" || text.length === 0) {
     return null;
   }
-  const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").normalize("NFC").trim();
+  const normalized = text
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/\t/g, " ")
+    .normalize("NFC")
+    .trim();
   if (normalized.length === 0) {
     return null;
   }
 
+  const lines = normalized.split("\n");
   const paragraphs: RichDocNode[] = [];
-  for (const rawParagraph of normalized.split(/\n{2,}/)) {
-    const lines = rawParagraph.split("\n");
+  let paraLines: string[] = [];
+  const flushParagraph = () => {
+    if (paraLines.length === 0) {
+      return;
+    }
     const content: RichDocNode[] = [];
-    for (let i = 0; i < lines.length; i += 1) {
+    for (let i = 0; i < paraLines.length; i += 1) {
       if (i > 0) {
         content.push({ type: "hardBreak" });
       }
-      const line = lines[i];
+      const line = paraLines[i];
       if (line !== undefined && line.length > 0) {
         content.push({ type: "text", text: line });
       }
@@ -224,7 +234,17 @@ export function plainTextToRichDoc(text: string): RichDoc | null {
     if (content.length > 0) {
       paragraphs.push({ type: "paragraph", content });
     }
+    paraLines = [];
+  };
+
+  for (const line of lines) {
+    if (line.trim() === "") {
+      flushParagraph();
+      continue;
+    }
+    paraLines.push(line);
   }
+  flushParagraph();
 
   if (paragraphs.length === 0) {
     return null;

@@ -32,7 +32,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
 `
 
@@ -249,7 +249,7 @@ WHERE ci.collection_id = ?1
   AND (
       CAST(?3 AS TEXT) IS NULL
       OR CAST(?3 AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.note != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ci.note) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM collection_item_overlay_translations ciot
@@ -262,8 +262,8 @@ WHERE ci.collection_id = ?1
                   AND cl.locale = ciot.locale
             )
             AND (
-                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                (ciot.meaning_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.meaning_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+                OR (ciot.reading_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.reading_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
             )
       )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?3 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -621,7 +621,7 @@ WHERE c.owner_user_id = ?1
       CAST(?2 AS TEXT) IS NULL
       OR CAST(?2 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
 `
 
@@ -668,7 +668,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
 `
 
@@ -831,7 +831,7 @@ WHERE cm.user_id = ?1
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
 `
 
@@ -877,7 +877,7 @@ WHERE cs.user_id = ?1
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
 `
 
@@ -1945,7 +1945,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
@@ -3434,7 +3434,7 @@ WHERE ci.collection_id = ?4
   AND (
       CAST(?6 AS TEXT) IS NULL
       OR CAST(?6 AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.note != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ci.note) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM collection_item_overlay_translations ciot
@@ -3447,8 +3447,8 @@ WHERE ci.collection_id = ?4
                   AND cl.locale = ciot.locale
             )
             AND (
-                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                (ciot.meaning_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.meaning_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+                OR (ciot.reading_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.reading_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
             )
       )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(?6 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -4611,7 +4611,7 @@ WHERE c.owner_user_id = ?1
       CAST(?2 AS TEXT) IS NULL
       OR CAST(?2 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?2 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(?3 AS TEXT) IS NULL
@@ -4732,7 +4732,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
@@ -4910,7 +4910,7 @@ WHERE cm.user_id = ?1
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(?5 AS TEXT) IS NULL
@@ -5085,7 +5085,7 @@ WHERE cs.user_id = ?1
       CAST(?4 AS TEXT) IS NULL
       OR CAST(?4 AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(?4 AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(?5 AS TEXT) IS NULL

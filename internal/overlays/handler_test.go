@@ -548,3 +548,43 @@ func TestHandlerRichTextSecurityAndAutoWrap(t *testing.T) {
 		})
 	}
 }
+
+func TestOverlaysSearchMatchesPlainTextOnly(t *testing.T) {
+	srv, d, _, _ := newOverlayTestServer(t, false)
+	k := seedKanji(t, d, "水", "aqua", "Wasser", []sqlcgen.InsertKanjiReadingParams{
+		{ReadingType: "on", Reading: "スイ", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},
+	})
+
+	putBody := `{"meaningMnemonic":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Remember "},{"type":"text","text":"river","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://example.invalid/secret"}}]},{"type":"text","text":" flow"}]}]},"readingMnemonic":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"wa"},{"type":"text","text":"ter","marks":[{"type":"bold"}]}]}]},"note":{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Deep blue"}]}]}}`
+	putRec := doRawReq(t, srv, http.MethodPut, "/api/v1/me/overlays/"+k.publicID, putBody, "alice-token")
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT overlay = %d; body=%s", putRec.Code, putRec.Body.String())
+	}
+
+	searchCount := func(q string) int {
+		t.Helper()
+		rec := doRawReq(t, srv, http.MethodGet, "/api/v1/me/overlays?q="+q, "", "alice-token")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /me/overlays?q=%s = %d; body=%s", q, rec.Code, rec.Body.String())
+		}
+		var out overlays.OverlayListDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal overlay list: %v", err)
+		}
+		if out.Total != len(out.Items) {
+			t.Fatalf("q=%q total=%d != len(items)=%d", q, out.Total, len(out.Items))
+		}
+		return out.Total
+	}
+
+	for _, meta := range []string{"paragraph", "marks", "href", "https", "secret", "bold"} {
+		if got := searchCount(meta); got != 0 {
+			t.Fatalf("GET /me/overlays?q=%s returned %d hits, want 0 (leaked RichDoc JSON/URL)", meta, got)
+		}
+	}
+	for _, prose := range []string{"Remember%20river%20flow", "water", "Deep%20blue"} {
+		if got := searchCount(prose); got != 1 {
+			t.Fatalf("GET /me/overlays?q=%s returned %d hits, want 1", prose, got)
+		}
+	}
+}

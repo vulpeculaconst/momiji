@@ -364,4 +364,26 @@ func TestCodecLegacyPlainTextAndRichDocRoundTrip(t *testing.T) {
 	if docText(strPayload.MeaningMnemonic) != "Wrapped" || strPayload.DeckNote != nil {
 		t.Fatalf("unexpected stringified RichDoc decode: mm=%q note=%v", docText(strPayload.MeaningMnemonic), strPayload.DeckNote)
 	}
+
+	// Pre-migration {-prefixed plain-text snapshot falls back to plain text instead of failing decode.
+	braceLegacy := `{"character":"食","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[{"text":"eat","isPrimary":true,"source":"base"}],"meaningMnemonic":"{old template} remember food","meaningMnemonicLocale":"en","meaningMnemonicSource":"base","deckNote":"{\"not\":\"richtext\"}","components":[],"strokeCount":9}`
+	decBrace, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(braceLegacy))
+	if err != nil {
+		t.Fatalf("DecodeCardPayload({-prefixed legacy plain text): %v", err)
+	}
+	bracePayload := decBrace.(KanjiMeaningPayload)
+	if docText(bracePayload.MeaningMnemonic) != "{old template} remember food" || docText(bracePayload.DeckNote) != `{"not":"richtext"}` {
+		t.Fatalf("unexpected {-prefixed legacy decode: mm=%q note=%q", docText(bracePayload.MeaningMnemonic), docText(bracePayload.DeckNote))
+	}
+
+	// Explicit empty string and null decode cleanly to nil.
+	emptyAndNull := `{"character":"食","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[{"text":"eat","isPrimary":true,"source":"base"}],"meaningMnemonic":"","meaningMnemonicLocale":"en","meaningMnemonicSource":"base","deckNote":null,"components":[],"strokeCount":9}`
+	decEmpty, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(emptyAndNull))
+	if err != nil {
+		t.Fatalf("DecodeCardPayload(empty and null): %v", err)
+	}
+	emptyPayload := decEmpty.(KanjiMeaningPayload)
+	if emptyPayload.MeaningMnemonic != nil || emptyPayload.DeckNote != nil {
+		t.Fatalf("expected nil for empty/null prose, got mm=%v note=%v", emptyPayload.MeaningMnemonic, emptyPayload.DeckNote)
+	}
 }

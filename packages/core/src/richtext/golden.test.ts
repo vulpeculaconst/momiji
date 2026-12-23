@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -60,14 +60,65 @@ function findFirstLinkHref(nodes: readonly RichDocNode[] | undefined): string | 
   return undefined;
 }
 
-const VALID_FIXTURES = [
-  "valid_basic.json",
-  "valid_full_blocks.json",
-  "valid_japanese_nfc.json",
-  "canonicalize_empty_and_marks.json",
-] as const;
+function maxNodeDepth(nodes: readonly RichDocNode[] | undefined, depth = 1): number {
+  if (!nodes || nodes.length === 0) {
+    return 0;
+  }
+  let best = depth;
+  for (const node of nodes) {
+    if (node.content && node.content.length > 0) {
+      best = Math.max(best, maxNodeDepth(node.content, depth + 1));
+    }
+  }
+  return best;
+}
+
+function countNodes(nodes: readonly RichDocNode[] | undefined): number {
+  if (!nodes || nodes.length === 0) {
+    return 0;
+  }
+  let total = 0;
+  for (const node of nodes) {
+    total += 1 + countNodes(node.content);
+  }
+  return total;
+}
+
+function hasDisallowedControlOrBidi(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) {
+      continue;
+    }
+    if (
+      cp <= 0x1f ||
+      (cp >= 0x7f && cp <= 0x9f) ||
+      cp === 0x061c ||
+      (cp >= 0x202a && cp <= 0x202e) ||
+      (cp >= 0x2066 && cp <= 0x2069)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const ALL_FIXTURES = readdirSync(TESTDATA_DIR)
+  .filter((name) => name.endsWith(".json"))
+  .sort();
+
+const VALID_FIXTURES = ALL_FIXTURES.filter((name) => loadFixture(name).every((tc) => tc.valid));
+const INVALID_SECURITY_FIXTURES = ALL_FIXTURES.filter((name) => name === "invalid_security.json");
+const INVALID_LIMIT_FIXTURES = ALL_FIXTURES.filter((name) => name === "invalid_limits.json");
 
 describe("richtext cross-language golden parity", () => {
+  it("discovers all golden fixture files", () => {
+    expect(ALL_FIXTURES.length).toBeGreaterThanOrEqual(6);
+    expect(
+      VALID_FIXTURES.length + INVALID_SECURITY_FIXTURES.length + INVALID_LIMIT_FIXTURES.length,
+    ).toBe(ALL_FIXTURES.length);
+  });
+
   for (const fixture of VALID_FIXTURES) {
     describe(fixture, () => {
       const cases = loadFixture(fixture);
@@ -121,21 +172,27 @@ describe("richtext cross-language golden parity", () => {
           break;
         }
         case "richtext.invalid_attrs": {
-          // Client normalizer strips disallowed/invalid attrs; Go strictly rejects them.
+          // Client normalizer drops invalid headings and strips disallowed/invalid attrs; Go strictly rejects them.
           const normalized = normalizeRichDoc(doc);
-          const firstBlock = normalized?.content[0];
-          if (firstBlock?.type === "table") {
-            const cell = firstBlock.content?.[0]?.content?.[0];
-            expect(cell?.attrs).toBeUndefined();
+          const inputBlock = doc.content[0];
+          if (inputBlock?.type === "heading") {
+            expect(normalized).toBeNull();
           } else {
-            expect(firstBlock?.attrs).toBeUndefined();
+            const firstBlock = normalized?.content[0];
+            if (firstBlock?.type === "table") {
+              const cell = firstBlock.content?.[0]?.content?.[0];
+              expect(cell?.attrs).toBeUndefined();
+            } else {
+              expect(firstBlock?.attrs).toBeUndefined();
+            }
           }
           break;
         }
         case "richtext.control_char_disallowed": {
           // Server-only strict rejection in Go's pkg/richtext validator;
-          // client-side normalizeRichDoc preserves text without rejecting controls/bidi.
-          expect(tc.errorCode).toBe("richtext.control_char_disallowed");
+          // confirm the fixture input actually contains a disallowed control/bidi code point.
+          const plain = richDocToPlainText(doc);
+          expect(hasDisallowedControlOrBidi(plain)).toBe(true);
           break;
         }
         default:
@@ -150,11 +207,12 @@ describe("richtext cross-language golden parity", () => {
     it.each(cases)("$name", (tc) => {
       expect(tc.valid).toBe(false);
       const tier = RICHTEXT_LIMITS[tc.limits];
+      const doc = tc.input as RichDoc;
 
       switch (tc.errorCode) {
         case "richtext.too_long": {
           // Client enforces visible rune limits in editor UI; Go strictly rejects them.
-          const normalized = normalizeRichDoc(tc.input as RichDoc);
+          const normalized = normalizeRichDoc(doc);
           expect(countRichDocRunes(normalized)).toBeGreaterThan(tier.maxRunes);
           break;
         }
@@ -165,18 +223,19 @@ describe("richtext cross-language golden parity", () => {
           break;
         }
         case "richtext.nesting_too_deep": {
-          // Nesting ceiling is strictly enforced by Go's pkg/richtext validator.
-          expect(RICHTEXT_LIMITS.maxDepth).toBe(16);
+          // Confirm the fixture input exceeds the shared depth ceiling.
+          expect(maxNodeDepth(doc.content)).toBeGreaterThan(RICHTEXT_LIMITS.maxDepth);
           break;
         }
         case "richtext.too_many_nodes": {
-          // Node count ceiling is strictly enforced by Go's pkg/richtext validator.
-          expect(RICHTEXT_LIMITS.maxNodes).toBe(2000);
+          // Confirm the fixture input exceeds the shared node ceiling.
+          expect(countNodes(doc.content)).toBeGreaterThan(RICHTEXT_LIMITS.maxNodes);
           break;
         }
         case "richtext.unsupported_version": {
-          // Version gate is strictly enforced by Go's pkg/richtext validator.
-          expect((tc.input as { version: number }).version).not.toBe(1);
+          // Client normalizer rejects non-v1 documents instead of rewriting their version.
+          expect(doc.version).not.toBe(1);
+          expect(normalizeRichDoc(doc)).toBeNull();
           break;
         }
         default:

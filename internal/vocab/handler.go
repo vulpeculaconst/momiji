@@ -137,11 +137,15 @@ func (h *Handler) listVocab(ctx context.Context, input *ListVocabInput) (*ListVo
 }
 
 func (h *Handler) createVocab(ctx context.Context, input *CreateVocabInput) (*CreateVocabOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return nil, h.mapError(ctx, "createVocab", err)
+	}
 	createIn, issues := toCreateInput(input.Body)
 	if len(issues) > 0 {
 		return nil, h.mapError(ctx, "createVocab", &ValidationError{Issues: issues})
 	}
-	created, err := h.service.Create(ctx, authz.PrincipalFromContext(ctx), createIn)
+	created, err := h.service.Create(ctx, actor, createIn)
 	if err != nil {
 		return nil, h.mapError(ctx, "createVocab", err)
 	}
@@ -161,11 +165,15 @@ func (h *Handler) getVocab(ctx context.Context, input *GetVocabInput) (*GetVocab
 }
 
 func (h *Handler) patchVocab(ctx context.Context, input *PatchVocabInput) (*PatchVocabOutput, error) {
+	actor := authz.PrincipalFromContext(ctx)
+	if err := authz.CanWriteCanonicalLexicon(actor); err != nil {
+		return nil, h.mapError(ctx, "patchVocab", err)
+	}
 	patch, issues := toPatchInput(input.Body)
 	if len(issues) > 0 {
 		return nil, h.mapError(ctx, "patchVocab", &ValidationError{Issues: issues})
 	}
-	updated, err := h.service.Patch(ctx, authz.PrincipalFromContext(ctx), input.VocabID, patch)
+	updated, err := h.service.Patch(ctx, actor, input.VocabID, patch)
 	if err != nil {
 		return nil, h.mapError(ctx, "patchVocab", err)
 	}

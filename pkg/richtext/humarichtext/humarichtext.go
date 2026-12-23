@@ -23,7 +23,7 @@ const (
 )
 
 // DocDTO is the OpenAPI-typed output representation of a RichDoc v1 AST.
-// Use *DocDTO with nullable:"true" to emit RichDoc | null in OpenAPI 3.1.
+// Use NullableDocDTO (never *DocDTO with nullable:"true") to emit RichDoc | null in OpenAPI 3.1.
 type DocDTO struct {
 	Version int       `json:"version"`
 	Type    string    `json:"type"`

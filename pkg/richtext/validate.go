@@ -30,6 +30,9 @@ func ParseAndValidate(raw []byte, limits Limits) (*Document, error) {
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return nil, newValidationError(CodeInvalidJSON, nil)
 	}
+	if err := validateJSONObjectKeys(trimmed); err != nil {
+		return nil, err
+	}
 
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
@@ -43,7 +46,128 @@ func ParseAndValidate(raw []byte, limits Limits) (*Document, error) {
 		return nil, newValidationError(CodeInvalidJSON, nil)
 	}
 
-	return validateDocInternal(&doc, limits, false)
+	return validateDocInternal(&doc, limits, true)
+}
+
+type jsonFrame struct {
+	kind      byte // '{' or '['
+	fieldKind byte // 'd' doc, 'n' node, 'm' mark, 'c' content array, 'k' marks array, 'a' attrs, 'x' other
+	expectKey bool
+	lastKey   string
+	seen      map[string]struct{}
+}
+
+func validateJSONObjectKeys(trimmed []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+
+	var stack []jsonFrame
+	finishValue := func() {
+		if len(stack) > 0 && stack[len(stack)-1].kind == '{' {
+			stack[len(stack)-1].expectKey = true
+		}
+	}
+
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			if len(stack) != 0 {
+				return newValidationError(CodeInvalidJSON, nil)
+			}
+			return nil
+		}
+		if err != nil {
+			return newValidationError(CodeInvalidJSON, nil)
+		}
+
+		switch t := tok.(type) {
+		case json.Delim:
+			switch t {
+			case '{':
+				fk := byte('x')
+				if len(stack) == 0 {
+					fk = 'd'
+				} else {
+					parent := stack[len(stack)-1]
+					if parent.kind == '[' {
+						switch parent.fieldKind {
+						case 'c':
+							fk = 'n'
+						case 'k':
+							fk = 'm'
+						}
+					} else if parent.kind == '{' && parent.lastKey == "attrs" && (parent.fieldKind == 'n' || parent.fieldKind == 'm') {
+						fk = 'a'
+					}
+				}
+				stack = append(stack, jsonFrame{
+					kind:      '{',
+					fieldKind: fk,
+					expectKey: true,
+					seen:      make(map[string]struct{}),
+				})
+			case '[':
+				fk := byte('x')
+				if len(stack) > 0 {
+					parent := stack[len(stack)-1]
+					if parent.kind == '{' && (parent.fieldKind == 'd' || parent.fieldKind == 'n') && parent.lastKey == "content" {
+						fk = 'c'
+					} else if parent.kind == '{' && parent.fieldKind == 'n' && parent.lastKey == "marks" {
+						fk = 'k'
+					}
+				}
+				stack = append(stack, jsonFrame{
+					kind:      '[',
+					fieldKind: fk,
+				})
+			case '}', ']':
+				if len(stack) == 0 {
+					return newValidationError(CodeInvalidJSON, nil)
+				}
+				want := byte('{')
+				if t == ']' {
+					want = '['
+				}
+				if stack[len(stack)-1].kind != want {
+					return newValidationError(CodeInvalidJSON, nil)
+				}
+				stack = stack[:len(stack)-1]
+				finishValue()
+			default:
+				return newValidationError(CodeInvalidJSON, nil)
+			}
+		case string:
+			if len(stack) > 0 && stack[len(stack)-1].kind == '{' && stack[len(stack)-1].expectKey {
+				top := &stack[len(stack)-1]
+				if _, dup := top.seen[t]; dup {
+					return newValidationError(CodeInvalidJSON, nil)
+				}
+				if !isExactAllowedKey(top.fieldKind, t) {
+					return newValidationError(CodeInvalidJSON, nil)
+				}
+				top.seen[t] = struct{}{}
+				top.lastKey = t
+				top.expectKey = false
+			} else {
+				finishValue()
+			}
+		default:
+			finishValue()
+		}
+	}
+}
+
+func isExactAllowedKey(fieldKind byte, key string) bool {
+	switch fieldKind {
+	case 'd':
+		return key == "version" || key == "type" || key == "content"
+	case 'n':
+		return key == "type" || key == "attrs" || key == "content" || key == "text" || key == "marks"
+	case 'm':
+		return key == "type" || key == "attrs"
+	default:
+		return true
+	}
 }
 
 // ValidateDoc validates and canonicalizes an already-decoded RichDoc AST
@@ -165,7 +289,7 @@ func FromPlainText(s string, limits Limits) (*Document, error) {
 		Type:    "doc",
 		Content: content,
 	}
-	return validateDocInternal(doc, limits, false)
+	return validateDocInternal(doc, limits, true)
 }
 
 // ParseStored parses a persisted canonical RichDoc JSON string using relaxed

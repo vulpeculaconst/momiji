@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -33,7 +34,7 @@ func validateURLWithMaxLen(href string, maxLen int) (string, *Issue) {
 		return "", &Issue{Code: CodeInvalidURL}
 	}
 	for _, r := range normalized {
-		if unicode.IsSpace(r) || r == '\\' || isDisallowedControlOrBidi(r, false) {
+		if unicode.IsSpace(r) || r == '\\' || r == '\uFEFF' || isDisallowedControlOrBidi(r, false) {
 			return "", &Issue{Code: CodeInvalidURL}
 		}
 	}
@@ -58,6 +59,12 @@ func validateURLWithMaxLen(href string, maxLen int) (string, *Issue) {
 	case "http", "https":
 		if u.Host == "" || u.Hostname() == "" || u.User != nil {
 			return "", &Issue{Code: CodeInvalidURL}
+		}
+		if port := u.Port(); port != "" {
+			portNum, err := strconv.Atoi(port)
+			if err != nil || portNum < 1 || portNum > 65535 {
+				return "", &Issue{Code: CodeInvalidURL}
+			}
 		}
 		return normalized, nil
 	case "mailto":

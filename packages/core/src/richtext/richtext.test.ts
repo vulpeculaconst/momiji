@@ -182,9 +182,9 @@ describe("plainTextToRichDoc", () => {
     expect(plainTextToRichDoc("  \r\n\t\n  ")).toBeNull();
   });
 
-  it("normalizes CRLF/CR, NFC-normalizes Japanese, trims, and splits paragraphs/breaks", () => {
+  it("normalizes CRLF/CR, replaces tabs, NFC-normalizes Japanese, trims, and splits whitespace-only blank lines", () => {
     const nfd = "か\u3099"; // が in NFD
-    const input = `  First line\r\nSecond line\r\r\nThird ${nfd}  `;
+    const input = `  First line\r\nSecond\tline\r   \r\nThird ${nfd}  `;
     const result = plainTextToRichDoc(input);
     expect(result).toEqual(
       doc(p(t("First line"), { type: "hardBreak" }, t("Second line")), p(t("Third が"))),
@@ -242,6 +242,15 @@ describe("isSafeRichTextUrl", () => {
       "https://:80",
       "mailto:",
       "mailto:?subject=hi",
+      "mailto://evil.com",
+      "mailto:#frag",
+      "/foo%ZZ",
+      "/foo%2",
+      "https://[not-ipv6]",
+      "https://evil.com%40good.com",
+      "https://@example.com",
+      "https://example.com:0",
+      "https://example.com/\uFEFFfoo",
       " https://example.com",
       "https://example.com/a b",
       "https://example.com\n",
@@ -257,6 +266,22 @@ describe("isSafeRichTextUrl", () => {
     for (const url of rejected) {
       expect(isSafeRichTextUrl(url), JSON.stringify(url)).toBe(false);
     }
+  });
+});
+
+describe("normalizeRichDoc strict version and heading level", () => {
+  it("rejects non-v1 documents and drops headings without valid level 2..4", () => {
+    expect(
+      normalizeRichDoc({
+        version: 2,
+        type: "doc",
+        content: [p(t("future"))],
+      } as unknown as RichDoc),
+    ).toBeNull();
+    expect(
+      normalizeRichDoc(doc({ type: "heading", attrs: { level: 1 }, content: [t("h1")] })),
+    ).toBeNull();
+    expect(normalizeRichDoc(doc({ type: "heading", content: [t("missing")] }))).toBeNull();
   });
 });
 

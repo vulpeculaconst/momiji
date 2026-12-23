@@ -2319,9 +2319,76 @@ func TestKanjiRichTextSecurityAndAutoWrap(t *testing.T) {
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("%s status = %d body = %s, want 422", tc.name, rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), tc.wantCode) {
-				t.Fatalf("%s body = %s, want code %q", tc.name, rec.Body.String(), tc.wantCode)
+			var errResp apiErrorResp
+			if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("%s unmarshal error body: %v (body=%s)", tc.name, err, rec.Body.String())
+			}
+			wantField := "translations.en." + tc.field
+			found := false
+			for _, iss := range errResp.Issues {
+				if iss.Field == wantField && iss.Code == tc.wantCode {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("%s issues = %+v, want field=%q code=%q", tc.name, errResp.Issues, wantField, tc.wantCode)
 			}
 		})
+	}
+
+	// Authz must run before RichDoc validation: unauthenticated -> 401, non-curator -> 403 (never 422).
+	invalidRichBody := map[string]any{
+		"character":   "川",
+		"strokeCount": 3,
+		"readings":    []map[string]any{{"type": "on", "reading": "セン"}},
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings": []map[string]any{{"text": "river"}},
+				"meaningMnemonic": map[string]any{
+					"type": "doc", "version": 1,
+					"content": []any{map[string]any{"type": "paragraph", "content": []any{
+						map[string]any{"type": "text", "text": "bad", "marks": []any{
+							map[string]any{"type": "link", "attrs": map[string]any{"href": "javascript:alert(1)"}},
+						}},
+					}}},
+				},
+			},
+		},
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPost, "/api/v1/kanji", invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc POST = %d, want 401; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPost, "/api/v1/kanji", invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc POST = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPatch, "/api/v1/kanji/"+created.ID, invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc PATCH = %d, want 401; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONWithToken(t, handler, http.MethodPatch, "/api/v1/kanji/"+created.ID, invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc PATCH = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// PATCH null clears prose fields cleanly.
+	clearRec := doJSON(t, handler, http.MethodPatch, "/api/v1/kanji/"+created.ID, map[string]any{
+		"translations": map[string]any{
+			"en": map[string]any{
+				"meanings":        []map[string]any{{"text": "mountain"}},
+				"meaningMnemonic": nil,
+				"readingMnemonic": nil,
+				"etymologyNote":   nil,
+			},
+		},
+	})
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("PATCH null clear = %d; body=%s", clearRec.Code, clearRec.Body.String())
+	}
+	var cleared kanji.KanjiDetailDTO
+	if err := json.Unmarshal(clearRec.Body.Bytes(), &cleared); err != nil {
+		t.Fatalf("unmarshal cleared kanji: %v", err)
+	}
+	clearedEn := cleared.Translations["en"]
+	if clearedEn.MeaningMnemonic.Doc != nil || clearedEn.ReadingMnemonic.Doc != nil || clearedEn.EtymologyNote.Doc != nil {
+		t.Fatalf("expected all cleared kanji prose fields nil, got %+v", clearedEn)
 	}
 }

@@ -82,7 +82,7 @@ function isValidHttpAuthority(authority: string): boolean {
  * - `mailto:` with non-empty target address
  * - single-slash relative paths `/...` (rejecting `//` protocol-relative and `/\`)
  * Rejects `javascript:`, `data:`, `vbscript:`, whitespace, controls, bidi
- * overrides, backslashes, and URLs longer than 2048 code points.
+ * overrides, backslashes, malformed percent-escapes, and URLs longer than 2048 code points.
  */
 export function isSafeRichTextUrl(href: string): boolean {
   if (typeof href !== "string" || href.length === 0) {
@@ -105,7 +105,10 @@ export function isSafeRichTextUrl(href: string): boolean {
   }
 
   if (normalized.startsWith("/")) {
-    return !normalized.startsWith("//");
+    if (normalized.startsWith("//")) {
+      return false;
+    }
+    return !/%(?![0-9A-Fa-f]{2})/.test(normalized);
   }
 
   const lower = normalized.toLowerCase();
@@ -117,14 +120,37 @@ export function isSafeRichTextUrl(href: string): boolean {
     }
     const authorityEnd = afterScheme.search(/[/?#]/);
     const authority = authorityEnd === -1 ? afterScheme : afterScheme.slice(0, authorityEnd);
-    return isValidHttpAuthority(authority);
+    if (authority.includes("@") || !isValidHttpAuthority(authority)) {
+      return false;
+    }
+    try {
+      const parsed = new URL(normalized);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return false;
+      }
+      if (parsed.username !== "" || parsed.password !== "" || parsed.hostname === "") {
+        return false;
+      }
+      if (parsed.port !== "") {
+        const portNum = Number(parsed.port);
+        if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+          return false;
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   if (lower.startsWith("mailto:")) {
     const rest = normalized.slice("mailto:".length);
-    const queryIdx = rest.indexOf("?");
-    const target = queryIdx === -1 ? rest : rest.slice(0, queryIdx);
-    return target.length > 0;
+    if (rest.length === 0 || rest.startsWith("/") || rest.startsWith("#")) {
+      return false;
+    }
+    const endIdx = rest.search(/[?#]/);
+    const target = endIdx === -1 ? rest : rest.slice(0, endIdx);
+    return target.trim().length > 0;
   }
 
   return false;
@@ -250,6 +276,9 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
 
   const childInCodeBlock = inCodeBlock || node.type === "codeBlock";
   const attrs = normalizeNodeAttrs(node.type, node.attrs);
+  if (node.type === "heading" && attrs === undefined) {
+    return null;
+  }
   const content: RichDocNode[] = [];
 
   if (Array.isArray(node.content)) {
@@ -278,7 +307,13 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
  * - returns `null` when the resulting document is empty with no meaningful leaf
  */
 export function normalizeRichDoc(doc: RichDoc | null | undefined): RichDoc | null {
-  if (!doc || typeof doc !== "object" || doc.type !== "doc" || !Array.isArray(doc.content)) {
+  if (
+    !doc ||
+    typeof doc !== "object" ||
+    doc.version !== RICHTEXT_VERSION ||
+    doc.type !== "doc" ||
+    !Array.isArray(doc.content)
+  ) {
     return null;
   }
 

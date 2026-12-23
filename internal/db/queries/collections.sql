@@ -235,7 +235,7 @@ WHERE c.owner_user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
@@ -257,7 +257,7 @@ WHERE c.owner_user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   );
 
 -- name: ListSharedCollections :many
@@ -292,7 +292,7 @@ WHERE cm.user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
@@ -321,7 +321,7 @@ WHERE cm.user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   );
 
 -- name: ListSubscribedCollections :many
@@ -363,7 +363,7 @@ WHERE cs.user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
@@ -399,7 +399,7 @@ WHERE cs.user_id = sqlc.arg('user_id')
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   );
 
 -- name: ListPublishedCollections :many
@@ -435,7 +435,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
@@ -465,7 +465,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   );
 
 -- name: ListAccessibleCollections :many
@@ -505,7 +505,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   )
   AND (
       CAST(sqlc.narg('cursor_public_id') AS TEXT) IS NULL
@@ -539,7 +539,7 @@ WHERE c.parent_collection_id IS NULL
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
       OR (c.title LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-      OR (c.description LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (c.description != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(c.description) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
   );
 
 -- =============================================================================
@@ -1112,7 +1112,7 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
   AND (
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.note != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ci.note) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM collection_item_overlay_translations ciot
@@ -1125,8 +1125,8 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
                   AND cl.locale = ciot.locale
             )
             AND (
-                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                (ciot.meaning_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.meaning_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+                OR (ciot.reading_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.reading_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
             )
       )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
@@ -1211,7 +1211,7 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
   AND (
       CAST(sqlc.narg('q') AS TEXT) IS NULL
       OR CAST(sqlc.narg('q') AS TEXT) = ''
-      OR (ci.note LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+      OR (ci.note != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ci.note) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
       OR EXISTS (
           SELECT 1
           FROM collection_item_overlay_translations ciot
@@ -1224,8 +1224,8 @@ WHERE ci.collection_id = sqlc.arg('collection_id')
                   AND cl.locale = ciot.locale
             )
             AND (
-                (ciot.meaning_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
-                OR (ciot.reading_mnemonic LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\')
+                (ciot.meaning_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.meaning_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
+                OR (ciot.reading_mnemonic != '' AND (COALESCE((SELECT trim(group_concat(CASE WHEN jt.key = 'text' THEN jt.value WHEN jt.key = 'type' AND jt.value = 'hardBreak' THEN char(10) WHEN jt.key = 'type' AND jt.value IN ('paragraph', 'heading', 'codeBlock', 'tableRow') THEN char(10) || char(10) ELSE '' END, ''), char(10)) FROM json_tree(ciot.reading_mnemonic) AS jt WHERE jt.type = 'text' AND (jt.key = 'text' OR jt.key = 'type')), '') LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))
             )
       )
       OR (k.character IS NOT NULL AND (k.character LIKE ('%' || replace(replace(replace(CAST(sqlc.narg('q') AS TEXT), '\', '\\'), '%', '\%'), '_', '\_') || '%') ESCAPE '\'))

@@ -590,18 +590,94 @@ func TestVocabRichTextSecurityAndAutoWrap(t *testing.T) {
 		t.Fatalf("expected null readingMnemonic, got %+v", created.ReadingMnemonic.Doc)
 	}
 
-	// Negative security check: javascript: URL in usageNote rejected with 422 richtext.invalid_url.
-	badRec := doJSON(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{
+	// Negative security & limit checks return 422 with exact field + richtext.* codes.
+	badCases := []struct {
+		name     string
+		field    string
+		rawValue string
+		wantCode string
+	}{
+		{"javascript_url", "usageNote", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`, richtext.CodeInvalidURL},
+		{"protocol_relative_url", "meaningMnemonic", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"//evil.com"}}]}]}]}`, richtext.CodeInvalidURL},
+		{"bidi_override", "readingMnemonic", `"abc\u202edef"`, richtext.CodeControlCharDisallowed},
+		{"unknown_node", "meaningMnemonic", `{"version":1,"type":"doc","content":[{"type":"script"}]}`, richtext.CodeUnsupportedNode},
+		{"unknown_mark", "meaningMnemonic", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"blink"}]}]}]}`, richtext.CodeUnsupportedMark},
+		{"unknown_attr", "usageNote", `{"version":1,"type":"doc","content":[{"type":"paragraph","attrs":{"style":"color:red"},"content":[{"type":"text","text":"x"}]}]}`, richtext.CodeInvalidAttrs},
+		{"mnemonic_visible_rune_cap", "meaningMnemonic", `"` + strings.Repeat("a", 4001) + `"`, richtext.CodeTooLong},
+		{"note_visible_rune_cap", "usageNote", `"` + strings.Repeat("a", 8001) + `"`, richtext.CodeTooLong},
+		{"mnemonic_raw_byte_ceiling", "readingMnemonic", `"` + strings.Repeat("a", 65537) + `"`, richtext.CodePayloadTooLarge},
+		{"note_raw_byte_ceiling", "usageNote", `"` + strings.Repeat("a", 131073) + `"`, richtext.CodePayloadTooLarge},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			badRec := doJSON(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID,
+				`{"translations":{"en":{"`+tc.field+`":`+tc.rawValue+`}}}`)
+			if badRec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s PATCH = %d, want 422; body=%s", tc.name, badRec.Code, badRec.Body.String())
+			}
+			var errResp struct {
+				Issues []struct {
+					Field string `json:"field"`
+					Code  string `json:"code"`
+				} `json:"issues"`
+			}
+			if err := json.Unmarshal(badRec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("%s unmarshal error body: %v (body=%s)", tc.name, err, badRec.Body.String())
+			}
+			wantField := "translations.en." + tc.field
+			found := false
+			for _, iss := range errResp.Issues {
+				if iss.Field == wantField && iss.Code == tc.wantCode {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("%s issues = %+v, want field=%q code=%q", tc.name, errResp.Issues, wantField, tc.wantCode)
+			}
+		})
+	}
+
+	// PATCH null clears prose fields cleanly.
+	clearRec := doJSON(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{
 		"translations": {
 			"en": {
-				"usageNote": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}
+				"meaningMnemonic": null,
+				"readingMnemonic": null,
+				"usageNote": null
 			}
 		}
 	}`)
-	if badRec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("javascript URL PATCH = %d, want 422; body=%s", badRec.Code, badRec.Body.String())
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("PATCH null clear = %d; body=%s", clearRec.Code, clearRec.Body.String())
 	}
-	if !strings.Contains(badRec.Body.String(), richtext.CodeInvalidURL) {
-		t.Fatalf("expected %s in error body, got %s", richtext.CodeInvalidURL, badRec.Body.String())
+	var cleared vocab.VocabDetailDTO
+	if err := json.Unmarshal(clearRec.Body.Bytes(), &cleared); err != nil {
+		t.Fatalf("unmarshal cleared vocab: %v", err)
+	}
+	if cleared.MeaningMnemonic.Doc != nil || cleared.ReadingMnemonic.Doc != nil || cleared.UsageNote.Doc != nil {
+		t.Fatalf("expected all cleared vocab prose fields nil, got mm=%v rm=%v un=%v",
+			cleared.MeaningMnemonic.Doc, cleared.ReadingMnemonic.Doc, cleared.UsageNote.Doc)
+	}
+
+	// Authz must run before RichDoc validation: non-curator -> 403, unauthenticated -> 401 (never 422).
+	userSrv, _ := newVocabTestServer(t, true, authz.RoleUser)
+	invalidRichBody := `{
+		"readings": [{"text": "かわ", "isPrimary": true}],
+		"senses": [{"pos": ["n"], "glosses": {"en": [{"text": "river"}]}}],
+		"translations": {"en": {"usageNote": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}}
+	}`
+	if rec := doJSON(t, userSrv, http.MethodPost, "/api/v1/vocab", invalidRichBody); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc POST = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, userSrv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-curator invalid RichDoc PATCH = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	anonSrv, _ := newVocabTestServer(t, true, "")
+	if rec := doJSON(t, anonSrv, http.MethodPost, "/api/v1/vocab", invalidRichBody); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc POST = %d, want 401; body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, anonSrv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated invalid RichDoc PATCH = %d, want 401; body=%s", rec.Code, rec.Body.String())
 	}
 }
