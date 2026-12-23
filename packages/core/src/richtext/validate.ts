@@ -64,6 +64,13 @@ function isValidHttpAuthority(authority: string): boolean {
   if (host.length === 0) {
     return false;
   }
+  if (authority.startsWith("[")) {
+    if (!/^[0-9A-Fa-f:.]+$/.test(host) || !host.includes(":")) {
+      return false;
+    }
+  } else if (/["<>`{}|^%[\]]/.test(host)) {
+    return false;
+  }
   if (port.length > 0) {
     if (!/^\d+$/.test(port)) {
       return false;
@@ -123,24 +130,7 @@ export function isSafeRichTextUrl(href: string): boolean {
     if (authority.includes("@") || !isValidHttpAuthority(authority)) {
       return false;
     }
-    try {
-      const parsed = new URL(normalized);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return false;
-      }
-      if (parsed.username !== "" || parsed.password !== "" || parsed.hostname === "") {
-        return false;
-      }
-      if (parsed.port !== "") {
-        const portNum = Number(parsed.port);
-        if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-          return false;
-        }
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    return !/%(?![0-9A-Fa-f]{2})/.test(afterScheme);
   }
 
   if (lower.startsWith("mailto:")) {
