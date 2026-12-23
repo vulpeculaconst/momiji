@@ -115,6 +115,7 @@ func runSync(ctx context.Context, args []string) error {
 		JMdictFuriganaURL:      syncCfg.JMdictFuriganaURL,
 		KanjiDEURL:             syncCfg.KanjiDEURL,
 		KanjiVGURL:             syncCfg.KanjiVGURL,
+		WaDokuURL:              syncCfg.WaDokuURL,
 		AllowUnverifiedGlosses: syncCfg.AllowUnverifiedGlosses,
 		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}
@@ -200,6 +201,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		JMdictFuriganaURL:      cfg.Sync.JMdictFuriganaURL,
 		KanjiDEURL:             cfg.Sync.KanjiDEURL,
 		KanjiVGURL:             cfg.Sync.KanjiVGURL,
+		WaDokuURL:              cfg.Sync.WaDokuURL,
 		AllowUnverifiedGlosses: cfg.Sync.AllowUnverifiedGlosses,
 		UserAgent:              "Momiji/" + buildinfo.Current().Version,
 	}

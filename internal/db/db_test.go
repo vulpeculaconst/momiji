@@ -205,7 +205,7 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateApplied(): %v", err)
 	}
-	if len(applied) != 16 ||
+	if len(applied) != 17 ||
 		applied[0] != "00002_init_lexicon.sql" ||
 		applied[1] != "00003_init_jobs.sql" ||
 		applied[2] != "00004_lexicon_sync_sources.sql" ||
@@ -221,8 +221,9 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 		applied[12] != "00014_kanji_vocab_authoring.sql" ||
 		applied[13] != "00015_study_vocab_cards.sql" ||
 		applied[14] != "00016_study_radical_and_writing_cards.sql" ||
-		applied[15] != "00017_collection_item_parent_role.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002..00017]", applied)
+		applied[15] != "00017_collection_item_parent_role.sql" ||
+		applied[16] != "00018_add_wadoku_sync_source.sql" {
+		t.Fatalf("MigrateApplied() = %v, want [00002..00018]", applied)
 	}
 }
 

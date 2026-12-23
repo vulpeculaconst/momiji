@@ -23,6 +23,8 @@ const (
 	maxJMdictDecompressedBytes         int64 = 400 << 20
 	maxJMdictFuriganaCompressedBytes   int64 = 32 << 20
 	maxJMdictFuriganaDecompressedBytes int64 = 128 << 20
+	maxWaDokuCompressedBytes           int64 = 96 << 20
+	maxWaDokuDecompressedBytes         int64 = 512 << 20
 	defaultFetchTimeout                      = 180 * time.Second
 	defaultUserAgent                         = "momiji-lexicon-sync/1.0"
 )
@@ -126,6 +128,19 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 			maxCompressed:   maxKanjiVGCompressedBytes,
 			maxUncompressed: maxKanjiVGTotalDecompressedBytes,
 		},
+		{
+			key: SourceKeyWaDoku,
+			candidates: []string{
+				"wadoku-xml-latest.tar.xz",
+				"wadoku.xml.tar.xz",
+				"wadoku.tar.xz",
+				"wadoku.xml.gz",
+				"wadoku.xml",
+			},
+			optional:        true,
+			maxCompressed:   maxWaDokuCompressedBytes,
+			maxUncompressed: maxWaDokuDecompressedBytes,
+		},
 	}
 
 	out := make(map[string]FetchedSource, len(specs))
@@ -135,7 +150,12 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 		}
 		candidates := spec.candidates
 		if spec.key == SourceKeyKanjiVG {
-			if globMatches := findLocalKanjiVGArchives(root); len(globMatches) > 0 {
+			if globMatches := findLocalArchives(root, "kanjivg-", "-main.zip"); len(globMatches) > 0 {
+				candidates = append(slices.Clone(candidates), globMatches...)
+			}
+		}
+		if spec.key == SourceKeyWaDoku {
+			if globMatches := findLocalArchives(root, "wadoku-xml-", ".tar.xz"); len(globMatches) > 0 {
 				candidates = append(slices.Clone(candidates), globMatches...)
 			}
 		}
@@ -155,7 +175,7 @@ func (l *HTTPSourceLoader) loadLocal(ctx context.Context, sourceDir string) (map
 	return out, nil
 }
 
-func findLocalKanjiVGArchives(root *os.Root) []string {
+func findLocalArchives(root *os.Root, prefix, suffix string) []string {
 	dir, err := root.Open(".")
 	if err != nil {
 		return nil
@@ -173,13 +193,19 @@ func findLocalKanjiVGArchives(root *os.Root) []string {
 			continue
 		}
 		name := entry.Name()
-		if strings.HasPrefix(name, "kanjivg-") && strings.HasSuffix(name, "-main.zip") {
+		if strings.HasPrefix(name, prefix) && strings.HasSuffix(name, suffix) {
 			matches = append(matches, name)
 		}
 	}
 	slices.Sort(matches)
 	slices.Reverse(matches)
 	return matches
+}
+
+func isXZData(data []byte) bool {
+	return len(data) >= 6 &&
+		data[0] == 0xfd && data[1] == '7' && data[2] == 'z' &&
+		data[3] == 'X' && data[4] == 'Z' && data[5] == 0x00
 }
 
 func readLocalSource(
@@ -199,7 +225,7 @@ func readLocalSource(
 		}
 
 		limit := maxUncompressed
-		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".zip") {
+		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".zip") || strings.HasSuffix(name, ".xz") {
 			limit = maxCompressed
 		}
 
@@ -212,7 +238,7 @@ func readLocalSource(
 			return FetchedSource{}, false, fmt.Errorf("close local %s (%s): %w", key, name, closeErr)
 		}
 
-		if (isGzipData(data) || len(data) >= 4 && data[0] == 'P' && data[1] == 'K') && int64(len(data)) > maxCompressed {
+		if (isGzipData(data) || isXZData(data) || (len(data) >= 4 && data[0] == 'P' && data[1] == 'K')) && int64(len(data)) > maxCompressed {
 			return FetchedSource{}, false, fmt.Errorf("local %s (%s) exceeds %d bytes compressed limit", key, name, maxCompressed)
 		}
 
@@ -301,6 +327,17 @@ func (l *HTTPSourceLoader) loadRemote(
 			key:           SourceKeyKanjiVG,
 			parsedURL:     kanjivgURL,
 			maxCompressed: maxKanjiVGCompressedBytes,
+		})
+	}
+	if rawWaDoku := strings.TrimSpace(cfg.WaDokuURL); rawWaDoku != "" {
+		wadokuURL, urlErr := l.validateRemoteURL(SourceKeyWaDoku, rawWaDoku)
+		if urlErr != nil {
+			return nil, urlErr
+		}
+		specs = append(specs, remoteSpec{
+			key:           SourceKeyWaDoku,
+			parsedURL:     wadokuURL,
+			maxCompressed: maxWaDokuCompressedBytes,
 		})
 	}
 
