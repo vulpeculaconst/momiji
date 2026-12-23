@@ -30,6 +30,10 @@ const (
 	edrdgHolderName          = "Electronic Dictionary Research and Development Group (EDRDG)"
 	jmdictFuriganaSourceURL  = "https://github.com/Doublevil/JmdictFurigana"
 	jmdictFuriganaHolderName = "Doublevil & JmdictFurigana contributors (based on EDRDG JMdict)"
+	wadokuLicenseName        = "Wadoku.de-Daten Lizenz 1.0"
+	wadokuLicenseURL         = "https://www.wadoku.de/wiki/display/WAD/Wadoku.de-Daten+Lizenz"
+	wadokuSourceURL          = "https://www.wadoku.de/"
+	wadokuHolderName         = "Ulrich Apel & WaDoku e.V. / WaDoku contributors"
 	kanjivgLicenseName       = "CC BY-SA 3.0"
 	kanjivgLicenseURL        = "https://creativecommons.org/licenses/by-sa/3.0/"
 	kanjivgSourceURL         = "https://kanjivg.tagaini.net/"
@@ -165,6 +169,7 @@ func (s *Service) ListAttributions(ctx context.Context) ([]Attribution, error) {
 		buildKanjidicAttribution(byKey[SourceKeyKanjidic2]),
 		buildKradfileAttribution(byKey[SourceKeyKradfile]),
 		buildJMdictAttribution(byKey[SourceKeyJMdict]),
+		buildWaDokuAttribution(byKey[SourceKeyWaDoku]),
 		buildJMdictFuriganaAttribution(byKey[SourceKeyJMdictFurigana]),
 		buildKanjiVGAttribution(byKey[SourceKeyKanjiVG]),
 	}
@@ -242,9 +247,30 @@ func buildJMdictAttribution(row sqlcgen.LexiconSyncSource) Attribution {
 		Notice:     "Uses vocabulary entries (English and German glosses) and single-kanji German glosses from the JMdict dictionary file (Electronic Dictionary Research and Development Group, incorporating German translations originating from Ulrich Apel / WaDokuJT). Used in conformance with the EDRDG licence (CC BY-SA 4.0).",
 		Adaptations: []string{
 			"Subsetted vocabulary sync (common priority entries or full dictionary) into Momiji SQLite tables",
-			"Single-kanji German gloss extraction cross-matched against KANJIDIC2 readings",
-			"Priority ranking by common-word tags and preservation of canonical POS/misc/field/dialect metadata",
-			"Unicode NFC normalization, case-insensitive gloss deduplication, and search-only form separation",
+			"Single-kanji and okurigana-stem German gloss extraction cross-matched against KANJIDIC2 readings as a fallback when WaDoku is disabled or lacks an entry",
+			"Priority ranking by common-word tags, primary form position, nf frequency buckets, POS tags, and concise German gloss scoring while preserving canonical POS/misc/field/dialect metadata",
+			"Unicode NFC normalization, stripping verbose encyclopedic parentheticals and demoting reading-echo/biographical citations in German glosses, case-insensitive deduplication, and search-only form separation",
+		},
+		Active:   active,
+		SyncedAt: syncedAtPtr(row.SyncedAt),
+	}
+}
+
+func buildWaDokuAttribution(row sqlcgen.LexiconSyncSource) Attribution {
+	active := row.SourceKey == SourceKeyWaDoku
+	return Attribution{
+		Key:        SourceKeyWaDoku,
+		Name:       "WaDoku",
+		Holder:     wadokuHolderName,
+		License:    wadokuLicenseName,
+		LicenseURL: wadokuLicenseURL,
+		SourceURL:  wadokuSourceURL,
+		Notice:     "Uses German dictionary entries from the WaDoku Japanese–German dictionary XML export (Ulrich Apel & WaDoku e.V. / WaDoku contributors, https://www.wadoku.de/), used in conformance with the Wadoku.de-Daten Lizenz 1.0.",
+		Adaptations: []string{
+			"Normalized orthographies, readings, and glosses to Unicode NFC; excluded irregular/mistake spellings (type=\"irreg\", type=\"mistake\") and stripped editorial orthography markers (×, △, ▽, ·, ･)",
+			"Filtered or demoted proper-noun/title domain entries (e.g. Familienn., Persönlichk., Filmtitel, Werktitel) and omitted auxiliary fields (<def>, <expl>, <birthdeath>, <ref>, pitch accent, and etymology)",
+			"Flattened nested <sense> hierarchies, stripped verbose encyclopedic parentheticals, deduplicated case-insensitively, ranked concise glosses first, and capped outputs (up to 6 meanings per kanji; up to 8 senses × 6 glosses per vocabulary entry)",
+			"Subsetted to synced JMdict vocabulary and KANJIDIC2 kanji/okurigana readings via POS-aware (form, reading) matching into Momiji SQLite tables (kanji_meanings and vocab_sense_glosses with locale = 'de')",
 		},
 		Active:   active,
 		SyncedAt: syncedAtPtr(row.SyncedAt),
@@ -509,13 +535,36 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		return "", fmt.Errorf("parse kanjidic2: %w", err)
 	}
 
-	var jmdictMeanings map[string][]ParsedMeaning
+	var (
+		readingIndex   map[string]KanjiReadingIndex
+		jmdictMeanings map[string][]ParsedMeaning
+		wadokuData     *WaDokuData
+	)
+	if _, hasJMdict := fetched[SourceKeyJMdict]; hasJMdict {
+		readingIndex = BuildKanjiReadingIndex(parsedKanji)
+	} else if _, hasWaDoku := fetched[SourceKeyWaDoku]; hasWaDoku {
+		readingIndex = BuildKanjiReadingIndex(parsedKanji)
+	}
 	if jmdictSrc, ok := fetched[SourceKeyJMdict]; ok {
-		readingIndex := BuildKanjiReadingIndex(parsedKanji)
 		jmdictMeanings, err = ParseJMdictGermanKanji(jmdictSrc.Data, readingIndex)
 		if err != nil {
 			return "", fmt.Errorf("parse jmdict: %w", err)
 		}
+	}
+	if wadokuSrc, ok := fetched[SourceKeyWaDoku]; ok {
+		_, hasJMdict := fetched[SourceKeyJMdict]
+		includeVocab := params.VocabScope != VocabScopeNone && hasJMdict
+		wadokuData, err = parseWaDokuStreamWithOptions(wadokuSrc.Data, readingIndex, includeVocab, maxWaDokuDecompressedBytes)
+		if err != nil {
+			return "", fmt.Errorf("parse wadoku: %w", err)
+		}
+		// Release WaDoku archive buffer immediately after streaming parse.
+		wadokuSrc.Data = nil
+		fetched[SourceKeyWaDoku] = wadokuSrc
+		s.logger.InfoContext(ctx, "parsed WaDoku German lexicon",
+			slog.Int("kanji_meanings", len(wadokuData.KanjiMeanings)),
+			slog.Bool("vocab_index", includeVocab),
+		)
 	}
 
 	var overlayMeanings map[string][]ParsedMeaning
@@ -537,7 +586,13 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 		)
 	}
 
-	germanLinked := mergeGermanMeanings(parsedKanji, jmdictMeanings, overlayMeanings)
+	var wadokuKanjiMeanings map[string][]ParsedMeaning
+	var wadokuVocab *WaDokuVocabIndex
+	if wadokuData != nil {
+		wadokuKanjiMeanings = wadokuData.KanjiMeanings
+		wadokuVocab = wadokuData.VocabIndex
+	}
+	germanLinked := mergeGermanMeanings(parsedKanji, jmdictMeanings, wadokuKanjiMeanings, overlayMeanings)
 
 	kradMap, err := ParseKRADFILE(fetched[SourceKeyKradfile].Data, catalog, kradAliases)
 	if err != nil {
@@ -617,7 +672,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 	}
 
 	if jmdictSrc, ok := fetched[SourceKeyJMdict]; ok && params.VocabScope != VocabScopeNone {
-		if err := s.syncJMdictVocabStream(ctx, jmdictSrc.Data, kanjiIDByChar, params.VocabScope, progress, &stats); err != nil {
+		if err := s.syncJMdictVocabStream(ctx, jmdictSrc.Data, wadokuVocab, kanjiIDByChar, params.VocabScope, progress, &stats); err != nil {
 			return "", err
 		}
 		// Release JMdict archive buffer immediately after streaming vocab writes.
@@ -663,7 +718,7 @@ func (s *Service) executeSync(ctx context.Context, params SyncParams, progress p
 
 func (s *Service) ensurePayloadsPresent(ctx context.Context, fetched map[string]FetchedSource) error {
 	keysToCheck := []string{SourceKeyKanjidic2, SourceKeyKradfile}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyWaDoku, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		if _, present := fetched[optKey]; present {
 			keysToCheck = append(keysToCheck, optKey)
 		}
@@ -1148,8 +1203,8 @@ func syncKanjiMeanings(
 	mergeMode MergeMode,
 ) error {
 	if mergeMode == MergeModeOverwrite {
-		seenLocale := make(map[string]struct{}, 2)
-		locales := make([]string, 0, 2)
+		seenLocale := map[string]struct{}{"de": {}}
+		locales := []string{"de"}
 		for _, m := range meanings {
 			if _, ok := seenLocale[m.Locale]; !ok {
 				seenLocale[m.Locale] = struct{}{}
@@ -1450,7 +1505,7 @@ func (s *Service) syncOriginLinksAndSources(
 			}
 		}
 
-		for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+		for _, optKey := range []string{SourceKeyJMdict, SourceKeyWaDoku, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 			src, present := fetched[optKey]
 			if !present {
 				if mergeMode == MergeModeOverwrite {
@@ -1557,7 +1612,7 @@ func canShortCircuitSync(
 		!isSourceUnchanged(fetched[SourceKeyKradfile], prev[SourceKeyKradfile]) {
 		return false
 	}
-	for _, optKey := range []string{SourceKeyJMdict, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
+	for _, optKey := range []string{SourceKeyJMdict, SourceKeyWaDoku, SourceKeyJMdictFurigana, SourceKeyKanjiDEOverlay, SourceKeyKanjiVG} {
 		src, hasFetched := fetched[optKey]
 		prevSrc, hasPrev := prev[optKey]
 		if hasFetched != hasPrev {
@@ -1614,6 +1669,7 @@ func parseBuiltinTag(etag string) (Scope, bool) {
 func mergeGermanMeanings(
 	parsedKanji []ParsedKanji,
 	jmdictMeanings map[string][]ParsedMeaning,
+	wadokuMeanings map[string][]ParsedMeaning,
 	overlayMeanings map[string][]ParsedMeaning,
 ) int {
 	linked := 0
@@ -1633,6 +1689,8 @@ func mergeGermanMeanings(
 		switch {
 		case len(overlayMeanings[char]) > 0:
 			winningDE = overlayMeanings[char]
+		case len(wadokuMeanings[char]) > 0:
+			winningDE = wadokuMeanings[char]
 		case len(kdDEMeanings) > 0:
 			winningDE = kdDEMeanings
 		case len(jmdictMeanings[char]) > 0:
