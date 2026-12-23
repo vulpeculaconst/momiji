@@ -429,3 +429,243 @@ func formatTestInt(n int) string {
 	}
 	return string(buf[i:])
 }
+
+func TestParseJMdictGermanKanji_OkuriganaPOSRankingNFRankAndCitationFilter(t *testing.T) {
+	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun (common) (futsuumeishi)">
+<!ENTITY n-suf "noun, used as a suffix">
+<!ENTITY n-pr "proper noun">
+<!ENTITY v5m "Godan verb with 'mu' ending">
+<!ENTITY adv "adverb (fukushi)">
+<!ENTITY ctr "counter">
+]>
+<JMdict>
+<entry>
+  <ent_seq>2000001</ent_seq>
+  <k_ele><keb>飲む</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>のむ</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense>
+    <pos>&v5m;</pos>
+    <gloss xml:lang="ger">etw. in den Mund nehmen und langsam hinunterschlucken, um Durst zu stillen</gloss>
+    <gloss xml:lang="ger">trinken</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000002</ent_seq>
+  <k_ele><keb>飲る</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>やる</reb></r_ele>
+  <sense>
+    <pos>&v5m;</pos>
+    <gloss xml:lang="ger">falsche Okurigana</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000003</ent_seq>
+  <k_ele><keb>自ら</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>みずから</reb></r_ele>
+  <sense>
+    <pos>&adv;</pos>
+    <gloss xml:lang="ger">selbst</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000010</ent_seq>
+  <k_ele><keb>別</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss xml:lang="ger">Sekundärform</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000011</ent_seq>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb></r_ele>
+  <sense>
+    <pos>&n-pr;</pos>
+    <gloss xml:lang="ger">Hayashi</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000012</ent_seq>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb></r_ele>
+  <sense>
+    <pos>&n-suf;</pos>
+    <gloss xml:lang="ger">Suffix-Wäldchen</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000013</ent_seq>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri><ke_pri>nf12</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss xml:lang="ger">Hain</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000014</ent_seq>
+  <k_ele><keb>林</keb><ke_pri>ichi1</ke_pri><ke_pri>nf02</ke_pri></k_ele>
+  <r_ele><reb>はやし</reb></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss xml:lang="ger">Wald</gloss>
+    <gloss xml:lang="ger">Hayashi</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000015</ent_seq>
+  <k_ele><keb>林む</keb><ke_pri>ichi1</ke_pri><ke_pri>nf02</ke_pri></k_ele>
+  <r_ele><reb>はやしむ</reb></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss xml:lang="ger">Okurigana-Fallback</gloss>
+  </sense>
+</entry>
+<entry>
+  <ent_seq>2000020</ent_seq>
+  <k_ele><keb>生</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>いきる</reb></r_ele>
+  <sense>
+    <pos>&n-pr;</pos>
+    <gloss xml:lang="ger">Ikiru - Einmal wirklich leben</gloss>
+  </sense>
+</entry>
+</JMdict>`
+
+	targets := BuildKanjiReadingIndex([]ParsedKanji{
+		{
+			Character: "飲",
+			Readings: []ParsedReading{
+				{Type: "on", Reading: "イン"},
+				{Type: "kun", Reading: "の", Okurigana: "む"},
+			},
+		},
+		{
+			Character: "自",
+			Readings: []ParsedReading{
+				{Type: "on", Reading: "ジ"},
+				{Type: "kun", Reading: "みずか", Okurigana: "ら"},
+			},
+		},
+		{
+			Character: "林",
+			Readings: []ParsedReading{
+				{Type: "kun", Reading: "はやし"},
+				{Type: "kun", Reading: "はやし", Okurigana: "む"},
+			},
+		},
+		{
+			Character: "生",
+			Readings: []ParsedReading{
+				{Type: "kun", Reading: "い", Okurigana: "きる"},
+			},
+		},
+	})
+
+	// Override 生 readings so the bare entry matches for citation-only retention coverage.
+	targets["生"] = KanjiReadingIndex{
+		Readings: map[string]struct{}{"いきる": {}},
+	}
+
+	got, err := ParseJMdictGermanKanji([]byte(xmlData), targets)
+	if err != nil {
+		t.Fatalf("ParseJMdictGermanKanji: %v", err)
+	}
+
+	// 飲: okurigana-stem match on 飲む -> concise "trinken" ranked ahead of verbose sentence.
+	drink := got["飲"]
+	if len(drink) != 2 || drink[0].Text != "trinken" {
+		t.Fatalf("飲 meanings = %+v, want 'trinken' first", drink)
+	}
+
+	// 自: okurigana-stem match on 自ら -> "selbst".
+	self := got["自"]
+	if len(self) != 1 || self[0].Text != "selbst" {
+		t.Fatalf("自 meanings = %+v, want [selbst]", self)
+	}
+
+	// 林: primary k_ele + pos=n + nf02 + bare (Wald) -> primary k_ele + pos=n + nf02 + okurigana -> nf12 (Hain) -> n-suf -> n-pr (dropped!) -> secondary k_ele.
+	// Note: "Hayashi" (noiseTier 3) must be dropped because non-citation glosses exist.
+	grove := got["林"]
+	wantGrove := []string{"Wald", "Okurigana-Fallback", "Hain", "Suffix-Wäldchen", "Sekundärform"}
+	gotGrove := make([]string, len(grove))
+	for i, m := range grove {
+		gotGrove[i] = m.Text
+	}
+	if len(gotGrove) != len(wantGrove) {
+		t.Fatalf("林 meanings = %v, want %v", gotGrove, wantGrove)
+	}
+	for i := range wantGrove {
+		if gotGrove[i] != wantGrove[i] {
+			t.Errorf("林[%d] = %q, want %q (all=%v)", i, gotGrove[i], wantGrove[i], gotGrove)
+		}
+	}
+
+	// 生: only a noiseTier 3 gloss exists -> retained rather than leaving kanji empty.
+	life := got["生"]
+	if len(life) != 1 || life[0].Text != "Ikiru - Einmal wirklich leben" {
+		t.Fatalf("生 meanings = %+v, want citation fallback retained", life)
+	}
+}
+
+func TestParseJMdictStream_VocabGermanGlossCleaningAndRanking(t *testing.T) {
+	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ENTITY n "noun (common) (futsuumeishi)">
+]>
+<JMdict>
+<entry>
+  <ent_seq>3000001</ent_seq>
+  <k_ele><keb>日本</keb><ke_pri>ichi1</ke_pri></k_ele>
+  <r_ele><reb>にほん</reb><re_pri>ichi1</re_pri></r_ele>
+  <sense>
+    <pos>&n;</pos>
+    <gloss>Japan (keep English untouched; 127M people)</gloss>
+    <gloss xml:lang="ger">Nihon</gloss>
+    <gloss g_type="expl" xml:lang="ger">etw. in Ostasien gelegenes großes Inselreich mit langer Geschichte</gloss>
+    <gloss xml:lang="ger">Japan (Inselstaat in Ostasien; ca. 127 Mio. Einwohner)</gloss>
+    <gloss xml:lang="ger">Land der aufgehenden Sonne</gloss>
+  </sense>
+</entry>
+</JMdict>`
+
+	var got []ParsedVocab
+	if _, err := ParseJMdictStream([]byte(xmlData), nil, VocabScopeCommon, 10, func(batch []ParsedVocab) error {
+		got = append(got, batch...)
+		return nil
+	}); err != nil {
+		t.Fatalf("ParseJMdictStream: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Senses) != 1 {
+		t.Fatalf("unexpected vocab output: %+v", got)
+	}
+
+	glosses := got[0].Senses[0].Glosses
+	if len(glosses) != 5 {
+		t.Fatalf("glosses len = %d, want 5: %+v", len(glosses), glosses)
+	}
+	// English gloss stays completely untouched at index 0.
+	if glosses[0].Locale != "en" || glosses[0].Gloss != "Japan (keep English untouched; 127M people)" || glosses[0].SortOrder != 0 {
+		t.Fatalf("en gloss altered: %+v", glosses[0])
+	}
+	// German glosses cleaned & ranked: clean short -> clean NBSP-collapsed -> verbose expl -> reading echo.
+	wantDE := []struct {
+		gloss  string
+		isExpl bool
+	}{
+		{gloss: "Japan", isExpl: false},
+		{gloss: "Land der aufgehenden Sonne", isExpl: false},
+		{gloss: "etw. in Ostasien gelegenes großes Inselreich mit langer Geschichte", isExpl: true},
+		{gloss: "Nihon", isExpl: false},
+	}
+	for i, w := range wantDE {
+		g := glosses[i+1]
+		if g.Locale != "de" || g.Gloss != w.gloss || g.GlossNorm != strings.ToLower(w.gloss) || g.IsExpl != w.isExpl || g.SortOrder != i+1 {
+			t.Errorf("de gloss[%d] = %+v, want gloss=%q isExpl=%v sortOrder=%d", i, g, w.gloss, w.isExpl, i+1)
+		}
+	}
+}
