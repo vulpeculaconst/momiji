@@ -39,6 +39,7 @@ import GlobeIcon from "@momiji/icons/globe.svg?react";
 import GripVerticalIcon from "@momiji/icons/grip-vertical.svg?react";
 import HeadingIcon from "@momiji/icons/heading.svg?react";
 import HelpCircleIcon from "@momiji/icons/help-circle.svg?react";
+import HighlightIcon from "@momiji/icons/highlight.svg?react";
 import HomeIcon from "@momiji/icons/home.svg?react";
 import HorizontalRuleIcon from "@momiji/icons/horizontal-rule.svg?react";
 import InfoIcon from "@momiji/icons/info.svg?react";
@@ -134,6 +135,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "grip-vertical": GripVerticalIcon,
   heading: HeadingIcon,
   "help-circle": HelpCircleIcon,
+  highlight: HighlightIcon,
   home: HomeIcon,
   "horizontal-rule": HorizontalRuleIcon,
   info: InfoIcon,

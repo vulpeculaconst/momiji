@@ -3,9 +3,11 @@ import "./RichTextEditor.css";
 import {
   areRichDocsEqual,
   countRichDocRunes,
+  isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   normalizeRichDoc,
   type RichDoc,
+  type RichDocTermHighlightKind,
 } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
@@ -94,6 +96,50 @@ function closeOpenToolbarMenu(toolbar: HTMLElement | null): boolean {
 function keepEditorFocus(event: ReactMouseEvent<HTMLButtonElement>) {
   event.preventDefault();
 }
+
+interface TermHighlightOption {
+  readonly kind: RichDocTermHighlightKind;
+  readonly icon: IconName;
+  readonly labelKey:
+    | "richtext_editor.highlight_radical"
+    | "richtext_editor.highlight_kanji"
+    | "richtext_editor.highlight_vocab"
+    | "richtext_editor.highlight_reading";
+  readonly defaultLabel: string;
+  readonly dataEntity?: "radical" | "kanji" | "vocab";
+  readonly dataTermKind?: "reading";
+}
+
+const TERM_HIGHLIGHT_OPTIONS: readonly TermHighlightOption[] = [
+  {
+    kind: "radical",
+    icon: "entity-radical-seal-sm",
+    labelKey: "richtext_editor.highlight_radical",
+    defaultLabel: "Radical",
+    dataEntity: "radical",
+  },
+  {
+    kind: "kanji",
+    icon: "entity-kanji-seal-sm",
+    labelKey: "richtext_editor.highlight_kanji",
+    defaultLabel: "Kanji",
+    dataEntity: "kanji",
+  },
+  {
+    kind: "vocab",
+    icon: "entity-vocab-seal-sm",
+    labelKey: "richtext_editor.highlight_vocab",
+    defaultLabel: "Vocabulary",
+    dataEntity: "vocab",
+  },
+  {
+    kind: "reading",
+    icon: "rikusho-phonetic",
+    labelKey: "richtext_editor.highlight_reading",
+    defaultLabel: "Reading",
+    dataTermKind: "reading",
+  },
+];
 
 interface ToolbarButtonProps {
   icon: IconName;
@@ -326,6 +372,7 @@ export function RichTextEditorCore({
           canRedo: false,
           runeCount: countRichDocRunes(value),
           activeLinkHref: "",
+          termHighlightKind: null as RichDocTermHighlightKind | null,
         };
       }
       const normalized = normalizeRichDoc(tipTapJSONToRichDocCandidate(e.getJSON()));
@@ -338,6 +385,11 @@ export function RichTextEditorCore({
         headingLevel = 4;
       }
       const linkAttrs = e.getAttributes("link") as { href?: unknown };
+      const termHighlightAttrs = e.getAttributes("termHighlight") as { kind?: unknown };
+      const termHighlightKind =
+        e.isActive("termHighlight") && isRichDocTermHighlightKind(termHighlightAttrs.kind)
+          ? termHighlightAttrs.kind
+          : null;
       return {
         bold: e.isActive("bold"),
         italic: e.isActive("italic"),
@@ -354,6 +406,7 @@ export function RichTextEditorCore({
         canRedo: e.can().chain().redo().run(),
         runeCount: countRichDocRunes(normalized),
         activeLinkHref: typeof linkAttrs.href === "string" ? linkAttrs.href : "",
+        termHighlightKind,
       };
     },
   });
@@ -595,6 +648,14 @@ export function RichTextEditorCore({
   const canUndo = Boolean(editorState?.canUndo) && !disabled;
   const canRedo = Boolean(editorState?.canRedo) && !disabled;
 
+  const activeHighlightKind = editorState?.termHighlightKind ?? null;
+  const activeHighlightOption = activeHighlightKind
+    ? TERM_HIGHLIGHT_OPTIONS.find((opt) => opt.kind === activeHighlightKind)
+    : undefined;
+  const highlightTriggerLabel = activeHighlightOption
+    ? `${t("richtext_editor.highlight", "Highlight term")}: ${t(activeHighlightOption.labelKey, activeHighlightOption.defaultLabel)}`
+    : t("richtext_editor.highlight", "Highlight term");
+
   const inlineGroup = (
     <fieldset
       className="rte-tool-group"
@@ -641,6 +702,61 @@ export function RichTextEditorCore({
       >
         <Icon name="link" className="icon-sm" />
       </button>
+      <Menu align="start" placement="bottom">
+        <Menu.Trigger
+          className="rte-tool-btn"
+          aria-label={highlightTriggerLabel}
+          title={highlightTriggerLabel}
+          aria-pressed={Boolean(activeHighlightKind)}
+          aria-disabled={disabled ? "true" : undefined}
+          onMouseDown={keepEditorFocus}
+          onClick={(event) => {
+            if (disabled) {
+              event.preventDefault();
+            }
+          }}
+        >
+          {activeHighlightOption ? (
+            <span
+              className="rte-highlight-icon"
+              data-entity={activeHighlightOption.dataEntity}
+              data-term-kind={activeHighlightOption.dataTermKind}
+            >
+              <Icon name={activeHighlightOption.icon} className="icon-sm" />
+            </span>
+          ) : (
+            <Icon name="highlight" className="icon-sm" />
+          )}
+        </Menu.Trigger>
+        <Menu.Content ariaLabel={t("richtext_editor.highlight", "Highlight term")}>
+          {TERM_HIGHLIGHT_OPTIONS.map((opt) => (
+            <Menu.Item
+              key={opt.kind}
+              role="menuitemradio"
+              aria-checked={activeHighlightKind === opt.kind}
+              onMouseDown={keepEditorFocus}
+              onClick={() => editor?.chain().focus().toggleTermHighlight(opt.kind).run()}
+            >
+              <span
+                className="rte-highlight-icon"
+                data-entity={opt.dataEntity}
+                data-term-kind={opt.dataTermKind}
+              >
+                <Icon name={opt.icon} className="icon-sm" />
+              </span>
+              {t(opt.labelKey, opt.defaultLabel)}
+            </Menu.Item>
+          ))}
+          <Menu.Divider />
+          <Menu.Item
+            disabled={!activeHighlightKind}
+            onMouseDown={keepEditorFocus}
+            onClick={() => editor?.chain().focus().unsetTermHighlight().run()}
+          >
+            {t("richtext_editor.highlight_remove", "Remove highlight")}
+          </Menu.Item>
+        </Menu.Content>
+      </Menu>
     </fieldset>
   );
 

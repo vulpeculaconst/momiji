@@ -99,6 +99,21 @@ describe("RichTextEditor utilities", () => {
     expect(clean).not.toContain('rowspan="99"');
   });
 
+  it("preserves valid termHighlight marks in transformPastedHTML while stripping styles and invalid kinds", () => {
+    const dirty = [
+      '<p><mark data-term-kind="reading" style="background:yellow" class="x" onclick="evil()">かな</mark>',
+      '<mark data-term-kind="evil" style="color:red">bad</mark></p>',
+    ].join("");
+
+    const clean = transformPastedHTML(dirty);
+    expect(clean).toContain('<mark data-term-kind="reading">かな</mark>');
+    expect(clean).not.toMatch(/style=/i);
+    expect(clean).not.toMatch(/class=/i);
+    expect(clean).not.toMatch(/onclick/i);
+    expect(clean).not.toContain("evil");
+    expect(clean).toContain("<mark>bad</mark>");
+  });
+
   it("detects IME composition via view.composing or transaction composition meta", () => {
     expect(isImeComposingProseMirror(null)).toBe(false);
     expect(isImeComposingProseMirror({ composing: false })).toBe(false);
@@ -111,6 +126,22 @@ describe("RichTextEditor utilities", () => {
     ).toBe(true);
   });
 });
+
+function selectAllEditorText(textbox: HTMLElement) {
+  textbox.focus();
+  fireEvent.keyDown(textbox, { key: "a", ctrlKey: true });
+  const paragraph = textbox.querySelector("p");
+  const textNode = paragraph?.firstChild;
+  if (textNode) {
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, textNode.textContent?.length ?? 0);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    fireEvent(document, new Event("selectionchange"));
+  }
+}
 
 describe("RichTextEditor component", () => {
   beforeAll(() => {
@@ -650,5 +681,169 @@ describe("RichTextEditor component", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(textbox);
     });
+  });
+
+  it.each(["full", "compact"] as const)(
+    "applies, switches, toggles off, and removes termHighlight via Highlight menu in %s variant",
+    async (variant) => {
+      const onChange = vi.fn();
+      const { container } = await renderWithI18n(
+        <RichTextEditor
+          value={sampleDoc}
+          onChange={onChange}
+          variant={variant}
+          maxRunes={2000}
+          ariaLabel="Highlight editor"
+        />,
+      );
+
+      const textbox = await screen.findByRole("textbox", { name: "Highlight editor" });
+      selectAllEditorText(textbox);
+
+      // Apply Bold first so we can verify canonical mark ordering (bold before termHighlight).
+      fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+      await waitFor(() => {
+        expect(textbox.querySelector("strong")).toBeInTheDocument();
+      });
+
+      const getHighlightTrigger = () => screen.getByRole("button", { name: /^Highlight term/ });
+      expect(getHighlightTrigger()).toHaveAttribute("aria-pressed", "false");
+
+      // Open menu: Remove highlight should be disabled when inactive.
+      fireEvent.click(getHighlightTrigger());
+      expect(screen.getByRole("menu", { name: "Highlight term" })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Remove highlight" })).toBeDisabled();
+      expect(await axe(container)).toHaveNoViolations();
+
+      // Apply radical highlight.
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "Radical" }));
+      await waitFor(() => {
+        const mark = textbox.querySelector('mark.rich-text-highlight[data-term-kind="radical"]');
+        expect(mark).toBeInTheDocument();
+        expect(mark).not.toHaveAttribute("style");
+      });
+      expect(getHighlightTrigger()).toHaveAttribute("aria-pressed", "true");
+      expect(onChange).toHaveBeenLastCalledWith({
+        version: RICHTEXT_VERSION,
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Hello kanji",
+                marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "radical" } }],
+              },
+            ],
+          },
+        ],
+      });
+
+      // Switch to kanji.
+      fireEvent.click(getHighlightTrigger());
+      expect(screen.getByRole("menuitemradio", { name: "Radical" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(screen.getByRole("menuitem", { name: "Remove highlight" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "Kanji" }));
+      await waitFor(() => {
+        expect(
+          textbox.querySelector('mark.rich-text-highlight[data-term-kind="kanji"]'),
+        ).toBeInTheDocument();
+      });
+      expect(onChange).toHaveBeenLastCalledWith({
+        version: RICHTEXT_VERSION,
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Hello kanji",
+                marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "kanji" } }],
+              },
+            ],
+          },
+        ],
+      });
+
+      // Toggle kanji off.
+      fireEvent.click(getHighlightTrigger());
+      expect(screen.getByRole("menuitemradio", { name: "Kanji" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "Kanji" }));
+      await waitFor(() => {
+        expect(textbox.querySelector("mark")).toBeNull();
+      });
+      expect(getHighlightTrigger()).toHaveAttribute("aria-pressed", "false");
+
+      // Apply vocab and remove via "Remove highlight".
+      fireEvent.click(getHighlightTrigger());
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "Vocabulary" }));
+      await waitFor(() => {
+        expect(
+          textbox.querySelector('mark.rich-text-highlight[data-term-kind="vocab"]'),
+        ).toBeInTheDocument();
+      });
+      fireEvent.click(getHighlightTrigger());
+      fireEvent.click(screen.getByRole("menuitem", { name: "Remove highlight" }));
+      await waitFor(() => {
+        expect(textbox.querySelector("mark")).toBeNull();
+      });
+      expect(getHighlightTrigger()).toHaveAttribute("aria-pressed", "false");
+      expect(onChange).toHaveBeenLastCalledWith({
+        version: RICHTEXT_VERSION,
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Hello kanji",
+                marks: [{ type: "bold" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(container.querySelector("[style]")).toBeNull();
+    },
+  );
+
+  it("closes an open Highlight menu on Escape before calling onCancelShortcut", async () => {
+    const onCancel = vi.fn();
+    await renderWithI18n(
+      <RichTextEditor
+        value={sampleDoc}
+        onChange={vi.fn()}
+        variant="full"
+        maxRunes={2000}
+        onCancelShortcut={onCancel}
+        ariaLabel="Highlight escape"
+      />,
+    );
+
+    const textbox = await screen.findByRole("textbox", { name: "Highlight escape" });
+    const highlightTrigger = screen.getByRole("button", { name: "Highlight term" });
+
+    fireEvent.click(highlightTrigger);
+    expect(highlightTrigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu", { name: "Highlight term" })).toBeInTheDocument();
+
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(onCancel).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(highlightTrigger).toHaveAttribute("aria-expanded", "false");
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

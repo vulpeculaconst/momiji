@@ -1,10 +1,12 @@
 import {
+  isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   RICHTEXT_LIMITS,
   RICHTEXT_VERSION,
   type RichDoc,
+  type RichDocTermHighlightKind,
 } from "@momiji/core/richtext";
-import type { AnyExtension } from "@tiptap/core";
+import { type AnyExtension, Mark } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
@@ -143,6 +145,11 @@ export function transformPastedHTML(html: string): string {
           if (start !== null) {
             keptAttrs.set("start", String(start));
           }
+        } else if (tag === "mark") {
+          const kind = el.getAttribute("data-term-kind");
+          if (isRichDocTermHighlightKind(kind)) {
+            keptAttrs.set("data-term-kind", kind);
+          }
         }
 
         for (const attr of Array.from(el.attributes)) {
@@ -245,6 +252,90 @@ const MomijiTableCell = TableCell.extend({
   },
 });
 
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    termHighlight: {
+      setTermHighlight: (kind: RichDocTermHighlightKind) => ReturnType;
+      toggleTermHighlight: (kind: RichDocTermHighlightKind) => ReturnType;
+      unsetTermHighlight: () => ReturnType;
+    };
+  }
+}
+
+const MomijiTermHighlight = Mark.create({
+  name: "termHighlight",
+  inclusive: false,
+
+  addAttributes() {
+    return {
+      kind: {
+        default: null,
+        parseHTML: (element: HTMLElement) => {
+          const kind = element.getAttribute("data-term-kind");
+          return isRichDocTermHighlightKind(kind) ? kind : null;
+        },
+        renderHTML: (attributes) => {
+          if (!isRichDocTermHighlightKind(attributes.kind)) {
+            return {};
+          }
+          return { "data-term-kind": attributes.kind };
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: "mark[data-term-kind]",
+        getAttrs: (el) =>
+          el instanceof HTMLElement && isRichDocTermHighlightKind(el.getAttribute("data-term-kind"))
+            ? {}
+            : false,
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const kind = HTMLAttributes["data-term-kind"];
+    if (!isRichDocTermHighlightKind(kind)) {
+      return ["span", {}, 0];
+    }
+    return ["mark", { class: "rich-text-highlight", "data-term-kind": kind }, 0];
+  },
+
+  addCommands() {
+    return {
+      setTermHighlight:
+        (kind: RichDocTermHighlightKind) =>
+        ({ chain, state }) => {
+          if (!isRichDocTermHighlightKind(kind)) {
+            return false;
+          }
+          if (state.selection.empty) {
+            return chain().extendMarkRange(this.name).setMark(this.name, { kind }).run();
+          }
+          return chain().setMark(this.name, { kind }).run();
+        },
+      toggleTermHighlight:
+        (kind: RichDocTermHighlightKind) =>
+        ({ commands, editor }) => {
+          if (!isRichDocTermHighlightKind(kind)) {
+            return false;
+          }
+          if (editor.isActive(this.name, { kind })) {
+            return commands.unsetTermHighlight();
+          }
+          return commands.setTermHighlight(kind);
+        },
+      unsetTermHighlight:
+        () =>
+        ({ commands }) =>
+          commands.unsetMark(this.name, { extendEmptyMarkRange: true }),
+    };
+  },
+});
+
 export interface CreateRichTextExtensionsOptions {
   placeholder?: string;
 }
@@ -280,6 +371,7 @@ export function createRichTextExtensions(
       isAllowedUri: (url) => isSafeRichTextUrl(url),
       validate: (url) => isSafeRichTextUrl(url),
     }),
+    MomijiTermHighlight,
     MomijiTable.configure({
       resizable: false,
       View: null,

@@ -167,6 +167,40 @@
       color: var(--color-text-secondary);
     }
 
+    & .rich-text-highlight {
+      display: inline;
+      padding-block: 0.06em;
+      padding-inline: 0.34em;
+      border-radius: var(--radius-code);
+      border: var(--border-hairline) solid transparent;
+      font-weight: 600;
+      box-decoration-break: clone;
+    }
+
+    & .rich-text-highlight[data-term-kind="radical"] {
+      background-color: var(--entity-radical-tint);
+      color: var(--entity-radical-ink);
+      border-color: color-mix(in srgb, var(--entity-radical-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="kanji"] {
+      background-color: var(--entity-kanji-tint);
+      color: var(--entity-kanji-ink);
+      border-color: color-mix(in srgb, var(--entity-kanji-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="vocab"] {
+      background-color: var(--entity-vocab-tint);
+      color: var(--entity-vocab-ink);
+      border-color: color-mix(in srgb, var(--entity-vocab-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="reading"] {
+      background-color: light-dark(var(--sumi-800), var(--sumi-700));
+      color: var(--washi-50);
+      border-color: light-dark(var(--sumi-800), var(--color-border-strong));
+    }
+
     & .rich-text-table-wrap {
       overflow-x: auto;
       max-inline-size: 100%;
@@ -279,6 +313,12 @@
       }
 
       & .rich-text-table :is(th, td) {
+        border-color: CanvasText;
+      }
+
+      & .rich-text-highlight {
+        background-color: Mark;
+        color: MarkText;
         border-color: CanvasText;
       }
     }

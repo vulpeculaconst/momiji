@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
-import { RICHTEXT_VERSION, type RichDoc } from "@momiji/core/richtext";
+import {
+  RICHTEXT_TERM_HIGHLIGHT_KINDS,
+  RICHTEXT_VERSION,
+  type RichDoc,
+  type RichDocMark,
+} from "@momiji/core/richtext";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -282,6 +287,87 @@ describe("RichTextRenderer", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(container.querySelector(".rich-text--compact")).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders all four termHighlight kinds, degrades invalid kinds safely, supports mark nesting, and passes axe", async () => {
+    const malformedKindMark = {
+      type: "termHighlight",
+      attrs: { kind: "evil" },
+    } as unknown as RichDocMark;
+    const missingAttrsMark = {
+      type: "termHighlight",
+    } as unknown as RichDocMark;
+
+    const doc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            ...RICHTEXT_TERM_HIGHLIGHT_KINDS.flatMap((kind, index) => [
+              ...(index > 0 ? [{ type: "text" as const, text: " " }] : []),
+              {
+                type: "text" as const,
+                text: `term-${kind}`,
+                marks: [{ type: "termHighlight" as const, attrs: { kind } }],
+              },
+            ]),
+            { type: "text", text: " " },
+            {
+              type: "text",
+              text: "BoldKanjiLink",
+              marks: [
+                { type: "bold" },
+                { type: "link", attrs: { href: "/lexicon/kanji/kanji-1" } },
+                { type: "termHighlight", attrs: { kind: "kanji" } },
+              ],
+            },
+            { type: "text", text: " " },
+            {
+              type: "text",
+              text: "BadKind",
+              marks: [malformedKindMark],
+            },
+            { type: "text", text: " " },
+            {
+              type: "text",
+              text: "MissingAttrs",
+              marks: [missingAttrsMark],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithProviders(<RichTextRenderer doc={doc} lang="en" />);
+
+    const marks = Array.from(container.querySelectorAll("mark"));
+    expect(marks).toHaveLength(5);
+
+    for (const kind of RICHTEXT_TERM_HIGHLIGHT_KINDS) {
+      const mark = container.querySelector(`mark.rich-text-highlight[data-term-kind="${kind}"]`);
+      expect(mark).toBeInTheDocument();
+      expect(mark?.textContent).toBe(`term-${kind}`);
+      expect(mark).not.toHaveAttribute("style");
+    }
+
+    const nestedLink = screen.getByRole("link", { name: "BoldKanjiLink" });
+    expect(nestedLink.closest("strong")).not.toBeNull();
+    const nestedMark = nestedLink.querySelector('mark.rich-text-highlight[data-term-kind="kanji"]');
+    expect(nestedMark).toBeInTheDocument();
+    expect(nestedMark?.textContent).toBe("BoldKanjiLink");
+
+    // Malformed / missing attrs degrade to plain text without <mark>.
+    expect(container.textContent).toContain("BadKind");
+    expect(container.textContent).toContain("MissingAttrs");
+    for (const mark of marks) {
+      expect(mark.textContent).not.toContain("BadKind");
+      expect(mark.textContent).not.toContain("MissingAttrs");
+    }
+    expect(container.querySelector("[style]")).toBeNull();
 
     expect(await axe(container)).toHaveNoViolations();
   });

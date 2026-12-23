@@ -2,6 +2,7 @@ import "./RichTextRenderer.css";
 import {
   CODE_LANGUAGE_PATTERN,
   isEmptyRichDoc,
+  isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   RICHTEXT_LIMITS,
   type RichDoc,
@@ -111,9 +112,21 @@ function renderLinkMark(
   );
 }
 
+function renderTermHighlightMark(children: ReactNode, mark: RichDocMark, key: string): ReactNode {
+  const kind = mark.attrs?.kind;
+  if (!isRichDocTermHighlightKind(kind)) {
+    return <Fragment key={key}>{children}</Fragment>;
+  }
+  return (
+    <mark key={key} className="rich-text-highlight" data-term-kind={kind}>
+      {children}
+    </mark>
+  );
+}
+
 /**
- * Modular mark renderer map. Future Slice 2 marks (e.g., termHighlight) plug in
- * here without rewriting the recursive walker.
+ * Modular mark renderer map. Additional RichDoc marks plug in here without
+ * rewriting the recursive walker.
  */
 const MARK_RENDERERS: Readonly<Record<RichDocMarkType, MarkRenderer>> = {
   bold: (children, _mark, key) => <strong key={key}>{children}</strong>,
@@ -121,6 +134,7 @@ const MARK_RENDERERS: Readonly<Record<RichDocMarkType, MarkRenderer>> = {
   strike: (children, _mark, key) => <s key={key}>{children}</s>,
   code: (children, _mark, key) => <code key={key}>{children}</code>,
   link: renderLinkMark,
+  termHighlight: renderTermHighlightMark,
 };
 
 function applyMarks(
