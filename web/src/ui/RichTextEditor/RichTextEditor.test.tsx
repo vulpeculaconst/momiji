@@ -497,6 +497,31 @@ describe("RichTextEditor component", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards Escape to an enclosing dialog when no onCancelShortcut is provided", async () => {
+    const onDialogKeyDown = vi.fn();
+    await renderWithI18n(
+      <dialog open onKeyDown={onDialogKeyDown}>
+        <RichTextEditor
+          value={sampleDoc}
+          onChange={vi.fn()}
+          variant="full"
+          maxRunes={2000}
+          ariaLabel="Dialog editor"
+        />
+      </dialog>,
+    );
+    const textbox = await screen.findByRole("textbox", { name: "Dialog editor" });
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    await waitFor(() => {
+      expect(onDialogKeyDown).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: "Escape",
+          defaultPrevented: false,
+        }),
+      );
+    });
+  });
+
   it("emits WYSIWYG classes for tables, code blocks, dividers, and links without inline styles", async () => {
     const richDoc: RichDoc = {
       version: RICHTEXT_VERSION,

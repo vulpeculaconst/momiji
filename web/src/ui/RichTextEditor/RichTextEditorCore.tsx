@@ -213,6 +213,16 @@ export function RichTextEditorCore({
             onCancelRef.current();
             return true;
           }
+          // prosemirror-view captures Escape and calls preventDefault(), which blocks
+          // enclosing <dialog> onKeyDown handlers; forward a fresh Escape on the dialog.
+          const enclosingDialog = view.dom.closest("dialog");
+          if (enclosingDialog) {
+            event.preventDefault();
+            enclosingDialog.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+            );
+            return true;
+          }
         }
         return false;
       },

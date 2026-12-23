@@ -84,21 +84,21 @@
     margin-block: calc(var(--space-1) * -1);
     /* Trailing fade cue: scroll shadow that is covered once the track reaches its end. */
     background:
-      linear-gradient(to left, var(--color-surface), var(--color-surface)) right center / 0.75rem
+      linear-gradient(to left, var(--color-surface), var(--color-surface)) right center / 1.5rem
       100% no-repeat local,
-      linear-gradient(to left, color-mix(in srgb, var(--color-text) 18%, transparent), transparent)
-      right center / 0.75rem 100% no-repeat scroll;
+      linear-gradient(to left, color-mix(in srgb, var(--color-text) 10%, transparent), transparent)
+      right center / 1.5rem 100% no-repeat scroll;
 
     &:dir(rtl) {
       background:
-        linear-gradient(to right, var(--color-surface), var(--color-surface)) left center / 0.75rem
+        linear-gradient(to right, var(--color-surface), var(--color-surface)) left center / 1.5rem
         100% no-repeat local,
         linear-gradient(
           to right,
-          color-mix(in srgb, var(--color-text) 18%, transparent),
+          color-mix(in srgb, var(--color-text) 10%, transparent),
           transparent
         )
-        left center / 0.75rem 100% no-repeat scroll;
+        left center / 1.5rem 100% no-repeat scroll;
     }
   }
 
@@ -286,7 +286,8 @@
       block-size: 0;
     }
 
-    & .selectedCell {
+    & .selectedCell,
+    & .rich-text-table :is(th, td).selectedCell {
       background-color: var(--color-selection-bg);
     }
 
