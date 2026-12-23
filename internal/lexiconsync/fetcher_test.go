@@ -49,6 +49,9 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 	if _, ok := got[SourceKeyKanjiDEOverlay]; ok {
 		t.Errorf("expected optional kanji_de_overlay to be absent when file does not exist")
 	}
+	if _, ok := got[SourceKeyWaDoku]; ok {
+		t.Errorf("expected optional wadoku to be absent when file does not exist")
+	}
 
 	// Add optional local JMdict, German overlay, and KanjiVG files.
 	jmdictBytes := []byte("<JMdict/>")
@@ -85,6 +88,92 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 	gotNewer, err := loader.Load(t.Context(), SourceConfig{SourceDir: dir}, nil, false)
 	if err != nil || !bytes.Equal(gotNewer[SourceKeyKanjiVG].Data, newerBytes) || gotNewer[SourceKeyKanjiVG].URL != "kanjivg-20240101-main.zip" {
 		t.Fatalf("expected newest dated kanjivg archive, got (%+v, %v)", gotNewer[SourceKeyKanjiVG], err)
+	}
+}
+
+func TestHTTPSourceLoader_LocalWaDokuFormatsAndGlob(t *testing.T) {
+	writeBase := func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "kanjidic2.xml"), []byte(sampleKANJIDIC2XML), 0o600); err != nil {
+			t.Fatalf("write kanjidic2.xml: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "kradfile"), []byte("海 : 汁 毋 母\n"), 0o600); err != nil {
+			t.Fatalf("write kradfile: %v", err)
+		}
+	}
+	loader := NewHTTPSourceLoader(nil)
+
+	// 1. Dated glob picks lexicographically newest match.
+	globDir := t.TempDir()
+	writeBase(t, globDir)
+	olderXZ := []byte("\xfd7zXZ\x00older")
+	newerXZ := []byte("\xfd7zXZ\x00newer")
+	if err := os.WriteFile(filepath.Join(globDir, "wadoku-xml-20260705.tar.xz"), olderXZ, 0o600); err != nil {
+		t.Fatalf("write older wadoku tar.xz: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(globDir, "wadoku-xml-20260801.tar.xz"), newerXZ, 0o600); err != nil {
+		t.Fatalf("write newer wadoku tar.xz: %v", err)
+	}
+	gotGlob, err := loader.Load(t.Context(), SourceConfig{SourceDir: globDir}, nil, false)
+	if err != nil || !bytes.Equal(gotGlob[SourceKeyWaDoku].Data, newerXZ) || gotGlob[SourceKeyWaDoku].URL != "wadoku-xml-20260801.tar.xz" {
+		t.Fatalf("expected newest dated wadoku archive, got (%+v, %v)", gotGlob[SourceKeyWaDoku], err)
+	}
+
+	// 2. Exact wadoku-xml-latest.tar.xz takes precedence over dated archives.
+	latestXZ := []byte("\xfd7zXZ\x00latest")
+	if err := os.WriteFile(filepath.Join(globDir, "wadoku-xml-latest.tar.xz"), latestXZ, 0o600); err != nil {
+		t.Fatalf("write wadoku-xml-latest.tar.xz: %v", err)
+	}
+	gotLatest, err := loader.Load(t.Context(), SourceConfig{SourceDir: globDir}, nil, false)
+	if err != nil || !bytes.Equal(gotLatest[SourceKeyWaDoku].Data, latestXZ) || gotLatest[SourceKeyWaDoku].URL != "wadoku-xml-latest.tar.xz" {
+		t.Fatalf("expected exact wadoku-xml-latest.tar.xz, got (%+v, %v)", gotLatest[SourceKeyWaDoku], err)
+	}
+
+	// 3. .xml.gz candidate.
+	gzDir := t.TempDir()
+	writeBase(t, gzDir)
+	var gzBuf bytes.Buffer
+	zw := gzip.NewWriter(&gzBuf)
+	_, _ = zw.Write([]byte("<entries/>"))
+	_ = zw.Close()
+	if err := os.WriteFile(filepath.Join(gzDir, "wadoku.xml.gz"), gzBuf.Bytes(), 0o600); err != nil {
+		t.Fatalf("write wadoku.xml.gz: %v", err)
+	}
+	gotGZ, err := loader.Load(t.Context(), SourceConfig{SourceDir: gzDir}, nil, false)
+	if err != nil || !bytes.Equal(gotGZ[SourceKeyWaDoku].Data, gzBuf.Bytes()) || gotGZ[SourceKeyWaDoku].URL != "wadoku.xml.gz" {
+		t.Fatalf("expected wadoku.xml.gz, got (%+v, %v)", gotGZ[SourceKeyWaDoku], err)
+	}
+
+	// 4. Plain .xml candidate.
+	xmlDir := t.TempDir()
+	writeBase(t, xmlDir)
+	xmlBytes := []byte("<entries/>")
+	if err := os.WriteFile(filepath.Join(xmlDir, "wadoku.xml"), xmlBytes, 0o600); err != nil {
+		t.Fatalf("write wadoku.xml: %v", err)
+	}
+	gotXML, err := loader.Load(t.Context(), SourceConfig{SourceDir: xmlDir}, nil, false)
+	if err != nil || !bytes.Equal(gotXML[SourceKeyWaDoku].Data, xmlBytes) || gotXML[SourceKeyWaDoku].URL != "wadoku.xml" {
+		t.Fatalf("expected wadoku.xml, got (%+v, %v)", gotXML[SourceKeyWaDoku], err)
+	}
+
+	// 5. Compressed byte limit enforced for both .xz suffix and XZ magic bytes under .xml suffix.
+	limitDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(limitDir, "wadoku-xml-latest.tar.xz"), bytes.Repeat([]byte("a"), 20), 0o600); err != nil {
+		t.Fatalf("write oversized .xz: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(limitDir, "wadoku.xml"), append([]byte("\xfd7zXZ\x00"), bytes.Repeat([]byte("b"), 20)...), 0o600); err != nil {
+		t.Fatalf("write spoofed xz .xml: %v", err)
+	}
+	root, err := os.OpenRoot(limitDir)
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, _, err := readLocalSource(root, SourceKeyWaDoku, []string{"wadoku-xml-latest.tar.xz"}, 16, 64); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("expected compressed limit error for .xz suffix, got %v", err)
+	}
+	if _, _, err := readLocalSource(root, SourceKeyWaDoku, []string{"wadoku.xml"}, 16, 64); err == nil || !strings.Contains(err.Error(), "compressed limit") {
+		t.Fatalf("expected compressed limit error for XZ magic bytes, got %v", err)
 	}
 }
 
@@ -160,6 +249,13 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 			}
 			w.Header().Set("ETag", `"etag-kvg"`)
 			_, _ = w.Write([]byte("PK\x03\x04kvg-zip"))
+		case "/wadoku-xml-latest.tar.xz":
+			if r.Header.Get("If-None-Match") == `"etag-wd"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"etag-wd"`)
+			_, _ = w.Write([]byte("\xfd7zXZ\x00wd-xz"))
 		case "/huge.gz":
 			w.WriteHeader(http.StatusOK)
 			chunk := bytes.Repeat([]byte("x"), 1<<20)
@@ -251,6 +347,7 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 	optCfg.JMdictURL = srv.URL + "/jmdict.gz"
 	optCfg.KanjiDEURL = srv.URL + "/overlay.json"
 	optCfg.KanjiVGURL = srv.URL + "/kanjivg-main.zip"
+	optCfg.WaDokuURL = srv.URL + "/wadoku-xml-latest.tar.xz"
 	withOpt, err := loader.Load(t.Context(), optCfg, nil, false)
 	if err != nil {
 		t.Fatalf("remote Load with optional sources failed: %v", err)
@@ -264,20 +361,27 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 	if string(withOpt[SourceKeyKanjiVG].Data) != "PK\x03\x04kvg-zip" || withOpt[SourceKeyKanjiVG].ETag != `"etag-kvg"` {
 		t.Errorf("unexpected remote kanjivg result: %+v", withOpt[SourceKeyKanjiVG])
 	}
+	if string(withOpt[SourceKeyWaDoku].Data) != "\xfd7zXZ\x00wd-xz" || withOpt[SourceKeyWaDoku].ETag != `"etag-wd"` {
+		t.Errorf("unexpected remote wadoku result: %+v", withOpt[SourceKeyWaDoku])
+	}
 
 	prevOpt := map[string]CachedSource{
 		SourceKeyJMdict:  {Key: SourceKeyJMdict, ETag: `"etag-jm"`, SHA256: withOpt[SourceKeyJMdict].SHA256},
 		SourceKeyKanjiVG: {Key: SourceKeyKanjiVG, ETag: `"etag-kvg"`, SHA256: withOpt[SourceKeyKanjiVG].SHA256},
+		SourceKeyWaDoku:  {Key: SourceKeyWaDoku, ETag: `"etag-wd"`, SHA256: withOpt[SourceKeyWaDoku].SHA256},
 	}
 	withOpt304, err := loader.Load(t.Context(), optCfg, prevOpt, false)
 	if err != nil {
-		t.Fatalf("remote Load conditional optional jmdict/kanjivg failed: %v", err)
+		t.Fatalf("remote Load conditional optional jmdict/kanjivg/wadoku failed: %v", err)
 	}
 	if !withOpt304[SourceKeyJMdict].NotModified || withOpt304[SourceKeyJMdict].SHA256 != prevOpt[SourceKeyJMdict].SHA256 {
 		t.Errorf("expected optional jmdict NotModified=true, got %+v", withOpt304[SourceKeyJMdict])
 	}
 	if !withOpt304[SourceKeyKanjiVG].NotModified || withOpt304[SourceKeyKanjiVG].SHA256 != prevOpt[SourceKeyKanjiVG].SHA256 {
 		t.Errorf("expected kanjivg NotModified=true, got %+v", withOpt304[SourceKeyKanjiVG])
+	}
+	if !withOpt304[SourceKeyWaDoku].NotModified || withOpt304[SourceKeyWaDoku].SHA256 != prevOpt[SourceKeyWaDoku].SHA256 {
+		t.Errorf("expected wadoku NotModified=true, got %+v", withOpt304[SourceKeyWaDoku])
 	}
 }
 
@@ -346,5 +450,23 @@ func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
 	}, nil, false)
 	if err == nil {
 		t.Fatalf("expected error rejecting http:// kanji_de_overlay URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		WaDokuURL:   "http://example.com/wadoku-xml-latest.tar.xz",
+	}, nil, false)
+	if err == nil {
+		t.Fatalf("expected error rejecting http:// wadoku URL")
+	}
+
+	_, err = loader.Load(context.Background(), SourceConfig{
+		KanjidicURL: "https://example.com/kanjidic2.xml.gz",
+		KradfileURL: "https://example.com/kradfile.gz",
+		WaDokuURL:   "https://user:secret@example.com/wadoku-xml-latest.tar.xz",
+	}, nil, false)
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("expected wadoku userinfo rejection without leaking secret, got %v", err)
 	}
 }

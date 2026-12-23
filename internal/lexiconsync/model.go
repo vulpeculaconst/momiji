@@ -32,6 +32,8 @@ const (
 	SourceKeyKanjiDEOverlay = "kanji_de_overlay"
 	// SourceKeyKanjiVG identifies the KanjiVG stroke order SVG dataset.
 	SourceKeyKanjiVG = "kanjivg"
+	// SourceKeyWaDoku identifies the optional WaDoku Japanese-German dictionary dataset.
+	SourceKeyWaDoku = "wadoku"
 )
 
 // Scope selects which subset of kanji entries to import during synchronization.
@@ -154,6 +156,7 @@ type SourceConfig struct {
 	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
+	WaDokuURL              string
 	AllowUnverifiedGlosses bool
 	UserAgent              string
 }

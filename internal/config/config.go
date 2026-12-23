@@ -29,6 +29,7 @@ const (
 	defaultJMdictFuriganaURL = "https://github.com/Doublevil/JmdictFurigana/releases/latest/download/JmdictFurigana.json.tar.gz"
 	defaultKanjiDEURL        = ""
 	defaultKanjiVGURL        = "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip"
+	defaultWaDokuURL         = "https://www.wadoku.de/downloads/xml-export/wadoku-xml-latest.tar.xz"
 	defaultRegistrationMode  = "invite"
 	defaultSessionTTL        = 30 * 24 * time.Hour
 	defaultSessionIdleTTL    = 14 * 24 * time.Hour
@@ -60,6 +61,7 @@ type SyncConfig struct {
 	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
+	WaDokuURL              string
 	AllowUnverifiedGlosses bool
 }
 
@@ -109,6 +111,7 @@ type SyncCLIConfig struct {
 	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
+	WaDokuURL              string
 	AllowUnverifiedGlosses bool
 	Force                  bool
 }
@@ -124,6 +127,7 @@ type syncSourceOptions struct {
 	JMdictFuriganaURL      string
 	KanjiDEURL             string
 	KanjiVGURL             string
+	WaDokuURL              string
 	AllowUnverifiedGlosses bool
 
 	allowUnverifiedGlossesErr error
@@ -374,6 +378,10 @@ func loadSyncSourceDefaults() syncSourceOptions {
 	if raw, ok := os.LookupEnv("MOMIJI_SYNC_KANJIVG_URL"); ok {
 		kanjivgURL = strings.TrimSpace(raw)
 	}
+	wadokuURL := defaultWaDokuURL
+	if raw, ok := os.LookupEnv("MOMIJI_SYNC_WADOKU_URL"); ok {
+		wadokuURL = strings.TrimSpace(raw)
+	}
 	return syncSourceOptions{
 		Scope:                     envOrDefault("MOMIJI_SYNC_SCOPE", defaultSyncScope),
 		VocabScope:                envOrDefault("MOMIJI_SYNC_VOCAB_SCOPE", defaultVocabScope),
@@ -385,6 +393,7 @@ func loadSyncSourceDefaults() syncSourceOptions {
 		JMdictFuriganaURL:         jmdictFuriganaURL,
 		KanjiDEURL:                envOrDefault("MOMIJI_SYNC_KANJI_DE_URL", defaultKanjiDEURL),
 		KanjiVGURL:                kanjivgURL,
+		WaDokuURL:                 wadokuURL,
 		AllowUnverifiedGlosses:    allowUnverified,
 		allowUnverifiedGlossesErr: allowUnverifiedErr,
 	}
@@ -401,6 +410,7 @@ func (o *syncSourceOptions) registerFlags(fs *flag.FlagSet, prefix string) {
 	fs.StringVar(&o.JMdictFuriganaURL, prefix+"jmdict-furigana-url", o.JMdictFuriganaURL, "optional HTTPS URL for JmdictFurigana archive (.json.tar.gz, .json.gz, .json.zip, or .json)")
 	fs.StringVar(&o.KanjiDEURL, prefix+"kanji-de-url", o.KanjiDEURL, "optional HTTPS URL for kanji_glosses_de.json(.gz) overlay")
 	fs.StringVar(&o.KanjiVGURL, prefix+"kanjivg-url", o.KanjiVGURL, "optional HTTPS URL for KanjiVG stroke order archive (.zip or .xml.gz)")
+	fs.StringVar(&o.WaDokuURL, prefix+"wadoku-url", o.WaDokuURL, "optional HTTPS URL for WaDoku Japanese-German XML archive (.tar.xz, .xml.gz, or .xml)")
 	fs.BoolVar(&o.AllowUnverifiedGlosses, prefix+"allow-unverified-glosses", o.AllowUnverifiedGlosses, "allow unverified German overlay entries during lexicon sync")
 }
 
@@ -437,6 +447,7 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 	o.JMdictFuriganaURL = strings.TrimSpace(o.JMdictFuriganaURL)
 	o.KanjiDEURL = strings.TrimSpace(o.KanjiDEURL)
 	o.KanjiVGURL = strings.TrimSpace(o.KanjiVGURL)
+	o.WaDokuURL = strings.TrimSpace(o.WaDokuURL)
 
 	if o.SourceDir == "" {
 		if err := validateHTTPSURL(o.KanjidicURL, "sync kanjidic url"); err != nil {
@@ -465,6 +476,11 @@ func (o *syncSourceOptions) validate(setFlags map[string]bool, prefix string) er
 				return err
 			}
 		}
+		if o.WaDokuURL != "" {
+			if err := validateHTTPSURL(o.WaDokuURL, "sync wadoku url"); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
@@ -481,6 +497,7 @@ func (o syncSourceOptions) applyToSyncConfig(dst *SyncConfig) {
 	dst.JMdictFuriganaURL = o.JMdictFuriganaURL
 	dst.KanjiDEURL = o.KanjiDEURL
 	dst.KanjiVGURL = o.KanjiVGURL
+	dst.WaDokuURL = o.WaDokuURL
 	dst.AllowUnverifiedGlosses = o.AllowUnverifiedGlosses
 }
 
@@ -690,6 +707,7 @@ func LoadSync(args []string) (SyncCLIConfig, error) {
 	cfg.JMdictFuriganaURL = syncOpts.JMdictFuriganaURL
 	cfg.KanjiDEURL = syncOpts.KanjiDEURL
 	cfg.KanjiVGURL = syncOpts.KanjiVGURL
+	cfg.WaDokuURL = syncOpts.WaDokuURL
 	cfg.AllowUnverifiedGlosses = syncOpts.AllowUnverifiedGlosses
 
 	return cfg, nil

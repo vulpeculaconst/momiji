@@ -24,6 +24,7 @@ func clearSyncEnv(t *testing.T) {
 		"MOMIJI_SYNC_JMDICT_FURIGANA_URL",
 		"MOMIJI_SYNC_KANJI_DE_URL",
 		"MOMIJI_SYNC_KANJIVG_URL",
+		"MOMIJI_SYNC_WADOKU_URL",
 		"MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES",
 	} {
 		t.Setenv(key, "")
@@ -107,6 +108,9 @@ func TestConfigLoadDefaultsAndValidation(t *testing.T) {
 	if cfg.Sync.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
 		t.Errorf("default Sync.KanjiVGURL = %q", cfg.Sync.KanjiVGURL)
 	}
+	if cfg.Sync.WaDokuURL != "https://www.wadoku.de/downloads/xml-export/wadoku-xml-latest.tar.xz" {
+		t.Errorf("default Sync.WaDokuURL = %q", cfg.Sync.WaDokuURL)
+	}
 	if cfg.Sync.VocabScope != "common" {
 		t.Errorf("default Sync.VocabScope = %q, want common", cfg.Sync.VocabScope)
 	}
@@ -166,6 +170,7 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	t.Setenv("MOMIJI_SYNC_KRADFILE_URL", " https://mirror.example/kradfile.gz ")
 	t.Setenv("MOMIJI_SYNC_JMDICT_URL", " https://mirror.example/JMdict.gz ")
 	t.Setenv("MOMIJI_SYNC_KANJI_DE_URL", " https://mirror.example/kanji_glosses_de.json ")
+	t.Setenv("MOMIJI_SYNC_WADOKU_URL", " https://mirror.example/wadoku.tar.xz ")
 	t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "true")
 
 	cfg, err := config.Load(nil)
@@ -187,7 +192,8 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 	if cfg.Sync.KradfileURL != "https://mirror.example/kradfile.gz" {
 		t.Errorf("KradfileURL = %q", cfg.Sync.KradfileURL)
 	}
-	if cfg.Sync.JMdictURL != "https://mirror.example/JMdict.gz" || cfg.Sync.KanjiDEURL != "https://mirror.example/kanji_glosses_de.json" {
+	if cfg.Sync.JMdictURL != "https://mirror.example/JMdict.gz" || cfg.Sync.KanjiDEURL != "https://mirror.example/kanji_glosses_de.json" ||
+		cfg.Sync.WaDokuURL != "https://mirror.example/wadoku.tar.xz" {
 		t.Errorf("unexpected German sync URLs: %+v", cfg.Sync)
 	}
 
@@ -202,6 +208,7 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 		"--sync-kradfile-url", " https://cdn.example/krad.gz ",
 		"--sync-jmdict-url", " https://cdn.example/JMdict.gz ",
 		"--sync-kanji-de-url", " https://cdn.example/de.json.gz ",
+		"--sync-wadoku-url", " https://cdn.example/wadoku.tar.xz ",
 		"--sync-allow-unverified-glosses=false",
 	})
 	if err != nil {
@@ -214,7 +221,8 @@ func TestConfigLoadSyncEnvAndFlagOverrides(t *testing.T) {
 		t.Errorf("unexpected sync flag overrides: %+v", flagCfg.Sync)
 	}
 	if flagCfg.Sync.KanjidicURL != "https://cdn.example/k.xml.gz" || flagCfg.Sync.KradfileURL != "https://cdn.example/krad.gz" ||
-		flagCfg.Sync.JMdictURL != "https://cdn.example/JMdict.gz" || flagCfg.Sync.KanjiDEURL != "https://cdn.example/de.json.gz" {
+		flagCfg.Sync.JMdictURL != "https://cdn.example/JMdict.gz" || flagCfg.Sync.KanjiDEURL != "https://cdn.example/de.json.gz" ||
+		flagCfg.Sync.WaDokuURL != "https://cdn.example/wadoku.tar.xz" {
 		t.Errorf("unexpected sync URL overrides: %+v", flagCfg.Sync)
 	}
 }
@@ -327,6 +335,9 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 				if _, err := config.Load([]string{"--sync-kanjivg-url", u}); err == nil {
 					t.Errorf("expected error for kanjivg URL %q when SourceDir is empty", u)
 				}
+				if _, err := config.Load([]string{"--sync-wadoku-url", u}); err == nil {
+					t.Errorf("expected error for wadoku URL %q when SourceDir is empty", u)
+				}
 			}
 		}
 
@@ -364,6 +375,13 @@ func TestConfigLoadSyncValidation(t *testing.T) {
 			t.Errorf("MOMIJI_SYNC_KANJIVG_URL=\"\" got (%q, %v), want empty opt-out", optOutCfg.Sync.KanjiVGURL, err)
 		}
 		_ = os.Unsetenv("MOMIJI_SYNC_KANJIVG_URL")
+
+		t.Setenv("MOMIJI_SYNC_WADOKU_URL", "")
+		optOutWaDoku, err := config.Load(nil)
+		if err != nil || optOutWaDoku.Sync.WaDokuURL != "" {
+			t.Errorf("MOMIJI_SYNC_WADOKU_URL=\"\" got (%q, %v), want empty opt-out", optOutWaDoku.Sync.WaDokuURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_WADOKU_URL")
 
 		// Local SourceDir bypasses HTTPS URL requirement.
 		cfg, err := config.Load([]string{
@@ -431,6 +449,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		if cfg.KanjiVGURL != "https://github.com/KanjiVG/kanjivg/releases/download/r20220427/kanjivg-20220427-main.zip" {
 			t.Errorf("KanjiVGURL = %q", cfg.KanjiVGURL)
 		}
+		if cfg.WaDokuURL != "https://www.wadoku.de/downloads/xml-export/wadoku-xml-latest.tar.xz" {
+			t.Errorf("WaDokuURL = %q", cfg.WaDokuURL)
+		}
 		if cfg.VocabScope != "common" {
 			t.Errorf("default VocabScope = %q, want common", cfg.VocabScope)
 		}
@@ -460,6 +481,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		t.Setenv("MOMIJI_SYNC_JMDICT_URL", "https://env.example/JMdict.gz")
 		t.Setenv("MOMIJI_SYNC_KANJI_DE_URL", "https://env.example/de.json")
 		t.Setenv("MOMIJI_SYNC_KANJIVG_URL", "https://env.example/kanjivg.zip")
+		t.Setenv("MOMIJI_SYNC_WADOKU_URL", "https://env.example/wadoku.tar.xz")
 		t.Setenv("MOMIJI_SYNC_ALLOW_UNVERIFIED_GLOSSES", "true")
 
 		envCfg, err := config.LoadSync(nil)
@@ -473,7 +495,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			t.Errorf("unexpected env sync config: %+v", envCfg)
 		}
 		if envCfg.JMdictURL != "https://env.example/JMdict.gz" || envCfg.KanjiDEURL != "https://env.example/de.json" ||
-			envCfg.KanjiVGURL != "https://env.example/kanjivg.zip" || !envCfg.AllowUnverifiedGlosses {
+			envCfg.KanjiVGURL != "https://env.example/kanjivg.zip" || envCfg.WaDokuURL != "https://env.example/wadoku.tar.xz" || !envCfg.AllowUnverifiedGlosses {
 			t.Errorf("unexpected env German/KanjiVG sync config: %+v", envCfg)
 		}
 
@@ -489,6 +511,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			"--jmdict-url", "https://flag.example/JMdict.gz",
 			"--kanji-de-url", "https://flag.example/de.json.gz",
 			"--kanjivg-url", "https://flag.example/kanjivg-main.zip",
+			"--wadoku-url", "https://flag.example/wadoku.tar.xz",
 			"--allow-unverified-glosses=false",
 			"--force",
 		})
@@ -503,7 +526,7 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 		}
 		if flagCfg.KanjidicURL != "https://flag.example/k.xml.gz" || flagCfg.KradfileURL != "https://flag.example/krad.gz" ||
 			flagCfg.JMdictURL != "https://flag.example/JMdict.gz" || flagCfg.KanjiDEURL != "https://flag.example/de.json.gz" ||
-			flagCfg.KanjiVGURL != "https://flag.example/kanjivg-main.zip" || flagCfg.AllowUnverifiedGlosses {
+			flagCfg.KanjiVGURL != "https://flag.example/kanjivg-main.zip" || flagCfg.WaDokuURL != "https://flag.example/wadoku.tar.xz" || flagCfg.AllowUnverifiedGlosses {
 			t.Errorf("unexpected flag URLs/flags: %+v", flagCfg)
 		}
 	})
@@ -528,6 +551,9 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			{"--kanjivg-url", "http://example.com/kanjivg.zip"},
 			{"--kanjivg-url", "file:///etc/passwd"},
 			{"--kanjivg-url", "https://user:secret@example.com/kanjivg.zip"},
+			{"--wadoku-url", "http://example.com/wadoku.tar.xz"},
+			{"--wadoku-url", "file:///etc/passwd"},
+			{"--wadoku-url", "https://user:secret@example.com/wadoku.tar.xz"},
 		}
 		for _, args := range invalidArgs {
 			if _, err := config.LoadSync(args); err == nil {
@@ -562,6 +588,13 @@ func TestLoadSyncDefaultsOverridesAndValidation(t *testing.T) {
 			t.Errorf("LoadSync with MOMIJI_SYNC_KANJIVG_URL=\"\" got (%q, %v), want empty opt-out", optOutSync.KanjiVGURL, err)
 		}
 		_ = os.Unsetenv("MOMIJI_SYNC_KANJIVG_URL")
+
+		t.Setenv("MOMIJI_SYNC_WADOKU_URL", "")
+		optOutWaDokuSync, err := config.LoadSync(nil)
+		if err != nil || optOutWaDokuSync.WaDokuURL != "" {
+			t.Errorf("LoadSync with MOMIJI_SYNC_WADOKU_URL=\"\" got (%q, %v), want empty opt-out", optOutWaDokuSync.WaDokuURL, err)
+		}
+		_ = os.Unsetenv("MOMIJI_SYNC_WADOKU_URL")
 
 		localCfg, err := config.LoadSync([]string{
 			"--source-dir", " /opt/lexicon ",
