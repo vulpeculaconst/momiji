@@ -359,3 +359,87 @@ func TestVocabOverlayValidationAndDeduplication(t *testing.T) {
 		t.Fatalf("ResolveDeck deduped meanings len = %d, want 60", len(resolved.Meanings))
 	}
 }
+
+func TestDisplayMeaningHelpers(t *testing.T) {
+	t.Run("PrimaryDisplayMeaning", func(t *testing.T) {
+		if got := PrimaryDisplayMeaning(nil); got != "" {
+			t.Fatalf("nil meanings = %q, want empty", got)
+		}
+		if got := PrimaryDisplayMeaning([]EffectiveMeaning{
+			{Meaning: "  "},
+			{Meaning: "secondary", IsPrimary: false},
+			{Meaning: " primary ", IsPrimary: true},
+		}); got != "primary" {
+			t.Fatalf("primary preferred = %q, want %q", got, "primary")
+		}
+		if got := PrimaryDisplayMeaning([]EffectiveMeaning{
+			{Meaning: "   "},
+			{Meaning: " rechte Hand ", IsPrimary: false, Source: SourceCollection},
+			{Meaning: "later", IsPrimary: false, Source: SourceCollection},
+		}); got != "rechte Hand" {
+			t.Fatalf("fallback first non-empty = %q, want %q", got, "rechte Hand")
+		}
+	})
+
+	t.Run("ConciseDisplayMeanings", func(t *testing.T) {
+		if got := ConciseDisplayMeanings(EntryKindKanji, nil, 4); got == nil || len(got) != 0 {
+			t.Fatalf("empty kanji = %#v, want non-nil empty", got)
+		}
+		if got := ConciseDisplayMeanings(EntryKindKanji, []EffectiveMeaning{{Meaning: "a"}}, 0); got == nil || len(got) != 0 {
+			t.Fatalf("maxItems=0 = %#v, want non-nil empty", got)
+		}
+
+		// Vocab untouched: keeps primary sense only, skips secondary sense.
+		vocabUntouched := []EffectiveMeaning{
+			{Meaning: "eat", IsPrimary: true, Source: SourceBase},
+			{Meaning: "consume", IsPrimary: true, Source: SourceBase},
+			{Meaning: "Eat", IsPrimary: false, Source: SourceBase},
+			{Meaning: "live on", IsPrimary: false, Source: SourceBase},
+		}
+		if got := ConciseDisplayMeanings(EntryKindVocab, vocabUntouched, 4); !equalStrings(got, []string{"eat", "consume"}) {
+			t.Fatalf("vocab untouched = %v, want [eat consume]", got)
+		}
+
+		// Vocab with deck synonym includes synonym alongside primary, skipping secondary base.
+		vocabWithSyn := []EffectiveMeaning{
+			{Meaning: "eat", IsPrimary: true, Source: SourceBase},
+			{Meaning: "live on", IsPrimary: false, Source: SourceBase},
+			{Meaning: "speisen", IsPrimary: false, Source: SourceCollection},
+		}
+		if got := ConciseDisplayMeanings(EntryKindVocab, vocabWithSyn, 4); !equalStrings(got, []string{"eat", "speisen"}) {
+			t.Fatalf("vocab with synonym = %v, want [eat speisen]", got)
+		}
+
+		// Vocab with only secondary sense visible falls back to secondary sense.
+		vocabSecondaryOnly := []EffectiveMeaning{
+			{Meaning: "live on", IsPrimary: false, Source: SourceBase},
+		}
+		if got := ConciseDisplayMeanings(EntryKindVocab, vocabSecondaryOnly, 4); !equalStrings(got, []string{"live on"}) {
+			t.Fatalf("vocab secondary only = %v, want [live on]", got)
+		}
+
+		// Kanji/radical: primary first, then remaining (deduped, capped at maxItems).
+		kanjiMeanings := []EffectiveMeaning{
+			{Meaning: "blade", IsPrimary: false, Source: SourceBase},
+			{Meaning: "sword", IsPrimary: true, Source: SourceBase},
+			{Meaning: "Schwert", IsPrimary: false, Source: SourceCollection},
+			{Meaning: "SWORD", IsPrimary: false, Source: SourceBase},
+			{Meaning: "katana", IsPrimary: false, Source: SourceCollection},
+		}
+		if got := ConciseDisplayMeanings(EntryKindKanji, kanjiMeanings, 3); !equalStrings(got, []string{"sword", "blade", "Schwert"}) {
+			t.Fatalf("kanji concise = %v, want [sword blade Schwert]", got)
+		}
+	})
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
