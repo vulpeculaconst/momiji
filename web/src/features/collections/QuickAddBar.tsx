@@ -43,6 +43,7 @@ import { IncludeComponentsPicker } from "./IncludeComponentsPicker";
 const EMPTY_ENTRIES: readonly LexiconEntryListItem[] = [];
 const EMPTY_DECKS: readonly CollectionSummaryDTO[] = [];
 const EMPTY_IDS: readonly string[] = [];
+const EMPTY_STRINGS: readonly string[] = [];
 const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 const EMPTY_PREVIEW_COMPONENTS: readonly PreviewComponentItemDTO[] = [];
 
@@ -113,13 +114,23 @@ export function QuickAddBar({
     () =>
       effectiveScope === "all" || effectiveScope === "kanji"
         ? extractKanjiCharacters(activeQuery)
-        : [],
+        : EMPTY_STRINGS,
     [activeQuery, effectiveScope],
   );
+  const batchLookupKanji = useMemo(
+    () => extractedKanji.slice(0, COLLECTION_LIMITS.maxBatchAddEntries),
+    [extractedKanji],
+  );
+  const truncatedKanjiCount = Math.max(0, extractedKanji.length - batchLookupKanji.length);
+  const activeQueryRuneLength = useMemo(() => Array.from(activeQuery).length, [activeQuery]);
   const isMultiKanjiQuery = extractedKanji.length >= 2;
   const decksScope = effectiveScope === "all" || effectiveScope === "decks";
   const entriesEnabled = showResults && effectiveScope !== "decks";
-  const decksEnabled = showResults && canNestChild && decksScope;
+  const decksEnabled =
+    showResults &&
+    canNestChild &&
+    decksScope &&
+    activeQueryRuneLength <= COLLECTION_LIMITS.maxQueryLength;
 
   const entriesQuery = useQuery(
     quickAddEntriesQueryOptions(apiClient, locale, effectiveScope, activeQuery, entriesEnabled),
@@ -171,6 +182,12 @@ export function QuickAddBar({
     () => entryResults.filter((entry) => !presentIdsSet.has(entry.id)),
     [entryResults, presentIdsSet],
   );
+  const batchMatchSubtitle = useMemo(() => {
+    const matchedLabels = addableBatchEntries
+      .map((entry) => (entry.kind === "vocab" ? entry.vocab.displayForm : entry.character?.trim()))
+      .filter((label): label is string => Boolean(label));
+    return (matchedLabels.length > 0 ? matchedLabels : batchLookupKanji).join(" · ");
+  }, [addableBatchEntries, batchLookupKanji]);
   const addableKanjiOrVocabEntries = useMemo(
     () => addableBatchEntries.filter((entry) => entry.kind === "kanji" || entry.kind === "vocab"),
     [addableBatchEntries],
@@ -451,7 +468,11 @@ export function QuickAddBar({
     },
   });
 
-  const showCreateDeckOption = showResults && canNestChild && decksScope;
+  const showCreateDeckOption =
+    showResults &&
+    canNestChild &&
+    decksScope &&
+    activeQueryRuneLength <= COLLECTION_LIMITS.maxTitle;
   const hasPendingQuickAddMutation =
     addMutation.isPending ||
     attachChildMutation.isPending ||
@@ -543,6 +564,17 @@ export function QuickAddBar({
                   <span>{t("collections:quick_add.searching")}</span>
                 </div>
               )}
+              {showResults && isMultiKanjiQuery && truncatedKanjiCount > 0 && !entriesError && (
+                <p className="collection-quick-limit-notice">
+                  <Icon name="info" className="icon-sm" />
+                  <span>
+                    {t("collections:quick_add.batch_limit_notice", {
+                      limit: COLLECTION_LIMITS.maxBatchAddEntries,
+                      total: extractedKanji.length,
+                    })}
+                  </span>
+                </p>
+              )}
               <Combobox.Listbox ariaLabel={t("collections:quick_add.results_label")}>
                 {showResults && isMultiKanjiQuery && addableBatchEntries.length >= 2 && (
                   <Option
@@ -579,7 +611,7 @@ export function QuickAddBar({
                       title={t("collections:actions.add_n_matches", {
                         count: addableBatchEntries.length,
                       })}
-                      subtitle={extractedKanji.join(" · ")}
+                      subtitle={batchMatchSubtitle}
                       subtitleLang="ja"
                       trailingSlot={
                         addMutation.isPending ? (

@@ -1389,4 +1389,105 @@ describe("QuickAddBar Combobox integration", () => {
       excludeComponentIds: ["rad_sanzui"],
     });
   });
+
+  it("supports 22-kanji pastes with Add 22 matches and posts all 22 IDs", async () => {
+    const chars = Array.from({ length: 22 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+    const entriesByQuery: Record<string, unknown[]> = {};
+    for (const [i, ch] of chars.entries()) {
+      entriesByQuery[ch] = [makeKanjiSearchEntry(`k_${i}`, ch, `meaning ${i}`)];
+    }
+    const { addCalls } = stubQuickAddFetch({ entriesByQuery });
+    await renderQuickAddBar();
+
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: chars.join("") } });
+
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 22 matches/ },
+      { timeout: 3000 },
+    );
+    expect(batchOption).toHaveTextContent(chars.join(" · "));
+    fireEvent.click(batchOption);
+
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+    expect(addCalls[0]).toMatchObject({
+      entries: chars.map((_, i) => ({ entryId: `k_${i}` })),
+    });
+  });
+
+  it("skips collections.list and hides create-deck option for >128-char multi-kanji pastes without error banners", async () => {
+    const chars = Array.from({ length: 25 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+    const longQuery = `${chars.join("")}${" ".repeat(1)}${"a".repeat(110)}`;
+    const entriesByQuery: Record<string, unknown[]> = {};
+    for (const [i, ch] of chars.entries()) {
+      entriesByQuery[ch] = [makeKanjiSearchEntry(`k_${i}`, ch, `meaning ${i}`)];
+    }
+    stubQuickAddFetch({ entriesByQuery, decksError: true });
+    const fetchSpy = vi.mocked(globalThis.fetch);
+    await renderQuickAddBar();
+
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: longQuery } });
+
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 25 matches/ },
+      { timeout: 3000 },
+    );
+    expect(batchOption).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Create deck/ })).not.toBeInTheDocument();
+    expect(document.querySelector(".momiji-alert-banner")).toBeNull();
+    const deckListCalls = fetchSpy.mock.calls.filter(([inputArg]) => {
+      const url =
+        typeof inputArg === "string"
+          ? inputArg
+          : inputArg instanceof URL
+            ? inputArg.href
+            : inputArg.url;
+      return url.includes("/api/v1/collections?");
+    });
+    expect(deckListCalls).toHaveLength(0);
+  });
+
+  it("caps 105-kanji pastes at 100 entries, shows batch limit notice, and posts 100 IDs", async () => {
+    const chars = Array.from({ length: 105 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+    const entriesByQuery: Record<string, unknown[]> = {};
+    for (const [i, ch] of chars.entries()) {
+      entriesByQuery[ch] = [makeKanjiSearchEntry(`k_${i}`, ch, `meaning ${i}`)];
+    }
+    const { addCalls } = stubQuickAddFetch({ entriesByQuery });
+    await renderQuickAddBar();
+
+    const input = screen.getByRole("combobox", {
+      name: "Add kanji, radicals, vocabulary, or decks",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: chars.join("") } });
+
+    expect(
+      await screen.findByText(
+        "Showing first 100 of 105 unique kanji (max per batch).",
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+
+    const batchOption = await screen.findByRole(
+      "option",
+      { name: /Add 100 matches/ },
+      { timeout: 3000 },
+    );
+    fireEvent.click(batchOption);
+
+    await waitFor(() => expect(addCalls).toHaveLength(1));
+    expect((addCalls[0]?.entries as Array<{ entryId: string }>) ?? []).toHaveLength(100);
+    expect(document.querySelector(".momiji-alert-banner")).toBeNull();
+  });
 });

@@ -172,7 +172,8 @@
     "preview_adding_other": "Zusätzlich {{count}} Bestandteile",
     "preview_excluded_count": "{{count}} ausgeschlossen",
     "preview_none_needed": "Keine neuen Bestandteile erforderlich",
-    "preview_chips_label": "Einzubeziehende Bestandteile"
+    "preview_chips_label": "Einzubeziehende Bestandteile",
+    "batch_limit_notice": "Erste {{limit}} von {{total}} eindeutigen Kanji angezeigt (max. pro Vorgang)."
   },
   "items": {
     "heading": "Einträge",

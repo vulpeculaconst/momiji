@@ -420,4 +420,106 @@ describe("@momiji/react/collections", () => {
     act(() => result.current.openConfirm());
     await waitFor(() => expect(result.current.error).toBeNull());
   });
+
+  it("fans out multi-kanji pastes in order with bounded concurrency (<=8), caps at 100, and stops scheduling on abort", async () => {
+    const makeKanjiString = (count: number) =>
+      Array.from({ length: count }, (_, idx) => String.fromCodePoint(0x4e00 + idx)).join("");
+
+    // 1. 25-kanji paste returns all 25 entries in original input order with peak concurrency <= 8.
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const requested25: string[] = [];
+    const fetch25 = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      const q = new URL(url).searchParams.get("q") ?? "";
+      requested25.push(q);
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      // Reverse delay so earlier chars resolve slower than later chars to verify order preservation.
+      const idx = (q.codePointAt(0) ?? 0x4e00) - 0x4e00;
+      const delayMs = idx < 5 ? 15 : 1;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      inFlight -= 1;
+      return jsonResponse({ total: 1, items: [{ id: `k_${idx}`, kind: "kanji", character: q }] });
+    });
+    const { client: client25, wrapper: wrapper25 } = setup(fetch25);
+    const query25 = makeKanjiString(25);
+    const hook25 = renderHook(
+      () => useQuery(quickAddEntriesQueryOptions(client25, "en", "kanji", query25)),
+      { wrapper: wrapper25 },
+    );
+    await waitFor(() => expect(hook25.result.current.isSuccess).toBe(true));
+    expect(requested25).toHaveLength(25);
+    expect(peakInFlight).toBeLessThanOrEqual(8);
+    expect(hook25.result.current.data?.map((e) => e.id)).toEqual(
+      Array.from({ length: 25 }, (_, i) => `k_${i}`),
+    );
+
+    // 2. 105 unique kanji caps requests at 100.
+    const requested105: string[] = [];
+    const fetch105 = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      const q = new URL(url).searchParams.get("q") ?? "";
+      requested105.push(q);
+      return jsonResponse({ total: 1, items: [{ id: `k_${q}`, kind: "kanji", character: q }] });
+    });
+    const { client: client105 } = setup(fetch105);
+    const opts105 = quickAddEntriesQueryOptions(client105, "en", "kanji", makeKanjiString(105));
+    const res105 = await opts105.queryFn?.({
+      client: new QueryClient(),
+      queryKey: opts105.queryKey,
+      signal: new AbortController().signal,
+      meta: undefined,
+    });
+    expect(requested105).toHaveLength(100);
+    expect(res105).toHaveLength(100);
+
+    // 3. Aborting via AbortSignal stops scheduling remaining lookups.
+    const abortController = new AbortController();
+    let abortCalls = 0;
+    const fetchAbort = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      const q = new URL(url).searchParams.get("q") ?? "";
+      abortCalls += 1;
+      if (abortCalls === 4) {
+        abortController.abort();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return jsonResponse({ total: 1, items: [{ id: `k_${q}`, kind: "kanji", character: q }] });
+    });
+    const { client: clientAbort } = setup(fetchAbort);
+    const optsAbort = quickAddEntriesQueryOptions(clientAbort, "en", "kanji", makeKanjiString(30));
+    await optsAbort.queryFn?.({
+      client: new QueryClient(),
+      queryKey: optsAbort.queryKey,
+      signal: abortController.signal,
+      meta: undefined,
+    });
+    expect(abortCalls).toBeLessThan(30);
+
+    // 4. Worker rejection stops scheduling remaining queued lookups.
+    let failCalls = 0;
+    const fetchFail = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestInfo(input, init);
+      const q = new URL(url).searchParams.get("q") ?? "";
+      failCalls += 1;
+      if (failCalls === 2) {
+        return jsonResponse({ code: "rate_limited", message: "too many" }, 429);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return jsonResponse({ total: 1, items: [{ id: `k_${q}`, kind: "kanji", character: q }] });
+    });
+    const { client: clientFail } = setup(fetchFail);
+    const optsFail = quickAddEntriesQueryOptions(clientFail, "en", "kanji", makeKanjiString(30));
+    await expect(
+      optsFail.queryFn?.({
+        client: new QueryClient(),
+        queryKey: optsFail.queryKey,
+        signal: new AbortController().signal,
+        meta: undefined,
+      }),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(failCalls).toBeLessThanOrEqual(8);
+  });
 });
