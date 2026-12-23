@@ -970,7 +970,6 @@ describe("CollectionEditPage deck authoring flows", () => {
         meanings: [{ text: "canonical to live", isPrimary: true, sortOrder: 0 }],
         readings: [],
         vocab: {
-          id: "v_live",
           displayForm: "生きる",
           primaryReading: "いきる",
           isCommon: true,
@@ -979,7 +978,7 @@ describe("CollectionEditPage deck authoring flows", () => {
           frequencyRank: 10,
           pos: ["v1"],
           primaryGlosses: ["canonical to live"],
-          kanjiForms: ["生きる"],
+          kanjiIds: ["k_life"],
         },
       },
       overlaySummary: {
@@ -1004,13 +1003,12 @@ describe("CollectionEditPage deck authoring flows", () => {
             id: "col_eff",
             title: "Effective Deck",
             itemCount: 3,
-            canEdit: true,
-            primaryLocale: "de",
-            enabledLocales: ["de"],
+            children: [],
             effectiveSettings: {
               defaultIncludeComponents: "none",
               defaultSkipEarlierItems: false,
-              lockedOverlayCategories: [],
+              primaryLocale: "de",
+              enabledLocales: ["de"],
             },
           }),
         ),
